@@ -174,6 +174,7 @@ export function boardBacklog(): BacklogView {
   const subtask = (title: string, runKey: string): Task['subtasks'][number] => ({
     title,
     state: 'working',
+    status: 'running',
     step: 'implement',
     runKey,
     usd: 1.5,

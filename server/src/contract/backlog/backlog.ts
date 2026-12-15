@@ -73,6 +73,8 @@ interface BacklogRequirementView {
 export interface BacklogSubtaskView {
   title: string;
   state: RunState;
+  /** The status the plan and the Overview show for the subtask: merged, skipped, blocked, running… */
+  status: SubtaskStatus;
   step: string | null;
   runKey: string;
   usd: number;

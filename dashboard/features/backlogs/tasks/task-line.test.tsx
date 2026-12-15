@@ -1,7 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PHASES } from '@contract/steps/steps';
 import { runBacklogTaskNow } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogView, task } from '../../../test/fixtures/backlog-fixtures';
 import { TaskLine, type TaskLineProps } from './task-line';
@@ -59,7 +58,7 @@ describe('TaskLine', () => {
       .getAllByTestId('segment')
       .map((segment) => getComputedStyle(segment).backgroundColor);
 
-    expect(colors).toHaveLength(PHASES.length);
+    expect(colors).toHaveLength(3);
     expect(new Set(colors).size).toBe(3);
     expect(row.getByText('checks')).toHaveAttribute('data-current', 'true');
     expect(row.getByText('planning')).not.toHaveAttribute('data-current');

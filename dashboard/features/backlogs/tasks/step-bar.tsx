@@ -8,17 +8,15 @@ import { phaseOf } from '../../run';
 
 const CURRENT = 'var(--chart-active)';
 
-/** The phase bar of a running task: one segment per phase, the phases before the current one done, the rest left. */
+/** The phase bar of a running task: one segment each for the phases done, the current one and those left. */
 export function StepBar({ step }: { step: string }): ReactElement {
   const at = PHASES.indexOf(phaseOf(step));
-  const colorOf = (index: number): string => (index < at ? 'success.main' : index === at ? CURRENT : 'action.disabled');
-  const segments: Segment[] = PHASES.map((phase, index) => ({
-    key: phase,
-    value: 1,
-    color: colorOf(index),
-    label: phaseLabel(phase),
-    text: `${phaseLabel(phase)} ${index < at ? 'done' : index === at ? 'now' : 'left'}`,
-  }));
+  const now = phaseLabel(PHASES[at]);
+  const segments: Segment[] = [
+    { key: 'done', value: at, color: 'success.main', label: 'phases done' },
+    { key: 'current', value: 1, color: CURRENT, label: now, text: `now ${now}` },
+    { key: 'left', value: PHASES.length - at - 1, color: 'action.disabled', label: 'phases left' },
+  ];
   return (
     <Box sx={{ minWidth: 0, flex: '1 1 160px', maxWidth: 360 }}>
       <Segments shape="bar" segments={segments} label="Steps" />

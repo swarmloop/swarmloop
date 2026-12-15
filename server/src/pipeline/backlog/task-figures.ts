@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { BacklogSubtaskView, BacklogTaskView } from '../../contract/backlog/backlog';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
+import { countStatuses } from '../../contract/steps/status-counts';
 import { isEpic } from '../../contract/steps/subtask';
 import type { LiveRun } from '../../eta/eta.types';
 import { runEta } from '../../eta/run-eta';
@@ -142,6 +143,7 @@ export class TaskFigures {
     return {
       title: child.title ?? child.taskId ?? child.key,
       state: storedState(child).state,
+      status: statusOf(child),
       step: child.currentStep || null,
       runKey: child.key,
       usd: child.spentUsd,
@@ -182,11 +184,7 @@ function mergedAtOf(run: RunEntity): string | null {
   return storedState(run).outcome === 'merged' ? run.doneAt : null;
 }
 
-/** An epic's subtasks by state with the Overview's rule: skipped left out, running or green is running, the rest waits. */
+/** An epic's subtasks by state with the Overview's rule; null for a task that has not split. */
 function subtaskCountsOf(children: readonly SubtaskLine[]): BacklogTaskView['subtaskCounts'] {
-  if (children.length === 0) return null;
-  const counted = children.map(statusOf).filter((status) => status !== 'skipped');
-  const merged = counted.filter((status) => status === 'merged').length;
-  const running = counted.filter((status) => status === 'running' || status === 'green').length;
-  return { merged, running, waiting: counted.length - merged - running, total: counted.length };
+  return children.length === 0 ? null : countStatuses(children.map(statusOf));
 }

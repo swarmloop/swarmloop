@@ -4,13 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { task } from '../../../test/fixtures/backlog-fixtures';
 import { EpicSubtasks, EpicSummary } from './epic-lines';
 
-const subtask = (
-  title: string,
-  state: 'working' | 'done' | 'waiting',
-  runKey: string,
-): ReturnType<typeof task>['subtasks'][number] => ({
+type Subtask = ReturnType<typeof task>['subtasks'][number];
+
+const subtask = (title: string, status: Subtask['status'], runKey: string): Subtask => ({
   title,
-  state,
+  state: status === 'running' ? 'working' : status === 'waiting' ? 'waiting' : 'done',
+  status,
   step: null,
   runKey,
   usd: 0.5,
@@ -21,9 +20,9 @@ const epic = (overrides: Parameters<typeof task>[0] = {}): ReturnType<typeof tas
   task({
     subtaskCounts: { merged: 2, running: 1, waiting: 1, total: 4 },
     subtasks: [
-      subtask('Done one', 'done', 'run-d1'),
-      subtask('Doing it', 'working', 'run-w1'),
-      subtask('Done two', 'done', 'run-d2'),
+      subtask('Done one', 'merged', 'run-d1'),
+      subtask('Doing it', 'running', 'run-w1'),
+      subtask('Done two', 'merged', 'run-d2'),
       subtask('Later', 'waiting', 'run-l1'),
     ],
     ...overrides,
@@ -66,6 +65,34 @@ describe('EpicSubtasks', () => {
       'Later',
       'Done one',
       'Done two',
+    ]);
+  });
+
+  it('puts a subtask that needs a person first and counts skipped ones apart from the merged', async () => {
+    render(
+      <EpicSubtasks
+        task={epic({
+          subtasks: [
+            subtask('Later', 'waiting', 'run-l1'),
+            subtask('Doing it', 'running', 'run-w1'),
+            subtask('Closed one', 'blocked', 'run-b1'),
+            subtask('Done one', 'merged', 'run-d1'),
+            subtask('Skipped one', 'skipped', 'run-s1'),
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Closed one', 'Doing it', 'Later']);
+
+    await userEvent.click(screen.getByRole('button', { name: '✓ 1 merged · 1 skipped' }));
+
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Closed one',
+      'Doing it',
+      'Later',
+      'Done one',
+      'Skipped one',
     ]);
   });
 

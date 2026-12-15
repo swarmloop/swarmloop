@@ -108,8 +108,24 @@ describe('TaskFigures', () => {
 
       expect(found?.usd).toBe(3.5);
       expect(found?.subtasks).toEqual([
-        { title: 'First part', state: 'done', step: 'checks', runKey: 'sub-a', usd: 2, elapsedMs: 90 * SECOND },
-        { title: 'Second part', state: 'working', step: 'checks', runKey: 'sub-b', usd: 0.5, elapsedMs: 90 * SECOND },
+        {
+          title: 'First part',
+          state: 'done',
+          status: 'blocked',
+          step: 'checks',
+          runKey: 'sub-a',
+          usd: 2,
+          elapsedMs: 90 * SECOND,
+        },
+        {
+          title: 'Second part',
+          state: 'working',
+          status: 'running',
+          step: 'checks',
+          runKey: 'sub-b',
+          usd: 0.5,
+          elapsedMs: 90 * SECOND,
+        },
       ]);
     }));
 
@@ -312,5 +328,14 @@ describe('TaskFigures', () => {
 
       expect(found.get('epic-1')?.subtaskCounts).toEqual({ merged: 1, running: 3, waiting: 2, total: 6 });
       expect(found.get('plain-1')?.subtaskCounts).toBeNull();
+      expect(found.get('epic-1')?.subtasks.map(({ runKey, status }) => [runKey, status])).toEqual([
+        ['sub-a', 'merged'],
+        ['sub-b', 'running'],
+        ['sub-c', 'green'],
+        ['sub-d', 'running'],
+        ['sub-e', 'waiting'],
+        ['sub-f', 'blocked'],
+        ['sub-g', 'skipped'],
+      ]);
     }));
 });

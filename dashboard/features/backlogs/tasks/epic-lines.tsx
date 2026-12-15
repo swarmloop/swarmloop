@@ -6,6 +6,7 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import type { BacklogSubtaskView } from '@contract/backlog/backlog';
 import { taskStateWord } from '@contract/states/state-words';
+import { orderTasks, taskGroup } from '@contract/steps/task-order';
 import { Segments } from '../../../components/ui/progress/segments';
 import { localTime, money } from '../../../lib/format/format';
 import { RunStateIcon } from '../../run';
@@ -61,24 +62,25 @@ function SubtaskLine({ subtask }: { subtask: BacklogSubtaskView }): ReactElement
   );
 }
 
-/** The subtasks of an opened epic: the open ones first, then '✓ N merged', which opens the merged ones. */
+/** The subtasks of an opened epic as the run list orders them: a person first, then running, then waiting, then '✓ N merged'. */
 export function EpicSubtasks({ task }: { task: Task }): ReactElement {
-  const [mergedOpen, setMergedOpen] = useState(false);
-  const open = task.subtasks.filter((subtask) => subtask.state !== 'done');
-  const merged = task.subtasks.filter((subtask) => subtask.state === 'done');
+  const [settledOpen, setSettledOpen] = useState(false);
+  const { open, settled } = orderTasks(task.subtasks, (subtask) => taskGroup(subtask.status));
+  const skipped = settled.filter((subtask) => subtask.status === 'skipped').length;
+  const merged = settled.length - skipped;
   return (
     <Box component="ul" sx={{ m: 0, pl: 5, flexBasis: '100%', minWidth: 0, position: 'relative', zIndex: 1 }}>
       {open.map((subtask) => (
         <SubtaskLine key={subtask.runKey} subtask={subtask} />
       ))}
-      {merged.length > 0 ? (
+      {settled.length > 0 ? (
         <>
           <Box component="li" sx={{ listStyle: 'none' }}>
-            <Button size="small" aria-expanded={mergedOpen} onClick={() => setMergedOpen(!mergedOpen)}>
-              {`✓ ${task.subtaskCounts?.merged ?? merged.length} merged`}
+            <Button size="small" aria-expanded={settledOpen} onClick={() => setSettledOpen(!settledOpen)}>
+              {`✓ ${merged} merged${skipped > 0 ? ` · ${skipped} skipped` : ''}`}
             </Button>
           </Box>
-          {mergedOpen ? merged.map((subtask) => <SubtaskLine key={subtask.runKey} subtask={subtask} />) : null}
+          {settledOpen ? settled.map((subtask) => <SubtaskLine key={subtask.runKey} subtask={subtask} />) : null}
         </>
       ) : null}
     </Box>
