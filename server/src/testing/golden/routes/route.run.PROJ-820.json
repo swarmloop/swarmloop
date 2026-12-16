@@ -1,0 +1,192 @@
+{
+  "actions": ["stop", "resume", "replay", "rebase"],
+  "brief": {
+    "instructions": [],
+    "planned": false,
+    "plannerChange": null,
+    "task": null,
+    "text": ""
+  },
+  "conversation": {
+    "composer": "amend",
+    "entries": [],
+    "questions": [],
+    "replying": false,
+    "revisions": []
+  },
+  "currentStep": "implement",
+  "delivery": [],
+  "dependsOn": [],
+  "eta": {
+    "doneAt": "2026-12-01T00:01:00.000Z",
+    "leftMs": 60000
+  },
+  "items": [],
+  "key": "PROJ-820",
+  "lastPassFailure": null,
+  "launches": [],
+  "mergeRequests": [],
+  "metrics": {
+    "attemptsChecks": 0,
+    "attemptsPipeline": 0,
+    "attemptsReview": 0,
+    "closedStarts": [],
+    "cpuPeak": 0,
+    "durationMs": 0,
+    "memPeak": 0,
+    "status": "waiting",
+    "tokens": 0,
+    "usd": 0
+  },
+  "name": "PROJ-820",
+  "neededBy": [],
+  "outcome": null,
+  "paths": [],
+  "phases": [
+    {
+      "phase": "planning",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "requirements",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "prepare",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "research",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "plan",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "plan-improve",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "phase": "implementation",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "branch",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": true,
+          "name": "implement",
+          "status": "waiting"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "implement-improve",
+          "status": "idle"
+        }
+      ]
+    },
+    {
+      "phase": "checks",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "checks",
+          "status": "idle"
+        }
+      ]
+    },
+    {
+      "phase": "code-review",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-requirements",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-code",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-behavior",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review",
+          "status": "idle"
+        }
+      ]
+    },
+    {
+      "phase": "ci",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "commit",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "merge-request",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "pipeline",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "done",
+          "status": "idle"
+        }
+      ]
+    }
+  ],
+  "projects": [],
+  "reason": null,
+  "resume": "ready",
+  "returns": [],
+  "revision": 0,
+  "sentence": "The next continuation implements the approved plan.",
+  "state": "waiting",
+  "stateReason": {
+    "code": "WAITS_FOR_MAIN",
+    "message": "waits for a green main of demo",
+    "on": "run",
+    "since": "2026-11-30T10:00:00.000Z"
+  },
+  "status": "waiting",
+  "stepStartedAt": "2026-01-01T00:00:00.000Z",
+  "title": "PROJ-820",
+  "updatedAt": "2026-01-01T00:00:00.000Z",
+  "workspace": null
+}
