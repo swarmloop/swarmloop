@@ -20,6 +20,8 @@ export interface AgentHold {
   /** The step the agent is for, as its chip names it. */
   step: string;
   onWait: (text: string) => void;
+  /** The start takes no agent place: only the pause holds it. */
+  withoutPlace?: boolean;
 }
 
 interface HeldAgent extends Held {
@@ -36,7 +38,8 @@ export class ContainerDropped extends Error {
 
 /**
  * The one place that decides whether a held container may start, and the count of those that run. It holds starts
- * while the server is paused, and agent starts beyond AGENTS_PARALLEL, in the order they came.
+ * while the server is paused, and agent starts beyond AGENTS_PARALLEL, in the order they came. An agent start marked
+ * `withoutPlace` waits only for the pause and is not counted against AGENTS_PARALLEL.
  */
 @Injectable()
 export class ContainerGate {
@@ -118,7 +121,8 @@ export class ContainerGate {
 
   /**
    * Resolves at once when not paused. When paused it says so once and resolves after the pause ends.
-   * An agent (`agent` given) then waits in a line while AGENTS_PARALLEL agent containers run, and says so once.
+   * An agent (`agent` given) then waits in a line while AGENTS_PARALLEL agent containers run, and says so once;
+   * one with `withoutPlace` takes no place and does not wait for one.
    * `key` is the run the container is for, so a Stop can take it out of the wait. The container counts from here until the returned release is called, which is safe to call twice.
    */
   async admit(onPaused: () => void, key: string, agent?: AgentHold): Promise<() => void> {
@@ -126,7 +130,8 @@ export class ContainerGate {
       onPaused();
       await new Promise<void>((go, drop) => this.waiting.push({ key, agent: agent !== undefined, go, drop }));
     }
-    if (agent) {
+    const placed = agent !== undefined && !agent.withoutPlace;
+    if (agent && placed) {
       await this.takePlace(key, agent, onPaused);
     }
     this.open += 1;
@@ -135,7 +140,7 @@ export class ContainerGate {
       if (counted) {
         counted = false;
         this.open -= 1;
-        if (agent) {
+        if (placed) {
           this.leave(key);
         }
       }

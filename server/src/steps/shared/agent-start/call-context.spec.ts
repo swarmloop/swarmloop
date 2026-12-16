@@ -1,6 +1,6 @@
 import { REASON } from '../../../contract/reasons/reason-words';
 import type { AgentLaunchRequest } from './agent-launch-request';
-import { CallContexts } from './call-context';
+import { CallContexts, plannerCall } from './call-context';
 
 interface Fixture {
   runs: Record<string, { id: number; key: string; parentRunId: number | null; children?: string[] }>;
@@ -112,4 +112,25 @@ describe('CallContexts', () => {
     );
     expect(context).toMatchObject({ purpose: 'merge-look', startReason: 'merge', plannerLevel: 'run' });
   });
+});
+
+describe('plannerCall', () => {
+  it.each(['answer-reviewer', 'answer-person', 'answer-part', 'merge-look'])(
+    'is true for a %s call on any step',
+    (purpose) => {
+      expect(plannerCall({ step: 'plan', call: { purpose } })).toBe(true);
+      expect(plannerCall({ step: 'implement', call: { purpose } })).toBe(true);
+    },
+  );
+
+  it("is true for a backlog planner's turn with no purpose", () => {
+    expect(plannerCall({ step: 'backlog-plan' })).toBe(true);
+  });
+
+  it.each(['research', 'plan', 'plan-improve', 'implement', 'code-review-a', 'rebase'])(
+    'is false for a %s start that names no purpose, though its step name is its purpose in the log',
+    (step) => {
+      expect(plannerCall({ step })).toBe(false);
+    },
+  );
 });

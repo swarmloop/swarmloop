@@ -37,6 +37,7 @@ export class GatedAgents implements FakeAgentRunner {
     };
     const release = await this.gate.admit(tell, runKey, {
       step: input.liveStep ?? input.step,
+      withoutPlace: input.withoutPlace,
       onWait: (text) => {
         this.waited.push(text);
         tell();
