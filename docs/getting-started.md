@@ -8,10 +8,10 @@ This page takes you from an empty machine to a first merge request: what swarmlo
 - **Docker Engine 26 or newer**, with Docker Compose.
   Everything runs in containers: the server, the dashboard, the egress proxy, the renderer and one fresh sandbox for every agent visit and every check command.
 - **Cores and memory for every agent visit and every check command.**
-  The server runs at most `AGENTS_PARALLEL` agent containers (default 4) and `CHECKS_PARALLEL` check commands (default 3) at once.
+  The server runs at most `AGENTS_PARALLEL` agent containers (default 4) of the steps, reviewers and conflict agents, with the planner's on top, and `CHECKS_PARALLEL` check commands (default 3) at once.
   Your project's own tools decide what one of them takes: a visit that only edits files is light, and a check command that runs a whole test suite is heavy.
   To size Docker:
-  - Memory: about 2 GB for the server and the dashboard, plus what one agent visit takes times `AGENTS_PARALLEL`, plus what one check command takes times `CHECKS_PARALLEL`.
+  - Memory: about 2 GB for the server and the dashboard, plus what one agent visit takes times `AGENTS_PARALLEL` plus the planner's containers, plus what one check command takes times `CHECKS_PARALLEL`.
   - Cores: every CPU but two (macOS and its file sharing need them) given to Docker Desktop. swarmloop starts a check command when the cores it names are free (four when it names none) and fewer than `CHECKS_PARALLEL` commands run, and gives each command those cores as its own.
   - On a smaller machine, lower `AGENTS_PARALLEL` and `CHECKS_PARALLEL`.
     The Readiness list shows the server's stalls when the machine is short: see [Troubleshooting](troubleshooting.md#server-stalls).

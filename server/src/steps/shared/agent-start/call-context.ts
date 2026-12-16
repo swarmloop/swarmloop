@@ -13,6 +13,17 @@ const TURN_STEP = 'backlog-plan';
 /** The steps whose name is the purpose of the call, when the caller names none. */
 const PLANNER_STEPS: readonly string[] = ['research', 'plan', 'plan-improve'];
 
+/** The purposes of the run planner's replies and merge looks, as the callers name them. */
+const PLANNER_PURPOSES: readonly string[] = ['answer-reviewer', 'answer-person', 'answer-part', 'merge-look'];
+
+/**
+ * Whether the call is the planner's: a backlog planner's turn, or a run planner's reply or merge look. These calls take
+ * no agent place. It reads what the request carries, not the purpose that `CallContexts` fills in from a step's name.
+ */
+export function plannerCall(request: Pick<AgentLaunchRequest, 'step' | 'call'>): boolean {
+  return request.step === TURN_STEP || PLANNER_PURPOSES.includes(request.call?.purpose ?? '');
+}
+
 /** What names a call to the log: the run's key and step, its purpose, and the attempt that runs it. */
 export type CallSubject = Pick<AgentLaunchRequest, 'key' | 'step' | 'liveStep' | 'call'> & {
   run: Pick<AgentLaunchRequest['run'], 'activeAttempt'>;

@@ -18,18 +18,19 @@ import { StartWaits } from './start-waits';
 const PLACE = 'Waiting for a free agent place (1 of 1 busy)';
 const KEY = 'K';
 
-/** A launcher over the real gate and the real start waits. Its first launch throws before it spawns; the next ones wait for a place. */
-function setup() {
+/** A launcher over the real gate and the real start waits. With `failFirst`, its first launch throws before it spawns; the next ones wait for a place. */
+function setup(failFirst = true) {
   const gate = new ContainerGate(new AppConfig(testEnv({ AGENTS_PARALLEL: 1 })));
   const startWaits = new StartWaits(gate, undefined as never);
   startWaits.onModuleInit();
   let waiting!: () => void;
   const reachedGate = new Promise<void>((resolve) => (waiting = resolve));
   let launches = 0;
+  const waited: string[] = [];
   const agent = {
     run: async (input: AgentRunInput) => {
       launches += 1;
-      if (launches === 1) {
+      if (failFirst && launches === 1) {
         throw new Error('docker is down');
       }
       // As AgentLaunch tells its owner: when the start waits, and once more when the spawn is over.
@@ -39,7 +40,9 @@ function setup() {
       };
       const release = await gate.admit(tell, input.runKey, {
         step: input.step,
+        withoutPlace: input.withoutPlace,
         onWait: () => {
+          waited.push(input.runKey);
           tell();
           waiting();
         },
@@ -60,17 +63,21 @@ function setup() {
     undefined,
     startWaits,
   );
-  return { gate, startWaits, launcher, reachedGate };
+  return { gate, startWaits, launcher, reachedGate, waited };
 }
 
 /** A launch of the key, with the store its owner writes the start wait through, and what that store was given. */
-function launchOf(): { request: AgentLaunchRequest; written: (StateReason | null)[] } {
+function launchOf(
+  key = KEY,
+  step = 'plan',
+  call?: AgentLaunchRequest['call'],
+): { request: AgentLaunchRequest; written: (StateReason | null)[] } {
   const written: (StateReason | null)[] = [];
   const request: AgentLaunchRequest = {
     root: mkdtempSync(join(tmpdir(), 'swarmloop-start-wait-')),
     run: {
       id: 1,
-      key: KEY,
+      key,
       agentCalls: 0,
       spentUsd: 0,
       activeAttempt: null,
@@ -79,8 +86,9 @@ function launchOf(): { request: AgentLaunchRequest; written: (StateReason | null
         return Promise.resolve();
       },
     } as unknown as RunEntity,
-    key: KEY,
-    step: 'plan',
+    key,
+    step,
+    ...(call ? { call } : {}),
     mode: 'agent',
     tools: 'all' as AgentLaunchRequest['tools'],
     runtime: 'cursor',
@@ -111,5 +119,44 @@ describe('AgentLauncher start wait', () => {
     await startWaits.settled();
     expect(second.written.at(-1)).toBeNull();
     expect(first.written).toEqual([]);
+  });
+
+  describe('with every agent place taken', () => {
+    const busy = (gate: ContainerGate) =>
+      gate.admit(jest.fn(), 'other', { step: 'implement', onWait: () => undefined });
+
+    it('runs a backlog planner turn and a reply of the run planner without a place, and keeps a plan start in the line', async () => {
+      const { gate, startWaits, launcher, reachedGate, waited } = setup(false);
+      const release = await busy(gate);
+      const turn = launchOf('turn-1', 'backlog-plan');
+      const reply = launchOf('reply', 'plan', { purpose: 'answer-reviewer' });
+      await launcher.launch(turn.request);
+      await launcher.launch(reply.request);
+      expect(waited).toEqual([]);
+      expect(turn.written).toEqual([]);
+      expect(reply.written).toEqual([]);
+      const plan = launchOf('plan-run');
+      const launched = launcher.launch(plan.request);
+      await reachedGate;
+      await startWaits.settled();
+      expect(waited).toEqual(['plan-run']);
+      expect(plan.written).toEqual([{ code: 'AGENT_PLACE', message: PLACE }]);
+      release();
+      await launched;
+    });
+
+    it('still holds a planner start while the server is paused, and runs it after resume', async () => {
+      const { gate, launcher } = setup(false);
+      await busy(gate);
+      gate.pause();
+      const part = launchOf('part', 'plan', { purpose: 'answer-part' });
+      let ended = false;
+      const launched = launcher.launch(part.request).then(() => (ended = true));
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(ended).toBe(false);
+      gate.resume();
+      await launched;
+      expect(part.written).toContainEqual(expect.objectContaining({ code: 'SERVER_PAUSE' }));
+    });
   });
 });

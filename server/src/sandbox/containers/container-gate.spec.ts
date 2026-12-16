@@ -210,6 +210,57 @@ describe('ContainerGate', () => {
       expect(gate.agentWait('one').running).toBe(1);
       gate.drop('two');
     });
+
+    describe('a start without a place', () => {
+      const unplaced = (step: string, told: string[] = []): AgentHold => ({ ...hold(step, told), withoutPlace: true });
+
+      it('is admitted at once while every place is taken and a start waits in the line, and says nothing', async () => {
+        const told: string[] = [];
+        const gate = limited(1);
+        await gate.admit(jest.fn(), 'busy', hold('implement'));
+        void gate.admit(jest.fn(), 'waiting', hold('plan')).catch(() => undefined);
+        await flush();
+        await gate.admit(jest.fn(), 'planner', unplaced('backlog-plan', told));
+        expect(told).toEqual([]);
+        expect(gate.running()).toBe(2);
+        gate.drop('waiting');
+      });
+
+      it('is not counted in the places, and its release gives back none', async () => {
+        const gate = limited(1);
+        await gate.admit(jest.fn(), 'busy', hold('implement'));
+        void gate.admit(jest.fn(), 'waiting', hold('plan')).catch(() => undefined);
+        await flush();
+        const release = await gate.admit(jest.fn(), 'planner', unplaced('backlog-plan'));
+        expect(gate.agentWait('planner')).toMatchObject({
+          steps: [],
+          running: 0,
+          text: expect.stringContaining('1 of 1'),
+        });
+        release();
+        await flush();
+        expect(gate.agentWait('waiting').steps).toEqual(['plan']);
+        expect(gate.running()).toBe(1);
+        gate.drop('waiting');
+      });
+
+      it('is held by the server pause, which its run shows, and goes on after resume', async () => {
+        const gate = limited(1);
+        await gate.admit(jest.fn(), 'busy', hold('implement'));
+        gate.pause();
+        const paused = jest.fn();
+        let started = false;
+        const planner = gate.admit(paused, 'planner', unplaced('backlog-plan')).then(() => (started = true));
+        await flush();
+        expect(paused).toHaveBeenCalledTimes(1);
+        expect(started).toBe(false);
+        expect(gate.startWait('planner')).toMatchObject({ code: 'SERVER_PAUSE' });
+        gate.resume();
+        await planner;
+        expect(gate.startWait('planner')).toBeNull();
+      });
+    });
+
     describe('startWait', () => {
       const place = 'Waiting for a free agent place (1 of 1 busy)';
 

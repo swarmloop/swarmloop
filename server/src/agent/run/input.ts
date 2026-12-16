@@ -79,6 +79,8 @@ export interface AgentRunInput {
    * once more when the spawn is over. The launch awaits each call.
    */
   onStartWait?: () => Promise<void>;
+  /** The start takes no agent place: the launcher sets it for a planner call; the server pause still holds it. */
+  withoutPlace?: boolean;
   /** `onLaunchEnd` runs when a launch ends, whatever the reason. */
   onLaunchEnd?: () => void;
   /** Called with each model request as it streams, priced at the launch's table. A repeated message id comes again with its latest usage. `launch` names the process of the call that streamed it. */
