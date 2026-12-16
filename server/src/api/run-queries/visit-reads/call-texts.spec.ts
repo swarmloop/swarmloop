@@ -10,7 +10,7 @@ import { AgentCallRepository } from '../../../history/agent-calls/agent-call.rep
 import { RunRepository } from '../../../history/runs/run.repository';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import { save, visit } from '../../../testing/runs.spec-helpers';
-import { meterDatabase } from '../../sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../database-meter.spec-helpers';
 import { seededBoot } from '../../runs-boot.spec-helpers';
 import { RunQueriesService } from '../run-queries.service';
 import { DataSource } from 'typeorm';

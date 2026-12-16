@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm';
-import { meterDatabase, type SqliteMeter } from '../../api/sqlite-meter.spec-helpers';
+import { meterDatabase, type DatabaseMeter } from '../../api/database-meter.spec-helpers';
 import { writeRunState, type RunStateChange } from '../../history/run-state';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import type { CallStart } from '../../history/agent-calls/agent-call';
@@ -23,7 +23,7 @@ async function withFigures(
     spend: (runKey: string | undefined, usd: number, turnKey?: string) => Promise<void>;
     advance: (ms: number) => void;
     put: (key: string, kind: string, body: string) => Promise<void>;
-    meter: SqliteMeter;
+    meter: DatabaseMeter;
   }) => Promise<void>,
 ): Promise<void> {
   const db = await repositoryDatabase();

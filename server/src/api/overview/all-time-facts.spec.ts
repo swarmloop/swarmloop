@@ -8,7 +8,7 @@ import { LoopEventEntity, RunEntity, StepStatEntity } from '../../history/entiti
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { FactsRepository as RealFactsRepository } from '../../history/stats/facts.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
-import { meterDatabase } from '../sqlite-meter.spec-helpers';
+import { meterDatabase } from '../database-meter.spec-helpers';
 import { AllTimeFactsService } from './all-time-facts';
 
 const EPICS: EpicFactsRow = {
