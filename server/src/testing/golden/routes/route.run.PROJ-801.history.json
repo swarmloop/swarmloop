@@ -1,0 +1,66 @@
+{
+  "calls": [],
+  "documents": [
+    {
+      "attempt": 0,
+      "body": "{\"prompt\":\"Ship the field of PROJ-801\\n\",\"tickets\":[],\"epic\":null,\"epics\":[],\"files\":[],\"pages\":[]}",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "kind": "requirements"
+    },
+    {
+      "attempt": 1,
+      "body": "The review found nothing.",
+      "createdAt": "2026-11-30T10:05:00.000Z",
+      "kind": "review_report"
+    }
+  ],
+  "exchanges": [
+    {
+      "durationMs": 300000,
+      "id": 1,
+      "model": "claude-opus-5-5",
+      "stepStatId": 1
+    },
+    {
+      "durationMs": 300000,
+      "id": 2,
+      "model": "claude-opus-5-5",
+      "stepStatId": 1
+    }
+  ],
+  "files": [],
+  "filesRemoved": false,
+  "launches": [
+    {
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "fromStep": null,
+      "phases": ["planning", "implementation", "checks", "code-review", "ci"]
+    }
+  ],
+  "loops": [],
+  "samples": [
+    {
+      "at": "2026-11-30T10:00:00.000Z",
+      "cpu": 12.5,
+      "memory": 2048,
+      "source": "agent",
+      "stepStatId": 1
+    }
+  ],
+  "stats": [
+    {
+      "attempt": 1,
+      "attemptId": null,
+      "cpuPeak": 12.5,
+      "durationMs": 300000,
+      "id": 1,
+      "logBytes": 0,
+      "memPeak": 2048,
+      "model": "claude-opus-5-5",
+      "step": "code-review",
+      "tokensIn": 3200,
+      "tokensOut": 680,
+      "usd": 0.42
+    }
+  ]
+}
