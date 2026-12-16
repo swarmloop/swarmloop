@@ -112,7 +112,7 @@ export class VisitRepository {
           updatedAt: visit.finishedAt,
           revision: () => 'revision + 1',
         })
-        .where('id = :id AND active_attempt IS :attemptId', { id, attemptId })
+        .where('id = :id AND active_attempt IS NOT DISTINCT FROM :attemptId', { id, attemptId })
         .execute();
       if (!moved.affected) return null;
       if (command) {

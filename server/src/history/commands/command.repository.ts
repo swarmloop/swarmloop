@@ -6,6 +6,7 @@ import type { CommandState, CommandType } from '../../contract/commands/command'
 import { insertAcceptedCommand } from './accepted-command';
 import { CommandEntity, RunEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
+import { likeAnyCase } from '../database/sql-dialect';
 import { transaction } from '../database/transaction';
 import type { StoredAgents } from '../../contract/api';
 import { storedState, ownerColumns } from '../run-state';
@@ -186,7 +187,7 @@ export class CommandRepository {
     const found = await this.commands
       .createQueryBuilder('command')
       .where('command.runId = :runId', { runId })
-      .andWhere("command.idempotencyKey LIKE :pattern ESCAPE '\\'", { pattern: `${escaped}%` })
+      .andWhere(likeAnyCase('command.idempotencyKey', ":pattern ESCAPE '\\'"), { pattern: `${escaped}%` })
       .orderBy('command.createdAt', 'DESC')
       .getMany();
     return found.find((command) => command.idempotencyKey?.startsWith(prefix)) ?? null;

@@ -22,7 +22,7 @@ export async function conditionalUpdate<T extends ObjectLiteral>(
     if (!column) {
       throw new SwarmloopError(`${metadata.name} has no column ${property}`);
     }
-    conditions.push(`${column.databaseName} IS :read${index}`);
+    conditions.push(`${column.databaseName} IS NOT DISTINCT FROM :read${index}`);
     parameters[`read${index}`] = driver.preparePersistentValue(readOf(property), column);
   });
   const result = await repository

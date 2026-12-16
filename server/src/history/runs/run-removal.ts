@@ -6,6 +6,7 @@ import { Clock } from '../../core/clock';
 import { runFolder } from '../../core/files/run-folder';
 import { LiveHub } from '../../live/live.hub';
 import { AgentCallTextRepository } from '../agent-calls/agent-call-text.repository';
+import { write } from '../database/raw-query';
 import { transaction } from '../database/transaction';
 import { removeTreeAsync, root } from '../files/run-paths';
 import { RunWaitEntity } from '../waits/run-wait.entity';
@@ -57,10 +58,9 @@ export class RunRemoval {
       const statIds = (await manager.find(StepStatEntity, { where: { runId: run.id }, select: { id: true } })).map(
         (stat) => stat.id,
       );
-      await manager.query(
-        `DELETE FROM step_event_outputs WHERE event_id IN (SELECT id FROM step_events WHERE run_id = ?)`,
-        [run.id],
-      );
+      await write(manager, `DELETE FROM step_event_outputs WHERE event_id IN (SELECT id FROM step_events WHERE run_id = :runId)`, {
+        runId: run.id,
+      });
       await manager.delete(StepEventEntity, { runId: run.id });
       await this.callTexts.removeOfStats(statIds, manager);
       if (statIds.length > 0) {
@@ -80,7 +80,7 @@ export class RunRemoval {
     if (statIds.length > 0) {
       await this.exchanges.delete({ stepStatId: In(statIds) });
     }
-    await this.dataSource.query(`DELETE FROM agent_steps WHERE owner_key = ?`, [run.key]);
+    await write(this.dataSource, `DELETE FROM agent_steps WHERE owner_key = :key`, { key: run.key });
     await this.stepStats.delete({ runId: run.id });
     await this.documents.delete({ runId: run.id });
     await this.loops.delete({ runId: run.id });
