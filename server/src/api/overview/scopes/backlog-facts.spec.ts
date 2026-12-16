@@ -6,7 +6,7 @@ import { DataSource } from 'typeorm';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { seededBoot } from '../../runs-boot.spec-helpers';
-import { meterDatabase } from '../../sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../database-meter.spec-helpers';
 import { NOW, backlogFactsOn, seedMilestone } from '../overview.spec-helpers';
 
 type App = Awaited<ReturnType<typeof seededBoot>>;

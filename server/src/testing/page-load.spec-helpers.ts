@@ -3,7 +3,7 @@ import { DataSource } from 'typeorm';
 import { PhaseTimes } from '../core/output/phase-times';
 import type { ViewPart } from '../contract/views/live';
 import type { OverviewRange, OverviewView } from '../contract/views/overview/period';
-import { meterDatabase, type SqliteMeter } from '../api/sqlite-meter.spec-helpers';
+import { meterDatabase, type DatabaseMeter } from '../api/database-meter.spec-helpers';
 import { BlockMeter, type BlockFigures } from './page-load-block.spec-helpers';
 import { connect, newSocket, pass, stopOverview } from './live-clients.spec-helpers';
 import {
@@ -44,7 +44,7 @@ export interface UpdateFigures {
 }
 
 /** The meter of the database, installed before the first query. */
-export function meterOf(app: TestApp): SqliteMeter {
+export function meterOf(app: TestApp): DatabaseMeter {
   return meterDatabase(app.app.get(DataSource));
 }
 
@@ -58,7 +58,7 @@ export function fakeHour(): void {
   });
 }
 
-async function load(meter: SqliteMeter, read: () => Promise<number>): Promise<FirstLoad> {
+async function load(meter: DatabaseMeter, read: () => Promise<number>): Promise<FirstLoad> {
   const began = performance.now();
   const { result, statements, characters } = await meter.measure(read);
   return { bytes: result, ms: performance.now() - began, statements, characters };
@@ -83,7 +83,7 @@ async function overviewBytes(app: TestApp, sockets: Socket[]): Promise<number> {
 /** The first load of each page: its bytes and real time, with nothing else running. */
 export async function firstLoads(
   app: TestApp,
-  meter: SqliteMeter,
+  meter: DatabaseMeter,
   sockets: Socket[],
 ): Promise<Record<LoadName, FirstLoad>> {
   const measured = (read: (reads: RouteReads) => Promise<unknown>) => async () => {
@@ -125,7 +125,7 @@ export async function firstLoads(
 export class UpdateTimes {
   private readonly phases: { name: string; began: number; ended: number }[] = [];
 
-  constructor(private readonly meter: SqliteMeter) {
+  constructor(private readonly meter: DatabaseMeter) {
     const real: PhaseTimes['time'] = Reflect.get(PhaseTimes.prototype, 'time');
     const phases = this.phases;
     jest.spyOn(PhaseTimes.prototype, 'time').mockImplementation(async function <T>(

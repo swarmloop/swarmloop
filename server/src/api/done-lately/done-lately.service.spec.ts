@@ -17,7 +17,7 @@ import { DoneFigures } from './done-figures';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { DoneLatelyController } from './done-lately.controller';
 import { doneLately, seedAcceptedMilestone, seedFinished, seedFinishedList } from './done-lately.spec-helpers';
-import { meterDatabase } from '../sqlite-meter.spec-helpers';
+import { meterDatabase } from '../database-meter.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 
 type App = Awaited<ReturnType<typeof seededBoot>>;

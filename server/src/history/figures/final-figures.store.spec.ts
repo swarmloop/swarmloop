@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm';
-import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { seedCall } from '../agent-calls/agent-call.spec-helpers';
 import { repositoryDatabase } from '../repository.spec-helpers';
