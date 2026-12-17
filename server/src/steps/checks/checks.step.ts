@@ -27,7 +27,7 @@ import { StepKernel } from '../step-kernel';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { drawnMockups } from '../shared/screens/drawn-mockups';
 import { captureScreens } from './screens-check';
-import { approvedLooks } from '../shared/screens/approved-looks';
+import { picturedPages } from '../shared/screens/approved-looks';
 import { checkMockupsFolder } from './mockups-check';
 import type { PlanMockup } from '../../agent-result/definitions/plan/plan';
 import type { RunEntity } from '../../history/entities';
@@ -89,7 +89,11 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
         mounts,
         opened.run.prompt,
         await this.plannedMockups(opened.run),
-        await this.picturedPages(opened.run),
+        await picturedPages(opened.run, {
+          config: this.config,
+          runs: this.kernel.runs,
+          documents: this.kernel.documents,
+        }),
       );
       const named = await failedCommands(this.environments, await ctx.reread(ARTIFACTS.issues), place);
       const result = await ctx.activity('Server checks', () => this.environments.check(place, named), checksLine);
@@ -132,12 +136,6 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     const { documents, runs } = this.kernel;
     const runIds = [run.id, ...(await runs.childLines(run)).map((child) => child.id)];
     return (await Promise.all(runIds.map((id) => drawnMockups(documents, id)))).flat();
-  }
-
-  /** The pages with an approved picture of the run or of a run above it: their committed HTML may be removed. */
-  private async picturedPages(run: RunEntity): Promise<string[]> {
-    const { documents, runs } = this.kernel;
-    return (await approvedLooks(run, { config: this.config, runs, documents })).map((look) => look.page);
   }
 
   /** The failed commands go back to implement as one issue; the `return` notes are stored with the failures. */

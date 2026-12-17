@@ -10,6 +10,7 @@ import { RunNames } from '../shared/reports/run-names';
 import { GitRefusal } from '../shared/git-work/git-refusal';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import { drawnMockups } from '../shared/screens/drawn-mockups';
+import { picturedPages } from '../shared/screens/approved-looks';
 import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
@@ -48,13 +49,18 @@ export class BranchStep extends BaseStep<typeof INPUTS> {
     // A run that has committed owns the commits of its branch. Before that, a branch of the same name was left by
     // an earlier run of this key, such as one removed in the panel.
     const committed = input.pipelineRef !== null;
-    // The plan's drawn mockups are in the worktree before the branch exists. The switch carries them onto it.
-    const mockups = await drawnMockups(this.kernel.documents, run.id);
+    // The plan's drawn mockups are in the worktree before the branch exists. The switch carries them onto it, and
+    // reads the pages with an approved picture as the mockups check does.
+    const { config, runs, documents } = this.kernel;
+    const writes = {
+      mockups: await drawnMockups(documents, run.id),
+      pictured: await picturedPages(run, { config, runs, documents }),
+    };
     await ctx.activity(
       `Check out ${name}`,
       async () => {
         for (const repo of repos) {
-          await this.branches.checkout(key, repo, branchOf(repo), committed, mockups);
+          await this.branches.checkout(key, repo, branchOf(repo), committed, writes);
         }
       },
       () => `on ${name}`,
