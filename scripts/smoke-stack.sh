@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Starts compose.yml alone, with no .env, in an empty directory and checks the stack answers.
 # The caller exports SWARMLOOP_REGISTRY and SWARMLOOP_VERSION of images that are already on this host.
+# The postgres image is the one exception: it is a published image, not built from this repository, so the script pulls it.
 set -eu
 
 # The closing `docker compose down -v` drops the fixed-name volumes, so an existing installation must not be here.
-for volume in swarmloop-data swarmloop-worktrees swarmloop-checkouts; do
+for volume in swarmloop-data swarmloop-worktrees swarmloop-checkouts swarmloop-postgres; do
   if docker volume inspect "$volume" > /dev/null 2>&1; then
-    echo "The volume $volume already exists on this Docker host; the closing docker compose down -v would drop swarmloop-data, swarmloop-worktrees and swarmloop-checkouts. Not starting." >&2
+    echo "The volume $volume already exists on this Docker host; the closing docker compose down -v would drop swarmloop-data, swarmloop-worktrees, swarmloop-checkouts and swarmloop-postgres. Not starting." >&2
     exit 1
   fi
 done
@@ -21,6 +22,7 @@ export SWARMLOOP_HOME="$work/home"
 trap 'docker compose logs; docker compose down -v' EXIT
 # Under QEMU a service can be up before it answers: retry the first request to each.
 retry=(--retry 20 --retry-all-errors --retry-delay 3)
+docker compose pull postgres
 docker compose up -d --wait --pull never
 curl -fsS "${retry[@]}" http://127.0.0.1:3920/health
 curl -fsS "${retry[@]}" http://127.0.0.1:3920/auth/first-run

@@ -82,6 +82,12 @@ export function testEnv(overrides: Partial<SwarmloopEnv> = {}): SwarmloopEnv {
     SWARMLOOP_ALLOW: '',
     SWARMLOOP_TOKEN: '',
     SWARMLOOP_SECRET: '',
+    DATABASE_HOST: 'postgres',
+    DATABASE_PORT: 5432,
+    DATABASE_NAME: 'swarmloop',
+    DATABASE_USER: 'swarmloop',
+    DATABASE_PASSWORD: '',
+    DATABASE_POOL: 10,
     ...overrides,
   };
 }

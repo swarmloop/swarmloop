@@ -14,8 +14,14 @@ COPY defaults.env /app/defaults.env
 RUN npm run build && npm prune --omit=dev
 
 # The engine stays on the host. This client talks to the mounted socket.
+# postgresql-client-16 (PGDG) gives the server pg_dump for the backup before a migration.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl \
+  && install -d /usr/share/keyrings \
+  && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/keyrings/postgresql.asc \
+  && echo 'deb [signed-by=/usr/share/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main' > /etc/apt/sources.list.d/pgdg.list \
+  && apt-get update \
+  && apt-get install -y --no-install-recommends postgresql-client-16 \
   && arch="$(dpkg --print-architecture)" \
   && case "$arch" in \
        arm64) docker_arch=aarch64 ;; \
