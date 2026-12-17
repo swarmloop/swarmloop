@@ -5,7 +5,7 @@ import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { milestoneWork } from '../../contract/steps/milestone-work';
 import { PhaseTimes } from '../../core/output/phase-times';
-import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { backlogHarness } from './main/backlog.spec-helpers';
 import type { BacklogChange } from '../../live/change';
 import { backlogQueriesOn } from './queries.spec-helpers';

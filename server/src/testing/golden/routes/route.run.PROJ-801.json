@@ -1,0 +1,209 @@
+{
+  "actions": [],
+  "backlog": {
+    "milestone": 1,
+    "name": "swarmloop",
+    "task": "shipped"
+  },
+  "brief": {
+    "instructions": [],
+    "planned": false,
+    "plannerChange": null,
+    "task": {
+      "backlog": "swarmloop",
+      "revision": 0,
+      "slug": "shipped"
+    },
+    "text": "Line 0 of shipped: change the field and prove it.\nLine 1 of shipped: change the field and prove it.\nLine 2 of shipped: change the field and prove it.\nLine 3 of shipped: change the field and prove it.\nLine 4 of shipped: change the field and prove it.\nLine 5 of shipped: change the field and prove it.\nLine 6 of shipped: change the field and prove it.\nLine 7 of shipped: change the field and prove it.\nLine 8 of shipped: change the field and prove it.\nLine 9 of shipped: change the field and prove it.\nLine 10 of shipped: change the field and prove it.\nLine 11 of shipped: change the field and prove it.\nLine 12 of shipped: change the field and prove it.\nLine 13 of shipped: change the field and prove it.\nLine 14 of shipped: change the field and prove it.\nLine 15 of shipped: change the field and prove it.\nLine 16 of shipped: change the field and prove it.\nLine 17 of shipped: change the field and prove it.\nLine 18 of shipped: change the field and prove it.\nLine 19 of shipped: change the field and prove it.\nLine 20 of shipped: change the field and prove it.\nLine 21 of shipped: change the field and prove it.\nLine 22 of shipped: change the field and prove it.\nLine 23 of shipped: change the field and prove it.\nLine 24 of shipped: change the field and prove it.\nLine 25 of shipped: change the field and prove it.\nLine 26 of shipped: change the field and prove it.\nLine 27 of shipped: change the field and prove it.\nLine 28 of shipped: change the field and prove it.\nLine 29 of shipped: change the field and prove it.\nLine 30 of shipped: change the field and prove it.\nLine 31 of shipped: change the field and prove it.\nLine 32 of shipped: change the field and prove it.\nLine 33 of shipped: change the field and prove it.\nLine 34 of shipped: change the field and prove it.\nLine 35 of shipped: change the field and prove it.\nLine 36 of shipped: change the field and prove it.\nLine 37 of shipped: change the field and prove it.\nLine 38 of shipped: change the field and prove it.\nLine 39 of shipped: change the field and prove it."
+  },
+  "conversation": {
+    "composer": "follow-up",
+    "entries": [],
+    "questions": [],
+    "replying": false,
+    "revisions": []
+  },
+  "currentStep": "done",
+  "delivery": [],
+  "dependsOn": [],
+  "items": [],
+  "key": "PROJ-801",
+  "lastPassFailure": null,
+  "launches": [
+    {
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "fromStep": null,
+      "phases": ["planning", "implementation", "checks", "code-review", "ci"]
+    }
+  ],
+  "merge": {
+    "merged": {
+      "demo": {
+        "at": "2026-11-30T10:00:00Z",
+        "by": "person",
+        "sha": "abc",
+        "url": "https://host.example/PROJ-801"
+      }
+    }
+  },
+  "mergeRequests": [],
+  "metrics": {
+    "attemptsChecks": 0,
+    "attemptsPipeline": 0,
+    "attemptsReview": 0,
+    "closedStarts": [],
+    "cpuPeak": 12.5,
+    "durationMs": 600000,
+    "memPeak": 2048,
+    "status": "done",
+    "tokens": 3880,
+    "usd": 0.42
+  },
+  "name": "Line 0 of shipped: change the field and prove it.",
+  "neededBy": [],
+  "outcome": "merged",
+  "paths": [],
+  "phases": [
+    {
+      "phase": "planning",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "requirements",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "prepare",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "research",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "plan",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "plan-improve",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "phase": "implementation",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "branch",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "implement",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "implement-improve",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "phase": "checks",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "checks",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "phase": "code-review",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-requirements",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-code",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-behavior",
+          "status": "idle"
+        },
+        {
+          "attempts": 1,
+          "current": false,
+          "name": "code-review",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "phase": "ci",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "commit",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "merge-request",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "pipeline",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": true,
+          "name": "done",
+          "status": "done"
+        }
+      ]
+    }
+  ],
+  "projects": ["demo"],
+  "reason": null,
+  "resume": "ready",
+  "returns": [],
+  "revision": 0,
+  "sentence": "This run is merged: its merge request is in the target branch.",
+  "startedBy": "test-admin",
+  "state": "done",
+  "stateReason": null,
+  "status": "done",
+  "stepStartedAt": null,
+  "title": "Task shipped",
+  "updatedAt": "2026-01-01T00:00:00.000Z",
+  "workspace": null
+}

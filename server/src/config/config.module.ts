@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { SystemClock, Clock } from '../core/clock';
 import { codeHostAdapters } from '../integrations/code-host/adapters';
 import { AppConfig, readEnv, type HostEnvKeys } from './env/env';
+import { DatabaseSecrets } from './env/database-secrets';
 import { DefaultsLayout } from './defaults/layout';
 import { envSchema } from './env/env.schema';
 import { applySettings, envFilePath, readSettings } from './env/load-env';
@@ -42,6 +43,7 @@ export class SwarmloopConfigModule {
           useFactory: (config: ConfigService) => new AppConfig(readEnv(config, hostEnvKeys())),
           inject: [ConfigService],
         },
+        DatabaseSecrets,
         { provide: Clock, useClass: SystemClock },
       ],
       exports: [AppConfig, Clock, SettingSources, DefaultsLayout],

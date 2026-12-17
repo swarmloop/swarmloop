@@ -123,6 +123,19 @@ jobs:
 
   server-test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: swarmloop
+          POSTGRES_INITDB_ARGS: '--locale=C --encoding=UTF8'
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -138,11 +151,35 @@ jobs:
           key: server-jest-${{ github.job }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-${{ github.sha }}
           restore-keys: server-jest-${{ github.job }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-
       # This runner runs only this job, so jest uses all its cores; `npm test` keeps half the cores for a host that agents and checks share.
+      # The runner's own Ubuntu release may not carry version 16, so the client comes from the PostgreSQL apt repository.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-16
       - run: npx jest --randomize --maxWorkers=100%
         working-directory: server
+        env:
+          DATABASE_HOST: localhost
+          DATABASE_PORT: '5432'
+          DATABASE_USER: postgres
+          DATABASE_PASSWORD: swarmloop
 
   server-test-seeds:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: swarmloop
+          POSTGRES_INITDB_ARGS: '--locale=C --encoding=UTF8'
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
     strategy:
       fail-fast: false
       matrix:
@@ -162,8 +199,19 @@ jobs:
           key: server-jest-${{ github.job }}-${{ matrix.seed }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-${{ github.sha }}
           restore-keys: server-jest-${{ github.job }}-${{ matrix.seed }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-
       # This runner runs only this job, so jest uses all its cores; `npm test` keeps half the cores for a host that agents and checks share.
+      # The runner's own Ubuntu release may not carry version 16, so the client comes from the PostgreSQL apt repository.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-16
       - run: npx jest --randomize --maxWorkers=100% --seed=${{ matrix.seed }}
         working-directory: server
+        env:
+          DATABASE_HOST: localhost
+          DATABASE_PORT: '5432'
+          DATABASE_USER: postgres
+          DATABASE_PASSWORD: swarmloop
 
   dashboard-test:
     runs-on: ubuntu-latest
@@ -295,7 +343,7 @@ jobs:
           const path = require('node:path');
           const root = fs.realpathSync(process.cwd());
           const selectors = ['COMPOSE_FILE', 'COMPOSE_PATH_SEPARATOR', 'COMPOSE_PROJECT_NAME', 'COMPOSE_PROFILES', 'COMPOSE_ENV_FILES', 'CHECKOUTS_ROOT', 'SWARMLOOP_HOME', 'SWARMLOOP_REPOS'];
-          const fixed = ['SWARMLOOP_ROOT', 'CHECKOUTS_ROOT', 'SWARMLOOP_API_HOST', 'SWARMLOOP_API_PORT', 'SWARMLOOP_UID', 'SWARMLOOP_REGISTRY', 'SWARMLOOP_VERSION', 'SWARMLOOP_PUBLIC_URL', 'SWARMLOOP_ENV_FILE'];
+          const fixed = ['SWARMLOOP_ROOT', 'CHECKOUTS_ROOT', 'SWARMLOOP_API_HOST', 'SWARMLOOP_API_PORT', 'SWARMLOOP_UID', 'SWARMLOOP_REGISTRY', 'SWARMLOOP_VERSION', 'SWARMLOOP_PUBLIC_URL', 'SWARMLOOP_ENV_FILE', 'DATABASE_HOST', 'DATABASE_PORT', 'DATABASE_PASSWORD'];
           // Settings the server image sets itself; compose must not pass them.
           const imageSet = ['SWARMLOOP_BUILD_VERSION', 'SWARMLOOP_BUILD_REVISION', 'SWARMLOOP_SOURCE_URL'];
           const keys = fs.readFileSync('defaults.env', 'utf8').split('\n').map((line) => /^([A-Z][A-Z0-9_]*)=/.exec(line)?.[1]).filter(Boolean);
@@ -328,7 +376,7 @@ jobs:
             check(mount?.type === 'bind' && mount.read_only === true && mount.source === source, '/app/host-data is not a read-only bind of ' + source + ' in ' + label);
           };
           const serverEnv = (config) => config.services.server.environment;
-          const fixedValues = { SWARMLOOP_ROOT: '/app', CHECKOUTS_ROOT: '/checkouts', SWARMLOOP_API_HOST: '0.0.0.0', SWARMLOOP_API_PORT: '3920', SWARMLOOP_ENV_FILE: '/app/stack/.env' };
+          const fixedValues = { SWARMLOOP_ROOT: '/app', CHECKOUTS_ROOT: '/checkouts', SWARMLOOP_API_HOST: '0.0.0.0', SWARMLOOP_API_PORT: '3920', SWARMLOOP_ENV_FILE: '/app/stack/.env', DATABASE_HOST: 'postgres', DATABASE_PASSWORD: 'swarmloop' };
 
           const plain = resolve({});
           const contexts = { 'agent-cursor': 'docker/sandbox', 'agent-claude': 'docker/sandbox', 'agent-codex': 'docker/sandbox', egress: 'docker/egress', renderer: 'docker/renderer', server: '', dashboard: '' };

@@ -6,7 +6,7 @@ name: swarmloop
 # To change a setting, copy its line from defaults.env into .env next to this file, or set it in the shell. The shell wins.
 # Compose control variables keep their Compose meaning:
 #   SWARMLOOP_HOME is where an old data/ folder is looked for (default: next to this file).
-# The data, the worktrees and the checkouts live in the Docker volumes swarmloop-data, swarmloop-worktrees and swarmloop-checkouts.
+# The data, the worktrees and the checkouts live in the Docker volumes swarmloop-data, swarmloop-worktrees and swarmloop-checkouts; the database lives in the volume swarmloop-postgres.
 #   SWARMLOOP_VERSION pins a release (default: latest) and SWARMLOOP_REGISTRY names the registry of the images.
 #   UID is the sandbox user. COMPOSE_FILE, if set, selects the files Compose reads.
 # An old `COMPOSE_FILE=compose.yml:compose.build.yml` line in .env names a file that is gone: delete it.
@@ -59,6 +59,24 @@ services:
       retries: 20
       start_period: 10s
 
+  # The server's database. It publishes no port: only the server reaches it, on the default network, on port 5432.
+  postgres:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DATABASE_NAME:-swarmloop}
+      POSTGRES_USER: ${DATABASE_USER:-swarmloop}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-swarmloop}
+      POSTGRES_INITDB_ARGS: '--locale=C --encoding=UTF8'
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
   server:
     image: ${SWARMLOOP_REGISTRY:-ghcr.io/swarmloop}/swarmloop-server:${SWARMLOOP_VERSION:-latest}
     restart: unless-stopped
@@ -75,6 +93,8 @@ services:
       - SWARMLOOP_REGISTRY=${SWARMLOOP_REGISTRY:-ghcr.io/swarmloop}
       - SWARMLOOP_VERSION=${SWARMLOOP_VERSION:-latest}
       - SWARMLOOP_ENV_FILE=/app/stack/.env
+      - DATABASE_HOST=postgres
+      - DATABASE_PASSWORD=${DATABASE_PASSWORD:-swarmloop}
       # Every other setting passes through only when it is set; otherwise defaults.env applies.
       # Compose takes a bare key from the shell, then from the .env next to this file. The server reads that .env from
       # /app/stack as well, and Settings shows a value that equals its line there as coming from .env.
@@ -152,6 +172,9 @@ services:
       - SWARMLOOP_ALLOW
       - SWARMLOOP_TOKEN
       - SWARMLOOP_SECRET
+      - DATABASE_NAME
+      - DATABASE_USER
+      - DATABASE_POOL
     volumes:
       - data:/app/data
       # The old data folder of the host. Only the start guard reads it, to refuse an empty volume before the move.
@@ -166,6 +189,8 @@ services:
         # A fixed address keeps 198.19.0.2 free for the egress proxy, which the server connects there.
         ipv4_address: 198.19.0.4
     depends_on:
+      postgres:
+        condition: service_healthy
       agent-cursor:
         condition: service_completed_successfully
       agent-claude:
@@ -228,3 +253,5 @@ volumes:
     name: swarmloop-checkouts
   worktrees:
     name: swarmloop-worktrees
+  postgres:
+    name: swarmloop-postgres

@@ -46,6 +46,12 @@ describe('redact', () => {
     expect(redact('pw abc', { A_PASSWORD: 'abc' })).toBe('pw abc');
   });
 
+  it('masks DATABASE_PASSWORD in a log line and in a URL', () => {
+    const env = { DATABASE_PASSWORD: 'pg-pass-77' };
+    expect(redact('login failed with pg-pass-77 on postgres', env)).toBe('login failed with *** on postgres');
+    expect(redact('postgres://swarmloop:pg-pass-77@postgres/swarmloop', env)).toBe('postgres://***@postgres/swarmloop');
+  });
+
   it('works without an env', () => {
     expect(redact('ghp_abc123')).toBe('***');
   });
