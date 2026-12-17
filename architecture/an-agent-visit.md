@@ -18,6 +18,12 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
    - for a part of an epic, where the attachments and images of each epic above it are;
    - for a child run, its parent's tasks, results and contract, but only what changed since its last prompt.
 
+   The prompt starts with one language rule, built from the `language` in the settings of the person the launch is for: the run's starter (for a part of an epic, the starter of its parent), or the backlog's owner for a planner turn.
+   Its first sentence is `Write in <language>, even when the request is in another language.`
+   For any language but English a second sentence follows: ``Code, comments, documentation and every other file in a repository, commit messages, and the `change` of a result are in English, unless the project's own rules name another language.``
+   With no person, a machine token or no saved language the rule is English, and it is read at every launch, so a change of the setting holds from the next one.
+   What goes into a repository, and the `change` of a result, stay in English: the branch, the commit and the merge request title are made from the `change`.
+
    It mounts the run's worktrees (read-only for reviewers) and the run's log folder, and starts the container behind the egress proxy.
    A part of an epic also mounts, read-only, the attachments and images folders of each epic above it, the nearest first, under `/work/brief/epics/<epic key>/`.
    The chat of the step's session group resumes.

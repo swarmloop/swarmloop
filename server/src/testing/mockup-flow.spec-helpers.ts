@@ -24,7 +24,7 @@ import { FakeScreenCapture } from './fakes/fake-screen-capture';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { createFlowHarness, setOrigin } from './flow-harness';
 import { gitWorktree } from './git-worktree.spec-helpers';
-import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
+import { BlockAgentRunner, PLAN_CHANGE, type ScriptedAnswer } from './result-answer';
 import { git, remember } from './runs.spec-helpers';
 
 export const OWNER = 'owner';
@@ -72,6 +72,7 @@ export function planOf(...drawings: Drawing[]): ScriptedAnswer {
   return {
     block: {
       summary: ['planned the screen'],
+      change: PLAN_CHANGE,
       plan: ['build the home page - files: web/home/page.tsx - proof: home.spec.ts'],
       covers: [['R1']],
       ...(drawings.length > 0 ? { mockups: drawings.map((drawing) => ({ screen: 'home', ...drawing })) } : {}),

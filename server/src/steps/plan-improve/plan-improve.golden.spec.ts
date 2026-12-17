@@ -2,7 +2,7 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { RepositoryDocs } from '../shared/subtasks/repository-docs';
 import { StepKernel } from '../step-kernel';
 import { result } from '../implement/implement.step.spec-helpers';
-import { resultAnswer } from '../../testing/result-answer';
+import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
 import { expectGolden } from '../../testing/step-trace.spec-helpers';
 import type { Subtask } from '../../contract/steps/subtask';
 import { withPlan } from '../plan/record';
@@ -33,7 +33,8 @@ const splitAnswer = (tasks: Subtask[]): string =>
   resultAnswer('Done.', {
     summary: ['checked'],
     contract: [{ id: 'item-1', text: 'the column is called `split`', owner: 'a' }],
-    tasks: tasks.map(({ status: _status, ...task }) => task),
+    tasks: tasks.map(({ status: _status, ...task }) => ({ ...task, change: PLAN_CHANGE })),
+    change: PLAN_CHANGE,
   });
 
 async function improve(agent: jest.Mock, tasks: Subtask[] = []) {
@@ -74,11 +75,15 @@ describe('plan-improve step golden traces', () => {
   const scenarios: [string, jest.Mock][] = [
     [
       'ok',
-      jest
-        .fn()
-        .mockResolvedValue(
-          result(resultAnswer('Done.', { summary: ['why'], plan: ['add the field', 'cover the empty case'] })),
+      jest.fn().mockResolvedValue(
+        result(
+          resultAnswer('Done.', {
+            summary: ['why'],
+            plan: ['add the field', 'cover the empty case'],
+            change: PLAN_CHANGE,
+          }),
         ),
+      ),
     ],
     ['swarmloop-error', jest.fn().mockRejectedValue(new SwarmloopError('agent refused the task'))],
     ['plain-error', jest.fn().mockRejectedValue(new Error('agent crashed'))],

@@ -142,6 +142,17 @@ describe('the backlog tier of the settings', () => {
       await app.close();
     }
   });
+
+  it('stores the language next to the agents, and a later save without it leaves none', async () => {
+    const { app, service } = await world();
+    try {
+      expect((await service.save('alice', { language: 'de' })).settings.language).toBe('de');
+      expect((await service.view('alice')).settings).toEqual({ language: 'de' });
+      expect((await service.save('alice', {})).settings.language).toBeUndefined();
+    } finally {
+      await app.close();
+    }
+  });
 });
 
 describe('the retention of the settings', () => {

@@ -4,7 +4,7 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { createFlowHarness } from './flow-harness';
 import { approvedRun } from './implement-flow.spec-helpers';
-import { BlockAgentRunner } from './result-answer';
+import { PLAN_CHANGE, BlockAgentRunner } from './result-answer';
 import { remember } from './runs.spec-helpers';
 
 const KEY = 'PROJ-441';
@@ -37,7 +37,7 @@ describe('replay after an invalid result', () => {
   it('gives implement the new checklist when replaying from plan after its answer failed', async () => {
     const blocks = new BlockAgentRunner({
       implement: invalid(),
-      plan: [{ block: { summary: ['new plan'], plan: [UPDATED_PLAN] } }],
+      plan: [{ block: { summary: ['new plan'], plan: [UPDATED_PLAN], change: PLAN_CHANGE } }],
     });
     flow = await createFlowHarness(KEY, { blocks, realImplement: 'all' });
     await approvedRun(flow, KEY, 'implement');

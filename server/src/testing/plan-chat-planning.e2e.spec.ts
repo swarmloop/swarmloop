@@ -7,7 +7,7 @@ import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { RunRepository } from '../history/runs/run.repository';
 import { PlannerTurns } from '../pipeline/planner/turns';
 import { readPlan } from '../steps/plan/record';
-import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
+import { PLAN_CHANGE, BlockAgentRunner, type ScriptedAnswer } from './result-answer';
 import { createTestApp, type TestApp } from './test-app';
 
 const KEY = 'PROJ-600';
@@ -15,7 +15,7 @@ const FIRST = ['add the field - files: a.ts - proof: a.spec.ts'];
 const REVISED = ['add the field and its index - files: a.ts - proof: a.spec.ts'];
 
 const block = (value: unknown): ScriptedAnswer => ({ block: value });
-const firstPlan = block({ summary: ['planned'], plan: FIRST, covers: [['R1']] });
+const firstPlan = block({ summary: ['planned'], change: PLAN_CHANGE, plan: FIRST, covers: [['R1']] });
 const person = (text: string, key = 'message-1') => ({
   key,
   role: 'person' as const,

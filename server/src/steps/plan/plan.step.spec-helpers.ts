@@ -13,7 +13,7 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import { AGENT_RUNNER } from '../../agent/run/runner';
 import { PipelineModule } from '../../pipeline/pipeline.module';
 import { SandboxService } from '../../sandbox/sandbox.service';
-import { resultAnswer } from '../../testing/result-answer';
+import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
 import { seedSession } from '../../testing/memory-agent-steps';
 import { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import { StepEventLog } from '../../history/documents/step-event.log';
@@ -44,12 +44,17 @@ export function result(responseText: string): AgentRunResult {
 
 /** The final answer of a plan that holds a checklist. */
 export function planBlock(items: string[], extra: Record<string, unknown> = {}): string {
-  return resultAnswer('Done.', { summary: ['why'], plan: items, ...extra });
+  return resultAnswer('Done.', {
+    summary: ['why'],
+    plan: items,
+    change: PLAN_CHANGE,
+    ...extra,
+  });
 }
 
 /** The final answer of a plan that stops on questions. */
 export function questionsBlock(questions: string[]): string {
-  return resultAnswer('Done.', { summary: ['stopped'], questions });
+  return resultAnswer('Done.', { summary: ['stopped'], questions, change: PLAN_CHANGE });
 }
 
 export async function boot(root: string, agent: jest.Mock, sandboxError?: Error, screenCapture?: ScreenCapture) {

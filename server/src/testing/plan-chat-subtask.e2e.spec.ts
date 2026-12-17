@@ -10,7 +10,7 @@ import { StarterBriefing } from '../steps/shared/starters/starter-briefing';
 import { readPlan } from '../steps/plan/record';
 import { asksForStarter } from '../steps/shared/starters/starter-asks';
 import { createFlowHarness } from './flow-harness';
-import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
+import { PLAN_CHANGE, BlockAgentRunner, type ScriptedAnswer } from './result-answer';
 import { remember } from './runs.spec-helpers';
 
 const PARENT = 'PROJ-710';
@@ -30,7 +30,7 @@ const task = (id: string): Subtask => ({
 });
 
 const block = (value: unknown): ScriptedAnswer => ({ block: value });
-const firstPlan = block({ summary: ['planned'], plan: FIRST, covers: [['R1'], ['R1']] });
+const firstPlan = block({ summary: ['planned'], change: PLAN_CHANGE, plan: FIRST, covers: [['R1'], ['R1']] });
 
 /** Sends a message while the first implement pass of the subtask runs, as a person does. */
 class MessageDuringImplement extends BlockAgentRunner {

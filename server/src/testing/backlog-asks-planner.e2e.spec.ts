@@ -15,7 +15,7 @@ import { BacklogQueries } from '../pipeline/backlog/queries';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { createFlowHarness, setOrigin } from './flow-harness';
-import { BlockAgentRunner, DEFAULT_RESEARCH, type ScriptedAnswer } from './result-answer';
+import { PLAN_CHANGE, BlockAgentRunner, DEFAULT_RESEARCH, type ScriptedAnswer } from './result-answer';
 import { remember } from './runs.spec-helpers';
 
 const KEY = 'b04';
@@ -35,7 +35,9 @@ describe('a question of a backlog run goes to the person only when the backlog p
   async function boot(planner: ScriptedAnswer[]): Promise<void> {
     const blocks = new BlockAgentRunner({
       research: [{ block: { ...DEFAULT_RESEARCH, questions: [QUESTION] } }],
-      plan: [{ block: { summary: ['needs an answer'], plan: [], questions: [QUESTION], tasks: [] } }],
+      plan: [
+        { block: { summary: ['needs an answer'], plan: [], questions: [QUESTION], tasks: [], change: PLAN_CHANGE } },
+      ],
       'backlog-plan': planner,
     });
     flow = await createFlowHarness(KEY, {

@@ -219,6 +219,9 @@ export class SettingsService {
     if (given.paysPastLimit !== undefined) {
       settings.paysPastLimit = given.paysPastLimit;
     }
+    if (given.language !== undefined) {
+      settings.language = given.language;
+    }
     return settings;
   }
 

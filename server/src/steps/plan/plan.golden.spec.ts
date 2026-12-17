@@ -2,7 +2,7 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { RepositoryDocs } from '../shared/subtasks/repository-docs';
 import { StepKernel } from '../step-kernel';
 import { result } from '../implement/implement.step.spec-helpers';
-import { resultAnswer } from '../../testing/result-answer';
+import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
 import { expectGolden } from '../../testing/step-trace.spec-helpers';
 import { goldenApp } from '../shared/prompts/model-golden.spec-helpers';
 import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
@@ -54,6 +54,7 @@ const splitReply = result(
         files: ['server/src/a.ts'],
         proof: 'a.spec.ts "reads it"',
         description: 'Adds the column.',
+        change: PLAN_CHANGE,
       },
       {
         id: 'api',
@@ -62,14 +63,20 @@ const splitReply = result(
         files: ['server/src/b.ts'],
         proof: 'b.spec.ts "sends it"',
         description: 'Sends it.',
+        change: PLAN_CHANGE,
       },
     ],
+    change: PLAN_CHANGE,
   }),
 );
 
 describe('plan step golden traces', () => {
   const written = result(
-    resultAnswer('Done.', { summary: ['covers the empty case'], plan: ['add the field', 'cover the empty case'] }),
+    resultAnswer('Done.', {
+      summary: ['covers the empty case'],
+      plan: ['add the field', 'cover the empty case'],
+      change: PLAN_CHANGE,
+    }),
   );
   const scenarios: [string, jest.Mock, string][] = [
     ['plan-written', jest.fn().mockResolvedValue(written), ''],

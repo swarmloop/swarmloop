@@ -30,6 +30,11 @@ interface ChangeResult {
   tasks?: { id: string; change?: GitChange }[];
 }
 
+/** What the names of a run are made of: the subject of its change, which is in English, else the ticket, the title or the prompt. */
+function summaryOf(requirements: string, run: Run, change: GitChange | undefined): string {
+  return change?.subject.trim() || summaryForBranch(requirements, run.key, run.title);
+}
+
 /** The one place that knows which name a run's branch, commits and merge request carry. */
 @Injectable()
 export class RunNames {
@@ -58,9 +63,9 @@ export class RunNames {
       return lines;
     }
     const requirements = await this.requirements(run);
-    const summary = summaryForBranch(requirements, run.key, run.title);
-    const before = summaryForBranch(requirements, run.key);
     const change = (await this.change(run)).change;
+    const summary = summaryOf(requirements, run, change);
+    const before = summaryForBranch(requirements, run.key);
     let shared = split ? ([...lines.values()][0] ?? null) : null;
     for (const repo of missing) {
       const name = shared ?? (await this.fresh(run, repo, summary, before, change));
@@ -170,7 +175,7 @@ export class RunNames {
   }
 
   private async summary(run: Run): Promise<string> {
-    return summaryForBranch(await this.requirements(run), run.key, run.title);
+    return summaryOf(await this.requirements(run), run, (await this.change(run)).change);
   }
 
   /** `before` is the summary a run had before titles named it: a worktree already on its name keeps it. */

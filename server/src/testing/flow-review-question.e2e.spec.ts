@@ -6,13 +6,14 @@ import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { RunRepository } from '../history/runs/run.repository';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
-import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
+import { PLAN_CHANGE, BlockAgentRunner, type ScriptedAnswer } from './result-answer';
 import { remember } from './runs.spec-helpers';
 
 const KEY = 'PROJ-870';
 const block = (value: unknown): ScriptedAnswer => ({ block: value });
 const firstPlan = block({
   summary: ['planned'],
+  change: PLAN_CHANGE,
   plan: ['add the field - files: a.ts - proof: a.spec.ts'],
   covers: [['R1']],
 });

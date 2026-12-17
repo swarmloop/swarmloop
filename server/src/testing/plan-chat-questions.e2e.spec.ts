@@ -5,7 +5,7 @@ import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
-import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
+import { PLAN_CHANGE, BlockAgentRunner, type ScriptedAnswer } from './result-answer';
 import { remember } from './runs.spec-helpers';
 
 const KEY = 'PROJ-710';
@@ -14,7 +14,7 @@ const QUESTION = 'Keep the cursor or the page number?';
 const ANSWER = 'Cursor, as in the brief.';
 
 const block = (value: unknown): ScriptedAnswer => ({ block: value });
-const firstPlan = block({ summary: ['planned'], plan: FIRST, covers: [['R1'], ['R1']] });
+const firstPlan = block({ summary: ['planned'], change: PLAN_CHANGE, plan: FIRST, covers: [['R1'], ['R1']] });
 const asks = (question: string): ScriptedAnswer =>
   block({ implementation: [], summary: ['stopped at a choice'], question });
 const done = block({ implementation: ['changed the field'], summary: ['implemented the plan'] });

@@ -1,4 +1,4 @@
-import { resultAnswer } from '../../testing/result-answer';
+import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
 import { handoffText } from '../shared/visits/handoff';
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
@@ -115,7 +115,9 @@ describe('plan step', () => {
     mkdirSync(join(root, 'worktrees', 'PROJ-48', 'billing-api'), { recursive: true });
     const agent = jest
       .fn()
-      .mockResolvedValueOnce(result(resultAnswer('Done.', { summary: ['stopped'], question: 'which column type?' })))
+      .mockResolvedValueOnce(
+        result(resultAnswer('Done.', { summary: ['stopped'], question: 'which column type?', change: PLAN_CHANGE })),
+      )
       .mockResolvedValueOnce(result(planBlock(['add the field'], { question: 'which column type?' })))
       .mockResolvedValueOnce(result(questionsBlock(['which column type?'])));
     const app = await boot(root, agent);
