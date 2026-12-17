@@ -9,7 +9,8 @@ import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
 import { DragHandle } from '../drag/row-handle';
 import type { DragTarget } from '../drag/use-row-drag';
 import { TaskMenu } from '../panel/task-menu';
-import type { Task } from './milestone-groups';
+import { MergeCell } from '../tasks/merge-button';
+import type { Task } from '../drag/milestone-groups';
 import { useOpenTask } from '../use-open-task';
 import { DependsChips } from './depends-chips';
 import { TaskExpansion, TaskNotes } from './task-details';
@@ -17,7 +18,6 @@ import {
   CostCell,
   CoversCell,
   isRunning,
-  MergeCell,
   ROW_COLUMNS,
   ROW_GAP,
   ROW_PADDING,

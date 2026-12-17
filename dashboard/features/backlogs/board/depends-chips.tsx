@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import { settled } from '@contract/steps/subtask';
-import type { Task } from './milestone-groups';
+import type { Task } from '../drag/milestone-groups';
 
 /** The tasks a task waits for, as chips: muted once that task is merged or skipped, amber while it is not. */
 export function DependsChips({ depends, tasks }: { depends: string[]; tasks: Task[] }): ReactElement {

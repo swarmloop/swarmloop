@@ -27,7 +27,9 @@ test('picking a backlog on the left leaves the page and the list where they were
   const message = page.getByRole('textbox', { name: 'Message to the planner' });
   await expect(message).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  const picked = page.getByRole('navigation', { name: 'Backlogs' }).getByRole('link', { name: /backlog-16/ });
+  // The last row of the list: the one that is in view when the list is scrolled to its end, so the click scrolls nothing.
+  const picked = page.getByRole('navigation', { name: 'Backlogs' }).getByRole('link').last();
+  const href = await picked.getAttribute('href');
   const list = await scrollBoxOf(picked);
   await scrollBoxToEnd(list);
   await scrollWindowToEnd(page);
@@ -38,7 +40,7 @@ test('picking a backlog on the left leaves the page and the list where they were
 
   await picked.click();
 
-  await expect(page).toHaveURL(/\/backlogs\/backlog-16\?planner=$/);
+  await expect(page).toHaveURL(`${href}?planner=`);
   await expect(message).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   expect(await windowScrollTop(page)).toBe(pageTop);

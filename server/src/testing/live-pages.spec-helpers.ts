@@ -173,7 +173,7 @@ class BacklogPage extends OpenPage {
         if (!gone.has(slug)) subtaskLines[slug] = (part && applyListPart(lines, part, (line) => line.runKey)) || lines;
       }
       for (const task of items.tasks.changed) {
-        if (Object.keys(task.subtaskCounts).length === 0 || subtaskLines[task.slug]) continue;
+        if (task.subtaskCounts === null || subtaskLines[task.slug]) continue;
         const found = await this.reads.json<BacklogSubtaskView[]>(`/backlogs/${BACKLOG}/tasks/${task.slug}/subtasks`);
         if (found.length > 0) subtaskLines[task.slug] = found;
       }

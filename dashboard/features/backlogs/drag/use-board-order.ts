@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { BacklogView } from '@contract/backlog/backlog';
 import { changeBacklogTask, moveBacklogMilestone } from '../../../lib/endpoints/backlog-endpoints';
-import type { DragTarget } from '../drag/use-row-drag';
+import type { DragTarget } from './use-row-drag';
 import { boardGroups, groupMilestone } from './milestone-groups';
 
 /** The id a milestone's drag handle carries; a task's is its slug. */

@@ -1,0 +1,166 @@
+import { useState, type ReactElement } from 'react';
+import type { Route } from 'next';
+import Link from 'next/link';
+import Box from '@mui/material/Box';
+import IconButton from '@mui/material/IconButton';
+import Typography from '@mui/material/Typography';
+import type { BacklogView } from '@contract/backlog/backlog';
+import { settled } from '@contract/steps/subtask';
+import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
+import { duration, money } from '../../../lib/format/format';
+import { RunStateIcon } from '../../run';
+import { taskWord } from '../board/task-cells';
+import { DragHandle } from '../drag/row-handle';
+import type { DragTarget } from '../drag/use-row-drag';
+import type { Task } from '../drag/milestone-groups';
+import { TaskMenu } from '../panel/task-menu';
+import { EpicBar, EpicCount, EpicSubtasks } from './epic-lines';
+import { MergeCell } from './merge-button';
+import { RunNowButton } from './run-now-button';
+import { StepBar } from './step-bar';
+
+const ABOVE_LINK = { position: 'relative', zIndex: 1 } as const;
+
+export interface TaskLineProps {
+  view: BacklogView;
+  task: Task;
+  owner: boolean;
+  onView: (view: BacklogView) => void;
+  /** The task's place in its whole milestone group; given to the Up next rows, which can be dragged. */
+  place?: DragTarget & { count: number };
+  onDrop?: (id: string, target: DragTarget) => void;
+}
+
+/** The slug of the first task this one depends on that is not merged or skipped yet. */
+function waitsFor(view: BacklogView, task: Task): string | null {
+  const slug = task.depends.find((depended) => {
+    const found = view.tasks.find((item) => item.slug === depended);
+    return found !== undefined && !settled(found);
+  });
+  return slug ?? null;
+}
+
+function Toggle({ task, open, onToggle }: { task: Task; open: boolean; onToggle: () => void }): ReactElement {
+  if (task.subtaskCounts === null) {
+    return <Box data-testid="toggle-cell" sx={{ width: 40, height: 40, flexShrink: 0 }} />;
+  }
+  return (
+    <IconButton
+      size="small"
+      aria-label={`${open ? 'Hide' : 'Show'} subtasks of ${task.title}`}
+      aria-expanded={open}
+      onClick={onToggle}
+      sx={{ ...ABOVE_LINK, width: 40, height: 40, flexShrink: 0 }}
+    >
+      <DisclosureIcon open={open} />
+    </IconButton>
+  );
+}
+
+/** The first line of a row: the title as the link to the run, the slug and the epic's count at the left, the time and the money at the right. */
+function TitleLine({ task }: { task: Task }): ReactElement {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'baseline', columnGap: 2, minWidth: 0 }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'baseline',
+          columnGap: 1,
+          rowGap: 0.5,
+          flex: 1,
+          minWidth: 0,
+        }}
+      >
+        <Box
+          component={Link}
+          href={`/runs/${task.key}` as Route}
+          sx={{
+            color: 'inherit',
+            fontSize: 14,
+            textDecoration: 'none',
+            overflowWrap: 'anywhere',
+            minWidth: 0,
+            '&::after': { content: '""', position: 'absolute', inset: 0 },
+          }}
+        >
+          {task.title}
+        </Box>
+        <Typography component="span" variant="caption" color="text.secondary" sx={{ fontFamily: 'var(--font-mono)' }}>
+          {task.slug}
+        </Typography>
+        <EpicCount task={task} />
+      </Box>
+      <Box sx={{ display: 'flex', columnGap: 2, flexShrink: 0 }}>
+        {task.elapsedMs > 0 ? (
+          <Typography component="span" variant="caption" sx={{ fontFamily: 'var(--font-mono)' }}>
+            {duration(task.elapsedMs)}
+          </Typography>
+        ) : null}
+        {task.usd > 0 ? (
+          <Typography component="span" variant="caption" sx={{ fontFamily: 'var(--font-mono)' }}>
+            {money(task.usd)}
+          </Typography>
+        ) : null}
+      </Box>
+    </Box>
+  );
+}
+
+/** The controls at the right of a row, above the link: what an Up next row waits for or Run now, the handle, Merge, the menu. */
+function Controls({ view, task, owner, onView, place, onDrop }: TaskLineProps): ReactElement {
+  const upNext = place !== undefined && task.runKey === null;
+  const waitsSlug = upNext ? waitsFor(view, task) : null;
+  return (
+    <Box sx={{ ...ABOVE_LINK, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+      {waitsSlug !== null ? (
+        <Typography variant="caption" color="text.secondary">
+          {`waits for ${waitsSlug}`}
+        </Typography>
+      ) : null}
+      {upNext && waitsSlug === null && owner ? <RunNowButton view={view} slug={task.slug} onView={onView} /> : null}
+      {upNext && onDrop ? <DragHandle label={task.title} id={task.slug} at={place} onDrop={onDrop} /> : null}
+      {owner && task.waitsForOk ? <MergeCell view={view} task={task} onView={onView} /> : null}
+      <TaskMenu view={view} task={task} owner={owner} onView={onView} />
+    </Box>
+  );
+}
+
+/** One task of a section: a row that opens its run, with its controls above the link. */
+export function TaskLine(props: TaskLineProps): ReactElement {
+  const { task, place } = props;
+  const [open, setOpen] = useState(false);
+  const plainRunning = task.run?.state === 'working' && task.subtaskCounts === null && task.step !== null;
+  return (
+    <Box
+      component="li"
+      data-drag-group={place?.group}
+      data-drag-index={place?.index}
+      sx={{
+        listStyle: 'none',
+        position: 'relative',
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'flex-start',
+        gap: 1,
+        minWidth: 0,
+        px: 1,
+        py: 0.5,
+        borderTop: 1,
+        borderColor: 'divider',
+      }}
+    >
+      <Toggle task={task} open={open} onToggle={() => setOpen(!open)} />
+      <Box sx={{ display: 'flex', alignItems: 'center', height: 40, flexShrink: 0 }}>
+        <RunStateIcon view={taskWord(task)} size={16} />
+      </Box>
+      <Box sx={{ flex: '1 1 240px', minWidth: 0, py: 1 }}>
+        <TitleLine task={task} />
+        <EpicBar task={task} />
+        {plainRunning && task.step !== null ? <StepBar step={task.step} /> : null}
+      </Box>
+      <Controls {...props} />
+      {open ? <EpicSubtasks name={props.view.name} task={task} /> : null}
+    </Box>
+  );
+}

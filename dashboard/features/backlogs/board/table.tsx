@@ -5,12 +5,12 @@ import type { BacklogView } from '@contract/backlog/backlog';
 import { usePhone } from '../../../lib/appearance/use-phone';
 import { AddTaskButton } from '../task-editing/task-editor';
 import { CompactBoardProvider, useWidthOf } from './compact-layout';
-import { boardGroups, type BoardGroup } from './milestone-groups';
+import { boardGroups, type BoardGroup } from '../drag/milestone-groups';
 import { ItemsHeader, MilestoneHeader, type MilestonePlace } from './milestone-header';
 import { ROW_COLUMNS, ROW_GAP, ROW_PADDING, ROW_WIDTH } from './task-cells';
 import { TaskCard } from './task-card';
 import { TaskRow } from './task-row';
-import { useBoardOrder } from './use-board-order';
+import { useBoardOrder } from '../drag/use-board-order';
 
 const COLUMNS = ['', '#', 'Id', 'Title', 'State', 'Depends on', 'Covers', 'Cost', 'Time', ''];
 

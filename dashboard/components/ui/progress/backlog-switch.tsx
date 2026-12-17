@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import type { OverviewScope } from '@contract/api';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -7,6 +7,8 @@ interface BacklogSwitchProps {
   scopes: OverviewScope[];
   selected: OverviewScope | null;
   onSelect: (name: string) => void;
+  /** What is drawn after All backlogs. */
+  children?: ReactNode;
 }
 
 function pillWords(scope: OverviewScope): string {
@@ -15,7 +17,7 @@ function pillWords(scope: OverviewScope): string {
 }
 
 /** One pill per backlog with its active milestone's percent, then All backlogs. */
-export function BacklogSwitch({ scopes, selected, onSelect }: BacklogSwitchProps): ReactElement {
+export function BacklogSwitch({ scopes, selected, onSelect, children }: BacklogSwitchProps): ReactElement {
   return (
     <Box role="group" aria-label="Backlog" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
       {scopes.map((scope) => (
@@ -30,6 +32,7 @@ export function BacklogSwitch({ scopes, selected, onSelect }: BacklogSwitchProps
           {pillWords(scope)}
         </Button>
       ))}
+      {children}
     </Box>
   );
 }

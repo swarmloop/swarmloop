@@ -3,10 +3,11 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { useOpenTask } from '../use-open-task';
 import { DependsChips } from './depends-chips';
-import { CostCell, isRunning, MergeCell, runProgress, StateCell, taskWord, TaskLinks, TimeCell } from './task-cells';
+import { CostCell, isRunning, runProgress, StateCell, taskWord, TaskLinks, TimeCell } from './task-cells';
 import { TaskExpansion, TaskNotes } from './task-details';
 import { TaskChevron, TaskHandle, TaskTitle, type TaskItemProps } from './task-row';
 import { TaskMenu } from '../panel/task-menu';
+import { MergeCell } from '../tasks/merge-button';
 
 /** One backlog task as a two-line card for a phone: id, title and state; then depends, cost and time. */
 export function TaskCard(props: TaskItemProps): ReactElement {

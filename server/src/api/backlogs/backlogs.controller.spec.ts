@@ -16,7 +16,7 @@ import { BacklogActions as ActionsToken } from '../../pipeline/backlog/actions/a
 import { BacklogsController } from './backlogs.controller';
 
 const VIEW = { name: 'shop' };
-const SUMMARY = { name: 'shop', repositories: [], mergeMode: 'green', paused: false, milestones: [], active: null };
+const SUMMARY = { name: 'shop', repositories: [], mergeMode: 'green', paused: false, milestones: [] };
 
 function controller() {
   const answer = jest.fn().mockResolvedValue(VIEW);

@@ -28,13 +28,8 @@ export function taskFiguresOn(app: { get<T>(token: Type<T>): T }, clock: Clock):
 }
 
 /** The backlog summaries over the repositories of an app, wired as the server wires them. */
-export function backlogSummariesOn(app: { get<T>(token: Type<T>): T }, clock: Clock): BacklogSummaries {
-  return new BacklogSummaries(
-    app.get(BacklogRepository),
-    app.get(BacklogSummaryReads),
-    app.get(BacklogChatRepository),
-    taskFiguresOn(app, clock),
-  );
+export function backlogSummariesOn(app: { get<T>(token: Type<T>): T }): BacklogSummaries {
+  return new BacklogSummaries(app.get(BacklogRepository), app.get(BacklogSummaryReads));
 }
 
 /** The backlog queries over the repositories of an app, wired as the server wires them. */
@@ -43,6 +38,6 @@ export function backlogQueriesOn(app: { get<T>(token: Type<T>): T }, clock: Cloc
     app.get(BacklogRepository),
     app.get(BacklogChatRepository),
     taskFiguresOn(app, clock),
-    backlogSummariesOn(app, clock),
+    backlogSummariesOn(app),
   );
 }

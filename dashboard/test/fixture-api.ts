@@ -102,6 +102,13 @@ async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
           (view) => ({ ...backlog.summaryOf(view), lastMessageAt: newestMessageAt(backlog.backlogChatView()) }),
         ),
       );
+    case '/backlog-figures':
+      return ok(
+        (await import('./fixtures/backlog-figures-fixtures')).backlogFiguresFor([
+          'swarmloop',
+          ...backlog.LISTED_BACKLOG_NAMES,
+        ]),
+      );
     case '/backlogs/swarmloop':
       return ok(backlog.boardBacklog());
     case '/backlogs/swarmloop/messages':
@@ -109,7 +116,13 @@ async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
     default:
       return (
         openedAnswer(pathname, backlog) ??
-        listedBacklogAnswer(pathname, backlog.LISTED_BACKLOG_NAMES, backlog.listedBacklog, backlog.backlogChatView) ??
+        listedBacklogAnswer(
+          pathname,
+          backlog.LISTED_BACKLOG_NAMES,
+          backlog.listedBacklog,
+          backlog.backlogChatView,
+          backlog.boardDecisions,
+        ) ??
         repositoryAnswer(pathname)
       );
   }
@@ -137,17 +150,19 @@ function newestMessageAt(chat: BacklogChatView): string | null {
   );
 }
 
-/** A listed backlog opens like the board's: its page and its chat. */
+/** A listed backlog opens like the board's: its page, its chat and the decisions the board has. */
 function listedBacklogAnswer(
   pathname: string,
   names: string[],
   page: (name: string) => BacklogView,
   chat: () => BacklogChatView,
+  decisions: () => unknown,
 ): Answer | undefined {
-  const match = /^\/backlogs\/([^/]+)(\/messages)?$/.exec(pathname);
+  const match = /^\/backlogs\/([^/]+)(\/messages|\/decisions)?$/.exec(pathname);
   const name = match === null ? undefined : names.find((one) => one === match[1]);
   if (match === null || name === undefined) return undefined;
-  return ok(match[2] === undefined ? page(name) : chat());
+  if (match[2] === undefined) return ok(page(name));
+  return ok(match[2] === '/messages' ? chat() : decisions());
 }
 
 /** The default branch of a repository of the board, as the board header asks: green. */

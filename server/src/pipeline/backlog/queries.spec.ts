@@ -3,9 +3,8 @@ import { AgentCallRepository } from '../../history/agent-calls/agent-call.reposi
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
-import { milestoneWork } from '../../contract/steps/milestone-work';
 import { PhaseTimes } from '../../core/output/phase-times';
-import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
+import { writeRunState } from '../../history/run-state';
 import { backlogHarness } from './main/backlog.spec-helpers';
 import type { BacklogChange } from '../../live/change';
 import { backlogQueriesOn } from './queries.spec-helpers';
@@ -75,10 +74,26 @@ describe('BacklogQueries view', () => {
 
       const view = await backlogQueriesOn(h.db.app, h.db.clock).view('shop');
 
-      expect(view.tasks[0]).toMatchObject({ usd: 3, subtaskCounts: { running: 1 } });
+      expect(view.tasks[0]).toMatchObject({
+        usd: 3,
+        mergedAt: null,
+        subtaskCounts: { merged: 0, running: 1, waiting: 0, total: 1 },
+      });
       expect((await backlogQueriesOn(h.db.app, h.db.clock).subtaskLines('shop', 'pay'))[0]).toMatchObject({
         runKey: 'pay-1-a',
         usd: 2,
+      });
+
+      const merge = { merged: { web: { sha: 'abc', by: null, at: '2026-01-01T00:00:00.000Z', url: null } } };
+      await h.runs.change('pay-1-a', (row) => writeRunState(row, { status: 'done', merge }));
+      await h.runs.change('pay-1', (row) =>
+        writeRunState(row, { status: 'done', merge, doneAt: '2026-02-03T04:05:06.000Z' }),
+      );
+      const merged = await backlogQueriesOn(h.db.app, h.db.clock).view('shop');
+
+      expect(merged.tasks[0]).toMatchObject({
+        mergedAt: '2026-02-03T04:05:06.000Z',
+        subtaskCounts: { merged: 1, running: 0, waiting: 0, total: 1 },
       });
       expect(view.milestones[0].cost).toEqual({ usd: 3.5, tasksUsd: 3, plannerUsd: 0.5 });
       expect(view.milestones[0].etaMs).toBeGreaterThan(0);
@@ -126,8 +141,6 @@ describe('BacklogQueries list', () => {
       const queries = backlogQueriesOn(h.db.app, h.db.clock);
 
       const [shop, lab] = await queries.list();
-      const view = await queries.view('shop');
-      const work = milestoneWork(view, 1);
 
       expect(shop).toEqual({
         name: 'shop',
@@ -138,14 +151,10 @@ describe('BacklogQueries list', () => {
           { number: 1, title: 'M1', status: 'active' },
           { number: 2, title: 'M2', status: 'proposed' },
         ],
-        active: { number: 1, settled: work.settled, total: work.total, usd: 4.75, etaMs: view.milestones[0].etaMs },
         changedAt: changed,
         lastMessageAt: second!.createdAt,
       });
-      expect(work).toMatchObject({ settled: 2, total: 6 });
-      expect(shop.active?.usd).toBe(view.milestones[0].cost.usd);
-      expect(shop.active?.etaMs).toBeGreaterThan(0);
-      expect(lab).toMatchObject({ name: 'lab', repositories: ['web'], active: null, lastMessageAt: null });
+      expect(lab).toMatchObject({ name: 'lab', repositories: ['web'], lastMessageAt: null });
     }));
 
   it('reads no description, decision, event or requirement', () =>
@@ -166,29 +175,13 @@ describe('BacklogQueries list', () => {
       }
     }));
 
-  it('sums the money of the tasks and their subtasks in one statement over the run rows', () =>
-    withHarness(async (h) => {
-      await seedShop(h);
-      const queries = backlogQueriesOn(h.db.app, h.db.clock);
-      const phases = new PhaseTimes(h.db.clock);
-      const meter = meterDatabase(h.db.app.get(DataSource));
-
-      const { result, sources: sent } = await meter.measure(() => queries.list(phases));
-      const [shop] = result;
-
-      expect(shop.active?.usd).toBe(4.75);
-      expect(sent.filter((sql) => /SUM\(.*FROM runs/s.test(sql))).toEqual([expect.stringContaining('spent_usd')]);
-      expect(sent.filter((sql) => sql.includes('agent_exchanges'))).toEqual([]);
-      expect(phases.line()).toMatch(/^backlogs \d+ ms, active tasks \d+ ms, money \d+ ms, time left \d+ ms$/);
-    }));
-
-  it('times its four reads as phases', () =>
+  it('times its read as a phase', () =>
     withHarness(async (h) => {
       const phases = new PhaseTimes(h.db.clock);
 
       await backlogQueriesOn(h.db.app, h.db.clock).list(phases);
 
-      expect(phases.line()).toMatch(/^backlogs \d+ ms, active tasks \d+ ms, money \d+ ms, time left \d+ ms$/);
+      expect(phases.line()).toMatch(/^backlogs \d+ ms$/);
     }));
 });
 
