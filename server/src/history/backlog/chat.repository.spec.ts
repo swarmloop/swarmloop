@@ -51,7 +51,10 @@ describe('BacklogChatRepository', () => {
       const { sources } = await meterDatabase(data).measure(() => db.chat.usdByMilestone(id));
       const source = sources.find((statement) => statement.includes('FROM backlog_turns'));
 
-      const plan = await data.query<{ detail: string }[]>(`EXPLAIN QUERY PLAN ${source}`, [id]);
+      const plan = await data.query<{ detail: string }[]>(
+        `EXPLAIN QUERY PLAN ${source}`,
+        Array.from(source?.match(/\?/g) ?? [], () => id),
+      );
 
       expect(plan.map((step) => step.detail).join(' ')).toContain(
         'USING COVERING INDEX IDX_backlog_turns_backlog_milestone_usd',
