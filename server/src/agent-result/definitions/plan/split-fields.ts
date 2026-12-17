@@ -47,8 +47,8 @@ export function coversKey(): Joi.ArraySchema {
     .description('One list of requirement ids per plan item, same order; [] when the plan has no list');
 }
 
-/** The schema of one task of a split plan. */
-export function taskSchema(): Joi.ObjectSchema {
+/** The schema of one task of a split plan. A run asked for its tasks requires the change of each; a stored task may have none. */
+export function taskSchema(asked = false): Joi.ObjectSchema {
   return Joi.object({
     id: Joi.string().required().description('A short slug'),
     title: Joi.string().required(),
@@ -57,7 +57,7 @@ export function taskSchema(): Joi.ObjectSchema {
     proof: Joi.string().required().description('The test or check that proves it'),
     description: Joi.string().required().description('What the task does, kept whole'),
     covers: list().default([]).description('Ids of the requirements the task serves'),
-    change: CHANGE_KEY,
+    change: asked ? CHANGE_KEY.required() : CHANGE_KEY,
   });
 }
 
@@ -75,14 +75,14 @@ export function storedContractKey(): Joi.ArraySchema {
   return Joi.array().items(Joi.alternatives().try(itemSchema(), text)).default([]);
 }
 
-/** The schema keys of a split answer, shared by `plan` and `plan_improve`. */
-export function splitKeys(): Record<string, Joi.Schema> {
+/** The schema keys of a split answer, shared by `plan` and `plan_improve`. A run asked for its tasks requires the change of each. */
+export function splitKeys(asked = false): Record<string, Joi.Schema> {
   return {
     contract: Joi.array()
       .items(itemSchema())
       .default([])
       .description('one decision every subtask follows per item; the text keeps its line breaks'),
-    tasks: Joi.array().items(taskSchema()).default([]).description('the tasks, and no plan'),
+    tasks: Joi.array().items(taskSchema(asked)).default([]).description('the tasks, and no plan'),
     keep: Joi.array()
       .items(
         Joi.object({

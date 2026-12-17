@@ -17,9 +17,16 @@ describe('settingsBody', () => {
     expect(checkInput(settingsBody, {})).toEqual({});
   });
 
+  it('accepts a language of the list', () => {
+    expect(checkInput(settingsBody, { language: 'uk' })).toEqual({ language: 'uk' });
+  });
+
   it.each([
     ['a body that is not an object', 'yes', 'must be of type object'],
     ['a paysPastLimit that is a string', { paysPastLimit: 'true' }, '"paysPastLimit" must be a boolean'],
+    ['a language written right to left', { language: 'ar' }, '"language" must be one of'],
+    ['a language that is not on the list', { language: 'xx' }, '"language" must be one of'],
+    ['a language that is a number', { language: 3 }, '"language" must be one of'],
     ['an unknown key', { theme: 'dark' }, '"theme" is not allowed'],
     ['agents that are a list', { agents: [] }, '"agents" must be of type object'],
     ['an unknown tier', { agents: { side: {} } }, '"agents.side" is not allowed'],

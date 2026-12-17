@@ -6,6 +6,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **Commit.**
   The server commits only the planned paths, as the starter (`run-author`), and pushes.
   Branch names, commit messages and titles follow the repository's own format, which is Conventional Commits by default.
+  The words of these names come from the run's `change` (type, scope and subject), which the plan always gives in English; a run planned with no `change` keeps its title.
   A name that the host refuses goes to the implement agent once.
   The rule it learns is written into the `git` section of the repository's `.swarmloop.json`.
 - **Merge request.**

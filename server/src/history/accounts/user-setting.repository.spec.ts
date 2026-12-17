@@ -29,6 +29,17 @@ describe('UserSettingRepository', () => {
     }
   });
 
+  it('reads back the language next to the agents', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const settings = db.app.get(UserSettingRepository);
+      await settings.save('ada', { agents: plan, language: 'uk' });
+      expect(await settings.read('ada')).toEqual({ agents: plan, language: 'uk' });
+    } finally {
+      await db.close();
+    }
+  });
+
   it('replaces the earlier save and drops a key left out', async () => {
     const db = await repositoryDatabase();
     try {

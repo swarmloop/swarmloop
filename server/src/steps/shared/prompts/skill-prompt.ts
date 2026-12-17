@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
+import { DEFAULT_LANGUAGE, languageOf } from '../../../contract/views/agent/languages';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { BACKLOG_ACTIONS_MARK, backlogActionsText } from './backlog-actions-text';
@@ -50,8 +51,14 @@ export const PLAN_EXECUTION_RULE = [
   'When revising an existing checklist, remove inherited planning-stage execution limits, but preserve explicit restrictions in the original task or later user instructions.',
 ].join(' ');
 
-export const AGENT_LANGUAGE_RULE =
-  "Always write in English, even when the request is in another language, except a field whose description says it is written in the person's language.";
+/** The rule that starts every launch: the language of the person it is for, and what stays in English whatever it is. */
+export function agentLanguageRule(code?: string): string {
+  const { code: found, english } = languageOf(code);
+  const writing = `Write in ${english}, even when the request is in another language.`;
+  return found === DEFAULT_LANGUAGE
+    ? writing
+    : `${writing} Code, comments, documentation and every other file in a repository, commit messages, and the \`change\` of a result are in English, unless the project's own rules name another language.`;
+}
 
 export const AGENT_FOREGROUND_RULE =
   'Run every command in the foreground and wait for it. When your answer ends, the process ends.';

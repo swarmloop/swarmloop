@@ -10,7 +10,7 @@ import { PlannerTurns } from '../pipeline/planner/turns';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { createFlowHarness } from './flow-harness';
 import { remember } from './runs.spec-helpers';
-import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
+import { BlockAgentRunner, PLAN_CHANGE, type ScriptedAnswer } from './result-answer';
 import type { TestApp } from './test-app';
 
 const KEY = 'PROJ-800';
@@ -24,6 +24,7 @@ const split = (id: string, depends: string[] = []) => ({
   files: [`src/${id}.ts`],
   proof: `${id}.spec.ts`,
   covers: ['R1'],
+  change: { type: 'feat', subject: `Do ${id}` },
 });
 const FIRST = [split('a'), split('b'), split('c', ['a'])];
 const NEW = split('d', ['c']);
@@ -31,12 +32,14 @@ const NEW = split('d', ['c']);
 const block = (value: unknown): ScriptedAnswer => ({ block: value });
 const planned = block({
   summary: ['planned'],
+  change: PLAN_CHANGE,
   contract: [{ id: 'item-1', text: 'store UTC', owner: 'a' }],
   tasks: FIRST,
   keep: [],
 });
 const improved = block({
   summary: ['checked'],
+  change: PLAN_CHANGE,
   contract: [{ id: 'item-1', text: 'store UTC', owner: 'a' }],
   tasks: FIRST,
   keep: [],
@@ -44,6 +47,7 @@ const improved = block({
 const withD = [...FIRST, NEW];
 const improvedWithD = block({
   summary: ['checked'],
+  change: PLAN_CHANGE,
   contract: [
     { id: 'item-1', text: 'store UTC', owner: 'a' },
     { id: 'item-2', text: 'd uses c', owner: 'a' },
@@ -132,6 +136,7 @@ describe('a person writes to the planner of a split run after its tasks started'
   it('refuses a plan-improve answer that rewrites a started task and asks again', async () => {
     const rewritten = block({
       summary: ['checked'],
+      change: PLAN_CHANGE,
       contract: [
         { id: 'item-1', text: 'store UTC', owner: 'a' },
         { id: 'item-2', text: 'd uses c', owner: 'a' },

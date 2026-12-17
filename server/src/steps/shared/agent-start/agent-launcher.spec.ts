@@ -23,6 +23,8 @@ import { AgentLauncher } from './agent-launcher';
 import { recordedEvents, spawnedChildren, type Child } from './agent-launcher.spec-helpers';
 import { pricedModels } from '../../../agent/models/stored-models.spec-helpers';
 import { LimitFailover } from '../limits/limit-failover';
+import { LaunchLanguage } from '../prompts/launch-language';
+import { AGENT_FOREGROUND_RULE, agentLanguageRule } from '../prompts/skill-prompt';
 
 /** Prices come from the stored table: a launch makes no network call, and a launch that fetched a price page would fail here. */
 let fetchSpy: jest.SpyInstance;
@@ -434,6 +436,56 @@ describe('AgentLauncher for an owner that is not a run', () => {
     });
     expect(run.mock.calls.map((call) => call[0].runtime)).toEqual(['claude', 'codex']);
     expect(recorded).toHaveLength(2);
+  });
+});
+
+describe('AgentLauncher language rule', () => {
+  const ran = { chatId: null, tokensIn: 0, tokensOut: 0, usd: 0, calls: 1, exitCode: 0, resumed: false, samples: [] };
+
+  async function launched(language: LaunchLanguage | undefined, login: string) {
+    const root = mkdtempSync(join(tmpdir(), 'swarmloop-launcher-language-'));
+    const run = jest.fn().mockResolvedValue(ran);
+    await new AgentLauncher(
+      { run } as never,
+      new RunStop(),
+      memoryAgentSteps(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      language,
+    ).launch({
+      root,
+      run: { id: 7, agentCalls: 0, spentUsd: 0, activeAttempt: null },
+      login,
+      key: 'turn-1',
+      step: 'backlog-plan',
+      mode: 'plan',
+      tools: 'plan',
+      runtime: 'claude',
+      model: 'm',
+      timeLimitMs: 1,
+      prompt: 'plan the backlog',
+      freshPrompt: 'plan the backlog again',
+      workspace: root,
+      mounts: [],
+    });
+    return run.mock.calls[0][0] as { prompt: string; freshPrompt: string };
+  }
+
+  it("starts the prompt and the fresh prompt with the rule of the login's language, then the foreground rule", async () => {
+    const settings = { read: async (login: string) => (login === 'ada' ? { language: 'uk' } : null) };
+    const input = await launched(new LaunchLanguage(settings as never, {} as never), 'ada');
+    const start = `${agentLanguageRule('uk')}\n${AGENT_FOREGROUND_RULE}\n\n`;
+    expect(input.prompt).toBe(`${start}plan the backlog`);
+    expect(input.freshPrompt).toBe(`${start}plan the backlog again`);
+  });
+
+  it('starts with the English sentence when there is no language service', async () => {
+    const input = await launched(undefined, 'ada');
+    expect(input.prompt).toBe(`${agentLanguageRule()}\n${AGENT_FOREGROUND_RULE}\n\nplan the backlog`);
   });
 });
 

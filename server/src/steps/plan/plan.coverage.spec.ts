@@ -6,7 +6,7 @@ import type { AgentRunInput } from '../../agent/run/runner';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { resultAnswer } from '../../testing/result-answer';
+import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
 import { boot, result, seed, writeChat, writeEnv } from './plan.step.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
@@ -15,18 +15,24 @@ const ITEMS = LIST.map((requirement) => `do ${requirement.id} - files: a.ts - pr
 const TASKS = [
   { id: 't1', title: 'Task one', files: ['f1.ts'], proof: 'f1.spec.ts', covers: ['R1', 'R2', 'R3', 'R4', 'R5'] },
   { id: 't2', title: 'Task two', files: ['f2.ts'], proof: 'f2.spec.ts', covers: ['R6', 'R7', 'R8', 'R9'] },
-].map((task) => ({ ...task, depends: [], description: 'Does it.' }));
+].map((task) => ({ ...task, depends: [], description: 'Does it.', change: PLAN_CHANGE }));
 
 const covering = (count: number, extra: Record<string, unknown> = {}): string =>
   resultAnswer('Done.', {
     summary: ['why'],
     plan: ITEMS.slice(0, count),
     covers: ITEMS.slice(0, count).map((_, index) => [`R${index + 1}`]),
+    change: PLAN_CHANGE,
     ...extra,
   });
 
 const split = (tasks: unknown[]): string =>
-  resultAnswer('Done.', { summary: ['why'], contract: [{ id: 'item-1', text: 'rule', owner: 'a' }], tasks });
+  resultAnswer('Done.', {
+    summary: ['why'],
+    contract: [{ id: 'item-1', text: 'rule', owner: 'a' }],
+    tasks,
+    change: PLAN_CHANGE,
+  });
 
 interface Options {
   list?: boolean;

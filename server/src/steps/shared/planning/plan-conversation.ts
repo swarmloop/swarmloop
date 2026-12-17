@@ -46,7 +46,7 @@ import { plannerStart, type LookStart } from '../prompts/look-start';
 import { requirementsBrief } from '../requirement-reads/requirements-brief';
 import { StartRefused } from '../agent-start/start-refused';
 import { correctCoverage } from './coverage-correction';
-import { currentPlan } from './current-plan';
+import { currentChange, currentPlan } from './current-plan';
 import { storedGraph } from '../subtasks/stored-graph';
 import { modelVisit } from '../prompts/model-visit';
 import { HOST_VISIT, isModelOutage, ModelHostUnavailable } from '../limits/model-host-unavailable';
@@ -264,7 +264,10 @@ export class PlanConversation {
       await this.record(ctx, reply, reason, null);
       return { outputs: kept };
     }
-    const changed = await this.changedPlan(ctx, completePlan(final), reply, reason, stored);
+    const planned = completePlan(final);
+    // A reply that gives no change keeps the one the run was planned with: its names come from it.
+    const change = planned.change ?? (await currentChange(this.documents, ctx.opened.run.key));
+    const changed = await this.changedPlan(ctx, change ? { ...planned, change } : planned, reply, reason, stored);
     return { outputs: [...changed.outputs, ...kept], handoff: changed.handoff };
   }
 
