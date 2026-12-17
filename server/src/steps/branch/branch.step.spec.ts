@@ -3,12 +3,15 @@ import type { TestingModule } from '@nestjs/testing';
 import { storeOrigins } from '../../testing/stored-origins.spec-helpers';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { Repository } from 'typeorm';
 import { SwarmloopConfigModule } from '../../config/config.module';
+import { AppConfig } from '../../config/env/env';
+import { briefFolderPath } from '../../core/files/brief-folders';
+import { attachmentsDir } from '../../history/files/run-paths';
 import { writeEnvOverrides } from '../../testing/env.spec-helpers';
 import { DocumentEntity } from '../../history/entities';
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -170,10 +173,25 @@ describe('branch step', () => {
     const HTML = '<html><body>Home</body></html>';
     const MOCKUP = 'design/mockups/home.html';
 
-    /** A run whose plan drew the home mockup into its worktree, still off its branch. */
-    async function drawn(prefix: string, key: string, onDisk: string): Promise<{ app: TestingModule; tree: string }> {
+    /**
+     * A run whose plan drew the home mockup into its worktree, still off its branch. `onDisk` is what the worktree
+     * holds of it (null: removed), `committed` its HTML on main, and `drew` false when no stored plan result drew it.
+     */
+    async function drawn(
+      prefix: string,
+      key: string,
+      onDisk: string | null,
+      options: { committed?: string; drew?: boolean } = {},
+    ): Promise<{ app: TestingModule; tree: string }> {
       const root = await mkdtemp(join(tmpdir(), prefix));
       const demo = repoWithMain(root, 'demo', SCREENS_MANIFEST);
+      if (options.committed !== undefined) {
+        mkdirSync(join(demo, 'design', 'mockups'), { recursive: true });
+        writeFileSync(join(demo, MOCKUP), options.committed);
+        git(demo, ['add', '.']);
+        git(demo, ['-c', 'user.email=dev@example.com', '-c', 'user.name=Dev', 'commit', '-m', 'mockup']);
+        git(demo, ['push', 'origin', 'main']);
+      }
       const tree = addDetached(demo, join(root, 'worktrees', key, 'demo'));
       const app = await boot(root);
       await seed(app, key, 'demo\n', 'Ship the field');
@@ -186,16 +204,37 @@ describe('branch step', () => {
         contract: [],
         keep: [],
       };
+      const mockups = options.drew === false ? [] : [{ screen: 'home', change: 'new' as const, html: HTML }];
       await app
         .get(DocumentRepository)
-        .putDocument(
-          run!,
-          ARTIFACTS.planResult.kind,
-          ARTIFACTS.planResult.format({ ...plan, mockups: [{ screen: 'home', change: 'new', html: HTML }] }),
-        );
-      mkdirSync(join(tree, 'design', 'mockups'), { recursive: true });
-      writeFileSync(join(tree, MOCKUP), onDisk);
+        .putDocument(run!, ARTIFACTS.planResult.kind, ARTIFACTS.planResult.format({ ...plan, mockups }));
+      if (onDisk === null) {
+        rmSync(join(tree, MOCKUP), { force: true });
+      } else {
+        mkdirSync(join(tree, 'design', 'mockups'), { recursive: true });
+        writeFileSync(join(tree, MOCKUP), onDisk);
+      }
       return { app, tree };
+    }
+
+    /** A later visit of the plan that names an approved picture for home and draws no mockup. */
+    async function pictureHome(app: TestingModule, key: string): Promise<void> {
+      const run = await app.get(RunRepository).findRun(key);
+      const dir = attachmentsDir(app.get(AppConfig), key);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'look.png'), 'png');
+      const later = {
+        summary: ['pictured'],
+        plan: ['build it - files: a - proof: b'],
+        questions: [],
+        tasks: [],
+        contract: [],
+        keep: [],
+        approvedLooks: [{ page: 'home', picture: `${briefFolderPath('attachments')}/look.png` }],
+      };
+      await app
+        .get(DocumentRepository)
+        .putDocument(run!, ARTIFACTS.planResult.kind, ARTIFACTS.planResult.format(later));
     }
 
     it('carries the mockup onto the feature branch', async () => {
@@ -251,6 +290,68 @@ describe('branch step', () => {
         const result = await app.get(PipelineService).step('branch', 'PROJ-42');
         expect(result.exitCode).toBe(1);
         expect(result.message).toContain('demo worktree is dirty: design/mockups/home.html');
+        expect(git(tree, ['branch', '--show-current'])).toBe('');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('puts back the earlier drawing of a page the plan now pictures, and takes the branch', async () => {
+      const { app, tree } = await drawn('swarmloop-branch-pictured-', 'PROJ-44', HTML);
+      try {
+        await pictureHome(app, 'PROJ-44');
+        const result = await app.get(PipelineService).step('branch', 'PROJ-44');
+        expect(result.exitCode).toBe(0);
+        expect(git(tree, ['branch', '--show-current'])).toBe('feature/PROJ-44-ship-the-field');
+        expect(existsSync(join(tree, MOCKUP))).toBe(false);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('puts back a pictured page drawn before to the committed HTML, whatever the drawing on disk', async () => {
+      const { app, tree } = await drawn('swarmloop-branch-restored-', 'PROJ-45', '<html>an older drawing</html>', {
+        committed: '<html>committed</html>',
+      });
+      try {
+        await pictureHome(app, 'PROJ-45');
+        expect((await app.get(PipelineService).step('branch', 'PROJ-45')).exitCode).toBe(0);
+        expect(git(tree, ['branch', '--show-current'])).toBe('feature/PROJ-45-ship-the-field');
+        expect(readFileSync(join(tree, MOCKUP), 'utf8')).toBe('<html>committed</html>');
+        expect(git(tree, ['status', '--porcelain'])).toBe('');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('takes the branch with the removal of the committed HTML of a pictured page no plan drew', async () => {
+      const { app, tree } = await drawn('swarmloop-branch-removed-', 'PROJ-46', null, {
+        committed: '<html>committed</html>',
+        drew: false,
+      });
+      try {
+        await pictureHome(app, 'PROJ-46');
+        expect((await app.get(PipelineService).step('branch', 'PROJ-46')).exitCode).toBe(0);
+        expect(git(tree, ['branch', '--show-current'])).toBe('feature/PROJ-46-ship-the-field');
+        expect(existsSync(join(tree, MOCKUP))).toBe(false);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('still refuses an edited HTML of a pictured page no plan drew, and any other path, by name', async () => {
+      const { app, tree } = await drawn('swarmloop-branch-pictured-edit-', 'PROJ-47', '<html>edited</html>', {
+        committed: '<html>committed</html>',
+        drew: false,
+      });
+      try {
+        await pictureHome(app, 'PROJ-47');
+        mkdirSync(join(tree, 'src'));
+        writeFileSync(join(tree, 'src', 'stray.ts'), 'export {};\n');
+        const result = await app.get(PipelineService).step('branch', 'PROJ-47');
+        expect(result.exitCode).toBe(1);
+        expect(result.message).toContain('design/mockups/home.html');
+        expect(result.message).toContain('src/stray.ts');
         expect(git(tree, ['branch', '--show-current'])).toBe('');
       } finally {
         await app.close();
