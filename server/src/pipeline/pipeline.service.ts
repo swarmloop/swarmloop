@@ -3,6 +3,7 @@ import { AppConfig } from '../config/env/env';
 import { RunStop } from '../agent/run/stop';
 import type { RunEntity } from '../history/entities';
 import { RunRepository } from '../history/runs/run.repository';
+import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { storedState } from '../history/run-state';
 import { waitsOnMerge } from '../contract/states/waits';
 import { DocumentRepository } from '../history/documents/document.repository';
@@ -30,6 +31,7 @@ import type { SubtaskStart } from '../steps/shared/subtasks/subtask-ops';
 import { PlannerTurns } from './planner/turns';
 import { RunReopen } from './lifecycle/run-reopen';
 import { PlannerOwnTurn } from './planner/own-turn';
+import { closeOpenQuestions } from './planner/skipped-questions';
 
 @Injectable()
 export class PipelineService implements OnApplicationBootstrap {
@@ -39,7 +41,7 @@ export class PipelineService implements OnApplicationBootstrap {
 
   constructor(
     private readonly runs: RunRepository,
-    documents: DocumentRepository,
+    private readonly documents: DocumentRepository,
     visits: VisitRepository,
     private readonly requirements: RequirementsStep,
     private readonly registry: StepRegistry,
@@ -59,6 +61,7 @@ export class PipelineService implements OnApplicationBootstrap {
     private readonly turns: PlannerTurns,
     private readonly reopening: RunReopen,
     private readonly ownTurn: PlannerOwnTurn,
+    private readonly chat: PlanChatStore,
   ) {
     this.instructions = new RunInstructions(runs, documents, registry);
     this.driver = new RunDriver(
@@ -143,6 +146,11 @@ export class PipelineService implements OnApplicationBootstrap {
     const full = await this.instructions.storeInstructions(fresh, name, text, start?.by ?? 'person');
     const failed = await this.backToDraft(fresh);
     if (failed) return failed;
+    await closeOpenQuestions(
+      { documents: this.documents, chat: this.chat, runs: this.runs },
+      fresh,
+      `started again from ${name}`,
+    );
     await this.runs.release(fresh, { status: 'waiting', currentStep: name });
     this.runStop.clear(key);
     return this.startDetached(key, {

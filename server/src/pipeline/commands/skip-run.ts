@@ -2,7 +2,7 @@ import { REASON } from '../../contract/states/run-state';
 import type { RunEntity } from '../../history/entities';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
-import { closeEpicQuestions, closeSkippedQuestions, type SkippedQuestionDeps } from '../planner/skipped-questions';
+import { closeOpenQuestions, type SkippedQuestionDeps } from '../planner/skipped-questions';
 
 /**
  * Stops the run of a skipped task, closes its open questions with `reason`, its epic's copy of them included, and ends
@@ -19,13 +19,11 @@ export async function skipRun(
   const stored = storedState(child);
   if (stored.outcome === 'skipped') {
     const kept = stored.reason?.message ?? reason;
-    await closeSkippedQuestions(deps, child, kept);
-    await closeEpicQuestions(deps, child, kept);
+    await closeOpenQuestions(deps, child, kept);
     return null;
   }
   await stop(child);
-  await closeSkippedQuestions(deps, child, reason);
-  await closeEpicQuestions(deps, child, reason);
+  await closeOpenQuestions(deps, child, reason);
   return deps.runs.change(child.key, (stopped) => {
     writeRunState(stopped, { status: 'done', reason: { code: REASON.skipped, message: reason } });
     stopped.stepStartedAt = null;

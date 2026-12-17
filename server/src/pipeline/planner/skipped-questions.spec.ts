@@ -4,11 +4,11 @@ import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
 import { latest } from '../../history/documents/latest-document';
-import { answered, renderAnswers } from '../../steps/shared/questions/answers';
+import { answered, openQuestions, renderAnswers } from '../../steps/shared/questions/answers';
 import { OPEN_ITEM_KINDS, openItems } from '../../steps/shared/questions/open-items';
 import { escalateToPerson, escalationLine } from './escalation';
 import { questionFor } from '../../steps/implement/split/questions';
-import { closeEpicQuestions, closeSkippedQuestions } from './skipped-questions';
+import { closeEpicQuestions, closeOpenQuestions, closeSkippedQuestions } from './skipped-questions';
 
 const REASON = 'this task was skipped';
 
@@ -124,6 +124,10 @@ describe('closeEpicQuestions', () => {
         [own[0], 'yes'],
         [own[1], REASON],
       ]);
+      expect(openQuestions((await documents.latestBody('epic-1', 'subtask_questions')) ?? '', [])).toEqual([
+        own[0],
+        sibling,
+      ]);
     } finally {
       await db.close();
     }
@@ -139,6 +143,34 @@ describe('closeEpicQuestions', () => {
 
       expect(await documents.latestBody('epic-1', 'answers')).toBeNull();
       expect(await answers()).toEqual(new Map());
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe('closeOpenQuestions', () => {
+  it("closes a run's open question, takes its escalation and closes the line its epic holds, with the reason", async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      const documents = db.app.get(DocumentRepository);
+      const chat = db.app.get(PlanChatStore);
+      const parent = await runs.openWaiting('epic-1', '/target');
+      await runs.openSubtask('epic-1-b', parent.id, 'b', parent.startedBy, parent.agents);
+      const part = await runs.change('epic-1-b', (row) => {
+        row.currentStep = 'research';
+      });
+      const asked = questionFor('b', 'second?', '2026-01-01T00:00:00.000Z');
+      await documents.putDocument(part, 'questions', '- first?\n');
+      await documents.putDocument(parent, 'subtask_questions', `- ${asked}\n`);
+      await chat.appendEntry(part.key, entry('escalate-a', 'escalation'));
+
+      await closeOpenQuestions({ documents, chat, runs }, part, REASON);
+
+      expect(answered((await documents.latestBody(part.key, 'answers')) ?? '').get('first?')).toBe(REASON);
+      expect(await chat.pendingEscalations(part.key)).toEqual([]);
+      expect(answered((await documents.latestBody(parent.key, 'answers')) ?? '').get(asked)).toBe(REASON);
     } finally {
       await db.close();
     }

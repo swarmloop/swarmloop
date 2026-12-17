@@ -7,6 +7,7 @@ import { RunRepository } from '../../../history/runs/run.repository';
 import type { RunEntity } from '../../../history/entities';
 import { RunRebase } from '../../../steps/run-rebase';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
+import { BlockedParts } from './blocked-parts';
 import { MainHeld } from './held';
 import { MainRebaseSend } from './rebase-send';
 import { brokenBuild, headOf, readMainsToWake, waitsForMain } from './readings';
@@ -34,7 +35,8 @@ interface NewHead {
  * that waits on the main wait, or one of whose parts does (not for main's environment, which is tried on a timer), and whose task waits for nothing now (a merged fix of main included, whatever main's CI
  * reads), is sent that `rebase` once per wait even when it already holds main's heads (a dependency that was skipped,
  * or one that merged in another repository), so it never stays waiting with words that no longer hold. Its move onto a
- * new head takes only green or no-CI heads.
+ * new head takes only green or no-CI heads. An epic that was held while its parts were blocked first has those parts
+ * resumed as a person's Resume does, and is sent its rebase in a later pass, once its parts are idle again.
  */
 @Injectable()
 export class EpicMainMoves {
@@ -46,6 +48,7 @@ export class EpicMainMoves {
     private readonly host: RepositoryHost,
     private readonly rebases: MainRebaseSend,
     private readonly documents: DocumentRepository,
+    private readonly blocked: BlockedParts,
   ) {}
 
   /**
@@ -68,10 +71,25 @@ export class EpicMainMoves {
         const wakes = held !== null && taskWait(shown, tasks, mains) === null;
         if (heads.length === 0 && !wakes) continue;
         if (!(await this.backlogs.isOpen(backlog.id as number))) break;
+        if (await this.resumesParts(epic, shown, tasks, mains)) continue;
         if (wakes) await this.wake(backlog, task, epic, held, mains);
         else await this.move(backlog, task, epic, heads);
       }
     }
+  }
+
+  /**
+   * An epic held on the main wait while its parts were blocked, whose task waits for nothing now, first has those parts
+   * resumed, as a person's Resume does. True when it did: its rebase, or its move, follows in a later pass, once its parts are idle.
+   */
+  private async resumesParts(
+    epic: RunEntity,
+    shown: BacklogTask,
+    tasks: BacklogTask[],
+    mains: Map<string, MainReading>,
+  ): Promise<boolean> {
+    if (!waitsForMain(epic) || taskWait(shown, tasks, mains) !== null) return false;
+    return this.blocked.resume(epic, storedState(epic).reason?.since ?? '');
   }
 
   private async newHeads(epic: RunEntity, task: BacklogTaskRecord, mains: Map<string, MainReading>) {
