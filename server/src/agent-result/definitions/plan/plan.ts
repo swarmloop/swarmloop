@@ -18,7 +18,7 @@ export interface PlanResult extends SplitFields {
   plan: string[];
   /** One list of requirement ids per plan item, in the order of the plan. */
   covers?: string[][];
-  /** What the change means, for its commit and merge request title; a stored plan may have none. */
+  /** What the change means, for its branch, commit and merge request title; a stored plan may have none. */
   change?: GitChange;
   questions: string[];
   name?: string;
@@ -94,7 +94,9 @@ const keys = {
 
 function schemaOf(hidden: string[], stored = false): Joi.ObjectSchema {
   // A field a run was not asked for is not described to it. An answer that sends one is told by the step's own check.
-  const used = stored ? { ...keys, contract: storedContractKey() } : keys;
+  const used = stored
+    ? { ...keys, contract: storedContractKey() }
+    : { ...keys, change: CHANGE_KEY.required(), ...splitKeys(true) };
   return Joi.object(keysFor(used, hidden))
     .unknown(hidden.length > 0)
     .custom((value: PlanResult, helpers) => {

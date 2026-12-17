@@ -12,7 +12,7 @@ import { DocumentEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import type { AgentRunInput } from '../../agent/run/runner';
-import { resultAnswer } from '../../testing/result-answer';
+import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
 import { boot, result, seed, storedTasks } from './plan-improve.step.spec-helpers';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { PipelineService } from '../../pipeline/pipeline.service';
@@ -20,7 +20,7 @@ import type { StoredAgents } from '../../contract/api';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
 const improved = (items: string[], extra: Record<string, unknown> = {}): string =>
-  resultAnswer('Done.', { summary: ['why'], plan: items, ...extra });
+  resultAnswer('Done.', { summary: ['why'], plan: items, change: PLAN_CHANGE, ...extra });
 const reply = improved(['add the field']);
 
 describe('plan-improve step', () => {
@@ -182,7 +182,15 @@ describe('plan-improve step', () => {
 });
 
 const correctedTasks = [
-  { id: 'column', title: 'Add the column', depends: [], files: ['a.ts'], proof: 'a.spec.ts', description: 'Adds it.' },
+  {
+    id: 'column',
+    title: 'Add the column',
+    depends: [],
+    files: ['a.ts'],
+    proof: 'a.spec.ts',
+    description: 'Adds it.',
+    change: PLAN_CHANGE,
+  },
   {
     id: 'api',
     title: 'Send it, and read it',
@@ -190,6 +198,7 @@ const correctedTasks = [
     files: ['b.ts'],
     proof: 'b.spec.ts',
     description: 'Sends it.',
+    change: PLAN_CHANGE,
   },
 ];
 
@@ -198,6 +207,7 @@ const splitAnswer = (extra: Record<string, unknown> = {}, tasks = correctedTasks
     summary: ['fixed the contract'],
     contract: [{ id: 'item-1', text: 'the column is called `split_on`', owner: 'a' }],
     tasks,
+    change: PLAN_CHANGE,
     ...extra,
   });
 
@@ -267,7 +277,7 @@ describe('plan-improve step with split', () => {
       status: index === 0 ? 'running' : 'merged',
       ...(index === 1 ? { merged: { demo: 'abc123' } } : {}),
     }));
-    const same = started.map(({ status: _status, merged: _merged, ...task }) => task);
+    const same = started.map(({ status: _status, merged: _merged, ...task }) => ({ ...task, change: PLAN_CHANGE }));
     const contract = [{ id: 'item-1', text: 'the column is called `split`', owner: 'a' }];
 
     it('refuses an answer that rewrites a started task and sends the reason back', async () => {
@@ -288,6 +298,7 @@ describe('plan-improve step with split', () => {
         files: ['d.md'],
         proof: 'd.spec.ts',
         description: 'Docs.',
+        change: PLAN_CHANGE,
       };
       const out = await improveSplit('PROJ-93', splitAnswer({ contract }, [...same, docs]), {
         stored: started,
@@ -378,7 +389,9 @@ describe('plan-improve step with split', () => {
           files: ['a.ts'],
           proof: 'a.spec.ts',
           description: 'Adds it.',
+          change: PLAN_CHANGE,
         })),
+        change: PLAN_CHANGE,
       });
     const prompts = (agent: jest.Mock) => agent.mock.calls.map((call) => (call[0] as AgentRunInput).prompt);
 

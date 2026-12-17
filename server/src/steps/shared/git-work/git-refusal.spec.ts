@@ -84,11 +84,11 @@ describe('GitRefusal', () => {
       return 'pushed';
     });
     expect(result).toBe('pushed');
-    expect(seen).toEqual([FEATURE, 'work/ship-the-field']);
+    expect(seen).toEqual([FEATURE, 'work/ship-it']);
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain('rule says no');
     expect(asked[0]).toContain(FEATURE);
-    expect(await names.branch(run, 'demo')).toBe('work/ship-the-field');
+    expect(await names.branch(run, 'demo')).toBe('work/ship-it');
     expect(
       stored.some((item) => item.kind === 'git_refusal' && item.body.startsWith('git-refusal:demo:branch\n')),
     ).toBe(true);
@@ -158,7 +158,7 @@ describe('GitRefusal', () => {
     await refusal.guard(scope, 'branch', async () => {
       seen = git(tree, ['branch', '--show-current']);
     });
-    expect(seen).toBe('work/ship-the-field');
+    expect(seen).toBe('work/ship-it');
     expect(asked).toHaveLength(1);
   });
 

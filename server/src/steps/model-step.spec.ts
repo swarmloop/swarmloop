@@ -20,7 +20,7 @@ import { agentFailure, combineAgentResults } from './shared/agent-start/agent-re
 import { modelVisit } from './shared/prompts/model-visit';
 import {
   AGENT_FOREGROUND_RULE,
-  AGENT_LANGUAGE_RULE,
+  agentLanguageRule,
   readerPrompt,
   skillPrompt,
   workingDirectoryBlock,
@@ -141,7 +141,7 @@ describe('working directory block', () => {
       workspace: root,
       mounts: [],
     });
-    expect(prompts[0]).toBe(`${AGENT_LANGUAGE_RULE}\n${AGENT_FOREGROUND_RULE}\n\nЗроби поле`);
+    expect(prompts[0]).toBe(`${agentLanguageRule()}\n${AGENT_FOREGROUND_RULE}\n\nЗроби поле`);
   });
 
   it('passes a continue prompt through without the English rule', async () => {
@@ -173,7 +173,7 @@ describe('working directory block', () => {
       workspace: root,
       mounts: [],
     });
-    expect(prompts[0]).toBe(`${AGENT_LANGUAGE_RULE}\n${AGENT_FOREGROUND_RULE}\n\nЗроби поле`);
+    expect(prompts[0]).toBe(`${agentLanguageRule()}\n${AGENT_FOREGROUND_RULE}\n\nЗроби поле`);
     expect(continues[0]).toBe('Finish the checklist.');
   });
 });

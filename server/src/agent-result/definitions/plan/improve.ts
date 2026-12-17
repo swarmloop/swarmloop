@@ -1,6 +1,7 @@
 import Joi from 'joi';
 import { defineResult, type ResultDefinition } from '../../result-definition';
 import type { Requirement } from '../../../contract/documents/requirement-list';
+import { CHANGE_KEY, type GitChange } from '../implementation/git-change';
 import { coversKey, keysFor, splitKeys, storedContractKey, type SplitFields } from './split-fields';
 
 /** What plan-improve hands to the server: the checked checklist or the checked split. An empty plan keeps the stored one. */
@@ -9,6 +10,8 @@ export interface PlanImproveResult extends SplitFields {
   plan: string[];
   /** One list of requirement ids per plan item, in the order of the plan. */
   covers?: string[][];
+  /** What the change means, for its branch, commit and merge request title; a stored result may have none. */
+  change?: GitChange;
   /** The requirements added or corrected, with the reason in the summary. */
   requirements?: Requirement[];
 }
@@ -20,6 +23,7 @@ const keys = {
     .default([])
     .description('The full corrected checklist, one per entry; [] keeps the plan, or when you split'),
   covers: coversKey(),
+  change: CHANGE_KEY,
   requirements: Joi.array()
     .items(
       Joi.object({
@@ -33,7 +37,9 @@ const keys = {
 };
 
 function schemaOf(hidden: string[], stored = false): Joi.ObjectSchema {
-  const used = stored ? { ...keys, contract: storedContractKey() } : keys;
+  const used = stored
+    ? { ...keys, contract: storedContractKey() }
+    : { ...keys, change: CHANGE_KEY.required(), ...splitKeys(true) };
   return Joi.object(keysFor(used, hidden))
     .unknown(hidden.length > 0)
     .custom((value: Partial<PlanImproveResult>, helpers) =>

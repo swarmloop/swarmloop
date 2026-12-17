@@ -10,7 +10,7 @@ import { readPlan } from '../steps/plan/record';
 import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
 import { createFlowHarness, useGitlabOrigin } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
-import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
+import { PLAN_CHANGE, BlockAgentRunner, type ScriptedAnswer } from './result-answer';
 import { git, remember } from './runs.spec-helpers';
 import { PlanChatService } from '../api/backlogs/plan-chat.service';
 import { PlannerTurns } from '../pipeline/planner/turns';
@@ -21,7 +21,7 @@ const FIRST = ['add the field - files: a.ts - proof: a.spec.ts', 'add the index 
 const AMENDED = [...FIRST, 'keep the old rows - files: c.ts - proof: c.spec.ts'];
 
 const block = (value: unknown): ScriptedAnswer => ({ block: value });
-const firstPlan = block({ summary: ['planned'], plan: FIRST, covers: [['R1'], ['R1']] });
+const firstPlan = block({ summary: ['planned'], change: PLAN_CHANGE, plan: FIRST, covers: [['R1'], ['R1']] });
 
 /** Sends a message while the first implement pass runs, as a person does. */
 class MessageDuringImplement extends BlockAgentRunner {
@@ -106,6 +106,9 @@ describe('a person writes to the planner after implement started, on a run that 
     expect(readPlan((await flow.app.app.get(DocumentRepository).latestBody(KEY, 'requirements')) ?? '')?.items).toEqual(
       AMENDED,
     );
+    // The reply gave no change: the plan it wrote keeps the one the run was planned with, which names its commit and title.
+    const written = await flow.app.app.get(DocumentRepository).latestBody(KEY, 'plan_result');
+    expect(JSON.parse(written ?? '{}').change).toEqual(PLAN_CHANGE);
     expect((await runOf())?.currentStep).toBe('done');
     const visits = await flow.app.app.get(VisitRepository).listStats((await runOf())!.id);
     expect(visits.map((visit) => visit.step).slice(0, 8)).toEqual([

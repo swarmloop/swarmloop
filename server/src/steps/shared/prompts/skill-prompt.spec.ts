@@ -5,7 +5,7 @@ import { BACKLOG_ACTIONS_MARK, backlogActionsText } from './backlog-actions-text
 import { NEAR_TESTS_MARK, NEAR_TESTS_RULE } from '../git-work/near-tests-rule';
 import { PLANNER_CORE_MARK, plannerCore, plannerCoreSection } from '../planning/planner-core';
 import { READING_WITH_A_READER_MARK, readingWithAReader } from '../requirement-reads/reader-asking';
-import { AGENT_LANGUAGE_RULE, readerPrompt, skillPrompt, skillSection, skillText } from './skill-prompt';
+import { agentLanguageRule, readerPrompt, skillPrompt, skillSection, skillText } from './skill-prompt';
 
 const skill = (name: string): string =>
   readFileSync(join(__dirname, '../../../../../skills', name, 'SKILL.md'), 'utf8');
@@ -444,12 +444,24 @@ describe('project rules in a skill prompt', () => {
   });
 });
 
-describe('the language rule', () => {
-  it("asks for English, except a field written in the person's language", () => {
-    expect(AGENT_LANGUAGE_RULE).toContain('Always write in English, even when the request is in another language');
-    expect(AGENT_LANGUAGE_RULE).toContain(
-      "except a field whose description says it is written in the person's language",
+describe('agentLanguageRule', () => {
+  const ENGLISH = 'Write in English, even when the request is in another language.';
+
+  it('is only its first sentence for English and for no language', () => {
+    expect(agentLanguageRule()).toBe(ENGLISH);
+    expect(agentLanguageRule('en')).toBe(ENGLISH);
+  });
+
+  it('names the language and keeps the repository and the change in English for another one', () => {
+    expect(agentLanguageRule('uk')).toBe(
+      'Write in Ukrainian, even when the request is in another language. ' +
+        "Code, comments, documentation and every other file in a repository, commit messages, and the `change` of a result are in English, unless the project's own rules name another language.",
     );
+    expect(agentLanguageRule('zh')).toContain('Write in Chinese (Simplified),');
+  });
+
+  it('is English for a code outside the list', () => {
+    expect(agentLanguageRule('xx')).toBe(ENGLISH);
   });
 });
 

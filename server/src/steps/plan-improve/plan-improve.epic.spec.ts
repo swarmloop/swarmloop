@@ -12,20 +12,28 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import { boot, result } from '../code-review/code-review.step.spec-helpers';
 import { writeEnv } from '../implement/implement.step.spec-helpers';
 import { BranchStep } from '../branch/branch.step';
-import { resultAnswer } from '../../testing/result-answer';
+import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
 import { withPlan } from '../plan/record';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
-const task = { title: 'Add the column', description: 'Adds it.', depends: [], files: ['a.ts'], proof: 'a.spec.ts' };
+const task = {
+  title: 'Add the column',
+  description: 'Adds it.',
+  depends: [],
+  files: ['a.ts'],
+  proof: 'a.spec.ts',
+  change: PLAN_CHANGE,
+};
 const stored = [{ ...task, id: 'column', status: 'pending' }];
 const tasksAnswer = (title: string, depends: string[] = []): string =>
   resultAnswer('Done.', {
     summary: ['checked'],
     contract: [{ id: 'item-1', text: 'the column is called `split_on`', owner: 'a' }],
     tasks: [{ ...task, id: 'column', title, depends }],
+    change: PLAN_CHANGE,
   });
-const planAnswer = resultAnswer('Done.', { summary: ['one run'], plan: ['add the field'] });
+const planAnswer = resultAnswer('Done.', { summary: ['one run'], plan: ['add the field'], change: PLAN_CHANGE });
 
 /** A split run waiting at `start`, with `EPIC_EFFORT` as given. */
 async function epicApp(
@@ -144,6 +152,7 @@ describe('plan-improve step of an epic', () => {
       summary: ['checked'],
       contract: [{ id: 'item-1', text: 'the column is called `split`', owner: 'a' }],
       tasks: [{ ...task, id: 'column', title: 'Add the column', depends: [] }],
+      change: PLAN_CHANGE,
     });
     const { app, visit, state } = await epicApp('PROJ-77', 'xhigh', [same], 'plan-improve', undefined, {
       split: 'off',

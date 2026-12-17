@@ -3,6 +3,7 @@ I restored repo-rules.
 ```json
 {
   "summary": ["restored repo-rules"],
+  "change": { "type": "feat", "scope": "plan", "subject": "Name the rule files" },
   "contract": [
     {
       "id": "rule-files",
@@ -14,6 +15,7 @@ I restored repo-rules.
     {
       "id": "runtime-rule-files",
       "title": "Name the rule files per runtime",
+      "change": { "type": "feat", "subject": "Name the rule files" },
       "depends": [],
       "files": ["server/src/integrations/agent-runtime/agent-runtime.ts"],
       "proof": "agent-runtime.spec.ts \"names the rule files\"",
@@ -22,6 +24,7 @@ I restored repo-rules.
     {
       "id": "prompt-rules",
       "title": "Put the rules in the prompts",
+      "change": { "type": "feat", "subject": "Name the rule files" },
       "depends": ["runtime-rule-files"],
       "files": ["server/src/steps/shared/skill-prompt.ts"],
       "proof": "skill-prompt.spec.ts \"names the rule files\"",
@@ -30,6 +33,7 @@ I restored repo-rules.
     {
       "id": "plan-skills",
       "title": "Teach the plan skill the rules",
+      "change": { "type": "feat", "subject": "Name the rule files" },
       "depends": ["prompt-rules"],
       "files": ["skills/plan/SKILL.md"],
       "proof": "skill-prompt.spec.ts \"plan skill\"",
@@ -38,6 +42,7 @@ I restored repo-rules.
     {
       "id": "repo-rules",
       "title": "Add the repository rules",
+      "change": { "type": "feat", "subject": "Name the rule files" },
       "depends": ["plan-skills"],
       "files": ["AGENTS.md", "README.md"],
       "proof": "check-structure.mjs",

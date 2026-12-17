@@ -4,7 +4,7 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { StepEventLog } from '../history/documents/step-event.log';
 import { RunRepository } from '../history/runs/run.repository';
 import { createFlowHarness } from './flow-harness';
-import { BlockAgentRunner } from './result-answer';
+import { PLAN_CHANGE, BlockAgentRunner } from './result-answer';
 import { remember } from './runs.spec-helpers';
 
 const KEY = 'PROJ-480';
@@ -18,6 +18,7 @@ const RESEARCH = { summary: ['researched the change'], questions: [], impact: []
 const plan = (count: number) => ({
   block: {
     summary: ['planned the change'],
+    change: PLAN_CHANGE,
     plan: ITEMS.slice(0, count),
     covers: ITEMS.slice(0, count).map((_, index) => [`R${index + 1}`]),
   },

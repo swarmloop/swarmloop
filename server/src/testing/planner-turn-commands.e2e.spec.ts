@@ -11,7 +11,7 @@ import { PlannerRunPort } from '../pipeline/backlog/planner/run-port';
 import { PlannerTurns } from '../pipeline/planner/turns';
 import { createFlowHarness } from './flow-harness';
 import { gapEpic, missing } from './gap-epic.spec-helpers';
-import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
+import { PLAN_CHANGE, BlockAgentRunner, type ScriptedAnswer } from './result-answer';
 import { writeChat } from '../steps/plan/plan.step.spec-helpers';
 
 const KEY = 'PROJ-481';
@@ -26,6 +26,7 @@ const SPLIT = (id: string) => ({
   files: [`src/${id}.ts`],
   proof: `${id}.spec.ts`,
   covers: ['R3'],
+  change: { type: 'feat', subject: `Do ${id}` },
 });
 const contract = [{ id: 'item-1', text: 'd is added', owner: 'a' }];
 const SPLIT_R = (id: string, covers: string) => ({ ...SPLIT(id), covers: [covers] });
@@ -46,6 +47,7 @@ const STANDING = [
     files: ['src/c.ts'],
     proof: 'The requirements review marks R3 met',
     covers: ['R3'],
+    change: PLAN_CHANGE,
   },
 ];
 const standing = [
@@ -65,6 +67,7 @@ const standing = [
 ];
 const improved = block({
   summary: ['checked'],
+  change: PLAN_CHANGE,
   contract: standing,
   tasks: [...STANDING, SPLIT_R('d', 'R3')],
   keep: [],

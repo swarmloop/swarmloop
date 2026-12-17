@@ -2,7 +2,7 @@ import type { AgentRunInput, AgentRunResult } from '../agent/run/runner';
 import { optionalLimit, splitList, type SwarmloopEnv } from '../config/env/env';
 import { shippedDefaults, validateSettings } from '../config/env/env.schema.spec-helpers';
 import { result } from '../steps/plan/plan.step.spec-helpers';
-import { resultAnswer } from './result-answer';
+import { PLAN_CHANGE, resultAnswer } from './result-answer';
 import type { FakeAgentRunner } from './test-app';
 
 /** What a default-only app takes from the harness and not from `defaults.env`: its own root, a free port and the token of the first admin. */
@@ -41,6 +41,7 @@ export function expectedEnv(isolation: Pick<SwarmloopEnv, (typeof ISOLATION_KEYS
 export function tasksAnswer(tasks: { id: string; depends?: string[] }[]): string {
   return resultAnswer('Done.', {
     summary: ['checked'],
+    change: PLAN_CHANGE,
     contract: [{ id: 'item-1', text: 'the field is called `split_on`', owner: 'a' }],
     tasks: tasks.map(({ id, depends = [] }) => ({
       id,
@@ -49,6 +50,7 @@ export function tasksAnswer(tasks: { id: string; depends?: string[] }[]): string
       files: [`${id}.ts`],
       proof: `${id}.spec.ts`,
       description: `Does ${id}.`,
+      change: { type: 'feat', subject: `Do ${id}` },
     })),
   });
 }
