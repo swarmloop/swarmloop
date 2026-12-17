@@ -93,6 +93,14 @@ export async function approvedLooks(
   return [...looks.values()];
 }
 
+/** The pages with an approved picture of the run or of a run above it: their committed HTML may be removed. */
+export async function picturedPages(
+  run: { key: string; parentRunId?: number | null },
+  deps: ResolveDeps & { documents: DocumentRepository },
+): Promise<string[]> {
+  return (await approvedLooks(run, deps)).map((look) => look.page);
+}
+
 /** The path of the look's picture as the viewer sees it: its own attachments, or those of the epic that holds it. */
 export function lookPicturePath(viewer: { key: string }, look: Picture): string {
   return look.owner === viewer.key
