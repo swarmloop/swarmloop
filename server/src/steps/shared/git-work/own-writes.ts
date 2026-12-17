@@ -28,6 +28,25 @@ export function ownWrites(
   return writes;
 }
 
+/** What a run's plan wrote before its branch exists: its drawn mockups, and the pages with an approved picture. */
+export interface PlanWrites {
+  mockups: PlanMockup[];
+  pictured: readonly string[];
+}
+
+/**
+ * The mockup paths of the pages with an approved picture that a plan visit drew: the picture is now the page's mockup,
+ * so what an earlier visit wrote there is no longer the plan's own write. Empty without screens.
+ */
+export function picturedDrawings(environment: EnvironmentConfig | undefined, writes: PlanWrites): string[] {
+  if (!environment) {
+    return [];
+  }
+  const drawn = new Set(writes.mockups.map((mockup) => mockup.screen));
+  const files = designFiles(environment);
+  return [...new Set(writes.pictured.filter((page) => drawn.has(page)))].map((page) => files.mockupPath(page));
+}
+
 /** The changed paths that are not the run's own writes: not planned, or planned and holding other content (a removal is content `null`). */
 export async function foreignPaths(
   tree: string,

@@ -3,7 +3,7 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { EnvironmentConfig } from '../../../environment/image/manifest-types';
-import { foreignPaths, ownWrites } from './own-writes';
+import { foreignPaths, ownWrites, picturedDrawings } from './own-writes';
 
 const base: EnvironmentConfig = { source: '.swarmloop.json', cache: [], checks: [] };
 const environment = (mockups?: string): EnvironmentConfig =>
@@ -26,6 +26,23 @@ describe('ownWrites', () => {
 
   it('has no writes without an environment', () => {
     expect(ownWrites(undefined, [home]).size).toBe(0);
+  });
+});
+
+describe('picturedDrawings', () => {
+  it('names the mockup path of a pictured page a plan visit drew, in the folder the project names', () => {
+    const writes = { mockups: [home], pictured: ['home', 'home'] };
+    expect(picturedDrawings(environment(), writes)).toEqual(['design/mockups/home.html']);
+    expect(picturedDrawings(environment('docs/ui/'), writes)).toEqual(['docs/ui/home.html']);
+  });
+
+  it('names no pictured page that no plan drew and no drawn page that is not pictured', () => {
+    expect(picturedDrawings(environment(), { mockups: [home], pictured: ['settings'] })).toEqual([]);
+    expect(picturedDrawings(environment(), { mockups: [], pictured: ['home'] })).toEqual([]);
+  });
+
+  it('names nothing without an environment', () => {
+    expect(picturedDrawings(undefined, { mockups: [home], pictured: ['home'] })).toEqual([]);
   });
 });
 
