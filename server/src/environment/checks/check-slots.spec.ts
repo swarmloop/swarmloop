@@ -1,4 +1,7 @@
-import { CheckSlots, LineTurn } from './check-slots';
+import { CheckSlots } from './check-slots';
+
+/** The order of a command whose run is as old as every other run of a test that sets no age. */
+const same = { age: '2026-01-01T00:00:00.000Z' };
 
 describe('CheckSlots', () => {
   it('numbers the places from 0 and keeps a command waiting when all are held', async () => {
@@ -6,14 +9,14 @@ describe('CheckSlots', () => {
       () => 3,
       () => undefined,
     );
-    const first = await slots.take('r', 1, () => undefined);
-    const second = await slots.take('r', 1, () => undefined);
-    const third = await slots.take('r', 1, () => undefined);
+    const first = await slots.take('r', 1, () => undefined, same);
+    const second = await slots.take('r', 1, () => undefined, same);
+    const third = await slots.take('r', 1, () => undefined, same);
     expect([first?.place, second?.place, third?.place]).toEqual([0, 1, 2]);
     const ahead: number[] = [];
     let fourth: number | undefined;
     void slots
-      .take('r', 1, (count) => ahead.push(count))
+      .take('r', 1, (count) => ahead.push(count), same)
       .then((taken) => {
         fourth = taken?.place;
       });
@@ -27,8 +30,8 @@ describe('CheckSlots', () => {
       () => 3,
       () => undefined,
     );
-    const taken = await Promise.all([0, 1, 2].map(() => slots.take('r', 1, () => undefined)));
-    const waiting = slots.take('r', 1, () => undefined);
+    const taken = await Promise.all([0, 1, 2].map(() => slots.take('r', 1, () => undefined, same)));
+    const waiting = slots.take('r', 1, () => undefined, same);
     taken[1]?.release();
     taken[1]?.release();
     expect((await waiting)?.place).toBe(1);
@@ -39,10 +42,10 @@ describe('CheckSlots', () => {
       () => 3,
       () => 8,
     );
-    const first = await slots.take('r', 4, () => undefined);
-    const second = await slots.take('r', 4, () => undefined);
+    const first = await slots.take('r', 4, () => undefined, same);
+    const second = await slots.take('r', 4, () => undefined, same);
     const ahead: number[] = [];
-    const third = slots.take('r', 4, (count) => ahead.push(count));
+    const third = slots.take('r', 4, (count) => ahead.push(count), same);
     second?.release();
     expect([first?.place, second?.place, (await third)?.place]).toEqual([0, 1, 1]);
     expect(ahead).toEqual([0]);
@@ -55,7 +58,7 @@ describe('CheckSlots', () => {
     );
     const places: number[] = [];
     const run = async (): Promise<void> => {
-      const taken = await slots.take('r', 1, () => undefined);
+      const taken = await slots.take('r', 1, () => undefined, same);
       places.push(taken?.place ?? -1);
       taken?.release();
     };
@@ -69,9 +72,9 @@ describe('CheckSlots', () => {
       () => undefined,
       (key) => key === 'stopped',
     );
-    expect(await slots.take('stopped', 1, () => undefined)).toBeNull();
-    const held = await slots.take('r', 1, () => undefined);
-    const waiting = slots.take('r', 1, () => undefined);
+    expect(await slots.take('stopped', 1, () => undefined, same)).toBeNull();
+    const held = await slots.take('r', 1, () => undefined, same);
+    const waiting = slots.take('r', 1, () => undefined, same);
     slots.drop('r');
     expect(await waiting).toBeNull();
     held?.release();
@@ -82,7 +85,7 @@ describe('CheckSlots', () => {
     /** Takes a place of `count` cores and records when it is given; `given()` is true from then on. */
     const takeOf = (slots: CheckSlots, count: number) => {
       const state: { given: boolean; cores?: number[] | null } = { given: false };
-      const taken = slots.take('r', count, none).then((place) => {
+      const taken = slots.take('r', count, none, same).then((place) => {
         state.given = true;
         state.cores = place?.cores;
         return place;
@@ -95,7 +98,7 @@ describe('CheckSlots', () => {
         () => 8,
         () => 8,
       );
-      const places = await Promise.all(Array.from({ length: 8 }, () => slots.take('r', 1, none)));
+      const places = await Promise.all(Array.from({ length: 8 }, () => slots.take('r', 1, none, same)));
       expect(places.map((place) => place?.cores)).toEqual([[0], [1], [2], [3], [4], [5], [6], [7]]);
       const ninth = takeOf(slots, 1);
       await Promise.resolve();
@@ -104,25 +107,18 @@ describe('CheckSlots', () => {
       expect((await ninth.taken)?.cores).toEqual([3]);
     });
 
-    it('keeps a command that names four cores waiting until four are free, and no later one passes it', async () => {
+    it('lets a later command of the run start on a core the wide one does not need, and still gives the wide one four cores', async () => {
       const slots = new CheckSlots(
         () => 8,
         () => 8,
       );
-      const small = await Promise.all(Array.from({ length: 6 }, () => slots.take('r', 1, none)));
+      const small = await Promise.all(Array.from({ length: 6 }, () => slots.take('r', 1, none, same)));
       const wide = takeOf(slots, 4);
       const later = takeOf(slots, 1);
-      await Promise.resolve();
-      expect([wide.state.given, later.state.given]).toEqual([false, false]);
-      small[0]?.release();
-      await Promise.resolve();
-      expect([wide.state.given, later.state.given]).toEqual([false, false]);
-      small[1]?.release();
-      expect((await wide.taken)?.cores).toEqual([0, 1, 6, 7]);
-      await Promise.resolve();
-      expect(later.state.given).toBe(false);
-      small[2]?.release();
-      expect((await later.taken)?.cores).toEqual([2]);
+      expect((await later.taken)?.cores).toEqual([6]);
+      expect(wide.state.given).toBe(false);
+      small.slice(0, 3).forEach((place) => place?.release());
+      expect((await wide.taken)?.cores).toEqual([0, 1, 2, 7]);
     });
 
     it('gives a command that names more cores than Docker has all of them, once none is held', async () => {
@@ -130,7 +126,7 @@ describe('CheckSlots', () => {
         () => 3,
         () => 8,
       );
-      const one = await slots.take('r', 1, none);
+      const one = await slots.take('r', 1, none, same);
       const all = takeOf(slots, 12);
       await Promise.resolve();
       expect(all.state.given).toBe(false);
@@ -143,7 +139,7 @@ describe('CheckSlots', () => {
         () => 3,
         () => 8,
       );
-      const held = await Promise.all(Array.from({ length: 3 }, () => slots.take('r', 1, none)));
+      const held = await Promise.all(Array.from({ length: 3 }, () => slots.take('r', 1, none, same)));
       const fourth = takeOf(slots, 1);
       await Promise.resolve();
       expect(fourth.state.given).toBe(false);
@@ -156,7 +152,7 @@ describe('CheckSlots', () => {
         () => 2,
         () => undefined,
       );
-      const places = await Promise.all([slots.take('r', 4, none), slots.take('r', 4, none)]);
+      const places = await Promise.all([slots.take('r', 4, none, same), slots.take('r', 4, none, same)]);
       expect(places.map((place) => place?.cores)).toEqual([null, null]);
       const third = takeOf(slots, 4);
       await Promise.resolve();
@@ -166,32 +162,33 @@ describe('CheckSlots', () => {
 
   describe('the order of the line', () => {
     const noop = (_ahead?: number): void => undefined;
+    const [older, younger] = [{ age: '2026-01-01T00:00:00.000Z' }, { age: '2026-01-02T00:00:00.000Z' }];
     /** Takes a place for a command and records its name when it gets one; the place is given back at once. */
     const takeIn = (
       slots: CheckSlots,
       order: string[],
       name: string,
-      turn: LineTurn,
+      key: string,
+      age: { age: string; ready?: Promise<unknown> },
       onAhead: (ahead: number) => void = noop,
     ) =>
-      slots.take(name, 1, onAhead, turn).then((taken) => {
+      slots.take(key, 1, onAhead, age).then((taken) => {
         order.push(name);
         taken?.release();
       });
 
-    it('a turn that holds a place puts its later command before a later turn’s waiting commands', async () => {
+    it('serves a command of an older run that arrives later before the waiting commands of a younger run', async () => {
       const slots = new CheckSlots(
         () => 1,
         () => undefined,
       );
-      const [turnA, turnB] = [new LineTurn(), new LineTurn()];
-      const held = await slots.take('a0', 1, noop, turnA);
+      const held = await slots.take('z', 1, noop, older);
       const order: string[] = [];
       const [aheadB1, aheadB2, aheadA]: number[][] = [[], [], []];
       const waiting = [
-        takeIn(slots, order, 'b1', turnB, (ahead) => aheadB1.push(ahead)),
-        takeIn(slots, order, 'b2', turnB, (ahead) => aheadB2.push(ahead)),
-        takeIn(slots, order, 'a1', turnA, (ahead) => aheadA.push(ahead)),
+        takeIn(slots, order, 'b1', 'b', younger, (ahead) => aheadB1.push(ahead)),
+        takeIn(slots, order, 'b2', 'b', younger, (ahead) => aheadB2.push(ahead)),
+        takeIn(slots, order, 'a1', 'a', older, (ahead) => aheadA.push(ahead)),
       ];
       expect([aheadA, aheadB1, aheadB2]).toEqual([[0], [0, 1], [1, 2]]);
       held?.release();
@@ -199,24 +196,152 @@ describe('CheckSlots', () => {
       expect(order).toEqual(['a1', 'b1', 'b2']);
     });
 
-    it('a turn that reached the line later never passes an earlier one', async () => {
+    it('serves runs of one age by key and the commands of one run by arrival', async () => {
       const slots = new CheckSlots(
         () => 1,
         () => undefined,
       );
-      const [turnA, turnB, turnC] = [new LineTurn(), new LineTurn(), new LineTurn()];
-      const held = await slots.take('a0', 1, noop, turnA);
+      const held = await slots.take('z', 1, noop, older);
       const order: string[] = [];
       const waiting = [
-        takeIn(slots, order, 'b1', turnB),
-        takeIn(slots, order, 'b2', turnB),
-        takeIn(slots, order, 'c1', turnC),
-        takeIn(slots, order, 'c2', turnC),
-        takeIn(slots, order, 'b3', turnB),
+        takeIn(slots, order, 'c1', 'c', older),
+        takeIn(slots, order, 'b1', 'b', older),
+        takeIn(slots, order, 'c2', 'c', older),
+        takeIn(slots, order, 'b2', 'b', older),
       ];
       held?.release();
       await Promise.all(waiting);
-      expect(order).toEqual(['b1', 'b2', 'b3', 'c1', 'c2']);
+      expect(order).toEqual(['b1', 'b2', 'c1', 'c2']);
+    });
+
+    describe('a command that waits for a ready promise', () => {
+      const gate = () => {
+        let open: () => void = noop;
+        const ready = new Promise<void>((resolve) => {
+          open = resolve;
+        });
+        return { ready, open };
+      };
+
+      it('keeps its place and shows in the ahead number of later commands, and starts once it is ready', async () => {
+        const slots = new CheckSlots(
+          () => 1,
+          () => undefined,
+        );
+        const held = await slots.take('z', 1, noop, older);
+        const { ready, open } = gate();
+        const order: string[] = [];
+        const [aheadGated, aheadLater]: number[][] = [[], []];
+        const gated = takeIn(slots, order, 'gated', 'a', { ...older, ready }, (ahead) => aheadGated.push(ahead));
+        const later = takeIn(slots, order, 'later', 'b', younger, (ahead) => aheadLater.push(ahead));
+        held?.release();
+        await Promise.resolve();
+        expect([order, aheadGated, aheadLater]).toEqual([[], [0], [1]]);
+        open();
+        await Promise.all([gated, later]);
+        expect([order, aheadLater]).toEqual([
+          ['gated', 'later'],
+          [1, 0],
+        ]);
+      });
+
+      it('is resolved with null when its run is dropped', async () => {
+        const slots = new CheckSlots(
+          () => 1,
+          () => undefined,
+        );
+        const { ready } = gate();
+        const waiting = slots.take('a', 1, noop, { ...older, ready });
+        slots.drop('a');
+        expect(await waiting).toBeNull();
+      });
+    });
+  });
+
+  describe('what an older command keeps', () => {
+    const none = (): void => undefined;
+    const [older, younger] = [{ age: '2026-01-01T00:00:00.000Z' }, { age: '2026-01-02T00:00:00.000Z' }];
+    const gate = () => {
+      let open: () => void = none;
+      const ready = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      return { ready, open };
+    };
+    /** Takes a place and records whether it was given; `given()` is true from then on. */
+    const watch = (slots: CheckSlots, key: string, count: number, order: { age: string; ready?: Promise<unknown> }) => {
+      const state: { given: boolean; cores?: number[] | null } = { given: false };
+      const taken = slots.take(key, count, none, order).then((place) => {
+        state.given = true;
+        state.cores = place?.cores;
+        return place;
+      });
+      return { state, taken };
+    };
+
+    it('on 8 CPUs keeps the cores a gated 6-core command lacks, so a younger 4-core command waits for it', async () => {
+      const slots = new CheckSlots(
+        () => 3,
+        () => 8,
+      );
+      const held = await slots.take('a', 4, none, older);
+      const { ready, open } = gate();
+      const wide = watch(slots, 'a', 6, { ...older, ready });
+      const other = watch(slots, 'b', 4, younger);
+      await Promise.resolve();
+      expect([wide.state.given, other.state.given]).toEqual([false, false]);
+      held?.release();
+      await Promise.resolve();
+      expect([wide.state.given, other.state.given]).toEqual([false, false]);
+      open();
+      expect((await wide.taken)?.cores).toEqual([0, 1, 2, 3, 4, 5]);
+      await Promise.resolve();
+      expect(other.state.given).toBe(false);
+      (await wide.taken)?.release();
+      expect((await other.taken)?.cores).toEqual([0, 1, 2, 3]);
+    });
+
+    it('on 16 CPUs starts the younger 4-core command at once, on cores the older one does not hold', async () => {
+      const slots = new CheckSlots(
+        () => 3,
+        () => 16,
+      );
+      await slots.take('a', 4, none, older);
+      const { ready } = gate();
+      const wide = watch(slots, 'a', 6, { ...older, ready });
+      const other = watch(slots, 'b', 4, younger);
+      expect((await other.taken)?.cores).toEqual([4, 5, 6, 7]);
+      expect(wide.state.given).toBe(false);
+    });
+
+    it('with Docker’s cores unknown counts the place its run holds as its gated command’s own', async () => {
+      const slots = new CheckSlots(
+        () => 2,
+        () => undefined,
+      );
+      await slots.take('a', 4, none, older);
+      const { ready } = gate();
+      const wide = watch(slots, 'a', 4, { ...older, ready });
+      const other = watch(slots, 'b', 4, younger);
+      expect((await other.taken)?.cores).toBeNull();
+      expect(wide.state.given).toBe(false);
+    });
+
+    it('with Docker’s cores unknown keeps the only place for a gated command whose run gave its place back', async () => {
+      const slots = new CheckSlots(
+        () => 1,
+        () => undefined,
+      );
+      const held = await slots.take('a', 4, none, older);
+      const { ready, open } = gate();
+      const wide = watch(slots, 'a', 4, { ...older, ready });
+      const other = watch(slots, 'b', 4, younger);
+      held?.release();
+      await Promise.resolve();
+      expect([wide.state.given, other.state.given]).toEqual([false, false]);
+      open();
+      await wide.taken;
+      expect([wide.state.given, other.state.given]).toEqual([true, false]);
     });
   });
 });
