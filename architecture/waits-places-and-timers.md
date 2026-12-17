@@ -16,11 +16,15 @@ Rule 10.
     Otherwise it tries main's environment build on a timer through the clock (every five minutes, one try per repository, run outside the scheduler pass so that a slow build holds nothing else, and read by the pass that follows), with the wait's words and record naming the next try, and when main's environment builds it sends the run one rebase.
     A merged fix and an ended registry or network outage wake the run the same way, with no resume by a planner or a person; a task that started before the fix task existed waits at its first agent start.
     A run outside a backlog is woken by its starter's Rebase, since that person is its planner;
-  - a task its backlog task depends on: a started task that gained a dependency (a person's or the backlog planner's change of its `depends` alone) is held when its run's current step ends, on the main wait (`WAITS_FOR_MAIN`) with the words a backlog task shows, `waiting for <task>`.
+  - a task its backlog task depends on: a started task that gained a dependency (a person's or the backlog planner's change of its `depends` alone) is held when its run's current step ends, or at once when its run waits on a person to clear a block (not a question, a return, a stall or a limit), on the main wait (`WAITS_FOR_MAIN`) with the words a backlog task shows, `waiting for <task>`.
+    A run that waits on a person starts no step, so the backlog pass holds it, before the main wakes, by the same hold; an epic one of whose parts waits on a limit is not held.
     The one check before every hop (`StartGate.admit`) releases the run to waiting and no step starts, so it holds no place; the first hop of a person's Resume asks it too.
     The main wake keeps it held while the task is not settled and, once it is merged or skipped, sends it the one plain Rebase of the red-main wake.
     That Rebase is keyed by the wait (its `since`) and the heads, so a task that is skipped on unchanged heads still wakes the run.
-    An epic that the epic's main move takes is not moved while its task waits for a task; once the task is settled, the epic's main move sends it one Rebase per wait (its `since` in the key), also on heads it already holds, so a skipped task wakes it too;
+    An epic that the epic's main move takes is not moved while its task waits for a task; once the task is settled, the epic's main move sends it one Rebase per wait (its `since` in the key), also on heads it already holds, so a skipped task wakes it too.
+    An epic held while its parts were blocked records those parts for that wait.
+    Once its task is settled, its main move first resumes the parts still blocked as a person's Resume does, then sends its Rebase once its parts are idle.
+    A part that blocks again waits on the person;
   - a free place;
   - a backlog task's turn: a planned run, a backlog task that has not started.
     It holds no place, no step, worktree or container runs for it, and the backlog scheduler is its one wake rule: it starts the run when its turn comes.

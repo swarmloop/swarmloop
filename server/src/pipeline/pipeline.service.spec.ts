@@ -25,6 +25,9 @@ import { withPlan } from '../steps/plan/record';
 import { RunHosts } from '../integrations/code-host/run-hosts';
 import { FetchFailed } from '../core/errors/swarmloop-error';
 import { renderMergeRequest } from '../steps/merge-request/record';
+import { PlanChatStore } from '../history/backlog/plan-chat.store';
+import { answered } from '../steps/shared/questions/answers';
+import { questionFor } from '../steps/implement/split/questions';
 import { PipelineModule } from './pipeline.module';
 import { CommandService } from './commands/command.service';
 import { PipelineService } from './pipeline.service';
@@ -161,6 +164,51 @@ describe('pipeline service', () => {
     }
   });
 
+  it('closes the open questions of a run a Replay starts again, its epic line and its planner escalation with it', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-replay-questions-'));
+    const app = await boot(root);
+    try {
+      const pipeline = app.get(PipelineService);
+      const runs = app.get(RunRepository);
+      const documents = app.get(DocumentRepository);
+      const chat = app.get(PlanChatStore);
+      const parent = await runs.begin('PROJ-68', 'prepare');
+      await runs.openSubtask('PROJ-68-b', parent.id, 'b', parent.startedBy, parent.agents);
+      const part = await runs.change('PROJ-68-b', (row) => {
+        row.currentStep = 'research';
+        writeRunState(row, { status: 'waiting', reason: { code: 'NEEDS_ANSWERS', message: 'asks' } });
+      });
+      await documents.putDocument(part, 'requirements', '{"prompt":"ship the field"}\n');
+      await documents.putDocument(part, 'questions', '- first?\n- second?\n');
+      await documents.putDocument(part, 'answers', 'question: first?\nanswer: yes\n');
+      const asked = questionFor('b', 'third?', '2026-01-01T00:00:00.000Z');
+      await documents.putDocument(parent, 'subtask_questions', `- ${asked}\n`);
+      await chat.appendEntry(part.key, {
+        key: 'escalate-a',
+        role: 'planner',
+        kind: 'escalation',
+        from: 'research',
+        text: 'Which one?',
+        at: '2026-01-01T00:00:00.000Z',
+        state: 'pending',
+      });
+      jest.spyOn(pipeline, 'startDetached').mockResolvedValue({ exitCode: 0, message: 'ok' });
+
+      await pipeline.replay(part.key, 'plan', 'Start over');
+
+      const answers = answered((await documents.latestBody(part.key, 'answers')) ?? '');
+      expect(answers.get('first?')).toBe('yes');
+      expect(answers.get('second?')).toBe('started again from plan');
+      expect(await chat.pendingEscalations(part.key)).toEqual([]);
+      expect(answered((await documents.latestBody(parent.key, 'answers')) ?? '').get(asked)).toBe(
+        'started again from plan',
+      );
+      expect((await documents.latestBody(parent.key, 'subtask_questions')) ?? '').not.toContain(asked);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('does not start a Replay when its merge request cannot be turned back into a draft', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-replay-draft-fail-'));
     const app = await boot(root);
@@ -181,9 +229,21 @@ describe('pipeline service', () => {
       const setDraft = jest.fn().mockRejectedValue(new FetchFailed('gitlab merge request failed', []));
       jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue({ setDraft } as never);
       jest.spyOn(RunHosts.prototype, 'requiredCredentials').mockReturnValue({} as never);
+      await documents.putDocument(seeded, 'questions', '- which one?\n');
+      await app.get(PlanChatStore).appendEntry('PROJ-66', {
+        key: 'escalate-a',
+        role: 'planner',
+        kind: 'escalation',
+        from: 'research',
+        text: 'Which one?',
+        at: '2026-01-01T00:00:00.000Z',
+        state: 'pending',
+      });
       const result = await app.get(PipelineService).replay('PROJ-66', 'prepare', 'Narrow the scope');
       expect(result).toEqual({ exitCode: 1, message: 'gitlab merge request failed' });
       expect((await runs.findRun('PROJ-66'))?.status).toBe('done');
+      expect(await documents.latestBody('PROJ-66', 'answers')).toBeNull();
+      expect(await app.get(PlanChatStore).pendingEscalations('PROJ-66')).toHaveLength(1);
     } finally {
       await app.close();
     }

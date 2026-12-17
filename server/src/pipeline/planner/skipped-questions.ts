@@ -3,6 +3,7 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { latest } from '../../history/documents/latest-document';
+import { renderQuestions } from '../../steps/research/record';
 import { answered, openQuestions, renderAnswers } from '../../steps/shared/questions/answers';
 import { questionTask } from '../../steps/shared/subtasks/subtask-question-line';
 import { OPEN_ITEM_KINDS, openItems } from '../../steps/shared/questions/open-items';
@@ -20,7 +21,7 @@ interface EpicQuestionDeps {
 }
 
 /**
- * Closes every open question of a run a skip ends, with the skip's `reason` as its answer: the questions its run page
+ * Closes every open question of a run a skip ends or a replay starts again, with the `reason` as its answer: the questions its run page
  * lists, and the planner's questions and escalations of its plan chat, raised or not. Answers already given are kept.
  * Nothing is written when nothing is open. The questions its epic holds for it are `closeEpicQuestions`.
  */
@@ -44,10 +45,21 @@ export async function closeSkippedQuestions(
   );
 }
 
+/** Closes the open questions of a run and the lines its epic holds for it, with `reason` as their answer. */
+export async function closeOpenQuestions(
+  deps: SkippedQuestionDeps & EpicQuestionDeps,
+  run: RunEntity,
+  reason: string,
+): Promise<void> {
+  await closeSkippedQuestions(deps, run, reason);
+  await closeEpicQuestions(deps, run, reason);
+}
+
 /**
- * Closes the open questions of a skipped subtask run that its epic holds, with the skip's `reason` as their answer: the
- * lines of the epic's `subtask_questions` from that task that have no answer yet. Answers already given are kept.
- * Nothing is written when the run has no epic or nothing is open.
+ * Closes the open questions of a skipped or replayed subtask run that its epic holds, with the `reason` as their answer:
+ * the lines of the epic's `subtask_questions` from that task that have no answer yet. Answers already given are kept.
+ * The closed lines leave `subtask_questions`, so the epic's next pass hands that answer to no live task: a replayed
+ * task asks again with a line of its own. Nothing is written when the run has no epic or nothing is open.
  */
 export async function closeEpicQuestions(
   { documents, runs }: EpicQuestionDeps,
@@ -60,13 +72,13 @@ export async function closeEpicQuestions(
   if (!epic) return;
   const stored = await documents.latestDocuments([epic.id], ['subtask_questions', 'answers']);
   const given = [...answered(latest(stored, 'answers') ?? '')].filter(([, answer]) => answer.trim());
-  const open = openQuestions(latest(stored, 'subtask_questions') ?? '', []).filter(
-    (line) => questionTask(line) === taskId && !given.some(([question]) => question === line),
-  );
+  const lines = openQuestions(latest(stored, 'subtask_questions') ?? '', []);
+  const open = lines.filter((line) => questionTask(line) === taskId && !given.some(([question]) => question === line));
   if (open.length === 0) return;
   await documents.putDocument(
     epic,
     'answers',
     renderAnswers([...given, ...open.map((line): [string, string] => [line, reason])]),
   );
+  await documents.putDocument(epic, 'subtask_questions', renderQuestions(lines.filter((line) => !open.includes(line))));
 }
