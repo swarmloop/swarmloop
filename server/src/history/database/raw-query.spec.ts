@@ -29,6 +29,22 @@ describe('raw query door', () => {
     expect(found).toEqual([{ name: 'a' }, { name: 'c' }]);
   });
 
+  it('binds a number so the statement text does not hold its value', async () => {
+    const sent: string[] = [];
+    const queryRunner = dataSource.createQueryRunner();
+    const query = queryRunner.query.bind(queryRunner);
+    queryRunner.query = ((text: string, ...rest: never[]) => {
+      sent.push(text);
+      return query(text, ...rest);
+    }) as typeof queryRunner.query;
+    jest.spyOn(dataSource, 'createQueryRunner').mockReturnValue(queryRunner);
+    expect(await rows(dataSource, 'SELECT name FROM item WHERE id > :after ORDER BY id', { after: 1 })).toEqual([
+      { name: 'b' },
+      { name: 'c' },
+    ]);
+    expect(sent).toEqual(['SELECT name FROM item WHERE id > ? ORDER BY id']);
+  });
+
   it('reads from a manager inside a transaction and sees its own writes', async () => {
     const seen = await dataSource.transaction(async (manager) => {
       await write(manager, 'INSERT INTO item (id, name) VALUES (:id, :name)', { id: 4, name: 'd' });
