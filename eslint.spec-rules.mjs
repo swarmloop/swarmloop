@@ -73,6 +73,8 @@ export const PROCESS_EXCEPTIONS = [
   'server/src/sandbox/launch/stdin.spec.ts',
   // Proves the conditional write against a second real process on the same database file.
   'server/src/testing/faults/concurrent-run-change.spec.ts',
+  // Starts the private PostgreSQL cluster of the specs with initdb and pg_ctl, which only a real process can do.
+  'server/src/testing/postgres-server.spec-helpers.ts',
 ];
 
 const PROCESS_IGNORES = ['**/*.e2e.spec.ts', 'server/src/testing/git-fixture.ts', ...PROCESS_EXCEPTIONS];
