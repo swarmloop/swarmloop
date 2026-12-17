@@ -7,7 +7,10 @@ import { KeyedQueue } from '../../../core/runtime/keyed-queue';
 export class ArtifactTurns {
   private readonly queue = new KeyedQueue();
 
-  inTurn<T>(folder: string, work: () => Promise<T>): Promise<T> {
-    return this.queue.run(folder, work);
+  /** Resolves when the folder's turn is the caller's, with the function that gives the turn back. */
+  take(folder: string): Promise<() => void> {
+    return new Promise((resolve) => {
+      void this.queue.run(folder, () => new Promise<void>((end) => resolve(() => end())));
+    });
   }
 }

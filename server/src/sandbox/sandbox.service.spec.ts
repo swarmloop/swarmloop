@@ -131,7 +131,9 @@ describe('SandboxService memory cap', () => {
           throw new Error('unused shell');
         },
       });
-      const input = { key: 'k' } as Parameters<CheckPool['withPlace']>[0];
+      const input = { key: 'k', run: { key: 'k', createdAt: '2026-01-01T00:00:00.000Z' } } as Parameters<
+        CheckPool['withPlace']
+      >[0];
       const start = (index: number) =>
         pool.withPlace(
           input,

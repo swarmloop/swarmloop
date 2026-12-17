@@ -119,9 +119,9 @@ function setup(options: {
       ...(options.gate ? { live } : {}),
     }),
   });
-  const inputOf = (key: string) =>
+  const inputOf = (key: string, createdAt = '2026-01-01T00:00:00.000Z') =>
     ({
-      run: {} as RunEntity,
+      run: { key, createdAt } as RunEntity,
       key,
       step: 'checks',
       mounts: [],
@@ -326,7 +326,7 @@ describe('CheckPool', () => {
     expect(other.results).toHaveLength(3);
   });
 
-  it('keeps the place of a checks step for its later commands: a replayed step is a new turn', async () => {
+  it('keeps the place of a run for the later checks steps: a replayed step goes before a younger run’s commands', async () => {
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => (release = resolve));
     const { pool, inputOf, repoOf, spawned } = setup({
@@ -334,12 +334,13 @@ describe('CheckPool', () => {
       limit: { value: 1 },
       holdClose: (launch) => (launch.project?.shell === 'b1' ? held : undefined),
     });
-    await pool.runAll(inputOf('r1'), 'a1', [repoOf(['a1'])]);
-    const second = pool.runAll(inputOf('r2'), 'a2', [repoOf(['b1', 'b2', 'b3'])]);
-    const replay = pool.runAll(inputOf('r1'), 'a3', [repoOf(['x'])]);
+    const [older, younger] = ['2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z'];
+    await pool.runAll(inputOf('r1', older), 'a1', [repoOf(['a1'])]);
+    const second = pool.runAll(inputOf('r2', younger), 'a2', [repoOf(['b1', 'b2', 'b3'])]);
+    const replay = pool.runAll(inputOf('r1', older), 'a3', [repoOf(['x'])]);
     release();
     await Promise.all([second, replay]);
-    expect(spawned.map((launch) => launch.project?.shell)).toEqual(['a1', 'b1', 'b2', 'b3', 'x']);
+    expect(spawned.map((launch) => launch.project?.shell)).toEqual(['a1', 'b1', 'x', 'b2', 'b3']);
   });
 
   it('reads CHECKS_PARALLEL when a command asks for a place', async () => {
@@ -632,9 +633,58 @@ describe('CheckPool', () => {
         pool.runAll(inputOf('r2'), 'a2', [repoOf(['b1', 'b2'])]),
         pool.runAll(inputOf('r3'), 'a3', [repoOf(['c1', 'c2'])]),
       ]);
-      expect(spawned.map((launch) => launch.project?.shell)).toEqual(['a1', 'b1', 'npx e2e run', 'b2', 'c1', 'c2']);
+      expect(spawned.map((launch) => launch.project?.shell)).toEqual(['a1', 'npx e2e run', 'b1', 'b2', 'c1', 'c2']);
       const first = logs.find((entry) => entry.key === 'r1' && entry.command === 1 && entry.body);
       expect(first?.body).toBe('waiting for a free check slot (0 ahead)\n');
+    });
+
+    describe('in the line with a younger run on real cores', () => {
+      const wide = { ...e2e, cores: 4, browserCores: 2 };
+      const [older, younger] = ['2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z'];
+      /** The older run (key r2) holds a1 and has the browser check behind it; the younger run (key r1) has two 4-core checks. */
+      const start = (cpus: number) => {
+        let release: () => void = () => undefined;
+        const held = new Promise<void>((resolve) => (release = resolve));
+        let secondStarted: () => void = () => undefined;
+        const started = new Promise<void>((resolve) => (secondStarted = resolve));
+        const browser: BrowserRunner = (_input, _repo, _entry, run) =>
+          run({ network: 'swarmloop-check-r2-1', env: [] });
+        const made = setup({
+          exits: () => 0,
+          limit: { value: 3 },
+          readCores: async () => ({ cpus }),
+          holdCores: () => () => undefined,
+          browser,
+          holdClose: (launch) => {
+            if (launch.project?.shell === 'b2') secondStarted();
+            return launch.project?.shell === 'a1' ? held : undefined;
+          },
+        });
+        const runs = [
+          made.pool.runAll(made.inputOf('r2', older), 'a2', [made.repoOf(['a1', 'npx e2e run'], ['a1', wide])]),
+          made.pool.runAll(made.inputOf('r1', younger), 'a1', [made.repoOf(['b1', 'b2'])]),
+        ];
+        return { ...made, release, started, runs };
+      };
+      const shells = (spawned: SandboxLaunch[]) => spawned.map((launch) => launch.project?.shell);
+
+      it('on 8 CPUs keeps the cores its browser check needs from the younger run’s checks', async () => {
+        const { spawned, release, runs } = start(8);
+        release();
+        await Promise.all(runs);
+        expect(shells(spawned)).toEqual(['a1', 'npx e2e run', 'b1', 'b2']);
+      });
+
+      it('on 16 CPUs starts the younger run’s checks on the cores it does not need, and still runs the browser check', async () => {
+        const { spawned, release, started, runs } = start(16);
+        await started;
+        expect(shells(spawned)).toEqual(['a1', 'b1', 'b2']);
+        const [first, ...others] = spawned.map((launch) => launch.cpuSlice?.cores ?? []);
+        expect(others.flat().filter((core) => first?.includes(core))).toEqual([]);
+        release();
+        await Promise.all(runs);
+        expect(shells(spawned)).toEqual(['a1', 'b1', 'b2', 'npx e2e run']);
+      });
     });
 
     it('runs as any check when the manifest does not mark it a browser check', async () => {
