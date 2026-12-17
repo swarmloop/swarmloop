@@ -3,7 +3,7 @@
 import { type ReactElement, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogDecisionView, BacklogView } from '@contract/backlog/backlog';
 import type { BacklogChatView } from '@contract/backlog/chat';
 import { AttachedFiles } from '../../../components/images/attached-files';
 import { resumeBacklogTurn } from '../../../lib/endpoints/backlog-endpoints';
@@ -18,6 +18,8 @@ import { ThinkingRow } from './thinking-row';
 interface BacklogChatProps {
   view: BacklogView;
   chat: BacklogChatView;
+  /** What the planner decided, shown among the messages by time. */
+  decisions?: readonly BacklogDecisionView[];
   login: string | null;
   /** The slug of the task the page is about; the message box carries it as a chip. */
   about?: string | null;
@@ -26,10 +28,18 @@ interface BacklogChatProps {
 }
 
 /** The chat with a backlog's planner: the conversation of the run, its message box at the bottom. */
-export function BacklogChat({ view, chat, login, about = null, onView, onChat }: BacklogChatProps): ReactElement {
+export function BacklogChat({
+  view,
+  chat,
+  decisions = [],
+  login,
+  about = null,
+  onView,
+  onChat,
+}: BacklogChatProps): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const owner = login !== null && login === view.owner;
-  const rows = chatRows(chat, view, login);
+  const rows = chatRows(chat, view, login, decisions);
   const resume = (): void => {
     setError(null);
     resumeBacklogTurn(view.name)

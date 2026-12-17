@@ -10,33 +10,40 @@ import { orderTasks, taskGroup } from '@contract/steps/task-order';
 import { Segments } from '../../../components/ui/progress/segments';
 import { localTime, money } from '../../../lib/format/format';
 import { RunStateIcon } from '../../run';
+import { useSubtaskLines } from '../data/use-subtask-lines';
 import type { Task } from '../drag/milestone-groups';
 
-/** 'N subtasks · M merged' as plain text, and the bar of the subtasks; a merged epic has no bar. */
-export function EpicSummary({ task }: { task: Task }): ReactElement | null {
+/** 'N subtasks · M merged' as plain text, after the slug on the title's line. */
+export function EpicCount({ task }: { task: Task }): ReactElement | null {
   const counts = task.subtaskCounts;
   if (counts === null) {
     return null;
   }
   return (
-    <>
-      <Typography component="span" variant="caption" color="text.secondary">
-        {`${counts.total} subtasks · ${counts.merged} merged`}
-      </Typography>
-      {task.status === 'merged' ? null : (
-        <Box sx={{ flexBasis: '100%', maxWidth: 360 }}>
-          <Segments
-            shape="bar"
-            label="Subtasks"
-            segments={[
-              { key: 'merged', value: counts.merged, color: 'success.main', label: 'merged' },
-              { key: 'running', value: counts.running, color: 'var(--chart-active)', label: 'running' },
-              { key: 'waiting', value: counts.waiting, color: 'action.disabled', label: 'waiting' },
-            ]}
-          />
-        </Box>
-      )}
-    </>
+    <Typography component="span" variant="caption" color="text.secondary">
+      {`${counts.total} subtasks · ${counts.merged} merged`}
+    </Typography>
+  );
+}
+
+/** The bar of an epic's subtasks, under the title; a merged epic has none. */
+export function EpicBar({ task }: { task: Task }): ReactElement | null {
+  const counts = task.subtaskCounts;
+  if (counts === null || task.status === 'merged') {
+    return null;
+  }
+  return (
+    <Box sx={{ minWidth: 0, mt: 0.5 }}>
+      <Segments
+        shape="bar"
+        label="Subtasks"
+        segments={[
+          { key: 'merged', value: counts.merged, color: 'success.main', label: 'merged' },
+          { key: 'running', value: counts.running, color: 'var(--chart-active)', label: 'running' },
+          { key: 'waiting', value: counts.waiting, color: 'action.disabled', label: 'waiting' },
+        ]}
+      />
+    </Box>
   );
 }
 
@@ -62,10 +69,16 @@ function SubtaskLine({ subtask }: { subtask: BacklogSubtaskView }): ReactElement
   );
 }
 
-/** The subtasks of an opened epic as the run list orders them: a person first, then running, then waiting, then '✓ N merged'. */
-export function EpicSubtasks({ task }: { task: Task }): ReactElement {
+/** The subtasks of an opened epic, read when it opens. */
+export function EpicSubtasks({ name, task }: { name: string; task: Task }): ReactElement {
+  const subtasks = useSubtaskLines(name, task.slug);
+  return subtasks === null ? <Box aria-busy="true" /> : <SubtaskList subtasks={subtasks} />;
+}
+
+/** The subtask lines as the run list orders them: a person first, then running, then waiting, then '✓ N merged'. */
+function SubtaskList({ subtasks }: { subtasks: BacklogSubtaskView[] }): ReactElement {
   const [settledOpen, setSettledOpen] = useState(false);
-  const { open, settled } = orderTasks(task.subtasks, (subtask) => taskGroup(subtask.status));
+  const { open, settled } = orderTasks(subtasks, (subtask) => taskGroup(subtask.status));
   const skipped = settled.filter((subtask) => subtask.status === 'skipped').length;
   const merged = settled.length - skipped;
   return (

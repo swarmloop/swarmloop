@@ -1,4 +1,4 @@
-import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogDecisionView, BacklogView } from '@contract/backlog/backlog';
 import type { BacklogChatView, BacklogMessageView } from '@contract/backlog/chat';
 import type { AttachmentRef } from '@contract/documents/attachments';
 import { settled } from '@contract/steps/subtask';
@@ -106,7 +106,12 @@ function turnRow(chat: BacklogChatView, owner: boolean): ChatRow | null {
  * The rows of the backlog chat, oldest first and newest last: the messages, the person's own actions by hand, and
  * at the end the state of the last turn. A line at the top says how many older messages are left out.
  */
-export function chatRows(chat: BacklogChatView, view: BacklogView, login: string | null): ChatRow[] {
+export function chatRows(
+  chat: BacklogChatView,
+  view: BacklogView,
+  login: string | null,
+  decisions: readonly BacklogDecisionView[] = [],
+): ChatRow[] {
   const first = view.milestones
     .filter((milestone) => milestone.status === 'proposed')
     .map((milestone) => milestone.number)
@@ -119,7 +124,7 @@ export function chatRows(chat: BacklogChatView, view: BacklogView, login: string
         at: event.at,
         row: { type: 'info' as const, key: `action-${index}`, sentence: actionSentence(view, event.facts) },
       })),
-    ...view.decisions.map((decision, index) => ({
+    ...decisions.map((decision, index) => ({
       at: decision.at,
       row: { type: 'decision' as const, key: `decision-${index}`, sentence: `planner decided: ${decision.text}` },
     })),

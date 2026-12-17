@@ -26,6 +26,7 @@ vi.mock('../../shell', async () => {
   return {
     LiveBridgeProvider: bridge.LiveBridgeProvider,
     useLiveBridge: bridge.useLiveBridge,
+    useBacklogEvents: bridge.useBacklogEvents,
     useCommandEnds: bridge.useCommandEnds,
     useOnReconnect,
     useCommandOutcome,

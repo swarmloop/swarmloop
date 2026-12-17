@@ -14,7 +14,7 @@ import { DragHandle } from '../drag/row-handle';
 import type { DragTarget } from '../drag/use-row-drag';
 import type { Task } from '../drag/milestone-groups';
 import { TaskMenu } from '../panel/task-menu';
-import { EpicSubtasks, EpicSummary } from './epic-lines';
+import { EpicBar, EpicCount, EpicSubtasks } from './epic-lines';
 import { MergeCell } from './merge-button';
 import { RunNowButton } from './run-now-button';
 import { StepBar } from './step-bar';
@@ -57,38 +57,52 @@ function Toggle({ task, open, onToggle }: { task: Task; open: boolean; onToggle:
   );
 }
 
-/** The first line of a row: the title as the link to the run, the slug, the epic's count, the time and the money. */
+/** The first line of a row: the title as the link to the run, the slug and the epic's count at the left, the time and the money at the right. */
 function TitleLine({ task }: { task: Task }): ReactElement {
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1, rowGap: 0.5, minWidth: 0 }}>
+    <Box sx={{ display: 'flex', alignItems: 'baseline', columnGap: 2, minWidth: 0 }}>
       <Box
-        component={Link}
-        href={`/runs/${task.key}` as Route}
         sx={{
-          color: 'inherit',
-          fontSize: 14,
-          textDecoration: 'none',
-          overflowWrap: 'anywhere',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'baseline',
+          columnGap: 1,
+          rowGap: 0.5,
+          flex: 1,
           minWidth: 0,
-          '&::after': { content: '""', position: 'absolute', inset: 0 },
         }}
       >
-        {task.title}
+        <Box
+          component={Link}
+          href={`/runs/${task.key}` as Route}
+          sx={{
+            color: 'inherit',
+            fontSize: 14,
+            textDecoration: 'none',
+            overflowWrap: 'anywhere',
+            minWidth: 0,
+            '&::after': { content: '""', position: 'absolute', inset: 0 },
+          }}
+        >
+          {task.title}
+        </Box>
+        <Typography component="span" variant="caption" color="text.secondary" sx={{ fontFamily: 'var(--font-mono)' }}>
+          {task.slug}
+        </Typography>
+        <EpicCount task={task} />
       </Box>
-      <Typography component="span" variant="caption" color="text.secondary" sx={{ fontFamily: 'var(--font-mono)' }}>
-        {task.slug}
-      </Typography>
-      <EpicSummary task={task} />
-      {task.elapsedMs > 0 ? (
-        <Typography component="span" variant="caption" sx={{ fontFamily: 'var(--font-mono)' }}>
-          {duration(task.elapsedMs)}
-        </Typography>
-      ) : null}
-      {task.usd > 0 ? (
-        <Typography component="span" variant="caption" sx={{ fontFamily: 'var(--font-mono)' }}>
-          {money(task.usd)}
-        </Typography>
-      ) : null}
+      <Box sx={{ display: 'flex', columnGap: 2, flexShrink: 0 }}>
+        {task.elapsedMs > 0 ? (
+          <Typography component="span" variant="caption" sx={{ fontFamily: 'var(--font-mono)' }}>
+            {duration(task.elapsedMs)}
+          </Typography>
+        ) : null}
+        {task.usd > 0 ? (
+          <Typography component="span" variant="caption" sx={{ fontFamily: 'var(--font-mono)' }}>
+            {money(task.usd)}
+          </Typography>
+        ) : null}
+      </Box>
     </Box>
   );
 }
@@ -142,10 +156,11 @@ export function TaskLine(props: TaskLineProps): ReactElement {
       </Box>
       <Box sx={{ flex: '1 1 240px', minWidth: 0, py: 1 }}>
         <TitleLine task={task} />
+        <EpicBar task={task} />
         {plainRunning && task.step !== null ? <StepBar step={task.step} /> : null}
       </Box>
       <Controls {...props} />
-      {open ? <EpicSubtasks task={task} /> : null}
+      {open ? <EpicSubtasks name={props.view.name} task={task} /> : null}
     </Box>
   );
 }

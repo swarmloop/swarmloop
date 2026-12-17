@@ -39,6 +39,10 @@ describe('the fixture API', () => {
     expect(backlog.owner).toBe('fixture');
     expect(backlog.milestones.some((item) => item.status === 'proposed')).toBe(false);
     expect((await answer(`/backlogs/${LISTED_BACKLOG_NAMES[0]}/messages`)).status).toBe(200);
+    expect(await answer(`/backlogs/${LISTED_BACKLOG_NAMES[0]}/decisions`)).toMatchObject({
+      status: 200,
+      body: [expect.objectContaining({ text: expect.any(String) })],
+    });
   });
 
   it('answers the stats whatever the days and the time zone', async () => {

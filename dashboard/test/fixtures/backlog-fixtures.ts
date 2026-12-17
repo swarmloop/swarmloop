@@ -226,6 +226,7 @@ export function boardSubtaskLines(): BacklogSubtaskView[] {
   const line = (title: string, runKey: string): BacklogSubtaskView => ({
     title,
     state: 'working',
+    status: 'running',
     step: 'implement',
     runKey,
     usd: 1.5,

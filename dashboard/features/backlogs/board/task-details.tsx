@@ -69,7 +69,7 @@ export function TaskNotes({ view, task, owner, onView }: Omit<TaskDetailsProps, 
 
 /** Whether a task has split: its run has subtasks. */
 function hasSubtasks(task: Task): boolean {
-  return Object.values(task.subtaskCounts).some((count) => count > 0);
+  return task.subtaskCounts !== null;
 }
 
 /** What a task opens to: its subtasks when it has split, its description and editor when it has not. */

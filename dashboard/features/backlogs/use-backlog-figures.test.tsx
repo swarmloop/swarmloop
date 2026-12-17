@@ -15,7 +15,7 @@ vi.mock('../shell', async () => {
   const { useOnReconnect } = await import('../shell/live/use-on-reconnect');
   return {
     LiveBridgeProvider: bridge.LiveBridgeProvider,
-    useLiveBridge: bridge.useLiveBridge,
+    useBacklogEvents: bridge.useBacklogEvents,
     useOnReconnect,
   };
 });
@@ -41,7 +41,7 @@ describe('useBacklogFigures', () => {
     expect(getBacklogFigures).toHaveBeenCalledWith(new Date().getTimezoneOffset());
   });
 
-  it('reads again when a backlog stamp moves', async () => {
+  it('reads again when a backlog event arrives', async () => {
     const { result } = renderHook(() => useBacklogFigures(), { wrapper: Wrapper });
     await waitFor(() => expect(result.current.figures).not.toBeNull());
 

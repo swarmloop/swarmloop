@@ -24,7 +24,7 @@ export class BacklogFiguresService {
   async read(tzOffset: number): Promise<BacklogFiguresView> {
     const { view } = await this.rows.read();
     const figures = await this.overview.figuresOf('all', tzOffset);
-    const facts = await this.backlogs.read();
+    const facts = await this.backlogs.reread();
     const now = this.clock.now();
     const answer = figures.answer(view, await this.allTime.of(view), facts, now);
     const changedAt = await this.changes.changedAt();
