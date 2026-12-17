@@ -9,7 +9,7 @@ import { settled } from '@contract/steps/subtask';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
 import { duration, money } from '../../../lib/format/format';
 import { RunStateIcon } from '../../run';
-import { taskWord } from '../board/task-cells';
+import { taskWord } from './task-word';
 import { DragHandle } from '../drag/row-handle';
 import type { DragTarget } from '../drag/use-row-drag';
 import type { Task } from '../drag/milestone-groups';
@@ -107,19 +107,18 @@ function TitleLine({ task }: { task: Task }): ReactElement {
   );
 }
 
-/** The controls at the right of a row, above the link: what an Up next row waits for or Run now, the handle, Merge, the menu. */
-function Controls({ view, task, owner, onView, place, onDrop }: TaskLineProps): ReactElement {
+/** The controls at the right of a row, above the link: what an Up next row waits for or Run now, Merge, the menu. */
+function Controls({ view, task, owner, onView, place }: TaskLineProps): ReactElement {
   const upNext = place !== undefined && task.runKey === null;
   const waitsSlug = upNext ? waitsFor(view, task) : null;
   return (
-    <Box sx={{ ...ABOVE_LINK, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+    <Box sx={{ ...ABOVE_LINK, order: 2, display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
       {waitsSlug !== null ? (
         <Typography variant="caption" color="text.secondary">
           {`waits for ${waitsSlug}`}
         </Typography>
       ) : null}
       {upNext && waitsSlug === null && owner ? <RunNowButton view={view} slug={task.slug} onView={onView} /> : null}
-      {upNext && onDrop ? <DragHandle label={task.title} id={task.slug} at={place} onDrop={onDrop} /> : null}
       {owner && task.waitsForOk ? <MergeCell view={view} task={task} onView={onView} /> : null}
       <TaskMenu view={view} task={task} owner={owner} onView={onView} />
     </Box>
@@ -150,11 +149,16 @@ export function TaskLine(props: TaskLineProps): ReactElement {
         borderColor: 'divider',
       }}
     >
+      {place !== undefined && task.runKey === null && props.onDrop ? (
+        <Box sx={{ ...ABOVE_LINK, order: -1 }}>
+          <DragHandle label={task.title} id={task.slug} at={place} onDrop={props.onDrop} />
+        </Box>
+      ) : null}
       <Toggle task={task} open={open} onToggle={() => setOpen(!open)} />
       <Box sx={{ display: 'flex', alignItems: 'center', height: 40, flexShrink: 0 }}>
         <RunStateIcon view={taskWord(task)} size={16} />
       </Box>
-      <Box sx={{ flex: '1 1 240px', minWidth: 0, py: 1 }}>
+      <Box sx={{ flex: '1 1 120px', minWidth: 0, py: 1 }}>
         <TitleLine task={task} />
         <EpicBar task={task} />
         {plainRunning && task.step !== null ? <StepBar step={task.step} /> : null}

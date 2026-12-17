@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { backlogView, boardBacklog, milestone, requirement, task } from '../../../test/fixtures/backlog-fixtures';
-import { boardGroups, groupMilestone, requirementsMet, taskGroupKey } from './milestone-groups';
+import { backlogView, boardBacklog, milestone, task } from '../../../test/fixtures/backlog-fixtures';
+import { boardGroups, groupMilestone, taskGroupKey } from './milestone-groups';
 
 function numbers(milestones: ReturnType<typeof milestone>[]): (number | null)[] {
   return boardGroups(backlogView({ milestones, tasks: [] })).map((group) => group.milestone?.number ?? null);
@@ -73,19 +73,6 @@ describe('boardGroups', () => {
 
     expect(groups[0].tasks.map((item) => item.slug)).toEqual(['a', 'b']);
     expect(groups.at(-1)).toMatchObject({ milestone: null, tasks: [expect.objectContaining({ slug: 'item' })] });
-  });
-
-  it('counts the requirements of a milestone that are closed', () => {
-    const view = backlogView({
-      requirements: [
-        requirement({ ref: 'M3.R1', status: 'closed' }),
-        requirement({ ref: 'M3.R2', status: 'ready' }),
-        requirement({ ref: 'M4.R1', milestone: 4, status: 'closed' }),
-      ],
-    });
-
-    expect(requirementsMet(view, 3)).toEqual({ closed: 1, total: 2 });
-    expect(requirementsMet(boardBacklog(), 1)).toEqual({ closed: 7, total: 9 });
   });
 });
 

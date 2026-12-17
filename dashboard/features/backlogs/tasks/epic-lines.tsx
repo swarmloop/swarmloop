@@ -82,7 +82,7 @@ function SubtaskList({ subtasks }: { subtasks: BacklogSubtaskView[] }): ReactEle
   const skipped = settled.filter((subtask) => subtask.status === 'skipped').length;
   const merged = settled.length - skipped;
   return (
-    <Box component="ul" sx={{ m: 0, pl: 5, flexBasis: '100%', minWidth: 0, position: 'relative', zIndex: 1 }}>
+    <Box component="ul" sx={{ m: 0, pl: 5, flexBasis: '100%', order: 4, minWidth: 0, position: 'relative', zIndex: 1 }}>
       {open.map((subtask) => (
         <SubtaskLine key={subtask.runKey} subtask={subtask} />
       ))}

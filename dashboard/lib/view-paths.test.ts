@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  backlogTaskPath,
+  backlogChatPath,
+  backlogTabOf,
   historyPath,
   historyVisitOf,
-  openTaskOf,
   runPath,
   runViewOf,
   settingsPath,
@@ -71,17 +71,17 @@ describe('history paths', () => {
   });
 });
 
-describe('backlog task paths', () => {
-  it('round-trips a name and slug with spaces and slashes', () => {
-    const path = backlogTaskPath('a b/c', 'd e/f');
-    expect(path).toBe('/backlogs/a%20b%2Fc/tasks/d%20e%2Ff');
-    expect(openTaskOf(path)).toBe('d e/f');
+describe('backlog tab paths', () => {
+  it('round-trips a name with spaces and slashes through the chat path', () => {
+    const path = backlogChatPath('a b/c');
+    expect(path).toBe('/backlogs/a%20b%2Fc/chat');
+    expect(backlogTabOf(path)).toBe('chat');
   });
 
-  it('gives null when no task is named', () => {
-    expect(openTaskOf('/backlogs/x')).toBeNull();
-    expect(openTaskOf('/backlogs/x/tasks')).toBeNull();
-    expect(openTaskOf('/runs/x/tasks/y')).toBeNull();
+  it('names the tasks tab for the backlog path and for an unknown segment', () => {
+    expect(backlogTabOf('/backlogs/x')).toBe('tasks');
+    expect(backlogTabOf('/backlogs/x/other')).toBe('tasks');
+    expect(backlogTabOf('/runs/x/chat')).toBe('tasks');
   });
 });
 

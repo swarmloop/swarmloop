@@ -12,6 +12,7 @@ import type { BacklogTaskDetail, BacklogView } from '@contract/backlog/backlog';
 import type { ChangeTaskBody } from '@contract/commands/backlog-actions';
 import { addBacklogTasks, changeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
+import { TaskFiles } from './task-files';
 import { taskSlug } from './task-slug';
 
 type Task = BacklogView['tasks'][number];
@@ -53,6 +54,7 @@ export function TaskEditorForm({
   task,
   detail,
   milestone,
+  owner = false,
   onView,
   onDone,
 }: {
@@ -61,6 +63,8 @@ export function TaskEditorForm({
   /** The description and revision of `task`, read when it opened; given with `task`. */
   detail?: BacklogTaskDetail;
   milestone: number | null;
+  /** Whether the person owns the backlog: the owner adds and removes a task's files while it has no run. */
+  owner?: boolean;
   onView: (view: BacklogView) => void;
   onDone: () => void;
 }): ReactElement {
@@ -192,6 +196,16 @@ export function TaskEditorForm({
           </MenuItem>
         ))}
       </TextField>
+      {task ? (
+        <Box sx={{ display: 'grid', gap: 1 }}>
+          {task.note !== '' ? (
+            <Typography variant="caption" color="text.secondary">
+              {task.note}
+            </Typography>
+          ) : null}
+          <TaskFiles view={view} task={task} owner={owner} onView={onView} />
+        </Box>
+      ) : null}
       {refusal !== '' ? (
         <Typography role="alert" variant="body2" color="error">
           {refusal}

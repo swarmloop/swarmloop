@@ -27,11 +27,21 @@ describe('BacklogHeading', () => {
     expect(screen.getByText('Move the deals to the new CRM.')).toHaveStyle({ '-webkit-line-clamp': '2' });
   });
 
-  it('shows the state, main and running chips', () => {
+  it('shows the state words, the running count and the main words, in that order', () => {
     render(heading(false));
-    expect(screen.getByText('All moving · nothing waits for you')).toBeTruthy();
-    expect(screen.getByText('main green')).toBeTruthy();
-    expect(screen.getByText('4 running')).toBeTruthy();
+    const chips = screen.getByRole('region', { name: 'Milestone heading' }).querySelectorAll('.MuiChip-label');
+    expect([...chips].map((chip) => chip.textContent)).toEqual([
+      'All moving · nothing waits for you',
+      '4 running',
+      'main green',
+    ]);
+  });
+
+  it('shows the backlog name, no goal and the summed running count for All milestones', () => {
+    render(<BacklogHeading pick={null} scope={scope} view={view} owner={false} onView={vi.fn()} />);
+    expect(screen.getByRole('heading', { level: 1, name: view.name })).toBeTruthy();
+    expect(screen.queryByText('Move the deals to the new CRM.')).toBeNull();
+    expect(screen.getByText(`${scope.all.tasks.running} running`)).toBeTruthy();
   });
 
   it('shows a chip per repository', () => {
