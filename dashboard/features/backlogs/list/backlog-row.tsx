@@ -21,6 +21,14 @@ import {
 
 const MONO = { fontFamily: 'var(--font-mono)' };
 
+function Money({ children }: { children: string }): ReactElement {
+  return (
+    <Box component="span" sx={{ color: 'secondary.main', ...MONO }}>
+      {children}
+    </Box>
+  );
+}
+
 function StateIcon({ figures }: { figures: BacklogFigures }): ReactElement {
   if (figures.group === 'done') {
     return <CheckCircle fontSize="small" sx={{ color: 'success.main' }} titleAccess="Done" />;
@@ -64,18 +72,21 @@ function WorkingWords({ figures }: { figures: BacklogFigures }): ReactElement {
         {line}
       </Typography>
       <ActiveBar figures={figures} />
-      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', ...MONO }}>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
         {stats ? (
-          <Typography variant="caption" color="text.secondary" sx={MONO}>
-            {stats.money} · {stats.left}
-          </Typography>
+          <>
+            <Money>{stats.money}</Money>
+            {' · '}
+            {stats.left}
+          </>
         ) : null}
+        {stats && blocked ? ' · ' : null}
         {blocked ? (
-          <Typography variant="caption" sx={{ color: 'error.main', ...MONO }}>
+          <Box component="span" sx={{ color: 'error.main' }}>
             {blocked}
-          </Typography>
+          </Box>
         ) : null}
-      </Box>
+      </Typography>
     </>
   );
 }
@@ -84,14 +95,21 @@ function RowWords({ figures, now }: { figures: BacklogFigures; now: Date }): Rea
   if (figures.group === 'working') {
     return <WorkingWords figures={figures} />;
   }
-  const line = figures.group === 'done' ? doneLine(figures, now) : notStartedLine(figures);
+  const done = figures.group === 'done' ? doneLine(figures, now) : null;
+  const line = done ? done.words : notStartedLine(figures);
   return (
     <>
-      <Typography variant="caption" color="text.secondary" noWrap title={line} sx={{ display: 'block', ...MONO }}>
+      <Typography variant="caption" color="text.secondary" noWrap title={line} sx={{ display: 'block' }}>
         {line}
+        {done ? (
+          <>
+            {' · '}
+            <Money>{done.money}</Money>
+          </>
+        ) : null}
       </Typography>
       {figures.group === 'not-started' ? (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ...MONO }}>
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
           {changedWords(figures, now)}
         </Typography>
       ) : null}
@@ -130,7 +148,7 @@ export function BacklogRow({
           left: 0,
           top: 0,
           bottom: 0,
-          width: 4,
+          width: 3,
           bgcolor: 'primary.main',
         },
       }}

@@ -33,8 +33,12 @@ describe('row words', () => {
       block.time.leftMs = 7_200_000;
     });
 
+    const short = withBlock(working, (block) => {
+      block.time.leftMs = 27 * 60_000;
+    });
+    expect(workingFigures(short)?.left).toBe('about 27 min left');
     expect(workingLine(withTime)).toMatch(/^M\d+ · \S/);
-    expect(workingFigures(withTime)).toEqual({ money: expect.stringMatching(/^\$/), left: 'about 2h 0m left' });
+    expect(workingFigures(withTime)).toEqual({ money: expect.stringMatching(/^\$/), left: 'about 2 h 0 min left' });
   });
 
   it('says the running count when no time left is known, and the blocked count while a task is blocked', () => {
@@ -57,8 +61,13 @@ describe('row words', () => {
   });
 
   it('says the day of the last change', () => {
-    expect(changedWords({ ...notStarted, changedAt: '2026-01-07T09:00:00.000Z' }, NOW)).toBe('last change Today');
-    expect(changedWords({ ...notStarted, changedAt: '2026-01-06T09:00:00.000Z' }, NOW)).toBe('last change Yesterday');
+    const afterDone = structuredClone(notStarted);
+    Object.assign(afterDone.scope.milestones[0] as object, { number: 1, status: 'accepted' });
+    expect(changedWords({ ...afterDone, changedAt: '2026-01-07T09:00:00.000Z' }, NOW)).toBe(
+      'M1 done · last change Today',
+    );
+    const first = { ...afterDone, shown: 1, changedAt: '2026-01-06T09:00:00.000Z' };
+    expect(changedWords(first, NOW)).toBe('last change Yesterday');
   });
 
   it('says a done backlog by its end day and money', () => {
@@ -67,7 +76,7 @@ describe('row words', () => {
       block.money.total.usd = 12.5;
     });
 
-    expect(doneLine(finished, NOW)).toBe('M1 done · Today · $12.50');
+    expect(doneLine(finished, NOW)).toEqual({ words: 'M1 done · Today', money: '$13' });
   });
 
   it('gives merged over total of the shown milestone, and none for a backlog not started', () => {
