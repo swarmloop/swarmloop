@@ -2,7 +2,7 @@ import Joi from 'joi';
 import { defineResult, type ResultDefinition } from '../../result-definition';
 import { planKeys, STARTER_FIELDS, type PlanResult } from './plan';
 import { STEPS } from '../../../contract/steps/steps';
-import { keysFor, storedContractKey } from './split-fields';
+import { keysFor, splitKeys, storedContractKey } from './split-fields';
 
 /** What the planner hands back to a person: a short answer, and when the plan changes, the plan itself. */
 export interface PlanReplyResult extends Partial<Omit<PlanResult, 'questions'>> {
@@ -42,9 +42,7 @@ const PLAN_KEYS = Object.keys(PLAN_SCHEMAS);
 const ownKeys = {
   reply: Joi.string()
     .required()
-    .description(
-      "A short answer in plain words for a person, markdown where it helps. No JSON, no field names. Written in the person's language: the language of the latest of The person's words in this prompt; in English when the prompt has none",
-    ),
+    .description('A short answer in plain words for a person, markdown where it helps. No JSON, no field names'),
   escalate: Joi.string().description(
     'What whoever started the run must decide, when you cannot settle it. Never invent a product decision',
   ),
@@ -70,14 +68,17 @@ const findingKeys = {
 /** The plan fields of a reply are all optional: a reply without them changes nothing. */
 function planPart(addTasksOnly: boolean, stored: boolean): Record<string, Joi.Schema> {
   const optional = Object.fromEntries(Object.entries(PLAN_SCHEMAS).map(([name, schema]) => [name, schema.optional()]));
+  // The tasks of a reply a run is asked for each give their change; the change of the plan itself stays optional.
+  const tasks = stored ? PLAN_SCHEMAS.tasks : splitKeys(true).tasks;
   return {
     ...optional,
+    tasks,
     ...(stored ? { contract: storedContractKey() } : {}),
     plan: PLAN_SCHEMAS.plan.description(
       'The whole checklist as it is now, one item per entry; leave out when the plan stays',
     ),
     ...(addTasksOnly
-      ? { tasks: PLAN_SCHEMAS.tasks.description('Only the tasks to add; the tasks already there stay as they are') }
+      ? { tasks: tasks.description('Only the tasks to add; the tasks already there stay as they are') }
       : {}),
   };
 }

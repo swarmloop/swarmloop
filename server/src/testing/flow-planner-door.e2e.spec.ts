@@ -9,7 +9,7 @@ import { storedState } from '../history/run-state';
 import { SubtaskPort } from '../pipeline/subtasks/port';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
-import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
+import { PLAN_CHANGE, BlockAgentRunner, type ScriptedAnswer } from './result-answer';
 import { remember } from './runs.spec-helpers';
 
 const KEY = 'PROJ-850';
@@ -17,7 +17,7 @@ const FIRST = ['add the field - files: a.ts - proof: a.spec.ts', 'add the index 
 const QUESTION = 'Keep the cursor or the page number?';
 
 const block = (value: unknown): ScriptedAnswer => ({ block: value });
-const firstPlan = block({ summary: ['planned'], plan: FIRST, covers: [['R1'], ['R1']] });
+const firstPlan = block({ summary: ['planned'], change: PLAN_CHANGE, plan: FIRST, covers: [['R1'], ['R1']] });
 const stops = block({ implementation: [], summary: ['stopped at a choice'], question: QUESTION });
 const done = block({ implementation: ['changed the field'], summary: ['implemented the plan'] });
 const asking = block({ decision: 'ok', review: 'fine so far', summary: ['fine'], question: QUESTION });

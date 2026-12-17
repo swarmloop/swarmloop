@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { LANGUAGE_CODES } from '../../contract/views/agent/languages';
 import { EFFORTS } from '../../contract/steps/effort';
 import { isRetentionDays } from '../../history/accounts/retention-setting';
 import { RUNTIME_NAMES } from '../../integrations/agent-runtime/agent-runtime.registry';
@@ -28,6 +29,7 @@ const agents = Joi.object({
 export const settingsBody = Joi.object({
   agents,
   paysPastLimit: Joi.boolean().strict(),
+  language: Joi.string().valid(...LANGUAGE_CODES),
 })
   .strict()
   .required();

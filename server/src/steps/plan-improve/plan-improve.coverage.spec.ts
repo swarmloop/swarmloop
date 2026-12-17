@@ -6,7 +6,7 @@ import type { AgentRunInput } from '../../agent/run/runner';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { resultAnswer } from '../../testing/result-answer';
+import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
 import { boot, result, seed, writeEnv } from './plan-improve.step.spec-helpers';
 
 const KEY = 'PROJ-61';
@@ -16,7 +16,7 @@ const IDS = LIST.map((requirement) => requirement.id);
 const R10 = { id: 'R10', text: 'requirement 10' };
 
 const answer = (extra: Record<string, unknown>): string =>
-  resultAnswer('Done.', { summary: ['checked the list'], plan: [], ...extra });
+  resultAnswer('Done.', { summary: ['checked the list'], plan: [], change: PLAN_CHANGE, ...extra });
 
 async function improveWith(answers: string[]) {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-improve-coverage-'));

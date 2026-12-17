@@ -11,7 +11,7 @@ import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { RunRepository } from '../history/runs/run.repository';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
-import { BlockAgentRunner, DEFAULT_RESEARCH, type ScriptedAnswer } from './result-answer';
+import { PLAN_CHANGE, BlockAgentRunner, DEFAULT_RESEARCH, type ScriptedAnswer } from './result-answer';
 import { git, remember } from './runs.spec-helpers';
 
 const KEY = 'PROJ-440';
@@ -218,7 +218,11 @@ describe('research answers in result blocks', () => {
 
 describe('plan answers in result blocks', () => {
   const QUESTION = 'This change makes the stop button unreachable. Is that intended?';
-  const PLAN = { summary: ['one run'], plan: ['add the field - files: a.ts - proof: a.spec.ts'] };
+  const PLAN = {
+    summary: ['one run'],
+    plan: ['add the field - files: a.ts - proof: a.spec.ts'],
+    change: PLAN_CHANGE,
+  };
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
   let blocks: BlockAgentRunner;
 
@@ -236,7 +240,7 @@ describe('plan answers in result blocks', () => {
   const documents = () => flow.app.app.get(DocumentRepository);
 
   it('waits on plan questions, takes the answers of a person and goes on', async () => {
-    await start([{ block: { summary: ['stopped'], questions: [QUESTION] } }, { block: PLAN }]);
+    await start([{ block: { summary: ['stopped'], questions: [QUESTION], change: PLAN_CHANGE } }, { block: PLAN }]);
 
     await flow.app.pipeline.step('plan', KEY);
     await flow.app.pipeline.whenIdle(KEY);
@@ -261,7 +265,9 @@ describe('plan answers in result blocks', () => {
   it('replays from plan with new instructions and plans again', async () => {
     await start([
       { block: PLAN },
-      { block: { summary: ['again'], plan: ['use a column - files: b.ts - proof: b.spec.ts'] } },
+      {
+        block: { summary: ['again'], plan: ['use a column - files: b.ts - proof: b.spec.ts'], change: PLAN_CHANGE },
+      },
     ]);
     await flow.app.pipeline.step('plan', KEY);
     await flow.app.pipeline.whenIdle(KEY);

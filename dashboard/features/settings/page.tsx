@@ -18,6 +18,7 @@ import { usePhone } from '../../lib/appearance/use-phone';
 import { settingsPath, settingsSectionOf } from '../../lib/view-paths';
 import { useViewUrl } from '../../lib/view-url';
 import { AgentsSection } from './agents-section';
+import { LanguageSetting } from './language-setting';
 import { PaidUseSetting } from './paid-use-setting';
 import { ApiTokensSection } from './api-tokens-section';
 import { ServerSection } from './server-section';
@@ -108,6 +109,7 @@ export function SettingsPage(): ReactElement {
           {section === 'Agents' && view ? (
             <>
               <AgentsSection view={view} draft={draft} onChange={edit} />
+              <LanguageSetting draft={draft} onChange={edit} />
               <PaidUseSetting view={view} draft={draft} onChange={edit} />
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 3 }}>
                 <Button variant="contained" onClick={() => void save()}>

@@ -39,11 +39,15 @@ export const DEFAULT_RESEARCH = {
   requirements: [{ id: 'R1', text: 'make the change' }],
 };
 
+/** The change every planner answer of the tests gives: its subject is the ticket summary the golden names carry. */
+export const PLAN_CHANGE = { type: 'feat', subject: 'Ship the field' } as const;
+
 /** The plan of a run that does not split and asks no one. */
 const DEFAULT_PLAN = {
   summary: ['planned the change'],
   plan: ['do the change - files: a.ts - proof: a.spec.ts'],
   covers: [['R1']],
+  change: PLAN_CHANGE,
 };
 
 /** The planner's reply to a person's message: it answers and keeps the plan. */
@@ -53,7 +57,11 @@ const DEFAULT_PLAN_REPLY = { reply: 'Noted.' };
 const DEFAULT_OWN_TURN = { reply: 'Noted.' };
 
 /** The review of that plan: it keeps the plan. */
-const DEFAULT_PLAN_IMPROVE = { summary: ['checked the plan'], plan: [] };
+const DEFAULT_PLAN_IMPROVE = {
+  summary: ['checked the plan'],
+  plan: [],
+  change: PLAN_CHANGE,
+};
 
 /** The first pass of an implement step that was asked for nothing in particular. */
 const DEFAULT_IMPLEMENT = { implementation: ['changed the field'], summary: ['implemented the plan'] };

@@ -1,5 +1,6 @@
 import type { PlanFields } from '../../../integrations/requirements-source/requirements-record';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { GitChange } from '../../../agent-result/definitions/implementation/git-change';
 import type { SplitFields } from '../../../agent-result/definitions/plan/split-fields';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { planItemsFromTasks } from '../../plan/tasks';
@@ -29,6 +30,21 @@ export async function currentPlan(documents: DocumentRepository, key: string): P
     .sort((a, b) => b.id - a.id);
   const items = results.find((result) => result.items.length > 0)?.items;
   return items ? { ...(stored ?? planFields([])), items } : stored;
+}
+
+/** The change of the newest plan or plan-improve result that gives one: what the run's names come from. Undefined when none does. */
+export async function currentChange(documents: DocumentRepository, key: string): Promise<GitChange | undefined> {
+  const found = [
+    {
+      doc: await documents.latestDocument(key, ARTIFACTS.planImproveResult.kind),
+      artifact: ARTIFACTS.planImproveResult,
+    },
+    { doc: await documents.latestDocument(key, ARTIFACTS.planResult.kind), artifact: ARTIFACTS.planResult },
+  ].flatMap(({ doc, artifact }) => {
+    const change = doc ? artifact.parse(doc.body).change : undefined;
+    return doc && change ? [{ id: doc.id, change }] : [];
+  });
+  return found.sort((a, b) => b.id - a.id)[0]?.change;
 }
 
 /** The files the items of the run's plan name; none without a plan. */

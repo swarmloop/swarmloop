@@ -8,7 +8,7 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { resultAnswer } from '../../testing/result-answer';
+import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
 import { planChatFollowUp } from './plan.prompts';
 import { readPlan, withPlan } from './record';
 import { boot, planBlock, result, seed, writeChat, writeEnv } from './plan.step.spec-helpers';
@@ -82,7 +82,6 @@ describe('plan step with a person message', () => {
       expect(input.prompt).toContain('Please add an index too');
       expect(input.prompt).toContain("The person's words:");
       expect(input.prompt).toContain('- reply (string, required)');
-      expect(input.prompt).toContain("Written in the person's language");
       const log = await flow.store.read(KEY);
       expect(log.entries.map((entry) => [entry.role, entry.state, entry.version])).toEqual([
         ['person', 'taken', undefined],
@@ -218,7 +217,11 @@ describe('plan step with a person message on a split run', () => {
     covers: ['R1'],
     status,
   });
-  const added = { ...task('b', 'pending', ['a']), status: undefined };
+  const added = {
+    ...task('b', 'pending', ['a']),
+    status: undefined,
+    change: { type: 'feat', subject: 'Add the b task' },
+  };
 
   async function splitRun(status: string) {
     const flow = await planned(
@@ -272,7 +275,9 @@ describe('plan step with a person message on a split run', () => {
 
 describe('plan-improve with a person message', () => {
   const approved = async (pending: boolean) => {
-    const flow = await planned([result(resultAnswer('Done.', { summary: ['checked'], plan: [] }))]);
+    const flow = await planned([
+      result(resultAnswer('Done.', { summary: ['checked'], plan: [], change: PLAN_CHANGE })),
+    ]);
     if (pending) await flow.store.appendEntry(KEY, message('wait'));
     await flow.app.get(PipelineService).step('plan-improve', KEY);
     return flow;
