@@ -123,6 +123,19 @@ jobs:
 
   server-test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: swarmloop
+          POSTGRES_INITDB_ARGS: '--locale=C --encoding=UTF8'
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -138,11 +151,35 @@ jobs:
           key: server-jest-${{ github.job }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-${{ github.sha }}
           restore-keys: server-jest-${{ github.job }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-
       # This runner runs only this job, so jest uses all its cores; `npm test` keeps half the cores for a host that agents and checks share.
+      # The runner's own Ubuntu release may not carry version 16, so the client comes from the PostgreSQL apt repository.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-16
       - run: npx jest --randomize --maxWorkers=100%
         working-directory: server
+        env:
+          DATABASE_HOST: localhost
+          DATABASE_PORT: '5432'
+          DATABASE_USER: postgres
+          DATABASE_PASSWORD: swarmloop
 
   server-test-seeds:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: swarmloop
+          POSTGRES_INITDB_ARGS: '--locale=C --encoding=UTF8'
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
     strategy:
       fail-fast: false
       matrix:
@@ -162,8 +199,19 @@ jobs:
           key: server-jest-${{ github.job }}-${{ matrix.seed }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-${{ github.sha }}
           restore-keys: server-jest-${{ github.job }}-${{ matrix.seed }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-
       # This runner runs only this job, so jest uses all its cores; `npm test` keeps half the cores for a host that agents and checks share.
+      # The runner's own Ubuntu release may not carry version 16, so the client comes from the PostgreSQL apt repository.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-16
       - run: npx jest --randomize --maxWorkers=100% --seed=${{ matrix.seed }}
         working-directory: server
+        env:
+          DATABASE_HOST: localhost
+          DATABASE_PORT: '5432'
+          DATABASE_USER: postgres
+          DATABASE_PASSWORD: swarmloop
 
   dashboard-test:
     runs-on: ubuntu-latest
