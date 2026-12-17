@@ -1,16 +1,14 @@
 import { takeCores } from '../../sandbox/limits/core-slices';
 
-/** One checks step's turn in the line. CheckSlots sets `rank` when the first command of the turn gets a place. */
-export class LineTurn {
-  rank: number | undefined;
-}
-
 interface Waiting {
   key: string;
   /** The cores the command takes. */
   count: number;
-  turn: LineTurn;
+  /** The createdAt of the command's run. */
+  age: string;
   arrival: number;
+  /** False while the command waits for `ready`; it keeps its place in the line but cannot start. */
+  ready: boolean;
   onAhead: (ahead: number) => void;
   resolve: (taken: TakenPlace | null) => void;
   told: number;
@@ -23,27 +21,42 @@ interface TakenPlace {
   release: () => void;
 }
 
-/** A turn that holds a place before one that holds none, turns that hold one by when they got it, and the rest by arrival. */
+/** What a held place holds: the run it belongs to and its cores (null when Docker's cores are unknown). */
+interface Held {
+  key: string;
+  cores: number[] | null;
+}
+
+/** What a run's held places will give back to its own waiting commands. */
+interface Credit {
+  places: number;
+  cores: number;
+}
+
+/** What older waiting commands keep for themselves, and what is still free. */
+interface Spare {
+  places: number;
+  cores: number;
+}
+
+/** The older run first (its createdAt, then its key), and one run's commands by arrival. */
 function inLineOrder(a: Waiting, b: Waiting): number {
-  const [first, second] = [a.turn.rank, b.turn.rank];
-  if (first === undefined && second !== undefined) return 1;
-  if (first !== undefined && second === undefined) return -1;
-  if (first !== undefined && second !== undefined && first !== second) return first - second;
-  return a.arrival - b.arrival;
+  if (a.age !== b.age) return a.age < b.age ? -1 : 1;
+  return a.key.localeCompare(b.key) || a.arrival - b.arrival;
 }
 
 /**
  * One line of places for the check commands of the whole server. A place is the cores a command takes among Docker's
- * cores, and at most `limit()` places are held. The line is ordered by the turn of a command's checks
- * step, in the order the steps took their first place, and then by arrival, so a step's later commands keep its place.
+ * cores, and at most `limit()` places are held. The line is ordered by the age of a command's run, the oldest first, then by the
+ * run's key and then by arrival, so every checks step of a run keeps its place. A command that cannot start keeps the places and cores it
+ * lacks, counting as its own those its run's running commands will give back, and a later command starts only on what is left.
  * The places are numbered from 0, and a number that is given back is given again.
  */
 export class CheckSlots {
-  /** The cores each held place holds, null when Docker's cores are unknown. */
-  private readonly held = new Map<number, number[] | null>();
+  /** The run and cores of each held place. */
+  private readonly held = new Map<number, Held>();
   private line: Waiting[] = [];
   private arrivals = 0;
-  private ranks = 0;
 
   constructor(
     private readonly limit: () => number,
@@ -52,7 +65,8 @@ export class CheckSlots {
   ) {}
 
   /**
-   * Waits for a place of `count` cores (all of Docker's when it has fewer). `turn` is the checks step the command belongs to; a command without one is a turn of its own.
+   * Waits for a place of `count` cores (all of Docker's when it has fewer). `order.age` is the createdAt of the command's run.
+   * A command with `order.ready` keeps its place in the line but starts only once that promise has settled.
    * `onAhead` gets the number of commands before this one in the line, each time it changes.
    * Resolves with the place and the function that gives it back, or with null when the run is halted or `drop` took the command out of the line.
    */
@@ -60,53 +74,105 @@ export class CheckSlots {
     key: string,
     count: number,
     onAhead: (ahead: number) => void,
-    turn = new LineTurn(),
+    order: { age: string; ready?: Promise<unknown> },
   ): Promise<TakenPlace | null> {
     if (this.halted(key)) {
       return Promise.resolve(null);
     }
     return new Promise((resolve) => {
-      this.line.push({ key, count, turn, arrival: (this.arrivals += 1), onAhead, resolve, told: -1 });
+      const waiting: Waiting = {
+        key,
+        count,
+        age: order.age,
+        arrival: (this.arrivals += 1),
+        ready: order.ready === undefined,
+        onAhead,
+        resolve,
+        told: -1,
+      };
+      this.line.push(waiting);
       this.line.sort(inLineOrder);
+      const open = () => {
+        waiting.ready = true;
+        this.advance();
+      };
+      void order.ready?.then(open, open);
       this.advance();
     });
   }
 
-  /** Takes every waiting command of a run out of the line. Places already given stay with their commands. */
+  /** Takes every waiting command of a run out of the line, which frees what they kept. Places already given stay with their commands. */
   drop(key: string): void {
     const dropped = this.line.filter((waiting) => waiting.key === key);
     this.line = this.line.filter((waiting) => waiting.key !== key);
     for (const waiting of dropped) {
       waiting.resolve(null);
     }
-    this.tell();
+    this.advance();
   }
 
   private advance(): void {
-    for (let next = this.line[0]; next && this.held.size < this.limit(); next = this.line[0]) {
+    for (let next = this.startable(); next; next = this.startable()) {
+      this.line.splice(this.line.indexOf(next), 1);
       const cores = this.coresFor(next.count);
-      if (cores === undefined) {
-        break;
-      }
-      this.line.shift();
-      if (next.turn.rank === undefined) {
-        next.turn.rank = this.ranks += 1;
-        this.line.sort(inLineOrder);
-      }
       const place = this.lowestFree();
-      this.held.set(place, cores);
+      this.held.set(place, { key: next.key, cores });
       next.resolve({ place, cores, release: this.releaser(place) });
     }
     this.tell();
   }
 
-  /** The cores for a command of `count` cores: null when Docker's cores are unknown, undefined while too few are free. */
-  private coresFor(count: number): number[] | null | undefined {
+  /** The first waiting command, in line order, that is ready and fits in what the commands before it do not keep. */
+  private startable(): Waiting | undefined {
     const cpus = this.cpus();
-    if (cpus === undefined) {
-      return null;
+    const free: Spare = {
+      places: this.limit() - this.held.size,
+      cores: cpus === undefined ? Infinity : cpus - this.heldCores().size,
+    };
+    const credits = this.credits();
+    const kept: Spare = { places: 0, cores: 0 };
+    for (const waiting of this.line) {
+      const cores = cpus === undefined ? 0 : Math.min(waiting.count, cpus);
+      if (waiting.ready && free.places - kept.places >= 1 && free.cores - kept.cores >= cores) {
+        return waiting;
+      }
+      this.keep(kept, credits.get(waiting.key), cores);
     }
-    return takeCores(cpus, new Set([...this.held.values()].flatMap((cores) => cores ?? [])), count);
+    return undefined;
+  }
+
+  /** Adds what a command that cannot start lacks to `kept`, using up the credit of its run first. */
+  private keep(kept: Spare, credit: Credit | undefined, cores: number): void {
+    const own = credit ? Math.min(cores, credit.cores) : 0;
+    if (credit) credit.cores -= own;
+    kept.cores += cores - own;
+    if (credit && credit.places > 0) {
+      credit.places -= 1;
+    } else {
+      kept.places += 1;
+    }
+  }
+
+  /** For each run, the places and cores its held places will give back. */
+  private credits(): Map<string, Credit> {
+    const credits = new Map<string, Credit>();
+    for (const { key, cores } of this.held.values()) {
+      const credit = credits.get(key) ?? { places: 0, cores: 0 };
+      credit.places += 1;
+      credit.cores += cores?.length ?? 0;
+      credits.set(key, credit);
+    }
+    return credits;
+  }
+
+  private heldCores(): Set<number> {
+    return new Set([...this.held.values()].flatMap(({ cores }) => cores ?? []));
+  }
+
+  /** The cores for a command of `count` cores: null when Docker's cores are unknown. */
+  private coresFor(count: number): number[] | null {
+    const cpus = this.cpus();
+    return cpus === undefined ? null : (takeCores(cpus, this.heldCores(), count) ?? null);
   }
 
   private lowestFree(): number {

@@ -86,7 +86,13 @@ A command starts when its cores are free among Docker's CPUs and fewer than `CHE
 The checks never hold more cores than Docker has.
 A browser check's place also holds `browserCores` (two when it names none) for its browser on the renderer, for as long as the check runs, so no other check takes them and no agent or setup that starts meanwhile is given them; one that already runs keeps its cores at its lower weight.
 Agents and setup otherwise take a share of the cores in turns, and use cores only after the checks by their lower weight.
-Commands that wait for a check place are served in the order their checks step took its first place, then by arrival, so a step's later commands, such as its browser checks, keep its place and never queue behind a run that reached checks after it; a checks step that runs again starts a new turn.
+Commands that wait for a check place are served by the age of their run, the oldest first (its createdAt, then its key), then by arrival.
+Every checks step of a run keeps that place: a relaunch, a return from implement and a step after a server restart.
+A checks step puts its browser checks in the line when it starts, right behind its repository's other checks.
+Such a command starts once those have ended and its artifacts folder's turn is its own, and it keeps its place while it waits.
+A command starts ahead of an older waiting command only on the cores and places that command does not need.
+What the older command still lacks is kept for it, counting as its own what its run's running checks will give back.
+With Docker's cores unknown only the places count.
 CI runs the same commands from the one workflow, lint included (the strict lint of the changed files against `origin/main` and the strict config over the repository are checks), and the tests besides: a run's checks run the static checks and the build, and only CI runs the server and dashboard tests, the server suite also under the seeds.
 The one exception is swarmloop's own `.swarmloop.json`: its browser check runs the dashboard's Playwright tests (`npm run test:browser --prefix dashboard`) on the renderer when a change touches `dashboard/` or `server/src/contract`, so their failure returns to implement at checks.
 The Playwright config records a trace for a failing test, and only for one that fails, under `dashboard/test-results/`, the check's artifacts folder, so the trace is kept with the check's files and a flaky failure can be read; CI still runs every test in full.
