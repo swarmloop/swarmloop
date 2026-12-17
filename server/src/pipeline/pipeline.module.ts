@@ -91,7 +91,9 @@ import { BacklogSummaries } from './backlog/summaries';
 import { TaskFigures } from './backlog/task-figures';
 import { BacklogEvents } from './backlog/events';
 import { BacklogMerge } from './backlog/main/merge';
+import { BlockedParts } from './backlog/main/blocked-parts';
 import { EpicMainMoves } from './backlog/main/epic-main-moves';
+import { PersonBlockHold } from './backlog/main/person-block-hold';
 import { MainRebaseSend } from './backlog/main/rebase-send';
 import { MainEnvironmentTry, MainImageBuild } from './backlog/main/environment-try';
 import { MainWaitWake } from './backlog/main/wait-wake';
@@ -229,6 +231,8 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     BacklogEvents,
     BacklogMerge,
     EpicMainMoves,
+    BlockedParts,
+    PersonBlockHold,
     MainRebaseSend,
     MainWaitWake,
     MainEnvironmentTry,

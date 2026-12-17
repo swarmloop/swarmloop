@@ -43,7 +43,13 @@ import { BacklogScopeActions } from '../actions/scope-actions';
 import { BacklogTaskActions } from '../actions/task-actions';
 import { TaskRunSkip } from '../actions/task-run-skip';
 import { BacklogMerge } from './merge';
+import type { ModuleRef } from '@nestjs/core';
+import type { AgentDoor } from '../../../steps/shared/agent-start/agent-door';
+import type { RunGuards } from '../../lifecycle/run-guards';
+import { StartGate } from '../../commands/start-gate';
+import { BlockedParts } from './blocked-parts';
 import { EpicMainMoves } from './epic-main-moves';
+import { PersonBlockHold } from './person-block-hold';
 import { MainRebaseSend } from './rebase-send';
 import type { MainEnvironmentTry } from './environment-try';
 import { MainWaitWake } from './wait-wake';
@@ -238,6 +244,11 @@ export async function backlogHarness(parallel = 3) {
     subtasksIdle: async () => epics.idle,
     takesMain: (epic: RunEntity) => takesMain(documents, runs, epic),
   } as unknown as RunRebase;
+  const blockedParts = new BlockedParts(
+    documents,
+    runs,
+    new StartGate(commands, {} as RunGuards, {} as ModuleRef, {} as AgentDoor),
+  );
   const epicMoves = new EpicMainMoves(
     backlogs,
     runs,
@@ -248,6 +259,7 @@ export async function backlogHarness(parallel = 3) {
     host,
     rebases,
     documents,
+    blockedParts,
   );
   // No docker and no git: whether the environment of main builds is what a spec says; `running` is a try with no result yet.
   const environment = { builds: true, running: false, reads: [] as string[] };
@@ -259,6 +271,7 @@ export async function backlogHarness(parallel = 3) {
   } as unknown as MainEnvironmentTry;
   const hold = new RedMainWait(backlogs, runs, host);
   const mainWake = new MainWaitWake(backlogs, runs, host, hold, rebases, db.clock, documents, mainEnvironment, rebaser);
+  const personBlocks = new PersonBlockHold(backlogs, runs, hold, blockedParts);
   const starts: BacklogStart[] = [];
   const mode = { current: 'ok' as StartMode };
   const port = new BacklogStartPort();
@@ -296,6 +309,7 @@ export async function backlogHarness(parallel = 3) {
       epicMoves,
       taskRun,
       mainWake,
+      personBlocks,
       new OneActiveMilestone(backlogs),
       epicFiles,
       health,
@@ -317,6 +331,10 @@ export async function backlogHarness(parallel = 3) {
     merge,
     epicMoves,
     mainWake,
+    /** The pass that holds the runs that wait on a person while their task depends on an unsettled task. */
+    personBlocks,
+    /** The parts of a held epic that were blocked. */
+    blockedParts,
     /** The pass that gives an epic's task the files of its parts. */
     epicFiles,
     /** The action service over the same database. */
@@ -466,6 +484,14 @@ export async function backlogHarness(parallel = 3) {
       if (!run) throw new Error(`no run ${key}`);
       writeRunState(run, change);
       await storeRun(runs, run);
+    },
+    /** A subtask run of an epic, moved to a state. */
+    async seedPart(epicKey: string, key: string, change: RunStateChange) {
+      const part = runs.newWaitingRun(key, null, 'ada');
+      part.parentRunId = ((await runs.findRun(epicKey)) as RunEntity).id;
+      writeRunState(part, change);
+      await storeRun(runs, part);
+      return (await runs.findRun(key)) as RunEntity;
     },
     /** Marks the run an epic that splits into subtasks. */
     async markSplit(key: string) {

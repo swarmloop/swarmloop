@@ -354,5 +354,6 @@ export const SERVICE_KINDS: Readonly<Record<string, string>> = {
   spend: 'pipeline/lifecycle/run-driver',
   stop_cleanup: 'pipeline/commands/stopped-cleanup',
   epic_stopped_tasks: 'pipeline/subtasks/wakes',
+  epic_held_parts: 'pipeline/backlog/main/blocked-parts',
   question_levels: 'pipeline/planner/chain',
 };
