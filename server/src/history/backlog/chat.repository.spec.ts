@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm';
-import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { plannerDatabase } from '../../pipeline/backlog/planner/planner.spec-helpers';
 
 async function withPlanner(body: (db: Awaited<ReturnType<typeof plannerDatabase>>) => Promise<void>): Promise<void> {

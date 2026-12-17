@@ -11,7 +11,7 @@ import { RunRepository } from '../../../history/runs/run.repository';
 import { FactsRepository } from '../../../history/stats/facts.repository';
 import { StatsRepository } from '../../../history/stats/stats.repository';
 import { seededBoot } from '../../runs-boot.spec-helpers';
-import { meterDatabase } from '../../sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../database-meter.spec-helpers';
 import { AllTimeFactsService } from '../all-time-facts';
 import { NO_BACKLOGS, NOW, WARSAW, seedMilestone, seedRun, sendBack, spend } from '../overview.spec-helpers';
 import { OverviewService } from '../overview.service';

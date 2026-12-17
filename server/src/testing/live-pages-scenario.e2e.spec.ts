@@ -18,15 +18,8 @@ import {
 import { firstLoadsHold } from './first-loads-hold.spec-helpers';
 import { EventLog, repeatedItems, repeatedParts, serverStatements } from './live-pages-events.spec-helpers';
 import { LivePages } from './live-pages.spec-helpers';
-import {
-  firstLoads,
-  fakeHour,
-  grownHourBytes,
-  hourOfChanges,
-  meterOf,
-  printNumbers,
-  UpdateTimes,
-} from './page-load.spec-helpers';
+import { firstLoads, fakeHour, hourOfChanges, meterOf, UpdateTimes } from './page-load.spec-helpers';
+import { grownHourBytes, printNumbers } from './page-load-print.spec-helpers';
 import type { ShownDone, ShownStats } from './shown-views.spec-helpers';
 import { createTestApp, type TestApp } from './test-app';
 
