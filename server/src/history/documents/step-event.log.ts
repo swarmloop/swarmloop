@@ -8,6 +8,8 @@ import { Clock } from '../../core/clock';
 import { redact } from '../../config/env/redact';
 import { LiveHub } from '../../live/live.hub';
 import { RunEntity, StepEventEntity } from '../entities';
+import { rows, write } from '../database/raw-query';
+import { jsonText } from '../database/sql-dialect';
 import { transaction } from '../database/transaction';
 import { StepEventOutputEntity } from './step-event-output.entity';
 
@@ -92,9 +94,10 @@ export class StepEventLog {
   ): Promise<void> {
     const outputOf = new Map(outputs.map(({ index, text }) => [index, text]));
     await transaction(this.events.manager.connection, async (manager) => {
-      const old = `SELECT id FROM step_events WHERE run_id = ? AND step = ? AND attempt_id = ? AND kind IN ('agent.message', 'agent.tool', 'agent.block')`;
-      await manager.query(`DELETE FROM step_event_outputs WHERE event_id IN (${old})`, [runId, step, attemptId]);
-      await manager.query(`DELETE FROM step_events WHERE id IN (${old})`, [runId, step, attemptId]);
+      const old = `SELECT id FROM step_events WHERE run_id = :runId AND step = :step AND attempt_id = :attemptId AND kind IN ('agent.message', 'agent.tool', 'agent.block')`;
+      const params = { runId, step, attemptId };
+      await write(manager, `DELETE FROM step_event_outputs WHERE event_id IN (${old})`, params);
+      await write(manager, `DELETE FROM step_events WHERE id IN (${old})`, params);
       await this.store(manager, events, outputOf);
     });
   }
@@ -109,10 +112,12 @@ export class StepEventLog {
     let last = 0;
     for (const [index, { runId, attemptId, step, kind, occurredAt, ...rest }] of events.entries()) {
       const payload = JSON.stringify(redactStrings(rest));
-      const stored: Array<{ id: number; seq: number }> = await manager.query(
+      const stored = await rows<{ id: number; seq: number }>(
+        manager,
         `INSERT INTO step_events (run_id, attempt_id, step, seq, kind, payload, occurred_at, recorded_at)
-         SELECT ?, ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ? FROM step_events WHERE run_id = ? RETURNING id, seq`,
-        [runId, attemptId, step, kind, payload, occurredAt, recordedAt, runId],
+         SELECT :runId, :attemptId, :step, COALESCE(MAX(seq), 0) + 1, :kind, :payload, :occurredAt, :recordedAt
+         FROM step_events WHERE run_id = :runId RETURNING id, seq`,
+        { runId, attemptId, step, kind, payload, occurredAt, recordedAt },
       );
       last = stored[0].seq;
       const output = outputOf.get(index);
@@ -252,10 +257,11 @@ export class StepEventLog {
 
   /** Whether an attempt stored a final result block. */
   async hasResult(runId: number, step: string, attemptId: string): Promise<boolean> {
-    const found: unknown[] = await this.events.query(
-      `SELECT 1 FROM step_events WHERE run_id = ? AND step = ? AND attempt_id = ? AND kind = 'agent.block'
-       AND json_extract(payload, '$.block') = 'result' LIMIT 1`,
-      [runId, step, attemptId],
+    const found = await rows(
+      this.events.manager,
+      `SELECT 1 FROM step_events WHERE run_id = :runId AND step = :step AND attempt_id = :attemptId AND kind = 'agent.block'
+       AND ${jsonText('payload', 'block')} = 'result' LIMIT 1`,
+      { runId, step, attemptId },
     );
     return found.length > 0;
   }
@@ -265,11 +271,12 @@ export class StepEventLog {
    * or relaunch has no status block after it, and 'ended' once its process end line is stored. One query.
    */
   async launchState(runId: number, step: string, attemptId: string): Promise<LaunchState> {
-    const [row]: Array<{ launched: number | null; ended: number | null }> = await this.events.query(
+    const [row] = await rows<{ launched: number | null; ended: number | null }>(
+      this.events.manager,
       `SELECT MAX(CASE WHEN kind IN ('agent.launched', 'agent.relaunched') THEN seq END) AS launched,
-              MAX(CASE WHEN kind = 'agent.block' AND json_extract(payload, '$.block') = 'status' THEN seq END) AS ended
-       FROM step_events WHERE run_id = ? AND step = ? AND attempt_id = ?`,
-      [runId, step, attemptId],
+              MAX(CASE WHEN kind = 'agent.block' AND ${jsonText('payload', 'block')} = 'status' THEN seq END) AS ended
+       FROM step_events WHERE run_id = :runId AND step = :step AND attempt_id = :attemptId`,
+      { runId, step, attemptId },
     );
     if (row.launched === null) {
       return 'none';

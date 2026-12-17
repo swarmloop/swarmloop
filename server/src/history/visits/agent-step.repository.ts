@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Clock } from '../../core/clock';
+import { write } from '../database/raw-query';
 import { transaction } from '../database/transaction';
 import { AgentStepEntity } from './agent-step.entity';
 
@@ -28,10 +29,11 @@ export class AgentStepRepository {
   /** Counts one launch of `step` of the run `key`, in one atomic statement. */
   async countLaunch(key: string, step: string): Promise<void> {
     await transaction(this.rows.manager.connection, (manager) =>
-      manager.query(
-        `INSERT INTO agent_steps (owner_key, step, launches, updated_at) VALUES (?, ?, 1, ?)
-         ON CONFLICT (owner_key, step) DO UPDATE SET launches = launches + 1, updated_at = excluded.updated_at`,
-        [key, step, this.clock.iso()],
+      write(
+        manager,
+        `INSERT INTO agent_steps (owner_key, step, launches, updated_at) VALUES (:key, :step, 1, :at)
+         ON CONFLICT (owner_key, step) DO UPDATE SET launches = agent_steps.launches + 1, updated_at = excluded.updated_at`,
+        { key, step, at: this.clock.iso() },
       ),
     );
   }
@@ -39,10 +41,13 @@ export class AgentStepRepository {
   /** Sets the launch count of `step` of the run `key` to `count`, unless the row already counts more. */
   async setLaunches(key: string, step: string, count: number): Promise<void> {
     await transaction(this.rows.manager.connection, (manager) =>
-      manager.query(
-        `INSERT INTO agent_steps (owner_key, step, launches, updated_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT (owner_key, step) DO UPDATE SET launches = MAX(launches, excluded.launches), updated_at = excluded.updated_at`,
-        [key, step, count, this.clock.iso()],
+      write(
+        manager,
+        `INSERT INTO agent_steps (owner_key, step, launches, updated_at) VALUES (:key, :step, :count, :at)
+         ON CONFLICT (owner_key, step) DO UPDATE SET
+           launches = CASE WHEN agent_steps.launches > excluded.launches THEN agent_steps.launches ELSE excluded.launches END,
+           updated_at = excluded.updated_at`,
+        { key, step, count, at: this.clock.iso() },
       ),
     );
   }
@@ -73,26 +78,27 @@ export class AgentStepRepository {
   /** Stores the session; the launch count of the row stays. */
   async saveSession(chatKey: string, home: string, state: StoredSession): Promise<void> {
     await transaction(this.rows.manager.connection, (manager) =>
-      manager.query(
+      write(
+        manager,
         `INSERT INTO agent_steps (owner_key, step, chat_id, runtime, model, resumed, completed, kill_reason, usd, result_name, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (:chatKey, :home, :chatId, :runtime, :model, :resumed, :completed, :killReason, :usd, :resultName, :at)
          ON CONFLICT (owner_key, step) DO UPDATE SET chat_id = excluded.chat_id, runtime = excluded.runtime,
            model = excluded.model, resumed = excluded.resumed, completed = excluded.completed,
            kill_reason = excluded.kill_reason, usd = excluded.usd, result_name = excluded.result_name,
            updated_at = excluded.updated_at`,
-        [
+        {
           chatKey,
           home,
-          state.chatId,
-          state.runtime,
-          state.model,
-          state.resumed ? 1 : 0,
-          state.completed ? 1 : 0,
-          state.killReason,
-          state.usd,
-          state.resultName,
-          this.clock.iso(),
-        ],
+          chatId: state.chatId,
+          runtime: state.runtime,
+          model: state.model,
+          resumed: state.resumed ? 1 : 0,
+          completed: state.completed ? 1 : 0,
+          killReason: state.killReason,
+          usd: state.usd,
+          resultName: state.resultName,
+          at: this.clock.iso(),
+        },
       ),
     );
   }

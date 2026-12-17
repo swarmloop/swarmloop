@@ -306,7 +306,7 @@ export class RunRepository {
         .createQueryBuilder()
         .update()
         .set(columns)
-        .where('id = :id AND active_attempt IS :attempt', { id: run.id, attempt })
+        .where('id = :id AND active_attempt IS NOT DISTINCT FROM :attempt', { id: run.id, attempt })
         .execute();
       await this.openItems.hold(manager, { id: run.id });
     });
