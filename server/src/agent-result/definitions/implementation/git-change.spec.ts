@@ -3,8 +3,9 @@ import { block } from '../../result.spec-helpers';
 import { implementation } from './implementation';
 import { implementationImprove } from './improve';
 import { completePlan, plan, planFor } from '../plan/plan';
+import { completePlanImprove, planImprove, planImproveFor } from '../plan/improve';
 
-const CHANGE = { type: 'fix', scope: 'api', subject: 'Reject an empty title' };
+const CHANGE = { type: 'fix' as const, scope: 'api', subject: 'Reject an empty title' };
 const PLAN = { summary: ['why'], plan: ['add it - files: a.ts - proof: a.spec.ts'] };
 const TASK = {
   id: 'a',
@@ -16,14 +17,29 @@ const TASK = {
 };
 const IMPLEMENTED = { implementation: ['a'], summary: ['b'] };
 
+const errorsOf = (definition: Parameters<typeof readResult>[0], value: unknown): string[] => {
+  const read = readResult(definition, block(value));
+  return read.ok ? [] : read.errors;
+};
+
 describe('change of a plan', () => {
-  it('reads a plan with a change, with a scope left out, and without one', () => {
-    expect(readResult(plan, block({ ...PLAN, change: CHANGE })).ok).toBe(true);
-    expect(readResult(plan, block({ ...PLAN, change: { type: 'feat', subject: 'Add it' } })).ok).toBe(true);
-    expect(readResult(plan, block(PLAN)).ok).toBe(true);
+  it('reads a plan with a change, and with a scope left out', () => {
+    expect(readResult(planFor({ split: false, subtask: false }), block({ ...PLAN, change: CHANGE })).ok).toBe(true);
+    expect(
+      readResult(
+        planFor({ split: false, subtask: false }),
+        block({ ...PLAN, change: { type: 'feat', subject: 'Add it' } }),
+      ).ok,
+    ).toBe(true);
   });
 
-  it('completes a stored plan that has no change', () => {
+  it('refuses a plan the run is asked for without a change', () => {
+    expect(errorsOf(planFor({ split: false, subtask: false }), PLAN)).toEqual([expect.stringContaining('change')]);
+    expect(errorsOf(planFor({ split: false, subtask: true }), PLAN)).toEqual([expect.stringContaining('change')]);
+  });
+
+  it('reads a stored plan that has no change, and completes it', () => {
+    expect(readResult(plan, block(PLAN)).ok).toBe(true);
     expect(completePlan(PLAN).change).toBeUndefined();
   });
 
@@ -34,14 +50,33 @@ describe('change of a plan', () => {
     expect(readResult(plan, block({ ...PLAN, change: { type: 'fix' } })).ok).toBe(false);
   });
 
-  it('reads a split task with and without a change of its own', () => {
-    const split = (task: object) =>
-      block({ summary: [], contract: [{ id: 'rule', text: 'rule', owner: 'a' }], tasks: [task] });
-    expect(readResult(planFor({ split: true, subtask: false }), split({ ...TASK, change: CHANGE })).ok).toBe(true);
-    expect(readResult(planFor({ split: true, subtask: false }), split(TASK)).ok).toBe(true);
-    expect(readResult(planFor({ split: true, subtask: false }), split({ ...TASK, change: { type: 'x' } })).ok).toBe(
-      false,
-    );
+  it('requires the change of each task of a split the run is asked for, and reads a stored task without one', () => {
+    const split = (task: object) => ({
+      summary: [],
+      contract: [{ id: 'rule', text: 'rule', owner: 'a' }],
+      tasks: [task],
+      change: CHANGE,
+    });
+    const asked = planFor({ split: true, subtask: false });
+    expect(readResult(asked, block(split({ ...TASK, change: CHANGE }))).ok).toBe(true);
+    expect(errorsOf(asked, split(TASK))).toEqual([expect.stringContaining('tasks.0.change')]);
+    expect(readResult(asked, block(split({ ...TASK, change: { type: 'x' } }))).ok).toBe(false);
+    expect(readResult(plan, block(split(TASK))).ok).toBe(true);
+  });
+});
+
+describe('change of a plan improve', () => {
+  const IMPROVE = { summary: ['checked'], plan: [] };
+
+  it('is required of an answer the run is asked for, and read when given', () => {
+    expect(errorsOf(planImproveFor(false), IMPROVE)).toEqual([expect.stringContaining('change')]);
+    expect(readResult(planImproveFor(false), block({ ...IMPROVE, change: CHANGE })).ok).toBe(true);
+  });
+
+  it('is kept by a stored result and optional in it', () => {
+    expect(readResult(planImprove, block(IMPROVE)).ok).toBe(true);
+    expect(completePlanImprove({ ...IMPROVE, change: CHANGE }).change).toEqual(CHANGE);
+    expect(completePlanImprove(IMPROVE).change).toBeUndefined();
   });
 });
 

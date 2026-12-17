@@ -1,7 +1,7 @@
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { planFields, withPlan } from '../../plan/record';
-import { currentPlan, plannedFiles } from './current-plan';
+import { currentChange, currentPlan, plannedFiles } from './current-plan';
 
 const SPLIT = {
   summary: [],
@@ -122,5 +122,49 @@ describe('plannedFiles', () => {
 
   it('gives none for a run with no plan', async () => {
     expect(await plannedFiles(documentsOf(['requirements', '{"prompt":"p"}\n']), 'K')).toEqual([]);
+  });
+});
+
+describe('currentChange', () => {
+  const change = (subject: string) => ({ type: 'feat' as const, subject });
+  const plannedWith = (subject?: string): [string, string] => [
+    ARTIFACTS.planResult.kind,
+    ARTIFACTS.planResult.format({
+      summary: [],
+      plan: ['x'],
+      questions: [],
+      contract: [],
+      tasks: [],
+      keep: [],
+      ...(subject ? { change: change(subject) } : {}),
+    }),
+  ];
+  const improvedWith = (subject?: string): [string, string] => [
+    ARTIFACTS.planImproveResult.kind,
+    ARTIFACTS.planImproveResult.format({
+      summary: [],
+      plan: [],
+      contract: [],
+      tasks: [],
+      keep: [],
+      ...(subject ? { change: change(subject) } : {}),
+    }),
+  ];
+
+  it('gives the change of the newest plan or plan-improve result that holds one', async () => {
+    expect(await currentChange(documentsOf(plannedWith('Plan subject')), 'K')).toEqual(change('Plan subject'));
+    expect(await currentChange(documentsOf(plannedWith('Plan subject'), improvedWith('Improved')), 'K')).toEqual(
+      change('Improved'),
+    );
+    expect(await currentChange(documentsOf(improvedWith('Improved'), plannedWith('Newer')), 'K')).toEqual(
+      change('Newer'),
+    );
+  });
+
+  it('skips a newer result with no change, and gives none when no result has one', async () => {
+    expect(await currentChange(documentsOf(plannedWith('Plan subject'), improvedWith()), 'K')).toEqual(
+      change('Plan subject'),
+    );
+    expect(await currentChange(documentsOf(plannedWith()), 'K')).toBeUndefined();
   });
 });

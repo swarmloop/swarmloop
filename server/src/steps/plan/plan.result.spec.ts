@@ -6,12 +6,25 @@ import { join } from 'path';
 import type { AgentRunInput } from '../../agent/run/runner';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { resultAnswer } from '../../testing/result-answer';
+import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
 import { boot, planBlock, result, seed, writeEnv } from './plan.step.spec-helpers';
 
-const TASK = { id: 'a', title: 'Add it', depends: [], files: ['a.ts'], proof: 'a.spec.ts', description: 'Adds it.' };
+const TASK = {
+  id: 'a',
+  title: 'Add it',
+  depends: [],
+  files: ['a.ts'],
+  proof: 'a.spec.ts',
+  description: 'Adds it.',
+  change: PLAN_CHANGE,
+};
 const split = (tasks: unknown[]): string =>
-  resultAnswer('Done.', { summary: ['why'], contract: [{ id: 'item-1', text: 'rule', owner: 'a' }], tasks });
+  resultAnswer('Done.', {
+    summary: ['why'],
+    contract: [{ id: 'item-1', text: 'rule', owner: 'a' }],
+    tasks,
+    change: PLAN_CHANGE,
+  });
 
 /** Runs the plan step of a run that may split with these answers, one per launch. */
 async function planWith(key: string, answers: string[]) {

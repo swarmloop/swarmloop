@@ -15,6 +15,8 @@ const TASK = {
   proof: 'a.spec.ts',
   description: 'Adds it.',
 };
+const CHANGE = { type: 'feat', subject: 'Add the field' };
+const ASKED_TASK = { ...TASK, change: CHANGE };
 const PLAN = { summary: ['why'], plan: ['add the field - files: a.ts - proof: a.spec.ts'] };
 
 describe('plan result', () => {
@@ -116,12 +118,11 @@ describe('plan result', () => {
   it('asks a split for contract items with an id, a text and an owner, and refuses a string entry', () => {
     const asked = planFor({ split: true, subtask: false });
     const entry = { id: 'api', text: 'one rule\n  kept whole', owner: 'a' };
-    const read = readResult(asked, block({ summary: [], contract: [entry], tasks: [TASK] }));
+    const given = { summary: [], change: CHANGE, tasks: [ASKED_TASK] };
+    const read = readResult(asked, block({ ...given, contract: [entry] }));
     expect(read.ok && (read.value as PlanResult).contract).toEqual([entry]);
-    expect(readResult(asked, block({ summary: [], contract: ['rule'], tasks: [TASK] })).ok).toBe(false);
-    expect(readResult(asked, block({ summary: [], contract: [{ id: 'api', text: 'x' }], tasks: [TASK] })).ok).toBe(
-      false,
-    );
+    expect(readResult(asked, block({ ...given, contract: ['rule'] })).ok).toBe(false);
+    expect(readResult(asked, block({ ...given, contract: [{ id: 'api', text: 'x' }] })).ok).toBe(false);
   });
 
   it('reads a stored plan_result with string contract entries and items side by side', () => {
@@ -147,6 +148,13 @@ describe('plan result', () => {
       '- tasks[].files (array of string, required)',
     );
     expect(resultPrompt(planFor({ split: false, subtask: true }))).toContain('- needs[].what (string, required)');
+  });
+
+  it('lists the change as required for a run asked for it, and as optional in the stored result', () => {
+    expect(resultPrompt(planFor({ split: false, subtask: false }))).toContain('- change (object, required)');
+    expect(resultPrompt(planFor({ split: true, subtask: false }))).toContain('- tasks[].change (object, required)');
+    expect(resultPrompt(planImproveFor(false))).toContain('- change (object, required)');
+    expect(resultPrompt(plan)).toContain('- change (object, optional)');
   });
 
   it('keeps the name and kind of the plan result for a run asked for fewer fields', () => {
@@ -196,16 +204,29 @@ describe('an answer read through the result a run was asked for', () => {
   const STRANGERS = { constructor: 'x', toString: 'y', other: 1 };
 
   it('keeps no name that is not a field of the plan result, an inherited one included', () => {
-    const read = readResult(planFor({ split: false, subtask: false }), block({ ...PLAN, ...STRANGERS }));
+    const read = readResult(
+      planFor({ split: false, subtask: false }),
+      block({ ...PLAN, change: CHANGE, ...STRANGERS }),
+    );
     const stored = completePlan(read.ok ? (read.value as Partial<PlanResult>) : {});
-    expect(Object.keys(stored).sort()).toEqual(['contract', 'covers', 'keep', 'plan', 'questions', 'summary', 'tasks']);
+    expect(Object.keys(stored).sort()).toEqual([
+      'change',
+      'contract',
+      'covers',
+      'keep',
+      'plan',
+      'questions',
+      'summary',
+      'tasks',
+    ]);
     expect(readResult(plan, block(stored)).ok).toBe(true);
   });
 
   it('keeps no name that is not a field of the plan-improve result, an inherited one included', () => {
-    const read = readResult(planImproveFor(false), block({ ...PLAN, ...STRANGERS }));
+    const read = readResult(planImproveFor(false), block({ ...PLAN, change: CHANGE, ...STRANGERS }));
     const stored = completePlanImprove(read.ok ? (read.value as Partial<PlanImproveResult>) : {});
     expect(Object.keys(stored).sort()).toEqual([
+      'change',
       'contract',
       'covers',
       'keep',

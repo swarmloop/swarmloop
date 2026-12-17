@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { resultAnswer } from '../../testing/result-answer';
+import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
 import { planBlock, runSplit } from './plan.step.spec-helpers';
 
 const splitTasks = [
@@ -10,6 +10,7 @@ const splitTasks = [
     files: ['a.ts'],
     proof: 'a.spec.ts',
     description: 'Adds it.',
+    change: PLAN_CHANGE,
   },
   {
     id: 'api',
@@ -18,6 +19,7 @@ const splitTasks = [
     files: ['b.ts'],
     proof: 'b.spec.ts',
     description: 'Sends it.',
+    change: PLAN_CHANGE,
   },
 ];
 
@@ -25,6 +27,7 @@ const splitReply = resultAnswer('Done.', {
   summary: ['two parts'],
   contract: [{ id: 'item-1', text: 'the column is called `split`', owner: 'a' }],
   tasks: splitTasks,
+  change: PLAN_CHANGE,
 });
 
 describe('plan step with split', () => {
@@ -56,11 +59,13 @@ describe('plan step with split', () => {
       files: [`f${n}.ts`],
       proof: 'a.spec.ts',
       description: 'Does it.',
+      change: PLAN_CHANGE,
     }));
     const answer = resultAnswer('Done.', {
       summary: ['why'],
       contract: [{ id: 'item-1', text: 'one field', owner: 'a' }],
       tasks,
+      change: PLAN_CHANGE,
     });
     const out = await runSplit('PROJ-83', answer);
     expect(out.done.exitCode).toBe(0);
@@ -75,6 +80,7 @@ describe('plan step with split', () => {
         summary: ['two parts'],
         contract: [{ id: 'item-1', text: 'x', owner: 'a' }],
         tasks: [{ ...splitTasks[0], depends: ['api'] }, splitTasks[1]],
+        change: PLAN_CHANGE,
       }),
     );
     expect(out.done.exitCode).toBe(1);

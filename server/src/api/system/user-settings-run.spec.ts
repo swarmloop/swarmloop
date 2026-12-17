@@ -9,6 +9,8 @@ import type { SettingsBody } from '../../contract/api';
 import { RunRepository } from '../../history/runs/run.repository';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
 import type { CommandService, SubmitOptions } from '../../pipeline/commands/command.service';
+import { LaunchLanguage } from '../../steps/shared/prompts/launch-language';
+import { agentLanguageRule } from '../../steps/shared/prompts/skill-prompt';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { RunCommandsService } from '../run-commands/run-commands.service';
 import { RunQueriesService } from '../run-queries/run-queries.service';
@@ -131,6 +133,37 @@ describe('a run uses the starter settings', () => {
       expect(child.runtime).toBe('codex');
       expect(agentFor(env, child, 'implement')).toEqual({ runtime: 'codex', model: 'mine-sub', effort: 'medium' });
       expect(agentFor(env, parent, 'implement').runtime).not.toBe('codex');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('writes in the language of the starter at each launch, for a run, its subtask and a planner turn', async () => {
+    const { app, runs, settings, start } = await world();
+    try {
+      const language = new LaunchLanguage(settings, runs);
+      await settings.save('alice', { language: 'uk' });
+      await start('proj-8', 'alice');
+      await start('proj-9', 'carol');
+      await start('proj-10', null);
+      const owner = async (key: string) => {
+        const run = await runs.findRun(key);
+        if (!run) throw new Error(`no run ${key}`);
+        return run;
+      };
+      const parent = await owner('proj-8');
+      const child = await runs.openSubtask('proj-8-a', parent.id, 'a', 'alice', parent.agents);
+      const english = agentLanguageRule();
+      expect(await language.ruleFor({ run: await owner('proj-8') })).toBe(agentLanguageRule('uk'));
+      expect(await language.ruleFor({ run: child })).toBe(agentLanguageRule('uk'));
+      expect(await language.ruleFor({ run: await owner('proj-9') })).toBe(english);
+      expect(await language.ruleFor({ run: await owner('proj-10') })).toBe(english);
+      const turn = { id: 1, agentCalls: 0, spentUsd: 0, activeAttempt: null };
+      expect(await language.ruleFor({ login: 'alice', run: turn })).toBe(agentLanguageRule('uk'));
+
+      await settings.save('alice', { language: 'de' });
+      expect(await language.ruleFor({ run: await owner('proj-8') })).toBe(agentLanguageRule('de'));
+      expect((await runs.findRun('proj-8'))?.agents).toBeNull();
     } finally {
       await app.close();
     }

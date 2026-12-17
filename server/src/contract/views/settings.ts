@@ -1,4 +1,5 @@
 import type { Effort } from '../steps/effort';
+import type { LanguageCode } from './agent/languages';
 
 /** One runtime, model and optional effort, as stored for a person and on a run. */
 interface StoredAgent {
@@ -22,6 +23,8 @@ export interface SettingsBody {
   agents?: StoredAgents;
   /** True when the person lets their agents use paid usage past their plan's limit. Off when absent. */
   paysPastLimit?: boolean;
+  /** The language agents write in; English when absent. */
+  language?: LanguageCode;
 }
 
 export type SettingSource = 'default' | '.env' | 'environment';

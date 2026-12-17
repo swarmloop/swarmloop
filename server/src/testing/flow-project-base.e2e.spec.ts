@@ -8,7 +8,7 @@ import { EnvironmentService } from '../environment/environment.service';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { storedState } from '../history/run-state';
 import { RunRepository } from '../history/runs/run.repository';
-import { BlockAgentRunner } from './result-answer';
+import { PLAN_CHANGE, BlockAgentRunner } from './result-answer';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { git, remember } from './runs.spec-helpers';
@@ -29,6 +29,7 @@ describe('a new repository gets its base, CI runs, and a later run gets the mani
         {
           block: {
             summary: ['the repository has no CI, so its base comes first'],
+            change: PLAN_CHANGE,
             plan: [
               'base: the project base - files: .swarmloop.json, .gitlab-ci.yml, AGENTS.md - proof: CI runs the checks',
               'ship the field - files: src/field.ts - proof: the field test',

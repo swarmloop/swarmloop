@@ -13,6 +13,8 @@ const TASK = {
   description: 'Adds it.',
 };
 
+const CHANGE = { type: 'feat', subject: 'Add it' };
+
 const fields = (shape: Parameters<typeof planReplyFor>[0]): string[] =>
   Object.keys((planReplyFor(shape).schema as Joi.Schema).describe().keys as object);
 
@@ -31,7 +33,7 @@ describe('plan reply result', () => {
   it('needs a reply, and refuses a plan with tasks', () => {
     const none = readResult(planReply, block({ plan: ['item'] }));
     expect(none.ok === false && none.errors).toEqual([expect.stringContaining('reply: ')]);
-    const both = readResult(planReply, block({ reply: 'x', plan: ['item'], tasks: [TASK] }));
+    const both = readResult(planReply, block({ reply: 'x', plan: ['item'], tasks: [{ ...TASK, change: CHANGE }] }));
     expect(both.ok === false && both.errors).toEqual(['result: plan and tasks cannot both be filled in']);
   });
 
@@ -39,7 +41,17 @@ describe('plan reply result', () => {
     const asked = planReplyFor({ split: true, subtask: false, addTasksOnly: true });
     expect(readResult(asked, block({ reply: 'x', contract: ['old'], tasks: [TASK] })).ok).toBe(false);
     const item = { id: 'api', text: 'rule', owner: 'a' };
-    expect(readResult(asked, block({ reply: 'x', contract: [item], tasks: [TASK] })).ok).toBe(true);
+    expect(readResult(asked, block({ reply: 'x', contract: [item], tasks: [{ ...TASK, change: CHANGE }] })).ok).toBe(
+      true,
+    );
+  });
+
+  it('asks the change of each task it adds, and leaves the change of the plan optional', () => {
+    const asked = planReplyFor({ split: true, subtask: false, addTasksOnly: true });
+    const refused = readResult(asked, block({ reply: 'x', tasks: [TASK] }));
+    expect(refused.ok === false && refused.errors).toEqual([expect.stringContaining('tasks.0.change')]);
+    expect(readResult(asked, block({ reply: 'x', tasks: [{ ...TASK, change: CHANGE }] })).ok).toBe(true);
+    expect(readResult(planReply, block({ reply: 'x', summary: ['why'], plan: ['item'] })).ok).toBe(true);
   });
 
   it('says in the prompt that reply is a short answer in plain words with markdown where it helps', () => {
@@ -50,20 +62,6 @@ describe('plan reply result', () => {
     expect(text).toContain('- escalate (string, optional)');
     expect(text).toContain('- requirements (array of string, optional)');
     expect(text).toContain('- plan (array of string, optional)');
-  });
-
-  it("asks for reply in the language of the latest of The person's words, and no other field", () => {
-    for (const shape of [
-      { split: false, subtask: false },
-      { split: true, subtask: false, answerOnly: true },
-    ]) {
-      const said = resultPrompt(planReplyFor(shape))
-        .split('\n')
-        .filter((line) => line.includes("the person's language"));
-      expect(said).toHaveLength(1);
-      expect(said[0]).toContain('- reply (string, required)');
-      expect(said[0]).toContain("the latest of The person's words in this prompt; in English when the prompt has none");
-    }
   });
 
   it('hides the split keys when the run may not split, and shows them when it may', () => {

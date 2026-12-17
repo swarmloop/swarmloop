@@ -35,7 +35,11 @@ function tree(repo: string, files: Record<string, string> = {}, branch = 'main',
   }
 }
 
-function names(stored: Record<string, string> = {}, requirements = REQUIREMENTS) {
+function names(
+  stored: Record<string, string> = {},
+  requirements = REQUIREMENTS,
+  parent: { key: string } | null = null,
+) {
   const bodies: Record<string, string> = { requirements, ...stored };
   const kernel = {
     config: new AppConfig(testEnv({ SWARMLOOP_ROOT: dir })),
@@ -47,7 +51,7 @@ function names(stored: Record<string, string> = {}, requirements = REQUIREMENTS)
         bodies[kind] = body;
       },
     },
-    runs: { findById: async () => null },
+    runs: { findById: async () => parent },
   };
   return { service: new RunNames(kernel as never), bodies };
 }
@@ -170,7 +174,7 @@ describe('RunNames after a host refusal', () => {
       git_refusal: formatRefusal(refusalKey('api', 'commit'), answer),
     });
     expect(await service.commitMessage(run, 'api')).toBe('chore: Allowed subject');
-    expect(await service.renderedBranch(run, 'api')).toBe('chore/ship-the-field');
+    expect(await service.renderedBranch(run, 'api')).toBe('chore/allowed-subject');
   });
 });
 
@@ -221,5 +225,49 @@ describe('RunNames of a run with a title and no ticket', () => {
     const untitled = { ...titled, title: null } as RunEntity;
     tree('api', {}, 'main', TITLED_KEY);
     expect(await ofTitled().service.title(untitled, 'api')).toBe('Add the export. It writes CSV.');
+  });
+});
+
+describe('RunNames of a run with a change', () => {
+  const UKRAINIAN = JSON.stringify({ prompt: 'Додай експорт у CSV\n', tickets: [] });
+  const ukrainian = { ...run, key: 'vendor-api', title: 'Експорт запусків у CSV' } as RunEntity;
+  const planned = {
+    plan_result: JSON.stringify({
+      summary: ['x'],
+      plan: ['one'],
+      change: { type: 'feat', scope: 'export', subject: ' Export runs as CSV ' },
+    }),
+  };
+
+  it('names the branch, the commit and the title by the subject, not by the title in the person’s language', async () => {
+    tree('api', {}, 'main', 'vendor-api');
+    tree('web', manifest({ title: '[{ticket} ]{subject}' }), 'main', 'vendor-api');
+    const { service, bodies } = names(planned, UKRAINIAN);
+    await service.store(ukrainian, ['api']);
+    expect(bodies[ARTIFACTS.branchNames.kind]).toBe('api feature/vendor-api-export-runs-as-csv\n');
+    expect(await service.commitMessage(ukrainian, 'api')).toBe('feat(vendor-api): Export runs as CSV');
+    expect(await service.title(ukrainian, 'api')).toBe('Export runs as CSV');
+    expect(await service.title(ukrainian, 'web')).toBe('Export runs as CSV');
+  });
+
+  it('names a run by the subject over the summary of its ticket', async () => {
+    tree('api');
+    expect(await names(planned).service.title(run, 'api')).toBe('Export runs as CSV');
+  });
+
+  it('names a subtask by the change its parent’s plan gave its task', async () => {
+    tree('api', {}, 'main', 'vendor-api');
+    const task = {
+      id: 'a',
+      title: 'Add it',
+      files: ['a.ts'],
+      proof: 'a.spec.ts',
+      description: 'Adds it.',
+      change: { type: 'feat', subject: 'Add the export' },
+    };
+    const stored = { plan_result: JSON.stringify({ summary: [], tasks: [task] }) };
+    const child = { ...ukrainian, parentRunId: 1, taskId: 'a' } as RunEntity;
+    const { service } = names(stored, UKRAINIAN, { key: 'parent' });
+    expect(await service.title(child, 'api')).toBe('Add the export');
   });
 });

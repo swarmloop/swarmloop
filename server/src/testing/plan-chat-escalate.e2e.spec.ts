@@ -12,7 +12,7 @@ import { AppConfig } from '../config/env/env';
 import { agentStateDir } from '../sandbox/launch/launch';
 import { writeRunState } from '../history/run-state';
 import { child, pass, seedParent, task, world, KEY as PARENT } from '../steps/implement/split-implement.spec-helpers';
-import { resultAnswer } from './result-answer';
+import { PLAN_CHANGE, resultAnswer } from './result-answer';
 import type { TestApp } from './test-app';
 import { PlannerTurns } from '../pipeline/planner/turns';
 import { CommandService } from '../pipeline/commands/command.service';
@@ -31,7 +31,7 @@ const DECIDE = 'Which pagination do you want?';
 const DECISION = 'Use the cursor, as the person decided.';
 
 const block = (value: unknown): ScriptedAnswer => ({ block: value });
-const firstPlan = block({ summary: ['planned'], plan: FIRST, covers: [['R1'], ['R1']] });
+const firstPlan = block({ summary: ['planned'], change: PLAN_CHANGE, plan: FIRST, covers: [['R1'], ['R1']] });
 const asks = block({ implementation: [], summary: ['stopped at a choice'], question: QUESTION });
 const done = block({ implementation: ['changed the field'], summary: ['implemented the plan'] });
 const GOAL = 'a block says why by its code and never by its text';
