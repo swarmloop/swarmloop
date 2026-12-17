@@ -32,6 +32,15 @@ describe('BacklogSwitch', () => {
     expect(onSelect).toHaveBeenCalledWith('all');
   });
 
+  it('draws its children after All backlogs', () => {
+    render(
+      <BacklogSwitch scopes={scopes} selected={null} onSelect={vi.fn()}>
+        <button>+ New backlog</button>
+      </BacklogSwitch>,
+    );
+    expect(pills().slice(-2)).toEqual(['All backlogs', '+ New backlog']);
+  });
+
   it('shows no percent for a backlog with no active milestone', () => {
     render(<BacklogSwitch scopes={[{ ...scopes[0], activePercent: null }]} selected={null} onSelect={vi.fn()} />);
     expect(pills()).toEqual(['inshop-crm-legacy-rewrite']);

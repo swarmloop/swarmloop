@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogDecisionView, BacklogView } from '@contract/backlog/backlog';
 import type { BacklogChatView } from '@contract/backlog/chat';
 import {
   resumeBacklogTurn,
@@ -39,8 +39,13 @@ beforeEach(() => {
   vi.mocked(uploadFile).mockImplementation((_file, name) => Promise.resolve({ id: `id-${name}`, name, size: 3 }));
 });
 
-function show(chat: BacklogChatView, view: BacklogView = backlogView(), login: string | null = 'ada'): void {
-  render(<BacklogChat view={view} chat={chat} login={login} onView={onView} onChat={onChat} />);
+function show(
+  chat: BacklogChatView,
+  view: BacklogView = backlogView(),
+  login: string | null = 'ada',
+  decisions: BacklogDecisionView[] = [],
+): void {
+  render(<BacklogChat view={view} chat={chat} decisions={decisions} login={login} onView={onView} onChat={onChat} />);
 }
 
 /** A backlog that proposes M4 and M5, each with a planner message that offers it. */
@@ -222,6 +227,20 @@ describe('BacklogChat turns and lines', () => {
     expect(within(log).getByText('I dropped a task.')).toBeInTheDocument();
     expect(within(log).getByText('ada skipped “Pay by card”.')).toBeInTheDocument();
     expect(log).not.toHaveTextContent(/[{}]|"facts"|pay-by-card/);
+  });
+
+  it('shows a decision as one small grey line among the messages', () => {
+    const view = backlogView({ events: [] });
+    show(
+      backlogChatView({ messages: [chatMessage({ id: 1, text: 'Hi', createdAt: '2026-01-01T10:00:00.000Z' })] }),
+      view,
+      'ada',
+      [{ text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' }],
+    );
+
+    const line = screen.getByText('planner decided: Use cards only');
+    expect(line).toHaveClass('MuiTypography-caption');
+    expect(line).toHaveStyle({ color: 'rgba(0, 0, 0, 0.6)' });
   });
 
   it('shows the images of an info line that passes a question on, and opens one full size', async () => {

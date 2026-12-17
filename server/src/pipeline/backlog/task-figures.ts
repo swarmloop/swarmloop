@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { BacklogSubtaskView, BacklogTaskView } from '../../contract/backlog/backlog';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
+import { countStatuses } from '../../contract/steps/status-counts';
 import { isEpic } from '../../contract/steps/subtask';
 import type { LiveRun } from '../../eta/eta.types';
 import { runEta } from '../../eta/run-eta';
@@ -21,7 +22,10 @@ import { EtaSummary } from '../eta-summary';
 import { milestoneEta, type MilestoneTask } from './milestone-cost';
 
 /** What a task shows of its run besides the run's state: its place in the flow, its cost, its time and its subtasks. */
-type TaskFigure = Pick<BacklogTaskView, 'step' | 'usd' | 'elapsedMs' | 'etaMs' | 'mergeRequests' | 'subtaskCounts'>;
+type TaskFigure = Pick<
+  BacklogTaskView,
+  'step' | 'usd' | 'elapsedMs' | 'etaMs' | 'mergeRequests' | 'mergedAt' | 'subtaskCounts'
+>;
 
 /** The figures of the started tasks of a backlog, and the time left of any set of its tasks. */
 interface BacklogFigures {
@@ -100,7 +104,8 @@ export class TaskFigures {
         elapsedMs: elapsedOf(run, now, kept),
         etaMs: runEta(live, table, at)?.leftMs ?? null,
         mergeRequests: kept?.mergeRequests ?? known?.get(run.key) ?? urls.get(run.id) ?? [],
-        subtaskCounts: countsOf(children),
+        mergedAt: mergedAtOf(run),
+        subtaskCounts: subtaskCountsOf(children),
       });
     }
     return {
@@ -146,6 +151,7 @@ export class TaskFigures {
     return {
       title: child.title ?? child.taskId ?? child.key,
       state: storedState(child).state,
+      status: statusOf(child),
       step: child.currentStep || null,
       runKey: child.key,
       usd: child.spentUsd,
@@ -156,17 +162,7 @@ export class TaskFigures {
 
 /** The figures of a task with no run yet. */
 export function noFigures(): TaskFigure {
-  return { step: null, usd: 0, elapsedMs: 0, etaMs: null, mergeRequests: [], subtaskCounts: {} };
-}
-
-/** How many of an epic's subtasks are in each status; the status a task shows, as the board has it. */
-function countsOf(lines: readonly SubtaskLine[]): TaskFigure['subtaskCounts'] {
-  const counts: TaskFigure['subtaskCounts'] = {};
-  for (const line of lines) {
-    const kind = statusOf(line);
-    counts[kind] = (counts[kind] ?? 0) + 1;
-  }
-  return counts;
+  return { step: null, usd: 0, elapsedMs: 0, etaMs: null, mergeRequests: [], mergedAt: null, subtaskCounts: null };
 }
 
 /** How long a subtask has been going, or took once it is done: the way a done run's figures count it. */
@@ -180,4 +176,14 @@ function elapsedOfLine(line: SubtaskLine, now: number): number {
 function elapsedOf(run: RunEntity, now: number, stored: FinalFigures | undefined): number {
   if (stored && run.doneAt && storedState(run).state === 'done') return stored.elapsedMs;
   return Math.max(0, now - Date.parse(run.createdAt));
+}
+
+/** When a run merged: its done time, once it is done with a merged outcome; null otherwise. */
+function mergedAtOf(run: RunEntity): string | null {
+  return storedState(run).outcome === 'merged' ? run.doneAt : null;
+}
+
+/** An epic's subtasks by state with the Overview's rule; null for a task that has not split. */
+function subtaskCountsOf(children: readonly SubtaskLine[]): BacklogTaskView['subtaskCounts'] {
+  return children.length === 0 ? null : countStatuses(children.map(statusOf));
 }

@@ -7,7 +7,7 @@ import type { BacklogSubtaskView } from '@contract/backlog/backlog';
 import { localTime } from '../../../lib/format/format';
 import { useSubtaskLines } from '../data/use-subtask-lines';
 import { useCompactBoard } from './compact-layout';
-import type { Task } from './milestone-groups';
+import type { Task } from '../drag/milestone-groups';
 import { CostCell, ROW_COLUMNS, ROW_GAP, ROW_PADDING, StateCell, TimeCell } from './task-cells';
 
 function SubtaskRow({ subtask }: { subtask: BacklogSubtaskView }): ReactElement {

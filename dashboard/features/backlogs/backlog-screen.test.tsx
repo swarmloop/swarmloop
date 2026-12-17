@@ -105,14 +105,14 @@ beforeEach(() => {
 describe('BacklogScreen', () => {
   mediaWidth(1280);
 
-  it('shows the board under the header, with the requirements and the decisions folded below it', async () => {
+  it('shows the board under the header, with the requirements folded below it', async () => {
     vi.mocked(getBacklog).mockResolvedValue(boardBacklog());
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
 
     expect(await screen.findByRole('heading', { name: 'swarmloop' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Board' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Requirements (9)' })).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('button', { name: 'Decisions (1)' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Decisions/ })).not.toBeInTheDocument();
     expect(getBacklogTask).not.toHaveBeenCalled();
     expect(getBacklogDecisions).not.toHaveBeenCalled();
     expect(getBacklogSubtasks).not.toHaveBeenCalled();

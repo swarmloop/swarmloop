@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { BacklogChat, useBacklog, useBacklogs } from '../backlogs';
+import { BacklogChat, useBacklog, useBacklogs, useDecisions } from '../backlogs';
 import { SidePanelSlot } from '../shell';
 import { BacklogSwitch } from './backlog-switch';
 import { usePlannerTarget } from './use-planner-dot';
@@ -41,6 +41,7 @@ function PlannerContent({ about }: { about: string | null }): ReactElement {
 
 function Chat({ name, about }: { name: string; about: string | null }): ReactElement {
   const { view, chat, login, error, onView, onChat } = useBacklog(name);
+  const decisions = useDecisions(name) ?? [];
   if (error) {
     return <Alert severity="error">{error}</Alert>;
   }
@@ -49,7 +50,15 @@ function Chat({ name, about }: { name: string; about: string | null }): ReactEle
   }
   return (
     <Box sx={{ flex: 1, minHeight: 0 }}>
-      <BacklogChat view={view} chat={chat} login={login} about={about} onView={onView} onChat={onChat} />
+      <BacklogChat
+        view={view}
+        chat={chat}
+        decisions={decisions}
+        login={login}
+        about={about}
+        onView={onView}
+        onChat={onChat}
+      />
     </Box>
   );
 }

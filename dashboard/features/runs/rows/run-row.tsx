@@ -16,7 +16,6 @@ import { etaText } from '../../../lib/format/eta-words';
 import { duration, money, when } from '../../../lib/format/format';
 import { RunStateIcon, runWord, toneColor } from '../../run';
 import { ProgressBar } from '../../../components/ui/progress-bar';
-import { WorkingDot } from './working-dot';
 import { RowDelete, useRowReveal } from './row-delete';
 import { rowButtonSx } from './row-style';
 
@@ -116,7 +115,7 @@ export function RunRow({
           <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75, minWidth: 0 }}>
             {toggle}
             <Box sx={{ pt: 0.25, display: 'flex' }}>
-              {view.icon === 'working' ? <WorkingDot label={view.word} /> : <RunStateIcon view={view} size={16} />}
+              <RunStateIcon view={view} size={16} />
             </Box>
             <Tooltip title={`Started ${when(run.createdAt)} · Last change ${when(run.updatedAt)}`}>
               <Typography variant="body2" sx={{ fontWeight: 500, flex: 1, minWidth: 0, ...ELLIPSIS }}>

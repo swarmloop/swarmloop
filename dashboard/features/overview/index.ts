@@ -1,6 +1,4 @@
-export { BacklogSwitch } from './switch/backlog-switch';
-export { MilestoneSwitch } from './switch/milestone-switch';
-export { useScope } from './switch/use-scope';
+export { useScope } from './use-scope';
 export { MilestoneHeading } from './heading/milestone-heading';
 export { StateChips } from './heading/state-chips';
 export { TaskRing } from './heading/task-ring';
