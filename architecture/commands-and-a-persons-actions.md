@@ -10,6 +10,8 @@ A person acts by:
 - confirmed dangerous actions: Replay of a step, Rebase, Skip, Remove.
 
 A Skip ends the task's started run as skipped and closes each of its open questions, a planner's escalation among them, with the skip as the reason; no planner or person is asked them afterwards.
+A Replay closes the run's open questions the same way, a planner's escalation and the lines its epic holds for it among them, with `started again from <step>` as the answer.
+A Resume closes none.
 
 **Stop and Resume.**
 A Stop stops every run that a start has taken and that has not ended, whatever it waits on.

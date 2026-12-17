@@ -11,6 +11,7 @@ import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { BacklogEvents } from '../events';
 import { BacklogMerge } from '../main/merge';
 import { EpicMainMoves } from '../main/epic-main-moves';
+import { PersonBlockHold } from '../main/person-block-hold';
 import { EpicFiles } from './epic-files';
 import { OneActiveMilestone } from './one-active-milestone';
 import { BacklogPassHealth } from './pass-health';
@@ -69,6 +70,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     private readonly epicMoves: EpicMainMoves,
     private readonly taskRun: TaskRunSkip,
     private readonly mainWake: MainWaitWake,
+    private readonly personBlocks: PersonBlockHold,
     private readonly oneActive: OneActiveMilestone,
     private readonly epicFiles: EpicFiles,
     private readonly health: BacklogPassHealth,
@@ -134,6 +136,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     await this.merge.run(backlogs, mains);
     await this.events.observe(backlogs, mains);
     await this.epicFiles.run(backlogs);
+    await this.personBlocks.run(backlogs);
     await this.epicMoves.run(backlogs, mains);
     await this.mainWake.run(backlogs, mains);
     await this.notify();
