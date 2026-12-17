@@ -39,6 +39,22 @@ describe('a run that waits for the fix of main is rebased and resumed once the f
       position: 2,
     });
   };
+  /** A task that the run's task depends on and that fixes nothing of main: the run's task gains a dependency. */
+  const addDependency = async () => {
+    const backlogs = flow.app.app.get(BacklogRepository);
+    const [backlog] = await backlogs.listBacklogs();
+    const [runTask] = await backlogs.tasks(backlog.id as number);
+    const dependency = await backlogs.saveTask({
+      ...runTask,
+      id: undefined,
+      key: undefined,
+      slug: 'fix',
+      runKey: null,
+      position: 2,
+    });
+    await backlogs.saveTask({ ...runTask, depends: ['fix'] });
+    return dependency;
+  };
   const mergeFix = (fix: Awaited<ReturnType<typeof addFixTask>>) =>
     flow.app.app.get(BacklogRepository).saveTask({ ...fix, status: 'merged' });
   const rebaseKeys = () => sent.filter((command) => command.type === 'rebase').map((command) => command.key);
@@ -146,6 +162,83 @@ describe('a run that waits for the fix of main is rebased and resumed once the f
       `rebase ${childKey('a')}`,
       `answer ${childKey('a')}`,
     ]);
+    expect((await stateOf(KEY)).reason?.code).not.toBe(REASON.waitsForMain);
+  });
+
+  it('holds a run that waits on a person when its task gains a dependency, then rebases and resumes it once the dependency merged, with no person', async () => {
+    await boot();
+    flow.host.defaultBranchPasses();
+    const run = await save(runs(), KEY, 'implement', 'waiting');
+    run.projects = 'demo\n';
+    run.codeHost = 'gitlab';
+    writeRunState(run, {
+      status: 'waiting',
+      currentStep: 'implement',
+      reason: { code: 'GIT_RULES', message: 'the push was refused' },
+    });
+    await storeRun(runs(), run);
+    await documents().putDocument(run, 'requirements', requirements);
+    await documents().putDocument(run, 'repos', 'demo\n');
+    await kit.seedBacklog();
+    const head = landOnMain('src/fix.ts', 'export const fix = 1;\n');
+
+    await backlogPass();
+    expect((await stateOf(KEY)).reason?.code).toBe('GIT_RULES');
+
+    const dependency = await addDependency();
+    await backlogPass();
+    expect(await stateOf(KEY)).toMatchObject({
+      state: 'waiting',
+      reason: { code: REASON.waitsForMain, on: 'run' },
+    });
+    expect(rebaseKeys()).toEqual([]);
+
+    await mergeFix(dependency);
+    await backlogPass();
+    await settleAll();
+
+    expect(rebaseKeys()).toEqual([KEY]);
+    expect(isIn(flow.tree, head)).toBe(true);
+    expect((await stateOf(KEY)).reason?.code).not.toBe(REASON.waitsForMain);
+  });
+
+  it('holds an epic that a failed part blocked when its task gains a dependency, and resumes the part and rebases the epic once the dependency merged', async () => {
+    await boot();
+    flow.host.defaultBranchPasses();
+    await seedEpic([task('a')]);
+    const part = (await runs().findRun(childKey('a')))!;
+    writeRunState(part, {
+      status: 'failed',
+      currentStep: 'checks',
+      reason: { code: 'CHECK_FAILED', message: 'the checks failed' },
+    });
+    await storeRun(runs(), part);
+    const epic = (await runs().findRun(KEY))!;
+    writeRunState(epic, {
+      status: 'waiting',
+      currentStep: 'implement',
+      reason: { code: 'SUBTASK_BLOCKED', message: 'a subtask is blocked' },
+    });
+    await storeRun(runs(), epic);
+    const dependency = await addDependency();
+    const head = landOnMain('src/fix.ts', 'export const fix = 1;\n');
+
+    await backlogPass();
+    expect(await stateOf(KEY)).toMatchObject({
+      state: 'waiting',
+      reason: { code: REASON.waitsForMain, on: 'run' },
+    });
+    expect(sent.filter((command) => command.type === 'resume')).toEqual([]);
+
+    await mergeFix(dependency);
+    await backlogPass();
+    await settleAll();
+
+    expect(sent.filter((command) => command.type === 'resume').map((command) => command.key)).toContain(childKey('a'));
+    await backlogPass();
+    await settleAll();
+    expect(rebaseKeys()[0]).toBe(KEY);
+    expect(isIn(flow.tree, head)).toBe(true);
     expect((await stateOf(KEY)).reason?.code).not.toBe(REASON.waitsForMain);
   });
 });

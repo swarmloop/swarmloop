@@ -54,4 +54,22 @@ describe('the Resume of a block from a repeated required check', () => {
       await app.close();
     }
   });
+
+  it('closes no open question of the run', async () => {
+    const { app, documents } = await blockedAtChecks(await mkdtemp(join(tmpdir(), 'swarmloop-check-block-')));
+    try {
+      await documents.putDocument(
+        (await app.get(RunRepository).findRun('proj-checks'))!,
+        'questions',
+        '- which one?\n',
+      );
+      await app
+        .get(RunCommandsService)
+        .resume('proj-checks')
+        .catch(() => undefined);
+      expect(await documents.latestBody('proj-checks', 'answers')).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
 });
