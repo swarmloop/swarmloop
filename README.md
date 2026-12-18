@@ -38,7 +38,7 @@ Checks sent it back to implement once, code review twice and the pipeline once, 
   A run, an epic and a backlog each have a planner.
   A question goes up the chain of planners and reaches you only when none can answer it.
 - **Everything is recorded.**
-  Every prompt, document, diff, review, token and dollar is kept in one history, and spend, returns and waits are shown on the dashboard.
+  Every prompt, document, diff, review, token and dollar is kept in one PostgreSQL history, and spend, returns and waits are shown on the dashboard.
 - **Your agents, your code host.**
   Cursor, Claude or Codex, and GitHub or GitLab, with Jira, Confluence and Google Drive for tickets.
   Runs work in parallel, each in its own worktree and branch.
