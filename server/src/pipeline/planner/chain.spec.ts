@@ -155,6 +155,38 @@ describe('PlannerChain', () => {
     }
   });
 
+  it("closes the part's own planner escalation of a plan question as it hands the question up to the epic", async () => {
+    const h = await setup();
+    try {
+      h.turns.push({ reply: '', escalate: 'Do you approve the mockup?' });
+
+      await h.chain.askUp(h.task, { from: 'plan', text: 'Do you approve the mockup?' }, 0);
+
+      expect(await h.chat.pendingEscalations('EPIC-1-a')).toEqual([]);
+      const entries = (await h.chat.read('EPIC-1-a')).entries;
+      expect(entries.filter((entry) => entry.kind === 'escalation')).toMatchObject([
+        { key: expect.stringMatching(/^escalate-up-/), from: 'plan', state: 'taken' },
+      ]);
+      expect(h.sides).toHaveLength(1);
+    } finally {
+      await h.db.close();
+    }
+  });
+
+  it("leaves the part's own planner escalation of an implement question pending for the epic's planner", async () => {
+    const h = await setup();
+    try {
+      h.turns.push({ reply: '', escalate: 'Which retry policy?' });
+
+      await h.chain.askUp(h.task, question, 0);
+
+      expect(await h.chat.pendingEscalations('EPIC-1-a')).toMatchObject([{ from: 'implement', state: 'pending' }]);
+      expect(h.sides).toHaveLength(1);
+    } finally {
+      await h.db.close();
+    }
+  });
+
   it('returns the answer the person gave before and adds no line, also when the starter was reached before', async () => {
     const h = await setup();
     try {
