@@ -33,13 +33,48 @@ async function sendSize(page: Page, size: WindowSize): Promise<void> {
   await page.setViewportSize(size);
 }
 
+const SENDING_SIZE = 'sending the size';
+const WAITING_FOR_REPORT = "waiting for the page's report of its size";
+
+/**
+ * When gotoAtSize began to size a page again after its load, the stage it is in (sending the size until the browser has
+ * answered the sent sizes, then waiting for the page's report of it) and when it was done (unset while it still is).
+ */
+interface SizingAfterNavigation {
+  startedAt: number;
+  stage: string;
+  endedAt?: number;
+}
+
+const sizingsAfterNavigation = new WeakMap<Page, SizingAfterNavigation>();
+
 /**
  * Gives the page a size and returns only once the page itself reports it (see sendSize). The wait is on what the page
  * reports (`window.innerWidth` and `innerHeight`), which its layout and media queries follow, under Playwright's own limits.
+ * The stage it stands in is kept in `sizing`, for the phase line of a test that runs out of time in it.
  */
-async function sizeWindow(page: Page, size: WindowSize): Promise<void> {
+async function sizeWindow(page: Page, size: WindowSize, sizing: SizingAfterNavigation): Promise<void> {
   await sendSize(page, size);
+  sizing.stage = WAITING_FOR_REPORT;
   await page.waitForFunction(({ width, height }) => window.innerWidth === width && window.innerHeight === height, size);
+  sizing.endedAt = performance.now();
+}
+
+/**
+ * The time gotoAtSize spent sizing the page again after its load, counted to `now` while that is not done, and the stage
+ * it stands in; undefined for a page it never sized.
+ */
+export function sizingAfterNavigation(
+  page: Page,
+  now: number,
+): { ms: number; finished: boolean; stage: string } | undefined {
+  const sizing = sizingsAfterNavigation.get(page);
+  if (!sizing) return undefined;
+  return {
+    ms: (sizing.endedAt ?? now) - sizing.startedAt,
+    finished: sizing.endedAt !== undefined,
+    stage: sizing.stage,
+  };
 }
 
 /** When gotoAtSize began to send a page its size before the navigation, and when it was done (unset while it still is). */
@@ -68,7 +103,9 @@ export async function gotoAtSize(page: Page, url: string, size: WindowSize): Pro
   await sendSize(page, size);
   sizing.endedAt = performance.now();
   await page.goto(url);
-  await sizeWindow(page, size);
+  const after: SizingAfterNavigation = { startedAt: performance.now(), stage: SENDING_SIZE };
+  sizingsAfterNavigation.set(page, after);
+  await sizeWindow(page, size, after);
 }
 
 // The share of the start's own timer that the app's load leaves free for closing the window and the rest of the start.

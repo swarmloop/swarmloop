@@ -12,7 +12,12 @@ import type {
 import { CdpTraffic } from './cdp-traffic.spec-helpers';
 import { openTracedTransport } from './cdp-transport.spec-helpers';
 import { answerMs, phaseLine, timed, workerLine, type Phases } from './phase-lines.spec-helpers';
-import { openInWindowOfItsOwn, sizingBeforeNavigation, startWorker } from './worker-start.spec-helpers';
+import {
+  openInWindowOfItsOwn,
+  sizingAfterNavigation,
+  sizingBeforeNavigation,
+  startWorker,
+} from './worker-start.spec-helpers';
 import { WorkerTargets } from './worker-targets.spec-helpers';
 
 // The renderer's browser is shared by every worker, and in a swarmloop browser check so is its one context, but each
@@ -153,6 +158,7 @@ export const rendererFixtures: Fixtures<
       const stopWatchingTraffic = worker.traffic.watchNavigation(phases, handedOutAt);
       await use(page);
       phases.sizingBeforeNavigation = sizingBeforeNavigation(page, performance.now());
+      phases.sizingAfterNavigation = sizingAfterNavigation(page, performance.now());
       phases.stepsMs = performance.now() - handedOutAt;
       stopWatchingTraffic();
       phases.teardownMs = (await timed(() => page.close())).ms;

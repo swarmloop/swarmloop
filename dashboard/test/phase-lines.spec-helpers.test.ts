@@ -103,4 +103,47 @@ describe('phaseLine with the page opened at a size', () => {
     const line = phaseLine('shows tasks', { sizingBeforeNavigation: { ms: 27577.3, finished: false } });
     expect(line).toMatch(/sizing before the navigation 27577 ms \(not finished\)$/);
   });
+
+  it('prints the sizing after the navigation after the sizing before it', () => {
+    const line = phaseLine('shows tasks', {
+      sizingBeforeNavigation: { ms: 12.4, finished: true },
+      sizingAfterNavigation: { ms: 340.6, finished: true, stage: "waiting for the page's report of its size" },
+    });
+    expect(line).toMatch(/sizing before the navigation 12 ms, sizing after the navigation 341 ms$/);
+  });
+
+  it('says in which stage the sizing after the navigation stood when the test ended during it', () => {
+    expect(
+      phaseLine('shows tasks', { sizingAfterNavigation: { ms: 27577.3, finished: false, stage: 'sending the size' } }),
+    ).toMatch(/sizing after the navigation 27577 ms \(not finished, sending the size\)$/);
+    expect(
+      phaseLine('shows tasks', {
+        sizingAfterNavigation: { ms: 5, finished: false, stage: "waiting for the page's report of its size" },
+      }),
+    ).toMatch(/\(not finished, waiting for the page's report of its size\)$/);
+  });
+
+  it('is the line it was before when neither the sizing after the navigation nor an unanswered command is set', () => {
+    const line = phaseLine('shows tasks', { sizingBeforeNavigation: { ms: 12.4, finished: true } });
+    expect(line).not.toContain('sizing after the navigation');
+    expect(line).not.toContain('unanswered command');
+  });
+});
+
+describe('phaseLine with the page unanswered commands watched', () => {
+  it("names the method and the time of the page's oldest unanswered command, last", () => {
+    const line = phaseLine('shows tasks', {
+      sizingAfterNavigation: { ms: 5, finished: false, stage: 'sending the size' },
+      unansweredCommand: { method: 'Emulation.setDeviceMetricsOverride', sentMs: 27500.4 },
+    });
+    expect(line).toMatch(
+      /\(not finished, sending the size\), the page's oldest unanswered command Emulation\.setDeviceMetricsOverride sent 27500 ms$/,
+    );
+  });
+
+  it('says none when the browser answered every command of the page', () => {
+    expect(phaseLine('shows tasks', { unansweredCommand: null })).toMatch(
+      /page teardown not seen, the page's oldest unanswered command none$/,
+    );
+  });
 });
