@@ -48,8 +48,9 @@ export class BacklogStart implements OnModuleInit {
       );
       if (!claimed) return 'paused';
       try {
-        // The run takes the files through its own attachments: the start command, the prompt and retention find them there.
-        if (from !== key) await this.files.move(from, key, files);
+        // The run takes copies of the files into its own attachments, where the start command and the prompt find them;
+        // the task keeps its own, for as long as the task lives.
+        if (from !== key) await this.files.copyPresent(from, key, files);
         await this.commands.submit(
           'start',
           key,

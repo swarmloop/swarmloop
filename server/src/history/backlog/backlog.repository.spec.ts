@@ -198,7 +198,7 @@ describe('BacklogRepository', () => {
           state: 'waiting',
           state_reason: expect.stringContaining('"code":"NOT_STARTED"'),
           current_step: 'requirements',
-          attachments_owner: 'next-1',
+          attachments_owner: expect.stringMatching(/^backlog\.\d+\.task\./),
           started_by: 'ada',
           backlog_id: id,
           depends_refs: '["M1.R1"]',
