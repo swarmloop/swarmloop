@@ -1,7 +1,6 @@
 import type { AnswerSource, QuestionParts } from '../../contract/api';
 import { createHash } from 'node:crypto';
 import type { Clock } from '../../core/clock';
-import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { LookStart } from '../../steps/shared/prompts/look-start';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
@@ -66,7 +65,7 @@ export class SubtaskPlannerAnswer {
   async asking(run: RunEntity): Promise<boolean> {
     if (await this.handedUp(run)) return true;
     if (run.status !== 'waiting' || !ASKING_STEPS.includes(run.currentStep)) return false;
-    if (SUBTASK_ASKING_STEPS.includes(run.currentStep)) return (await this.chatQuestionOf(run)) !== null;
+    if (SUBTASK_ASKING_STEPS.includes(run.currentStep)) return asksForStarter(await this.chat.read(run.key)).length > 0;
     const questions = await this.askedBody(run);
     const answers = (await this.documents.latestBody(run.key, ARTIFACTS.answers.kind)) ?? '';
     return unanswered(questions, await storedAsks(this.documents, run.key), answers).length > 0;
@@ -206,12 +205,6 @@ export class SubtaskPlannerAnswer {
       .update(JSON.stringify([await this.askedBody(child), text]))
       .digest('hex');
     return `${prefix}-${child.key}-${digest}`;
-  }
-
-  /** What a subtask's own planner escalated that waits in its chat for the starter, or the answer that waits to be read; null for neither. */
-  private async chatQuestionOf(run: RunEntity): Promise<PlanChatEntry | null> {
-    const [ask] = asksForStarter(await this.chat.read(run.key));
-    return ask ?? (await this.chat.answerFor(run.key, run.currentStep));
   }
 
   /**
