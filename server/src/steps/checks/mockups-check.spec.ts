@@ -51,6 +51,7 @@ describe('checkMockupsFolder', () => {
     expect((error as RequiredCheckFailed).message).toContain('billing-api');
     expect((error as RequiredCheckFailed).message).toContain('design/mockups/overview.html');
     expect((error as RequiredCheckFailed).message).toContain('only a plan writes the mockups folder');
+    expect((error as RequiredCheckFailed).message).toContain('change: removed');
     expect((error as RequiredCheckFailed).failed).toEqual([
       { repo: 'billing-api', command: 'mockups', tail: 'design/mockups/overview.html' },
     ]);
@@ -119,5 +120,15 @@ describe('checkMockupsFolder', () => {
     await expect(checkMockupsFolder(mounts, null, [], ['overview'])).rejects.toThrow('design/mockups/run.html');
     write(path, 'design/mockups/overview.html', '<h1>Hand edit</h1>');
     await expect(checkMockupsFolder(mounts, null, [], ['overview'])).rejects.toThrow('design/mockups/overview.html');
+  });
+
+  it('accepts the removal of a committed mockup the plan names as removed, and no other change of the folder', async () => {
+    const { tree: path, mounts } = await tree();
+    rmSync(join(path, 'design', 'mockups', 'run.html'));
+    const removed: PlanMockup[] = [{ screen: 'run', change: 'removed' }];
+    await expect(checkMockupsFolder(mounts, null, removed)).resolves.toBeUndefined();
+    await expect(checkMockupsFolder(mounts, null, [])).rejects.toThrow('design/mockups/run.html');
+    write(path, 'design/mockups/run.html', '<h1>Hand edit</h1>');
+    await expect(checkMockupsFolder(mounts, null, removed)).rejects.toThrow('design/mockups/run.html');
   });
 });

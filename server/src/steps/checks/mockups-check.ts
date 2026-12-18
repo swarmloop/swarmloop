@@ -20,8 +20,8 @@ async function changedMockups(tree: string, mergeBase: string, folder: string): 
 /**
  * An approved mockup is final: only a plan writes the mockups folder. For each repository whose manifest names screens,
  * a change of the run's branch to a file of that folder that the plans of the run did not write, with the HTML they
- * stored, is a failed check named `mockups`. A page with an approved picture has no mockup of its own, so the removal of
- * its committed HTML is the run's own write. It names each file and goes back to implement, so the file is put back.
+ * stored, is a failed check named `mockups`. The removal of a mockup that a plan names as removed is the run's own
+ * write, and so is the removal of the committed HTML of a page with an approved picture, which has no mockup of its own. It names each file and goes back to implement, so the file is put back.
  * A tree without screens, without a base or without a common commit with it checks nothing.
  */
 export async function checkMockupsFolder(
@@ -50,7 +50,8 @@ export async function checkMockupsFolder(
         .map(
           ({ repo, paths }) =>
             `${repo}: the mockups folder was changed by hand (${MOCKUPS_CHECK}): ${paths.join(', ')}\n` +
-            'An approved mockup is final and only a plan writes the mockups folder. Put each file back as it is on the base.',
+            'An approved mockup is final and only a plan writes the mockups folder. Put each file back as it is on the base. ' +
+            'A plan removes a mockup by naming it in `mockups` with `change: removed` and no `html`.',
         )
         .join('\n\n'),
       failures.map(({ repo, paths }) => ({ repo, command: MOCKUPS_CHECK, tail: paths.join('\n') })),

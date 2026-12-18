@@ -67,6 +67,14 @@ describe('plan result', () => {
     ]);
   });
 
+  it('reads a mockup named as removed without html, and refuses an html for it', () => {
+    expect(readResult(plan, block({ ...PLAN, mockups: [{ screen: 'backlogs-panel', change: 'removed' }] })).ok).toBe(
+      true,
+    );
+    const bad = readResult(plan, block({ ...PLAN, mockups: [{ screen: 'home', change: 'removed', html: '<p></p>' }] }));
+    expect(bad.ok === false && bad.errors).toEqual([expect.stringContaining('mockups.0.html: ')]);
+  });
+
   it('reads the approved looks, each with its page and picture, and offers them only to a project with screens', () => {
     const looks = [{ page: 'backlogs', picture: '/work/brief/attachments/backlogs.png' }];
     const read = readResult(plan, block({ ...PLAN, approvedLooks: looks }));
@@ -159,7 +167,10 @@ describe('plan result', () => {
     expect(plain).not.toContain('tasks');
     expect(plain).not.toContain('needs');
     expect(plain).not.toContain('mockups');
-    expect(resultPrompt(planFor({ split: false, subtask: false, screens: true }))).toContain('- mockups[].html');
+    const screens = resultPrompt(planFor({ split: false, subtask: false, screens: true }));
+    expect(screens).toContain('- mockups[].html');
+    expect(screens).toContain('"removed"');
+    expect(screens).toContain('left out for removed');
     expect(resultPrompt(planFor({ split: true, subtask: false }))).toContain(
       '- tasks[].files (array of string, required)',
     );

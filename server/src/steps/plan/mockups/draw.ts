@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'fs/promises';
+import { mkdir, rm, writeFile } from 'fs/promises';
 import { dirname, join } from 'path';
 import type { PlanMockup } from '../../../agent-result/definitions/plan/plan';
 import type { EnvironmentConfig } from '../../../environment/image/manifest-types';
@@ -31,8 +31,14 @@ export function mockupRender(capture: ScreenCapture, ctx: ModelStepContext, visi
   };
 }
 
+/** Removes the committed file of a mockup from the worktree, where the run's commit carries the removal. A file already gone stays gone. */
+async function removeMockup(tree: string, html: string): Promise<void> {
+  await rm(join(tree, html), { force: true });
+}
+
 /**
- * Writes each mockup of the result to the worktree, where the run's commit carries it, and renders it. A page that
+ * Writes each mockup of the result to the worktree, where the run's commit carries it, and renders it; a mockup the
+ * result names as removed is removed from the worktree and not rendered. A page that
  * rendered and failed is an error line with its log for the agent. An unreachable renderer throws, so the step
  * waits for it.
  */
@@ -46,6 +52,10 @@ export async function drawMockups(
     const html = designFiles(render.environment).mockupPath(mockup.screen);
     if (!(await freeOfLinks(render.tree, html))) {
       errors.push(`mockups: ${html} goes through a symbolic link. Write the mockup as a plain file.`);
+      continue;
+    }
+    if (mockup.change === 'removed') {
+      await removeMockup(render.tree, html);
       continue;
     }
     await mkdir(dirname(join(render.tree, html)), { recursive: true });
