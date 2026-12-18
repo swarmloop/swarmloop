@@ -11,7 +11,7 @@ import { AGENT_RUNNER } from '../../agent/run/runner';
 import { PipelineModule } from '../../pipeline/pipeline.module';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { resultAnswer } from '../../testing/result-answer';
-import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
+import { databaseEnvText, seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { git } from '../../testing/git-fixture';
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
@@ -62,7 +62,7 @@ export function result(responseText: string): AgentRunResult {
 }
 
 export async function boot(root: string, agent: jest.Mock) {
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   return Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   })
@@ -74,6 +74,7 @@ export async function boot(root: string, agent: jest.Mock) {
 }
 
 export async function writeEnv(root: string, overrides: Record<string, string> = {}): Promise<void> {
+  await seedMigratedDatabase(root);
   const values: Record<string, string> = {
     REQUIREMENTS_VIA: 'direct',
     ISSUE_TRACKER: 'jira',
@@ -104,6 +105,7 @@ export async function writeEnv(root: string, overrides: Record<string, string> =
     AGENTS_REVIEW: 'cursor:opus-5.5-extra-high',
     SWARMLOOP_API_PORT: '3920',
     SWARMLOOP_API_HOST: '127.0.0.1',
+    ...databaseEnvText(root),
     ...overrides,
     SWARMLOOP_ROOT: root,
   };

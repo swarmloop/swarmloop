@@ -455,7 +455,12 @@ describe('BacklogScheduler', () => {
     }));
 
   describe('on the timer', () => {
-    beforeEach(() => jest.useFakeTimers());
+    beforeEach(() =>
+      // Only the timers are faked: the database answers on the real turns of the event loop.
+      jest.useFakeTimers({
+        doNotFake: ['nextTick', 'setImmediate', 'clearImmediate', 'Date', 'performance', 'queueMicrotask'],
+      }),
+    );
     afterEach(() => jest.useRealTimers());
 
     it('runs a pass every RECONCILE_MS until the module is destroyed', () =>
@@ -465,6 +470,8 @@ describe('BacklogScheduler', () => {
         scheduler.schedule();
         await h.seedTask(id, 'a', { milestoneId });
         await jest.advanceTimersByTimeAsync(h.db.config.env.RECONCILE_MS);
+        // The timer started a pass; a tick while one runs gives that pass, so this waits on the promise the pass returns.
+        await scheduler.tick();
         expect(h.started()).toEqual(['a']);
         await scheduler.onModuleDestroy();
         await h.seedTask(id, 'b', { milestoneId });

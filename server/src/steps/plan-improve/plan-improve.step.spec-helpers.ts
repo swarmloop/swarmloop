@@ -14,7 +14,7 @@ import { PipelineModule } from '../../pipeline/pipeline.module';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { withPlan } from '../plan/record';
-import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
+import { databaseEnvText, seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
 export function result(responseText: string): AgentRunResult {
@@ -38,7 +38,7 @@ export function result(responseText: string): AgentRunResult {
 
 export async function boot(root: string, agent: jest.Mock) {
   const assertReady = jest.fn().mockResolvedValue(undefined);
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   return Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   })
@@ -71,10 +71,12 @@ export async function seed(app: Awaited<ReturnType<typeof boot>>, key: string): 
 
 /** Writes the settings of a plan-improve spec. The server's `SPLIT` is `off` unless the spec lets the planner split. */
 export async function writeEnv(root: string, split: 'auto' | 'off' = 'off'): Promise<void> {
+  await seedMigratedDatabase(root);
   await writeFile(
     join(root, '.env'),
     [
       'REQUIREMENTS_VIA=direct',
+      ...Object.entries(databaseEnvText(root)).map(([key, value]) => `${key}=${value}`),
       'ISSUE_TRACKER=jira',
       'JIRA_BASE_URL=',
       'JIRA_EMAIL=',

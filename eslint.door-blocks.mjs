@@ -38,6 +38,7 @@ export const doorRuleBlocks = [
     ignores: [
       ...SPECS,
       'server/src/history/run-state.ts', // the one door through which a run's state changes
+      'server/src/history/runs/run-state-sql.ts', // the SQL that reads a run's state columns, re-exported by run-state.ts; it writes nothing
       'server/src/history/migrations/**', // a migration rewrites stored rows, not a run's change
     ],
     message: 'Write the state of a run through history/run-state.ts.',
@@ -47,6 +48,7 @@ export const doorRuleBlocks = [
     ignores: [
       ...SPECS,
       'server/src/history/run-state.ts', // the one door through which a run's state changes
+      'server/src/history/runs/run-state-sql.ts', // the SQL that reads a run's state columns, re-exported by run-state.ts; it writes nothing
       'server/src/history/migrations/**', // a migration rewrites stored rows, not a run's change
       'server/src/history/runs/run.entity.ts', // declares the columns
       'server/src/history/runs/conditional-write.ts', // writes the columns its caller changed, which come from run-state.ts

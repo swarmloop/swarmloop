@@ -9,7 +9,7 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { writeRunState } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DataSource } from 'typeorm';
-import { meterDatabase } from '../sqlite-meter.spec-helpers';
+import { meterDatabase } from '../database-meter.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { RunQueriesService } from './run-queries.service';
 import { Clock } from '../../core/clock';

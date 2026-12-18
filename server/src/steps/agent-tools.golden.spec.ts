@@ -20,7 +20,7 @@ const GOLDEN_DIR = join(__dirname, 'golden');
 describe('agent tools per step', () => {
   it('records the denied tools of every launch', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-tools-'));
-    seedMigratedDatabase(root);
+    await seedMigratedDatabase(root);
     const app = await boot(root);
     try {
       const described = app.get(StepRegistry).describe(app.get(AppConfig).env);

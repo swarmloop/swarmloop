@@ -108,3 +108,10 @@ An agent entry is `runtime:model[:effort]`, with `runtime` one of `cursor`, `cla
 | `SWARMLOOP_ALLOW` | empty: a person who can push to a repository this server works on | Who may log in, comma-separated: `github:<user>`, `github-org:<org>`, `gitlab:<user>`, `gitlab-group:<group>`. A non-empty list works as written. |
 | `SWARMLOOP_TOKEN` | empty: no token | A personal API token from Settings → API tokens, for scripts. A value set before personal tokens existed becomes the first admin's token. |
 | `SWARMLOOP_SECRET` | empty: a key is made in `data/secret` | The secret that stored credentials are encrypted with. |
+| **Database** | | |
+| `DATABASE_HOST` | `postgres` | The host of the PostgreSQL server. |
+| `DATABASE_PORT` | `5432` | The port of the PostgreSQL server. |
+| `DATABASE_NAME` | `swarmloop` | The name of the PostgreSQL database. |
+| `DATABASE_USER` | `swarmloop` | The PostgreSQL user. |
+| `DATABASE_PASSWORD` | empty: compose's default applies | The PostgreSQL password. |
+| `DATABASE_POOL` | `10` | The size of the connection pool. |

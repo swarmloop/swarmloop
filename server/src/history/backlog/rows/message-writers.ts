@@ -2,6 +2,7 @@ import type { EntityManager } from 'typeorm';
 import type { MessageAuthor, MessageKind, StartOffer, TurnStatus } from '../../../contract/backlog/chat';
 import type { AttachmentRef } from '../../../contract/documents/attachments';
 import { BacklogMessageEntity, BacklogTurnEntity } from '../planner.entities';
+import { insertedOnce } from '../../database/transaction';
 import { saveRow } from './save-row';
 
 export interface BacklogMessageRecord {
@@ -74,17 +75,13 @@ interface MessageWriters {
 export function messageWritersOn(manager: EntityManager): MessageWriters {
   return {
     async addMessage(record: BacklogMessageRecord): Promise<boolean> {
-      try {
-        await manager.insert(BacklogMessageEntity, {
+      return insertedOnce(manager, (inner) =>
+        inner.insert(BacklogMessageEntity, {
           ...record,
           attachments: JSON.stringify(record.attachments),
           offers: JSON.stringify(record.offers),
-        });
-      } catch (error) {
-        if ((error as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE') return false;
-        throw error;
-      }
-      return true;
+        }),
+      );
     },
     async saveTurn(record: BacklogTurnRecord): Promise<BacklogTurnRecord> {
       // A field a turn does not set yet stays out of the insert, so the column keeps its default.

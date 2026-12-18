@@ -31,7 +31,7 @@ import { PipelineModule } from '../../pipeline/pipeline.module';
 import { SandboxService } from '../../sandbox/sandbox.service';
 
 import { PASTE_READER } from '../../integrations/linked-pages/paste-page.reader';
-import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
+import { databaseEnvText, seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 
 export const TOKEN = 'super-secret-token';
 
@@ -60,7 +60,7 @@ export async function boot(
   if (write) {
     await writeEnv(root, base, via);
   }
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   const builder = Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   })
@@ -80,6 +80,7 @@ export async function writeEnv(
   via: string,
   extra: Record<string, string> = {},
 ): Promise<void> {
+  await seedMigratedDatabase(root);
   const values: Record<string, string> = {
     REQUIREMENTS_VIA: via,
     ISSUE_TRACKER: 'jira',
@@ -111,6 +112,7 @@ export async function writeEnv(
     SWARMLOOP_API_PORT: '3920',
     SWARMLOOP_API_HOST: '127.0.0.1',
     SWARMLOOP_ROOT: root,
+    ...databaseEnvText(root),
     ...extra,
   };
   const body = Object.entries(values)

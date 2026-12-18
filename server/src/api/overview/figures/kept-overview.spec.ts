@@ -11,7 +11,7 @@ import { RunRepository } from '../../../history/runs/run.repository';
 import { FactsRepository } from '../../../history/stats/facts.repository';
 import { StatsRepository } from '../../../history/stats/stats.repository';
 import { seededBoot } from '../../runs-boot.spec-helpers';
-import { meterDatabase } from '../../sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../database-meter.spec-helpers';
 import { AllTimeFactsService } from '../all-time-facts';
 import { NO_BACKLOGS, NOW, WARSAW, seedMilestone, seedRun, sendBack, spend } from '../overview.spec-helpers';
 import { OverviewService } from '../overview.service';
@@ -126,10 +126,10 @@ describe('KeptOverview', () => {
       expect(after.statements).toBeGreaterThan(0);
       // The rows of runs, steps and loops are read by the family's keys and ids only; the turns by id, not over every turn.
       const bySource = (table: string) => after.sources.filter((source) => new RegExp(`FROM ${table}\\b`).test(source));
-      expect(bySource('step_stats').every((source) => source.includes('run_id IN (?)'))).toBe(true);
-      expect(bySource('loop_events').every((source) => source.includes('run_id IN (?)'))).toBe(true);
-      expect(bySource('runs run').filter((source) => source.includes('key IN (?)'))).toHaveLength(1);
-      expect(bySource('backlog_turns').every((source) => source.includes('id > ?'))).toBe(true);
+      expect(bySource('step_stats').every((source) => /run_id IN \(\$\d+\)/.test(source))).toBe(true);
+      expect(bySource('loop_events').every((source) => /run_id IN \(\$\d+\)/.test(source))).toBe(true);
+      expect(bySource('runs run').filter((source) => /key IN \(\$\d+\)/.test(source))).toHaveLength(1);
+      expect(bySource('backlog_turns').every((source) => /id > \$\d+/.test(source))).toBe(true);
     }));
 
   it('reads nothing for a move with no key and no backlog change, and the turns and tasks only for a backlog change', () =>

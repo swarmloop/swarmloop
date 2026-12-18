@@ -1,7 +1,7 @@
 import type { Repository } from 'typeorm';
 import { PLAN_CHAT_KIND } from '../../contract/backlog/plan-chat';
 import type { DocumentEntity } from '../entities';
-import { placeholders } from '../database/sql-placeholders';
+import { rows } from '../database/raw-query';
 
 /** The latest document of each of `kinds` for each of the runs with these ids. */
 export interface WantedDocuments {
@@ -25,29 +25,26 @@ export async function statsDocuments(
   since: string | null,
   wanted: WantedDocuments[],
 ): Promise<StatsDocument[]> {
-  const params: unknown[] = [];
+  const params: Record<string, unknown> = { planChat: PLAN_CHAT_KIND, since };
   const asked = wanted.filter(({ runIds, kinds }) => runIds.length > 0 && kinds.length > 0);
-  const latestOfWanted = asked.map(({ runIds, kinds }) => {
-    params.push(...runIds, ...kinds);
-    return `(run_id IN (${placeholders(runIds)}) AND kind IN (${placeholders(kinds)}))`;
+  const latestOfWanted = asked.map(({ runIds, kinds }, index) => {
+    params[`runIds${index}`] = runIds;
+    params[`kinds${index}`] = kinds;
+    return `(run_id IN (:...runIds${index}) AND kind IN (:...kinds${index}))`;
   });
   const changed =
     since === null
       ? ''
-      : ' WHERE run.updated_at >= ? OR run.id IN (SELECT command.run_id FROM commands command WHERE command.created_at >= ?)';
-  params.push(PLAN_CHAT_KIND);
-  if (since !== null) {
-    params.push(since, since, since);
-  }
-  const latestChats = `SELECT (SELECT MAX(latest.id) FROM documents latest WHERE latest.run_id = run.id AND latest.kind = ?) FROM runs run${changed}`;
-  const chats = `document.id IN (${latestChats})${since === null ? '' : ' AND document.created_at >= ?'}`;
+      : ' WHERE run.updated_at >= :since OR run.id IN (SELECT command.run_id FROM commands command WHERE command.created_at >= :since)';
+  const latestChats = `SELECT (SELECT MAX(latest.id) FROM documents latest WHERE latest.run_id = run.id AND latest.kind = :planChat) FROM runs run${changed}`;
+  const chats = `document.id IN (${latestChats})${since === null ? '' : ' AND document.created_at >= :since'}`;
   const wantedIds =
     asked.length === 0
       ? ''
       : `document.id IN (SELECT MAX(id) FROM documents WHERE ${latestOfWanted.join(' OR ')} GROUP BY run_id, kind) OR `;
-  // The wanted ids come first in the text, so their values come first in the parameters.
-  return documents.manager.query(
-    `SELECT document.run_id AS runId, document.kind AS kind, document.body AS body
+  return rows<StatsDocument>(
+    documents.manager,
+    `SELECT document.run_id AS "runId", document.kind AS kind, document.body AS body
      FROM documents document WHERE ${wantedIds}(${chats}) ORDER BY document.id`,
     params,
   );

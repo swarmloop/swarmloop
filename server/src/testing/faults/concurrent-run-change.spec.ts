@@ -1,5 +1,6 @@
 import { spawnSync } from 'child_process';
 import { join } from 'path';
+import { databaseEnvText } from '../migrated-database.spec-helpers';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
 
@@ -32,17 +33,26 @@ describe('two writers that change the same column of one run', () => {
       const runs = db.app.get(RunRepository);
       await runs.openWaiting('run-1', '/target');
       const script = `
-        const Database = require('better-sqlite3');
-        const db = new Database(process.argv[1]);
-        db.prepare("UPDATE runs SET prompt = 'other'").run();
-        db.close();
+        const { Client } = require('pg');
+        const client = new Client({
+          host: process.env.DATABASE_HOST,
+          port: Number(process.env.DATABASE_PORT),
+          user: process.env.DATABASE_USER,
+          password: process.env.DATABASE_PASSWORD,
+          database: process.env.DATABASE_NAME,
+        });
+        client
+          .connect()
+          .then(() => client.query("UPDATE runs SET prompt = 'other'"))
+          .then(() => client.end());
       `;
       let applied = 0;
       await runs.change('run-1', (run) => {
         applied += 1;
         if (applied === 1) {
-          const child = spawnSync(process.execPath, ['-e', script, join(db.root, 'data', 'swarmloop.sqlite')], {
+          const child = spawnSync(process.execPath, ['-e', script], {
             cwd: SERVER_FOLDER,
+            env: { ...process.env, ...databaseEnvText(db.root) },
           });
           expect(child.status).toBe(0);
         }

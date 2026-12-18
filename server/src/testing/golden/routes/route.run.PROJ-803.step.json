@@ -1,0 +1,65 @@
+{
+  "checks": [],
+  "descriptor": {
+    "agent": {
+      "effort": "high",
+      "mode": "agent",
+      "model": "claude-sonnet-5-5",
+      "role": "implement",
+      "runtime": "claude",
+      "session": "resume",
+      "tier": "main",
+      "timeLimitMs": 1800000,
+      "tools": "write"
+    },
+    "kind": "agent",
+    "name": "implement"
+  },
+  "eventsCursor": 2,
+  "filesRemoved": false,
+  "step": "implement",
+  "visits": [
+    {
+      "attempt": 1,
+      "attemptId": null,
+      "cpuAvg": 12.5,
+      "cpuPeak": 12.5,
+      "decision": null,
+      "documents": [],
+      "durationMs": 300000,
+      "exchanges": [
+        {
+          "durationMs": 300000,
+          "id": 5,
+          "model": "claude-opus-5-5"
+        },
+        {
+          "durationMs": 300000,
+          "id": 6,
+          "model": "claude-opus-5-5"
+        }
+      ],
+      "id": 3,
+      "key": "visit-3",
+      "killReason": null,
+      "logBytes": 0,
+      "memAvg": 2048,
+      "memPeak": 2048,
+      "mode": null,
+      "model": "claude-opus-5-5",
+      "preparedMs": null,
+      "samples": [
+        {
+          "at": "2026-11-30T10:00:00.000Z",
+          "cpu": 12.5,
+          "memory": 2048,
+          "source": "agent"
+        }
+      ],
+      "status": "failed",
+      "tokensIn": 3200,
+      "tokensOut": 680,
+      "usd": 0.42
+    }
+  ]
+}

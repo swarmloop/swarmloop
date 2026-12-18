@@ -1,0 +1,3430 @@
+{
+  "active": [
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "READY_TO_MERGE",
+              "message": "Ready to merge",
+              "on": "merge",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": null,
+                  "state": "waiting",
+                  "stateReason": {
+                    "code": "READY_TO_MERGE",
+                    "message": "Ready to merge",
+                    "on": "merge",
+                    "since": "2026-01-01T00:00:00.000Z"
+                  }
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "green",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": true
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "merge": {
+              "merged": {
+                "demo": {
+                  "at": "2026-11-30T10:00:00Z",
+                  "by": "person",
+                  "sha": "def",
+                  "url": "https://host.example/PROJ-802"
+                }
+              }
+            },
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": "merged",
+            "state": "done",
+            "stateReason": null,
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": "2026-11-30T10:00:00Z",
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": "merged",
+                  "state": "done",
+                  "stateReason": null
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "merged",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "all": [
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "READY_TO_MERGE",
+              "message": "Ready to merge",
+              "on": "merge",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": null,
+                  "state": "waiting",
+                  "stateReason": {
+                    "code": "READY_TO_MERGE",
+                    "message": "Ready to merge",
+                    "on": "merge",
+                    "since": "2026-01-01T00:00:00.000Z"
+                  }
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "green",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": true
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "merge": {
+              "merged": {
+                "demo": {
+                  "at": "2026-11-30T10:00:00Z",
+                  "by": "person",
+                  "sha": "def",
+                  "url": "https://host.example/PROJ-802"
+                }
+              }
+            },
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": "merged",
+            "state": "done",
+            "stateReason": null,
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": "2026-11-30T10:00:00Z",
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": "merged",
+                  "state": "done",
+                  "stateReason": null
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "merged",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "backlog": [
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "READY_TO_MERGE",
+              "message": "Ready to merge",
+              "on": "merge",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": null,
+                  "state": "waiting",
+                  "stateReason": {
+                    "code": "READY_TO_MERGE",
+                    "message": "Ready to merge",
+                    "on": "merge",
+                    "since": "2026-01-01T00:00:00.000Z"
+                  }
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "green",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": true
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "merge": {
+              "merged": {
+                "demo": {
+                  "at": "2026-11-30T10:00:00Z",
+                  "by": "person",
+                  "sha": "def",
+                  "url": "https://host.example/PROJ-802"
+                }
+              }
+            },
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": "merged",
+            "state": "done",
+            "stateReason": null,
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": "2026-11-30T10:00:00Z",
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": "merged",
+                  "state": "done",
+                  "stateReason": null
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "merged",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "backlogs": [
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "READY_TO_MERGE",
+              "message": "Ready to merge",
+              "on": "merge",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": null,
+                  "state": "waiting",
+                  "stateReason": {
+                    "code": "READY_TO_MERGE",
+                    "message": "Ready to merge",
+                    "on": "merge",
+                    "since": "2026-01-01T00:00:00.000Z"
+                  }
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "green",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": true
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "merge": {
+              "merged": {
+                "demo": {
+                  "at": "2026-11-30T10:00:00Z",
+                  "by": "person",
+                  "sha": "def",
+                  "url": "https://host.example/PROJ-802"
+                }
+              }
+            },
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": "merged",
+            "state": "done",
+            "stateReason": null,
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": "2026-11-30T10:00:00Z",
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": "merged",
+                  "state": "done",
+                  "stateReason": null
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "merged",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "done": [
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "READY_TO_MERGE",
+              "message": "Ready to merge",
+              "on": "merge",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": null,
+                  "state": "waiting",
+                  "stateReason": {
+                    "code": "READY_TO_MERGE",
+                    "message": "Ready to merge",
+                    "on": "merge",
+                    "since": "2026-01-01T00:00:00.000Z"
+                  }
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "green",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": true
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "merge": {
+              "merged": {
+                "demo": {
+                  "at": "2026-11-30T10:00:00Z",
+                  "by": "person",
+                  "sha": "def",
+                  "url": "https://host.example/PROJ-802"
+                }
+              }
+            },
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": "merged",
+            "state": "done",
+            "stateReason": null,
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": "2026-11-30T10:00:00Z",
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": "merged",
+                  "state": "done",
+                  "stateReason": null
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "merged",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "epic": [
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "READY_TO_MERGE",
+              "message": "Ready to merge",
+              "on": "merge",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": null,
+                  "state": "waiting",
+                  "stateReason": {
+                    "code": "READY_TO_MERGE",
+                    "message": "Ready to merge",
+                    "on": "merge",
+                    "since": "2026-01-01T00:00:00.000Z"
+                  }
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "green",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": true
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "merge": {
+              "merged": {
+                "demo": {
+                  "at": "2026-11-30T10:00:00Z",
+                  "by": "person",
+                  "sha": "def",
+                  "url": "https://host.example/PROJ-802"
+                }
+              }
+            },
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": "merged",
+            "state": "done",
+            "stateReason": null,
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": "2026-11-30T10:00:00Z",
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": "merged",
+                  "state": "done",
+                  "stateReason": null
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "merged",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "overview": [
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "READY_TO_MERGE",
+              "message": "Ready to merge",
+              "on": "merge",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": null,
+                  "state": "waiting",
+                  "stateReason": {
+                    "code": "READY_TO_MERGE",
+                    "message": "Ready to merge",
+                    "on": "merge",
+                    "since": "2026-01-01T00:00:00.000Z"
+                  }
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "green",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": true
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    [
+      "overview",
+      {
+        "part": {
+          "changed": {
+            "running": {
+              "more": 0,
+              "runs": [
+                {
+                  "etaAt": "2026-01-01T02:45:42.857Z",
+                  "key": "PROJ-810",
+                  "kind": "epic",
+                  "ownUsd": 0,
+                  "startedAt": "2026-11-30T10:00:00Z",
+                  "taskCount": 2,
+                  "tasks": [
+                    {
+                      "doing": "Working",
+                      "etaAt": "2026-01-01T01:20:00.000Z",
+                      "key": "PROJ-810-b",
+                      "title": "PROJ-810-b",
+                      "usd": 0
+                    },
+                    {
+                      "doing": "Implementing",
+                      "etaAt": "2026-01-01T00:45:42.857Z",
+                      "key": "PROJ-810-a",
+                      "title": "PROJ-810-a",
+                      "usd": 0.42
+                    }
+                  ],
+                  "title": "Task epic",
+                  "usd": 0.42
+                }
+              ]
+            },
+            "scopes": [
+              {
+                "activeMilestone": 2,
+                "activePercent": 0,
+                "all": {
+                  "money": {
+                    "epic": null,
+                    "subtask": null,
+                    "total": {
+                      "ms": 0,
+                      "plannerUsd": 0,
+                      "tasksUsd": 1.68,
+                      "usd": 1.68
+                    }
+                  },
+                  "sentBack": {
+                    "checks": 0,
+                    "pipeline": 0,
+                    "review": 0,
+                    "total": 0
+                  },
+                  "tasks": {
+                    "epics": 1,
+                    "merged": 1,
+                    "percent": 25,
+                    "repositories": 1,
+                    "running": 2,
+                    "subtasks": 2,
+                    "total": 4,
+                    "waiting": 1
+                  },
+                  "time": {
+                    "elapsedMs": 0,
+                    "endAt": null,
+                    "finished": false,
+                    "leftMs": null,
+                    "noEstimate": "no estimate while a task waits for you",
+                    "percentOfTime": null,
+                    "startedAt": "2026-11-30T10:00:00Z"
+                  }
+                },
+                "backlog": "swarmloop",
+                "lastMergeAt": "2026-11-30T10:00:00Z",
+                "main": {
+                  "green": 0,
+                  "red": [],
+                  "repositories": 1,
+                  "unchecked": 1
+                },
+                "milestones": [
+                  {
+                    "block": {
+                      "money": {
+                        "epic": null,
+                        "subtask": null,
+                        "total": {
+                          "ms": 0,
+                          "plannerUsd": 0,
+                          "tasksUsd": 0.42,
+                          "usd": 0.42
+                        }
+                      },
+                      "sentBack": {
+                        "checks": 0,
+                        "pipeline": 0,
+                        "review": 0,
+                        "total": 0
+                      },
+                      "tasks": {
+                        "epics": 0,
+                        "merged": 1,
+                        "percent": 100,
+                        "repositories": 1,
+                        "running": 0,
+                        "subtasks": 0,
+                        "total": 1,
+                        "waiting": 0
+                      },
+                      "time": {
+                        "elapsedMs": 0,
+                        "endAt": "2026-11-30T10:00:00Z",
+                        "finished": true,
+                        "leftMs": null,
+                        "noEstimate": null,
+                        "percentOfTime": 100,
+                        "startedAt": "2026-11-30T10:00:00Z"
+                      }
+                    },
+                    "goal": "Ship it.",
+                    "number": 1,
+                    "status": "accepted",
+                    "title": "Milestone 1"
+                  },
+                  {
+                    "block": {
+                      "money": {
+                        "epic": null,
+                        "subtask": null,
+                        "total": {
+                          "ms": 0,
+                          "plannerUsd": 0,
+                          "tasksUsd": 1.26,
+                          "usd": 1.26
+                        }
+                      },
+                      "sentBack": {
+                        "checks": 0,
+                        "pipeline": 0,
+                        "review": 0,
+                        "total": 0
+                      },
+                      "tasks": {
+                        "epics": 1,
+                        "merged": 0,
+                        "percent": 0,
+                        "repositories": 1,
+                        "running": 2,
+                        "subtasks": 2,
+                        "total": 3,
+                        "waiting": 1
+                      },
+                      "time": {
+                        "elapsedMs": 0,
+                        "endAt": null,
+                        "finished": false,
+                        "leftMs": null,
+                        "noEstimate": "no estimate while a task waits for you",
+                        "percentOfTime": null,
+                        "startedAt": "2026-11-30T10:00:00Z"
+                      }
+                    },
+                    "goal": "Ship it.",
+                    "number": 2,
+                    "status": "active",
+                    "title": "Milestone 2"
+                  }
+                ],
+                "sinceMergeMs": 0,
+                "state": {
+                  "kind": "blocked",
+                  "why": "not running"
+                },
+                "working": {
+                  "count": 1,
+                  "runs": [
+                    {
+                      "key": "PROJ-810",
+                      "sentBack": 0,
+                      "steps": null,
+                      "subtasks": {
+                        "merged": 0,
+                        "running": 2,
+                        "total": 2,
+                        "waiting": 0
+                      },
+                      "title": "Task epic",
+                      "usd": 0.42
+                    }
+                  ]
+                }
+              },
+              {
+                "activeMilestone": null,
+                "activePercent": null,
+                "all": {
+                  "money": {
+                    "epic": null,
+                    "subtask": null,
+                    "total": {
+                      "ms": 0,
+                      "plannerUsd": 0,
+                      "tasksUsd": 1.68,
+                      "usd": 1.68
+                    }
+                  },
+                  "sentBack": {
+                    "checks": 0,
+                    "pipeline": 0,
+                    "review": 0,
+                    "total": 0
+                  },
+                  "tasks": {
+                    "epics": 1,
+                    "merged": 1,
+                    "percent": 25,
+                    "repositories": 1,
+                    "running": 2,
+                    "subtasks": 2,
+                    "total": 4,
+                    "waiting": 1
+                  },
+                  "time": {
+                    "elapsedMs": 0,
+                    "endAt": null,
+                    "finished": false,
+                    "leftMs": null,
+                    "noEstimate": "no estimate while a task waits for you",
+                    "percentOfTime": null,
+                    "startedAt": "2026-11-30T10:00:00Z"
+                  }
+                },
+                "backlog": null,
+                "lastMergeAt": "2026-11-30T10:00:00Z",
+                "main": {
+                  "green": 0,
+                  "red": [],
+                  "repositories": 1,
+                  "unchecked": 1
+                },
+                "milestones": [],
+                "sinceMergeMs": 0,
+                "state": {
+                  "kind": "blocked",
+                  "why": "not running"
+                },
+                "working": {
+                  "count": 1,
+                  "runs": [
+                    {
+                      "key": "PROJ-810",
+                      "sentBack": 0,
+                      "steps": null,
+                      "subtasks": {
+                        "merged": 0,
+                        "running": 2,
+                        "total": 2,
+                        "waiting": 0
+                      },
+                      "title": "Task epic",
+                      "usd": 0.42
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "removed": []
+        },
+        "range": "all"
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "merge": {
+              "merged": {
+                "demo": {
+                  "at": "2026-11-30T10:00:00Z",
+                  "by": "person",
+                  "sha": "def",
+                  "url": "https://host.example/PROJ-802"
+                }
+              }
+            },
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": "merged",
+            "state": "done",
+            "stateReason": null,
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": "2026-11-30T10:00:00Z",
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": "merged",
+                  "state": "done",
+                  "stateReason": null
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "merged",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    [
+      "overview",
+      {
+        "part": {
+          "changed": {
+            "facts": {
+              "epicInTasks": null,
+              "firstTry": {
+                "allTimeOneIn": 1,
+                "firstTry": 2,
+                "merged": 2
+              },
+              "priciestEpic": null
+            },
+            "milestones": [
+              {
+                "backlog": "swarmloop",
+                "blocked": 1,
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 1.26,
+                  "usd": 1.26
+                },
+                "merged": 1,
+                "number": 2,
+                "percent": 33,
+                "running": 1,
+                "title": "Milestone 2",
+                "total": 3,
+                "upNext": [],
+                "waiting": 0
+              }
+            ],
+            "scopes": [
+              {
+                "activeMilestone": 2,
+                "activePercent": 33,
+                "all": {
+                  "money": {
+                    "epic": null,
+                    "subtask": null,
+                    "total": {
+                      "ms": 0,
+                      "plannerUsd": 0,
+                      "tasksUsd": 1.68,
+                      "usd": 1.68
+                    }
+                  },
+                  "sentBack": {
+                    "checks": 0,
+                    "pipeline": 0,
+                    "review": 0,
+                    "total": 0
+                  },
+                  "tasks": {
+                    "epics": 1,
+                    "merged": 2,
+                    "percent": 50,
+                    "repositories": 1,
+                    "running": 1,
+                    "subtasks": 2,
+                    "total": 4,
+                    "waiting": 1
+                  },
+                  "time": {
+                    "elapsedMs": 0,
+                    "endAt": null,
+                    "finished": false,
+                    "leftMs": null,
+                    "noEstimate": "no estimate while a task waits for you",
+                    "percentOfTime": null,
+                    "startedAt": "2026-11-30T10:00:00Z"
+                  }
+                },
+                "backlog": "swarmloop",
+                "lastMergeAt": "2026-11-30T10:00:00Z",
+                "main": {
+                  "green": 0,
+                  "red": [],
+                  "repositories": 1,
+                  "unchecked": 1
+                },
+                "milestones": [
+                  {
+                    "block": {
+                      "money": {
+                        "epic": null,
+                        "subtask": null,
+                        "total": {
+                          "ms": 0,
+                          "plannerUsd": 0,
+                          "tasksUsd": 0.42,
+                          "usd": 0.42
+                        }
+                      },
+                      "sentBack": {
+                        "checks": 0,
+                        "pipeline": 0,
+                        "review": 0,
+                        "total": 0
+                      },
+                      "tasks": {
+                        "epics": 0,
+                        "merged": 1,
+                        "percent": 100,
+                        "repositories": 1,
+                        "running": 0,
+                        "subtasks": 0,
+                        "total": 1,
+                        "waiting": 0
+                      },
+                      "time": {
+                        "elapsedMs": 0,
+                        "endAt": "2026-11-30T10:00:00Z",
+                        "finished": true,
+                        "leftMs": null,
+                        "noEstimate": null,
+                        "percentOfTime": 100,
+                        "startedAt": "2026-11-30T10:00:00Z"
+                      }
+                    },
+                    "goal": "Ship it.",
+                    "number": 1,
+                    "status": "accepted",
+                    "title": "Milestone 1"
+                  },
+                  {
+                    "block": {
+                      "money": {
+                        "epic": null,
+                        "subtask": null,
+                        "total": {
+                          "ms": 0,
+                          "plannerUsd": 0,
+                          "tasksUsd": 1.26,
+                          "usd": 1.26
+                        }
+                      },
+                      "sentBack": {
+                        "checks": 0,
+                        "pipeline": 0,
+                        "review": 0,
+                        "total": 0
+                      },
+                      "tasks": {
+                        "epics": 1,
+                        "merged": 1,
+                        "percent": 33,
+                        "repositories": 1,
+                        "running": 1,
+                        "subtasks": 2,
+                        "total": 3,
+                        "waiting": 1
+                      },
+                      "time": {
+                        "elapsedMs": 0,
+                        "endAt": null,
+                        "finished": false,
+                        "leftMs": null,
+                        "noEstimate": "no estimate while a task waits for you",
+                        "percentOfTime": null,
+                        "startedAt": "2026-11-30T10:00:00Z"
+                      }
+                    },
+                    "goal": "Ship it.",
+                    "number": 2,
+                    "status": "active",
+                    "title": "Milestone 2"
+                  }
+                ],
+                "sinceMergeMs": 0,
+                "state": {
+                  "kind": "blocked",
+                  "why": "not running"
+                },
+                "working": {
+                  "count": 1,
+                  "runs": [
+                    {
+                      "key": "PROJ-810",
+                      "sentBack": 0,
+                      "steps": null,
+                      "subtasks": {
+                        "merged": 0,
+                        "running": 2,
+                        "total": 2,
+                        "waiting": 0
+                      },
+                      "title": "Task epic",
+                      "usd": 0.42
+                    }
+                  ]
+                }
+              },
+              {
+                "activeMilestone": null,
+                "activePercent": null,
+                "all": {
+                  "money": {
+                    "epic": null,
+                    "subtask": null,
+                    "total": {
+                      "ms": 0,
+                      "plannerUsd": 0,
+                      "tasksUsd": 1.68,
+                      "usd": 1.68
+                    }
+                  },
+                  "sentBack": {
+                    "checks": 0,
+                    "pipeline": 0,
+                    "review": 0,
+                    "total": 0
+                  },
+                  "tasks": {
+                    "epics": 1,
+                    "merged": 2,
+                    "percent": 50,
+                    "repositories": 1,
+                    "running": 1,
+                    "subtasks": 2,
+                    "total": 4,
+                    "waiting": 1
+                  },
+                  "time": {
+                    "elapsedMs": 0,
+                    "endAt": null,
+                    "finished": false,
+                    "leftMs": null,
+                    "noEstimate": "no estimate while a task waits for you",
+                    "percentOfTime": null,
+                    "startedAt": "2026-11-30T10:00:00Z"
+                  }
+                },
+                "backlog": null,
+                "lastMergeAt": "2026-11-30T10:00:00Z",
+                "main": {
+                  "green": 0,
+                  "red": [],
+                  "repositories": 1,
+                  "unchecked": 1
+                },
+                "milestones": [],
+                "sinceMergeMs": 0,
+                "state": {
+                  "kind": "blocked",
+                  "why": "not running"
+                },
+                "working": {
+                  "count": 1,
+                  "runs": [
+                    {
+                      "key": "PROJ-810",
+                      "sentBack": 0,
+                      "steps": null,
+                      "subtasks": {
+                        "merged": 0,
+                        "running": 2,
+                        "total": 2,
+                        "waiting": 0
+                      },
+                      "title": "Task epic",
+                      "usd": 0.42
+                    }
+                  ]
+                }
+              }
+            ],
+            "units": {
+              "epics": {
+                "averageUsd": 0,
+                "count": 0,
+                "medianMs": 0,
+                "medianTasks": 0,
+                "medianUsd": 0
+              },
+              "tasks": {
+                "averageUsd": 0.42,
+                "count": 2,
+                "medianMs": 450000,
+                "medianUsd": 0.42
+              }
+            }
+          },
+          "removed": []
+        },
+        "range": "all"
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "stats": [
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "READY_TO_MERGE",
+              "message": "Ready to merge",
+              "on": "merge",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": null,
+                  "state": "waiting",
+                  "stateReason": {
+                    "code": "READY_TO_MERGE",
+                    "message": "Ready to merge",
+                    "on": "merge",
+                    "since": "2026-01-01T00:00:00.000Z"
+                  }
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "green",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": true
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    [
+      "stats",
+      {
+        "days": 0,
+        "part": {
+          "changed": {
+            "runs": [
+              {
+                "createdAt": "2026-11-30T10:00:00Z",
+                "durationMs": 600000,
+                "key": "PROJ-801",
+                "kind": "task",
+                "name": "Line 0 of shipped: change the field and prove it.",
+                "outcome": "done",
+                "returns": 0,
+                "shellEdits": 0,
+                "status": "done",
+                "title": "Task shipped",
+                "usd": 0.42
+              },
+              {
+                "createdAt": "2026-11-30T10:00:00Z",
+                "durationMs": 300000,
+                "key": "PROJ-802",
+                "kind": "task",
+                "name": "Line 0 of working: change the field and prove it.",
+                "outcome": "done",
+                "returns": 0,
+                "shellEdits": 0,
+                "status": "done",
+                "title": "Task working",
+                "usd": 0.42
+              },
+              {
+                "createdAt": "2026-11-30T10:00:00Z",
+                "durationMs": 300000,
+                "key": "PROJ-803",
+                "kind": "task",
+                "name": "Line 0 of broken: change the field and prove it.",
+                "outcome": "failed",
+                "returns": 0,
+                "shellEdits": 0,
+                "status": "failed",
+                "title": "Task broken",
+                "usd": 0.42
+              },
+              {
+                "createdAt": "2026-11-30T10:00:00Z",
+                "durationMs": 300000,
+                "key": "PROJ-810",
+                "kind": "epic",
+                "name": "Line 0 of epic: change the field and prove it.",
+                "outcome": "active",
+                "returns": 0,
+                "shellEdits": 0,
+                "status": "running",
+                "title": "Task epic",
+                "usd": 0.42
+              },
+              {
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "durationMs": 0,
+                "key": "PROJ-820",
+                "kind": "task",
+                "name": "PROJ-820",
+                "outcome": "active",
+                "returns": 0,
+                "shellEdits": 0,
+                "status": "waiting",
+                "title": "PROJ-820",
+                "usd": 0
+              }
+            ],
+            "tasks": {
+              "active": 3,
+              "back": 0,
+              "failed": 1,
+              "finished": 2,
+              "medianMs": 450000,
+              "medianReturns": 0,
+              "medianUsd": 0.42
+            },
+            "totals": {
+              "active": 2,
+              "agentMs": 1200000,
+              "caughtAndFixed": 0,
+              "closed": 0,
+              "done": 2,
+              "failed": 1,
+              "firstPass": 2,
+              "limits": 0,
+              "medianDoneMs": 450000,
+              "medianToMergeMs": 0,
+              "merged": 0,
+              "personMessages": 6,
+              "pipelineReturns": 0,
+              "requirementsMet": 0,
+              "requirementsTotal": 0,
+              "returnsByKind": [],
+              "reviewReturns": 0,
+              "runs": 5,
+              "tokensIn": 12800,
+              "tokensOut": 2720,
+              "usd": 0
+            }
+          },
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 3,
+          "all": 5,
+          "done": 2,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 2
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 2,
+              "name": "swarmloop",
+              "task": "working"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "done",
+            "durationMs": 300000,
+            "endedAt": "2026-01-01T00:00:00.000Z",
+            "key": "PROJ-802",
+            "lastPassFailure": null,
+            "merge": {
+              "merged": {
+                "demo": {
+                  "at": "2026-11-30T10:00:00Z",
+                  "by": "person",
+                  "sha": "def",
+                  "url": "https://host.example/PROJ-802"
+                }
+              }
+            },
+            "name": "Line 0 of working: change the field and prove it.",
+            "outcome": "merged",
+            "state": "done",
+            "stateReason": null,
+            "status": "done",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 13,
+              "running": 0,
+              "waiting": 0
+            },
+            "title": "Task working",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0.42
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-802": {
+              "instructions": [],
+              "planned": false,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "working"
+              },
+              "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [],
+          "descriptions": [],
+          "events": [],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0.84,
+                  "usd": 0.84
+                },
+                "etaMs": null,
+                "goal": "Ship it.",
+                "number": 2,
+                "queuedAfter": null,
+                "status": "active",
+                "title": "Milestone 2"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/working.ts"],
+                "key": "PROJ-802",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": "2026-11-30T10:00:00Z",
+                "milestone": 2,
+                "note": "",
+                "position": 1,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": {
+                  "outcome": "merged",
+                  "state": "done",
+                  "stateReason": null
+                },
+                "runKey": "PROJ-802",
+                "slug": "working",
+                "status": "merged",
+                "step": "done",
+                "subtaskCounts": null,
+                "title": "Task working",
+                "usd": 0.42,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ]
+}

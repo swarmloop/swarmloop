@@ -4,6 +4,7 @@ import type { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { summarizeSamples } from './visit';
 import type { VisitDraft } from './visit';
 import { holdAttemptCalls, writeVisitSums } from '../kept-figures/visit-sums';
+import { write } from '../database/raw-query';
 import { activeMsOfRuns } from '../runs/reads/run-durations';
 import { StepStatEntity, ResourceSampleEntity, HttpCallEntity, DocumentEntity } from '../entities';
 import type { RunEntity } from '../entities';
@@ -136,8 +137,12 @@ async function keepRunFigures(
   peaks: { cpuPeak: number; memPeak: number },
 ): Promise<void> {
   const activeMs = (await activeMsOfRuns(manager, [runId])).get(runId) ?? 0;
-  await manager.query(
-    `UPDATE runs SET active_ms = ?, cpu_peak = MAX(cpu_peak, ?), mem_peak = MAX(mem_peak, ?) WHERE id = ?`,
-    [activeMs, peaks.cpuPeak, peaks.memPeak, runId],
+  await write(
+    manager,
+    `UPDATE runs SET active_ms = :activeMs,
+       cpu_peak = CASE WHEN cpu_peak > :cpuPeak THEN cpu_peak ELSE :cpuPeak END,
+       mem_peak = CASE WHEN mem_peak > :memPeak THEN mem_peak ELSE :memPeak END
+     WHERE id = :runId`,
+    { activeMs, cpuPeak: peaks.cpuPeak, memPeak: peaks.memPeak, runId },
   );
 }

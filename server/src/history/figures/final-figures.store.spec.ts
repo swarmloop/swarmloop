@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm';
-import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { seedCall } from '../agent-calls/agent-call.spec-helpers';
 import { repositoryDatabase } from '../repository.spec-helpers';
@@ -96,7 +96,7 @@ describe('FinalFiguresStore', () => {
       store.onRunSeen((run, figures) => heard.push([run.key, figures?.usd ?? null]));
       const run = await seedFinishedRun(db, 'done-1', 3);
       const open = await db.app.get(RunRepository).openWaiting('open-1', '/t');
-      await db.app.get(RunWaitLog).settled();
+      await db.app.get(RunWaitLog).idle();
       heard.length = 0;
 
       await store.seen(run);

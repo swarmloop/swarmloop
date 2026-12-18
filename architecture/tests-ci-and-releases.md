@@ -7,6 +7,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   - each behavior is proven once, at the cheapest level: logic, a component alone, or one whole-flow spec per flow;
   - no test depends on time or load;
   - a slow or load-sensitive test is fixed by its design (a cheaper level, a split, fake time), never by its limit.
+- **The database of a spec** is PostgreSQL: each test gets its own database, cloned from one migrated template, and drops it when it closes.
+  Without `DATABASE_HOST` the Jest global setup starts a private cluster; CI runs a `postgres` service for `server-test` and `server-test-seeds`.
 - **Whole-flow specs** boot the real application with the shipped defaults and assert the flow invariants after every tick.
 - **Golden traces** record the exact behaviour of the main flows and change only when a task names that behaviour change.
 - **CI** is one workflow with the same commands as the checks, and it runs every server and dashboard test in full; the checks step runs only the dashboard's Playwright tests, through swarmloop's own browser check ([checks and the project environment](checks-and-the-project-environment.md)).

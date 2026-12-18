@@ -1,14 +1,12 @@
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { DataSource } from 'typeorm';
-import { GuardedDataSource } from '../database/guarded-data-source';
-import { historyDatabaseOptions } from '../history.module';
+import { DataSource, getMetadataArgsStorage } from 'typeorm';
 import { VisitAttemptCalls1800300000000 } from './1800300000000-visit-attempt-calls';
 import { KeptFigures1800300000001 } from './1800300000001-kept-figures';
 import { KEPT_RUN_FIELDS, RunEntity } from '../runs/run.entity';
 import { migrations } from './index';
-import { insert, type Row } from './migration-insert.spec-helpers';
+import { insert, oldDatabaseOptions, type Row } from './migration-insert.spec-helpers';
 
 const AT = '2026-12-01T10:00:00.000Z';
 
@@ -18,7 +16,7 @@ async function call(dataSource: DataSource, values: Row) {
 
 async function seedOldDatabase(directory: string): Promise<void> {
   const old = new DataSource({
-    ...historyDatabaseOptions(directory),
+    ...oldDatabaseOptions(directory),
     migrations: migrations.slice(0, migrations.indexOf(VisitAttemptCalls1800300000000)),
   });
   await old.initialize();
@@ -138,7 +136,7 @@ describe('kept figures migrations', () => {
   beforeAll(async () => {
     directory = mkdtempSync(join(tmpdir(), 'swarmloop-kept-figures-'));
     await seedOldDatabase(directory);
-    dataSource = await new GuardedDataSource(historyDatabaseOptions(directory)).initialize();
+    dataSource = await new DataSource(oldDatabaseOptions(directory)).initialize();
   });
 
   afterAll(async () => {
@@ -203,8 +201,10 @@ describe('kept figures migrations', () => {
   });
 
   it('names only run columns as kept fields', () => {
-    const metadata = dataSource.getMetadata(RunEntity);
-    for (const field of KEPT_RUN_FIELDS) expect(metadata.findColumnWithPropertyName(field)).toBeDefined();
+    const columns = getMetadataArgsStorage()
+      .columns.filter((column) => column.target === RunEntity)
+      .map((column) => column.propertyName);
+    for (const field of KEPT_RUN_FIELDS) expect(columns).toContain(field);
   });
 
   it('is followed only by the run-files and pass-failure migrations', () => {

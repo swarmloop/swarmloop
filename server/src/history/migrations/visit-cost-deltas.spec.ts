@@ -2,11 +2,10 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { GuardedDataSource } from '../database/guarded-data-source';
-import { historyDatabaseOptions } from '../history.module';
 import { VisitCostDeltas1797000000001 } from './1797000000001-visit-cost-deltas';
 import { VisitAttemptCalls1800300000000 } from './1800300000000-visit-attempt-calls';
 import { migrations } from './index';
+import { oldDatabaseOptions } from './migration-insert.spec-helpers';
 
 interface Column {
   name: string;
@@ -63,7 +62,7 @@ async function visit(
 
 async function seedOldDatabase(directory: string): Promise<void> {
   const old = new DataSource({
-    ...historyDatabaseOptions(directory),
+    ...oldDatabaseOptions(directory),
     migrations: migrations.slice(0, migrations.indexOf(VisitCostDeltas1797000000001)),
   });
   await old.initialize();
@@ -103,8 +102,8 @@ describe('VisitCostDeltas', () => {
 
   it('rewrites the visits of a resumed chat as deltas in id order and leaves the others', async () => {
     await seedOldDatabase(directory);
-    const dataSource = await new GuardedDataSource({
-      ...historyDatabaseOptions(directory),
+    const dataSource = await new DataSource({
+      ...oldDatabaseOptions(directory),
       ...BEFORE_KEPT_FIGURES,
     }).initialize();
     try {
@@ -127,8 +126,8 @@ describe('VisitCostDeltas', () => {
 
   it('sets spent_usd of a run with a rewritten visit to the sum of its visits and leaves the other runs', async () => {
     await seedOldDatabase(directory);
-    const dataSource = await new GuardedDataSource({
-      ...historyDatabaseOptions(directory),
+    const dataSource = await new DataSource({
+      ...oldDatabaseOptions(directory),
       ...BEFORE_KEPT_FIGURES,
     }).initialize();
     try {

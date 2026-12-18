@@ -1,0 +1,203 @@
+{
+  "actions": ["resume", "replay", "rebase"],
+  "backlog": {
+    "milestone": 2,
+    "name": "swarmloop",
+    "task": "broken"
+  },
+  "brief": {
+    "instructions": [],
+    "planned": false,
+    "plannerChange": null,
+    "task": {
+      "backlog": "swarmloop",
+      "revision": 0,
+      "slug": "broken"
+    },
+    "text": "Line 0 of broken: change the field and prove it.\nLine 1 of broken: change the field and prove it.\nLine 2 of broken: change the field and prove it.\nLine 3 of broken: change the field and prove it.\nLine 4 of broken: change the field and prove it.\nLine 5 of broken: change the field and prove it.\nLine 6 of broken: change the field and prove it.\nLine 7 of broken: change the field and prove it.\nLine 8 of broken: change the field and prove it.\nLine 9 of broken: change the field and prove it.\nLine 10 of broken: change the field and prove it.\nLine 11 of broken: change the field and prove it.\nLine 12 of broken: change the field and prove it.\nLine 13 of broken: change the field and prove it.\nLine 14 of broken: change the field and prove it.\nLine 15 of broken: change the field and prove it.\nLine 16 of broken: change the field and prove it.\nLine 17 of broken: change the field and prove it.\nLine 18 of broken: change the field and prove it.\nLine 19 of broken: change the field and prove it.\nLine 20 of broken: change the field and prove it.\nLine 21 of broken: change the field and prove it.\nLine 22 of broken: change the field and prove it.\nLine 23 of broken: change the field and prove it.\nLine 24 of broken: change the field and prove it.\nLine 25 of broken: change the field and prove it.\nLine 26 of broken: change the field and prove it.\nLine 27 of broken: change the field and prove it.\nLine 28 of broken: change the field and prove it.\nLine 29 of broken: change the field and prove it.\nLine 30 of broken: change the field and prove it.\nLine 31 of broken: change the field and prove it.\nLine 32 of broken: change the field and prove it.\nLine 33 of broken: change the field and prove it.\nLine 34 of broken: change the field and prove it.\nLine 35 of broken: change the field and prove it.\nLine 36 of broken: change the field and prove it.\nLine 37 of broken: change the field and prove it.\nLine 38 of broken: change the field and prove it.\nLine 39 of broken: change the field and prove it."
+  },
+  "conversation": {
+    "composer": "reopen",
+    "entries": [],
+    "questions": [],
+    "replying": false,
+    "revisions": []
+  },
+  "currentStep": "implement",
+  "delivery": [],
+  "dependsOn": [],
+  "eta": {
+    "doneAt": null,
+    "leftMs": null
+  },
+  "items": [],
+  "key": "PROJ-803",
+  "lastPassFailure": null,
+  "launches": [
+    {
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "fromStep": null,
+      "phases": ["planning", "implementation", "checks", "code-review", "ci"]
+    }
+  ],
+  "mergeRequests": [],
+  "metrics": {
+    "attemptsChecks": 0,
+    "attemptsPipeline": 0,
+    "attemptsReview": 0,
+    "closedStarts": [],
+    "cpuPeak": 12.5,
+    "durationMs": 300000,
+    "memPeak": 2048,
+    "status": "failed",
+    "tokens": 3880,
+    "usd": 0.42
+  },
+  "name": "Line 0 of broken: change the field and prove it.",
+  "neededBy": [],
+  "outcome": null,
+  "paths": [],
+  "phases": [
+    {
+      "phase": "planning",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "requirements",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "prepare",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "research",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "plan",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "plan-improve",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "phase": "implementation",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "branch",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": true,
+          "name": "implement",
+          "status": "failed"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "implement-improve",
+          "status": "idle"
+        }
+      ]
+    },
+    {
+      "phase": "checks",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "checks",
+          "status": "idle"
+        }
+      ]
+    },
+    {
+      "phase": "code-review",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-requirements",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-code",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-behavior",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review",
+          "status": "idle"
+        }
+      ]
+    },
+    {
+      "phase": "ci",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "commit",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "merge-request",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "pipeline",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "done",
+          "status": "idle"
+        }
+      ]
+    }
+  ],
+  "projects": ["demo"],
+  "reason": null,
+  "resume": "ready",
+  "returns": [],
+  "revision": 0,
+  "sentence": "This step failed. Resume retries it.",
+  "startedBy": "test-admin",
+  "state": "failed",
+  "stateReason": null,
+  "status": "failed",
+  "stepStartedAt": null,
+  "title": "Task broken",
+  "updatedAt": "2026-01-01T00:00:00.000Z",
+  "workspace": null
+}

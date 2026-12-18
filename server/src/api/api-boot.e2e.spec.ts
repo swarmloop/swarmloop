@@ -16,6 +16,11 @@ import { SandboxService } from '../sandbox/sandbox.service';
 import { StepKernel } from '../steps/step-kernel';
 import { StepRegistry } from '../steps/step.registry';
 import type { Step } from '../steps/step';
+import {
+  closeMigratedDatabase,
+  databaseEnvText,
+  seedMigratedDatabase,
+} from '../testing/migrated-database.spec-helpers';
 import { ScriptedStep } from '../testing/test-app';
 
 const KEY = 'PROJ-620';
@@ -30,11 +35,19 @@ describe('the API server boot', () => {
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'swarmloop-api-boot-'));
-    process.env = { ...SETTINGS, SWARMLOOP_ROOT: root, CHECKOUTS_ROOT: root, SWARMLOOP_ENV_FILE: join(root, '.env') };
+    await seedMigratedDatabase(root);
+    process.env = {
+      ...SETTINGS,
+      ...databaseEnvText(root),
+      SWARMLOOP_ROOT: root,
+      CHECKOUTS_ROOT: root,
+      SWARMLOOP_ENV_FILE: join(root, '.env'),
+    };
   });
 
   afterEach(async () => {
     process.env = { ...saved };
+    await closeMigratedDatabase(root);
     await rm(root, { recursive: true, force: true });
   });
 

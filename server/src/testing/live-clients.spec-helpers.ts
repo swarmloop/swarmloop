@@ -1,3 +1,8 @@
+import { StatsPush } from '../api/stats/push';
+import { KeptOverview } from '../api/overview/figures/kept-overview';
+import { AllTimeFactsService } from '../api/overview/all-time-facts';
+import { RunWaitLog } from '../history/waits/run-wait.log';
+import { FinalFiguresStore } from '../history/figures/final-figures.store';
 import { io, type Socket } from 'socket.io-client';
 import type { FlowView, OverviewRange, RunSummary } from '../contract/api';
 import type { ListPart } from '../contract/views/live';
@@ -288,6 +293,12 @@ export async function connect(socket: Socket): Promise<void> {
  * received what it sent (a marker sent after the publishes arrives after every message before it).
  */
 export async function published(): Promise<void> {
+  // What the change started in the server's writers ends first, and the publishes it makes go out with the batch.
+  await idleOwners();
+  await jest.advanceTimersByTimeAsync(BATCH_MS);
+  // The publishes of that batch read the database and may set owners going again: they end, and their batch goes out.
+  await Promise.all(backgroundWork());
+  await idleOwners();
   await jest.advanceTimersByTimeAsync(BATCH_MS);
   // What a client sent before its acknowledgement has reached the server, so work the server started on it is counted.
   for (let started = -1; started !== backgroundWork().length;) {
@@ -296,6 +307,18 @@ export async function published(): Promise<void> {
     await Promise.all(backgroundWork());
   }
   await delivered();
+}
+
+/** The ends of the write chains that a change sets going: the wait log, the final figures and the Overview answers. */
+async function idleOwners(): Promise<void> {
+  const app = served?.app;
+  if (!app) return;
+  await app.get(RunWaitLog).idle();
+  await app.get(FinalFiguresStore).idle();
+  await app.get(AllTimeFactsService).idle();
+  await app.get(KeptOverview).idle();
+  await app.get(StatsPush).settled();
+  await app.get(LivePush).idle();
 }
 
 /** The batch is published, and the open pages have made the reads they make on what they received. */

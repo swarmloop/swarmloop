@@ -30,7 +30,7 @@ export class AgentStepEntity {
   @Column({ name: 'kill_reason', type: 'varchar', nullable: true })
   killReason!: string | null;
 
-  @Column({ type: 'float', nullable: true })
+  @Column({ type: 'double precision', nullable: true })
   usd!: number | null;
 
   @Column({ name: 'result_name', type: 'varchar', nullable: true })

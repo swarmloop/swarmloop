@@ -1,0 +1,8918 @@
+{
+  "agents": [
+    {
+      "count": 8,
+      "name": "claude",
+      "tokens": 15520,
+      "usd": 1.68
+    }
+  ],
+  "ciReturns": {
+    "jobs": [],
+    "only": 0,
+    "withChecks": 0
+  },
+  "days": [
+    {
+      "active": 1,
+      "closed": 0,
+      "day": "2026-01-01",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 3,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-02",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-03",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-04",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-05",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-06",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-07",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-08",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-09",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-10",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-11",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-12",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-13",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-14",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-15",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-16",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-17",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-18",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-19",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-20",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-21",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-22",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-23",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-24",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-25",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-26",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-27",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-28",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-29",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-30",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-01-31",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-01",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-02",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-03",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-04",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-05",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-06",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-07",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-08",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-09",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-10",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-11",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-12",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-13",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-14",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-15",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-16",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-17",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-18",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-19",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-20",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-21",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-22",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-23",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-24",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-25",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-26",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-27",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-02-28",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-01",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-02",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-03",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-04",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-05",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-06",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-07",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-08",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-09",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-10",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-11",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-12",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-13",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-14",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-15",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-16",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-17",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-18",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-19",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-20",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-21",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-22",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-23",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-24",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-25",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-26",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-27",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-28",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-29",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-30",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-03-31",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-01",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-02",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-03",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-04",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-05",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-06",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-07",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-08",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-09",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-10",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-11",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-12",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-13",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-14",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-15",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-16",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-17",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-18",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-19",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-20",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-21",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-22",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-23",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-24",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-25",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-26",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-27",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-28",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-29",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-04-30",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-01",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-02",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-03",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-04",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-05",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-06",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-07",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-08",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-09",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-10",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-11",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-12",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-13",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-14",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-15",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-16",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-17",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-18",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-19",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-20",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-21",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-22",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-23",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-24",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-25",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-26",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-27",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-28",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-29",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-30",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-05-31",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-01",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-02",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-03",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-04",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-05",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-06",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-07",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-08",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-09",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-10",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-11",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-12",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-13",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-14",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-15",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-16",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-17",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-18",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-19",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-20",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-21",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-22",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-23",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-24",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-25",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-26",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-27",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-28",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-29",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-06-30",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-01",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-02",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-03",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-04",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-05",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-06",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-07",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-08",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-09",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-10",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-11",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-12",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-13",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-14",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-15",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-16",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-17",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-18",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-19",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-20",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-21",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-22",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-23",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-24",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-25",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-26",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-27",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-28",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-29",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-30",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-07-31",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-01",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-02",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-03",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-04",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-05",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-06",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-07",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-08",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-09",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-10",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-11",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-12",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-13",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-14",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-15",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-16",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-17",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-18",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-19",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-20",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-21",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-22",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-23",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-24",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-25",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-26",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-27",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-28",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-29",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-30",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-08-31",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-01",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-02",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-03",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-04",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-05",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-06",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-07",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-08",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-09",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-10",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-11",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-12",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-13",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-14",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-15",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-16",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-17",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-18",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-19",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-20",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-21",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-22",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-23",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-24",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-25",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-26",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-27",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-28",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-29",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-09-30",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-01",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-02",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-03",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-04",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-05",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-06",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-07",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-08",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-09",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-10",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-11",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-12",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-13",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-14",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-15",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-16",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-17",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-18",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-19",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-20",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-21",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-22",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-23",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-24",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-25",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-26",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-27",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-28",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-29",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-30",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-10-31",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-01",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-02",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-03",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-04",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-05",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-06",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-07",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-08",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-09",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-10",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-11",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-12",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-13",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-14",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-15",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-16",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-17",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-18",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-19",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-20",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-21",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-22",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-23",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-24",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-25",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-26",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-27",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-28",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-29",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 2,
+      "closed": 0,
+      "day": "2026-11-30",
+      "done": 1,
+      "epics": {
+        "active": 1,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 1,
+      "medianToMergeMs": 0,
+      "merged": 1,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 1,
+        "done": 1,
+        "failed": 1
+      },
+      "usd": 1.68
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-12-01",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    }
+  ],
+  "efforts": [
+    {
+      "count": 4,
+      "name": "runtime default",
+      "tokens": 15520,
+      "usd": 1.68
+    }
+  ],
+  "epics": {
+    "active": 1,
+    "back": 0,
+    "failed": 0,
+    "finished": 0,
+    "medianMs": null,
+    "medianReturns": null,
+    "medianUsd": 0
+  },
+  "from": "2026-01-01",
+  "models": [
+    {
+      "count": 4,
+      "name": "claude-opus-5-5",
+      "tokens": 15520,
+      "usd": 1.68
+    }
+  ],
+  "reasons": [],
+  "returnsPerRun": [
+    {
+      "returns": "0",
+      "runs": 5
+    },
+    {
+      "returns": "1",
+      "runs": 0
+    },
+    {
+      "returns": "2",
+      "runs": 0
+    },
+    {
+      "returns": "3",
+      "runs": 0
+    },
+    {
+      "returns": "4+",
+      "runs": 0
+    }
+  ],
+  "runs": [
+    {
+      "createdAt": "2026-11-30T10:00:00Z",
+      "durationMs": 600000,
+      "key": "PROJ-801",
+      "kind": "task",
+      "name": "Line 0 of shipped: change the field and prove it.",
+      "outcome": "done",
+      "returns": 0,
+      "shellEdits": 0,
+      "status": "done",
+      "title": "Task shipped",
+      "usd": 0.42
+    },
+    {
+      "createdAt": "2026-11-30T10:00:00Z",
+      "durationMs": 300000,
+      "key": "PROJ-802",
+      "kind": "task",
+      "name": "Line 0 of working: change the field and prove it.",
+      "outcome": "active",
+      "returns": 0,
+      "shellEdits": 0,
+      "status": "running",
+      "title": "Task working",
+      "usd": 0.42
+    },
+    {
+      "createdAt": "2026-11-30T10:00:00Z",
+      "durationMs": 300000,
+      "key": "PROJ-803",
+      "kind": "task",
+      "name": "Line 0 of broken: change the field and prove it.",
+      "outcome": "failed",
+      "returns": 0,
+      "shellEdits": 0,
+      "status": "failed",
+      "title": "Task broken",
+      "usd": 0.42
+    },
+    {
+      "createdAt": "2026-11-30T10:00:00Z",
+      "durationMs": 300000,
+      "key": "PROJ-810",
+      "kind": "epic",
+      "name": "Line 0 of epic: change the field and prove it.",
+      "outcome": "active",
+      "returns": 0,
+      "shellEdits": 0,
+      "status": "running",
+      "title": "Task epic",
+      "usd": 0.42
+    },
+    {
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "durationMs": 0,
+      "key": "PROJ-820",
+      "kind": "task",
+      "name": "PROJ-820",
+      "outcome": "active",
+      "returns": 0,
+      "shellEdits": 0,
+      "status": "waiting",
+      "title": "PROJ-820",
+      "usd": 0
+    }
+  ],
+  "steps": [
+    {
+      "count": 3,
+      "name": "implement",
+      "tokens": 11640,
+      "usd": 1.26
+    },
+    {
+      "count": 1,
+      "name": "code-review",
+      "tokens": 3880,
+      "usd": 0.42
+    }
+  ],
+  "subtasks": [
+    {
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "durationMs": 300000,
+      "key": "PROJ-810-a",
+      "kind": "task",
+      "name": "PROJ-810-a",
+      "outcome": "active",
+      "returns": 0,
+      "shellEdits": 0,
+      "status": "running",
+      "title": "PROJ-810-a",
+      "usd": 0.42
+    },
+    {
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "durationMs": 0,
+      "key": "PROJ-810-b",
+      "kind": "task",
+      "name": "PROJ-810-b",
+      "outcome": "active",
+      "returns": 0,
+      "shellEdits": 0,
+      "status": "waiting",
+      "title": "PROJ-810-b",
+      "usd": 0
+    }
+  ],
+  "tasks": {
+    "active": 4,
+    "back": 0,
+    "failed": 1,
+    "finished": 1,
+    "medianMs": 600000,
+    "medianReturns": 0,
+    "medianUsd": 0.42
+  },
+  "to": "2026-12-01",
+  "totals": {
+    "active": 3,
+    "agentMs": 1200000,
+    "caughtAndFixed": 0,
+    "closed": 0,
+    "done": 1,
+    "failed": 1,
+    "firstPass": 1,
+    "limits": 0,
+    "medianDoneMs": 600000,
+    "medianToMergeMs": 0,
+    "merged": 1,
+    "personMessages": 5,
+    "pipelineReturns": 0,
+    "requirementsMet": 0,
+    "requirementsTotal": 0,
+    "returnsByKind": [],
+    "reviewReturns": 0,
+    "runs": 5,
+    "tokensIn": 12800,
+    "tokensOut": 2720,
+    "usd": 1.68
+  }
+}
