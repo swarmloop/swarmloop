@@ -121,6 +121,17 @@ describe('MoneyTiles', () => {
     expect(screen.getByText('1 finished subtask, from plan to merge')).toBeInTheDocument();
   });
 
+  it('says one subtask in the singular for one finished epic and for several', () => {
+    const { rerender } = render(
+      <MoneyTiles money={{ ...open.money, epic: { usd: 30, ms: 3 * HOUR, finished: 1, subtasks: 1 } }} />,
+    );
+    expect(screen.getByText('1 finished epic of 1 subtask, its own planning and review included')).toBeInTheDocument();
+    rerender(<MoneyTiles money={{ ...open.money, epic: { usd: 30, ms: 3 * HOUR, finished: 3, subtasks: 1 } }} />);
+    expect(
+      screen.getByText('3 finished epics of about 1 subtask each, their own planning and review included'),
+    ).toBeInTheDocument();
+  });
+
   it('says what is missing for a null epic and subtask tile', () => {
     render(<MoneyTiles money={queued.money} />);
     expect(screen.getByText('No finished epics yet')).toBeInTheDocument();

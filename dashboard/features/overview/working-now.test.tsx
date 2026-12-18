@@ -25,6 +25,13 @@ describe('WorkingNow', () => {
     ).toBeInTheDocument();
   });
 
+  it('says one subtask in the singular for an epic of one', () => {
+    const subtasks = { merged: 0, running: 1, waiting: 0, total: 1 };
+    const { container } = render(<WorkingNow runs={[{ ...epic, subtasks }]} />);
+    expect(container).toHaveTextContent('epic of 1 subtask · 0 merged, 1 running');
+    expect(container).not.toHaveTextContent('1 subtasks');
+  });
+
   it('adds the returns to an epic once above 0', () => {
     const { container } = render(<WorkingNow runs={[{ ...epic, sentBack: 2 }]} />);
     expect(container).toHaveTextContent('epic of 7 subtasks · 5 merged, 1 running · sent back 2 times');

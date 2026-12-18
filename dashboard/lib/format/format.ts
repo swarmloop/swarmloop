@@ -54,6 +54,11 @@ export function count(value: number): string {
   return new Intl.NumberFormat('en').format(value);
 }
 
+/** The word for a count: `one` for 1, `many` for every other number. The caller writes the number. */
+export function plural(count: number, one: string, many: string): string {
+  return count === 1 ? one : many;
+}
+
 export function tokens(value: number): string {
   const n = Math.round(value);
   if (n < 1000) {

@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import type { OverviewMoneyTiles } from '@contract/api';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { money, spanWords } from '../../../lib/format/format';
+import { money, plural, spanWords } from '../../../lib/format/format';
 import { cardSx, overlineSx } from '../card-style';
 import { figureSx } from '../figure-style';
 
@@ -49,15 +49,16 @@ function Dollars({ usd }: { usd: number }): ReactElement {
 }
 
 function epicSentence({ finished, subtasks }: { finished: number; subtasks: number }): string {
+  const epics = `${finished} finished ${plural(finished, 'epic', 'epics')}`;
+  const subtaskWord = plural(subtasks, 'subtask', 'subtasks');
   return finished === 1
-    ? `1 finished epic of ${subtasks} subtasks, its own planning and review included`
-    : `${finished} finished epics of about ${subtasks} subtasks each, their own planning and review included`;
+    ? `${epics} of ${subtasks} ${subtaskWord}, its own planning and review included`
+    : `${epics} of about ${subtasks} ${subtaskWord} each, their own planning and review included`;
 }
 
 function subtaskSentence(finished: number): string {
-  return finished === 1
-    ? '1 finished subtask, from plan to merge'
-    : `${finished} finished subtasks, each from plan to merge`;
+  const subtasks = `${finished} finished ${plural(finished, 'subtask', 'subtasks')}`;
+  return finished === 1 ? `${subtasks}, from plan to merge` : `${subtasks}, each from plan to merge`;
 }
 
 /** Three tiles: the milestone's total, an epic with its subtasks and a subtask, each with its time. */

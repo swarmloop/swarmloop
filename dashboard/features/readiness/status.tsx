@@ -7,12 +7,9 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { ReadinessItem } from '@contract/views/readiness';
 import { usePhone } from '../../lib/appearance/use-phone';
+import { plural } from '../../lib/format/format';
 import { NAMES, STATUS } from './panel';
 import { useReadiness } from './use-readiness';
-
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
 
 function Details({ items }: { items: ReadinessItem[] }): ReactElement {
   const listed = items.filter((item) => item.status !== 'ok');
@@ -38,13 +35,13 @@ export function ReadinessStatus(): ReactElement | null {
     shown = {
       Icon: STATUS.fail.Icon,
       color: STATUS.fail.color,
-      text: plural(failing, 'setup problem', 'setup problems'),
+      text: `${failing} ${plural(failing, 'setup problem', 'setup problems')}`,
     };
   } else if (warning > 0) {
     shown = {
       Icon: STATUS.warn.Icon,
       color: STATUS.warn.color,
-      text: plural(warning, 'setup warning', 'setup warnings'),
+      text: `${warning} ${plural(warning, 'setup warning', 'setup warnings')}`,
     };
   } else {
     return null;

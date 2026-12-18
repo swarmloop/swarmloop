@@ -21,6 +21,7 @@ import {
 import { BacklogSwitch } from '../components/ui/progress/backlog-switch';
 import { MilestoneSwitch } from '../components/ui/progress/milestone-switch';
 import { useLiveBridge } from '../features/shell';
+import { plural } from '../lib/format/format';
 import { Placeholders, useOverview } from '../features/stats';
 import { HOSTS } from './login/hosts';
 
@@ -95,7 +96,7 @@ export default function HomePage(): ReactElement {
                   Working now
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {`${scope.working.count} ${scope.working.count === 1 ? 'task' : 'tasks'} · `}
+                  {`${scope.working.count} ${plural(scope.working.count, 'task', 'tasks')} · `}
                   <SeeAllLink />
                 </Typography>
               </Box>
