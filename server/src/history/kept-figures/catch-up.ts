@@ -3,6 +3,7 @@ import type { OnModuleInit } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import type { EntityManager } from 'typeorm';
+import { rows } from '../database/raw-query';
 import { recountRuns } from './run-recount';
 import { recountTurns } from './turn-recount';
 import { holdAttemptCalls, writeVisitSums } from './visit-sums';
@@ -25,8 +26,8 @@ export class KeptFiguresCatchUp implements OnModuleInit {
   async onModuleInit(): Promise<void> {
     try {
       await this.pages<number>(
-        `SELECT s.id AS id FROM step_stats s WHERE s.kept = 0 AND s.id > ? AND EXISTS (SELECT 1 FROM runs r WHERE r.id = s.run_id)
-         ORDER BY s.id LIMIT ?`,
+        `SELECT s.id AS id FROM step_stats s WHERE s.kept = 0 AND s.id > :after AND EXISTS (SELECT 1 FROM runs r WHERE r.id = s.run_id)
+         ORDER BY s.id LIMIT :limit`,
         async (manager, ids) => {
           await holdAttemptCalls(manager, ids);
           await writeVisitSums(manager, ids);
@@ -34,18 +35,18 @@ export class KeptFiguresCatchUp implements OnModuleInit {
         0,
       );
       await this.pages<number>(
-        `SELECT r.id AS id FROM runs r WHERE r.id > ? AND (
+        `SELECT r.id AS id FROM runs r WHERE r.id > :after AND (
            EXISTS (SELECT 1 FROM agent_exchanges e WHERE e.run_key = r.key AND e.kept = 0)
            OR EXISTS (SELECT 1 FROM step_stats s WHERE s.run_id = r.id AND s.kept = 0)
            OR EXISTS (SELECT 1 FROM loop_events l WHERE l.run_id = r.id AND l.kept = 0)
-         ) ORDER BY r.id LIMIT ?`,
+         ) ORDER BY r.id LIMIT :limit`,
         recountRuns,
         0,
       );
       await this.pages<string>(
-        `SELECT t.turn_key AS id FROM backlog_turns t WHERE t.turn_key > ? AND
+        `SELECT t.turn_key AS id FROM backlog_turns t WHERE t.turn_key > :after AND
            EXISTS (SELECT 1 FROM agent_exchanges e WHERE e.turn_key = t.turn_key AND e.kept = 0)
-         ORDER BY t.turn_key LIMIT ?`,
+         ORDER BY t.turn_key LIMIT :limit`,
         recountTurns,
         '',
       );
@@ -63,11 +64,11 @@ export class KeptFiguresCatchUp implements OnModuleInit {
   ): Promise<void> {
     let after = first;
     for (;;) {
-      const rows: { id: Id }[] = await this.dataSource.query(select, [after, BATCH]);
-      if (rows.length === 0) return;
-      const ids = rows.map((row) => row.id);
+      const page = await rows<{ id: Id }>(this.dataSource, select, { after, limit: BATCH });
+      if (page.length === 0) return;
+      const ids = page.map((row) => row.id);
       await this.dataSource.transaction((manager) => count(manager, ids));
-      if (rows.length < BATCH) return;
+      if (page.length < BATCH) return;
       after = ids[ids.length - 1];
     }
   }

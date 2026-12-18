@@ -81,7 +81,7 @@ export function result(responseText: string): AgentRunResult {
 }
 
 export async function boot(root: string, agent: jest.Mock) {
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   const app = await Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   })
@@ -152,7 +152,7 @@ export async function seed(
 }
 
 export async function bootLive(root: string, spawn: jest.Mock): ReturnType<typeof boot> {
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   mkdirSync(join(root, 'data'), { recursive: true });
   const app = await Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],

@@ -8,6 +8,7 @@ import { conditionalUpdate } from '../runs/conditional-write';
 import { dependencyLinks } from '../runs/dependencies/dependency-links';
 import { RunDependencyEntity } from '../runs/dependencies/run-dependency.entity';
 import { RunDependencyRepository } from '../runs/dependencies/run-dependency.repository';
+import { insertedOnce } from '../database/transaction';
 import { writeRunState } from '../run-state';
 import {
   BacklogEntity,
@@ -319,20 +320,16 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
       );
     },
     async recordEvent(backlogId, key, kind, facts) {
-      try {
-        await manager.insert(BacklogEventEntity, {
+      return insertedOnce(manager, (inner) =>
+        inner.insert(BacklogEventEntity, {
           backlogId,
           eventKey: key,
           kind,
           facts: JSON.stringify(facts),
           turn: null,
           createdAt: clock.iso(),
-        });
-      } catch (error) {
-        if ((error as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE') return false;
-        throw error;
-      }
-      return true;
+        }),
+      );
     },
     ...messageWritersOn(manager),
     async findBacklog(name) {

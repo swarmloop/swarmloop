@@ -109,7 +109,7 @@ describe('assertInvariants', () => {
       const run = await askingRun();
       await app.app
         .get(DataSource)
-        .query(`UPDATE runs SET state = 'waiting', state_reason = NULL WHERE id = ?`, [run.id]);
+        .query(`UPDATE runs SET state = 'waiting', state_reason = NULL WHERE id = $1`, [run.id]);
       await expect(assertInvariants(app)).rejects.toThrow(`${run.key} stores waiting`);
     });
   });

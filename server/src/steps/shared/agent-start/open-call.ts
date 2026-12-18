@@ -50,8 +50,14 @@ export class OpenCall {
     private readonly calls: AgentCallRepository,
     private readonly clock: Clock,
     private readonly logger: Logger,
+    private readonly ended: (call: OpenCall) => void = () => undefined,
   ) {
     this.ids = [id];
+  }
+
+  /** Resolves when every request taken so far is persisted. */
+  idle(): Promise<void> {
+    return this.writes;
   }
 
   /** Takes one model request as the stream gives it. `launch` names the launch of the call that streamed it. */
@@ -82,6 +88,7 @@ export class OpenCall {
       durationMs: Math.max(0, this.clock.now() - Date.parse(this.draft.startedAt)),
     });
     await this.calls.finish(this.id, end);
+    this.ended(this);
     const { chatId: _chat, reported: _reported, responseText: _text, ...helperEnd } = end;
     await Promise.all(
       [...this.helperRows.values()].map((id) => this.calls.finish(id, { ...helperEnd, responseText: '' })),

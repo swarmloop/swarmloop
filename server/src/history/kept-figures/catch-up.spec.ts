@@ -18,7 +18,7 @@ async function olderBuildRows() {
   const kept = await db.app.get(RunRepository).begin('run-kept', 'implement');
   await data.query(
     `INSERT INTO backlog_turns (backlog_id, turn_key, status, runtime, model, usd, created_at)
-     VALUES (1, 'turn-1', 'running', 'claude', 'opus', 0, ?)`,
+     VALUES (1, 'turn-1', 'running', 'claude', 'opus', 0, $1)`,
     [AT],
   );
   const call = async (values: object, usd: number) => {
@@ -68,16 +68,16 @@ async function olderBuildRows() {
   });
   const written = await figures();
   // As the older build wrote them: nothing kept, the figures empty, the attempt's second call linked to no visit.
-  await data.query(`UPDATE agent_exchanges SET kept = 0, step_stat_id = 0 WHERE run_key = ? OR turn_key IS NOT NULL`, [
+  await data.query(`UPDATE agent_exchanges SET kept = 0, step_stat_id = 0 WHERE run_key = $1 OR turn_key IS NOT NULL`, [
     run.key,
   ]);
   await data.query(
-    `UPDATE step_stats SET kept = 0, usd = 0, tokens_in = 0, tokens_out = 0, report_ms = 0 WHERE run_id = ?`,
+    `UPDATE step_stats SET kept = 0, usd = 0, tokens_in = 0, tokens_out = 0, report_ms = 0 WHERE run_id = $1`,
     [run.id],
   );
   await data.query(`UPDATE loop_events SET kept = 0`);
   await data.query(
-    `UPDATE runs SET spent_usd = 0, tokens = 0, active_ms = 0, cpu_peak = 0, mem_peak = 0, returns = 0 WHERE id = ?`,
+    `UPDATE runs SET spent_usd = 0, tokens = 0, active_ms = 0, cpu_peak = 0, mem_peak = 0, returns = 0 WHERE id = $1`,
     [run.id],
   );
   await data.query(`UPDATE backlog_turns SET usd = 0, tokens_in = 0, tokens_out = 0`);

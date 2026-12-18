@@ -104,7 +104,7 @@ async function finishedRun(flow: FlowHarness): Promise<void> {
     callIds: [checkCall],
   });
   // The visit and its call come after the run is done: its figures are worked out again, not read from those stored at done.
-  await flow.app.app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = ?`, [KEY]);
+  await flow.app.app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = $1`, [KEY]);
 }
 
 /** The part of the figures this spec reads: the history's resource samples and HTTP calls. */

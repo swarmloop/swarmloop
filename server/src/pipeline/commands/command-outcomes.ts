@@ -18,19 +18,19 @@ export class CommandOutcomes {
     waiting.forEach((resolve) => resolve(outcome));
   }
 
-  /** Waits for the executor, or reads what an earlier executor stored. */
-  outcome(command: CommandEntity): Promise<Outcome> {
-    return new Promise((resolve) => {
+  /**
+   * Waits for the executor, or reads what an earlier executor stored. The read of the stored command ends before this
+   * returns its wait, and its failure is this call's failure.
+   */
+  async outcome(command: CommandEntity): Promise<Outcome> {
+    const ended = new Promise<Outcome>((resolve) => {
       this.waiters.set(command.id, [...(this.waiters.get(command.id) ?? []), resolve]);
-      void this.commands.find(command.id).then(async (stored) => {
-        if (stored?.state === 'succeeded' || stored?.state === 'failed' || stored?.state === 'superseded') {
-          this.settle(
-            command.id,
-            stored.state === 'succeeded' ? this.storedValue(stored) : await this.storedError(stored),
-          );
-        }
-      });
     });
+    const stored = await this.commands.find(command.id);
+    if (stored?.state === 'succeeded' || stored?.state === 'failed' || stored?.state === 'superseded') {
+      this.settle(command.id, stored.state === 'succeeded' ? this.storedValue(stored) : await this.storedError(stored));
+    }
+    return ended;
   }
 
   private storedValue(stored: CommandEntity): Outcome {

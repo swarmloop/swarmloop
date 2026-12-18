@@ -84,7 +84,7 @@ export class ResourceSampleEntity {
   @Column({ name: 'sampled_at' })
   sampledAt!: string;
 
-  @Column({ name: 'cpu_percent', type: 'float' })
+  @Column({ name: 'cpu_percent', type: 'double precision' })
   cpuPercent!: number;
 
   @Column({ name: 'rss_bytes', type: 'integer' })

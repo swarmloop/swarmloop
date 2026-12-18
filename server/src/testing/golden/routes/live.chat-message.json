@@ -1,0 +1,212 @@
+{
+  "active": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "person",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "id": 3,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "state": "waiting",
+          "text": "Add a search box too."
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "all": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "person",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "id": 3,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "state": "waiting",
+          "text": "Add a search box too."
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "backlog": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "person",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "id": 3,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "state": "waiting",
+          "text": "Add a search box too."
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "backlogs": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "person",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "id": 3,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "state": "waiting",
+          "text": "Add a search box too."
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "done": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "person",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "id": 3,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "state": "waiting",
+          "text": "Add a search box too."
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "epic": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "person",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "id": 3,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "state": "waiting",
+          "text": "Add a search box too."
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "overview": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "person",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "id": 3,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "state": "waiting",
+          "text": "Add a search box too."
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "stats": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "person",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "id": 3,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "state": "waiting",
+          "text": "Add a search box too."
+        }
+      }
+    ],
+    [
+      "stats",
+      {
+        "days": 0,
+        "part": {
+          "changed": {
+            "totals": {
+              "active": 3,
+              "agentMs": 1200000,
+              "caughtAndFixed": 0,
+              "closed": 0,
+              "done": 1,
+              "failed": 1,
+              "firstPass": 1,
+              "limits": 0,
+              "medianDoneMs": 600000,
+              "medianToMergeMs": 0,
+              "merged": 0,
+              "personMessages": 6,
+              "pipelineReturns": 0,
+              "requirementsMet": 0,
+              "requirementsTotal": 0,
+              "returnsByKind": [],
+              "reviewReturns": 0,
+              "runs": 5,
+              "tokensIn": 12800,
+              "tokensOut": 2720,
+              "usd": 0
+            }
+          },
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ]
+}

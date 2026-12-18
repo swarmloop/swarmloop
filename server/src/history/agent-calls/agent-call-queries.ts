@@ -10,30 +10,34 @@ import type {
   KeepWarmChat,
   KeepWarmView,
 } from '../../contract/views/agent/calls';
+import { rows } from '../database/raw-query';
+import { isJson, jsonArrayElements, jsonText, minutesBetween } from '../database/sql-dialect';
 import type { ModelPrice } from './agent-call';
 
-const SUMS = `SUM(own_usd) AS usd, COUNT(*) AS calls, SUM(input_tokens) AS inputTokens,
-  SUM(cache_read_tokens) AS cacheReadTokens, SUM(cache_write_tokens) AS cacheWriteTokens,
-  SUM(output_tokens) AS outputTokens`;
+const SUMS = `SUM(own_usd) AS usd, COUNT(*) AS calls, SUM(input_tokens) AS "inputTokens",
+  SUM(cache_read_tokens) AS "cacheReadTokens", SUM(cache_write_tokens) AS "cacheWriteTokens",
+  SUM(output_tokens) AS "outputTokens"`;
 
 /** The condition that keeps one step's rows, or nothing when no step is asked for. It binds one value. */
 function stepIs(asked: boolean, prefix = ''): string {
-  return asked ? ` AND ${prefix}step = ?` : '';
+  return asked ? ` AND ${prefix}step = :step` : '';
 }
 
 /** The rows of backlog turns, once for each key their ties name. */
 function tiedTo(field: 'task' | 'epic', asked: boolean): string {
+  const tie = jsonText('j.value', field);
   return `WITH tied AS (
-    SELECT DISTINCT e.id AS id, json_extract(j.value, '$.${field}') AS k
-    FROM agent_exchanges e, json_each(CASE WHEN json_valid(e.ties) THEN e.ties ELSE '[]' END) j
-    WHERE e.turn_key IS NOT NULL${stepIs(asked, 'e.')})
-  SELECT k AS key, NULL AS part, 1 AS backlogTurns, ${SUMS}
-  FROM tied JOIN agent_exchanges ON agent_exchanges.id = tied.id WHERE k IS NOT NULL GROUP BY k`;
+    SELECT e.id AS id, ${tie} AS k
+    FROM agent_exchanges e, ${jsonArrayElements(`CASE WHEN ${isJson('e.ties')} THEN e.ties ELSE '[]' END`, 'j')}
+    WHERE e.turn_key IS NOT NULL${stepIs(asked, 'e.')}
+    GROUP BY e.id, ${tie})
+  SELECT k AS key, NULL AS part, 1 AS "backlogTurns", ${SUMS}
+  FROM tied JOIN agent_exchanges ON agent_exchanges.id = tied.id WHERE k IS NOT NULL GROUP BY k ORDER BY k`;
 }
 
 function groupedBy(column: string, asked: boolean, extra = ''): string {
-  return `SELECT ${column} AS key, NULL AS part, 0 AS backlogTurns, ${SUMS}
-    FROM agent_exchanges WHERE ${column} IS NOT NULL AND kind != 'ping-stop'${extra}${stepIs(asked)} GROUP BY ${column}`;
+  return `SELECT ${column} AS key, NULL AS part, 0 AS "backlogTurns", ${SUMS}
+    FROM agent_exchanges WHERE ${column} IS NOT NULL AND kind != 'ping-stop'${extra}${stepIs(asked)} GROUP BY ${column} ORDER BY ${column}`;
 }
 
 /** The queries of each grouping. Each holds the step condition once, so a step narrows every line of the grouping. */
@@ -41,9 +45,9 @@ const TOTALS: Record<CallTotalsBy, (asked: boolean) => string[]> = {
   task: (asked) => [groupedBy('task_slug', asked, ' AND turn_key IS NULL'), tiedTo('task', asked)],
   epic: (asked) => [
     groupedBy('epic_key', asked, ' AND turn_key IS NULL'),
-    `SELECT epic_key AS key, run_key AS part, 0 AS backlogTurns, ${SUMS} FROM agent_exchanges
+    `SELECT epic_key AS key, run_key AS part, 0 AS "backlogTurns", ${SUMS} FROM agent_exchanges
      WHERE epic_key IS NOT NULL AND run_key IS NOT NULL AND run_key != epic_key AND turn_key IS NULL AND kind != 'ping-stop'${stepIs(asked)}
-     GROUP BY epic_key, run_key`,
+     GROUP BY epic_key, run_key ORDER BY epic_key, run_key`,
     tiedTo('epic', asked),
   ],
   step: (asked) => [groupedBy('step', asked)],
@@ -90,8 +94,8 @@ export class AgentCallQueries {
   async totals(by: CallTotalsBy, step?: string): Promise<CallTotalsLine[]> {
     const lines: CallTotalsLine[] = [];
     for (const sql of TOTALS[by](step !== undefined)) {
-      const rows = await this.dataSource.query<Record<string, unknown>[]>(sql, step === undefined ? [] : [step]);
-      for (const row of rows) {
+      const found = await rows(this.dataSource, sql, { step });
+      for (const row of found) {
         lines.push({
           key: row.key as string,
           part: row.part as string | null,
@@ -110,19 +114,20 @@ export class AgentCallQueries {
 
   /** Every row of a task, step or epic, in the order the calls started. */
   async timeline(scope: CallTimelineScope, key: string): Promise<CallTimelineEntry[]> {
-    const rows = await this.dataSource.query<Record<string, unknown>[]>(
-      `SELECT id, started_at AS startedAt, step, runtime, model, effort, chat_id AS chatId, end_kind AS end,
-         own_usd AS usd, parent_id AS parentId, previous_id AS previousId, replaces_id AS replacesId,
+    const found = await rows(
+      this.dataSource,
+      `SELECT id, started_at AS "startedAt", step, runtime, model, effort, chat_id AS "chatId", end_kind AS "end",
+         own_usd AS usd, parent_id AS "parentId", previous_id AS "previousId", replaces_id AS "replacesId",
          CASE
            WHEN kind IN ('ping', 'ping-stop', 'helper') THEN kind
            WHEN replaces_id IS NOT NULL THEN 'failover'
            WHEN resumed = 1 THEN 'resume'
            ELSE 'new-chat'
          END AS kind
-       FROM agent_exchanges WHERE ${TIMELINE_COLUMN[scope]} = ? ORDER BY started_at, id`,
-      [key],
+       FROM agent_exchanges WHERE ${TIMELINE_COLUMN[scope]} = :key ORDER BY started_at, id`,
+      { key },
     );
-    return rows.map((row) => ({
+    return found.map((row) => ({
       id: number(row.id),
       startedAt: String(row.startedAt),
       kind: row.kind as CallTimelineKind,
@@ -147,27 +152,29 @@ export class AgentCallQueries {
    */
   async keepWarm(ttlMinutes: number, scope: KeepWarmScope = {}): Promise<KeepWarmView> {
     const [where, params] = scopeWhere(scope, 'e');
-    const pings = await this.dataSource.query<Record<string, unknown>[]>(
-      `SELECT e.chat_id AS chatId, COUNT(*) AS pings,
-         SUM(e.end_kind = 'done' AND e.cache_write_tokens * 10 <= e.cache_read_tokens) AS hits,
-         SUM(e.end_kind = 'done' AND e.cache_write_tokens * 10 > e.cache_read_tokens) AS misses,
+    const pings = await rows(
+      this.dataSource,
+      `SELECT e.chat_id AS "chatId", COUNT(*) AS pings,
+         SUM(CASE WHEN e.end_kind = 'done' AND e.cache_write_tokens * 10 <= e.cache_read_tokens THEN 1 ELSE 0 END) AS hits,
+         SUM(CASE WHEN e.end_kind = 'done' AND e.cache_write_tokens * 10 > e.cache_read_tokens THEN 1 ELSE 0 END) AS misses,
          SUM(e.own_usd) AS cost
-       FROM agent_exchanges e WHERE e.kind = 'ping' AND e.chat_id IS NOT NULL${where} GROUP BY e.chat_id`,
+       FROM agent_exchanges e WHERE e.kind = 'ping' AND e.chat_id IS NOT NULL${where} GROUP BY e.chat_id ORDER BY e.chat_id`,
       params,
     );
-    const calls = await this.dataSource.query<Record<string, unknown>[]>(
-      `SELECT e.chat_id AS chatId, e.model AS model, COALESCE(e.first_cache_read_tokens, 0) AS cacheRead, e.prices AS prices,
+    const calls = await rows(
+      this.dataSource,
+      `SELECT e.chat_id AS "chatId", e.model AS model, COALESCE(e.first_cache_read_tokens, 0) AS "cacheRead", e.prices AS prices,
          (SELECT COUNT(*) FROM agent_exchanges g WHERE g.kind = 'ping' AND g.chat_id = e.chat_id
             AND g.started_at > p.started_at AND g.started_at < e.started_at) AS pings,
          (SELECT COALESCE(SUM(g.own_usd), 0) FROM agent_exchanges g WHERE g.kind = 'ping' AND g.chat_id = e.chat_id
-            AND g.started_at > p.started_at AND g.started_at < e.started_at) AS pingCost
+            AND g.started_at > p.started_at AND g.started_at < e.started_at) AS "pingCost"
        FROM agent_exchanges e
        JOIN agent_exchanges p ON p.id = (
          SELECT q.id FROM agent_exchanges q WHERE q.kind = 'call' AND q.chat_id = e.chat_id AND q.started_at < e.started_at
          ORDER BY q.started_at DESC, q.id DESC LIMIT 1)
        WHERE e.kind = 'call' AND e.resumed = 1 AND e.chat_id IS NOT NULL
-         AND (julianday(e.started_at) - julianday(p.finished_at)) * 1440 > ?${where}`,
-      [ttlMinutes, ...params],
+         AND ${minutesBetween('e.started_at', 'p.finished_at')} > :idleMin${where}`,
+      { idleMin: ttlMinutes, ...params },
     );
     const chats = new Map<string, KeepWarmChat>();
     for (const row of pings as unknown as PingSums[]) {
@@ -213,12 +220,15 @@ function savingOf(call: ResumedCall): number | null {
   return (number(call.cacheRead) * (write - read)) / 1_000_000;
 }
 
-function scopeWhere(scope: KeepWarmScope, alias: string): [string, string[]] {
+function scopeWhere(scope: KeepWarmScope, alias: string): [string, Record<string, string>] {
   const columns: [string | undefined, string][] = [
     [scope.task, 'task_slug'],
     [scope.epic, 'epic_key'],
     [scope.step, 'step'],
   ];
   const used = columns.filter((entry): entry is [string, string] => entry[0] !== undefined);
-  return [used.map(([, column]) => ` AND ${alias}.${column} = ?`).join(''), used.map(([value]) => value)];
+  return [
+    used.map(([, column]) => ` AND ${alias}.${column} = :${column}`).join(''),
+    Object.fromEntries(used.map(([value, column]) => [column, value])),
+  ];
 }

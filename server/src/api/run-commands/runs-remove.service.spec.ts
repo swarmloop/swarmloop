@@ -92,6 +92,7 @@ describe('runs api', () => {
       await writeFile(join(data, 'runs', 'PROJ-20', 'logs', 'a-log.txt'), 'out\n');
       await writeFile(join(data, 'runs', 'PROJ-20-b', 'logs', 'a-log.txt'), 'out\n');
       await writeFile(join(data, 'swarmloop-empty-env'), '');
+      await writeFile(join(data, 'swarmloop.sqlite'), 'the database of an old install');
       await writeFile(join(root, 'worktrees', 'PROJ-20', 'keep.txt'), 'keep\n');
       const stats = await visits.listStats(run.id);
       const ids = stats.map((stat) => stat.id);

@@ -2,11 +2,9 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { GuardedDataSource } from '../database/guarded-data-source';
-import { historyDatabaseOptions } from '../history.module';
 import { AgentCallLog1797300000000 } from './1797300000000-agent-call-log';
 import { migrations } from './index';
-import { insert, type Row } from './migration-insert.spec-helpers';
+import { insert, oldDatabaseOptions, type Row } from './migration-insert.spec-helpers';
 
 const AT = '2026-11-22T10:00:00.000Z';
 
@@ -35,7 +33,7 @@ async function exchange(dataSource: DataSource, statId: number, reportedUsd: num
 
 async function seedOldDatabase(directory: string): Promise<void> {
   const old = new DataSource({
-    ...historyDatabaseOptions(directory),
+    ...oldDatabaseOptions(directory),
     migrations: migrations.slice(0, migrations.indexOf(AgentCallLog1797300000000)),
   });
   await old.initialize();
@@ -84,7 +82,7 @@ describe('AgentCallLog migration', () => {
   beforeEach(async () => {
     directory = mkdtempSync(join(tmpdir(), 'swarmloop-agent-call-log-'));
     await seedOldDatabase(directory);
-    dataSource = await new GuardedDataSource(historyDatabaseOptions(directory)).initialize();
+    dataSource = await new DataSource(oldDatabaseOptions(directory)).initialize();
   });
 
   afterEach(async () => {

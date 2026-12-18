@@ -28,7 +28,8 @@ Your project will differ.
 
 You need Docker.
 No `.env`, no Jira and no CI are needed to start.
-The data (database, each run's folder with its logs, backups and secrets) lives in the Docker volume `swarmloop-data`.
+The database lives in the Docker volume `swarmloop-postgres`.
+The rest of the data (each run's folder with its logs, backups and secrets) lives in the Docker volume `swarmloop-data`.
 A release ships `compose.yml` and `move-to-volumes.sh`, the script for the one-time move of an older install.
 Install the latest release into an empty folder, which pulls the images:
 
@@ -73,16 +74,18 @@ git pull && docker compose up -d --build --wait && echo "swarmloop is ready: $(d
 
 - To stay on one release, set `SWARMLOOP_VERSION` in `.env`, for example `0.2.0`.
 - If your `.env` still has a `COMPOSE_FILE=compose.yml:compose.build.yml` line, delete it: that file is gone, and Compose refuses to start while the line is there.
-- Before it migrates the database, the server copies it to `/app/data/backups` in the data volume and keeps the last 3.
+- Before it migrates the database, the server runs a `pg_dump` into `/app/data/backups` in the data volume and keeps the last 3.
   List the backups with `docker compose exec server ls /app/data/backups` and copy one out with `docker compose cp server:/app/data/backups/<file> .`.
   Each run's files are in the volume too, in `/app/data/runs/<run>`, its logs in `/app/data/runs/<run>/logs`; list and copy them the same way.
   The first start of this version moves an older install's files once: chat sessions and launch counts go into the database, agent outputs of runs within the retention become stored events, logs and agent homes move into the run's folder, and the files of runs past the retention are removed.
   An older version refuses a database a newer one migrated and names the backup.
-- To go back: run `docker compose down`, then run the restore with the stack down through `docker compose run --rm --no-deps --entrypoint sh server -c '…'` on `/app/data` paths: restore the chosen backup from `/app/data/backups` over `/app/data/swarmloop.sqlite` (`gunzip -c` for a `.gz` backup), delete `/app/data/swarmloop.sqlite-wal` and `/app/data/swarmloop.sqlite-shm`, and copy the session files from its `.sessions` folder into `/app/data` (a backup made before the upgrade above has them; a later one does not, because sessions are in the database).
-  Then set the older `SWARMLOOP_VERSION` and run `docker compose up -d`.
-  Restore only a backup from `/app/data/backups`, never a copy of the live `swarmloop.sqlite`, whose latest commits may still be in its write-ahead log.
+- To go back: run `docker compose down`, then `docker compose up -d --wait postgres`, so that only PostgreSQL runs.
+  `docker compose down` removed the server container, so copy the chosen `.dump` out of the data volume with `docker compose run --rm --no-deps -v "$PWD":/out --entrypoint cp server /app/data/backups/<file> /out/`.
+  Restore it into the `swarmloop` database with `docker compose exec -T postgres pg_restore --clean --if-exists -U swarmloop -d swarmloop < <file>`.
+  Then set the older `SWARMLOOP_VERSION`, one that runs on PostgreSQL, and run `docker compose up -d`.
 - An install that still keeps its data, worktrees or checkouts in folders of the host moves them once; see [Move an existing install into the volumes](#move-an-existing-install-into-the-volumes).
   A new install needs nothing.
+- An install that still has `data/swarmloop.sqlite` moves it into PostgreSQL once; see [Move an existing database into PostgreSQL](#move-an-existing-database-into-postgresql).
 
 ### Move an existing install into the volumes
 
@@ -105,6 +108,12 @@ curl -fsSLO https://github.com/swarmloop/swarmloop/releases/latest/download/comp
 The host folders are left as they are.
 Delete the host `data/` folder once swarmloop runs from the volume, and delete `CHECKOUTS_ROOT` from `.env`.
 A new install needs nothing.
+
+### Move an existing database into PostgreSQL
+
+The first start of this version copies `data/swarmloop.sqlite` into PostgreSQL before the server listens.
+A move cut by a restart starts over at the next start.
+The file is left as it was and can be removed once the server runs.
 
 ## Connect a code host and a model
 

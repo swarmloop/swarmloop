@@ -1,13 +1,7 @@
 import { expect } from '@playwright/test';
 import { collectApiAnswers, failedAnswers } from '../../test/api-answers.spec-helpers';
 import { test } from '../../test/renderer.spec-helpers';
-import {
-  boxScrollTop,
-  scrollBoxOf,
-  scrollBoxToEnd,
-  scrollWindowToEnd,
-  windowScrollTop,
-} from '../../test/scroll-box.spec-helpers';
+import { scrollOffsets, scrollToEnd } from '../../test/scroll-box.spec-helpers';
 import { gotoAtSize } from '../../test/worker-start.spec-helpers';
 
 const SIZES = [
@@ -121,21 +115,16 @@ test('picking a backlog on the left leaves the page and the list where they were
   // The last row of the list: the one that is in view when the list is scrolled to its end, so the click scrolls nothing.
   const picked = page.getByRole('navigation', { name: 'Backlogs' }).getByRole('link').last();
   const href = await picked.getAttribute('href');
-  const list = await scrollBoxOf(picked);
-  await scrollBoxToEnd(list);
-  await scrollWindowToEnd(page);
-  const listTop = await boxScrollTop(list);
-  const pageTop = await windowScrollTop(page);
-  expect(listTop).toBeGreaterThan(0);
-  expect(pageTop).toBeGreaterThan(0);
+  const before = await scrollToEnd(picked);
+  expect(before.box).toBeGreaterThan(0);
+  expect(before.window).toBeGreaterThan(0);
 
   await picked.click();
 
   await expect(page).toHaveURL(`${href}?planner=`);
   await expect(message).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  expect(await windowScrollTop(page)).toBe(pageTop);
-  expect(await boxScrollTop(await scrollBoxOf(picked))).toBe(listTop);
+  expect(await scrollOffsets(picked)).toEqual(before);
   await expect(picked).toBeFocused();
   expect(await failedAnswers(responses)).toEqual([]);
 });

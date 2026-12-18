@@ -1,0 +1,610 @@
+{
+  "active": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {},
+          "decisionCount": 2,
+          "decisions": [],
+          "descriptions": [],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "pause",
+                "at": "2026-01-01T00:00:00.000Z",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "own": {
+            "mergeMode": "ok",
+            "paused": true,
+            "repositories": ["demo"]
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [],
+            "order": ["shipped", "working", "idea", "broken", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "all": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {},
+          "decisionCount": 2,
+          "decisions": [],
+          "descriptions": [],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "pause",
+                "at": "2026-01-01T00:00:00.000Z",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "own": {
+            "mergeMode": "ok",
+            "paused": true,
+            "repositories": ["demo"]
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [],
+            "order": ["shipped", "working", "idea", "broken", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "backlog": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {},
+          "decisionCount": 2,
+          "decisions": [],
+          "descriptions": [],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "pause",
+                "at": "2026-01-01T00:00:00.000Z",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "own": {
+            "mergeMode": "ok",
+            "paused": true,
+            "repositories": ["demo"]
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [],
+            "order": ["shipped", "working", "idea", "broken", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "backlogs": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {},
+          "decisionCount": 2,
+          "decisions": [],
+          "descriptions": [],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "pause",
+                "at": "2026-01-01T00:00:00.000Z",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "own": {
+            "mergeMode": "ok",
+            "paused": true,
+            "repositories": ["demo"]
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [],
+            "order": ["shipped", "working", "idea", "broken", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "done": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {},
+          "decisionCount": 2,
+          "decisions": [],
+          "descriptions": [],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "pause",
+                "at": "2026-01-01T00:00:00.000Z",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "own": {
+            "mergeMode": "ok",
+            "paused": true,
+            "repositories": ["demo"]
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [],
+            "order": ["shipped", "working", "idea", "broken", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "epic": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {},
+          "decisionCount": 2,
+          "decisions": [],
+          "descriptions": [],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "pause",
+                "at": "2026-01-01T00:00:00.000Z",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "own": {
+            "mergeMode": "ok",
+            "paused": true,
+            "repositories": ["demo"]
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [],
+            "order": ["shipped", "working", "idea", "broken", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "overview": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {},
+          "decisionCount": 2,
+          "decisions": [],
+          "descriptions": [],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "pause",
+                "at": "2026-01-01T00:00:00.000Z",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "own": {
+            "mergeMode": "ok",
+            "paused": true,
+            "repositories": ["demo"]
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [],
+            "order": ["shipped", "working", "idea", "broken", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "stats": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {},
+          "decisionCount": 2,
+          "decisions": [],
+          "descriptions": [],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "pause",
+                "at": "2026-01-01T00:00:00.000Z",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "own": {
+            "mergeMode": "ok",
+            "paused": true,
+            "repositories": ["demo"]
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [],
+            "order": ["shipped", "working", "idea", "broken", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ]
+}

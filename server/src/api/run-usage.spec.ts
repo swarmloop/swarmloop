@@ -14,7 +14,7 @@ import { LiveHub } from '../live/live.hub';
 import { PipelineService } from '../pipeline/pipeline.service';
 import { EventRepository } from '../history/documents/event.repository';
 import { save, visit } from '../testing/runs.spec-helpers';
-import { meterDatabase } from './sqlite-meter.spec-helpers';
+import { meterDatabase } from './database-meter.spec-helpers';
 import { seededBoot } from './runs-boot.spec-helpers';
 import { RunListRows } from './run-queries/run-list/rows';
 import { RunQueriesService } from './run-queries/run-queries.service';

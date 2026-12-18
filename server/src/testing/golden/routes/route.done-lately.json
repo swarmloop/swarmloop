@@ -1,0 +1,56 @@
+[
+  {
+    "durationMs": 0,
+    "finishedAt": 1796032800000,
+    "fixes": 0,
+    "key": "swarmloop/1",
+    "kind": "milestone",
+    "link": {
+      "backlog": "swarmloop"
+    },
+    "mergeRequest": null,
+    "milestone": true,
+    "run": {
+      "backlog": {
+        "milestone": 1,
+        "name": "swarmloop",
+        "task": "shipped"
+      },
+      "createdAt": "2026-11-30T10:00:00Z",
+      "currentStep": "done",
+      "durationMs": 0,
+      "endedAt": "2026-11-30T10:00:00Z",
+      "key": "PROJ-801",
+      "lastPassFailure": null,
+      "merge": {
+        "merged": {
+          "demo": {
+            "at": "2026-11-30T10:00:00Z",
+            "by": "person",
+            "sha": "abc",
+            "url": "https://host.example/PROJ-801"
+          }
+        }
+      },
+      "name": "Line 0 of shipped: change the field and prove it.",
+      "outcome": "merged",
+      "state": "done",
+      "stateReason": null,
+      "status": "done",
+      "stepStartedAt": null,
+      "steps": {
+        "blocked": 0,
+        "done": 13,
+        "running": 0,
+        "waiting": 0
+      },
+      "title": "Task shipped",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "usd": 0
+    },
+    "runKeys": ["PROJ-801"],
+    "tasks": 1,
+    "title": "Milestone 1",
+    "usd": 0
+  }
+]

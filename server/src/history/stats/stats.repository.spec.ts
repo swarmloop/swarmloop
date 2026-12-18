@@ -5,7 +5,7 @@ import { BacklogMessageEntity, BacklogTurnEntity } from '../backlog/planner.enti
 import { CommandEntity, DocumentEntity, LoopEventEntity, RunEntity, StepStatEntity } from '../entities';
 import { ServerStallEntity } from '../waits/server-stall.entities';
 import { repositoryDatabase } from '../repository.spec-helpers';
-import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { StatsRepository, type FamilyRows } from './stats.repository';
 import { seedActiveMilestone } from './stats.repository.spec-helpers';
 

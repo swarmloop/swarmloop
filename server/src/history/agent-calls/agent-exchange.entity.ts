@@ -36,7 +36,7 @@ export class AgentExchangeEntity {
   killReason!: string | null;
 
   /** The session totals the launch's last result line reported. The next launch of the chat is taken against them. Null when it reported none. */
-  @Column({ name: 'reported_usd', type: 'float', nullable: true })
+  @Column({ name: 'reported_usd', type: 'double precision', nullable: true })
   reportedUsd!: number | null;
 
   @Column({ name: 'reported_tokens_in', type: 'integer', nullable: true })
@@ -89,7 +89,7 @@ export class AgentExchangeEntity {
   @Column({ name: 'attempt_id', type: 'text', nullable: true })
   attemptId!: string | null;
 
-  @Column({ name: 'chat_idle_min', type: 'float', nullable: true })
+  @Column({ name: 'chat_idle_min', type: 'double precision', nullable: true })
   chatIdleMin!: number | null;
 
   @Column({ type: 'text', nullable: true })
@@ -131,7 +131,7 @@ export class AgentExchangeEntity {
   @Column({ name: 'usage_from', type: 'text', nullable: true })
   usageFrom!: 'lines' | 'final' | null;
 
-  @Column({ name: 'own_usd', type: 'float', default: 0 })
+  @Column({ name: 'own_usd', type: 'double precision', default: 0 })
   ownUsd!: number;
 
   /** 1 once the row is counted into its run or planner turn. */

@@ -1,6 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, LessThan, Like, Repository } from 'typeorm';
+import { DataSource, ILike, In, LessThan, Repository } from 'typeorm';
 import { Clock } from '../../core/clock';
 import { LiveHub } from '../../live/live.hub';
 import { RunEntity, DocumentEntity } from '../entities';
@@ -182,14 +182,14 @@ export class DocumentRepository {
   async documentsOfKinds(runId: number, kinds: string[], prefixes: string[] = []): Promise<DocumentEntity[]> {
     const where = [
       ...(kinds.length > 0 ? [{ runId, kind: In(kinds) }] : []),
-      ...prefixes.map((prefix) => ({ runId, kind: Like(`${prefix}%`) })),
+      ...prefixes.map((prefix) => ({ runId, kind: ILike(`${prefix}%`) })),
     ];
     return where.length === 0 ? [] : this.documents.find({ where, order: { id: 'ASC' } });
   }
 
   /** The documents of the run whose kind starts with `prefix`, a fixed text with no wildcard, oldest first. */
   async ofKindPrefix(runId: number, prefix: string): Promise<DocumentEntity[]> {
-    return this.documents.find({ where: { runId, kind: Like(`${prefix}%`) }, order: { id: 'ASC' } });
+    return this.documents.find({ where: { runId, kind: ILike(`${prefix}%`) }, order: { id: 'ASC' } });
   }
 
   async listDocuments(runId: number): Promise<DocumentEntity[]> {

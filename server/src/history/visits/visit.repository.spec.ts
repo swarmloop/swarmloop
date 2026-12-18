@@ -254,7 +254,7 @@ describe('VisitRepository', () => {
       expect((await visits.listExchanges([stat.id])).map((row) => row.id)).toEqual(linked);
       const all = await db.app
         .get(DataSource)
-        .query('SELECT id, step_stat_id AS statId FROM agent_exchanges ORDER BY id');
+        .query('SELECT id, step_stat_id AS "statId" FROM agent_exchanges ORDER BY id');
       expect(all).toEqual([
         { id: linked[0], statId: stat.id },
         { id: linked[1], statId: stat.id },
@@ -422,7 +422,7 @@ describe('VisitRepository', () => {
       const run = await db.app.get(RunRepository).begin('run-kept', 'implement');
       const figures = async () =>
         (
-          await data.query(`SELECT active_ms AS activeMs, cpu_peak AS cpu, mem_peak AS mem FROM runs WHERE id = ?`, [
+          await data.query(`SELECT active_ms AS "activeMs", cpu_peak AS cpu, mem_peak AS mem FROM runs WHERE id = $1`, [
             run.id,
           ])
         )[0];
@@ -467,7 +467,7 @@ describe('VisitRepository', () => {
       const attemptId = run.activeAttempt!;
       const ask = await paidCall(db.app, { runKey: run.key, attemptId }, 0.5);
       const ping = await paidCall(db.app, { runKey: run.key, attemptId }, 0.1);
-      await db.app.get(DataSource).query(`UPDATE agent_exchanges SET kind = 'ping' WHERE id = ?`, [ping]);
+      await db.app.get(DataSource).query(`UPDATE agent_exchanges SET kind = 'ping' WHERE id = $1`, [ping]);
       const stat = await visits.finalize(attemptId, run, { ...repositoryVisit(), step: 'merge-request' });
       expect((await visits.listExchanges([stat!.id])).map((row) => row.id)).toEqual([ask]);
       expect(stat!.usd).toBe(0.5);

@@ -10,6 +10,7 @@ import { VisitRepository } from '../history/visits/visit.repository';
 import { readPlan } from '../steps/plan/record';
 import { shippedDefaults } from '../config/env/env.schema.spec-helpers';
 import { OUTSIDE_APP_CONFIG, SplitPlanAgent, expectedEnv } from './defaults-flow.spec-helpers';
+import { databaseEnv } from './migrated-database.spec-helpers';
 import { createTestApp, type TestApp } from './test-app';
 
 const KEY = 'PROJ-500';
@@ -33,6 +34,7 @@ describe('the defaults the server ships, in a whole flow that sets nothing', () 
       SWARMLOOP_ROOT: app.root,
       SWARMLOOP_API_PORT: 0,
       SWARMLOOP_TOKEN: app.auth.authorization.slice(7),
+      ...databaseEnv(app.root),
     };
     expect(env).toEqual(expectedEnv(isolation));
     expect(env).toMatchObject({

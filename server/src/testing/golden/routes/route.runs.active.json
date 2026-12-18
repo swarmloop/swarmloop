@@ -1,0 +1,142 @@
+{
+  "counts": {
+    "active": 4,
+    "all": 5,
+    "done": 1,
+    "needs-you": 1,
+    "planned": 1,
+    "working": 3
+  },
+  "next": null,
+  "otherMatches": 1,
+  "previous": null,
+  "runs": [
+    {
+      "backlog": {
+        "milestone": 2,
+        "name": "swarmloop",
+        "task": "epic"
+      },
+      "createdAt": "2026-11-30T10:00:00Z",
+      "currentStep": "implement",
+      "durationMs": 0,
+      "epic": {
+        "durationMs": 50400000,
+        "usd": 0.42
+      },
+      "eta": {
+        "doneAt": "2026-12-01T02:45:42.857Z",
+        "leftMs": 9942857.142857142
+      },
+      "key": "PROJ-810",
+      "lastPassFailure": null,
+      "name": "Line 0 of epic: change the field and prove it.",
+      "outcome": null,
+      "state": "working",
+      "stateReason": null,
+      "status": "running",
+      "stepStartedAt": null,
+      "taskCounts": {
+        "running": 2
+      },
+      "tasksNeedLook": false,
+      "title": "Task epic",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "usd": 0
+    },
+    {
+      "backlog": {
+        "milestone": 2,
+        "name": "swarmloop",
+        "task": "broken"
+      },
+      "createdAt": "2026-11-30T10:00:00Z",
+      "currentStep": "implement",
+      "durationMs": 300000,
+      "endedAt": "2026-01-01T00:00:00.000Z",
+      "eta": {
+        "doneAt": null,
+        "leftMs": null
+      },
+      "key": "PROJ-803",
+      "lastPassFailure": null,
+      "name": "Line 0 of broken: change the field and prove it.",
+      "outcome": null,
+      "state": "failed",
+      "stateReason": null,
+      "status": "failed",
+      "stepStartedAt": null,
+      "steps": {
+        "blocked": 1,
+        "done": 6,
+        "running": 0,
+        "waiting": 6
+      },
+      "title": "Task broken",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "usd": 0.42
+    },
+    {
+      "backlog": {
+        "milestone": 2,
+        "name": "swarmloop",
+        "task": "working"
+      },
+      "createdAt": "2026-11-30T10:00:00Z",
+      "currentStep": "implement",
+      "durationMs": 300000,
+      "eta": {
+        "doneAt": "2026-12-01T00:45:42.857Z",
+        "leftMs": 2742857.1428571427
+      },
+      "key": "PROJ-802",
+      "lastPassFailure": null,
+      "name": "Line 0 of working: change the field and prove it.",
+      "outcome": null,
+      "state": "working",
+      "stateReason": null,
+      "status": "running",
+      "stepStartedAt": null,
+      "steps": {
+        "blocked": 0,
+        "done": 6,
+        "running": 1,
+        "waiting": 6
+      },
+      "title": "Task working",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "usd": 0.42
+    },
+    {
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "currentStep": "implement",
+      "durationMs": 0,
+      "eta": {
+        "doneAt": "2026-12-01T00:01:00.000Z",
+        "leftMs": 60000
+      },
+      "key": "PROJ-820",
+      "lastPassFailure": null,
+      "name": "PROJ-820",
+      "outcome": null,
+      "state": "waiting",
+      "stateReason": {
+        "code": "WAITS_FOR_MAIN",
+        "message": "waits for a green main of demo",
+        "on": "run",
+        "since": "2026-11-30T10:00:00.000Z"
+      },
+      "status": "waiting",
+      "stepStartedAt": "2026-01-01T00:00:00.000Z",
+      "steps": {
+        "blocked": 0,
+        "done": 6,
+        "running": 0,
+        "waiting": 7
+      },
+      "title": "PROJ-820",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "usd": 0
+    }
+  ]
+}

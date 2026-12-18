@@ -1,0 +1,258 @@
+{
+  "chat": {
+    "lastTurn": {
+      "durationMs": 0,
+      "effort": null,
+      "model": "",
+      "nextTryAt": null,
+      "reason": "",
+      "runtime": "",
+      "startedAt": "2026-11-30T10:00:00Z",
+      "status": "done",
+      "tokensIn": 0,
+      "tokensOut": 0,
+      "usd": 0
+    },
+    "messages": [
+      {
+        "author": "person",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "id": 1,
+        "kind": "message",
+        "offers": [],
+        "proposes": null,
+        "state": "waiting",
+        "text": "Plan the shop."
+      },
+      {
+        "author": "planner",
+        "createdAt": "2026-11-30T10:00:00Z",
+        "id": 2,
+        "kind": "message",
+        "offers": [],
+        "proposes": null,
+        "text": "I wrote the first milestone."
+      }
+    ],
+    "older": 0
+  },
+  "decisions": [
+    {
+      "at": "2026-11-30T10:00:00Z",
+      "text": "Use the shop vocabulary.",
+      "who": "test-admin"
+    },
+    {
+      "at": "2026-11-30T10:00:00Z",
+      "text": "Keep the API as it is.",
+      "who": "test-admin"
+    }
+  ],
+  "descriptions": {
+    "broken": "Line 0 of broken: change the field and prove it.\nLine 1 of broken: change the field and prove it.\nLine 2 of broken: change the field and prove it.\nLine 3 of broken: change the field and prove it.\nLine 4 of broken: change the field and prove it.\nLine 5 of broken: change the field and prove it.\nLine 6 of broken: change the field and prove it.\nLine 7 of broken: change the field and prove it.\nLine 8 of broken: change the field and prove it.\nLine 9 of broken: change the field and prove it.\nLine 10 of broken: change the field and prove it.\nLine 11 of broken: change the field and prove it.\nLine 12 of broken: change the field and prove it.\nLine 13 of broken: change the field and prove it.\nLine 14 of broken: change the field and prove it.\nLine 15 of broken: change the field and prove it.\nLine 16 of broken: change the field and prove it.\nLine 17 of broken: change the field and prove it.\nLine 18 of broken: change the field and prove it.\nLine 19 of broken: change the field and prove it.\nLine 20 of broken: change the field and prove it.\nLine 21 of broken: change the field and prove it.\nLine 22 of broken: change the field and prove it.\nLine 23 of broken: change the field and prove it.\nLine 24 of broken: change the field and prove it.\nLine 25 of broken: change the field and prove it.\nLine 26 of broken: change the field and prove it.\nLine 27 of broken: change the field and prove it.\nLine 28 of broken: change the field and prove it.\nLine 29 of broken: change the field and prove it.\nLine 30 of broken: change the field and prove it.\nLine 31 of broken: change the field and prove it.\nLine 32 of broken: change the field and prove it.\nLine 33 of broken: change the field and prove it.\nLine 34 of broken: change the field and prove it.\nLine 35 of broken: change the field and prove it.\nLine 36 of broken: change the field and prove it.\nLine 37 of broken: change the field and prove it.\nLine 38 of broken: change the field and prove it.\nLine 39 of broken: change the field and prove it.",
+    "epic": "Line 0 of epic: change the field and prove it.\nLine 1 of epic: change the field and prove it.\nLine 2 of epic: change the field and prove it.\nLine 3 of epic: change the field and prove it.\nLine 4 of epic: change the field and prove it.\nLine 5 of epic: change the field and prove it.\nLine 6 of epic: change the field and prove it.\nLine 7 of epic: change the field and prove it.\nLine 8 of epic: change the field and prove it.\nLine 9 of epic: change the field and prove it.\nLine 10 of epic: change the field and prove it.\nLine 11 of epic: change the field and prove it.\nLine 12 of epic: change the field and prove it.\nLine 13 of epic: change the field and prove it.\nLine 14 of epic: change the field and prove it.\nLine 15 of epic: change the field and prove it.\nLine 16 of epic: change the field and prove it.\nLine 17 of epic: change the field and prove it.\nLine 18 of epic: change the field and prove it.\nLine 19 of epic: change the field and prove it.\nLine 20 of epic: change the field and prove it.\nLine 21 of epic: change the field and prove it.\nLine 22 of epic: change the field and prove it.\nLine 23 of epic: change the field and prove it.\nLine 24 of epic: change the field and prove it.\nLine 25 of epic: change the field and prove it.\nLine 26 of epic: change the field and prove it.\nLine 27 of epic: change the field and prove it.\nLine 28 of epic: change the field and prove it.\nLine 29 of epic: change the field and prove it.\nLine 30 of epic: change the field and prove it.\nLine 31 of epic: change the field and prove it.\nLine 32 of epic: change the field and prove it.\nLine 33 of epic: change the field and prove it.\nLine 34 of epic: change the field and prove it.\nLine 35 of epic: change the field and prove it.\nLine 36 of epic: change the field and prove it.\nLine 37 of epic: change the field and prove it.\nLine 38 of epic: change the field and prove it.\nLine 39 of epic: change the field and prove it.",
+    "idea": "Line 0 of idea: change the field and prove it.\nLine 1 of idea: change the field and prove it.\nLine 2 of idea: change the field and prove it.\nLine 3 of idea: change the field and prove it.\nLine 4 of idea: change the field and prove it.\nLine 5 of idea: change the field and prove it.\nLine 6 of idea: change the field and prove it.\nLine 7 of idea: change the field and prove it.\nLine 8 of idea: change the field and prove it.\nLine 9 of idea: change the field and prove it.\nLine 10 of idea: change the field and prove it.\nLine 11 of idea: change the field and prove it.\nLine 12 of idea: change the field and prove it.\nLine 13 of idea: change the field and prove it.\nLine 14 of idea: change the field and prove it.\nLine 15 of idea: change the field and prove it.\nLine 16 of idea: change the field and prove it.\nLine 17 of idea: change the field and prove it.\nLine 18 of idea: change the field and prove it.\nLine 19 of idea: change the field and prove it.\nLine 20 of idea: change the field and prove it.\nLine 21 of idea: change the field and prove it.\nLine 22 of idea: change the field and prove it.\nLine 23 of idea: change the field and prove it.\nLine 24 of idea: change the field and prove it.\nLine 25 of idea: change the field and prove it.\nLine 26 of idea: change the field and prove it.\nLine 27 of idea: change the field and prove it.\nLine 28 of idea: change the field and prove it.\nLine 29 of idea: change the field and prove it.\nLine 30 of idea: change the field and prove it.\nLine 31 of idea: change the field and prove it.\nLine 32 of idea: change the field and prove it.\nLine 33 of idea: change the field and prove it.\nLine 34 of idea: change the field and prove it.\nLine 35 of idea: change the field and prove it.\nLine 36 of idea: change the field and prove it.\nLine 37 of idea: change the field and prove it.\nLine 38 of idea: change the field and prove it.\nLine 39 of idea: change the field and prove it.",
+    "shipped": "Line 0 of shipped: change the field and prove it.\nLine 1 of shipped: change the field and prove it.\nLine 2 of shipped: change the field and prove it.\nLine 3 of shipped: change the field and prove it.\nLine 4 of shipped: change the field and prove it.\nLine 5 of shipped: change the field and prove it.\nLine 6 of shipped: change the field and prove it.\nLine 7 of shipped: change the field and prove it.\nLine 8 of shipped: change the field and prove it.\nLine 9 of shipped: change the field and prove it.\nLine 10 of shipped: change the field and prove it.\nLine 11 of shipped: change the field and prove it.\nLine 12 of shipped: change the field and prove it.\nLine 13 of shipped: change the field and prove it.\nLine 14 of shipped: change the field and prove it.\nLine 15 of shipped: change the field and prove it.\nLine 16 of shipped: change the field and prove it.\nLine 17 of shipped: change the field and prove it.\nLine 18 of shipped: change the field and prove it.\nLine 19 of shipped: change the field and prove it.\nLine 20 of shipped: change the field and prove it.\nLine 21 of shipped: change the field and prove it.\nLine 22 of shipped: change the field and prove it.\nLine 23 of shipped: change the field and prove it.\nLine 24 of shipped: change the field and prove it.\nLine 25 of shipped: change the field and prove it.\nLine 26 of shipped: change the field and prove it.\nLine 27 of shipped: change the field and prove it.\nLine 28 of shipped: change the field and prove it.\nLine 29 of shipped: change the field and prove it.\nLine 30 of shipped: change the field and prove it.\nLine 31 of shipped: change the field and prove it.\nLine 32 of shipped: change the field and prove it.\nLine 33 of shipped: change the field and prove it.\nLine 34 of shipped: change the field and prove it.\nLine 35 of shipped: change the field and prove it.\nLine 36 of shipped: change the field and prove it.\nLine 37 of shipped: change the field and prove it.\nLine 38 of shipped: change the field and prove it.\nLine 39 of shipped: change the field and prove it.",
+    "working": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
+  },
+  "subtaskLines": {},
+  "view": {
+    "decisionCount": 2,
+    "events": [],
+    "mergeMode": "ok",
+    "milestones": [
+      {
+        "cost": {
+          "plannerUsd": 0,
+          "tasksUsd": 0.42,
+          "usd": 0.42
+        },
+        "etaMs": null,
+        "goal": "Ship it.",
+        "number": 1,
+        "queuedAfter": null,
+        "status": "accepted",
+        "title": "Milestone 1"
+      },
+      {
+        "cost": {
+          "plannerUsd": 0,
+          "tasksUsd": 0.84,
+          "usd": 0.84
+        },
+        "etaMs": null,
+        "goal": "Ship it.",
+        "number": 2,
+        "queuedAfter": null,
+        "status": "active",
+        "title": "Milestone 2"
+      },
+      {
+        "cost": {
+          "plannerUsd": 0,
+          "tasksUsd": 0,
+          "usd": 0
+        },
+        "etaMs": 4800000,
+        "goal": "Ship it.",
+        "number": 3,
+        "queuedAfter": null,
+        "status": "proposed",
+        "title": "Milestone 3"
+      }
+    ],
+    "name": "swarmloop",
+    "owner": "test-admin",
+    "paused": false,
+    "repositories": ["demo"],
+    "requirements": [],
+    "tasks": [
+      {
+        "attachments": [],
+        "covers": [],
+        "depends": [],
+        "elapsedMs": 0,
+        "etaMs": null,
+        "files": ["src/shipped.ts"],
+        "key": "PROJ-801",
+        "mergeRequests": [],
+        "merged": {},
+        "mergedAt": "2026-11-30T10:00:00Z",
+        "milestone": 1,
+        "note": "",
+        "position": 1,
+        "repositories": ["demo"],
+        "revision": 0,
+        "run": {
+          "outcome": "merged",
+          "state": "done",
+          "stateReason": null
+        },
+        "runKey": "PROJ-801",
+        "slug": "shipped",
+        "status": "merged",
+        "step": "done",
+        "subtaskCounts": null,
+        "title": "Task shipped",
+        "usd": 0.42,
+        "waitsForOk": false
+      },
+      {
+        "attachments": [],
+        "covers": [],
+        "depends": [],
+        "elapsedMs": 50400000,
+        "etaMs": 2742857.1428571427,
+        "files": ["src/working.ts"],
+        "key": "PROJ-802",
+        "mergeRequests": [],
+        "merged": {},
+        "mergedAt": null,
+        "milestone": 2,
+        "note": "",
+        "position": 1,
+        "repositories": ["demo"],
+        "revision": 0,
+        "run": {
+          "outcome": null,
+          "state": "working",
+          "stateReason": null
+        },
+        "runKey": "PROJ-802",
+        "slug": "working",
+        "status": "running",
+        "step": "implement",
+        "subtaskCounts": null,
+        "title": "Task working",
+        "usd": 0.42,
+        "waitsForOk": false
+      },
+      {
+        "attachments": [],
+        "covers": [],
+        "depends": [],
+        "elapsedMs": 0,
+        "etaMs": null,
+        "files": ["src/idea.ts"],
+        "key": "PROJ-804",
+        "mergeRequests": [],
+        "merged": {},
+        "mergedAt": null,
+        "milestone": 3,
+        "note": "",
+        "position": 1,
+        "repositories": ["demo"],
+        "revision": 0,
+        "run": null,
+        "runKey": null,
+        "slug": "idea",
+        "status": "waiting",
+        "step": null,
+        "subtaskCounts": null,
+        "title": "Task idea",
+        "usd": 0,
+        "waitsForOk": false
+      },
+      {
+        "attachments": [],
+        "covers": [],
+        "depends": [],
+        "elapsedMs": 50400000,
+        "etaMs": null,
+        "files": ["src/broken.ts"],
+        "key": "PROJ-803",
+        "mergeRequests": [],
+        "merged": {},
+        "mergedAt": null,
+        "milestone": 2,
+        "note": "",
+        "position": 2,
+        "repositories": ["demo"],
+        "revision": 0,
+        "run": {
+          "outcome": null,
+          "state": "failed",
+          "stateReason": null
+        },
+        "runKey": "PROJ-803",
+        "slug": "broken",
+        "status": "blocked",
+        "step": "implement",
+        "subtaskCounts": null,
+        "title": "Task broken",
+        "usd": 0.42,
+        "waitsForOk": false
+      },
+      {
+        "attachments": [],
+        "covers": [],
+        "depends": [],
+        "elapsedMs": 50400000,
+        "etaMs": 2742857.1428571427,
+        "files": ["src/epic.ts"],
+        "key": "PROJ-810",
+        "mergeRequests": [],
+        "merged": {},
+        "mergedAt": null,
+        "milestone": 2,
+        "note": "",
+        "position": 3,
+        "repositories": ["demo"],
+        "revision": 0,
+        "run": {
+          "outcome": null,
+          "state": "working",
+          "stateReason": null
+        },
+        "runKey": "PROJ-810",
+        "slug": "epic",
+        "status": "running",
+        "step": "implement",
+        "subtaskCounts": null,
+        "title": "Task epic",
+        "usd": 0,
+        "waitsForOk": false
+      }
+    ]
+  }
+}

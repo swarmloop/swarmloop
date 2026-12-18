@@ -36,7 +36,7 @@ export async function goldenApp(prefix: string, options: GoldenOptions = {}) {
   const root = await mkdtemp(join(tmpdir(), `swarmloop-${prefix}-`));
   await writeEnv(root, undefined, { EPIC_EFFORT: '', ...options.env });
   for (const path of options.worktrees ?? []) mkdirSync(join(root, 'worktrees', path), { recursive: true });
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   const builder = Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   })

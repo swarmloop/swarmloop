@@ -7,7 +7,7 @@ import { runLogPath } from '../../core/output/run-logs';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
-import { DropUnusedData1796100000000 } from '../../history/migrations/1796100000000-drop-unused-data';
+import { queryPlan } from '../../history/database/query-plan.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { save } from '../../testing/runs.spec-helpers';
@@ -89,10 +89,8 @@ describe('a run with a 10 MB log', () => {
         ['flows', 'run_id'],
       ];
       for (const [table, column, index = `IDX_${table}_${column}`] of queries) {
-        const plan: { detail: string }[] = await app
-          .get(DataSource)
-          .query(`EXPLAIN QUERY PLAN SELECT * FROM "${table}" WHERE "${column}" = 1`);
-        expect(plan.map((row) => row.detail).join('\n')).toContain(`USING INDEX ${index}`);
+        const plan = await queryPlan(app.get(DataSource), `SELECT * FROM "${table}" WHERE "${column}" = 1`);
+        expect(plan.indexes).toContain(index);
       }
     });
   });
@@ -100,7 +98,7 @@ describe('a run with a 10 MB log', () => {
   it('opens the run page of a merged run after its log documents are deleted', async () => {
     await withBigRun(async (queries, app) => {
       const run = await save(app.get(RunRepository), 'proj-merged', 'implement', 'done');
-      await app.get(DataSource).query(`UPDATE runs SET merge_outcome = ? WHERE id = ?`, ['{"merged":{}}', run.id]);
+      await app.get(DataSource).query(`UPDATE runs SET merge_outcome = $1 WHERE id = $2`, ['{"merged":{}}', run.id]);
       // A visit's money and tokens are the sums of the calls it holds.
       const calls = app.get(AgentCallRepository);
       const call = await calls.open({
@@ -129,13 +127,12 @@ describe('a run with a 10 MB log', () => {
           { kind: 'report', fileName: '', body: 'the report' },
         ],
       });
-      const dataSource = app.get(DataSource);
-      const queryRunner = dataSource.createQueryRunner();
-      try {
-        await new DropUnusedData1796100000000().up(queryRunner);
-      } finally {
-        await queryRunner.release();
-      }
+      // The stored log documents of a merged run are gone, as DropUnusedData left them on an old install.
+      await app
+        .get(DataSource)
+        .query(
+          `DELETE FROM documents WHERE kind = 'log' AND run_id IN (SELECT id FROM runs WHERE merge_outcome IS NOT NULL)`,
+        );
       const step = await queries.step('proj-merged', 'implement');
       expect(step.visits[0]).toMatchObject({ usd: 1.5, tokensIn: 10, tokensOut: 5 });
       const history = await queries.readHistory('proj-merged');

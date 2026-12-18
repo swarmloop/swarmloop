@@ -2,13 +2,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { GuardedDataSource } from '../database/guarded-data-source';
-import { historyDatabaseOptions } from '../history.module';
 import { VisitCostDeltas1797000000001 } from './1797000000001-visit-cost-deltas';
 import { VisitOwnCosts1797200000001 } from './1797200000001-visit-own-costs';
 import { VisitAttemptCalls1800300000000 } from './1800300000000-visit-attempt-calls';
 import { migrations } from './index';
-import { insert } from './migration-insert.spec-helpers';
+import { insert, oldDatabaseOptions } from './migration-insert.spec-helpers';
 
 const OLD = '2026-11-20T10:00:00.000Z';
 const BOUNDARY = '2026-11-22T09:38:00.000Z';
@@ -76,7 +74,7 @@ function resultLine(own: number, total: number): string {
 
 async function seedOldDatabase(directory: string): Promise<void> {
   const old = new DataSource({
-    ...historyDatabaseOptions(directory),
+    ...oldDatabaseOptions(directory),
     migrations: migrations.slice(0, migrations.indexOf(VisitCostDeltas1797000000001)),
   });
   await old.initialize();
@@ -152,8 +150,8 @@ interface Snapshot {
   runs: { id: number; spent_usd: number }[];
 }
 
-async function snapshot(options: ReturnType<typeof historyDatabaseOptions>): Promise<Snapshot> {
-  const dataSource = await new GuardedDataSource(options).initialize();
+async function snapshot(options: ReturnType<typeof oldDatabaseOptions>): Promise<Snapshot> {
+  const dataSource = await new DataSource(options).initialize();
   try {
     return {
       visits: await dataSource.query(`SELECT id, usd, tokens_in, tokens_out FROM step_stats ORDER BY id`),
@@ -194,13 +192,13 @@ describe('VisitOwnCosts', () => {
   async function migrate(): Promise<{ before: Snapshot; after: Snapshot }> {
     await seedOldDatabase(directory);
     const before = await snapshot({
-      ...historyDatabaseOptions(directory),
+      ...oldDatabaseOptions(directory),
       migrations: migrations.slice(0, migrations.indexOf(VisitOwnCosts1797200000001)),
     });
     return {
       before,
       after: await snapshot({
-        ...historyDatabaseOptions(directory),
+        ...oldDatabaseOptions(directory),
         // The kept figures recount spent_usd from the log: this spec is about the migrations before them.
         migrations: migrations.slice(0, migrations.indexOf(VisitAttemptCalls1800300000000)),
       }),
@@ -261,7 +259,7 @@ describe('VisitOwnCosts', () => {
 
   it('fills the reported totals of the rows whose totals are known and leaves a kept row without', async () => {
     await migrate();
-    const dataSource = await new GuardedDataSource(historyDatabaseOptions(directory)).initialize();
+    const dataSource = await new DataSource(oldDatabaseOptions(directory)).initialize();
     try {
       const rows = await dataSource.query<
         {

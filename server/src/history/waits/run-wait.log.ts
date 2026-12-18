@@ -34,8 +34,8 @@ export class RunWaitLog implements OnApplicationBootstrap, OnModuleDestroy {
     this.stop = this.live?.onChanged(({ key }) => this.enqueue(() => this.observe(key))) ?? null;
   }
 
-  /** Resolves when every change seen so far is written. */
-  settled(): Promise<void> {
+  /** Resolves when every change seen so far is written: the end of the write chain that closing also awaits. */
+  idle(): Promise<void> {
     return this.tail;
   }
 

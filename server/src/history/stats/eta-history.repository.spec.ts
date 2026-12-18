@@ -3,6 +3,7 @@ import { EtaHistoryRepository } from './eta-history.repository';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunEntity } from '../runs/run.entity';
 import { RunRepository } from '../runs/run.repository';
+import { RunWaitLog } from '../waits/run-wait.log';
 import { RunWaitEntity } from '../waits/run-wait.entity';
 import { StepStatEntity } from './step-stat.entity';
 
@@ -16,18 +17,24 @@ describe('EtaHistoryRepository', () => {
       const runs = db.app.get(RunRepository);
       const source = db.app.get(DataSource);
       const patch = (key: string, set: Partial<RunEntity>) => source.getRepository(RunEntity).update({ key }, set);
+      /** The wait log looks at a run once it changed; that must end before the run is made done by hand. */
+      const open = async (key: string, target = '/t') => {
+        const run = await runs.openWaiting(key, target);
+        await db.app.get(RunWaitLog).idle();
+        return run;
+      };
       const plain = ['old', 'mid', 'new'];
       for (const [index, key] of plain.entries()) {
-        await runs.openWaiting(key, '/t');
+        await open(key);
         await patch(key, { status: 'done', createdAt: `2026-01-01T0${index}:00:00.000Z` });
       }
-      const closed = await runs.openWaiting('closed', '/t');
+      const closed = await open('closed', '/t');
       await patch(closed.key, { status: 'done', mergeOutcome: CLOSED });
-      const parent = await runs.openWaiting('parent', '/t');
+      const parent = await open('parent', '/t');
       await patch(parent.key, { status: 'running', epicAt: '2026-01-01T00:00:00.000Z' });
-      const merged = await runs.openWaiting('merged', '/t');
+      const merged = await open('merged', '/t');
       await patch(merged.key, { status: 'done', parentRunId: parent.id, mergeOutcome: MERGED });
-      const unmerged = await runs.openWaiting('unmerged', '/t');
+      const unmerged = await open('unmerged', '/t');
       await patch(unmerged.key, { status: 'done', parentRunId: parent.id });
       const newest = (await runs.findRun('new'))!;
       const stat = (step: string, stepStartedAt: string | null, finishedAt: string) =>

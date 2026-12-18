@@ -27,7 +27,7 @@ export class ServerStallEntity {
   runningSetups!: number;
 
   /** The sum of the containers' CPU from their last samples, in percent of one core. */
-  @Column({ name: 'cpu_percent', type: 'real' })
+  @Column({ name: 'cpu_percent', type: 'double precision' })
   cpuPercent!: number;
 
   @Column({ name: 'memory_bytes', type: 'integer' })

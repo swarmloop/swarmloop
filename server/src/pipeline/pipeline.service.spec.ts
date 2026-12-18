@@ -1,3 +1,4 @@
+import { seedMigratedDatabase } from '../testing/migrated-database.spec-helpers';
 import 'reflect-metadata';
 import { storeRun } from '../testing/store-run.spec-helpers';
 import { Logger } from '@nestjs/common';
@@ -476,6 +477,7 @@ async function settle(pipeline: PipelineService, key: string): Promise<void> {
 }
 
 async function boot(root: string): Promise<TestingModule> {
+  await seedMigratedDatabase(root);
   await writeEnvOverrides(root, {
     REQUIREMENTS_VIA: 'direct',
     GITLAB_BASE_URL: '',

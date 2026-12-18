@@ -197,9 +197,10 @@ describe('RunFilesUpgrade', () => {
   it('leaves the database, uploads and the run folders alone', async () => {
     legacyFile(db, 'uploads/run-1-plan-session.json', 'u');
     legacyFile(db, 'runs/run-1/logs/x-log.txt', 'x');
+    legacyFile(db, 'swarmloop.sqlite', 'an old install database');
     await upgrade().run();
     expect(existsSync(data('uploads', 'run-1-plan-session.json'))).toBe(true);
-    expect(existsSync(data('swarmloop.sqlite'))).toBe(true);
+    expect(readFileSync(data('swarmloop.sqlite'), 'utf8')).toBe('an old install database');
     expect(existsSync(folder('run-1', 'logs', 'x-log.txt'))).toBe(true);
   });
 });

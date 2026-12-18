@@ -44,7 +44,7 @@ describe('missing input of every step', () => {
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'swarmloop-missing-input-'));
-    seedMigratedDatabase(root);
+    await seedMigratedDatabase(root);
     app = await boot(root);
     const runs = app.get(RunRepository);
     const run = await runs.begin(KEY, 'requirements');

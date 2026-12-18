@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Not } from 'typeorm';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
+import { rows, write } from '../database/raw-query';
 import { transaction } from '../database/transaction';
 import { AgentExchangeEntity } from './agent-exchange.entity';
 import type {
@@ -35,10 +36,14 @@ export class AgentCallRepository {
     return transaction(this.dataSource, async (manager) => {
       const id = await this.insert(manager, this.startValues(draft));
       if (draft.requestText !== '') {
-        await manager.query(`INSERT INTO agent_exchange_texts (id, request_text, response_text) VALUES (?, ?, '')`, [
-          id,
-          draft.requestText,
-        ]);
+        await write(
+          manager,
+          `INSERT INTO agent_exchange_texts (id, request_text, response_text) VALUES (:id, :requestText, '')`,
+          {
+            id,
+            requestText: draft.requestText,
+          },
+        );
       }
       return id;
     });
@@ -80,9 +85,16 @@ export class AgentCallRepository {
   addRequest(id: number, request: RequestUsage, promptTokens?: number | null): Promise<void> {
     return this.queue.run(id, () =>
       transaction(this.dataSource, async (manager) => {
-        const [row] = await manager.query<
-          { usage: string | null; prices: string | null; runKey: string | null; turnKey: string | null }[]
-        >(`SELECT usage, prices, run_key AS runKey, turn_key AS turnKey FROM agent_exchanges WHERE id = ?`, [id]);
+        const [row] = await rows<{
+          usage: string | null;
+          prices: string | null;
+          runKey: string | null;
+          turnKey: string | null;
+        }>(
+          manager,
+          `SELECT usage, prices, run_key AS "runKey", turn_key AS "turnKey" FROM agent_exchanges WHERE id = :id`,
+          { id },
+        );
         const usage = parse<ModelUsage[]>(row?.usage ?? null, []);
         const prices = parse<Record<string, ModelPrice>>(row?.prices ?? null, {});
         const { price, ...own } = request;
@@ -97,24 +109,25 @@ export class AgentCallRepository {
           usage.push(own);
         }
         prices[own.model] = price;
-        await manager.query(
+        await write(
+          manager,
           `UPDATE agent_exchanges SET
-             input_tokens = input_tokens + ?, cache_read_tokens = cache_read_tokens + ?,
-             cache_write_tokens = cache_write_tokens + ?, output_tokens = output_tokens + ?,
-             first_cache_read_tokens = COALESCE(first_cache_read_tokens, ?), last_prompt_tokens = COALESCE(?, last_prompt_tokens),
-             own_usd = own_usd + ?, usage = ?, prices = ? WHERE id = ?`,
-          [
-            own.input,
-            own.cacheRead,
-            own.cacheWrite,
-            own.output,
-            own.cacheRead,
-            promptTokens === undefined ? own.input + own.cacheRead + own.cacheWrite : promptTokens,
-            own.usd,
-            JSON.stringify(usage),
-            JSON.stringify(prices),
+             input_tokens = input_tokens + :input, cache_read_tokens = cache_read_tokens + :cacheRead,
+             cache_write_tokens = cache_write_tokens + :cacheWrite, output_tokens = output_tokens + :output,
+             first_cache_read_tokens = COALESCE(first_cache_read_tokens, :cacheRead),
+             last_prompt_tokens = COALESCE(:promptTokens, last_prompt_tokens),
+             own_usd = own_usd + :usd, usage = :usage, prices = :prices WHERE id = :id`,
+          {
+            input: own.input,
+            cacheRead: own.cacheRead,
+            cacheWrite: own.cacheWrite,
+            output: own.output,
+            promptTokens: promptTokens === undefined ? own.input + own.cacheRead + own.cacheWrite : promptTokens,
+            usd: own.usd,
+            usage: JSON.stringify(usage),
+            prices: JSON.stringify(prices),
             id,
-          ],
+          },
         );
         await this.keepFigures(manager, row, own);
       }),
@@ -129,16 +142,22 @@ export class AgentCallRepository {
   ): Promise<void> {
     const promptTokens = own.input + own.cacheRead + own.cacheWrite;
     if (row?.runKey) {
-      await manager.query(`UPDATE runs SET spent_usd = spent_usd + ?, tokens = tokens + ? WHERE key = ?`, [
-        own.usd,
-        promptTokens + own.output,
-        row.runKey,
-      ]);
+      await write(
+        manager,
+        'UPDATE runs SET spent_usd = spent_usd + :usd, tokens = tokens + :tokens WHERE key = :runKey',
+        {
+          usd: own.usd,
+          tokens: promptTokens + own.output,
+          runKey: row.runKey,
+        },
+      );
     }
     if (row?.turnKey) {
-      await manager.query(
-        `UPDATE backlog_turns SET usd = usd + ?, tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE turn_key = ?`,
-        [own.usd, promptTokens, own.output, row.turnKey],
+      await write(
+        manager,
+        `UPDATE backlog_turns SET usd = usd + :usd, tokens_in = tokens_in + :tokensIn, tokens_out = tokens_out + :tokensOut
+         WHERE turn_key = :turnKey`,
+        { usd: own.usd, tokensIn: promptTokens, tokensOut: own.output, turnKey: row.turnKey },
       );
     }
   }
@@ -148,7 +167,7 @@ export class AgentCallRepository {
     await Promise.all(
       ids.map((id) =>
         this.queue.run(id, async () => {
-          await this.dataSource.query(`UPDATE agent_exchanges SET usage_from = 'final' WHERE id = ?`, [id]);
+          await write(this.dataSource, `UPDATE agent_exchanges SET usage_from = 'final' WHERE id = :id`, { id });
         }),
       ),
     );
@@ -157,36 +176,40 @@ export class AgentCallRepository {
   finish(id: number, end: CallEnd): Promise<void> {
     return this.queue.run(id, () =>
       transaction(this.dataSource, async (manager) => {
-        await manager.query(
+        await write(
+          manager,
           `UPDATE agent_exchanges SET
-             end_kind = ?, finished_at = ?, duration_ms = ?, chat_id = COALESCE(?, chat_id),
-             error_class = ?, error_text = ?, exit_code = ?, kill_reason = ?, limit_window = ?, limit_resets_at = ?,
-             refused_reason = ?, stop_reason = ?, reported_usd = ?, reported_tokens_in = ?, reported_tokens_out = ?
-           WHERE id = ?`,
-          [
-            end.endKind,
-            end.finishedAt,
-            end.durationMs,
-            end.chatId ?? null,
-            end.errorClass ?? null,
-            end.errorText ?? null,
-            end.exitCode ?? null,
-            end.killReason ?? null,
-            end.limitWindow ?? null,
-            end.limitResetsAt ?? null,
-            end.refusedReason ?? null,
-            end.stopReason ?? null,
-            end.reported?.usd ?? null,
-            end.reported?.tokensIn ?? null,
-            end.reported?.tokensOut ?? null,
+             end_kind = :endKind, finished_at = :finishedAt, duration_ms = :durationMs, chat_id = COALESCE(:chatId, chat_id),
+             error_class = :errorClass, error_text = :errorText, exit_code = :exitCode, kill_reason = :killReason,
+             limit_window = :limitWindow, limit_resets_at = :limitResetsAt, refused_reason = :refusedReason,
+             stop_reason = :stopReason, reported_usd = :reportedUsd, reported_tokens_in = :reportedTokensIn,
+             reported_tokens_out = :reportedTokensOut
+           WHERE id = :id`,
+          {
+            endKind: end.endKind,
+            finishedAt: end.finishedAt,
+            durationMs: end.durationMs,
+            chatId: end.chatId ?? null,
+            errorClass: end.errorClass ?? null,
+            errorText: end.errorText ?? null,
+            exitCode: end.exitCode ?? null,
+            killReason: end.killReason ?? null,
+            limitWindow: end.limitWindow ?? null,
+            limitResetsAt: end.limitResetsAt ?? null,
+            refusedReason: end.refusedReason ?? null,
+            stopReason: end.stopReason ?? null,
+            reportedUsd: end.reported?.usd ?? null,
+            reportedTokensIn: end.reported?.tokensIn ?? null,
+            reportedTokensOut: end.reported?.tokensOut ?? null,
             id,
-          ],
+          },
         );
         if (end.responseText !== '') {
-          await manager.query(
-            `INSERT INTO agent_exchange_texts (id, request_text, response_text) VALUES (?, '', ?)
+          await write(
+            manager,
+            `INSERT INTO agent_exchange_texts (id, request_text, response_text) VALUES (:id, '', :responseText)
              ON CONFLICT(id) DO UPDATE SET response_text = excluded.response_text`,
-            [id, end.responseText],
+            { id, responseText: end.responseText },
           );
         }
       }),
@@ -195,7 +218,10 @@ export class AgentCallRepository {
 
   setTies(id: number, ties: Tie[]): Promise<void> {
     return this.queue.run(id, async () => {
-      await this.dataSource.query(`UPDATE agent_exchanges SET ties = ? WHERE id = ?`, [JSON.stringify(ties), id]);
+      await write(this.dataSource, 'UPDATE agent_exchanges SET ties = :ties WHERE id = :id', {
+        ties: JSON.stringify(ties),
+        id,
+      });
     });
   }
 
@@ -204,19 +230,25 @@ export class AgentCallRepository {
     if (ids.length === 0) {
       return;
     }
-    await manager.query(
-      `UPDATE agent_exchanges SET step_stat_id = ? WHERE step_stat_id = 0 AND id IN (${ids.map(() => '?').join(', ')})`,
-      [statId, ...ids],
+    await write(
+      manager,
+      'UPDATE agent_exchanges SET step_stat_id = :statId WHERE step_stat_id = 0 AND id IN (:...ids)',
+      {
+        statId,
+        ids,
+      },
     );
   }
 
   /** Ends the rows of a scope that a dead process left open, as failed. Their cost stays as it was streamed. */
   async closeLeftOpen(scope: OpenScope, finishedAt: string): Promise<void> {
-    const [where, value] = 'attemptId' in scope ? [`attempt_id = ?`, scope.attemptId] : [`turn_key = ?`, scope.turnKey];
-    await this.dataSource.query(
-      `UPDATE agent_exchanges SET end_kind = 'failed', error_text = 'process died', finished_at = ?
+    const [where, value] =
+      'attemptId' in scope ? ['attempt_id = :scope', scope.attemptId] : ['turn_key = :scope', scope.turnKey];
+    await write(
+      this.dataSource,
+      `UPDATE agent_exchanges SET end_kind = 'failed', error_text = 'process died', finished_at = :finishedAt
        WHERE end_kind = 'running' AND ${where}`,
-      [finishedAt, value],
+      { finishedAt, scope: value },
     );
   }
 
@@ -242,12 +274,13 @@ export class AgentCallRepository {
   /** The cost of each of these runs, in one query. A run with no row is absent. */
   async spendOfRuns(runKeys: string[]): Promise<Map<string, number>> {
     if (runKeys.length === 0) return new Map();
-    const rows: { runKey: string; usd: number | null }[] = await this.dataSource.query(
-      `SELECT run_key AS runKey, SUM(own_usd) AS usd FROM agent_exchanges
-       WHERE run_key IN (${runKeys.map(() => '?').join(', ')}) GROUP BY run_key`,
-      runKeys,
+    const spent = await rows<{ runKey: string; usd: number | null }>(
+      this.dataSource,
+      `SELECT run_key AS "runKey", SUM(own_usd) AS usd FROM agent_exchanges
+       WHERE run_key IN (:...runKeys) GROUP BY run_key`,
+      { runKeys },
     );
-    return new Map(rows.map((row) => [row.runKey, Number(row.usd) || 0]));
+    return new Map(spent.map((row) => [row.runKey, Number(row.usd) || 0]));
   }
 
   /** The rows linked to a stored visit, in order. */
@@ -265,10 +298,11 @@ export class AgentCallRepository {
   }
 
   private async totals(column: 'run_key' | 'turn_key' | 'chat_id', value: string): Promise<CallTotals> {
-    const [row] = await this.dataSource.query<{ usd: number | null; tokens: number | null }[]>(
+    const [row] = await rows<{ usd: number | null; tokens: number | null }>(
+      this.dataSource,
       `SELECT SUM(own_usd) AS usd, SUM(input_tokens + cache_read_tokens + cache_write_tokens + output_tokens) AS tokens
-       FROM agent_exchanges WHERE ${column} = ?`,
-      [value],
+       FROM agent_exchanges WHERE ${column} = :value`,
+      { value },
     );
     return { usd: Number(row?.usd) || 0, tokens: Number(row?.tokens) || 0 };
   }
@@ -276,12 +310,13 @@ export class AgentCallRepository {
   /** Inserts a row from its columns. */
   private async insert(manager: EntityManager, values: Values): Promise<number> {
     const names = Object.keys(values);
-    const rows = await manager.query<{ id: number }[]>(
+    const [inserted] = await rows<{ id: number }>(
+      manager,
       `INSERT INTO agent_exchanges (${names.join(', ')})
-       VALUES (${names.map(() => '?').join(', ')}) RETURNING id`,
-      names.map((name) => values[name]),
+       VALUES (${names.map((name) => `:${name}`).join(', ')}) RETURNING id`,
+      values,
     );
-    return rows[0].id;
+    return Number(inserted.id);
   }
 
   /** One row of the log by its id; null when there is none. */
