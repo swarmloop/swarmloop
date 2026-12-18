@@ -1,0 +1,85 @@
+'use client';
+
+import type { ReactElement } from 'react';
+import Box from '@mui/material/Box';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
+import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogChatView } from '@contract/backlog/chat';
+import { backlogPath } from '../../lib/endpoints/backlog-path';
+import { useViewUrl } from '../../lib/view-url';
+import { backlogChatPath, backlogTabOf } from '../../lib/view-paths';
+import { BacklogChat } from './chat/backlog-chat';
+import { useDecisions } from './data/use-decisions';
+import { BacklogSections } from './panel/backlog-sections';
+import { MilestoneOrder } from './panel/milestone-order';
+import { TaskSections } from './tasks/task-sections';
+
+interface BacklogTabsProps {
+  view: BacklogView;
+  chat: BacklogChatView;
+  login: string | null;
+  owner: boolean;
+  /** The picked milestone's number, or 'all'. */
+  milestone: number | 'all';
+  /** The server's count of the tasks of the picked milestone. */
+  count: number;
+  onView: (view: BacklogView) => void;
+  onChat: (chat: BacklogChatView) => void;
+}
+
+/** The Tasks tab (the three sections, then the folded Requirements and milestones' order) and the Planner chat tab, the tab a path segment. */
+export function BacklogTabs({
+  view,
+  chat,
+  login,
+  owner,
+  milestone,
+  count,
+  onView,
+  onChat,
+}: BacklogTabsProps): ReactElement {
+  const { pathname, go } = useViewUrl();
+  const tab = backlogTabOf(pathname);
+  const decisions = useDecisions(view.name);
+  return (
+    <Box sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
+      <Tabs
+        value={tab}
+        aria-label="Backlog tabs"
+        sx={{ borderBottom: 1, borderColor: 'divider' }}
+        onChange={(_, next: 'tasks' | 'chat') =>
+          go({ path: next === 'chat' ? backlogChatPath(view.name) : backlogPath(view.name) })
+        }
+      >
+        <Tab
+          value="tasks"
+          label={
+            <span>
+              Tasks <span style={{ fontFamily: 'var(--font-mono)' }}>{count}</span>
+            </span>
+          }
+        />
+        <Tab value="chat" label="Planner chat" />
+      </Tabs>
+      {tab === 'chat' ? (
+        <Box role="tabpanel" aria-label="Planner chat" sx={{ minWidth: 0 }}>
+          <BacklogChat
+            view={view}
+            chat={chat}
+            decisions={decisions ?? []}
+            login={login}
+            onView={onView}
+            onChat={onChat}
+          />
+        </Box>
+      ) : (
+        <Box role="tabpanel" aria-label="Tasks" sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
+          <TaskSections view={view} owner={owner} milestone={milestone} onView={onView} />
+          <BacklogSections view={view} />
+          <MilestoneOrder view={view} onView={onView} />
+        </Box>
+      )}
+    </Box>
+  );
+}

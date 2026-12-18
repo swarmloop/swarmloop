@@ -76,6 +76,8 @@ interface BacklogRequirementView {
 export interface BacklogSubtaskView {
   title: string;
   state: RunState;
+  /** The status the plan and the Overview show for the subtask: merged, skipped, blocked, running… */
+  status: SubtaskStatus;
   step: string | null;
   runKey: string;
   usd: number;
@@ -121,8 +123,10 @@ export interface BacklogTaskView {
   etaMs: number | null;
   /** The merge requests of its run. */
   mergeRequests: string[];
-  /** How many subtasks its run has in each status; empty when it has not split. */
-  subtaskCounts: Partial<Record<SubtaskStatus, number>>;
+  /** When its run merged, as an ISO time; null before. */
+  mergedAt: string | null;
+  /** Its subtasks by state, skipped left out as on the Overview; null for a task that has not split. */
+  subtaskCounts: { merged: number; running: number; waiting: number; total: number } | null;
 }
 
 /** What an opened task adds to its row: its description, read once when the task opens. */
@@ -161,19 +165,6 @@ export interface BacklogView {
   events: BacklogEventView[];
 }
 
-/** The active milestone of a backlog as the list shows it: its settled and all tasks, its money and its time left. */
-export interface ActiveMilestoneSummary {
-  number: number;
-  /** Its tasks that are merged or skipped. */
-  settled: number;
-  /** All its tasks. */
-  total: number;
-  /** What it cost so far, as `BacklogMilestoneCost.usd`: its tasks' spend and its planner turns. */
-  usd: number;
-  /** The time left as `BacklogMilestoneView.etaMs`; null when none is open or one waits for a person. */
-  etaMs: number | null;
-}
-
 /** What the list route answers for one backlog: a few aggregate figures, never the whole view. */
 export interface BacklogSummary {
   name: string;
@@ -181,8 +172,6 @@ export interface BacklogSummary {
   mergeMode: MergeMode;
   paused: boolean;
   milestones: Pick<BacklogMilestoneView, 'number' | 'title' | 'status'>[];
-  /** The milestone that is active; null when none is. */
-  active: ActiveMilestoneSummary | null;
   /** When the backlog last changed, as an ISO time. */
   changedAt: string;
   /** When the newest message of the backlog's planner chat was written, as an ISO time; null when it has none. */

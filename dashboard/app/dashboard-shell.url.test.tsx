@@ -3,7 +3,13 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getBacklog, getBacklogChat, getRepositoryMain, listBacklogs } from '../lib/endpoints/backlog-endpoints';
+import {
+  getBacklog,
+  getBacklogChat,
+  getBacklogFigures,
+  getRepositoryMain,
+  listBacklogs,
+} from '../lib/endpoints/backlog-endpoints';
 import {
   getFlow,
   getRunFiles,
@@ -16,6 +22,7 @@ import {
 } from '../lib/endpoints/endpoints';
 import { BacklogScreen } from '../features/backlogs';
 import { RunScreen } from '../features/run';
+import { backlogFiguresFor } from '../test/fixtures/backlog-figures-fixtures';
 import { backlogChatView, backlogView, summaryOf, task } from '../test/fixtures/backlog-fixtures';
 import { flowView, runSummary, stepView, visitView } from '../test/fixtures/fixtures';
 import { fakeIntersectionObserver } from '../test/environment/intersection-observer';
@@ -42,6 +49,7 @@ vi.mock('../lib/endpoints/backlog-endpoints', () => ({
   listBacklogs: vi.fn(),
   getBacklog: vi.fn(),
   getBacklogChat: vi.fn(),
+  getBacklogFigures: vi.fn(),
   getRepositoryMain: vi.fn(),
   createBacklog: vi.fn(),
 }));
@@ -113,6 +121,7 @@ beforeEach(() => {
   vi.mocked(listBacklogs).mockResolvedValue([summaryOf(backlogWith('Task two'))]);
   vi.mocked(getBacklog).mockResolvedValue(backlogWith('Task two'));
   vi.mocked(getBacklogChat).mockResolvedValue(backlogChatView());
+  vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresFor(['b']));
   vi.mocked(getRepositoryMain).mockRejectedValue(new Error('offline'));
 });
 
@@ -171,44 +180,52 @@ describe('The shell around the run page, with several view states in one URL', (
 describe('The shell around the backlog page, with several view states in one URL', () => {
   mediaWidth(1280);
 
-  const url = '/backlogs/b/tasks/t2?planner=b&about=t2';
+  const url = '/backlogs/b/chat?milestone=2&planner=b';
 
-  async function shown(title: string): Promise<void> {
-    expect(await screen.findByText('about t2')).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: `Hide details of ${title}` })).toBeInTheDocument();
+  async function shown(milestone: string): Promise<void> {
+    expect(await screen.findByRole('heading', { name: milestone })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Planner chat', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close panel' })).toBeInTheDocument();
   }
 
-  it('keeps the open task when the panel closes, and opens the panel again on Back', async () => {
+  it('opens the tab and the milestone from the URL and writes both back, through Back as well', async () => {
     const user = userEvent.setup({ delay: null });
     window.history.pushState(null, '', url);
     renderShell(<BacklogScreen name="b" />);
-    await shown('Task two');
+    await shown('Reports');
 
-    await user.click(screen.getByRole('button', { name: 'Close panel' }));
+    await user.click(screen.getByRole('tab', { name: /^Tasks/ }));
 
-    expect(window.location.pathname).toBe('/backlogs/b/tasks/t2');
-    expect(window.location.search).toBe('');
-    await waitFor(() => expect(screen.queryByText('about t2')).not.toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'Hide details of Task two' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/backlogs/b');
+    expect(window.location.search).toBe('?milestone=2&planner=b');
+    expect(await screen.findByRole('tab', { name: /^Tasks/, selected: true })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^M1 · / }));
+
+    expect(window.location.search).toBe('?milestone=1&planner=b');
+    expect(await screen.findByRole('heading', { name: 'Sales pipeline' })).toBeInTheDocument();
 
     window.history.back();
-    await waitFor(() => expect(window.location.search).toBe('?planner=b&about=t2'));
-    expect(await screen.findByText('about t2')).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/backlogs/b/tasks/t2');
-    expect(screen.getByRole('button', { name: 'Hide details of Task two' })).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe('?milestone=2&planner=b'));
+    expect(await screen.findByRole('heading', { name: 'Reports' })).toBeInTheDocument();
+    window.history.back();
+    await waitFor(() => expect(window.location.pathname).toBe('/backlogs/b/chat'));
+    await shown('Reports');
   });
 
   it('shows the same states with the current data after a refresh', async () => {
     window.history.pushState(null, '', url);
     const unmount = renderShell(<BacklogScreen name="b" />);
-    await shown('Task two');
+    await shown('Reports');
     unmount();
 
-    vi.mocked(getBacklog).mockResolvedValue(backlogWith('Task later'));
+    const figures = backlogFiguresFor(['b']);
+    figures.backlogs[0].scope.milestones[2].title = 'Reports renamed';
+    vi.mocked(getBacklogFigures).mockResolvedValue(figures);
     renderShell(<BacklogScreen name="b" />);
 
-    await shown('Task later');
-    expect(screen.queryByRole('button', { name: 'Hide details of Task two' })).not.toBeInTheDocument();
+    await shown('Reports renamed');
+    expect(screen.queryByRole('heading', { name: 'Reports' })).not.toBeInTheDocument();
     expect(window.location.pathname + window.location.search).toBe(url);
   });
 });
