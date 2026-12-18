@@ -45,17 +45,17 @@ describe('AttachmentStore', () => {
     expect(store.hasImages('run-1')).toBe(true);
   });
 
-  it('moves named files into another key and removes them from the source; a replayed move changes nothing', async () => {
+  it('copies the present named files into another key, keeps the source and leaves out a file that is gone', async () => {
     const { store, config } = setup();
     const one = await store.stage('a.txt', Buffer.from('one'));
     const two = await store.stage('b.txt', Buffer.from('two'));
-    await store.claim('backlog-task-1', [one.id, two.id]);
-    await store.move('backlog-task-1', 'run-1', ['a.txt', 'b.txt']);
+    await store.claim('task-owner', [one.id, two.id]);
+    await store.copyPresent('task-owner', 'run-1', ['a.txt', 'b.txt', 'gone.txt']);
     expect(store.names('run-1')).toEqual(['a.txt', 'b.txt']);
-    expect(store.names('backlog-task-1')).toEqual([]);
+    expect(store.names('task-owner')).toEqual(['a.txt', 'b.txt']);
     expect(statSync(join(attachmentsDir(config, 'run-1'), 'a.txt')).mode & 0o777).toBe(0o644);
     expect(readFileSync(join(attachmentsDir(config, 'run-1'), 'b.txt'), 'utf8')).toBe('two');
-    await store.move('backlog-task-1', 'run-1', ['a.txt', 'b.txt']);
+    await store.copyPresent('task-owner', 'run-1', ['a.txt', 'b.txt']);
     expect(store.names('run-1')).toEqual(['a.txt', 'b.txt']);
   });
 

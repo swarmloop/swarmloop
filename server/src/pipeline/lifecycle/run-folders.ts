@@ -10,7 +10,10 @@ import { isStateName } from '../../sandbox/launch/launch';
 import { runTmpDir } from '../../sandbox/mounts/run-tmp';
 import { CheckoutService } from '../../steps/shared/git-work/checkout.service';
 
-/** The one place that frees what a run leaves outside `data/`: its worktrees, its agent state and its /tmp folders. */
+/**
+ * The one place that frees a run's working state: its worktrees, its agent state and its /tmp folders.
+ * Its files and pictures stay in its run folder until retention removes it.
+ */
 @Injectable()
 export class RunFolders {
   private readonly logger = new Logger(RunFolders.name);

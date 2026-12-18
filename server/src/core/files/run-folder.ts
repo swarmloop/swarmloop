@@ -17,7 +17,10 @@ export function runLogsFolder(root: string, key: string): string {
   return join(runFolder(root, key), 'logs');
 }
 
-/** The agent homes, attachments, check files and Git metadata of a run. */
+/**
+ * The agent homes and the containers' Git metadata of a run: its working state, which a settled run frees at once.
+ * Its files and pictures sit beside it.
+ */
 export function runStateFolder(root: string, key: string): string {
   return join(runFolder(root, key), 'agent-state');
 }

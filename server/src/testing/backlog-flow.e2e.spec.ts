@@ -1,13 +1,17 @@
 import 'reflect-metadata';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import type { Repository } from 'typeorm';
 import { storeRun } from './store-run.spec-helpers';
-import { mkdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { CommandService } from '../pipeline/commands/command.service';
 import { BacklogQueries } from '../pipeline/backlog/queries';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { AttachmentStore } from '../history/files/attachment-store';
 import { DocumentRepository } from '../history/documents/document.repository';
+import { RunEntity } from '../history/entities';
 import { RunRepository } from '../history/runs/run.repository';
+import { RunRetention } from '../pipeline/housekeeping/run-retention';
 import { writeRunState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
 import { renderMergeRequest } from '../steps/merge-request/record';
@@ -175,7 +179,7 @@ describe('a backlog with one milestone carries every task to the default branch'
     expect(new Set(accepted)).toEqual(new Set(['start']));
   });
 
-  it('starts a task that carries attachments with its files in the run, where every agent finds them', async () => {
+  it('starts a task that carries attachments with copies in the run, and both keep them after the run is freed', async () => {
     const files = flow.app.app.get(AttachmentStore);
     const { actions } = flow.backlog();
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: ['demo'], mergeMode: 'green' });
@@ -198,15 +202,31 @@ describe('a backlog with one milestone carries every task to the default branch'
     await actions.runMilestone(OWNER, BACKLOG, 1);
     const id = (await backlogs().findBacklog(BACKLOG))!.id as number;
     const [before] = await backlogs().tasks(id);
-    expect(files.names(before.key)).toEqual(['mockup.png']);
+    const owner = before.attachmentsOwner as string;
+    expect(owner).not.toBe(before.key);
+    expect(files.names(owner)).toEqual(['mockup.png']);
 
     await flow.backlog().scheduler.tick();
 
     const [started] = await backlogs().tasks(id);
-    expect(started.runKey).not.toBeNull();
-    expect(files.names(started.runKey as string)).toEqual(['mockup.png']);
-    expect(files.names(`backlog-task-${started.id}`)).toEqual([]);
+    const runKey = started.runKey as string;
+    expect(started.attachmentsOwner).toBe(owner);
+    expect(files.names(runKey)).toEqual(['mockup.png']);
+    expect(files.names(owner)).toEqual(['mockup.png']);
     const view = await flow.app.app.get(BacklogQueries).view(BACKLOG);
-    expect(view.tasks[0].attachments).toEqual([{ ...mockup, path: `/files/${started.runKey}/attachments/mockup.png` }]);
+    expect(view.tasks[0].attachments).toEqual([{ ...mockup, path: `/files/${owner}/attachments/mockup.png` }]);
+
+    const state = join(flow.app.root, 'data', 'runs', runKey, 'agent-state', 'implement');
+    mkdirSync(state, { recursive: true });
+    writeFileSync(join(state, 'chat.db'), 'chat\n');
+    await flow.app.app
+      .get<Repository<RunEntity>>(getRepositoryToken(RunEntity))
+      .update({ key: runKey }, { state: 'done', mergeOutcome: JSON.stringify({ merged: {} }) });
+
+    expect(await flow.app.app.get(RunRetention).freeSettled()).toEqual([runKey]);
+
+    expect(existsSync(join(flow.app.root, 'data', 'runs', runKey, 'agent-state'))).toBe(false);
+    expect(files.names(runKey)).toEqual(['mockup.png']);
+    expect(files.names(owner)).toEqual(['mockup.png']);
   });
 });

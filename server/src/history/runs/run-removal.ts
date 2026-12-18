@@ -71,9 +71,15 @@ export class RunRemoval {
     });
   }
 
-  /** Drop this run's rows and its run folder, found by its path. The worktrees, agent state and /tmp folders go through RunFolders. */
+  /**
+   * Drop this run's rows and its run folder, found by its path. The worktrees, agent state and /tmp folders go through
+   * RunFolders. A backlog task is its run's row, so its files, held under their own owner, go with it.
+   */
   async remove(run: RunEntity): Promise<void> {
     await removeTreeAsync(runFolder(root(this.config), run.key));
+    if (run.attachmentsOwner !== null && run.attachmentsOwner !== run.key) {
+      await removeTreeAsync(runFolder(root(this.config), run.attachmentsOwner));
+    }
     await this.removeDetails(run);
     const stats = await this.stepStats.find({ where: { runId: run.id } });
     const statIds = stats.map((stat) => stat.id);

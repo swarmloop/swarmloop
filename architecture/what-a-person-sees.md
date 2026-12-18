@@ -62,10 +62,11 @@ It offers no person action: no Replay or Stop, and a replay command on it is ref
 Below 900 px these screens use the layout of the shell: the board shows a task as a two-line card (also on a wide screen when a panel is open and the board's own column is narrower than a row, so no page scrolls sideways), the `Planner` and `Brief` panels are full-screen sheets closed by the back gesture, and every touch target is at least 40 px.
 
 **Files.**
-One route serves every picture and attachment: `GET /files/<owner>/<folder>/<name>`, behind the same login as every route, from the owner's `attachments` or `images` folder under the run's agent state, and nothing outside that folder.
+One route serves every picture and attachment: `GET /files/<owner>/<folder>/<name>`, behind the same login as every route, from the owner's `attachments` or `images` folder in its folder `data/runs/<owner>/`, beside its agent state, and nothing outside that folder.
+A run's owner is its own key, and a backlog task's is its own file owner.
 Raster images are shown in the page; every other file is a download. `GET /runs/<key>/files` lists a run's pictures and attachments.
 The files of a message in the plan and backlog chats open through the same route, and the merge request links the run's pictures in a short Screens section.
-They are removed with the run's agent state, so the retention setting removes them with the run's other files.
+A run's files stay until retention removes its run folder, a merge freeing only its agent state, and a task's files stay as long as the task.
 
 The text is plain words for a person: no raw JSON and no internal ids.
 A cut text says how much is left out and where the whole is.

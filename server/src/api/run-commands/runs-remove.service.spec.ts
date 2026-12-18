@@ -4,6 +4,9 @@ import { existsSync } from 'fs';
 import { mkdir, mkdtemp, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { AppConfig } from '../../config/env/env';
+import { runFolder } from '../../core/files/run-folder';
+import { attachmentsDir } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
 import { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -31,7 +34,12 @@ describe('runs api', () => {
       await runs.change('PROJ-30', (row) => {
         row.backlogId = 1;
         row.taskId = 'a';
+        row.attachmentsOwner = 'backlog.1.task.owner';
       });
+      const config = app.get(AppConfig);
+      const taskFiles = join(attachmentsDir(config, 'backlog.1.task.owner'), 'a.png');
+      await mkdir(attachmentsDir(config, 'backlog.1.task.owner'), { recursive: true });
+      await writeFile(taskFiles, 'png');
       const [first, second] = [(await runs.findRun('PROJ-30'))!.id, (await runs.findRun('PROJ-31'))!.id];
       const dependencies = app.get(RunDependencyRepository);
       await dependencies.replace(first, [second]);
@@ -40,6 +48,8 @@ describe('runs api', () => {
       await app.get(RunCommandsService).remove('PROJ-30');
 
       expect(await runs.findRun('PROJ-30')).toBeNull();
+      expect(existsSync(taskFiles)).toBe(false);
+      expect(existsSync(runFolder(root, 'backlog.1.task.owner'))).toBe(false);
       expect(await dependencies.dependenciesOf([second])).toEqual(new Map());
       expect(await dependencies.dependentsOf([second])).toEqual(new Map());
     } finally {

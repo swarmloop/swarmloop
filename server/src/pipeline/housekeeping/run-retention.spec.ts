@@ -2,7 +2,9 @@ import { storedState } from '../../history/run-state';
 import 'reflect-metadata';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
+import { attachmentsDir, imagesDir } from '../../history/files/run-paths';
 import { CommandRepository } from '../../history/commands/command.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { CommandEntity, RunEntity } from '../../history/entities';
@@ -160,12 +162,18 @@ describe('RunRetention', () => {
   });
 
   it.each(['merged', 'closed'] as const)(
-    'a run that turns %s has no worktree and no agent-state folder, and its history stays',
+    'a run that turns %s has no worktree and no agent-state folder, and its history and files stay',
     async (state) => {
       world = await makeWorld('PROJ-12');
       const files = leaveFiles(world.swarm, 'PROJ-12');
       const check = checkOutputPath(world.swarm, 'PROJ-12', 'checks', 'attempt1', 0);
       writeFileSync(check, 'out\n');
+      const config = world.app.get(AppConfig);
+      const kept = [attachmentsDir(config, 'PROJ-12'), imagesDir(config, 'PROJ-12')].map((folder) => {
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(join(folder, 'kept.png'), 'png\n');
+        return join(folder, 'kept.png');
+      });
       await age(world, 0);
       const table = world.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
       await table.update({ key: 'PROJ-12' }, state === 'merged' ? MERGED : CLOSED);
@@ -178,6 +186,7 @@ describe('RunRetention', () => {
       expect(git(world.clone, ['worktree', 'list', '--porcelain'])).not.toContain(world.worktree);
       expect(existsSync(files.output)).toBe(true);
       expect(existsSync(check)).toBe(true);
+      expect(kept.map((file) => existsSync(file))).toEqual([true, true]);
       expect(existsSync(files.session)).toBe(true);
       expect((await freshRun(world)).workspace).toBe('removed');
     },

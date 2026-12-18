@@ -218,7 +218,7 @@ export class RunEntity {
   @Column({ type: 'text', default: '[]' })
   attachments!: string;
 
-  /** The owner key that holds a planned task's files. Null once the start moved them into the run. */
+  /** The owner key that holds a backlog task's files for as long as the task lives. The start copies them into the run. */
   @Column({ name: 'attachments_owner', type: 'text', nullable: true })
   attachmentsOwner!: string | null;
 
