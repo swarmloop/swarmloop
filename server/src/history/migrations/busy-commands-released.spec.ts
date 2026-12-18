@@ -3,23 +3,24 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { boot, save } from '../../testing/runs.spec-helpers';
-import { RunRepository } from '../runs/run.repository';
 import { BusyCommandsReleased1799600000000 } from './1799600000000-busy-commands-released';
-import { insert } from './migration-insert.spec-helpers';
-
-type App = Awaited<ReturnType<typeof boot>>;
+import { migrations } from './index';
+import { insert, oldDatabaseOptions } from './migration-insert.spec-helpers';
 
 let root: string;
-let app: App;
+let old: DataSource;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'swarmloop-busy-commands-released-'));
-  app = await boot(root);
+  old = new DataSource({
+    ...oldDatabaseOptions(root),
+    migrations: migrations.slice(0, migrations.indexOf(BusyCommandsReleased1799600000000)),
+  });
+  await old.initialize();
 });
 
 afterAll(async () => {
-  await app.close();
+  await old.destroy();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -27,25 +28,25 @@ let counter = 0;
 
 /** Seeds one command of a run of its own and returns the key it holds after the migration. */
 async function keyAfter(state: string, result: unknown): Promise<string | null> {
-  const id = `busy-${(counter += 1)}`;
-  const run = await save(app.get(RunRepository), `busy-run-${counter}`, 'implement', 'waiting');
-  const dataSource = app.get(DataSource);
-  await insert(dataSource, 'commands', {
+  counter += 1;
+  const id = `busy-${counter}`;
+  await insert(old, 'runs', { id: counter, key: `busy-run-${counter}`, status: 'waiting', current_step: 'implement' });
+  await insert(old, 'commands', {
     id,
-    run_id: run.id,
+    run_id: counter,
     type: 'answer',
     payload: '{}',
     idempotency_key: 'answer-part-digest',
     state,
     result: JSON.stringify(result),
   });
-  const runner = dataSource.createQueryRunner();
+  const runner = old.createQueryRunner();
   try {
     await new BusyCommandsReleased1799600000000().up(runner);
   } finally {
     await runner.release();
   }
-  const rows = await dataSource.query<{ idempotency_key: string | null }[]>(
+  const rows = await old.query<{ idempotency_key: string | null }[]>(
     'SELECT idempotency_key FROM commands WHERE id = ?',
     [id],
   );

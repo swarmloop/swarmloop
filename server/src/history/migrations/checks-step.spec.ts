@@ -1,13 +1,11 @@
 import 'reflect-metadata';
-import { mkdir, mkdtemp, rm } from 'fs/promises';
+import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { boot, save } from '../../testing/runs.spec-helpers';
-import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
-import { FlowEntity } from '../entities';
-import { RunRepository } from '../runs/run.repository';
 import { ChecksStep1795000000000, renamedPhases } from './1795000000000-checks-step';
+import { migrations } from './index';
+import { insert, oldDatabaseOptions } from './migration-insert.spec-helpers';
 
 const STORED = [
   '["requirements","brainstorm","implementation","code-review","ci"]',
@@ -18,37 +16,28 @@ const STORED = [
   '{',
 ];
 
-async function withApp(test: (app: Awaited<ReturnType<typeof boot>>) => Promise<void>): Promise<void> {
-  const root = await mkdtemp(join(tmpdir(), 'swarmloop-checks-migration-'));
-  seedMigratedDatabase(root);
-  const app = await boot(root);
-  try {
-    await mkdir(join(root, 'data'), { recursive: true });
-    await test(app);
-  } finally {
-    await app.close();
-    await rm(root, { recursive: true, force: true });
-  }
-}
-
 describe('ChecksStep migration', () => {
   it('turns stored requirements and brainstorm phases into planning and adds checks where implementation was', async () => {
-    await withApp(async (app) => {
-      const run = await save(app.get(RunRepository), 'proj-1', 'implement', 'waiting');
-      const flows = app.get(DataSource).getRepository(FlowEntity);
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-checks-migration-'));
+    const old = new DataSource({
+      ...oldDatabaseOptions(root),
+      migrations: migrations.slice(0, migrations.indexOf(ChecksStep1795000000000)),
+    });
+    await old.initialize();
+    try {
+      await insert(old, 'runs', { id: 1, key: 'proj-1', status: 'waiting', current_step: 'implement' });
       for (const phases of STORED) {
-        await flows.save(
-          flows.create({ runId: run.id, phases, fromStep: null, createdAt: '2026-01-01T00:00:00.000Z' }),
-        );
+        await insert(old, 'flows', { run_id: 1, phases, created_at: '2026-01-01T00:00:00.000Z' });
       }
-      const runner = app.get(DataSource).createQueryRunner();
+      const runner = old.createQueryRunner();
       try {
         await new ChecksStep1795000000000().up(runner);
         await new ChecksStep1795000000000().up(runner);
       } finally {
         await runner.release();
       }
-      expect((await flows.find({ order: { id: 'ASC' } })).map((row) => row.phases)).toEqual([
+      const rows = await old.query<{ phases: string }[]>('SELECT phases FROM flows ORDER BY id');
+      expect(rows.map((row) => row.phases)).toEqual([
         '["planning","implementation","checks","code-review","ci"]',
         '["planning","code-review"]',
         '["planning"]',
@@ -56,7 +45,10 @@ describe('ChecksStep migration', () => {
         '["planning","implementation","checks","ci"]',
         '{',
       ]);
-    });
+    } finally {
+      await old.destroy();
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('keeps one planning and one checks however many old names a list has', () => {

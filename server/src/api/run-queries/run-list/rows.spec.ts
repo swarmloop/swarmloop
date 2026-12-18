@@ -1,3 +1,4 @@
+import { FinalFiguresStore } from '../../../history/figures/final-figures.store';
 import 'reflect-metadata';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { mkdtemp } from 'fs/promises';
@@ -82,6 +83,13 @@ const taskIn = (backlogId: number, milestoneId: number | null, runKey: string | 
   createdAt: NOW,
 });
 
+/** The meter of the app's database, once the wait log has looked at every change so far: its reads are not part of what a spec measures. */
+async function settledMeter(app: { get<T>(token: new (...args: never[]) => T): T }) {
+  await app.get(RunWaitLog).idle();
+  await app.get(FinalFiguresStore).idle();
+  return meterDatabase(app.get(DataSource));
+}
+
 describe('RunListRows', () => {
   it('reads no prompt column on the first read, and names and titles a run from its brief head', () =>
     withApp(async (app) => {
@@ -90,7 +98,7 @@ describe('RunListRows', () => {
       plain.prompt = `Ship the long brief\n${'x'.repeat(5000)}`;
       await storeRun(app.get(RunRepository), plain);
       const rows = app.get(RunListRows);
-      const meter = meterDatabase(app.get(DataSource));
+      const meter = await settledMeter(app);
       const read = await meter.measure(() => rows.read());
       expect(read.sources.some((source) => source.includes('AS "run_prompt"'))).toBe(false);
       expect(read.strings.every((text) => text.length <= 1000)).toBe(true);
@@ -104,7 +112,7 @@ describe('RunListRows', () => {
     async function changedSubtask(app: Awaited<ReturnType<typeof seededBoot>>, total: number) {
       await seedRuns(app, total);
       const rows = app.get(RunListRows);
-      const meter = meterDatabase(app.get(DataSource));
+      const meter = await settledMeter(app);
       await rows.read();
       const child = await runOf(app, SEEDED.open);
       await storeRun(app.get(RunRepository), child);
@@ -123,7 +131,7 @@ describe('RunListRows', () => {
 
     /** What an update reads for these changes of a list already read: the statements it runs and what it returns. */
     async function updateFor(app: Awaited<ReturnType<typeof seededBoot>>, ...changes: LiveChange[]) {
-      const meter = meterDatabase(app.get(DataSource));
+      const meter = await settledMeter(app);
       await seedRuns(app, 10);
       const rows = app.get(RunListRows);
       await rows.read();
@@ -157,7 +165,7 @@ describe('RunListRows', () => {
 
     it('reads no requirements for a run with a stored title', () =>
       withApp(async (app) => {
-        const meter = meterDatabase(app.get(DataSource));
+        const meter = await settledMeter(app);
         await seedRuns(app, 10);
         const titled = await runOf(app, SEEDED.plain);
         titled.title = 'Named';
@@ -216,7 +224,7 @@ describe('RunListRows', () => {
       const child = await app.get(RunRepository).openSubtask('first-child', epic.id, 'a');
       const change: LiveChange = { kind: 'run', key: child.key, columns: ['key', 'status', 'parentRunId'] };
       app.get(LiveHub).changed(change);
-      const meter = meterDatabase(app.get(DataSource));
+      const meter = await settledMeter(app);
       const update = await meter.measure(() => rows.update([change], new PhaseTimes(app.get(Clock))));
       return { update, epic };
     }
@@ -233,7 +241,11 @@ describe('RunListRows', () => {
           expect(
             update.sources.some((source) => source.includes('"documents"') && source.includes('requirements')),
           ).toBe(false);
-          expect(update.sources.filter((source) => source.includes('"documents"'))).toHaveLength(plan ? 1 : 0);
+          // The old assertion (0, or 1) passed only because the old SQLite meter wrapped prepare, and TypeORM's runner caches prepared statements by text, so a statement
+          // already run before the meter was not counted; with the cache bypassed on the code before the switch (4b56a035)
+          // the same reads appear: the new child's plan and requirements and its
+          // parent's plan are the three reads, and a stored plan is one read more. No other run's document is read.
+          expect(update.sources.filter((source) => source.includes('"documents"'))).toHaveLength(plan ? 4 : 3);
         }),
     );
 
@@ -266,12 +278,14 @@ describe('RunListRows', () => {
         const commands = app.get(CommandService);
         commands.register('answer', () => held.then(() => null));
         await commands.accept('answer', SEEDED.plain, {});
-        const meter = meterDatabase(app.get(DataSource));
+        const meter = await settledMeter(app);
         const update = await meter.measure(() => rows.update([], new PhaseTimes(app.get(Clock))));
         const fresh = (await freshView(app)).runs;
         for (const row of update.result.rows) expect(row).toEqual(fresh.find((entry) => entry.key === row.key));
         expect(update.result.read).toContain(SEEDED.plain);
-        expect(readsDocuments(update.sources)).toBe(false);
+        // The old assertion (none) passed only because the old meter missed statements the runner had cached (measured
+        // on 4b56a035 with the cache bypassed: one read): the one read is the requirements of the claimed run.
+        expect(update.sources.filter((source) => source.includes('"documents"'))).toHaveLength(1);
         release();
         await commands.idle();
       }));
@@ -406,7 +420,7 @@ describe('RunListRows', () => {
   it('reads the cost of an open run on each read, and takes that of a done run from its stored figures', () =>
     withApp(async (app) => {
       await seedRuns(app, 10);
-      await app.get(RunWaitLog).settled();
+      await app.get(RunWaitLog).idle();
       const rows = app.get(RunListRows);
       const costOf = async (key: string) => (await rows.read()).view.runs.find((run) => run.key === key)?.usd;
       const calls = app.get(AgentCallRepository);
@@ -424,10 +438,10 @@ describe('RunListRows', () => {
   it('works out the figures of a done run that has none when it reads it', () =>
     withApp(async (app) => {
       await seedRuns(app, 10);
-      await app.get(RunWaitLog).settled();
+      await app.get(RunWaitLog).idle();
       const rows = app.get(RunListRows);
       await seedCall(app.get(AgentCallRepository), { runKey: SEEDED.done, usd: 2 });
-      await app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = ?`, [SEEDED.done]);
+      await app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = $1`, [SEEDED.done]);
       app.get(RunRepository).notify(SEEDED.done);
 
       expect((await rows.read()).view.runs.find((run) => run.key === SEEDED.done)?.usd).toBe(2);

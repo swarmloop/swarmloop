@@ -115,7 +115,8 @@ export class StepEventLog {
       const stored = await rows<{ id: number; seq: number }>(
         manager,
         `INSERT INTO step_events (run_id, attempt_id, step, seq, kind, payload, occurred_at, recorded_at)
-         SELECT :runId, :attemptId, :step, COALESCE(MAX(seq), 0) + 1, :kind, :payload, :occurredAt, :recordedAt
+         SELECT CAST(:runId AS bigint), CAST(:attemptId AS varchar), CAST(:step AS varchar), COALESCE(MAX(seq), 0) + 1,
+                CAST(:kind AS varchar), CAST(:payload AS text), CAST(:occurredAt AS varchar), CAST(:recordedAt AS varchar)
          FROM step_events WHERE run_id = :runId RETURNING id, seq`,
         { runId, attemptId, step, kind, payload, occurredAt, recordedAt },
       );

@@ -246,7 +246,7 @@ export class StatsRepository {
     const { mergedRuns = false, milestones = false } = scope;
     const wanted =
       since === null
-        ? ['1']
+        ? ['TRUE']
         : [
             'run.created_at >= :since',
             'run.done_at >= :since',

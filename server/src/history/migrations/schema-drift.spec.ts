@@ -1,40 +1,61 @@
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import 'reflect-metadata';
 import { DataSource } from 'typeorm';
-import { historyDatabaseOptions } from '../history.module';
+import { migratedDatabase, type PostgresDatabase } from '../../testing/postgres-database.spec-helpers';
+import { entities } from '../entities';
 
+/**
+ * The strict check, an empty log of the schema builder, cannot hold on PostgreSQL: an entity declares `integer`, and the
+ * schema holds `bigint` for it, so the builder always asks to retype those columns. What can drift is what is compared here.
+ */
 describe('history migrations', () => {
-  it('match the entities, so a fresh migrated database needs no schema change', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'swarmloop-drift-'));
-    const dataSource = new DataSource(historyDatabaseOptions(directory));
-    try {
-      await dataSource.initialize();
-      const { upQueries } = await dataSource.driver.createSchemaBuilder().log();
-      expect(upQueries.map((query) => query.query)).toEqual([]);
-    } finally {
-      if (dataSource.isInitialized) {
-        await dataSource.destroy();
+  let database: PostgresDatabase;
+  let dataSource: DataSource;
+
+  beforeEach(async () => {
+    database = await migratedDatabase();
+    dataSource = await new DataSource({ ...database.options, entities }).initialize();
+  });
+
+  afterEach(async () => {
+    await dataSource.destroy();
+    await database.close();
+  });
+
+  it('have a table and a column for every column of every entity, with its nullability', async () => {
+    const found = await dataSource.query<{ table_name: string; column_name: string; is_nullable: string }[]>(
+      'SELECT table_name, column_name, is_nullable FROM information_schema.columns WHERE table_schema = current_schema()',
+    );
+    const migrated = new Map(found.map((column) => [`${column.table_name}.${column.column_name}`, column.is_nullable]));
+    const missing: string[] = [];
+    const nullability: string[] = [];
+    for (const metadata of dataSource.entityMetadatas) {
+      for (const column of metadata.columns) {
+        const name = `${metadata.tableName}.${column.databaseName}`;
+        const nullable = migrated.get(name);
+        if (nullable === undefined) missing.push(name);
+        else if (!column.isPrimary && (nullable === 'YES') !== column.isNullable) nullability.push(name);
       }
-      rmSync(directory, { recursive: true, force: true });
     }
+    expect(missing).toEqual([]);
+    expect(nullability).toEqual([]);
+  });
+
+  it('have every index and unique index the entities declare', async () => {
+    const found = await dataSource.query<{ indexname: string }[]>(
+      'SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()',
+    );
+    const migrated = new Set(found.map((index) => index.indexname));
+    const missing = dataSource.entityMetadatas.flatMap((metadata) =>
+      metadata.indices.filter((index) => index.name && !migrated.has(index.name)).map((index) => index.name),
+    );
+    expect(missing).toEqual([]);
   });
 
   it('keeps backlog_tasks, which no entity maps, for one release and asks for no change to it', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'swarmloop-drift-'));
-    const dataSource = new DataSource(historyDatabaseOptions(directory));
-    try {
-      await dataSource.initialize();
-      const kept = await dataSource.query(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'backlog_tasks'`,
-      );
-      expect(kept).toEqual([{ name: 'backlog_tasks' }]);
-      expect(dataSource.entityMetadatas.map((metadata) => metadata.tableName)).not.toContain('backlog_tasks');
-    } finally {
-      if (dataSource.isInitialized) {
-        await dataSource.destroy();
-      }
-      rmSync(directory, { recursive: true, force: true });
-    }
+    const kept = await dataSource.query(
+      `SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'backlog_tasks'`,
+    );
+    expect(kept).toEqual([{ table_name: 'backlog_tasks' }]);
+    expect(dataSource.entityMetadatas.map((metadata) => metadata.tableName)).not.toContain('backlog_tasks');
   });
 });

@@ -8,6 +8,7 @@ import { seedBacklogTask } from '../../steps/shared/questions/question-holds.spe
 import { storedState } from '../run-state';
 import { DocumentRepository } from './document.repository';
 import { repositoryDatabase } from '../repository.spec-helpers';
+import { queryPlan } from '../database/query-plan.spec-helpers';
 import { RunRepository } from '../runs/run.repository';
 
 describe('DocumentRepository', () => {
@@ -209,15 +210,9 @@ describe('DocumentRepository', () => {
       }
       const grouped = sent.find(({ sql }) => sql.includes('MAX('));
       expect(grouped).toBeDefined();
-      const plan: { detail: string }[] = await dataSource.query(
-        `EXPLAIN QUERY PLAN ${grouped?.sql}`,
-        grouped?.parameters,
-      );
-      const details = plan.map(({ detail }) => detail);
-      expect(details.some((detail) => detail.includes('USING COVERING INDEX IDX_documents_run_kind_id'))).toBe(true);
-      expect(details.some((detail) => detail.startsWith('SCAN documents') || detail.startsWith('SCAN document'))).toBe(
-        false,
-      );
+      const plan = await queryPlan(dataSource, grouped?.sql as string, grouped?.parameters);
+      expect(plan.indexes).toContain('IDX_documents_run_kind_id');
+      expect(plan.sequentialScans).not.toContain('documents');
     } finally {
       await db.close();
     }

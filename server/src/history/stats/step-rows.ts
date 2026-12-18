@@ -57,7 +57,7 @@ export function loopRows(
   const wanted = onlyRuns
     ? ['run_id IN (:...runIds)']
     : [
-        ...(since === null ? ['1'] : ['created_at >= :since']),
+        ...(since === null ? ['TRUE'] : ['created_at >= :since']),
         ...(since === null || runIds.length === 0 ? [] : ['run_id IN (:...runIds)']),
       ];
   return rows<StatsLoopRow>(

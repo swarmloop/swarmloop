@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { randomBytes } from 'crypto';
 import { tmpdir } from 'os';
 import { Client } from 'pg';
 import { DataSource } from 'typeorm';
@@ -7,6 +8,8 @@ import { postgresMigrations } from '../history/migrations/postgres';
 import { postgresSettings, type PostgresSettings } from './postgres-server.spec-helpers';
 
 const TEMPLATE_KEY = 'SWARMLOOP_TEST_POSTGRES_TEMPLATE';
+/** The id of one Jest run, set by the global setup, that every database of the run carries in its name. */
+const RUN_KEY = 'SWARMLOOP_TEST_POSTGRES_RUN';
 const ADMIN_DATABASE = 'postgres';
 
 export interface PostgresDatabase {
@@ -16,8 +19,6 @@ export interface PostgresDatabase {
   /** Drops the database, whoever still holds a connection to it. */
   close(): Promise<void>;
 }
-
-let counter = 0;
 
 function connectionOptions(settings: PostgresSettings, database: string): PostgresConnectionOptions {
   return {
@@ -69,10 +70,19 @@ export async function dropPostgresTemplate(settings: PostgresSettings, name: str
   await admin(settings, (client) => client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`));
 }
 
+/** Drops the databases of the run `run` that no test closed, on a server that outlives the run. */
+export async function dropRunDatabases(settings: PostgresSettings, run: string): Promise<void> {
+  await admin(settings, async (client) => {
+    const { rows } = await client.query<{ datname: string }>(`SELECT datname FROM pg_database WHERE datname LIKE $1`, [
+      `swarmloop\\_${run}\\_w%`,
+    ]);
+    for (const { datname } of rows) await client.query(`DROP DATABASE IF EXISTS "${datname}" WITH (FORCE)`);
+  });
+}
+
 async function createDatabase(template: string, encoding: string): Promise<PostgresDatabase> {
   const settings = postgresSettings();
-  counter += 1;
-  const name = `swarmloop_${process.pid}_w${process.env.JEST_WORKER_ID ?? '0'}_${counter}`;
+  const name = `swarmloop_${process.env[RUN_KEY] ?? process.pid}_w${process.env.JEST_WORKER_ID ?? '0'}_${randomBytes(4).toString('hex')}`;
   await admin(settings, (client) => client.query(`CREATE DATABASE "${name}" TEMPLATE ${template} ${encoding}`));
   return {
     name,

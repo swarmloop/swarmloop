@@ -70,7 +70,7 @@ export async function boot(
     AGENTS_REVIEW: 'cursor:opus-5.5-extra-high',
     SWARMLOOP_ROOT: root,
   });
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   const app = await Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   })

@@ -1,3 +1,4 @@
+import { databaseEnvText } from './migrated-database.spec-helpers';
 import { mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -30,12 +31,13 @@ describe('writeEnvOverrides', () => {
     return app.get(AppConfig);
   }
 
-  it('writes only the supplied line and the rest comes from defaults.env', async () => {
+  it('writes the supplied line and the database of the root, and the rest comes from defaults.env', async () => {
     delete process.env.MAX_RETURNS;
     delete process.env.EPIC_EFFORT;
     await writeEnvOverrides(root, { MAX_RETURNS: '3' });
 
-    expect(readFileSync(join(root, '.env'), 'utf8')).toBe('MAX_RETURNS=3\n');
+    const database = Object.entries(databaseEnvText(root)).map(([key, value]) => `${key}=${value}\n`);
+    expect(readFileSync(join(root, '.env'), 'utf8')).toBe(`${database.join('')}MAX_RETURNS=3\n`);
     const { env } = await boot();
     expect(env.MAX_RETURNS).toBe(3);
     expect(env.EPIC_EFFORT).toBe('high');

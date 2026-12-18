@@ -183,7 +183,7 @@ The entry files of a layer stay at its root, by kind: its Nest module, its `inde
 | Agents | `agent/` (in `launch/`, `run/`, `stream/`, `limits/` and `models/`), `agent-result/` (with `definitions/` in `plan/`, `implementation/` and `starter/`), `integrations/agent-runtime/` | Launching an agent process, streaming it, limits, sessions, prices, result blocks and their schemas. |
 | Environment | `environment/` (in `checks/`, `image/`, `project/` and `screens/`), `sandbox/` (in `launch/`, `containers/`, `limits/`, `mounts/`, `images/` and `render/`) | Project images, setup, checks, check slots and CPU slices, containers, the egress proxy, memory caps. |
 | Git | `git/`, `git/rebase/` (with `carry/`), `git/naming/` | Worktrees, fetch, rebase with its journal, squash, merge-tree, branch and commit names. |
-| Storage | `history/` (in `runs/`, `commands/`, `visits/`, `agent-calls/`, `backlog/`, `stats/`, `documents/`, `waits/`, `accounts/`, `database/`, `files/`, `kept-figures/` and `upgrade/`), `history/migrations/` | SQLite in WAL mode, entities, repositories, guarded migrations, visits, waits, stalls. |
+| Storage | `history/` (in `runs/`, `commands/`, `visits/`, `agent-calls/`, `backlog/`, `stats/`, `documents/`, `waits/`, `accounts/`, `database/`, `files/`, `kept-figures/` and `upgrade/`), `history/migrations/` | PostgreSQL with a pool, entities, repositories, additive migrations in `history/migrations/postgres/` (the frozen SQLite list in `history/migrations/` stays for the one-time move), a dump before a migration, visits, waits, stalls. |
 | Integrations | `integrations/code-host/` (with `calls/` and `login/`), `issue-tracker/`, `linked-pages/`, `requirements-source/` | Adapters for GitHub, GitLab, Jira, Confluence, Drive and pasted pages. |
 | Access | `auth/` (in `sessions/`, `people/`, `guard/`, `tokens/`, `oauth/` and `connections/`), `config/` (in `env/`, `defaults/` and `agents/`) | People, sessions, tokens, OAuth apps, connections, the secret box, env and redaction. |
 | Shared language | `contract/` (in `states/`, `reasons/`, `commands/`, `documents/`, `readable-log/`, `steps/`, `backlog/`, `views/` and `people/`), `core/` (in `output/`, `runtime/`, `errors/`, `files/` and `input/`) | Types and words shared with the dashboard: states, reasons, error codes, steps, commands, and the clock. |
@@ -227,7 +227,7 @@ Each process has its own file under `architecture/` with its target and its rule
 - [3.16 Recovery after a crash or restart](architecture/recovery-after-a-crash-or-restart.md): one reconciler looks at every run and command after a crash or restart, and a stall watch and a planned pause cover the rest, so nothing needs a person to edit data.
 - [3.17 Backlog](architecture/backlog.md): each tick the scheduler merges the done tasks, starts the ready ones and says what every waiting task waits for, and tasks that share a file go one after another.
 - [3.18 Limits, cost and estimates](architecture/limits-cost-and-estimates.md): money, step and agent limits stop a run in a wait that names the limit, the run's one budget is `MAX_RUN_USD`, and every call is one row of the log.
-- [3.19 Storage and housekeeping](architecture/storage-and-housekeeping.md): one SQLite database in WAL mode with additive migrations, documents appended and never rewritten, one door to change a run's row, a disk guard and retention.
+- [3.19 Storage and housekeeping](architecture/storage-and-housekeeping.md): one PostgreSQL database with additive migrations, documents appended and never rewritten, one door to change a run's row, a disk guard and retention.
 - [3.20 People, access and connections](architecture/people-access-and-connections.md): sign-in through a code host or a token, each person's own encrypted connections, a guard on every mutating request, and secrets never logged or sent to the browser.
 - [3.21 Integrations](architecture/integrations.md): each vendor is one adapter behind the interface of its kind, found by folder, with a fake of each kind for the tests.
 - [3.22 Sandbox and network](architecture/sandbox-and-network.md): a container holds only its run's worktrees, runs with no privileges, reaches the network only through the egress proxy and never outlives its step.
@@ -249,3 +249,6 @@ Each process has its own file under `architecture/` with its target and its rule
 5. **The IDE bridge goes**, and with it `chat`, `shell`, `rewind`, the snapshots and the CLI login flow.
    A person steers only through planners (rule 9).
 6. **The backlog planner's turns go through the same door** as every other agent start (rule 2).
+7. **PostgreSQL replaces SQLite** (15.12).
+   Every statement of the SQLite driver ran on the main thread, and the stall watch recorded gaps of seconds that began in the backlog reads and the reconciler pass.
+   The database now runs as its own service with a pool, so no database work blocks the main loop.

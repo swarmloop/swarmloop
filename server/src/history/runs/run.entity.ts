@@ -38,7 +38,7 @@ export class RunEntity {
   @Column({ name: 'agent_calls', type: 'integer', default: 0 })
   agentCalls!: number;
 
-  @Column({ name: 'spent_usd', type: 'float', default: 0 })
+  @Column({ name: 'spent_usd', type: 'double precision', default: 0 })
   spentUsd!: number;
 
   /** Kept figure: every token of the run's call rows, written by the one writer of those rows. */
@@ -50,7 +50,7 @@ export class RunEntity {
   activeMs!: number;
 
   /** Kept figure: the highest CPU peak of the run's step rows. */
-  @Column({ name: 'cpu_peak', type: 'float', default: 0 })
+  @Column({ name: 'cpu_peak', type: 'double precision', default: 0 })
   cpuPeak!: number;
 
   /** Kept figure: the highest memory peak of the run's step rows. */

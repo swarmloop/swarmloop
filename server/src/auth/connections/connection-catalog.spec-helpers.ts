@@ -12,7 +12,7 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { HistoryModule } from '../../history/history.module';
 import type { Connection } from '../../integrations/connection';
 import { SandboxService } from '../../sandbox/sandbox.service';
-import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
+import { databaseEnvText, seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { AuthService } from '../sessions/auth.service';
 import { CONNECTIONS } from './connection-catalog';
 import { ConnectionCatalogModule } from '../connection-catalog.module';
@@ -53,6 +53,7 @@ function envFile(root: string, overrides: Record<string, string>): string {
     SWARMLOOP_API_HOST: '127.0.0.1',
     SWARMLOOP_ROOT: root,
     SWARMLOOP_TOKEN: 'test-admin-token',
+    ...databaseEnvText(root),
   };
   return `${Object.entries({ ...defaults, ...overrides })
     .map(([name, value]) => `${name}=${value}`)
@@ -75,7 +76,7 @@ export async function start(
   cli?: object,
 ): Promise<Started> {
   const root = await mkdtemp(join(tmpdir(), 'connection-catalog-'));
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   await writeFile(join(root, '.env'), envFile(root, env));
   const clock = new FakeClock();
   const sandbox = {

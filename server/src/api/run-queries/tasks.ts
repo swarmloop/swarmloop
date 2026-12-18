@@ -42,7 +42,7 @@ export async function tasksAndEta(
   children: RunEntity[],
   own: Pick<FlowView, 'state' | 'stateReason' | 'outcome'>,
 ): Promise<Pick<FlowView, 'tasks' | 'taskLine' | 'mergeQueue' | 'decisions' | 'eta'>> {
-  await sources.waitLog.settled();
+  await sources.waitLog.idle();
   const table = await sources.etaSummary.table();
   const waits = await sources.waitLog.waitsOf([run.id, ...children.map((child) => child.id)]);
   const relaunches = await relaunchSteps(sources.flows, sources.visits, [

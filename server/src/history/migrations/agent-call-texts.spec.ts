@@ -2,11 +2,9 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { GuardedDataSource } from '../database/guarded-data-source';
-import { historyDatabaseOptions } from '../history.module';
 import { AgentCallTexts1799700000000 } from './1799700000000-agent-call-texts';
 import { migrations } from './index';
-import { insert } from './migration-insert.spec-helpers';
+import { insert, oldDatabaseOptions } from './migration-insert.spec-helpers';
 
 async function call(old: DataSource, values: Record<string, string | number>): Promise<number> {
   await insert(old, 'agent_exchanges', { step_stat_id: 1, model: 'opus', ...values });
@@ -16,7 +14,7 @@ async function call(old: DataSource, values: Record<string, string | number>): P
 
 async function seedOldDatabase(directory: string): Promise<Record<string, number>> {
   const old = new DataSource({
-    ...historyDatabaseOptions(directory),
+    ...oldDatabaseOptions(directory),
     migrations: migrations.slice(0, migrations.indexOf(AgentCallTexts1799700000000)),
   });
   await old.initialize();
@@ -42,7 +40,7 @@ describe('AgentCallTexts migration', () => {
   beforeEach(async () => {
     directory = mkdtempSync(join(tmpdir(), 'swarmloop-agent-call-texts-'));
     ids = await seedOldDatabase(directory);
-    dataSource = await new GuardedDataSource(historyDatabaseOptions(directory)).initialize();
+    dataSource = await new DataSource(oldDatabaseOptions(directory)).initialize();
   });
 
   afterEach(async () => {
@@ -81,10 +79,6 @@ describe('AgentCallTexts migration', () => {
     expect(rows.map((row) => row.own_usd)).toEqual([1.5, 0.5, 0, 0, 2]);
     expect(columns.map((column) => column.name)).not.toContain('request_text');
     expect(columns.map((column) => column.name)).not.toContain('response_text');
-  });
-
-  it('says it deletes data, so the server compacts the database once after it', () => {
-    expect(new AgentCallTexts1799700000000().deletesData).toBe(true);
   });
 
   it('runs again on a database that has no old columns and changes nothing', async () => {

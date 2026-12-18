@@ -59,17 +59,19 @@ describe('AgentCallRepository', () => {
       await db.app.get(RunRepository).begin('run-1', 'implement');
       await data.query(
         `INSERT INTO backlog_turns (backlog_id, turn_key, status, runtime, model, usd, created_at)
-         VALUES (1, 'turn-1', 'running', 'claude', 'opus', 0, ?)`,
+         VALUES (1, 'turn-1', 'running', 'claude', 'opus', 0, $1)`,
         [AT],
       );
       const id = await log.open(start({ turnKey: 'turn-1' }));
       await log.addRequest(id, request());
       await log.addRequest(id, request({ input: 1, cacheRead: 2, cacheWrite: 3, output: 4, usd: 0.25 }));
       const [run] = await data.query(`SELECT spent_usd AS usd, tokens FROM runs WHERE key = 'run-1'`);
-      const [turn] = await data.query(`SELECT usd, tokens_in AS tokensIn, tokens_out AS tokensOut FROM backlog_turns`);
+      const [turn] = await data.query(
+        `SELECT usd, tokens_in AS "tokensIn", tokens_out AS "tokensOut" FROM backlog_turns`,
+      );
       expect(run).toEqual({ usd: 0.75, tokens: 135 + 10 });
       expect(turn).toEqual({ usd: 0.75, tokensIn: 136, tokensOut: 9 });
-      const [row] = await data.query(`SELECT kept FROM agent_exchanges WHERE id = ?`, [id]);
+      const [row] = await data.query(`SELECT kept FROM agent_exchanges WHERE id = $1`, [id]);
       expect(row.kept).toBe(1);
     } finally {
       await db.close();
@@ -93,11 +95,14 @@ describe('AgentCallRepository', () => {
       await db.app.get(RunRepository).begin('run-1', 'implement');
       const id = await log.open(start());
       await data.query(
-        `CREATE TRIGGER refuse_figures BEFORE UPDATE OF spent_usd ON runs BEGIN SELECT RAISE(ABORT, 'refused'); END`,
+        `CREATE FUNCTION refuse_figures() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`,
+      );
+      await data.query(
+        `CREATE TRIGGER refuse_figures BEFORE UPDATE OF spent_usd ON runs FOR EACH ROW EXECUTE FUNCTION refuse_figures()`,
       );
       await expect(log.addRequest(id, request())).rejects.toThrow('refused');
       expect(
-        await data.query(`SELECT own_usd AS usd, output_tokens AS output FROM agent_exchanges WHERE id = ?`, [id]),
+        await data.query(`SELECT own_usd AS usd, output_tokens AS output FROM agent_exchanges WHERE id = $1`, [id]),
       ).toEqual([{ usd: 0, output: 0 }]);
       expect(await data.query(`SELECT spent_usd AS usd, tokens FROM runs WHERE key = 'run-1'`)).toEqual([
         { usd: 0, tokens: 0 },

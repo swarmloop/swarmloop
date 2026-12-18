@@ -64,6 +64,8 @@ export class FinalFiguresBackfill implements OnApplicationBootstrap, OnModuleDes
   }
 
   private rest(): Promise<void> {
+    // Closed while the batch was stored: no pause is set for the close to wake.
+    if (this.closed) return Promise.resolve();
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.pause = null;

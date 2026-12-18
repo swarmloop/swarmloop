@@ -59,7 +59,7 @@ export function questionsBlock(questions: string[]): string {
 
 export async function boot(root: string, agent: jest.Mock, sandboxError?: Error, screenCapture?: ScreenCapture) {
   const assertReady = sandboxError ? jest.fn().mockRejectedValue(sandboxError) : jest.fn().mockResolvedValue(undefined);
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   return Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   })

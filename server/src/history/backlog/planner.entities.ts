@@ -76,7 +76,7 @@ export class BacklogTurnEntity {
   @Column({ name: 'tokens_out', type: 'integer', default: 0 })
   tokensOut!: number;
 
-  @Column({ type: 'float', default: 0 })
+  @Column({ type: 'double precision', default: 0 })
   usd!: number;
 
   @Column({ name: 'duration_ms', type: 'integer', default: 0 })

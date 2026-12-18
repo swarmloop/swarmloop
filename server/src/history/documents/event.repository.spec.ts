@@ -44,7 +44,7 @@ describe('EventRepository', () => {
       const run = await db.app.get(RunRepository).begin('run-returns', 'code-review');
       const returns = async () =>
         (
-          await db.app.get(DataSource).query<{ returns: number }[]>(`SELECT returns FROM runs WHERE id = ?`, [run.id])
+          await db.app.get(DataSource).query<{ returns: number }[]>(`SELECT returns FROM runs WHERE id = $1`, [run.id])
         )[0].returns;
       await events.recordLoop(run, 'review', 1, 'first');
       await events.recordLoop(run, 'checks', 1, 'again');

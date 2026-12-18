@@ -1,19 +1,19 @@
-import Database from 'better-sqlite3';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs';
+import 'reflect-metadata';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { gunzipSync, gzipSync } from 'zlib';
-import { readFileSync } from 'fs';
-import type { MigrationInterface, QueryRunner } from 'typeorm';
+import { DataSource, type MigrationInterface, type QueryRunner } from 'typeorm';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { FakeClock } from '../../core/fake-clock.spec-helpers';
+import { emptyDatabase, migratedDatabase, type PostgresDatabase } from '../../testing/postgres-database.spec-helpers';
+import { postgresMigrations } from '../migrations/postgres';
 import { GuardedDataSource } from './guarded-data-source';
-import { historyDatabaseOptions } from '../history.module';
-import { migrations } from '../migrations';
-import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
+import type { Dump } from './postgres-dump';
 
 /** A newer version: `count` more migrations than the current list. */
 function release(count: number) {
   return Array.from({ length: count }, (_, index) => {
-    const timestamp = 1799000000000 + index;
+    const timestamp = 1900000000000 + index;
     return class implements MigrationInterface {
       name = `Later${timestamp}`;
       async up(queryRunner: QueryRunner): Promise<void> {
@@ -24,168 +24,166 @@ function release(count: number) {
   });
 }
 
-async function start(directory: string, later = 0): Promise<void> {
-  const options = { ...historyDatabaseOptions(directory), migrations: [...migrations, ...release(later)] };
-  const dataSource = new GuardedDataSource(options);
-  try {
-    await dataSource.initialize();
-  } finally {
-    if (dataSource.isInitialized) {
+describe('migration guard', () => {
+  let directory: string;
+  let database: PostgresDatabase;
+  let clock: FakeClock;
+  let dumps: { database: unknown; file: string }[];
+  let fail: Error | null;
+
+  /** A dump that writes a marker file, so no pg_dump runs here. */
+  const dump: Dump = async (options, file) => {
+    if (fail) throw fail;
+    dumps.push({ database: options.database, file });
+    writeFileSync(file, 'dump');
+  };
+
+  async function start(later = 0): Promise<void> {
+    clock.advance(1000);
+    const dataSource = new GuardedDataSource(
+      { ...database.options, migrations: [...postgresMigrations(directory), ...release(later)], migrationsRun: true },
+      join(directory, 'data'),
+      clock,
+      dump,
+    );
+    try {
+      await dataSource.initialize();
+    } finally {
+      if (dataSource.isInitialized) await dataSource.destroy();
+    }
+  }
+
+  async function tables(): Promise<string[]> {
+    const dataSource = await new DataSource(database.options).initialize();
+    try {
+      const found = await dataSource.query<{ table_name: string }[]>(
+        'SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()',
+      );
+      return found.map((row) => row.table_name);
+    } finally {
       await dataSource.destroy();
     }
   }
-}
 
-function tables(directory: string): string[] {
-  const db = new Database(join(directory, 'data', 'swarmloop.sqlite'), { readonly: true });
-  try {
-    return (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[]).map(
-      (row) => row.name,
-    );
-  } finally {
-    db.close();
+  function backups(): string[] {
+    const folder = join(directory, 'data', 'backups');
+    return existsSync(folder) ? readdirSync(folder).filter((name) => /\.(dump|sqlite(\.gz)?)$/.test(name)) : [];
   }
-}
 
-function backups(directory: string): string[] {
-  return readdirSync(join(directory, 'data', 'backups')).filter((name) => /\.sqlite(\.gz)?$/.test(name));
-}
-
-/** Gunzips a backup next to itself and opens it, the way `gunzip -c` restores it. */
-function openBackup(directory: string, file: string): Database.Database {
-  const restored = join(directory, 'restored.sqlite');
-  writeFileSync(restored, gunzipSync(readFileSync(join(directory, 'data', 'backups', file))));
-  return new Database(restored, { readonly: true });
-}
-
-/** A plain backup of an older version, with its time in the name. */
-function oldBackup(directory: string, time: string): string {
-  const name = `swarmloop-${time}.sqlite`;
-  mkdirSync(join(directory, 'data', 'backups'), { recursive: true });
-  writeFileSync(join(directory, 'data', 'backups', name), 'plain database');
-  return name;
-}
-
-describe('migration guard', () => {
-  let directory: string;
+  /** A backup of an older version, with its time in the name. */
+  function oldBackup(time: string, extension = 'sqlite'): string {
+    const name = `swarmloop-${time}.${extension}`;
+    mkdirSync(join(directory, 'data', 'backups'), { recursive: true });
+    writeFileSync(join(directory, 'data', 'backups', name), 'old database');
+    return name;
+  }
 
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), 'swarmloop-guard-'));
+    clock = new FakeClock();
+    dumps = [];
+    fail = null;
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await database.close();
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it('makes no backup for a fresh database', async () => {
-    await start(directory);
+  describe('on an empty database', () => {
+    beforeEach(async () => {
+      database = await emptyDatabase();
+    });
 
-    expect(existsSync(join(directory, 'data', 'backups'))).toBe(false);
-    expect(tables(directory)).not.toContain('release_meta');
+    it('makes no dump for a fresh database', async () => {
+      await start();
+
+      expect(dumps).toEqual([]);
+      expect(existsSync(join(directory, 'data', 'backups'))).toBe(false);
+      expect(await tables()).toContain('runs');
+    });
   });
 
-  it('backs up an existing database before a pending migration, and no session folder next to it', async () => {
-    seedMigratedDatabase(directory);
-    const db = new Database(join(directory, 'data', 'swarmloop.sqlite'));
-    db.exec(`INSERT INTO checkouts (name, path) VALUES ('main', '/work/main')`);
-    db.close();
-    writeFileSync(join(directory, 'data', 'PROJ-1-plan-session.json'), '{}');
+  describe('on a migrated database', () => {
+    beforeEach(async () => {
+      database = await migratedDatabase();
+    });
 
-    await start(directory, 1);
+    it('dumps an existing database into data/backups before a pending migration', async () => {
+      await start(1);
 
-    const [file] = backups(directory);
-    expect(file).toMatch(/^swarmloop-\d{4}-\d\d-\d\dT.+\.sqlite\.gz$/);
-    const backup = openBackup(directory, file);
-    expect(backup.prepare('SELECT name FROM checkouts').all()).toEqual([{ name: 'main' }]);
-    backup.close();
-    // The sessions are rows of the backed-up database; no file of data/ is read or copied.
-    expect(existsSync(join(directory, 'data', 'backups', file.replace('.sqlite.gz', '.sessions')))).toBe(false);
-    expect(tables(directory)).toContain('later_1799000000000');
-  });
+      const [file] = backups();
+      expect(file).toMatch(/^swarmloop-\d{4}-\d\d-\d\dT.+\.dump$/);
+      expect(dumps).toEqual([{ database: database.name, file: join(directory, 'data', 'backups', file) }]);
+      expect(readFileSync(dumps[0].file, 'utf8')).toBe('dump');
+      expect(await tables()).toContain('later_1900000000000');
+    });
 
-  it('does not migrate when the backup fails', async () => {
-    seedMigratedDatabase(directory);
-    writeFileSync(join(directory, 'data', 'backups'), 'a file where the directory should be');
+    it('does not migrate when the dump fails, and says what failed and that nothing was migrated', async () => {
+      fail = new SwarmloopError('pg_dump failed (no server), so nothing was migrated');
 
-    await expect(start(directory, 1)).rejects.toThrow('was not migrated');
+      await expect(start(1)).rejects.toThrow('nothing was migrated');
 
-    expect(tables(directory)).not.toContain('later_1799000000000');
-  });
+      expect(await tables()).not.toContain('later_1900000000000');
+    });
 
-  it('refuses an older server on a newer database and names the backup', async () => {
-    seedMigratedDatabase(directory);
-    await start(directory, 1);
-    const [file] = backups(directory);
+    it('stops the start with what failed and that nothing was migrated when the backup folder cannot be made', async () => {
+      mkdirSync(join(directory, 'data'), { recursive: true });
+      writeFileSync(join(directory, 'data', 'backups'), 'a file where the folder should be');
 
-    const refused = start(directory);
+      await expect(start(1)).rejects.toThrow('nothing was migrated');
 
-    await expect(refused).rejects.toThrow(file);
-    await expect(refused).rejects.toThrow(
-      `gunzip -c ${join(directory, 'data', 'backups', file)} > ${join(directory, 'data', 'swarmloop.sqlite')}`,
-    );
-    await expect(refused).rejects.toThrow('Later1799000000000');
-  });
+      expect(dumps).toEqual([]);
+      expect(await tables()).not.toContain('later_1900000000000');
+    });
 
-  it('starts the same version again without a backup', async () => {
-    await start(directory, 1);
+    it('refuses an older server on a newer database and names the dump and its restore command', async () => {
+      await start(1);
+      const [file] = backups();
 
-    await expect(start(directory, 1)).resolves.toBeUndefined();
-    expect(existsSync(join(directory, 'data', 'backups'))).toBe(false);
-  });
+      const refused = start();
 
-  it('keeps the last 3 backups', async () => {
-    seedMigratedDatabase(directory);
-    for (let later = 1; later <= 5; later += 1) {
-      await start(directory, later);
-    }
+      await expect(refused).rejects.toThrow(file);
+      await expect(refused).rejects.toThrow(
+        `pg_restore --clean --if-exists -h ${String(database.options.host)} -p ${String(database.options.port)} -U ${String(database.options.username)} -d ${database.name} ${join(directory, 'data', 'backups', file)}`,
+      );
+      await expect(refused).rejects.toThrow('Later1900000000000');
+    });
 
-    expect(backups(directory)).toHaveLength(3);
-  });
+    it('starts the same version again without a second dump', async () => {
+      await start(1);
+      await start(1);
 
-  it('compresses an old plain backup on start, even when no migration is due', async () => {
-    seedMigratedDatabase(directory);
-    const name = oldBackup(directory, '2025-01-01T00-00-00-000Z');
+      expect(dumps).toHaveLength(1);
+    });
 
-    await start(directory);
+    it('keeps the last 3 dumps', async () => {
+      for (let later = 1; later <= 5; later += 1) {
+        await start(later);
+      }
 
-    expect(backups(directory)).not.toContain(name);
-    expect(gunzipSync(readFileSync(join(directory, 'data', 'backups', `${name}.gz`))).toString()).toBe(
-      'plain database',
-    );
-  });
+      expect(backups()).toHaveLength(3);
+    });
 
-  it('only deletes a plain backup that has a compressed twin', async () => {
-    seedMigratedDatabase(directory);
-    const name = oldBackup(directory, '2025-01-01T00-00-00-000Z');
-    writeFileSync(join(directory, 'data', 'backups', `${name}.gz`), gzipSync('already'));
+    it('keeps the newest 3 across dumps and old sqlite backups, with their session folders', async () => {
+      const oldest = oldBackup('2020-01-01T00-00-00-000Z');
+      oldBackup('2020-01-02T00-00-00-000Z', 'sqlite.gz');
+      mkdirSync(join(directory, 'data', 'backups', oldest.replace('.sqlite', '.sessions')));
 
-    await start(directory);
+      await start(1);
+      await start(2);
 
-    expect(gunzipSync(readFileSync(join(directory, 'data', 'backups', `${name}.gz`))).toString()).toBe('already');
-    expect(backups(directory)).toEqual([`${name}.gz`]);
-  });
+      expect(backups()).toHaveLength(3);
+      expect(backups().some((name) => name.includes('2020-01-01'))).toBe(false);
+      expect(existsSync(join(directory, 'data', 'backups', oldest.replace('.sqlite', '.sessions')))).toBe(false);
+    });
 
-  it('keeps the newest 3 across plain and compressed backups, with their session folders', async () => {
-    seedMigratedDatabase(directory);
-    const old = oldBackup(directory, '2020-01-01T00-00-00-000Z');
-    oldBackup(directory, '2020-01-02T00-00-00-000Z');
-    mkdirSync(join(directory, 'data', 'backups', old.replace('.sqlite', '.sessions')));
-    await start(directory, 1);
-    await start(directory, 2);
+    it('compresses an old plain backup on start, even when no migration is due', async () => {
+      const name = oldBackup('2025-01-01T00-00-00-000Z');
 
-    expect(backups(directory)).toHaveLength(3);
-    expect(backups(directory).some((name) => name.includes('2020-01-01'))).toBe(false);
-    expect(existsSync(join(directory, 'data', 'backups', old.replace('.sqlite', '.sessions')))).toBe(false);
-  });
+      await start();
 
-  it('names a plain legacy backup with cp when it is the newest', async () => {
-    seedMigratedDatabase(directory);
-    await start(directory, 1);
-    const [file] = backups(directory);
-    rmSync(join(directory, 'data', 'backups', file));
-    const plain = oldBackup(directory, '2026-01-01T00-00-00-000Z');
-    writeFileSync(join(directory, 'data', 'backups', plain), 'x');
-
-    await expect(start(directory)).rejects.toThrow(`cp `);
+      expect(backups()).toEqual([`${name}.gz`]);
+    });
   });
 });

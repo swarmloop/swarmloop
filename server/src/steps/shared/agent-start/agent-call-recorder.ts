@@ -30,6 +30,8 @@ const MINUTE_MS = 60_000;
 @Injectable()
 export class AgentCallRecorder {
   private readonly logger = new Logger(AgentCallRecorder.name);
+  /** The calls whose rows are open: a launch that starts reads the spend only once their requests are persisted. */
+  private readonly open = new Set<OpenCall>();
 
   constructor(
     private readonly calls: AgentCallRepository,
@@ -51,13 +53,18 @@ export class AgentCallRecorder {
       chatIdleMin: last ? this.idleMinutes(last) : undefined,
       startReason: opening.followUp ? 'follow-up' : opening.replacesId !== undefined ? 'failover' : context.startReason,
     });
+    await Promise.all([...this.open].map((call) => call.idle()));
     const before = await this.spendBefore(context, opening.chatId, last);
     const id = await this.calls.open(draft);
     // The ties its events name are known before the call runs, so a call that dies keeps them.
     if (request.call?.ties) {
       await this.calls.setTies(id, await request.call.ties(undefined));
     }
-    return new OpenCall(id, before, draft, this.calls, this.clock, this.logger);
+    const call = new OpenCall(id, before, draft, this.calls, this.clock, this.logger, (ended) =>
+      this.open.delete(ended),
+    );
+    this.open.add(call);
+    return call;
   }
 
   /** Writes the row of a start the door refused, with its reason. */

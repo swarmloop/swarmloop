@@ -28,6 +28,8 @@ export class Housekeeping implements OnModuleDestroy {
   private freeTimer: NodeJS.Timeout | null = null;
   /** The remote list refreshes that were started and not yet ended, one after another. */
   private remoteRefresh: Promise<void> = Promise.resolve();
+  private readonly passes = new Set<Promise<void>>();
+  private freeing = false;
 
   constructor(
     private readonly config: AppConfig,
@@ -156,19 +158,35 @@ export class Housekeeping implements OnModuleDestroy {
     this.timer = markedInterval(
       'housekeeping prune',
       () => {
-        void this.disk.pruneDocker();
-        void this.sweepUploads();
-        void this.applyRetention();
-        void this.attempt('runtime models were not refreshed', () => this.runtimeModels.refreshDue());
-        void this.refreshRemotes();
+        this.track(this.disk.pruneDocker());
+        this.track(this.sweepUploads());
+        this.track(this.applyRetention());
+        this.track(this.attempt('runtime models were not refreshed', () => this.runtimeModels.refreshDue()));
+        this.track(this.refreshRemotes());
       },
       DAY_MS,
     );
     this.freeTimer = markedInterval(
       'housekeeping free runs',
-      () => void this.everyFewMinutes(),
+      () => this.freeSettledPass(),
       this.config.env.MERGE_WATCH_MIN * 60_000,
     );
+  }
+
+  /** A pass the timers started: the module waits for it, so no pass reads or writes after it closes. */
+  private track(pass: Promise<unknown>): void {
+    const tracked = pass.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.passes.add(tracked);
+    void tracked.then(() => this.passes.delete(tracked));
+  }
+
+  /** Resolves when every pass the timers started has ended, those they start meanwhile included. */
+  async idle(): Promise<void> {
+    while (this.passes.size > 0) await Promise.all([...this.passes]);
+    await this.remoteRefresh;
   }
 
   /** Removes the staged uploads that no message or run took within a day. */
@@ -178,6 +196,13 @@ export class Housekeeping implements OnModuleDestroy {
     } catch (error) {
       this.logger.warn(`staged uploads were not swept: ${String(error)}`);
     }
+  }
+
+  /** The pass every few minutes: a tick that finds the last pass still running leaves it to end, so passes never pile up behind a slow one. */
+  private freeSettledPass(): void {
+    if (this.freeing) return;
+    this.freeing = true;
+    this.track(this.everyFewMinutes().finally(() => (this.freeing = false)));
   }
 
   private async everyFewMinutes(): Promise<void> {
@@ -226,7 +251,7 @@ export class Housekeeping implements OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     this.stop();
-    await this.remoteRefresh;
+    await this.idle();
   }
 
   private stop(): void {

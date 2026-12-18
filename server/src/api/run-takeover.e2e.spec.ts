@@ -46,7 +46,7 @@ describe('a person takes over a run recorded as machine', () => {
       await app.app
         .get(DataSource)
         .query<{ started_by: string | null; agents: string | null; owner_since: string | null }[]>(
-          'SELECT started_by, agents, owner_since FROM runs WHERE key = ?',
+          'SELECT started_by, agents, owner_since FROM runs WHERE key = $1',
           [key],
         )
     )[0];

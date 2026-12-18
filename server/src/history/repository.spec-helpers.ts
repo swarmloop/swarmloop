@@ -10,13 +10,13 @@ import { Clock } from '../core/clock';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { HistoryModule } from './history.module';
 import { LiveModule } from '../live/live.module';
-import { seedMigratedDatabase } from '../testing/migrated-database.spec-helpers';
+import { closeMigratedDatabase, seedMigratedDatabase } from '../testing/migrated-database.spec-helpers';
 import type { VisitDraft } from './visits/visit';
 import { AgentCallRepository } from './agent-calls/agent-call.repository';
 
 export async function repositoryDatabase() {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-repository-'));
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   const clock = new FakeClock();
   const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: root }));
 
@@ -43,11 +43,13 @@ export async function repositoryDatabase() {
         try {
           await app.close();
         } finally {
+          await closeMigratedDatabase(root);
           rmSync(root, { recursive: true, force: true });
         }
       },
     };
   } catch (error) {
+    await closeMigratedDatabase(root);
     rmSync(root, { recursive: true, force: true });
     throw error;
   }
