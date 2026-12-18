@@ -72,7 +72,8 @@ The rules are in [Sandbox and network](../architecture/sandbox-and-network.md).
 The server keeps one PostgreSQL history of every run: its prompt, each document a step wrote, each model request and response, each return, each call to the code host and the tracker, tokens, dollars, CPU and memory.
 An identical document is stored once.
 The data volume `swarmloop-data` holds secrets (the Codex login), and the volume `swarmloop-postgres` holds the database, which also holds the agents' chat sessions.
-Never share either volume and never serve either.
+The volume `swarmloop-database-password` holds the database password.
+Never share any of these three volumes and never serve one.
 The dashboard mounts no host folder and reads step logs only through the API ([Storage and housekeeping](../architecture/storage-and-housekeeping.md)).
 
 ## Rebase in one click

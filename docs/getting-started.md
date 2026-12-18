@@ -76,6 +76,9 @@ git pull && docker compose up -d --build --wait && echo "swarmloop is ready: $(d
 
 - To stay on one release, set `SWARMLOOP_VERSION` in `.env`, for example `0.2.0`.
 - If your `.env` still has a `COMPOSE_FILE=compose.yml:compose.build.yml` line, delete it: that file is gone, and Compose refuses to start while the line is there.
+- An install whose database was made before the stack made its own password sets `DATABASE_PASSWORD` in `.env` to the password its database was made with, the default of its earlier `compose.yml`, before it updates.
+  Otherwise the stack makes a new random password while PostgreSQL keeps the one its volume was made with, so the server no longer reaches its database and the stack does not start.
+  To recover, set `DATABASE_PASSWORD` that way and start the stack again.
 - Before it migrates the database, the server runs a `pg_dump` into `/app/data/backups` in the data volume and keeps the last 3.
   List the backups with `docker compose exec server ls /app/data/backups` and copy one out with `docker compose cp server:/app/data/backups/<file> .`.
   Each run's files are in the volume too, in `/app/data/runs/<run>`, its logs in `/app/data/runs/<run>/logs`; list and copy them the same way.
