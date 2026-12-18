@@ -192,8 +192,38 @@ export function listJobs(status: string, jobs: boolean): boolean {
   return status === 'success' || status === 'failed' || status === 'canceled';
 }
 
+interface GithubStep {
+  name?: string;
+  number?: number;
+  conclusion?: string | null;
+}
+
+/** The runner's own set-up step is the first step of every job. */
+const SETUP_STEP_NUMBER = 1;
+
+/** A step that runs the checkout action: it needs the host, so it is not a step of the project. */
+const CHECKOUT_STEP = /\bactions\/checkout\b/;
+
+/** Whether a failed job failed before a step of the project ran, from the steps the host lists; undefined when it lists none. */
+function failedBeforeSteps(steps: unknown): boolean | undefined {
+  if (!Array.isArray(steps)) {
+    return undefined;
+  }
+  if (steps.length === 0) {
+    return true;
+  }
+  const first = (steps as GithubStep[]).find((step) => step.conclusion === 'failure');
+  return first !== undefined && (first.number === SETUP_STEP_NUMBER || CHECKOUT_STEP.test(first.name ?? ''));
+}
+
 export function asJob(row: unknown): PipelineJob | null {
-  const job = row as { id?: number; name?: string; conclusion?: string | null; status?: string } | null;
+  const job = row as {
+    id?: number;
+    name?: string;
+    conclusion?: string | null;
+    status?: string;
+    steps?: unknown;
+  } | null;
   if (!job?.id) {
     return null;
   }
@@ -205,7 +235,15 @@ export function asJob(row: unknown): PipelineJob | null {
   };
   const finished = job.conclusion ? done[job.conclusion] : undefined;
   if (finished) {
-    return { id: job.id, name: job.name ?? String(job.id), stage: '', status: finished, allowFailure: false };
+    const before = finished === 'failed' ? failedBeforeSteps(job.steps) : undefined;
+    return {
+      id: job.id,
+      name: job.name ?? String(job.id),
+      stage: '',
+      status: finished,
+      allowFailure: false,
+      ...(before === undefined ? {} : { failedBeforeSteps: before }),
+    };
   }
   if (job.status && job.status !== 'completed') {
     return { id: job.id, name: job.name ?? String(job.id), stage: '', status: job.status, allowFailure: false };

@@ -5,6 +5,7 @@ import { git } from '../../../git/git';
 import { git as quietGit, requireTree } from '../../../git/worktree-tree';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { remoteProject } from '../../merge-request/record';
+import { appChecksIn, ciCause, didNotRun, type CiCause } from '../../shared/ci-outage/outage-cause';
 
 export interface Seen {
   project: string;
@@ -144,14 +145,11 @@ export async function staleRepos(
   return lines;
 }
 
-const NOT_RUN = ['queued', 'pending', 'waiting', 'created', 'waiting_for_resource', 'canceled', 'startup_failure'];
-
-type CiCause = 'failed' | 'not-run' | 'timeout';
 export type InfraCode = 'CI_NOT_RUN' | 'CI_TIMEOUT';
 
 /** The checks of a commit that no workflow ran (code scanning, an external app) and whose status is in `counted`. */
 export function appChecks(item: Seen, counted: string[]): PipelineCheck[] {
-  return item.checks.filter((check) => check.counts && !check.workflow && counted.includes(check.status));
+  return appChecksIn(item.checks, counted);
 }
 
 /** The note of a wait that ended while app checks were still pending, or null when none were. */
@@ -162,15 +160,10 @@ export function pendingNote(seen: Seen[], minutes: number): string | null {
 
 /** Why a finished run is red: a failed job (or no job to tell), jobs that never ran, or only timed-out jobs. */
 export function classify(seen: Seen[]): CiCause {
-  const statuses = seen.flatMap((item) => item.runs.flatMap((run) => run.jobs.map((job) => job.status)));
-  if (
-    statuses.length === 0 ||
-    statuses.includes('failed') ||
-    seen.some((item) => appChecks(item, ['failed']).length > 0)
-  ) {
-    return 'failed';
-  }
-  return statuses.some((status) => NOT_RUN.includes(status)) ? 'not-run' : 'timeout';
+  return ciCause(
+    seen.flatMap((item) => item.runs),
+    seen.flatMap((item) => item.checks),
+  );
 }
 
 /** The pipeline log of a run that did not run its jobs: one line with the code, then one `job:` line per job. */
@@ -180,10 +173,8 @@ export function renderInfra(code: InfraCode, seen: Seen[], notes: string): strin
     const lines = unstarted.map((run) => `${code}: CI host did not start run ${run.id} ${run.url}`.trim());
     return `${lines.join('\n')}\n`;
   }
-  const wanted = code === 'CI_TIMEOUT' ? ['timed_out'] : NOT_RUN;
-  const names = seen.flatMap((item) =>
-    item.runs.flatMap((run) => run.jobs.filter((job) => wanted.includes(job.status)).map((job) => job.name)),
-  );
+  const wanted = (job: PipelineJob): boolean => (code === 'CI_TIMEOUT' ? job.status === 'timed_out' : didNotRun(job));
+  const names = seen.flatMap((item) => item.runs.flatMap((run) => run.jobs.filter(wanted).map((job) => job.name)));
   const url = seen.find((item) => item.url)?.url ?? '';
   const what = code === 'CI_TIMEOUT' ? `${names.join(', ')} timed out` : `CI did not run ${names.join(', ')}`;
   const line = [`${code}: ${what}${notes ? `: ${notes}` : ''}`, url].filter(Boolean).join(' ');

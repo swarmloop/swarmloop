@@ -119,6 +119,51 @@ describe('github host', () => {
     ]);
   });
 
+  it('says whether a failed job failed before a step of the project ran', async () => {
+    const step = (number: number, name: string, conclusion: string) => ({ number, name, conclusion });
+    mockFetch([
+      { workflow_runs: [{ id: 9, event: 'push', head_sha: 'abc', status: 'completed', conclusion: 'failure' }] },
+      {
+        jobs: [
+          {
+            id: 1,
+            name: 'checkout fails',
+            status: 'completed',
+            conclusion: 'failure',
+            steps: [step(1, 'Set up job', 'success'), step(2, 'Run actions/checkout@v4', 'failure')],
+          },
+          {
+            id: 2,
+            name: 'test fails',
+            status: 'completed',
+            conclusion: 'failure',
+            steps: [
+              step(1, 'Set up job', 'success'),
+              step(2, 'Run actions/checkout@v4', 'success'),
+              step(3, 'Run npm test', 'failure'),
+            ],
+          },
+          {
+            id: 3,
+            name: 'set-up fails',
+            status: 'completed',
+            conclusion: 'failure',
+            steps: [step(1, 'Set up job', 'failure')],
+          },
+          { id: 4, name: 'no steps', status: 'completed', conclusion: 'failure', steps: [] },
+          { id: 5, name: 'timed out', status: 'completed', conclusion: 'timed_out', steps: [] },
+        ],
+      },
+      ...QUIET,
+    ]);
+    const pipeline = await service().readBranchPipeline({
+      project: 'acme/demo',
+      ref: 'feature/PROJ-1-ship',
+      sha: 'abc',
+    });
+    expect(pipeline.snapshot?.jobs.map((job) => job.failedBeforeSteps)).toEqual([true, false, true, true, undefined]);
+  });
+
   it('explains why a conflicting pull request cannot start CI', async () => {
     const seen = mockFetch([
       [{ number: 12, head: { ref: 'feature/task', sha: 'abc' } }],

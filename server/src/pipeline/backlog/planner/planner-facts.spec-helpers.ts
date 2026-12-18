@@ -11,6 +11,7 @@ import { writeRunState } from '../../../history/run-state';
 import { StepEventLog } from '../../../history/documents/step-event.log';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import type { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
+import { MainReruns } from '../../../steps/shared/ci-outage/main-reruns';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import type { RunNames } from '../../../steps/shared/reports/run-names';
 import type { RepositoryOrigins } from '../../../steps/shared/git-work/repository-origins';
@@ -56,6 +57,7 @@ export async function plannerFacts() {
     { of: async (repo: string) => origins.get(repo) } as unknown as RepositoryOrigins,
     registry,
     { taskTitle: async () => null } as unknown as RunNames,
+    new MainReruns(db.clock),
   );
   return {
     ...db,

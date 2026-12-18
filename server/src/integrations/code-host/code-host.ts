@@ -89,6 +89,11 @@ export interface PipelineJob {
   stage: string;
   status: string;
   allowFailure: boolean;
+  /**
+   * True when a failed job failed before any of the project's own steps ran, because the host or the network could not be reached;
+   * false when it failed in a step of the project. Absent when the host does not say, which reads as a project failure.
+   */
+  failedBeforeSteps?: boolean;
 }
 
 export interface CheckAnnotation {

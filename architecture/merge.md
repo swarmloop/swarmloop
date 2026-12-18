@@ -7,6 +7,7 @@ One merge rule (rule 7) with one queue per target branch:
 - children into the epic's branch, one at a time as they turn green;
 - backlog tasks into `main`, in backlog order, by the backlog's merge mode: `green` merges on green, `ok` waits for the owner.
   Both wait for a green `main`; a `main` with no CI counts as green: the code host reports no CI for the project (`ciEnabled`), or its CI never ran on the default branch.
+  A `main` whose CI failed on an outage holds the merges as a wait with its next try while its jobs are re-run, and as a red `main` only when its re-runs run out ([backlog](backlog.md)).
 
 Every merge stores the files it changed, as the run's `merged_files` document, before its merge is recorded, so what a merged task changed outside its plan is read from its whole merge.
 The files are the run's own change, from the base tip it records ([base moves and conflicts](base-moves-and-conflicts.md), `runs.base_tips`) to the head that landed, the same for a squash, a rebase and a merge commit, and whether swarmloop or the host made the merge.

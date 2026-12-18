@@ -4,6 +4,8 @@ import type { AppConfig } from '../../config/env/env';
 import type { PipelineCheck } from '../../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { FakeClock } from '../../core/fake-clock.spec-helpers';
+import { MainReruns } from '../../steps/shared/ci-outage/main-reruns';
 import { RepositoryHost } from '../../steps/shared/git-work/repository-host';
 import type { RepositoryOrigins } from '../../steps/shared/git-work/repository-origins';
 import type { RunNames } from '../../steps/shared/reports/run-names';
@@ -44,7 +46,10 @@ function setup(allowed: string[] = []) {
   const config = { env: { SWARMLOOP_REPOS: allowed } } as unknown as AppConfig;
   return {
     fake,
-    controller: new RepositoriesController(new RepositoryHost(origins, registry, {} as RunNames), config),
+    controller: new RepositoriesController(
+      new RepositoryHost(origins, registry, {} as RunNames, new MainReruns(new FakeClock())),
+      config,
+    ),
   };
 }
 
