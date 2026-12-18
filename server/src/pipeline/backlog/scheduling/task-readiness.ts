@@ -29,9 +29,12 @@ export interface BacklogTask extends Subtask {
   unreadMerge?: string;
 }
 
-/** What a repository's main reads as; `none` is a main with no CI, and `unreadable` carries the words for why it could not be read. */
+/**
+ * What a repository's main reads as; `none` is a main with no CI, and `unreadable` carries the words for why it could not be read.
+ * A main that waits on or ended in an outage of its CI carries its `note`.
+ */
 export type MainReading =
-  | (Pick<RepositoryMainView, 'state'> & Partial<Pick<RepositoryMainView, 'head'>>)
+  | (Pick<RepositoryMainView, 'state'> & Partial<Pick<RepositoryMainView, 'head' | 'note'>>)
   | { state: 'unreadable'; note: string };
 
 /** Whether a main lets work start and merge: it is green, or it has no CI. */

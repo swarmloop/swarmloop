@@ -184,6 +184,20 @@ describe('gitlab host', () => {
     expect(JSON.stringify(result.httpCalls)).not.toContain(TOKEN);
   });
 
+  it('says whether a failed job failed on the host or in its script', async () => {
+    mockFetch([
+      [{ id: 9, status: 'failed' }],
+      { id: 9, status: 'failed' },
+      [
+        { id: 7, name: 'unit', stage: 'test', status: 'failed', failure_reason: 'runner_system_failure' },
+        { id: 8, name: 'lint', stage: 'test', status: 'failed', failure_reason: 'script_failure' },
+        { id: 9, name: 'e2e', stage: 'test', status: 'failed' },
+      ],
+    ]);
+    const result = await service().readBranchPipeline({ project: 'group/demo', ref: 'feature/PROJ-1' });
+    expect(result.snapshot?.jobs.map((job) => job.failedBeforeSteps)).toEqual([true, false, undefined]);
+  });
+
   it('ignores a pipeline for a different commit', async () => {
     mockFetch([
       [

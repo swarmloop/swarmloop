@@ -1,4 +1,6 @@
 import type { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
+import { FakeClock } from '../../../core/fake-clock.spec-helpers';
+import { MainReruns } from '../../../steps/shared/ci-outage/main-reruns';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import type { RepositoryOrigins } from '../../../steps/shared/git-work/repository-origins';
 import type { RunNames } from '../../../steps/shared/reports/run-names';
@@ -24,6 +26,12 @@ describe('mainWaitFor', () => {
     );
   });
 
+  it('names the next try of a main that waits on an outage of its CI', () => {
+    expect(mainWaitFor('web', { state: 'pending', note: 're-run 1 of 2 at 12:01' }, false)).toBe(
+      'waits for a green main of web: re-run 1 of 2 at 12:01',
+    );
+  });
+
   it('gives no wait to the task that fixes this main', () => {
     expect(mainWaitFor('web', { state: 'red' }, true)).toBeNull();
   });
@@ -42,7 +50,7 @@ describe('readMains', () => {
     const origins = {
       of: async () => ({ origin: FakeBacklogHost.originOf('acme/web'), project: 'acme/web' }),
     } as unknown as RepositoryOrigins;
-    const host = new RepositoryHost(origins, registry, {} as RunNames);
+    const host = new RepositoryHost(origins, registry, {} as RunNames, new MainReruns(new FakeClock()));
     const cache = new Map<string, MainReading>();
 
     await readMains(host, ['web'], 'ada', cache);

@@ -50,7 +50,8 @@ export async function readMainsToWake(
 export function mainWaitFor(repository: string, main: MainReading | undefined, fixesMainHere: boolean): string | null {
   if (fixesMainHere || mainPasses(main)) return null;
   const base = `waits for a green main of ${repository}`;
-  return main?.state === 'unreadable' ? `${base}: ${main.note}` : base;
+  const note = main && 'note' in main ? main.note : undefined;
+  return note ? `${base}: ${note}` : base;
 }
 
 /** Whether the run waits on the main wait: for the fix of main, a task it depends on, or main's environment. */

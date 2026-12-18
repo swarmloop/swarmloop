@@ -5,13 +5,11 @@ import { delay } from '../../../core/runtime/delay';
 import type { CodeHost } from '../../../integrations/code-host/code-host';
 import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
+import { RERUN_PAUSES_MS } from '../../shared/ci-outage/rerun-pauses';
 import { finishedRuns, rerunJobs } from './host';
 import { infraBlockedEnd } from './infra-end';
 import type { CiScope } from './no-ci';
 import { unstartedRuns, type InfraCode, type Seen, type Verdict } from '../report/report';
-
-/** The pauses before the two automatic re-runs of a run whose jobs never ran. */
-const RERUN_PAUSES_MS = [60_000, 300_000];
 
 /** What the infra route needs from the pipeline step: the stop signal, a new wait and the routing of what it saw. */
 interface InfraDeps {

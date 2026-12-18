@@ -19,6 +19,7 @@ import { SubtaskRequestCloser } from '../steps/shared/subtasks/subtask-requests-
 import { GitRulesWriter } from '../steps/shared/git-work/git-rules-writer';
 import { CheckoutService } from '../steps/shared/git-work/checkout.service';
 import { RebasedPublisher } from '../steps/shared/publishing/rebased-publisher';
+import { MainReruns } from '../steps/shared/ci-outage/main-reruns';
 import { RepositoryHost } from '../steps/shared/git-work/repository-host';
 import { MergeLanding } from '../steps/shared/publishing/merge-landing';
 import { MergedFilesRecord } from '../steps/shared/publishing/merged-files-record';
@@ -155,6 +156,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     RepositoryOrigins,
     RepositoryDocs,
     RepositoryHost,
+    MainReruns,
     MergeLanding,
     MergedFilesRecord,
     CheckoutService,
