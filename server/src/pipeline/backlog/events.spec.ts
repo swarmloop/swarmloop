@@ -327,6 +327,33 @@ describe('BacklogEvents', () => {
       ]);
       expect(await events(h, id, 'task-merged')).toEqual([]);
       expect(h.fake.reruns).toHaveLength(2);
+
+      h.fake.setPipeline('acme/web', pipelineOf('success', []));
+      await h.tick();
+      await h.tick();
+      expect(await events(h, id, 'task-merged')).toMatchObject([{ facts: { slug: 'a' } }]);
+      expect(h.fake.reruns).toHaveLength(2);
+    }));
+
+  it('merges a task when the CI of a red main passes on the same head', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }]);
+      h.setMain('web', 'red');
+      await h.tick();
+      await h.tick();
+      expect(await events(h, id, 'main-red')).toMatchObject([
+        { facts: { repository: 'web', head: 'acme/web-head-0' } },
+      ]);
+      expect(await events(h, id, 'task-merged')).toEqual([]);
+
+      h.setMain('web', 'green');
+      await h.tick();
+      await h.tick();
+
+      expect(await events(h, id, 'task-merged')).toMatchObject([{ facts: { slug: 'a' } }]);
     }));
 
   it('lets a task merge when the re-run of an outage main turns green, with no main-red', () =>
