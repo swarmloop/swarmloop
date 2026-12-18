@@ -5,6 +5,7 @@ import { AppConfig } from '../../config/env/env';
 import type { RawLogEvent, RawLogPage } from '../../contract/readable-log/raw-page';
 import type { StepEvent, StepEventDraft, StepEventKind, StepEventPage } from '../../contract/steps/step-events';
 import { Clock } from '../../core/clock';
+import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { redact } from '../../config/env/redact';
 import { LiveHub } from '../../live/live.hub';
 import { RunEntity, StepEventEntity } from '../entities';
@@ -55,6 +56,9 @@ function toEvent(row: StepEventEntity): StepEvent {
 /** The durable events of the steps of a run. */
 @Injectable()
 export class StepEventLog {
+  /** The writes of one run's events go one after another, so two of them never read the same highest `seq`. */
+  private readonly writes = new KeyedQueue<number>();
+
   constructor(
     private readonly clock: Clock,
     private readonly config: AppConfig,
@@ -65,9 +69,10 @@ export class StepEventLog {
 
   /**
    * Stores events, and the output of the tool calls among them. The log gives each event its `seq` in the
-   * statement that inserts it: the run's highest `seq` plus one. The events go one after another, so `seq`
-   * follows the order of recording. Each event is one atomic statement, and an output is one insert keyed by the
-   * id that statement returns. No transaction is opened, so no other write on the connection can overlap one.
+   * statement that inserts it: the run's highest `seq` plus one. The writes of one run go one after another, in
+   * call order, so `seq` follows the order of recording and two statements never take the same `seq`. Each event is
+   * one atomic statement, and an output is one insert keyed by the id that statement returns. A batch holds the
+   * events of one run.
    * An output names its event by its position in `events`; it is kept in its own table, never in the payload.
    * The push goes out after the write.
    */
@@ -76,7 +81,7 @@ export class StepEventLog {
       return;
     }
     const outputOf = new Map(outputs.map(({ index, text }) => [index, text]));
-    const seq = await this.store(this.events.manager, events, outputOf);
+    const seq = await this.writes.run(events[0].runId, () => this.store(this.events.manager, events, outputOf));
     await this.notify(events[events.length - 1], seq);
   }
 
@@ -93,13 +98,15 @@ export class StepEventLog {
     outputs: StepEventOutput[] = [],
   ): Promise<void> {
     const outputOf = new Map(outputs.map(({ index, text }) => [index, text]));
-    await transaction(this.events.manager.connection, async (manager) => {
-      const old = `SELECT id FROM step_events WHERE run_id = :runId AND step = :step AND attempt_id = :attemptId AND kind IN ('agent.message', 'agent.tool', 'agent.block')`;
-      const params = { runId, step, attemptId };
-      await write(manager, `DELETE FROM step_event_outputs WHERE event_id IN (${old})`, params);
-      await write(manager, `DELETE FROM step_events WHERE id IN (${old})`, params);
-      await this.store(manager, events, outputOf);
-    });
+    await this.writes.run(runId, () =>
+      transaction(this.events.manager.connection, async (manager) => {
+        const old = `SELECT id FROM step_events WHERE run_id = :runId AND step = :step AND attempt_id = :attemptId AND kind IN ('agent.message', 'agent.tool', 'agent.block')`;
+        const params = { runId, step, attemptId };
+        await write(manager, `DELETE FROM step_event_outputs WHERE event_id IN (${old})`, params);
+        await write(manager, `DELETE FROM step_events WHERE id IN (${old})`, params);
+        await this.store(manager, events, outputOf);
+      }),
+    );
   }
 
   /** Inserts the events one after another with their outputs; gives the `seq` of the last. */

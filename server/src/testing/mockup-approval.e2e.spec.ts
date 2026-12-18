@@ -79,7 +79,7 @@ describe('a new page waits for the OK of its mockup through the one question pat
     const { item, parts } = await held(runs.a);
     expect((await world.state(runs.a)).reason?.code).toBe('ASKS_PLANNER');
     expect(parts).toMatchObject({ decide: QUESTION_TEXT, approval: 'person' });
-    expect(parts?.attachments?.map((file) => file.name)).toEqual(['mockup-home-20x10.png']);
+    expect(parts?.attachments?.map((file) => file.name)).toEqual(['mockup-home-20x10-light.png']);
 
     // Another task of the backlog goes on while the first waits for its OK.
     await world.plan(runs.b);
@@ -94,7 +94,7 @@ describe('a new page waits for the OK of its mockup through the one question pat
     await world.plannerPass();
     const chat = await world.get(BacklogChatService).chat(BACKLOG);
     const passed = chat.messages.find((message) => message.kind === 'info');
-    expect(passed?.attachments?.map((file) => file.name)).toEqual([`${runs.a}-plan-1-mockup-home-20x10.png`]);
+    expect(passed?.attachments?.map((file) => file.name)).toEqual([`${runs.a}-plan-1-mockup-home-20x10-light.png`]);
     expect(passed?.attachments?.[0].path).toContain('/attachments/');
     expect((await world.state(runs.a)).reason?.code).toBe('NEEDS_ANSWERS');
 

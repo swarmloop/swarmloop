@@ -2,7 +2,8 @@ import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { crc32, deflateSync } from 'zlib';
 import type { AppConfig } from '../../config/env/env';
-import { fileRoute, type RunImageView } from '../../contract/documents/run-files';
+import { fileRoute, type ColorScheme, type RunImageView } from '../../contract/documents/run-files';
+import { screenSchemes } from '../../environment/project/screens-schema';
 import { imagesDir } from '../../history/files/run-paths';
 import type {
   CapturePagesInput,
@@ -56,14 +57,20 @@ export class FakeScreenCapture implements ScreenCapture {
   capturePages(input: CapturePagesInput): Promise<CaptureResult> {
     this.pageCalls.push(input);
     const pages = (input.environment.screens?.pages ?? []).filter((page) => input.pages.includes(page.name));
-    const wanted = pages.flatMap((page) => page.sizes.map((size) => ({ screen: page.name, ...size })));
+    const schemes = screenSchemes(input.environment.screens);
+    const wanted = pages.flatMap((page) =>
+      page.sizes.flatMap((size) => schemes.map((scheme) => ({ screen: page.name, ...size, scheme }))),
+    );
     return Promise.resolve(this.write(input, 'screenshot', '', wanted));
   }
 
   renderMockup(input: RenderMockupInput): Promise<CaptureResult> {
     this.mockupCalls.push(input);
     const page = input.environment.screens?.pages.find((candidate) => candidate.name === input.screen);
-    const sizes = (page?.sizes ?? DEFAULT_SIZES).map((size) => ({ screen: input.screen, ...size }));
+    const schemes = screenSchemes(input.environment.screens);
+    const sizes = (page?.sizes ?? DEFAULT_SIZES).flatMap((size) =>
+      schemes.map((scheme) => ({ screen: input.screen, ...size, scheme })),
+    );
     const prefix = `${input.kind}-`;
     return Promise.resolve(this.write(input, input.kind, prefix, sizes));
   }
@@ -72,15 +79,15 @@ export class FakeScreenCapture implements ScreenCapture {
     input: { key: string; step: string; round: string },
     kind: RunImageView['kind'],
     prefix: string,
-    wanted: { screen: string; width: number; height: number }[],
+    wanted: { screen: string; width: number; height: number; scheme: ColorScheme }[],
   ): CaptureResult {
     if (this.failWith !== null) {
       return { ok: false, images: [], log: this.failWith };
     }
     const folder = join(imagesDir(this.config, input.key), input.step, input.round);
     mkdirSync(folder, { recursive: true });
-    const images = wanted.map(({ screen, width, height }) => {
-      const name = `${prefix}${screen}-${width}x${height}.png`;
+    const images = wanted.map(({ screen, width, height, scheme }) => {
+      const name = `${prefix}${screen}-${width}x${height}-${scheme}.png`;
       writeFileSync(join(folder, name), pngOf(width, height));
       return {
         step: input.step,
@@ -89,6 +96,7 @@ export class FakeScreenCapture implements ScreenCapture {
         screen,
         width,
         height,
+        scheme,
         path: fileRoute(input.key, 'images', `${input.step}/${input.round}/${name}`),
       };
     });

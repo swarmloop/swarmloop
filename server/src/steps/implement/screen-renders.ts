@@ -68,16 +68,18 @@ function sandboxPath(key: string, image: RunImageView): string {
   return join(IMAGES_MOUNT, decodeURIComponent(image.path.slice(fileRoute(key, 'images', '').length)));
 }
 
-/** The line of a rendered image: its page and size, and for a judged page the mockup render of that size to compare it with. */
+/** The line of a rendered image: its page, size and scheme, and for a judged page the mockup render of that size and scheme to compare it with. */
 function imageLine(key: string, offer: RenderOffer, image: RunImageView): string {
   const look = offer.looks.find((item) => item.page === image.screen);
   const matching =
-    look?.renders.filter((render) => render.width === image.width && render.height === image.height) ?? [];
+    look?.renders.filter(
+      (render) => render.width === image.width && render.height === image.height && render.scheme === image.scheme,
+    ) ?? [];
   const against =
     matching.length > 0
       ? `; compare with the ${look?.pictures ? 'approved picture' : 'mockup render'} ${matching.map((render) => render.path).join(', ')}`
       : '';
-  return `- ${sandboxPath(key, image)} (${image.screen}, ${image.width}x${image.height}${against})`;
+  return `- ${sandboxPath(key, image)} (${image.screen}, ${image.width}x${image.height}, ${image.scheme}${against})`;
 }
 
 /** The message that continues the agent's chat after a request: the images to open, or why there are none. */

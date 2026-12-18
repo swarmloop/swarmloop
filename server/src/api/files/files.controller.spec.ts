@@ -57,7 +57,7 @@ describe('the files routes', () => {
     put(attachmentsDir(config, 'proj-1'), 'notes.txt', 'plain notes');
     put(attachmentsDir(config, 'proj-1'), 'drawing.svg', '<svg onload="alert(1)"/>');
     put(attachmentsDir(config, 'proj-1'), 'shot.png', 'png bytes');
-    put(imagesDir(config, 'proj-1'), 'checks/1/home-1440x900.png', 'screenshot bytes');
+    put(imagesDir(config, 'proj-1'), 'checks/1/home-1440x900-light.png', 'screenshot bytes');
     put(imagesDir(config, 'proj-1'), 'check-files/1/web/0/run.webm', 'video bytes');
     put(imagesDir(config, 'proj-1'), 'check-files/1/web/0/trace.zip', 'zip bytes');
     put(join(root, 'secret'), 'token.txt', 'secret');
@@ -94,7 +94,7 @@ describe('the files routes', () => {
   });
 
   it('serves a run image inline with its content type', async () => {
-    const answer = await get(port, '/files/proj-1/images/checks/1/home-1440x900.png');
+    const answer = await get(port, '/files/proj-1/images/checks/1/home-1440x900-light.png');
     expect(answer.status).toBe(200);
     expect(answer.headers['content-type']).toBe('image/png');
     expect(answer.headers['content-disposition']).toBe('inline');
@@ -165,7 +165,7 @@ describe('the files routes', () => {
     };
     expect(list.status).toBe(200);
     expect(body.images.map((image) => [image.kind, image.path])).toEqual([
-      ['screenshot', '/files/proj-1/images/checks/1/home-1440x900.png'],
+      ['screenshot', '/files/proj-1/images/checks/1/home-1440x900-light.png'],
       ['reference', '/files/proj-1/attachments/shot.png'],
     ]);
     expect(body.attachments).toHaveLength(4);

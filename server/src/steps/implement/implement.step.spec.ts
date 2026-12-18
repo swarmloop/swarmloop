@@ -210,7 +210,7 @@ describe('implement step', () => {
     expect(capture.mock.calls[0]?.[0]).toMatchObject({ step: 'implement', round: '1', pages: ['overview'] });
     expect((agent.mock.calls[0]?.[0] as AgentRunInput).prompt).toContain('`render`');
     expect((agent.mock.calls[1]?.[0] as AgentRunInput).prompt).toContain(
-      '/work/brief/images/implement/1/overview-20x10.png',
+      '/work/brief/images/implement/1/overview-20x10-light.png',
     );
   });
 
