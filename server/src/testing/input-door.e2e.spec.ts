@@ -134,6 +134,26 @@ describe('the input door, with the whole application', () => {
       expect(exception.status).toBe(400);
       expect(exception.message).toContain('tz');
     });
+
+    it('answers a socket watch message with a bad query with an exception to its sender, for each watched read', async () => {
+      const socket = await newSocket(app, sockets);
+      await new Promise<void>((resolve, reject) => {
+        socket.once('connect', () => resolve());
+        socket.once('connect_error', reject);
+        socket.connect();
+      });
+      for (const [name, query] of [
+        ['step', { key: 'run-1' }],
+        ['figures', { tz: 'later' }],
+        ['runs', [{ part: 3 }]],
+      ] as const) {
+        const refused = new Promise<{ status: number; message: string }>((resolve) =>
+          socket.once('exception', resolve),
+        );
+        socket.emit(name, query);
+        expect((await refused).status).toBe(400);
+      }
+    });
   });
 
   describe('what the dashboard sends', () => {

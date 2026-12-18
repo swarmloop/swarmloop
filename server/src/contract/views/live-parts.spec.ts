@@ -4,6 +4,8 @@ import {
   applyFlowPart,
   applyListPart,
   applyViewPart,
+  appendPartOf,
+  appendRead,
   applyLogNote,
   applyLogPart,
   flowPartOf,
@@ -13,6 +15,7 @@ import {
   mergeSamples,
   shownFromTail,
   viewPartOf,
+  viewRead,
   type ShownLog,
 } from './live-parts';
 
@@ -99,6 +102,60 @@ describe('listPartOf and applyListPart', () => {
   it('gives nothing held for a part of changes when nothing is held', () => {
     expect(applyListPart(null, { changed: [], removed: [], order: [] }, keyOf)).toBeNull();
     expect(applyListPart(null, { items: lines(['a', 'A']) }, keyOf)).toEqual(lines(['a', 'A']));
+  });
+});
+
+describe('appended parts', () => {
+  type Line = { key: string; title: string };
+  const keyOf = (line: Line): string => line.key;
+  const line = (key: string): Line => ({ key, title: key.toUpperCase() });
+
+  it('appends the items whose key is not held, in order, and skips the held ones', () => {
+    const next = applyListPart([line('a'), line('b')], { appended: [line('b'), line('c'), line('d')] }, keyOf);
+    expect(next?.map(keyOf)).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('gives nothing held for an appended part when nothing is held', () => {
+    expect(applyListPart(null, { appended: [line('a')] }, keyOf)).toBeNull();
+  });
+
+  it('makes a part of the items and null for none', () => {
+    expect(appendPartOf([line('a')])).toEqual({ appended: [line('a')] });
+    expect(appendPartOf([])).toBeNull();
+  });
+});
+
+describe('viewRead', () => {
+  it('gives the whole view first and then only the changed keys, or null when none changed', async () => {
+    let answer = { a: 1, b: 2 };
+    const read = viewRead<string, { a: number; b: number }>(() => Promise.resolve(answer));
+    const first = await read.first('q', null);
+    expect(first.part).toEqual({ view: { a: 1, b: 2 } });
+    expect(await read.next('q', null, first.state)).toBeNull();
+    answer = { a: 1, b: 3 };
+    const next = await read.next('q', null, first.state);
+    expect(next?.part).toEqual({ changed: { b: 3 }, removed: [] });
+    expect(next?.state).toEqual({ a: 1, b: 3 });
+  });
+});
+
+describe('appendRead', () => {
+  it('reads the whole list first, then after the last key, and keeps the state when nothing is new', async () => {
+    const held = ['a', 'b'];
+    const afters: Array<string | null> = [];
+    const read = appendRead<string, string>(
+      (_query, _login, after) => {
+        afters.push(after);
+        return Promise.resolve(after === null ? [...held] : held.slice(held.indexOf(after) + 1));
+      },
+      (item) => item,
+    );
+    const first = await read.first('q', null);
+    expect(first).toEqual({ part: { items: ['a', 'b'] }, state: 'b' });
+    expect(await read.next('q', null, first.state)).toBeNull();
+    held.push('c', 'd');
+    expect(await read.next('q', null, first.state)).toEqual({ part: { appended: ['c', 'd'] }, state: 'd' });
+    expect(afters).toEqual([null, 'b', 'b']);
   });
 });
 

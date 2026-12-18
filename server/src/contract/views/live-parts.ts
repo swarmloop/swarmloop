@@ -73,13 +73,22 @@ export function listPartOf<T>(last: T[] | null, next: T[], keyOf: (item: T) => s
   return { changed, removed, order };
 }
 
-/** The list after a part: a whole list replaces it; a part of changes gives nothing while nothing is held. */
+/** The items added at the end of a list that only grows; null for none. */
+export function appendPartOf<T>(items: T[]): ListPart<T> | null {
+  return items.length === 0 ? null : { appended: items };
+}
+
+/** The list after a part: a whole list replaces it; a part of changes or appended items give nothing while nothing is held. */
 export function applyListPart<T>(current: T[] | null, part: ListPart<T>, keyOf: (item: T) => string): T[] | null {
   if ('items' in part) {
     return part.items;
   }
   if (!current) {
     return null;
+  }
+  if ('appended' in part) {
+    const known = new Set(current.map(keyOf));
+    return [...current, ...part.appended.filter((item) => !known.has(keyOf(item)))];
   }
   const held = new Map(current.map((item) => [keyOf(item), item]));
   for (const item of part.changed) {
@@ -89,6 +98,53 @@ export function applyListPart<T>(current: T[] | null, part: ListPart<T>, keyOf: 
     const item = held.get(key);
     return item === undefined ? [] : [item];
   });
+}
+
+/** What a watched read's definition gives: the part to send and the state its next call starts from. */
+interface WatchStep<Part, State> {
+  part: Part;
+  state: State;
+}
+
+/** The two functions of a watched read: the whole view first, then only what changed since the state; null when nothing did. */
+interface WatchedRead<Query, Part, State> {
+  first(query: Query, login: string | null): Promise<WatchStep<Part, State>>;
+  next(query: Query, login: string | null, state: State): Promise<WatchStep<Part, State> | null>;
+}
+
+/** A read of a view as a watched read: its state is the last answer sent. */
+export function viewRead<Query, T extends object>(
+  answer: (query: Query, login: string | null) => Promise<T>,
+): WatchedRead<Query, ViewPart<T>, T> {
+  return {
+    first: async (query, login) => {
+      const view = await answer(query, login);
+      return { part: { view }, state: view };
+    },
+    next: async (query, login, state) => {
+      const view = await answer(query, login);
+      const part = viewPartOf(state, view);
+      return part && { part, state: view };
+    },
+  };
+}
+
+/** A read of a list that only grows as a watched read: its state is the key of its last item, and `readAfter` gives the items past it. */
+export function appendRead<Query, T>(
+  readAfter: (query: Query, login: string | null, after: string | null) => Promise<T[]>,
+  keyOf: (item: T) => string,
+): WatchedRead<Query, ListPart<T>, string | null> {
+  return {
+    first: async (query, login) => {
+      const items = await readAfter(query, login, null);
+      return { part: { items }, state: items.length > 0 ? keyOf(items[items.length - 1]) : null };
+    },
+    next: async (query, login, state) => {
+      const items = await readAfter(query, login, state);
+      const part = appendPartOf(items);
+      return part && { part, state: keyOf(items[items.length - 1]) };
+    },
+  };
 }
 
 /** The whole page when the room has none yet, else only the top-level keys whose value differs; null when none does. */
