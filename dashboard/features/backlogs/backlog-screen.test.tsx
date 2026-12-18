@@ -6,19 +6,18 @@ import {
   getBacklog,
   getBacklogChat,
   getBacklogDecisions,
-  getBacklogSubtasks,
-  getBacklogTask,
+  getBacklogFigures,
   getRepositoryMain,
   listBacklogs,
 } from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
+import { backlogFiguresView } from '../../test/fixtures/backlog-figures-fixtures';
 import {
   backlogChatView,
   backlogView,
-  boardBacklog,
   itemsPart,
-  rowChanges,
   milestone,
+  rowChanges,
   summaryOf,
   task,
 } from '../../test/fixtures/backlog-fixtures';
@@ -32,9 +31,8 @@ import { BacklogsHome } from './home';
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   getBacklog: vi.fn(),
   getBacklogChat: vi.fn(),
-  getBacklogTask: vi.fn(),
+  getBacklogFigures: vi.fn(),
   getBacklogDecisions: vi.fn(),
-  getBacklogSubtasks: vi.fn(),
   listBacklogs: vi.fn(),
   createBacklog: vi.fn(),
   getRepositoryMain: vi.fn(),
@@ -99,37 +97,51 @@ beforeEach(() => {
   vi.mocked(getBacklog).mockResolvedValue(backlogView());
   vi.mocked(getRepositoryMain).mockRejectedValue(new Error('offline'));
   vi.mocked(getBacklogChat).mockResolvedValue(backlogChatView());
+  vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());
+  vi.mocked(getBacklogDecisions).mockResolvedValue([]);
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
 });
 
 describe('BacklogScreen', () => {
   mediaWidth(1280);
 
-  it('shows the board under the header, with the requirements folded below it', async () => {
-    vi.mocked(getBacklog).mockResolvedValue(boardBacklog());
+  it('shows the switches, the heading beside the card and the Tasks tab with the three sections', async () => {
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
 
-    expect(await screen.findByRole('heading', { name: 'swarmloop' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Board' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Requirements (9)' })).toHaveAttribute('aria-expanded', 'false');
+    expect(await screen.findByRole('heading', { name: 'One look' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Backlog' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Milestone' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Milestone state' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^Tasks/, selected: true })).toBeInTheDocument();
+    for (const section of ['RUNNING', 'UP NEXT', 'MERGED']) {
+      expect(screen.getByRole('region', { name: section })).toBeInTheDocument();
+    }
     expect(screen.queryByRole('button', { name: /Decisions/ })).not.toBeInTheDocument();
-    expect(getBacklogTask).not.toHaveBeenCalled();
-    expect(getBacklogDecisions).not.toHaveBeenCalled();
-    expect(getBacklogSubtasks).not.toHaveBeenCalled();
-    expect(screen.queryByRole('region', { name: 'Chat' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   });
 
-  it('shows the layout of the table with placeholders until the backlog is read', async () => {
-    vi.mocked(getBacklog).mockReturnValue(new Promise(() => {}));
+  it('shows the placeholder until the backlog and its figures are read', async () => {
+    vi.mocked(getBacklogFigures).mockReturnValue(new Promise(() => {}));
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
 
     expect(await screen.findByRole('status', { name: 'Loading the board' })).toBeInTheDocument();
   });
 
+  it('shows an alert when the figures hold no entry for the backlog', async () => {
+    render(<BacklogScreen name="unknown" />, { wrapper: Wrapper });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The figures of this backlog are not known yet.');
+  });
+
+  it('shows the alert when the figures cannot be read', async () => {
+    vi.mocked(getBacklogFigures).mockRejectedValue(new Error('figures are down'));
+    render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('figures are down');
+  });
+
   it('keeps the Planner panel closed when the backlog has tasks', async () => {
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
-    await screen.findByRole('heading', { name: 'swarmloop' });
+    await screen.findByRole('heading', { name: 'One look' });
 
     expect(screen.getByLabelText('Panel')).toHaveTextContent('closed');
   });
@@ -160,6 +172,80 @@ describe('BacklogScreen', () => {
   });
 });
 
+const CRM = 'inshop-crm-legacy-rewrite';
+
+/** A light backlog of the working one in the figures: an active and a queued milestone, one task. */
+const crmView = (over: Partial<ReturnType<typeof backlogView>> = {}) =>
+  backlogView({
+    name: CRM,
+    milestones: [milestone({ number: 1 }), milestone({ number: 2, title: 'Reports', status: 'queued' })],
+    tasks: [task({ milestone: 1 })],
+    ...over,
+  });
+
+describe('BacklogScreen scenario', () => {
+  mediaWidth(1280);
+
+  beforeEach(() => {
+    window.history.pushState(null, '', `/backlogs/${CRM}`);
+  });
+
+  it('follows the milestone word: the heading, the card and the tab count follow the pick', async () => {
+    vi.mocked(getBacklog).mockResolvedValue(crmView());
+    const user = userEvent.setup({ delay: null });
+    render(<BacklogScreen name={CRM} />, { wrapper: Wrapper });
+
+    expect(await screen.findByRole('heading', { name: 'Sales pipeline' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `${CRM} 45%` })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '+ New backlog' })).toBeInTheDocument();
+    expect(screen.getByText(/of 22 merged/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Requirements (7)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Milestones' order/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'M2 · not started' }));
+
+    expect(window.location.search).toBe('?milestone=2');
+    expect(await screen.findByRole('heading', { name: 'Reports' })).toBeInTheDocument();
+    expect(screen.getByText('Rebuild the monthly reports.')).toBeInTheDocument();
+    expect(screen.getByText('Not started')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Tasks 9' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'All milestones' }));
+
+    expect(screen.getByRole('heading', { name: CRM })).toBeInTheDocument();
+    expect(screen.queryByText('Rebuild the monthly reports.')).not.toBeInTheDocument();
+  });
+
+  it('shows the planner decisions in the Planner chat tab, whose path is a segment', async () => {
+    vi.mocked(getBacklog).mockResolvedValue(crmView({ decisionCount: 1 }));
+    vi.mocked(getBacklogDecisions).mockResolvedValue([
+      { text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' },
+    ]);
+    const user = userEvent.setup({ delay: null });
+    render(<BacklogScreen name={CRM} />, { wrapper: Wrapper });
+    await screen.findByRole('heading', { name: 'Sales pipeline' });
+
+    await user.click(screen.getByRole('tab', { name: 'Planner chat' }));
+
+    expect(window.location.pathname).toBe(`/backlogs/${CRM}/chat`);
+    expect(await screen.findByText('planner decided: Use cards only')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Decisions/ })).not.toBeInTheDocument();
+  });
+
+  it('opens All backlogs on the Overview and another backlog on its own page', async () => {
+    vi.mocked(getBacklog).mockResolvedValue(crmView());
+    const user = userEvent.setup({ delay: null });
+    render(<BacklogScreen name={CRM} />, { wrapper: Wrapper });
+    await screen.findByRole('heading', { name: 'Sales pipeline' });
+
+    await user.click(screen.getByRole('button', { name: 'billing 0%' }));
+    expect(window.location.pathname).toBe('/backlogs/billing');
+
+    await user.click(screen.getByRole('button', { name: 'All backlogs' }));
+    expect(window.location.pathname + window.location.search).toBe('/?backlog=all');
+  });
+});
+
 describe('BacklogsHome', () => {
   it('replaces the URL with the first backlog', async () => {
     vi.mocked(listBacklogs).mockResolvedValue([backlogView(), backlogView({ name: 'shop' })].map(summaryOf));
@@ -181,6 +267,7 @@ describe('BacklogScreen with live events', () => {
   mediaWidth(1280);
 
   it('shows what an event of its backlog changed and reads no page again', async () => {
+    window.history.pushState(null, '', '/backlogs/swarmloop?milestone=all');
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
     await screen.findByRole('heading', { name: 'swarmloop' });
 
@@ -195,14 +282,12 @@ describe('BacklogScreen with live events', () => {
             ],
             (row) => row.slug,
           ),
-          milestones: rowChanges([milestone({ title: 'Checkout and refunds' })], (row) => String(row.number)),
         }),
       }),
     );
 
     expect(await screen.findByText('Pay by card or cash')).toBeInTheDocument();
     expect(screen.getByText('Refund')).toBeInTheDocument();
-    expect(screen.getByText(/Checkout and refunds/)).toBeInTheDocument();
     act(() =>
       receive('backlog', {
         backlog: 'shop',
@@ -215,6 +300,7 @@ describe('BacklogScreen with live events', () => {
   });
 
   it('applies an event that arrives while the first read is still running, after it lands', async () => {
+    window.history.pushState(null, '', '/backlogs/swarmloop?milestone=all');
     let land: (view: ReturnType<typeof backlogView>) => void = () => undefined;
     vi.mocked(getBacklog).mockReturnValue(new Promise((resolve) => (land = resolve)));
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
@@ -240,7 +326,7 @@ describe('BacklogScreen after a reconnect', () => {
 
   it('reads the backlog and its chat again, and nothing extra on the first connect', async () => {
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
-    await screen.findByRole('heading', { name: 'swarmloop' });
+    await screen.findByRole('heading', { name: 'One look' });
 
     act(() => receive('connect'));
     await act(async () => {});

@@ -8,15 +8,58 @@ import {
   scrollWindowToEnd,
   windowScrollTop,
 } from '../../test/scroll-box.spec-helpers';
+import { gotoAtSize } from '../../test/worker-start.spec-helpers';
 
-test('the backlog page shows the fixture tasks in several states', async ({ page }) => {
+const SIZES = [
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'phone', width: 390, height: 844 },
+] as const;
+const SCHEMES = ['light', 'dark'] as const;
+
+test('the backlog page shows the fixture tasks of the active milestone in several states', async ({ page }) => {
   const responses = collectApiAnswers(page);
   await page.goto('/backlogs/swarmloop');
-  for (const title of ['Task f95', 'Task f121', 'Task f123', 'Task f133']) {
+  for (const title of ['Task f95', 'Task f121', 'Task f123', 'Task f124']) {
     await expect(page.getByText(title).first()).toBeVisible();
   }
   expect(await failedAnswers(responses)).toEqual([]);
 });
+
+for (const size of SIZES) {
+  for (const scheme of SCHEMES) {
+    test(`the backlog page on a ${size.name} in ${scheme} shows its parts, ${size.name === 'desktop' ? 'the heading beside the card' : 'the heading and the card stacked'}, and cuts nothing`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await gotoAtSize(page, '/backlogs/swarmloop', { width: size.width, height: size.height });
+      await expect(page.getByRole('heading', { level: 1, name: 'Sales pipeline' })).toBeVisible();
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
+      await expect(page.getByRole('group', { name: 'Backlog' })).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Milestone' })).toBeVisible();
+      await expect(page.getByRole('tab', { name: /^Tasks/ })).toBeVisible();
+      await expect(page.getByRole('tab', { name: 'Planner chat' })).toBeVisible();
+      for (const section of ['RUNNING', 'UP NEXT', 'MERGED']) {
+        await expect(page.getByRole('region', { name: section })).toBeVisible();
+      }
+
+      const heading = await page.getByRole('region', { name: 'Milestone heading' }).boundingBox();
+      const card = await page.getByRole('region', { name: 'Milestone state' }).boundingBox();
+      expect(heading).not.toBeNull();
+      expect(card).not.toBeNull();
+      if (size.name === 'desktop') {
+        expect(card!.x).toBeGreaterThanOrEqual(heading!.x + heading!.width - 1);
+        expect(card!.y).toBeLessThan(heading!.y + heading!.height);
+      } else {
+        expect(card!.y).toBeGreaterThanOrEqual(heading!.y + heading!.height - 1);
+      }
+      expect(card!.x + card!.width).toBeLessThanOrEqual(size.width);
+
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+  }
+}
 
 test('picking a backlog on the left leaves the page and the list where they were, with the focus on the picked link', async ({
   page,

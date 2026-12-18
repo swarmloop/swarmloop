@@ -129,7 +129,7 @@ describe('TaskLine', () => {
     expect(screen.queryByRole('button', { name: 'Merge' })).not.toBeInTheDocument();
   });
 
-  it("puts an epic's time and money on the title's line, with its subtask bar under that line", () => {
+  it("shows an epic's count on the title's line and its time and money at the right, with its subtask bar under that line", () => {
     const row = within(
       line({
         runKey: 'run-1',
@@ -139,10 +139,10 @@ describe('TaskLine', () => {
         subtaskCounts: { merged: 1, running: 1, waiting: 1, total: 3 },
       }),
     );
-    const titleLine = row.getByRole('link', { name: 'Pay by card' }).parentElement!.parentElement!;
+    const titleLine = row.getByRole('link', { name: 'Pay by card' }).parentElement!;
 
-    expect(within(titleLine).getByText('1m 30s')).toBeInTheDocument();
-    expect(within(titleLine).getByText('$1.50')).toBeInTheDocument();
+    expect(row.getByText('1m 30s')).toBeInTheDocument();
+    expect(row.getByText('$1.50')).toBeInTheDocument();
     expect(within(titleLine).getByText('3 subtasks · 1 merged')).toBeInTheDocument();
     expect(within(titleLine).queryByRole('img', { name: /Subtasks/ })).not.toBeInTheDocument();
     expect(row.getByRole('img', { name: /Subtasks/ })).toBeInTheDocument();

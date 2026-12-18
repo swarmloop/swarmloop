@@ -116,6 +116,7 @@ export function TaskMenu({
           view={view}
           task={task}
           milestone={task.milestone}
+          owner={owner}
           onView={onView}
           onClose={() => setDialog(null)}
         />

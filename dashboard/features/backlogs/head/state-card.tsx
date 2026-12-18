@@ -5,18 +5,19 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
-import type { OverviewMilestonePick, OverviewScope } from '@contract/api';
+import type { OverviewBlock, OverviewMilestonePick, OverviewScope } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
 import { milestoneWork } from '@contract/steps/milestone-work';
 import { Segments } from '../../../components/ui/progress/segments';
 import { acceptMilestone, pauseBacklog, runMilestone, unpauseBacklog } from '../../../lib/endpoints/backlog-endpoints';
-import { duration, wholeDollars } from '../../../lib/format/format';
+import { duration, money } from '../../../lib/format/format';
 import { ConfirmDialog } from '../../shell';
 import { MERGE_MODE_WORDS } from './merge-mode-words';
 
 interface StateCardProps {
   name: string;
-  pick: OverviewMilestonePick;
+  /** The picked milestone; null is All milestones, which has no Start and no Accept. */
+  pick: OverviewMilestonePick | null;
   scope: OverviewScope;
   view: BacklogView;
   login: string | null;
@@ -24,21 +25,22 @@ interface StateCardProps {
   onView: (view: BacklogView) => void;
 }
 
-function stateOf(view: BacklogView, pick: OverviewMilestonePick): string {
+function stateOf(view: BacklogView, { time }: OverviewBlock): string {
   if (view.paused) return 'Paused';
-  if (pick.block.time.finished) return 'Done';
-  return pick.block.time.startedAt === null ? 'Not started' : 'In progress';
+  if (time.finished) return 'Done';
+  return time.startedAt === null ? 'Not started' : 'In progress';
 }
 
 const mono = { fontFamily: 'var(--font-mono)' };
 
 /** The state of the milestone with its action, then its counts, bar, money, time left and merge mode, all as given. */
-export function StateCard({ name, pick, view, login, owner, onView }: StateCardProps): ReactElement {
+export function StateCard({ name, pick, scope, view, login, owner, onView }: StateCardProps): ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accepting, setAccepting] = useState(false);
-  const { tasks, time, money } = pick.block;
-  const state = stateOf(view, pick);
+  const block = pick?.block ?? scope.all;
+  const { tasks, time, money: spent } = block;
+  const state = stateOf(view, block);
 
   const send = (call: () => Promise<BacklogView>, failure: string): void => {
     setBusy(true);
@@ -94,11 +96,11 @@ export function StateCard({ name, pick, view, login, owner, onView }: StateCardP
       }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
-        <Typography variant="h6" component="h2">
+        <Typography variant="subtitle2" component="h2" sx={{ mr: 'auto' }}>
           {state}
         </Typography>
         {toggle()}
-        {state === 'Not started' && owner && pick.status === 'proposed' ? (
+        {state === 'Not started' && owner && pick?.status === 'proposed' ? (
           <Button
             size="small"
             variant="contained"
@@ -108,7 +110,7 @@ export function StateCard({ name, pick, view, login, owner, onView }: StateCardP
             Start
           </Button>
         ) : null}
-        {owner && pick.status === 'active' ? (
+        {owner && pick?.status === 'active' ? (
           <Button
             size="small"
             variant="outlined"
@@ -120,7 +122,14 @@ export function StateCard({ name, pick, view, login, owner, onView }: StateCardP
           </Button>
         ) : null}
       </Box>
-      <Typography sx={mono}>{`${tasks.merged} of ${tasks.total} merged · ${tasks.running} running`}</Typography>
+      <Box sx={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 1 }}>
+        <Typography component="span" sx={{ ...mono, fontSize: '2rem', lineHeight: 1.1 }}>
+          {tasks.merged}
+        </Typography>
+        <Typography component="span" variant="body2" color="text.secondary">
+          {`of ${tasks.total} merged · ${tasks.running} running`}
+        </Typography>
+      </Box>
       <Segments
         shape="bar"
         label="Tasks"
@@ -130,21 +139,36 @@ export function StateCard({ name, pick, view, login, owner, onView }: StateCardP
           { key: 'waiting', value: tasks.waiting, color: 'action.disabled', label: 'waiting' },
         ]}
       />
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 3, rowGap: 0.5 }}>
-        <Typography variant="body2" sx={mono}>{`${wholeDollars(money.total.usd)} so far`}</Typography>
-        <Typography variant="body2" sx={mono}>
-          {time.leftMs === null ? (time.noEstimate ?? 'no estimate') : `${duration(time.leftMs)} left`}
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 3, rowGap: 0.5 }}>
+        <Typography variant="body2" color="text.secondary">
+          <Typography component="span" variant="body2" sx={{ ...mono, color: 'secondary.main' }}>
+            {money(spent.total.usd)}
+          </Typography>
+          {' so far'}
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          {MERGE_MODE_WORDS[view.mergeMode]}
+          {time.leftMs === null ? (
+            (time.noEstimate ?? 'no estimate')
+          ) : (
+            <>
+              {'about '}
+              <Typography component="span" variant="body2" color="text.primary" sx={{ fontWeight: 600 }}>
+                {duration(time.leftMs)}
+              </Typography>
+              {' left'}
+            </>
+          )}
         </Typography>
       </Box>
+      <Typography variant="body2" color="text.secondary" sx={{ borderTop: 1, borderColor: 'divider', pt: 1.5 }}>
+        {MERGE_MODE_WORDS[view.mergeMode]}
+      </Typography>
       {error ? (
         <Alert severity="error" role="alert">
           {error}
         </Alert>
       ) : null}
-      {owner && pick.status === 'active' ? (
+      {owner && pick?.status === 'active' ? (
         <ConfirmDialog
           open={accepting}
           title={`Accept M${pick.number}?`}
