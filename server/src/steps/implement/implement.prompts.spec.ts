@@ -139,11 +139,13 @@ describe('the render lines of the implement prompt', () => {
     expect(prompt).toContain('`render`');
   });
 
-  it('name the mockup render of each size of a page judged by look, and ask to correct every visible difference', () => {
-    const mockup = '/work/brief/images/plan/2/mockup-overview-1440x900.png';
-    const looks = [{ page: 'overview', renders: [{ width: 1440, height: 900, path: mockup }] }];
+  it('name the mockup render of each size and scheme of a page judged by look, and ask to correct every visible difference', () => {
+    const mockup = '/work/brief/images/plan/2/mockup-overview-1440x900-light.png';
+    const looks = [
+      { page: 'overview', renders: [{ width: 1440, height: 900, scheme: 'light' as const, path: mockup }] },
+    ];
     const prompt = implementFollowUp('- a - files: src/a.ts', null, [], null, false, { ...offer, looks });
-    expect(prompt).toContain(`- overview, 1440x900: mockup render ${mockup}`);
+    expect(prompt).toContain(`- overview, 1440x900, light: mockup render ${mockup}`);
     expect(prompt).toContain('correct every visible difference');
   });
 

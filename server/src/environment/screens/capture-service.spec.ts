@@ -160,21 +160,42 @@ describe('CaptureService', () => {
       const result = await call(['home', 'detail']);
       expect(result.ok).toBe(true);
       expect(result.images.map((image) => [image.screen, image.width, image.height, image.kind, image.path])).toEqual([
-        ['home', 1440, 900, 'screenshot', fileRoute('r1', 'images', 'checks/1/home-1440x900.png')],
-        ['home', 390, 844, 'screenshot', fileRoute('r1', 'images', 'checks/1/home-390x844.png')],
-        ['detail', 1440, 900, 'screenshot', fileRoute('r1', 'images', 'checks/1/detail-1440x900.png')],
+        ['home', 1440, 900, 'screenshot', fileRoute('r1', 'images', 'checks/1/home-1440x900-light.png')],
+        ['home', 390, 844, 'screenshot', fileRoute('r1', 'images', 'checks/1/home-390x844-light.png')],
+        ['detail', 1440, 900, 'screenshot', fileRoute('r1', 'images', 'checks/1/detail-1440x900-light.png')],
       ]);
       expect(result.images[0]).toMatchObject({ step: 'checks', round: '1' });
       const first = sent(render, 0);
       expect(first.run).toBe('r1');
       expect(first.source).toEqual({ url: `http://${ADDRESS}:3921/` });
       expect(first.sizes.map((size) => size.output)).toEqual([
-        join(root, 'data', 'runs', 'r1', 'images', 'checks', '1', 'home-1440x900.png'),
-        join(root, 'data', 'runs', 'r1', 'images', 'checks', '1', 'home-390x844.png'),
+        join(root, 'data', 'runs', 'r1', 'images', 'checks', '1', 'home-1440x900-light.png'),
+        join(root, 'data', 'runs', 'r1', 'images', 'checks', '1', 'home-390x844-light.png'),
       ]);
       expect(sent(render, 1).source).toEqual({
         url: `http://${ADDRESS}:3921/runs/1`,
       });
+    });
+
+    it('renders each page and each mockup once in each scheme the screens name, and names each file and image for it', async () => {
+      const pages = [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }] }];
+      const { call, render, root } = setup({ screens: { pages, schemes: ['light', 'dark'] } });
+      const result = await call(['home']);
+      expect(render.mock.calls.map(([request]) => request.scheme)).toEqual(['light', 'dark']);
+      expect(result.images.map((image) => [image.scheme, image.path])).toEqual([
+        ['light', fileRoute('r1', 'images', 'checks/1/home-1440x900-light.png')],
+        ['dark', fileRoute('r1', 'images', 'checks/1/home-1440x900-dark.png')],
+      ]);
+      expect(sent(render, 1).sizes.map((size) => size.output)).toEqual([
+        join(root, 'data', 'runs', 'r1', 'images', 'checks', '1', 'home-1440x900-dark.png'),
+      ]);
+    });
+
+    it('draws a project without schemes in light only', async () => {
+      const { call, render } = setup();
+      const result = await call(['home']);
+      expect(render.mock.calls.map(([request]) => request.scheme)).toEqual(['light']);
+      expect(result.images.map((image) => image.scheme)).toEqual(['light']);
     });
 
     it('renders the known page and names the unknown one in the log', async () => {
@@ -322,7 +343,7 @@ describe('CaptureService', () => {
       writeFileSync(join(tree, 'design', 'mockups', 'home.html'), '<h1>x</h1>');
       const result = await service.renderMockup({ ...mockup('home'), environment, tree });
       expect(result.images.map((image) => [image.kind, image.path, image.width])).toEqual([
-        ['mockup', fileRoute('r1', 'images', 'plan/2/mockup-home-1440x900.png'), 1440],
+        ['mockup', fileRoute('r1', 'images', 'plan/2/mockup-home-1440x900-light.png'), 1440],
       ]);
       const request = sent(render, 0);
       expect('htmlFile' in request.source ? request.source.htmlFile : '').toMatch(/design\/mockups\/home\.html$/);
@@ -351,8 +372,21 @@ describe('CaptureService', () => {
         tree,
       });
       expect(result.images.map((image) => [image.kind, image.width, image.height, image.path])).toEqual([
-        ['reference', 1440, 900, fileRoute('r1', 'images', 'plan/2/reference-other-1440x900.png')],
-        ['reference', 390, 844, fileRoute('r1', 'images', 'plan/2/reference-other-390x844.png')],
+        ['reference', 1440, 900, fileRoute('r1', 'images', 'plan/2/reference-other-1440x900-light.png')],
+        ['reference', 390, 844, fileRoute('r1', 'images', 'plan/2/reference-other-390x844-light.png')],
+      ]);
+    });
+
+    it('renders a mockup and a screen without a page in each scheme the screens name', async () => {
+      const { service, tree, environment, render } = setup({ screens: { schemes: ['light', 'dark'] } });
+      writeFileSync(join(tree, 'other.html'), '<h1>x</h1>');
+      const result = await service.renderMockup({ ...mockup('other', 'other.html'), environment, tree });
+      expect(render.mock.calls.map(([request]) => request.scheme)).toEqual(['light', 'dark']);
+      expect(result.images.map((image) => [image.width, image.scheme, image.path])).toEqual([
+        [1440, 'light', fileRoute('r1', 'images', 'plan/2/mockup-other-1440x900-light.png')],
+        [390, 'light', fileRoute('r1', 'images', 'plan/2/mockup-other-390x844-light.png')],
+        [1440, 'dark', fileRoute('r1', 'images', 'plan/2/mockup-other-1440x900-dark.png')],
+        [390, 'dark', fileRoute('r1', 'images', 'plan/2/mockup-other-390x844-dark.png')],
       ]);
     });
 

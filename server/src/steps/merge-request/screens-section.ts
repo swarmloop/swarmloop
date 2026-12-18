@@ -23,7 +23,7 @@ export async function screensSection(config: AppConfig, key: string): Promise<st
   const base = `${config.env.SWARMLOOP_PUBLIC_URL.replace(/\/$/, '')}/swarmloop-api`;
   const lines = images.map(
     (image) =>
-      `- [${KINDS[image.kind]} of ${image.screen}, ${image.width} × ${image.height} (${image.step}, round ${image.round})](${base}${image.path})`,
+      `- [${KINDS[image.kind]} of ${image.screen}, ${image.width} × ${image.height}, ${image.scheme} (${image.step}, round ${image.round})](${base}${image.path})`,
   );
   return [SECTION_START, '## Screens', '', 'Pictures of this change, from the run:', ...lines, SECTION_END].join('\n');
 }

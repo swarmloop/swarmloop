@@ -12,7 +12,10 @@ import { approvedLooks, lookPicturePath, picturedPages, resolvePicture } from '.
 const EPIC = { id: 1, key: 'EPIC-1', parentRunId: null } as RunEntity;
 const PART = { id: 2, key: 'EPIC-1-a', parentRunId: 1 } as RunEntity;
 
-function setup(held: Record<string, string[]>, plans: Record<string, { page: string; picture: string }[]>) {
+function setup(
+  held: Record<string, string[]>,
+  plans: Record<string, { page: string; picture: string; scheme?: 'light' | 'dark' }[]>,
+) {
   const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: mkdtempSync(join(tmpdir(), 'swarmloop-looks-')) }));
   for (const [owner, names] of Object.entries(held)) {
     mkdirSync(attachmentsDir(config, owner), { recursive: true });
@@ -43,8 +46,24 @@ describe('approvedLooks', () => {
       { 'EPIC-1': [{ page: 'backlogs', picture: '/work/brief/attachments/look.png' }] },
     );
     const looks = await approvedLooks(EPIC, deps);
-    expect(looks).toEqual([{ page: 'backlogs', owner: 'EPIC-1', name: 'look.png' }]);
+    expect(looks).toEqual([{ page: 'backlogs', scheme: 'light', owner: 'EPIC-1', name: 'look.png' }]);
     expect(lookPicturePath(EPIC, looks[0])).toBe('/work/brief/attachments/look.png');
+  });
+
+  it('gives the scheme a look names, and light for a look that names none', async () => {
+    const deps = setup(
+      { 'EPIC-1': ['look.png', 'panel.png'] },
+      {
+        'EPIC-1': [
+          { page: 'backlogs', picture: '/work/brief/attachments/look.png', scheme: 'dark' },
+          { page: 'backlogs', picture: '/work/brief/attachments/panel.png' },
+        ],
+      },
+    );
+    expect((await approvedLooks(EPIC, deps)).map((look) => [look.name, look.scheme])).toEqual([
+      ['look.png', 'dark'],
+      ['panel.png', 'light'],
+    ]);
   });
 
   it("gives a part its epic's look, seen at the epic's path", async () => {
@@ -53,7 +72,7 @@ describe('approvedLooks', () => {
       { 'EPIC-1': [{ page: 'backlogs', picture: '/work/brief/attachments/look.png' }] },
     );
     const looks = await approvedLooks(PART, deps);
-    expect(looks).toEqual([{ page: 'backlogs', owner: 'EPIC-1', name: 'look.png' }]);
+    expect(looks).toEqual([{ page: 'backlogs', scheme: 'light', owner: 'EPIC-1', name: 'look.png' }]);
     expect(lookPicturePath(PART, looks[0])).toBe('/work/brief/epics/EPIC-1/attachments/look.png');
   });
 
@@ -71,9 +90,9 @@ describe('approvedLooks', () => {
     );
     const own = [{ page: 'backlogs', picture: '/work/brief/attachments/near.png' }];
     expect(await approvedLooks(PART, deps, own)).toEqual([
-      { page: 'backlogs', owner: 'EPIC-1-a', name: 'near.png' },
-      { page: 'backlogs', owner: 'EPIC-1', name: 'far.png' },
-      { page: 'backlogs', owner: 'EPIC-1', name: 'panel.png' },
+      { page: 'backlogs', scheme: 'light', owner: 'EPIC-1-a', name: 'near.png' },
+      { page: 'backlogs', scheme: 'light', owner: 'EPIC-1', name: 'far.png' },
+      { page: 'backlogs', scheme: 'light', owner: 'EPIC-1', name: 'panel.png' },
     ]);
     expect((await approvedLooks(PART, deps, [])).map((look) => look.name)).toEqual(['far.png', 'panel.png']);
   });

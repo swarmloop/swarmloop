@@ -141,6 +141,7 @@ export function runImage(overrides: Partial<RunImageView> = {}): RunImageView {
   const height = overrides.height ?? 900;
   const step = overrides.step ?? 'checks';
   const round = overrides.round ?? '1';
+  const scheme = overrides.scheme ?? 'light';
   return {
     step,
     round,
@@ -148,7 +149,8 @@ export function runImage(overrides: Partial<RunImageView> = {}): RunImageView {
     screen,
     width,
     height,
-    path: `/files/run-1/images/${step}/${round}/${screen}-${width}x${height}.png`,
+    scheme,
+    path: `/files/run-1/images/${step}/${round}/${screen}-${width}x${height}-${scheme}.png`,
     ...overrides,
   };
 }

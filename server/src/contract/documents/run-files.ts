@@ -3,6 +3,9 @@ import type { AttachmentRef } from './attachments';
 /** What a picture of a run is: a reference the task came with, a mockup the plan drew, or a screenshot of a page. */
 export type RunImageKind = 'reference' | 'mockup' | 'screenshot';
 
+/** The browser colour scheme a picture is drawn in. */
+export type ColorScheme = 'light' | 'dark';
+
 /** One picture of a run, with the route that serves it. */
 export interface RunImageView {
   /** The step that made it: `plan`, `implement` or `checks`. */
@@ -13,6 +16,8 @@ export interface RunImageView {
   screen: string;
   width: number;
   height: number;
+  /** The colour scheme the picture is drawn in. */
+  scheme: ColorScheme;
   path: string;
 }
 

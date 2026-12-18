@@ -57,16 +57,16 @@ function pictureRule(part: boolean): string {
   }`;
 }
 
-/** The pages judged by look: each screenshot of the latest round beside the mockup render of the same size, or the approved picture. */
+/** The pages judged by look: each screenshot of the latest round beside the mockup render of the same size and scheme, or the approved picture in its scheme. */
 function lookLines(looks: LookPage[], screenshots: string[], part: boolean): string[] {
   if (looks.length === 0) {
     return [];
   }
   const pairs = looks.flatMap(({ page, renders, pictures }) =>
-    renders.map(({ width, height, path }) => {
-      const screenshot = screenshots.find((name) => name.endsWith(`/${page}-${width}x${height}.png`));
+    renders.map(({ width, height, scheme, path }) => {
+      const screenshot = screenshots.find((name) => name.endsWith(`/${page}-${width}x${height}-${scheme}.png`));
       const against = pictures ? 'the approved picture' : 'the mockup render';
-      return `- ${page}, ${width}x${height}: ${screenshot ?? 'no screenshot in the latest round'} against ${against} ${path}`;
+      return `- ${page}, ${width}x${height}, ${scheme}: ${screenshot ?? 'no screenshot in the latest round'} against ${against} ${path}`;
     }),
   );
   const pictured = looks.some((look) => look.pictures);

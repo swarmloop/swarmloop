@@ -2,29 +2,25 @@ import { mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { AppConfig } from '../../config/env/env';
-import type { EnvironmentConfig } from '../../environment/image/manifest-types';
+import type { EnvironmentConfig, ScreensConfig } from '../../environment/image/manifest-types';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeScreenCapture } from './fake-screen-capture';
 
-const environment: EnvironmentConfig = {
-  source: '.swarmloop.json',
-  cache: [],
-  checks: [],
-  screens: {
-    serve: 'x',
-    url: 'http://localhost:1',
-    pages: [
-      {
-        name: 'home',
-        path: '/',
-        sizes: [
-          { width: 20, height: 10 },
-          { width: 8, height: 16 },
-        ],
-      },
-    ],
-  },
+const screens: ScreensConfig = {
+  serve: 'x',
+  url: 'http://localhost:1',
+  pages: [
+    {
+      name: 'home',
+      path: '/',
+      sizes: [
+        { width: 20, height: 10 },
+        { width: 8, height: 16 },
+      ],
+    },
+  ],
 };
+const environment: EnvironmentConfig = { source: '.swarmloop.json', cache: [], checks: [], screens };
 
 let root = '';
 let capture: FakeScreenCapture;
@@ -53,9 +49,29 @@ describe('FakeScreenCapture', () => {
       ['home', 8, 16, 'screenshot'],
     ]);
     const folder = join(root, 'data', 'runs', 'run-1', 'images', 'checks', '1');
-    expect(size(join(folder, 'home-20x10.png'))).toEqual([20, 10]);
-    expect(size(join(folder, 'home-8x16.png'))).toEqual([8, 16]);
+    expect(size(join(folder, 'home-20x10-light.png'))).toEqual([20, 10]);
+    expect(size(join(folder, 'home-8x16-light.png'))).toEqual([8, 16]);
     expect(capture.pageCalls).toEqual([input]);
+  });
+
+  it('writes each size once in each scheme the screens name, with the scheme in the name and on the image', async () => {
+    const both: EnvironmentConfig = { ...environment, screens: { ...screens, schemes: ['light', 'dark'] } };
+    const result = await capture.capturePages({
+      key: 'run-1',
+      step: 'checks',
+      round: '1',
+      environment: both,
+      tree: '/t',
+      pages: ['home'],
+    });
+    expect(result.images.map((image) => [image.width, image.scheme])).toEqual([
+      [20, 'light'],
+      [20, 'dark'],
+      [8, 'light'],
+      [8, 'dark'],
+    ]);
+    const folder = join(root, 'data', 'runs', 'run-1', 'images', 'checks', '1');
+    expect(size(join(folder, 'home-20x10-dark.png'))).toEqual([20, 10]);
   });
 
   it('renders a mockup at the default sizes for a screen without a page', async () => {

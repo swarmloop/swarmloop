@@ -2,6 +2,7 @@ import { stat } from 'fs/promises';
 import { join } from 'path';
 import type { PlanResult } from '../../../agent-result/definitions/plan/plan';
 import type { AppConfig } from '../../../config/env/env';
+import type { ColorScheme } from '../../../contract/documents/run-files';
 import { briefFolderPath, epicFolderPath } from '../../../core/files/brief-folders';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { attachmentsDir } from '../../../history/files/run-paths';
@@ -9,9 +10,10 @@ import type { RunRepository } from '../../../history/runs/run.repository';
 import { epicsAbove } from '../../../history/runs/subtasks/epics-above';
 import { ARTIFACTS } from '../../contract/artifacts';
 
-/** A picture the person gave as the approved look of a page: the page, the run that holds the file in its attachments and its name. */
+/** A picture the person gave as the approved look of a page: the page, the colour scheme it shows, the run that holds the file in its attachments and its name. */
 export interface ApprovedLook {
   page: string;
+  scheme: ColorScheme;
   owner: string;
   name: string;
 }
@@ -74,7 +76,7 @@ async function namedLooks(
  * The approved looks that apply to the run: those its plan names (`own`, the result being checked, in place of its
  * stored one) and those of each run above it, each resolved against the run that named it. A page keeps every picture
  * given for it, the whole page and its pieces, the nearest run's first and each file once; a picture that resolves to
- * no file is dropped.
+ * no file is dropped. A look that names no scheme, as in an older plan, shows the light scheme.
  */
 export async function approvedLooks(
   run: { key: string; parentRunId?: number | null },
@@ -84,10 +86,18 @@ export async function approvedLooks(
   const chain = [run, ...(await epicsAbove(deps.runs, run))];
   const looks = new Map<string, ApprovedLook>();
   for (const [index, namer] of chain.entries()) {
-    for (const { page, picture } of await namedLooks(deps.documents, namer.key, index === 0 ? own : undefined)) {
+    for (const { page, picture, scheme } of await namedLooks(
+      deps.documents,
+      namer.key,
+      index === 0 ? own : undefined,
+    )) {
       const resolvedPicture = await resolved(deps.config, picture, chain.slice(index));
       if (resolvedPicture)
-        looks.set(`${page}\n${resolvedPicture.owner}\n${resolvedPicture.name}`, { page, ...resolvedPicture });
+        looks.set(`${page}\n${resolvedPicture.owner}\n${resolvedPicture.name}`, {
+          page,
+          scheme: scheme ?? 'light',
+          ...resolvedPicture,
+        });
     }
   }
   return [...looks.values()];

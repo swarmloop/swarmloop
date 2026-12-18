@@ -127,12 +127,12 @@ describe('merge request template', () => {
   it('appends the screens section once, after the note, and replaces it on a rebuild', async () => {
     const folder = join(imagesDir(config, RUN.key), 'checks', '1');
     mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, 'home-1440x900.png'), 'x');
+    writeFileSync(join(folder, 'home-1440x900-light.png'), 'x');
     const note = 'Add to the "git" section of .swarmloop.json:\n    "commit": "x"';
     const first = (await new MergeRequestTemplate(chat, config).bodies(RUN, [tree()], built, note)).trees[0]?.summary;
     expect(first).toContain(`${note}\n\n<!-- swarmloop:screens -->\n## Screens`);
     expect(first?.endsWith('<!-- /swarmloop:screens -->')).toBe(true);
-    writeFileSync(join(folder, 'home-390x844.png'), 'x');
+    writeFileSync(join(folder, 'home-390x844-light.png'), 'x');
     const again = (await new MergeRequestTemplate(chat, config).bodies(RUN, [tree(first)], built, note)).trees[0]
       ?.summary;
     expect(again?.match(/<!-- swarmloop:screens -->/g)).toHaveLength(1);

@@ -11,7 +11,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - `docs`, optional: git pathspecs of files that no check command reads unless its own `paths` name them, such as documentation;
 - the cache folders;
 - the network mode (`setup` keeps the agent off the registries);
-- `screens`, when the project has pages a picture can be taken of: `build`, the optional command that builds the app before `serve` starts it, the command that serves the app in the check image on its own fixture data, its URL, the pages (each with its name, path and sizes), how to sign in (none, a form, or a command that writes the browser's session state), `fonts` (font files of the repository) and `hosts` (outside hosts the pages may reach, never more than `PROJECT_HOSTS_ALLOW`, none by default).
+- `screens`, when the project has pages a picture can be taken of: `build`, the optional command that builds the app before `serve` starts it, the command that serves the app in the check image on its own fixture data, its URL, the pages (each with its name, path and sizes), `schemes` (`light` and `dark`, `light` only when it is absent), how to sign in (none, a form, or a command that writes the browser's session state), `fonts` (font files of the repository) and `hosts` (outside hosts the pages may reach, never more than `PROJECT_HOSTS_ALLOW`, none by default).
   Every step reads `screens` from the run's own committed `.swarmloop.json` through the one reader, `repositoryScreens`: the screen captures of plan, implement and checks, research's pages and the browser check, so a run that changes `screens.build` or `screens.serve` is served with its own settings.
   The rest of the environment (checks, setup, image) is the one the run read from its base;
 - `design`: `rules` (the design rules file, `DESIGN.md` by default), `approval` (`person`, `planner` or `agent`) and `mockups` (the folder of approved mockups, `design/mockups/` by default).
@@ -28,7 +28,8 @@ A capture of the pages in `screens`:
 - runs `screens.build` first, when the project names one, to its end as its own phase in the check image with the worktree mounted, under the command limits of every check and with its output a file of the run; only then serves the app with `screens.serve` in the check image, with the worktree mounted, on an internal docker network of its own for that call (`sandbox-and-network.md`).
   The serve command listens on an address that is reachable on that network, not on loopback alone, and the capture waits for `screens.url` to answer, within a bound that covers only the app's start (`READY_WAIT_MS`), never the build, so a slow build on a busy machine never fails the wait;
 - signs in as the config says, with values from the project's own config and fixtures only, never a real credential;
-- renders each page at each of its sizes through the one renderer (`RendererClient`, called by `ScreenCapture` and by the browser check below, and by no other code), and keeps the PNGs as files of the run.
+- renders each page at each of its sizes in each scheme of `screens.schemes` through the one renderer (`RendererClient`, called by `ScreenCapture` and by the browser check below, and by no other code), with the browser's colour scheme (`prefers-color-scheme`) set for that scheme, and keeps the PNGs as files of the run, named `<name>-<width>x<height>-<scheme>.png`.
+  A mockup and a reference image are rendered the same way, at each of the page's sizes in each scheme.
   The lease of a render holds the serve container's address and the `screens.hosts` that pass `PROJECT_HOSTS_ALLOW`; a host that does not is left out and named in the capture log;
 - ends when the call ends: the serve container is killed and the network removed, also on failure;
 - fails as a check when a page renders and fails (the build fails, the serve command exits, the app does not answer, the sign-in fails, a font does not load, a page is refused, or a fetch or xhr request of the page to the app gets a 404 or an empty answer, which the log names by its request path, or the page still shows an element marked `aria-busy="true"` after the limit, that is, it is still loading): the renderer opens an app page until its network is idle and then waits until no such element is left, so a loading screen is never kept as a result; the app marks what stands for data that has not arrived (the dashboard's theme marks every skeleton); a failed capture is a failed check with its log, which holds the serve output, the sign-in, the renderer's request lines and the font failures;
@@ -41,14 +42,16 @@ One approved mockup per page, and a page built from it is judged against it:
   A picture attached to a task or its epic as a page's approved look is that page's mockup: the plan names it in `approvedLooks`, the server refuses a name that is not such an attachment, and nobody redraws or approves it.
   The plan adds that page to the checked pages of the task and of each of its parts, whatever research names.
   Its committed HTML is not rendered as a reference, and its removal is the run's own write in the mockups check.
+  Each entry also names in `scheme` the colour scheme its picture shows, one of the schemes of `screens`; the server refuses an entry that names none or one the screens do not draw.
   `judgedLooks` judges every checked page with approved pictures against each of them, the whole page and its pieces, in the task and in its parts.
+  A picture is paired with the screenshot of its page at the page's first size in the scheme the picture shows.
   A page with no such picture is drawn and asked as `design.approval` says.
   A new or redesign mockup shows the page with its data at real size, and the run that builds the page gives the page's fixture exactly the mockup's data;
 - only a plan writes the mockups folder (`design.mockups`).
   The checks step compares the run's branch with where it meets its base (the merge base with the base ref the run's prompt names, as the code review's diff reads it) and returns to implement, as a failed check named `mockups` that names each file, every change in that folder that neither the run's plan nor the plans of its parts wrote with the HTML they stored, a deleted mockup included.
   It reads the writes through the one `ownWrites` and `foreignPaths` that the branch step's switch uses, and runs before the other checks;
 - the look is judged, besides a page with an approved picture, only in the run that builds a page from a mockup its work drew: the run whose plan items or whose own task list the page's mockup file, while that file differs from the base of the run's root.
-  Implement and the requirements reviewer compare each screenshot of such a page with the render of its mockup at the same size, by the one rule in `judgedLooks`, and every other run, the other parts of an epic included, is judged as before.
+  Implement and the requirements reviewer compare each screenshot of such a page with the render of its mockup at the same size and in the same scheme, by the one rule in `judgedLooks`, and every other run, the other parts of an epic included, is judged as before.
   For such a page both images come from the one renderer.
   An approved picture is the person's own image, which the renderer does not draw.
 

@@ -6,7 +6,7 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { Egress } from '../containers/egress';
 import type { FontFace } from './font-check';
 import type { LoadResponse } from './load-answers';
-import { RendererClient, type RenderBrowser } from './renderer-client';
+import { RendererClient, type RenderBrowser, type RenderRequest } from './renderer-client';
 import { RendererUnavailable } from './renderer-unavailable';
 import { STEADY_NOW } from './steady-page';
 
@@ -219,6 +219,7 @@ describe('RendererClient', () => {
       run: 'run-1',
       source: { htmlFile },
       sizes: sizes(dir),
+      scheme: 'light',
       hosts: [],
       fonts: [],
     });
@@ -234,6 +235,7 @@ describe('RendererClient', () => {
       run: 'run-1',
       source: { url: 'http://localhost:3921/' },
       sizes: sizes(dir),
+      scheme: 'light',
       hosts: ['localhost:3921'],
       fonts: [],
     });
@@ -244,16 +246,38 @@ describe('RendererClient', () => {
         proxy: { server: 'http://198.19.0.2:3200' },
         reducedMotion: 'reduce',
         timezoneId: 'UTC',
+        colorScheme: 'light',
       },
     ]);
     expect(lease.leased).toEqual([{ hosts: ['localhost:3921'], run: 'run-1', fonts: [] }]);
   });
 
-  describe('what the page loads', () => {
-    const app = (dir: string) => ({
+  it('opens its context with the colour scheme of the request next to the steady settings', async () => {
+    const { client, fake, dir } = setup();
+    await client.render({
       run: 'run-1',
       source: { url: 'http://localhost:3921/' },
       sizes: sizes(dir),
+      scheme: 'dark',
+      hosts: ['localhost:3921'],
+      fonts: [],
+    });
+    expect(fake.seen.contexts).toEqual([
+      {
+        proxy: { server: 'http://198.19.0.2:3200' },
+        reducedMotion: 'reduce',
+        timezoneId: 'UTC',
+        colorScheme: 'dark',
+      },
+    ]);
+  });
+
+  describe('what the page loads', () => {
+    const app = (dir: string): RenderRequest => ({
+      run: 'run-1',
+      source: { url: 'http://localhost:3921/' },
+      sizes: sizes(dir),
+      scheme: 'light',
       hosts: ['localhost:3921'],
       fonts: [],
     });
@@ -312,10 +336,11 @@ describe('RendererClient', () => {
 
   describe('signing in', () => {
     const form = { url: 'http://10.9.0.7:3921/login', fields: { '#user': 'test', '#pass': 'fixture' }, submit: '#go' };
-    const request = (dir: string, patch: object = {}) => ({
+    const request = (dir: string, patch: object = {}): RenderRequest => ({
       run: 'run-1',
       source: { url: 'http://10.9.0.7:3921/' },
       sizes: sizes(dir),
+      scheme: 'light',
       hosts: ['10.9.0.7:3921'],
       fonts: [],
       ...patch,
@@ -347,6 +372,7 @@ describe('RendererClient', () => {
           storageState: session,
           reducedMotion: 'reduce',
           timezoneId: 'UTC',
+          colorScheme: 'light',
         },
       ]);
     });
@@ -376,6 +402,7 @@ describe('RendererClient', () => {
       run: 'run-1',
       source: { url: 'http://server:3920/runs' },
       sizes: sizes(dir),
+      scheme: 'light',
       hosts: ['localhost:3921'],
       fonts: [],
     });
@@ -391,6 +418,7 @@ describe('RendererClient', () => {
       run: 'run-1',
       source: { url: 'http://localhost:3921/' },
       sizes: sizes(dir),
+      scheme: 'light',
       hosts: ['localhost:3921'],
       fonts: [],
     });
@@ -404,6 +432,7 @@ describe('RendererClient', () => {
       run: 'run-1',
       source: { url: 'http://a/' },
       sizes: sizes(dir),
+      scheme: 'light',
       hosts: ['a'],
       fonts: [],
     });
@@ -417,6 +446,7 @@ describe('RendererClient', () => {
       run: 'run-1',
       source: { url: 'http://a/' },
       sizes: sizes(dir),
+      scheme: 'light',
       hosts: ['a'],
       fonts: [],
     });
@@ -431,6 +461,7 @@ describe('RendererClient', () => {
       run: 'run-1',
       source: { url: 'http://a/' },
       sizes: sizes(dir),
+      scheme: 'light',
       hosts: ['a'],
       fonts: [],
     });
@@ -449,6 +480,7 @@ describe('RendererClient', () => {
       run: 'run-1',
       source: { url: 'http://a/' },
       sizes: sizes(dir),
+      scheme: 'light',
       hosts: ['a'],
       fonts: [],
     });
@@ -461,7 +493,14 @@ describe('RendererClient', () => {
     const { client, lease, dir } = setup({ faces: [{ family: 'IBM Plex Mono', status: 'error' }] });
     const htmlFile = join(dir, 'page.html');
     writeFileSync(htmlFile, '<p>x</p>');
-    const result = await client.render({ run: 'run-1', source: { htmlFile }, sizes: sizes(dir), hosts: [], fonts: [] });
+    const result = await client.render({
+      run: 'run-1',
+      source: { htmlFile },
+      sizes: sizes(dir),
+      scheme: 'light',
+      hosts: [],
+      fonts: [],
+    });
     expect(result.ok).toBe(false);
     expect(result.log).toContain('IBM Plex Mono');
     expect(lease.released).toBe(1);
@@ -472,7 +511,7 @@ describe('RendererClient', () => {
     const htmlFile = join(dir, 'page.html');
     writeFileSync(htmlFile, '<p>x</p>');
     const fonts = ['/work/fonts/IBM Plex Sans.woff2'];
-    await client.render({ run: 'run-1', source: { htmlFile }, sizes: sizes(dir), hosts: [], fonts });
+    await client.render({ run: 'run-1', source: { htmlFile }, sizes: sizes(dir), scheme: 'light', hosts: [], fonts });
     await client.openCheckBrowser({ run: 'run-1', hosts: [], fonts }, () => Promise.resolve());
     expect(fake.seen.routes).toEqual([]);
     expect(lease.leased).toEqual([
@@ -485,14 +524,28 @@ describe('RendererClient', () => {
     const { client, fake, dir } = setup();
     const htmlFile = join(dir, 'page.html');
     writeFileSync(htmlFile, '<p>x</p>');
-    await client.render({ run: 'run-1', source: { htmlFile }, sizes: sizes(dir), hosts: [], fonts: [] });
+    await client.render({
+      run: 'run-1',
+      source: { htmlFile },
+      sizes: sizes(dir),
+      scheme: 'light',
+      hosts: [],
+      fonts: [],
+    });
     expect(fake.seen.routes).toEqual([]);
   });
 
   it('refuses to render without the egress proxy', async () => {
     const client = new RendererClient({ cdpUrl: 'http://x:9222', egress: () => null });
     await expect(
-      client.render({ run: 'run-1', source: { url: 'http://a/' }, sizes: [], hosts: ['a'], fonts: [] }),
+      client.render({
+        run: 'run-1',
+        source: { url: 'http://a/' },
+        sizes: [],
+        scheme: 'light',
+        hosts: ['a'],
+        fonts: [],
+      }),
     ).rejects.toThrow('needs the egress proxy');
   });
 
@@ -502,6 +555,7 @@ describe('RendererClient', () => {
       run: 'run-1',
       source: { url: 'http://localhost:3921/' },
       sizes: sizes(dir),
+      scheme: 'light',
       hosts: ['localhost:3921'],
       fonts: [],
     });

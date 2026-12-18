@@ -373,6 +373,7 @@ The instructions for every step are Markdown files in `skills/` of swarmloop, an
 
 A project that has a user interface names its screens in `.swarmloop.json` under `screens`, with how to serve the app and how to sign in. `screens.build` names an optional build that runs before `serve` starts the app, so a slow build never counts against the time the app has to start answering. swarmloop ships one renderer, a browser in its own container, and every step that needs a picture draws it there: a plan can carry a mockup, and the reviewers look at the pages the brief asks to check instead of judging them from code alone.
 A run captures nothing unless its brief names pages by their names in `screens.pages`; a page in the config has a name, a path and sizes.
+The screens may name `schemes`, `light` and `dark`, and every page and mockup is drawn at each size in each of them; without it they are drawn in light only.
 
 - `design` names the project's design rules (`DESIGN.md` by default), the folder of its mockups (`design/mockups/` by default) and who approves a mockup: `person` (the default), `planner` or `agent`.
 - A mockup must be approved before the work that builds on it goes on.
