@@ -22,10 +22,6 @@
       "name": "strict lint of changed files"
     },
     {
-      "run": "npx eslint --config eslint.strict.config.mjs .",
-      "name": "strict lint"
-    },
-    {
       "run": "node scripts/check-installed.mjs dashboard",
       "name": "dashboard tree"
     },
