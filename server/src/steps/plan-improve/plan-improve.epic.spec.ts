@@ -55,7 +55,7 @@ async function epicApp(
   mkdirSync(join(root, 'worktrees', key, 'billing-api'), { recursive: true });
   const agent = jest.fn();
   for (const answer of answers) agent.mockResolvedValueOnce(result(answer, 'plan-improve'));
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   const app = await boot(root, agent);
   const runs = app.get(RunRepository);
   const documents = app.get(DocumentRepository);

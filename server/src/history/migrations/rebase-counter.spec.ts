@@ -3,29 +3,29 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { boot, save } from '../../testing/runs.spec-helpers';
-import { RunRepository } from '../runs/run.repository';
-import { REBASE_COUNTER } from '../visits/loop-detail';
 import { RebaseCounter1799300000000 } from './1799300000000-rebase-counter';
-import { insert } from './migration-insert.spec-helpers';
-
-type App = Awaited<ReturnType<typeof boot>>;
+import { migrations } from './index';
+import { insert, oldDatabaseOptions } from './migration-insert.spec-helpers';
 
 let root: string;
-let app: App;
+let old: DataSource;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'swarmloop-rebase-counter-'));
-  app = await boot(root);
+  old = new DataSource({
+    ...oldDatabaseOptions(root),
+    migrations: migrations.slice(0, migrations.indexOf(RebaseCounter1799300000000)),
+  });
+  await old.initialize();
 });
 
 afterAll(async () => {
-  await app.close();
+  await old.destroy();
   await rm(root, { recursive: true, force: true });
 });
 
 async function migrate(): Promise<void> {
-  const runner = app.get(DataSource).createQueryRunner();
+  const runner = old.createQueryRunner();
   try {
     await new RebaseCounter1799300000000().up(runner);
   } finally {
@@ -33,17 +33,20 @@ async function migrate(): Promise<void> {
   }
 }
 
+let runs = 0;
+
 /** Seeds one loop row for a run of its own and returns the run's id. */
 async function seed(key: string, counter: string, reason: string, detail: string | null = null): Promise<number> {
-  const run = await save(app.get(RunRepository), key, 'pipeline', 'done');
-  await insert(app.get(DataSource), 'loop_events', { run_id: run.id, counter, attempt: 1, reason, detail });
-  return run.id;
+  runs += 1;
+  await insert(old, 'runs', { id: runs, key, status: 'done', current_step: 'pipeline' });
+  await insert(old, 'loop_events', { run_id: runs, counter, attempt: 1, reason, detail });
+  return runs;
 }
 
 const counterOf = async (runId: number): Promise<string[]> =>
-  (
-    await app.get(DataSource).query<{ counter: string }[]>('SELECT counter FROM loop_events WHERE run_id = ?', [runId])
-  ).map((row) => row.counter);
+  (await old.query<{ counter: string }[]>('SELECT counter FROM loop_events WHERE run_id = ?', [runId])).map(
+    (row) => row.counter,
+  );
 
 describe('RebaseCounter1799300000000', () => {
   it('gives an older automatic rebase the rebase counter and leaves a real CI return and a checks return as they were', async () => {
@@ -54,7 +57,7 @@ describe('RebaseCounter1799300000000', () => {
 
     await migrate();
 
-    expect(await counterOf(rebase)).toEqual([REBASE_COUNTER]);
+    expect(await counterOf(rebase)).toEqual(['rebase']);
     expect(await counterOf(ci)).toEqual(['pipeline']);
     expect(await counterOf(noCheck)).toEqual(['pipeline']);
     expect(await counterOf(checks)).toEqual(['checks']);
@@ -64,6 +67,6 @@ describe('RebaseCounter1799300000000', () => {
     const rebase = await seed('rebase-twice', 'pipeline', 'merge conflict: automatic rebase');
     await migrate();
     await migrate();
-    expect(await counterOf(rebase)).toEqual([REBASE_COUNTER]);
+    expect(await counterOf(rebase)).toEqual(['rebase']);
   });
 });

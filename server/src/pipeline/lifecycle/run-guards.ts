@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import type { StepName } from '../../contract/steps/steps';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
@@ -9,7 +9,9 @@ import { WorkspaceGuard, workspaceBlock } from './workspace-guard';
 
 /** What stops a step from starting: a workspace or disk that cannot be made ready. The spend limit is the door's. */
 @Injectable()
-export class RunGuards {
+export class RunGuards implements OnModuleDestroy {
+  private readonly checking = new Set<Promise<unknown>>();
+
   constructor(
     private readonly runs: RunRepository,
     private readonly documents: DocumentRepository,
@@ -32,7 +34,20 @@ export class RunGuards {
    * Brings the worktrees of the run back and checks the disk, before the step mounts anything. A run that cannot
    * go on is blocked on the step it was about to start, and the message says why.
    */
-  async workspaceStop(key: string, step: StepName): Promise<string | null> {
+  workspaceStop(key: string, step: StepName): Promise<string | null> {
+    const checking = this.stopOf(key, step);
+    this.checking.add(checking);
+    const forget = (): void => void this.checking.delete(checking);
+    checking.then(forget, forget);
+    return checking;
+  }
+
+  /** Waits for the checks in flight when the module closes, so none reads the database after it. Halts no run. */
+  async onModuleDestroy(): Promise<void> {
+    await Promise.allSettled([...this.checking]);
+  }
+
+  private async stopOf(key: string, step: StepName): Promise<string | null> {
     const run = step === 'done' ? null : await this.runs.findRun(key);
     if (!run) {
       return null;

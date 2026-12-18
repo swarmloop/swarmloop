@@ -34,6 +34,11 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /** Resolves when the counts started so far have ended: the end of the chain that closing also awaits. */
+  async idle(): Promise<void> {
+    await this.tail.catch(() => undefined);
+  }
+
   /** Ends the count in flight. */
   async onModuleDestroy(): Promise<void> {
     await this.tail.catch(() => undefined);

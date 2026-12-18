@@ -50,16 +50,16 @@ describe('task actions', () => {
       await harness.actions.addTasks('ada', 'shop', [task('base')]);
       const before = await harness.actionEvents('shop');
       const wrong = { proof: '' as unknown as string[] };
-      const refused: [Promise<unknown>, string][] = [
-        [harness.actions.addTasks('ada', 'shop', [task('one', wrong)]), 'proof'],
-        [harness.actions.addTasks('ada', 'shop', [{ ...task('one'), title: undefined } as never]), 'title'],
-        [harness.actions.addTasks('ada', 'shop', [{ ...task('one'), colour: 'red' } as never]), 'colour'],
-        [harness.actions.changeTask('ada', 'shop', 'base', wrong), 'proof'],
-        [harness.actions.changeTask('ada', 'shop', 'base', { colour: 'red' } as never), 'colour'],
+      const refused: [() => Promise<unknown>, string][] = [
+        [() => harness.actions.addTasks('ada', 'shop', [task('one', wrong)]), 'proof'],
+        [() => harness.actions.addTasks('ada', 'shop', [{ ...task('one'), title: undefined } as never]), 'title'],
+        [() => harness.actions.addTasks('ada', 'shop', [{ ...task('one'), colour: 'red' } as never]), 'colour'],
+        [() => harness.actions.changeTask('ada', 'shop', 'base', wrong), 'proof'],
+        [() => harness.actions.changeTask('ada', 'shop', 'base', { colour: 'red' } as never), 'colour'],
       ];
       for (const [call, field] of refused) {
-        await expect(call).rejects.toThrow(BadRequestException);
-        await expect(call).rejects.toThrow(field);
+        await expect(call()).rejects.toThrow(BadRequestException);
+        await expect(call()).rejects.toThrow(field);
       }
       expect((await tasksOf(harness)).map((record) => ({ slug: record.slug, proof: record.proof }))).toEqual([
         { slug: 'base', proof: [] },
@@ -73,22 +73,22 @@ describe('task actions', () => {
       await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
       await harness.actions.acceptMilestone('ada', 'shop', 1).catch(() => undefined);
       const before = await harness.actionEvents('shop');
-      const refused: [Promise<unknown>, unknown][] = [
+      const refused: [() => Promise<unknown>, unknown][] = [
         [
-          harness.actions.addTasks('ada', 'shop', [task('ok'), task('bad', { repositories: ['docs'] })]),
+          () => harness.actions.addTasks('ada', 'shop', [task('ok'), task('bad', { repositories: ['docs'] })]),
           BadRequestException,
         ],
-        [harness.actions.addTasks('ada', 'shop', [task('Bad Id')]), BadRequestException],
-        [harness.actions.addTasks('ada', 'shop', [task('base')]), ConflictException],
-        [harness.actions.addTasks('ada', 'shop', [task('ok', { depends: ['ghost'] })]), BadRequestException],
-        [harness.actions.addTasks('ada', 'shop', [task('ok', { covers: ['M1.R9'] })]), BadRequestException],
-        [harness.actions.addTasks('ada', 'shop', [task('ok', { milestone: 9 })]), NotFoundException],
-        [harness.actions.addTasks('ada', 'shop', []), BadRequestException],
-        [harness.actions.addTasks(null, 'shop', [task('ok')]), Error],
-        [harness.actions.changeTask('ada', 'shop', 'base', { depends: ['base'] }), BadRequestException],
-        [harness.actions.changeTask('ada', 'shop', 'nope', {}), NotFoundException],
+        [() => harness.actions.addTasks('ada', 'shop', [task('Bad Id')]), BadRequestException],
+        [() => harness.actions.addTasks('ada', 'shop', [task('base')]), ConflictException],
+        [() => harness.actions.addTasks('ada', 'shop', [task('ok', { depends: ['ghost'] })]), BadRequestException],
+        [() => harness.actions.addTasks('ada', 'shop', [task('ok', { covers: ['M1.R9'] })]), BadRequestException],
+        [() => harness.actions.addTasks('ada', 'shop', [task('ok', { milestone: 9 })]), NotFoundException],
+        [() => harness.actions.addTasks('ada', 'shop', []), BadRequestException],
+        [() => harness.actions.addTasks(null, 'shop', [task('ok')]), Error],
+        [() => harness.actions.changeTask('ada', 'shop', 'base', { depends: ['base'] }), BadRequestException],
+        [() => harness.actions.changeTask('ada', 'shop', 'nope', {}), NotFoundException],
       ];
-      for (const [call, error] of refused) await expect(call).rejects.toThrow(error as never);
+      for (const [call, error] of refused) await expect(call()).rejects.toThrow(error as never);
       expect((await tasksOf(harness)).map((record) => record.slug)).toEqual(['base']);
       expect(await harness.actionEvents('shop')).toEqual(before);
     }));

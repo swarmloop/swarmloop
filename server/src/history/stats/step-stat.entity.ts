@@ -71,13 +71,13 @@ export class StepStatEntity {
   @Column({ name: 'tokens_out', type: 'integer', default: 0 })
   tokensOut!: number;
 
-  @Column({ type: 'float', default: 0 })
+  @Column({ type: 'double precision', default: 0 })
   usd!: number;
 
-  @Column({ name: 'cpu_avg', type: 'float', default: 0 })
+  @Column({ name: 'cpu_avg', type: 'double precision', default: 0 })
   cpuAvg!: number;
 
-  @Column({ name: 'cpu_peak', type: 'float', default: 0 })
+  @Column({ name: 'cpu_peak', type: 'double precision', default: 0 })
   cpuPeak!: number;
 
   @Column({ name: 'mem_avg', type: 'integer', default: 0 })

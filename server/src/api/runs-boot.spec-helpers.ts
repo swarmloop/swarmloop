@@ -15,7 +15,7 @@ export async function seededBoot(
   folders?: BootArguments[2],
   env?: BootArguments[3],
 ) {
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   return boot(root, pipeline, folders, env);
 }
 

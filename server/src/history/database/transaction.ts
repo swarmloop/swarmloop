@@ -1,4 +1,5 @@
 import type { DataSource, EntityManager } from 'typeorm';
+import { isUniqueViolation } from './driver-errors';
 
 const tails = new WeakMap<DataSource, Promise<unknown>>();
 
@@ -10,4 +11,21 @@ export function transaction<T>(dataSource: DataSource, work: (manager: EntityMan
     run.catch(() => undefined),
   );
   return run;
+}
+
+/**
+ * Runs an insert that may break a unique index: true when it stored, false when the index refused it. A refused statement
+ * aborts a PostgreSQL transaction, so the insert runs in a savepoint of its own and the transaction around it stays usable.
+ */
+export async function insertedOnce(
+  manager: EntityManager,
+  insert: (inner: EntityManager) => Promise<unknown>,
+): Promise<boolean> {
+  try {
+    await manager.transaction(insert);
+    return true;
+  } catch (error) {
+    if (isUniqueViolation(error)) return false;
+    throw error;
+  }
 }

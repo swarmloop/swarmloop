@@ -75,6 +75,7 @@ export class LiveGateway
   private backlogBatch: BacklogChange[] = [];
   /** Keys whose spend, tokens or peaks moved in this batch; they send a `usage` event, not a page. */
   private readonly spent = new Set<string>();
+  private readonly work = new Set<Promise<unknown>>();
   private batchTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly eventWindows = new Map<string, { timer: ReturnType<typeof setTimeout>; latest: LiveEvents }>();
 
@@ -148,7 +149,7 @@ export class LiveGateway
     this.stop.push(this.gate.onChange((paused) => this.server.emit('server', { paused })));
   }
 
-  onModuleDestroy(): void {
+  async onModuleDestroy(): Promise<void> {
     for (const stop of this.stop) {
       stop();
     }
@@ -160,9 +161,25 @@ export class LiveGateway
     for (const { timer } of this.eventWindows.values()) {
       clearTimeout(timer);
     }
+    await Promise.allSettled([...this.work]);
   }
 
-  async handleConnection(client: Socket<ClientToServerEvents, ServerToClientEvents>): Promise<void> {
+  /** Work the gateway started on its own, which the module waits for when it closes, so none reads the database after it. */
+  private track(work: Promise<unknown>): void {
+    this.work.add(work);
+    void work.then(
+      () => this.work.delete(work),
+      () => this.work.delete(work),
+    );
+  }
+
+  handleConnection(client: Socket<ClientToServerEvents, ServerToClientEvents>): Promise<void> {
+    const sent = this.sendFirst(client);
+    this.track(sent);
+    return sent;
+  }
+
+  private async sendFirst(client: Socket<ClientToServerEvents, ServerToClientEvents>): Promise<void> {
     client.emit('server', { paused: this.gate.paused() });
     const { view } = await this.rows.read();
     this.publisher.setBaseline(view);
@@ -265,7 +282,7 @@ export class LiveGateway
       this.spent.clear();
       this.batchTimer = undefined;
       markEntered(`live update ${[...new Set([...changes.map((change) => change.key), ...spent])].join(', ')}`);
-      void this.publisher.publish({ changes, backlogChanges }, spent);
+      this.track(this.publisher.publish({ changes, backlogChanges }, spent));
     }, BATCH_MS);
   }
 }

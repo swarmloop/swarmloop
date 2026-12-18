@@ -1,11 +1,11 @@
 import type { DataSource } from 'typeorm';
 
-interface Statement {
-  [method: string]: unknown;
+interface PoolClient {
+  query: (...args: unknown[]) => unknown;
 }
 
-interface Handle {
-  prepare(source: string): Statement;
+interface Pool {
+  connect: (...args: unknown[]) => unknown;
 }
 
 interface Measure<T> {
@@ -14,16 +14,13 @@ interface Measure<T> {
   characters: number;
   /** The SQL of every statement run, in order. */
   sources: string[];
-  /** Every string value SQLite returned. */
+  /** Every string value the database returned. */
   strings: string[];
 }
 
 export interface DatabaseMeter {
   measure<T>(callback: () => Promise<T>): Promise<Measure<T>>;
 }
-
-const READS = new Set(['all', 'get', 'iterate', 'run']);
-const CHAINS = new Set(['raw', 'pluck', 'expand', 'bind', 'safeIntegers']);
 
 /** The string values of one row: an object, an array from raw mode, or a plucked value. */
 function rowStrings(row: unknown): string[] {
@@ -36,61 +33,76 @@ function rowStrings(row: unknown): string[] {
   return Object.values(row).filter((value): value is string => typeof value === 'string');
 }
 
-/** The string values in what `all` returns (a list of rows) or `get` returns (one row). */
+/** The string values in a list of rows or in one row. */
 function rowsStrings(rows: unknown): string[] {
   return Array.isArray(rows) ? rows.flatMap(rowStrings) : rowStrings(rows);
 }
 
+/** The SQL text of a `query` call: its first argument is the text or a config object with `text`. */
+function sourceOf(first: unknown): string {
+  return typeof first === 'string' ? first : ((first as { text?: string }).text ?? '');
+}
+
+/** The rows of a `pg` result. */
+function resultRows(result: unknown): unknown {
+  return (result as { rows?: unknown } | undefined)?.rows;
+}
+
 /**
- * Wraps the test database's better-sqlite3 handle so that, inside `measure`, every statement run and every string
- * SQLite returns is recorded. Install it before the first query: it stays on until the database closes.
+ * Wraps the test database's connection pool so that, inside `measure`, every statement a client runs and every string
+ * the database returns is recorded. Install it before the first query: it stays on until the database closes.
  */
 export function meterDatabase(data: DataSource): DatabaseMeter {
-  const handle = (data.driver as unknown as { databaseConnection: Handle }).databaseConnection;
-  const realPrepare = handle.prepare.bind(handle);
+  const pool = (data.driver as unknown as { master: Pool }).master;
+  const realConnect = pool.connect.bind(pool);
+  const metered = new WeakSet<object>();
   let counting = false;
   let sources: string[] = [];
   let strings: string[] = [];
 
-  function wrap(real: Statement, source: string): Statement {
-    const proxy: Statement = new Proxy(real, {
-      get(target, property) {
-        const value = Reflect.get(target, property, target);
-        if (typeof value !== 'function' || typeof property !== 'string') {
-          return value;
-        }
-        return (...args: unknown[]) => {
-          const result = Reflect.apply(value, target, args);
-          if (CHAINS.has(property) && result === target) {
-            return proxy;
-          }
-          if (!READS.has(property) || !counting) {
-            return result;
-          }
-          sources.push(source);
-          if (property === 'iterate') {
-            return counted(result as Iterable<unknown>);
-          }
-          for (const text of rowsStrings(result)) {
-            strings.push(text);
-          }
-          return result;
-        };
-      },
-    });
-    return proxy;
-  }
-
-  function* counted(rows: Iterable<unknown>): Generator<unknown> {
-    for (const row of rows) {
-      for (const text of rowStrings(row)) {
-        strings.push(text);
-      }
-      yield row;
+  function record(source: string, result: unknown): void {
+    sources.push(source);
+    for (const text of rowsStrings(resultRows(result))) {
+      strings.push(text);
     }
   }
 
-  handle.prepare = (source: string) => wrap(realPrepare(source), source);
+  function wrapClient(client: PoolClient): void {
+    if (metered.has(client)) return;
+    metered.add(client);
+    const realQuery = client.query.bind(client);
+    client.query = (...args: unknown[]) => {
+      if (!counting) return realQuery(...args);
+      const source = sourceOf(args[0]);
+      const last = args.length - 1;
+      if (typeof args[last] === 'function') {
+        const done = args[last] as (error: unknown, result: unknown) => void;
+        args[last] = (error: unknown, result: unknown) => {
+          if (!error) record(source, result);
+          done(error, result);
+        };
+        return realQuery(...args);
+      }
+      return (realQuery(...args) as Promise<unknown>).then((result) => {
+        record(source, result);
+        return result;
+      });
+    };
+  }
+
+  pool.connect = (...args: unknown[]) => {
+    const done = args[0];
+    if (typeof done !== 'function') {
+      return (realConnect() as Promise<PoolClient>).then((client) => {
+        wrapClient(client);
+        return client;
+      });
+    }
+    return realConnect((error: unknown, client: PoolClient | undefined, release: unknown) => {
+      if (client) wrapClient(client);
+      (done as (...rest: unknown[]) => void)(error, client, release);
+    });
+  };
 
   return {
     async measure(callback) {

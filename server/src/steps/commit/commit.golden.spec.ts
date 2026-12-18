@@ -119,7 +119,7 @@ describe('commit step golden traces', () => {
 
 async function boot(root: string) {
   await writeEnvOverrides(root, envOverrides(root));
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   return Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   }).compile();

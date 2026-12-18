@@ -5,6 +5,7 @@ import { mkdirSync } from 'fs';
 import { copyMainWithOrigin, git } from './git-fixture';
 import { join } from 'path';
 import { writeEnvOverrides } from './env.spec-helpers';
+import { seedMigratedDatabase } from './migrated-database.spec-helpers';
 import { SwarmloopConfigModule } from '../config/config.module';
 import { AuthModule } from '../auth/auth.module';
 import { HistoryModule } from '../history/history.module';
@@ -74,6 +75,7 @@ export async function boot(
   folders?: { remove: jest.Mock },
   env: Record<string, string> = {},
 ) {
+  await seedMigratedDatabase(root);
   await writeEnvOverrides(root, {
     GITLAB_BASE_URL: 'https://gitlab.example',
     GITLAB_TOKEN: 'token',

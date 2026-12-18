@@ -57,9 +57,9 @@ import { SwarmloopConfigModule } from '../config/config.module';
 import { AppConfig, type SwarmloopEnv } from '../config/env/env';
 import { Clock } from '../core/clock';
 import { removeCopyRoot } from './git-fixture';
-import { writeEnvOverrides } from './env.spec-helpers';
 import { realStep } from './real-steps';
-import { seedMigratedDatabase } from './migrated-database.spec-helpers';
+import { ADMIN_TOKEN, prepareAppEnvironment, type AppEnvironment, releaseAppDatabase } from './test-app-database';
+import type { PostgresDatabase } from './postgres-database.spec-helpers';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { STEPS, type StepName } from '../contract/steps/steps';
 import { HistoryModule } from '../history/history.module';
@@ -91,7 +91,6 @@ import { FakeCodeHost, ScriptedFakeAgentRunner, ScriptedStep, seededStep } from 
 
 export { ScriptedFakeAgentRunner, ScriptedStep };
 
-const ADMIN_TOKEN = 'test-admin-token';
 /** The steps whose agent answers in result blocks. */
 const BLOCK_STEPS = ['research', 'plan', 'plan-improve', 'implement', 'implement-improve', 'backlog-plan'];
 
@@ -153,6 +152,8 @@ interface TestAppOptions {
   seedAdmin?: boolean;
   /** Serves socket.io on the listening port, as the shipped server does. Off by default: most specs open no socket. */
   socket?: boolean;
+  /** The database the app runs on: an `emptyDatabase()` for a spec that starts on an empty one. Without it the app gets its own migrated database. */
+  database?: PostgresDatabase;
   /** The app removes the root when it closes. Defaults to true for a root it made. */
   ownsRoot?: boolean;
 }
@@ -250,17 +251,21 @@ function wireImplement(module: TestingModule, steps: Map<StepName, Step>, realIm
   }
 }
 
+/** What an app leaves when it stops: its database, and its root when it owns it. */
+async function removeApp(root: string, environment: AppEnvironment, ownsRoot: boolean): Promise<void> {
+  try {
+    await releaseAppDatabase(root, environment, ownsRoot);
+  } finally {
+    if (ownsRoot) await removeCopyRoot(root);
+  }
+}
+
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
   const ownsRoot = options.ownsRoot ?? options.root === undefined;
   const root = options.root ?? (await mkdtemp(join(tmpdir(), 'swarmloop-test-app-')));
   mkdirSync(root, { recursive: true });
-  seedMigratedDatabase(root);
-  const hostEnv = options.realHost
-    ? { GITLAB_BASE_URL: 'https://gitlab.example', GITLAB_TOKEN: 'token', ...options.env }
-    : options.env;
-  const isolation = isolationEnv(root, hostEnv);
-  const envFile = join(root, '.env');
-  if (options.envFile !== false) await writeEnvOverrides(root, isolation);
+  const environment = await prepareAppEnvironment(root, options);
+  const { isolation, envFile } = environment;
   const clock = new FakeClock();
   const runner = options.runner ?? new ScriptedFakeAgentRunner();
   const blocks = options.blocks ?? new BlockAgentRunner();
@@ -371,7 +376,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     await app.listen(0, '127.0.0.1');
   } catch (error) {
     await module.close();
-    if (ownsRoot) await removeCopyRoot(root);
+    await removeApp(root, environment, ownsRoot);
     throw error;
   }
   if (options.reconcilerTimer) app.get(Reconciler).schedule();
@@ -380,7 +385,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const address = server.address() as AddressInfo | null;
   if (!address || typeof address === 'string') {
     await app.close();
-    if (ownsRoot) await removeCopyRoot(root);
+    await removeApp(root, environment, ownsRoot);
     throw new Error('test app did not bind to a TCP port');
   }
 
@@ -412,23 +417,12 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       try {
         await app.close();
       } finally {
-        if (ownsRoot) await removeCopyRoot(root);
+        await removeApp(root, environment, ownsRoot);
       }
     },
     restart: async () => {
       await app.close();
       return createTestApp({ ...options, root, runner, blocks, ownsRoot });
     },
-  };
-}
-
-/** What keeps one app apart from the machine and from other apps: its root, loopback, a free port and the token of the first admin. */
-function isolationEnv(root: string, overrides: Record<string, string> = {}): Record<string, string> {
-  return {
-    SWARMLOOP_API_PORT: '0',
-    SWARMLOOP_API_HOST: '127.0.0.1',
-    SWARMLOOP_ROOT: root,
-    SWARMLOOP_TOKEN: ADMIN_TOKEN,
-    ...overrides,
   };
 }

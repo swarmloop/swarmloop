@@ -15,14 +15,15 @@ import { mergedRunSql, plannedColumn, skippedRunSql } from '../run-state';
 const SETS = `WITH top AS (
     SELECT run.id AS id, run.key AS key, run.title AS title, run.created_at AS "createdAt", run.done_at AS "doneAt",
       run.spent_usd AS usd, run.returns AS returns, run.active_ms AS "activeMs",
-      ${mergedRunSql('run')} AS merged, ${plannedColumn('run')}
+      CASE WHEN ${mergedRunSql('run')} THEN 1 ELSE 0 END AS merged, ${plannedColumn('run')}
     FROM runs run WHERE run.parent_run_id IS NULL
   ),
   counted AS (SELECT * FROM top WHERE planned = 0),
   sub AS (
     SELECT run.id AS id, run.parent_run_id AS "parentId", run.created_at AS "createdAt", run.done_at AS "doneAt",
       run.spent_usd AS usd, run.returns AS returns, run.active_ms AS "activeMs",
-      ${mergedRunSql('run')} AS merged, ${skippedRunSql('run')} AS skipped
+      CASE WHEN ${mergedRunSql('run')} THEN 1 ELSE 0 END AS merged,
+      CASE WHEN ${skippedRunSql('run')} THEN 1 ELSE 0 END AS skipped
     FROM runs run WHERE run.parent_run_id IN (SELECT id FROM counted)
   ),
   member AS (

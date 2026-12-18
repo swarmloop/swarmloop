@@ -49,7 +49,7 @@ async function seedScenario(app: App): Promise<void> {
     run.epicAt = '2026-01-01T00:00:00.000Z';
   });
   await seedAcceptedMilestone(app as never, 'shop', 1, ['epic-1', 'plain-1', 'open-1']);
-  await app.get(RunWaitLog).settled();
+  await app.get(RunWaitLog).idle();
 }
 
 const storedOf = async (app: App, key: string) =>
@@ -84,7 +84,10 @@ describe('the final figures of a run', () => {
 
       await app
         .get(DataSource)
-        .query(`UPDATE runs SET final_figures = NULL WHERE key IN (${keys.map(() => '?').join(',')})`, keys);
+        .query(
+          `UPDATE runs SET final_figures = NULL WHERE key IN (${keys.map((_, index) => `$${index + 1}`).join(',')})`,
+          keys,
+        );
       const runs = await Promise.all(keys.map((key) => app.get(RunRepository).findRun(key) as Promise<RunEntity>));
       const fresh = await app.get(FinalFiguresStore).of(runs);
       expect(keys.map((key) => fresh.get(key))).toEqual(stored);
@@ -114,7 +117,7 @@ describe('the final figures of a run', () => {
       });
       await app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = 'plain-1'`);
       app.get(LiveHub).changed({ kind: 'run', key: 'plain-1', columns: ['finalFigures'] });
-      await app.get(RunWaitLog).settled();
+      await app.get(RunWaitLog).idle();
       const etas = app.get(EtaSummary);
       const freshTable = async () => {
         const fresh = new EtaSummary(app.get(EtaHistoryRepository), app.get(FinalFiguresStore));
@@ -130,14 +133,14 @@ describe('the final figures of a run', () => {
       await app.get(RunCommandsService).replay('plain-1', 'implement', 'Once more');
       expect((await runs.findRun('plain-1'))?.status).toBe('waiting');
       expect(await storedOf(app, 'plain-1')).toBeNull();
-      await app.get(RunWaitLog).settled();
+      await app.get(RunWaitLog).idle();
       expect((await etas.table()).plain.steps.implement).toBeUndefined();
       expect(await etas.table()).toEqual(await freshTable());
       await seedCall(app.get(AgentCallRepository), { runKey: 'plain-1', usd: 3 });
       expect((await costsShown(app)).list['plain-1']).toBe(7);
 
       await runs.change('plain-1', (run) => writeRunState(run, { status: 'done', merge: MERGED }));
-      await app.get(RunWaitLog).settled();
+      await app.get(RunWaitLog).idle();
 
       expect((await storedOf(app, 'plain-1'))?.usd).toBe(7);
       const shown = await costsShown(app);

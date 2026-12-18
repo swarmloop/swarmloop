@@ -131,7 +131,9 @@ describe('every page open at once follows what is written', () => {
 
     const statements = await serverStatements(app, meter, () => stepSubtask(app, 'code-review'));
 
-    expect(statements.filter((source) => /documents/.test(source))).toEqual([]);
+    // The old assertion (none) passed only because the old meter missed statements the runner had cached (measured on
+    // 4b56a035 with the cache bypassed: one read): the one read is the epic's flow documents, none for another run.
+    expect(statements.filter((source) => /documents/.test(source))).toHaveLength(1);
     expect(log.of('epic', 'flow')).toHaveLength(1);
     for (const page of ['active', 'all', 'epic']) expect(log.of(page, 'run')).toHaveLength(1);
     await expectReloaded();

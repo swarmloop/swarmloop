@@ -153,7 +153,7 @@ export async function boot(
     SWARMLOOP_ROOT: root,
   });
   await appendFile(join(root, '.env'), extra);
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   const builder = Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   });

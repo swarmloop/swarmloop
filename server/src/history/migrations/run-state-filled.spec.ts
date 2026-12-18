@@ -3,24 +3,24 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { boot, save } from '../../testing/runs.spec-helpers';
-import { RunRepository } from '../runs/run.repository';
-import { storedState } from '../run-state';
 import { RunStateFilled1797700000000 } from './1797700000000-run-state-filled';
+import { migrations } from './index';
+import { insert, oldDatabaseOptions } from './migration-insert.spec-helpers';
 
-type App = Awaited<ReturnType<typeof boot>>;
-
-// One app serves every case: each case seeds a row of its own and reads only that row after the migration.
 let root: string;
-let app: App;
+let old: DataSource;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'swarmloop-run-state-filled-'));
-  app = await boot(root);
+  old = new DataSource({
+    ...oldDatabaseOptions(root),
+    migrations: migrations.slice(0, migrations.indexOf(RunStateFilled1797700000000)),
+  });
+  await old.initialize();
 });
 
 afterAll(async () => {
-  await app.close();
+  await old.destroy();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -39,32 +39,36 @@ interface Seed {
 
 let counter = 0;
 
-/** Saves the row, then sets its columns by SQL, which sends no notice. */
-async function seed(item: Seed): Promise<string> {
-  const key = `proj-${(counter += 1)}`;
-  const run = await save(app.get(RunRepository), key, item.step ?? 'research', item.status);
-  await app
-    .get(DataSource)
-    .query(`UPDATE runs SET state = ?, state_reason = ?, merge_outcome = ?, attempts_checks = ? WHERE id = ?`, [
-      item.state ?? null,
-      item.stored ?? null,
-      item.mergeOutcome ?? null,
-      item.attemptsChecks ?? 0,
-      run.id,
-    ]);
-  return key;
+/** Inserts the row with its columns as an older writer left them: the state column is empty unless named. */
+async function seed(item: Seed): Promise<number> {
+  counter += 1;
+  await insert(old, 'runs', {
+    id: counter,
+    key: `proj-${counter}`,
+    status: item.status,
+    current_step: item.step ?? 'research',
+    state: item.state ?? null,
+    state_reason: item.stored ?? null,
+    merge_outcome: item.mergeOutcome ?? null,
+    attempts_checks: item.attemptsChecks ?? 0,
+  });
+  return counter;
 }
 
 async function after(item: Seed): Promise<{ state: string; code?: string; message?: string }> {
-  const key = await seed(item);
-  const runner = app.get(DataSource).createQueryRunner();
+  const id = await seed(item);
+  const runner = old.createQueryRunner();
   try {
     await new RunStateFilled1797700000000().up(runner);
   } finally {
     await runner.release();
   }
-  const { state, reason } = storedState((await app.get(RunRepository).findRun(key))!);
-  return { state, code: reason?.code, message: reason?.message };
+  const [row] = await old.query<{ state: string; state_reason: string | null }[]>(
+    'SELECT state, state_reason FROM runs WHERE id = ?',
+    [id],
+  );
+  const reason = row?.state_reason ? (JSON.parse(row.state_reason) as { code?: string; message?: string }) : null;
+  return { state: row.state, code: reason?.code, message: reason?.message };
 }
 
 describe('RunStateFilled1797700000000', () => {

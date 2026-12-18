@@ -3,25 +3,24 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { boot, save } from '../../testing/runs.spec-helpers';
-import { RunRepository } from '../runs/run.repository';
-import { VisitRepository } from '../visits/visit.repository';
 import { NoCiVisitCode1798300000000 } from './1798300000000-no-ci-visit-code';
-import { insert } from './migration-insert.spec-helpers';
+import { migrations } from './index';
+import { insert, oldDatabaseOptions } from './migration-insert.spec-helpers';
 
-type App = Awaited<ReturnType<typeof boot>>;
-
-// One app serves every case: each case seeds a run of its own and reads only that run after the migration.
 let root: string;
-let app: App;
+let old: DataSource;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'swarmloop-no-ci-code-'));
-  app = await boot(root);
+  old = new DataSource({
+    ...oldDatabaseOptions(root),
+    migrations: migrations.slice(0, migrations.indexOf(NoCiVisitCode1798300000000)),
+  });
+  await old.initialize();
 });
 
 afterAll(async () => {
-  await app.close();
+  await old.destroy();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -33,7 +32,7 @@ interface Visit {
 let counter = 0;
 
 async function migrate(): Promise<void> {
-  const runner = app.get(DataSource).createQueryRunner();
+  const runner = old.createQueryRunner();
   try {
     await new NoCiVisitCode1798300000000().up(runner);
   } finally {
@@ -43,32 +42,38 @@ async function migrate(): Promise<void> {
 
 /** Seeds a run with its visits in order and its pipeline logs oldest first; returns the visits' codes in order. */
 async function seed(visits: Visit[], logs: string[]) {
-  const key = `no-ci-${(counter += 1)}`;
-  const run = await save(app.get(RunRepository), key, 'pipeline', 'done');
-  const dataSource = app.get(DataSource);
+  counter += 1;
+  const runId = counter;
+  await insert(old, 'runs', { id: runId, key: `no-ci-${runId}`, status: 'done', current_step: 'pipeline' });
+  const dataSource = old;
   for (const visit of visits) {
     await insert(dataSource, 'step_stats', {
-      run_id: run.id,
+      run_id: runId,
       step: visit.step ?? 'pipeline',
       reason_code: visit.code ?? null,
     });
   }
   const [stat] = await dataSource.query<{ id: number }[]>(`SELECT id FROM step_stats WHERE run_id = ? LIMIT 1`, [
-    run.id,
+    runId,
   ]);
   for (const body of logs) {
     await insert(dataSource, 'documents', {
-      run_id: run.id,
+      run_id: runId,
       step_stat_id: stat?.id ?? 0,
       kind: 'pipeline_log',
       body,
     });
   }
-  return run.id;
+  return runId;
 }
 
 const codesOf = async (runId: number) =>
-  (await app.get(VisitRepository).listStats(runId)).map((stat) => stat.reasonCode);
+  (
+    await old.query<{ reason_code: string | null }[]>(
+      'SELECT reason_code FROM step_stats WHERE run_id = ? ORDER BY id',
+      [runId],
+    )
+  ).map((stat) => stat.reason_code);
 
 describe('NoCiVisitCode1798300000000', () => {
   it.each(['result: none', 'result: none\nno pipeline', '\n  CI skipped: no CI on this project'])(

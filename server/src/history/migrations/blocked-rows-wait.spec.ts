@@ -3,24 +3,25 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { boot, save } from '../../testing/runs.spec-helpers';
-import { RunRepository } from '../runs/run.repository';
-import { storedState } from '../run-state';
 import { BlockedRowsWait1798200000000 } from './1798200000000-blocked-rows-wait';
+import { migrations } from './index';
+import { insert, oldDatabaseOptions } from './migration-insert.spec-helpers';
 
-type App = Awaited<ReturnType<typeof boot>>;
-
-// One app serves every case: each case seeds a row of its own and reads only that row after the migration.
+// One database serves every case: each case seeds a row of its own and reads only that row after the migration.
 let root: string;
-let app: App;
+let old: DataSource;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'swarmloop-blocked-rows-wait-'));
-  app = await boot(root);
+  old = new DataSource({
+    ...oldDatabaseOptions(root),
+    migrations: migrations.slice(0, migrations.indexOf(BlockedRowsWait1798200000000)),
+  });
+  await old.initialize();
 });
 
 afterAll(async () => {
-  await app.close();
+  await old.destroy();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -29,30 +30,34 @@ let counter = 0;
 
 /** Seeds a row stored `blocked` with the state the five-state migration gave it, runs the migration and reads the row. */
 async function after(seed: { state: string; code: string; openSince?: string; since?: string }) {
-  const key = `blocked-${(counter += 1)}`;
-  const run = await save(app.get(RunRepository), key, 'implement', 'blocked');
+  counter += 1;
   const record = { code: seed.code, message: 'was stored', ...(seed.since ? { since: seed.since } : {}) };
-  const db = app.get(DataSource);
-  await db.query(`UPDATE runs SET state = ?, state_reason = ? WHERE id = ?`, [
-    seed.state,
-    JSON.stringify(record),
-    run.id,
-  ]);
+  await insert(old, 'runs', {
+    id: counter,
+    key: `blocked-${counter}`,
+    status: 'blocked',
+    current_step: 'implement',
+    state: seed.state,
+    state_reason: JSON.stringify(record),
+  });
   if (seed.openSince) {
-    await db.query(`INSERT INTO run_waits (run_id, kind, code, started_at) VALUES (?, 'person', ?, ?)`, [
-      run.id,
+    await old.query(`INSERT INTO run_waits (run_id, kind, code, started_at) VALUES (?, 'person', ?, ?)`, [
+      counter,
       seed.code,
       seed.openSince,
     ]);
   }
-  const runner = db.createQueryRunner();
+  const runner = old.createQueryRunner();
   try {
     await new BlockedRowsWait1798200000000().up(runner);
   } finally {
     await runner.release();
   }
-  const row = (await app.get(RunRepository).findRun(key))!;
-  return { status: row.status, reason: storedState(row).reason };
+  const [row] = await old.query<{ status: string; state_reason: string }[]>(
+    'SELECT status, state_reason FROM runs WHERE id = ?',
+    [counter],
+  );
+  return { status: row?.status, reason: JSON.parse(row?.state_reason ?? '{}') as { code?: string; since?: string } };
 }
 
 describe('BlockedRowsWait1798200000000', () => {
@@ -67,12 +72,12 @@ describe('BlockedRowsWait1798200000000', () => {
   it('stores a row whose code has a row in the table of waits waiting, with since from its open stretch', async () => {
     const { status, reason } = await after({ state: 'waiting', code: 'SPEND_LIMIT', openSince: STARTED });
     expect(status).toBe('waiting');
-    expect(reason).toMatchObject({ code: 'SPEND_LIMIT', on: 'person', since: STARTED });
+    expect(reason).toMatchObject({ code: 'SPEND_LIMIT', since: STARTED });
   });
 
   it('keeps the since a waiting record has', async () => {
     const { reason } = await after({ state: 'waiting', code: 'SPEND_LIMIT', openSince: STARTED, since: 'earlier' });
-    expect(reason?.since).toBe('earlier');
+    expect(reason.since).toBe('earlier');
   });
 
   it('stores a row with any other code failed', async () => {

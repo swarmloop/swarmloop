@@ -3,16 +3,17 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
 import type { DataSourceOptions } from 'typeorm';
-import type { BetterSqlite3ConnectionOptions } from 'typeorm/driver/better-sqlite3/BetterSqlite3ConnectionOptions';
-import { AppConfig } from '../config/env/env';
+import type { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions';
+import { AppConfig, type SwarmloopEnv } from '../config/env/env';
 import { resolveRepoRoot } from '../config/env/repo-root';
-import { compactAfterLogMigration } from './database/compact-database';
 import { assertDataMoved } from './database/data-move-guard';
 import { GuardedDataSource } from './database/guarded-data-source';
+import { installPostgresTypes } from './database/postgres-types';
+import { TextSubscriber } from './database/text-subscriber';
 import { CommandRepository } from './commands/command.repository';
 import { CheckCommandRepository } from './commands/check-command.repository';
 import { entities } from './entities';
-import { migrations } from './migrations';
+import { postgresMigrations } from './migrations/postgres';
 import { RunRepository } from './runs/run.repository';
 import { SubtaskOrders } from './runs/subtasks/subtask-orders';
 import { RunRemoval } from './runs/run-removal';
@@ -41,7 +42,6 @@ import { UserSettingRepository } from './accounts/user-setting.repository';
 import { ServerStallRepository, SlowRequestRepository } from './waits/server-stall.repository';
 import { PlanChatStore } from './backlog/plan-chat.store';
 import { AttachmentStore } from './files/attachment-store';
-import { WalCheckpoint } from './database/wal-checkpoint';
 import { RunWaitLog } from './waits/run-wait.log';
 import { VisitStartRepository } from './visits/visit-start.repository';
 import { AgentCallRepository } from './agent-calls/agent-call.repository';
@@ -58,49 +58,59 @@ import { StateImport } from './upgrade/state-import';
 import { OutputImport } from './upgrade/output-import';
 import { RunFilesUpgrade } from './upgrade/run-files-upgrade';
 
-/**
- * In WAL mode with synchronous NORMAL a commit only appends to the WAL, without an fsync, and a committed
- * transaction survives a crash of the process. Checkpoints come rarely (the default of 1000 pages) and from the
- * quiet-moment timer in wal-checkpoint.ts. A copy of the database goes through the backup API, which includes the WAL.
- */
-export function configureDatabase(db: { pragma: (statement: string) => unknown }): void {
-  db.pragma('journal_mode = WAL');
-  db.pragma('synchronous = NORMAL');
-  // About 256 MiB of page cache per connection (negative means KiB), so the pages a sum walks stay in memory between reads.
-  db.pragma('cache_size = -262144');
-}
+/** The settings of the database connection, as the server's env carries them. */
+type DatabaseEnv = Pick<
+  SwarmloopEnv,
+  'DATABASE_HOST' | 'DATABASE_PORT' | 'DATABASE_NAME' | 'DATABASE_USER' | 'DATABASE_PASSWORD' | 'DATABASE_POOL'
+>;
 
-function databaseFile(root: string): string {
+/** The data folder of `root`, made. The start guard runs first: it stops the server while the host's folder still holds the old database. */
+function dataFolder(root: string): string {
   assertDataMoved(root);
   const directory = join(root, 'data');
   mkdirSync(directory, { recursive: true });
-  return join(directory, 'swarmloop.sqlite');
+  return directory;
 }
 
-export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOptions {
-  return {
-    type: 'better-sqlite3',
-    database: databaseFile(root),
+const dataFolders = new WeakMap<object, string>();
+
+/** The data folder of the root that `options` were built for: where the dumps before a migration go. */
+export function dataFolderOf(options: object): string {
+  const folder = dataFolders.get(options);
+  if (!folder) throw new Error('These options were not built by historyDatabaseOptions.');
+  return folder;
+}
+
+export function historyDatabaseOptions(root: string, env: DatabaseEnv): PostgresConnectionOptions {
+  const folder = dataFolder(root);
+  installPostgresTypes();
+  const options: PostgresConnectionOptions = {
+    type: 'postgres',
+    host: env.DATABASE_HOST,
+    port: env.DATABASE_PORT,
+    database: env.DATABASE_NAME,
+    username: env.DATABASE_USER,
+    password: env.DATABASE_PASSWORD,
+    extra: { max: env.DATABASE_POOL },
     entities,
-    migrations,
-    subscribers: [RunReadSubscriber],
+    migrations: postgresMigrations(root),
+    subscribers: [RunReadSubscriber, TextSubscriber],
     synchronize: false,
     migrationsRun: true,
     logging: false,
-    prepareDatabase: configureDatabase,
   };
+  dataFolders.set(options, folder);
+  return options;
 }
 
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
       inject: [AppConfig],
-      useFactory: (config: AppConfig) => historyDatabaseOptions(resolveRepoRoot(config.env.SWARMLOOP_ROOT, __dirname)),
-      dataSourceFactory: async (options) => {
-        const dataSource = await new GuardedDataSource(options as DataSourceOptions).initialize();
-        await compactAfterLogMigration(dataSource);
-        return dataSource;
-      },
+      useFactory: (config: AppConfig) =>
+        historyDatabaseOptions(resolveRepoRoot(config.env.SWARMLOOP_ROOT, __dirname), config.env),
+      dataSourceFactory: (options) =>
+        new GuardedDataSource(options as DataSourceOptions, dataFolderOf(options as object)).initialize(),
     }),
     TypeOrmModule.forFeature(entities),
   ],
@@ -133,7 +143,6 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     BacklogSummaryReads,
     PlanChatStore,
     AttachmentStore,
-    WalCheckpoint,
     ServerStallRepository,
     SlowRequestRepository,
     RunWaitLog,
@@ -179,7 +188,6 @@ export function historyDatabaseOptions(root: string): BetterSqlite3ConnectionOpt
     BacklogSummaryReads,
     PlanChatStore,
     AttachmentStore,
-    WalCheckpoint,
     ServerStallRepository,
     SlowRequestRepository,
     RunWaitLog,

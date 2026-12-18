@@ -3,12 +3,9 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
 /**
  * The prompt and answer of a call leave its row for `agent_exchange_texts`, keyed by the call's id, so a sum over the
  * calls reads small rows and no page loads texts nobody opened. A call with neither text gets no row. A database that
- * `synchronize` built has no old columns and keeps its rows as they are. It rewrites the log and frees its pages, so
- * it deletes data: the server compacts the database once after it.
+ * `synchronize` built has no old columns and keeps its rows as they are.
  */
 export class AgentCallTexts1799700000000 implements MigrationInterface {
-  readonly deletesData = true;
-
   async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
       `CREATE TABLE IF NOT EXISTS "agent_exchange_texts" (

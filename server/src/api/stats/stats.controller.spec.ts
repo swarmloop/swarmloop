@@ -41,7 +41,7 @@ function statementsReading(sources: string[], table: string): string[] {
 async function runsInRange({ data, db }: Metered, days: number): Promise<number> {
   const since = rangeStart(db.clock.now(), { days, tzOffset: 0 });
   const [{ count }] = await data.query(
-    `SELECT COUNT(*) AS count FROM runs${since === null ? '' : ' WHERE created_at >= ?'}`,
+    `SELECT COUNT(*) AS count FROM runs${since === null ? '' : ' WHERE created_at >= $1'}`,
     since === null ? [] : [since],
   );
   return Number(count);
@@ -116,7 +116,7 @@ describe('StatsReport', () => {
 
       const before = rangeStart(full.db.clock.now(), { days: 30, tzOffset: 0 });
       const outside: { body: string }[] = await full.data.query(
-        'SELECT body FROM documents WHERE run_id IN (SELECT id FROM runs WHERE created_at < ? AND updated_at < ?)',
+        'SELECT body FROM documents WHERE run_id IN (SELECT id FROM runs WHERE created_at < $1 AND updated_at < $2)',
         [before, before],
       );
       const read = await full.meter.measure(() => full.controller.report({ days: 30, tz: 0 }));
