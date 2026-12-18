@@ -41,8 +41,8 @@ function plainPredicate(predicate: string): string {
     .trim();
 }
 
-async function entityBooleans(): Promise<Set<string>> {
-  const dataSource = await new DataSource({ type: 'better-sqlite3', database: ':memory:', entities }).initialize();
+async function entityBooleans(database: PostgresDatabase): Promise<Set<string>> {
+  const dataSource = await new DataSource({ ...database.options, entities }).initialize();
   const booleans = dataSource.entityMetadatas.flatMap((metadata) =>
     metadata.columns
       .filter((column) => column.type === 'boolean')
@@ -178,8 +178,8 @@ describe('the PostgreSQL initial schema', () => {
 
   beforeAll(async () => {
     directory = mkdtempSync(join(tmpdir(), 'swarmloop-schema-'));
-    sqlite = await readSqlite(join(directory, 'schema.sqlite'), await entityBooleans());
     database = await migratedDatabase();
+    sqlite = await readSqlite(join(directory, 'schema.sqlite'), await entityBooleans(database));
     dataSource = await new DataSource(database.options).initialize();
     postgres = await readPostgres(dataSource);
   });

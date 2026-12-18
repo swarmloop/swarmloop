@@ -125,6 +125,7 @@
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
+                "mergedAt": null,
                 "milestone": 3,
                 "note": "",
                 "position": 1,
@@ -135,7 +136,7 @@
                 "slug": "idea",
                 "status": "waiting",
                 "step": null,
-                "subtaskCounts": {},
+                "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
                 "waitsForOk": false
@@ -148,13 +149,6 @@
         "summaries": {
           "changed": [
             {
-              "active": {
-                "etaMs": null,
-                "number": 2,
-                "settled": 0,
-                "total": 3,
-                "usd": 1.26
-              },
               "changedAt": "2026-11-30T10:00:00Z",
               "lastMessageAt": "2026-11-30T10:00:00Z",
               "mergeMode": "ok",
@@ -316,6 +310,7 @@
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
+                "mergedAt": null,
                 "milestone": 3,
                 "note": "",
                 "position": 1,
@@ -326,7 +321,7 @@
                 "slug": "idea",
                 "status": "waiting",
                 "step": null,
-                "subtaskCounts": {},
+                "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
                 "waitsForOk": false
@@ -339,13 +334,6 @@
         "summaries": {
           "changed": [
             {
-              "active": {
-                "etaMs": null,
-                "number": 2,
-                "settled": 0,
-                "total": 3,
-                "usd": 1.26
-              },
               "changedAt": "2026-11-30T10:00:00Z",
               "lastMessageAt": "2026-11-30T10:00:00Z",
               "mergeMode": "ok",
@@ -507,6 +495,7 @@
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
+                "mergedAt": null,
                 "milestone": 3,
                 "note": "",
                 "position": 1,
@@ -517,7 +506,7 @@
                 "slug": "idea",
                 "status": "waiting",
                 "step": null,
-                "subtaskCounts": {},
+                "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
                 "waitsForOk": false
@@ -530,13 +519,6 @@
         "summaries": {
           "changed": [
             {
-              "active": {
-                "etaMs": null,
-                "number": 2,
-                "settled": 0,
-                "total": 3,
-                "usd": 1.26
-              },
               "changedAt": "2026-11-30T10:00:00Z",
               "lastMessageAt": "2026-11-30T10:00:00Z",
               "mergeMode": "ok",
@@ -698,6 +680,7 @@
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
+                "mergedAt": null,
                 "milestone": 3,
                 "note": "",
                 "position": 1,
@@ -708,7 +691,7 @@
                 "slug": "idea",
                 "status": "waiting",
                 "step": null,
-                "subtaskCounts": {},
+                "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
                 "waitsForOk": false
@@ -721,13 +704,6 @@
         "summaries": {
           "changed": [
             {
-              "active": {
-                "etaMs": null,
-                "number": 2,
-                "settled": 0,
-                "total": 3,
-                "usd": 1.26
-              },
               "changedAt": "2026-11-30T10:00:00Z",
               "lastMessageAt": "2026-11-30T10:00:00Z",
               "mergeMode": "ok",
@@ -889,6 +865,7 @@
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
+                "mergedAt": null,
                 "milestone": 3,
                 "note": "",
                 "position": 1,
@@ -899,7 +876,7 @@
                 "slug": "idea",
                 "status": "waiting",
                 "step": null,
-                "subtaskCounts": {},
+                "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
                 "waitsForOk": false
@@ -912,13 +889,6 @@
         "summaries": {
           "changed": [
             {
-              "active": {
-                "etaMs": null,
-                "number": 2,
-                "settled": 0,
-                "total": 3,
-                "usd": 1.26
-              },
               "changedAt": "2026-11-30T10:00:00Z",
               "lastMessageAt": "2026-11-30T10:00:00Z",
               "mergeMode": "ok",
@@ -1080,6 +1050,7 @@
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
+                "mergedAt": null,
                 "milestone": 3,
                 "note": "",
                 "position": 1,
@@ -1090,7 +1061,7 @@
                 "slug": "idea",
                 "status": "waiting",
                 "step": null,
-                "subtaskCounts": {},
+                "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
                 "waitsForOk": false
@@ -1103,13 +1074,6 @@
         "summaries": {
           "changed": [
             {
-              "active": {
-                "etaMs": null,
-                "number": 2,
-                "settled": 0,
-                "total": 3,
-                "usd": 1.26
-              },
               "changedAt": "2026-11-30T10:00:00Z",
               "lastMessageAt": "2026-11-30T10:00:00Z",
               "mergeMode": "ok",
@@ -1271,6 +1235,7 @@
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
+                "mergedAt": null,
                 "milestone": 3,
                 "note": "",
                 "position": 1,
@@ -1281,7 +1246,7 @@
                 "slug": "idea",
                 "status": "waiting",
                 "step": null,
-                "subtaskCounts": {},
+                "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
                 "waitsForOk": false
@@ -1294,13 +1259,6 @@
         "summaries": {
           "changed": [
             {
-              "active": {
-                "etaMs": null,
-                "number": 2,
-                "settled": 0,
-                "total": 3,
-                "usd": 1.26
-              },
               "changedAt": "2026-11-30T10:00:00Z",
               "lastMessageAt": "2026-11-30T10:00:00Z",
               "mergeMode": "ok",
@@ -1462,6 +1420,7 @@
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
+                "mergedAt": null,
                 "milestone": 3,
                 "note": "",
                 "position": 1,
@@ -1472,7 +1431,7 @@
                 "slug": "idea",
                 "status": "waiting",
                 "step": null,
-                "subtaskCounts": {},
+                "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
                 "waitsForOk": false
@@ -1485,13 +1444,6 @@
         "summaries": {
           "changed": [
             {
-              "active": {
-                "etaMs": null,
-                "number": 2,
-                "settled": 0,
-                "total": 3,
-                "usd": 1.26
-              },
               "changedAt": "2026-11-30T10:00:00Z",
               "lastMessageAt": "2026-11-30T10:00:00Z",
               "mergeMode": "ok",

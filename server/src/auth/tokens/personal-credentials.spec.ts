@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm';
+import { tablesHolding } from '../../testing/database-text.spec-helpers';
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { AppConfig } from '../../config/env/env';
@@ -15,7 +17,7 @@ const claude = fakeConnection({ id: 'claude', fields: ['ANTHROPIC_API_KEY'], env
 
 async function withCredentials(
   env: Partial<ReturnType<typeof testEnv>>,
-  body: (credentials: PersonalCredentials, root: string) => Promise<void>,
+  body: (credentials: PersonalCredentials, root: string, data: DataSource) => Promise<void>,
 ): Promise<void> {
   const db = await repositoryDatabase();
   try {
@@ -26,7 +28,7 @@ async function withCredentials(
       db.clock,
       config,
     );
-    await body(credentials, db.root);
+    await body(credentials, db.root, db.app.get(DataSource));
   } finally {
     await db.close();
   }
@@ -40,13 +42,13 @@ function filesUnder(directory: string): string[] {
 
 describe('PersonalCredentials', () => {
   it('shows only the last four characters on the card and keeps the secret as ciphertext on disk', () =>
-    withCredentials({}, async (credentials, root) => {
+    withCredentials({}, async (credentials, root, data) => {
       await credentials.store(claude, 'ann', { ANTHROPIC_API_KEY: OWN_KEY }, 'ann@example.com');
       const card = await credentials.card(claude, 'ann', {});
       expect(card).toMatchObject({ status: 'connected', account: 'ann@example.com', last4: OWN_KEY.slice(-4) });
       expect(JSON.stringify(card)).not.toContain(OWN_KEY);
       const files = filesUnder(root).filter((file) => !file.endsWith(`${join('data', 'secret')}`));
-      expect(files.length).toBeGreaterThan(0);
+      expect(await tablesHolding(data, OWN_KEY)).toEqual([]);
       for (const file of files) {
         expect(readFileSync(file).includes(OWN_KEY)).toBe(false);
       }

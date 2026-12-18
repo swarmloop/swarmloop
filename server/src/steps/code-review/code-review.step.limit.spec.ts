@@ -51,7 +51,7 @@ async function envWith(root: string, agents: string): Promise<void> {
 }
 
 async function boot(root: string, agent: jest.Mock, clock: FakeClock) {
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   return Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
   })

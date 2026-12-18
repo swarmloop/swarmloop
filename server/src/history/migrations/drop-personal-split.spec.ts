@@ -3,33 +3,33 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { boot } from '../../testing/runs.spec-helpers';
-import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
-import { UserSettingEntity } from '../accounts/connection-entities';
 import { DropPersonalSplit1795600000000 } from './1795600000000-drop-personal-split';
+import { migrations } from './index';
+import { insert, oldDatabaseOptions } from './migration-insert.spec-helpers';
 
 describe('DropPersonalSplit migration', () => {
   it('deletes every stored split row and keeps the other settings', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-drop-split-'));
-    seedMigratedDatabase(root);
-    const app = await boot(root);
+    const old = new DataSource({
+      ...oldDatabaseOptions(root),
+      migrations: migrations.slice(0, migrations.indexOf(DropPersonalSplit1795600000000)),
+    });
+    await old.initialize();
     try {
-      const dataSource = app.get(DataSource);
-      const rows = dataSource.getRepository(UserSettingEntity);
-      await rows.insert([
-        { login: 'ada', key: 'split', value: 'true' },
-        { login: 'ada', key: 'agents', value: '{}' },
-        { login: 'grace', key: 'split', value: 'false' },
-      ]);
-      const runner = dataSource.createQueryRunner();
+      await insert(old, 'user_settings', { login: 'ada', key: 'split', value: 'true' });
+      await insert(old, 'user_settings', { login: 'ada', key: 'agents', value: '{}' });
+      await insert(old, 'user_settings', { login: 'grace', key: 'split', value: 'false' });
+      const runner = old.createQueryRunner();
       try {
         await new DropPersonalSplit1795600000000().up(runner);
       } finally {
         await runner.release();
       }
-      expect(await rows.find()).toEqual([{ login: 'ada', key: 'agents', value: '{}' }]);
+      expect(await old.query('SELECT login, key, value FROM user_settings')).toEqual([
+        { login: 'ada', key: 'agents', value: '{}' },
+      ]);
     } finally {
-      await app.close();
+      await old.destroy();
       await rm(root, { recursive: true, force: true });
     }
   });

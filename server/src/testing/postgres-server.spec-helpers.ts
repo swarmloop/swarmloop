@@ -4,6 +4,7 @@ import { createServer } from 'net';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { promisify } from 'util';
+import { Client } from 'pg';
 
 const run = promisify(execFile);
 
@@ -84,10 +85,38 @@ async function startCluster(): Promise<PostgresServer> {
   };
 }
 
+/**
+ * The specs create and drop a database per test, and every DROP DATABASE waits for an immediate checkpoint that flushes
+ * and syncs what the clones wrote. A server that waits for its disk makes tests wait seconds under load, so the server
+ * the specs use is told not to, as the private cluster is started. A role that may not change it leaves the server as it is.
+ */
+async function skipDurability(settings: PostgresSettings): Promise<void> {
+  const client = new Client({
+    host: settings.host,
+    port: settings.port,
+    user: settings.user,
+    password: settings.password,
+    database: 'postgres',
+  });
+  try {
+    await client.connect();
+    for (const setting of ['fsync = off', 'synchronous_commit = off', 'full_page_writes = off']) {
+      await client.query(`ALTER SYSTEM SET ${setting}`);
+    }
+    await client.query('SELECT pg_reload_conf()');
+  } catch {
+    // Not a superuser: the durability stays as the server has it.
+  } finally {
+    await client.end().catch(() => undefined);
+  }
+}
+
 /** Uses the server DATABASE_HOST names, else starts a private cluster with initdb and pg_ctl from PATH. */
 export async function startPostgresServer(env: NodeJS.ProcessEnv = process.env): Promise<PostgresServer> {
   if (env.DATABASE_HOST) {
-    return { settings: postgresSettings(env) };
+    const settings = postgresSettings(env);
+    await skipDurability(settings);
+    return { settings };
   }
   return startCluster();
 }

@@ -5,8 +5,18 @@ import { result } from '../steps/plan/plan.step.spec-helpers';
 import { PLAN_CHANGE, resultAnswer } from './result-answer';
 import type { FakeAgentRunner } from './test-app';
 
-/** What a default-only app takes from the harness and not from `defaults.env`: its own root, a free port and the token of the first admin. */
-export const ISOLATION_KEYS = ['SWARMLOOP_ROOT', 'SWARMLOOP_API_PORT', 'SWARMLOOP_TOKEN'] as const;
+/** What a default-only app takes from the harness and not from `defaults.env`: its own root, a free port, the token of the first admin and its database. */
+export const ISOLATION_KEYS = [
+  'SWARMLOOP_ROOT',
+  'SWARMLOOP_API_PORT',
+  'SWARMLOOP_TOKEN',
+  'DATABASE_HOST',
+  'DATABASE_PORT',
+  'DATABASE_NAME',
+  'DATABASE_USER',
+  'DATABASE_PASSWORD',
+  'DATABASE_POOL',
+] as const;
 
 /** Settings of `defaults.env` that `AppConfig` does not carry: sandbox and git settings that other code reads from the process. */
 export const OUTSIDE_APP_CONFIG = [

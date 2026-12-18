@@ -3,27 +3,26 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { sentence } from '../../api/run-view/flow/waiting';
-import { boot, save } from '../../testing/runs.spec-helpers';
-import { DocumentRepository } from '../documents/document.repository';
-import { RunRepository } from '../runs/run.repository';
-import { storedState } from '../run-state';
 import { stoppedWords } from '../../contract/states/state-words';
 import { BlockedCodes1797100000000 } from './1797100000000-blocked-codes';
+import { migrations } from './index';
+import { insert, oldDatabaseOptions } from './migration-insert.spec-helpers';
 
-type App = Awaited<ReturnType<typeof boot>>;
-
-// One app serves every case: each case seeds a row of its own and reads only that row after the migration.
+// One database serves every case: each case seeds a row of its own and reads only that row after the migration.
 let root: string;
-let app: App;
+let old: DataSource;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'swarmloop-blocked-codes-'));
-  app = await boot(root);
+  old = new DataSource({
+    ...oldDatabaseOptions(root),
+    migrations: migrations.slice(0, migrations.indexOf(BlockedCodes1797100000000)),
+  });
+  await old.initialize();
 });
 
 afterAll(async () => {
-  await app.close();
+  await old.destroy();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -41,23 +40,23 @@ interface Seed {
 
 let counter = 0;
 
-/** Saves the row, then sets the two columns by SQL, which sends no notice. */
-async function seed(item: Seed): Promise<number> {
-  const run = await save(app.get(RunRepository), `proj-${(counter += 1)}`, item.step, item.status ?? 'blocked');
-  for (const body of item.errors ?? []) await app.get(DocumentRepository).putDocument(run, 'error', body);
-  const stored = item.stored === undefined || item.stored === null ? null : item.stored;
-  await app
-    .get(DataSource)
-    .query(`UPDATE runs SET state_reason = ?, state = ? WHERE id = ?`, [
-      stored,
-      item.state ?? (item.status && item.status !== 'blocked' ? item.status : 'blocked'),
-      run.id,
-    ]);
-  return run.id;
+/** Inserts the run row and its error documents. */
+async function seed(item: Seed): Promise<void> {
+  counter += 1;
+  const status = item.status ?? 'blocked';
+  await insert(old, 'runs', {
+    id: counter,
+    key: `proj-${counter}`,
+    status,
+    current_step: item.step,
+    state_reason: item.stored ?? null,
+    state: item.state ?? (status !== 'blocked' ? status : 'blocked'),
+  });
+  for (const body of item.errors ?? []) await insert(old, 'documents', { run_id: counter, kind: 'error', body });
 }
 
 async function migrate(): Promise<void> {
-  const runner = app.get(DataSource).createQueryRunner();
+  const runner = old.createQueryRunner();
   try {
     await new BlockedCodes1797100000000().up(runner);
   } finally {
@@ -66,9 +65,12 @@ async function migrate(): Promise<void> {
 }
 
 async function readRow(key: string) {
-  const run = await app.get(RunRepository).findRun(key);
-  const { state, reason } = storedState(run!);
-  return { state, code: reason?.code, message: reason?.message };
+  const [row] = await old.query<{ state: string; state_reason: string | null }[]>(
+    'SELECT state, state_reason FROM runs WHERE key = ?',
+    [key],
+  );
+  const reason = row?.state_reason ? (JSON.parse(row.state_reason) as { code?: string; message?: string }) : null;
+  return { state: row?.state, code: reason?.code, message: reason?.message };
 }
 
 /** Seeds one row, migrates and reads it back as the readers do. */
@@ -223,11 +225,6 @@ describe('BlockedCodes migration', () => {
       errors: ['implement does not fit'],
     });
     await migrate();
-    expect(await readRow(key)).toMatchObject({ state: 'stopped', code: 'STOPPED' });
-    const run = (await app.get(RunRepository).findRun(key))!;
-    const documents = await app.get(DocumentRepository).listDocuments(run.id);
-    const said = sentence(run, [], documents, [], 3);
-    expect(said).toBe(stoppedWords());
-    expect(said).not.toContain('agent-call budget');
+    expect(await readRow(key)).toMatchObject({ state: 'stopped', code: 'STOPPED', message: stoppedWords() });
   });
 });

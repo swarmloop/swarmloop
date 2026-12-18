@@ -88,7 +88,7 @@ export class RunListRows implements OnModuleDestroy {
   read(): Promise<{ view: RunsView }> {
     const next = this.tail.then(async () => {
       const phases = new PhaseTimes(this.clock);
-      await this.waitLog.settled();
+      await this.waitLog.idle();
       const table = await this.etaSummary.table();
       await this.refresh(phases);
       await this.refreshSpend();
@@ -109,7 +109,7 @@ export class RunListRows implements OnModuleDestroy {
   ): Promise<{ rows: RunSummary[]; removed: string[]; read: string[] }> {
     const keys = changes.map((change) => change.key);
     const next = this.tail.then(async () => {
-      await phases.time('wait log', () => this.waitLog.settled());
+      await phases.time('wait log', () => this.waitLog.idle());
       const table = await phases.time('eta table', () => this.etaSummary.table());
       const building = !this.built;
       await this.refresh(phases);

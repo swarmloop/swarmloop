@@ -236,7 +236,7 @@ export class CommandRepository {
       .createQueryBuilder('command')
       .where('command.runId = :runId', { runId })
       .orderBy('command.createdAt', 'ASC')
-      .addOrderBy('command.rowid', 'ASC')
+      .addOrderBy('command.seq', 'ASC')
       .getMany();
   }
 

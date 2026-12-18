@@ -1,27 +1,25 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
+import { migratedDatabase, type PostgresDatabase } from '../../testing/postgres-database.spec-helpers';
 import { rows, write } from './raw-query';
 
-async function open(): Promise<DataSource> {
-  const dataSource = new DataSource({ type: 'better-sqlite3', database: ':memory:' });
-  await dataSource.initialize();
-  await dataSource.query('CREATE TABLE item (id INTEGER PRIMARY KEY, name TEXT NOT NULL)');
-  await dataSource.query("INSERT INTO item (id, name) VALUES (1, 'a'), (2, 'b'), (3, 'c')");
-  return dataSource;
-}
-
 describe('raw query door', () => {
+  let database: PostgresDatabase;
   let dataSource: DataSource;
   beforeEach(async () => {
-    dataSource = await open();
+    database = await migratedDatabase();
+    dataSource = await new DataSource(database.options).initialize();
+    await dataSource.query('CREATE TABLE item (id bigint PRIMARY KEY, name text NOT NULL)');
+    await dataSource.query("INSERT INTO item (id, name) VALUES (1, 'a'), (2, 'b'), (3, 'c')");
   });
   afterEach(async () => {
     await dataSource.destroy();
+    await database.close();
   });
 
   it('reads rows with a named parameter and a parameter used twice', async () => {
     const found = await rows(dataSource, 'SELECT id FROM item WHERE id = :id OR id = :id + 1 ORDER BY id', { id: 1 });
-    expect(found).toEqual([{ id: 1 }, { id: 2 }]);
+    expect(found).toEqual([{ id: '1' }, { id: '2' }]);
   });
 
   it('expands a list parameter', async () => {
@@ -42,7 +40,7 @@ describe('raw query door', () => {
       { name: 'b' },
       { name: 'c' },
     ]);
-    expect(sent).toEqual(['SELECT name FROM item WHERE id > ? ORDER BY id']);
+    expect(sent).toEqual(['SELECT name FROM item WHERE id > $1 ORDER BY id']);
   });
 
   it('reads from a manager inside a transaction and sees its own writes', async () => {
@@ -59,5 +57,14 @@ describe('raw query door', () => {
     });
     expect(await write(dataSource.manager, 'DELETE FROM item WHERE id = :id', { id: 3 })).toEqual({ affected: 1 });
     expect(await write(dataSource, 'DELETE FROM item WHERE id = :id', { id: 99 })).toEqual({ affected: 0 });
+  });
+
+  it('stores a string with U+0000 as U+FFFD, alone or in a list', async () => {
+    await write(dataSource, 'INSERT INTO item (id, name) VALUES (:id, :name)', { id: 5, name: 'a\u0000b' });
+    await write(dataSource, 'INSERT INTO item (id, name) VALUES (:id, :name)', { id: 6, name: 'c\u0000d' });
+    const found = await rows(dataSource, 'SELECT name FROM item WHERE name IN (:...names) ORDER BY id', {
+      names: ['a\u0000b', 'c\u0000d'],
+    });
+    expect(found).toEqual([{ name: 'a�b' }, { name: 'c�d' }]);
   });
 });

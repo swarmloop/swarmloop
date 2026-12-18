@@ -1,4 +1,7 @@
+import { mkdirSync } from 'fs';
+import { join } from 'path';
 import type { DataSource } from 'typeorm';
+import { sqliteMigrationOptions } from './sqlite-options';
 
 interface Column {
   name: string;
@@ -24,4 +27,10 @@ export async function insert(dataSource: DataSource, table: string, values: Row)
     `INSERT INTO "${table}" (${names.map((name) => `"${name}"`).join(', ')}) VALUES (${names.map(() => '?').join(', ')})`,
     names.map((name) => row[name]),
   );
+}
+
+/** The options of the SQLite database an old install keeps in `directory`/data, migrated by the frozen list. */
+export function oldDatabaseOptions(directory: string): ReturnType<typeof sqliteMigrationOptions> {
+  mkdirSync(join(directory, 'data'), { recursive: true });
+  return sqliteMigrationOptions(join(directory, 'data', 'swarmloop.sqlite'));
 }

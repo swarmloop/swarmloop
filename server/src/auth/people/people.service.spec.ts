@@ -1,10 +1,8 @@
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { DataSource, type Repository } from 'typeorm';
+import type { Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { PersonalTokenEntity, PersonEntity } from '../../history/accounts/people-entities';
-import { PeopleAndTokens1796300000000 } from '../../history/migrations/1796300000000-people-and-tokens';
-import { PersonAvatar1797500000000 } from '../../history/migrations/1797500000000-person-avatar';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { PeopleService } from './people.service';
 import { PersonalTokens } from '../tokens/personal-tokens.service';
@@ -107,24 +105,5 @@ describe('PeopleService', () => {
       });
       await people.onModuleInit();
       expect(await tokens.personOf('short')).toBe('ann');
-    }));
-
-  it('migrates each person app maker to an admin and skips machine', () =>
-    withPeople({}, async (people, _tokens, db) => {
-      const source = db.app.get(DataSource);
-      const runner = source.createQueryRunner();
-      try {
-        const migration = new PeopleAndTokens1796300000000();
-        await migration.down(runner);
-        const insert = `INSERT INTO host_apps (id, app_id, slug, client_id, client_secret, private_key, made_by) VALUES (?, '1', 's', 'c', 'x', 'k', ?)`;
-        await runner.query(insert, ['github', 'ann']);
-        await runner.query(insert, ['gitlab', 'machine']);
-        await runner.query(insert, ['gitea', null]);
-        await migration.up(runner);
-        await new PersonAvatar1797500000000().up(runner);
-      } finally {
-        await runner.release();
-      }
-      expect(await people.list()).toMatchObject([{ login: 'ann', role: 'admin' }]);
     }));
 });

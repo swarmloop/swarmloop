@@ -1,3 +1,4 @@
+import { tablesHolding } from '../../testing/database-text.spec-helpers';
 import { storedProjects } from '../../config/agents/checkout-path';
 import { handoffText } from '../shared/visits/handoff';
 import 'reflect-metadata';
@@ -5,7 +6,7 @@ import { checkedSections, resultAnswer } from '../../testing/result-answer';
 
 import { getRepositoryToken } from '@nestjs/typeorm';
 
-import { mkdtemp, readFile, writeFile } from 'fs/promises';
+import { mkdtemp, writeFile } from 'fs/promises';
 
 import { existsSync, mkdirSync, realpathSync } from 'fs';
 
@@ -99,9 +100,7 @@ describe('requirements step', () => {
       const calls = await app.get<Repository<HttpCallEntity>>(getRepositoryToken(HttpCallEntity)).find();
       expect(calls.length).toBeGreaterThan(0);
       expect(calls.every((call) => !call.url.includes(TOKEN) && !(call.error ?? '').includes(TOKEN))).toBe(true);
-      await app.get(DataSource).query('PRAGMA wal_checkpoint(TRUNCATE)');
-      const db = await readFile(join(root, 'data', 'swarmloop.sqlite'));
-      expect(db.includes(Buffer.from(TOKEN))).toBe(false);
+      expect(await tablesHolding(app.get(DataSource), TOKEN)).toEqual([]);
       const run = await app.get(RunRepository).findRun('PROJ-2');
       expect(run?.status).toBe('waiting');
       expect(run?.currentStep).toBe('prepare');

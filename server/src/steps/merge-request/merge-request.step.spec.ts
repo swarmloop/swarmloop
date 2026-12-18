@@ -1,6 +1,7 @@
+import { tablesHolding } from '../../testing/database-text.spec-helpers';
 import 'reflect-metadata';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { readFileSync, writeFileSync } from 'fs';
+import { writeFileSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -73,8 +74,7 @@ describe('merge-request step', () => {
       const run = await app.get(RunRepository).findRun('PROJ-200');
       expect(run?.currentStep).toBe('pipeline');
       expect(run?.status).toBe('waiting');
-      await app.get(DataSource).query('PRAGMA wal_checkpoint(TRUNCATE)');
-      expect(readFileSync(join(root, 'data', 'swarmloop.sqlite')).toString('utf8')).not.toContain(TOKEN);
+      expect(await tablesHolding(app.get(DataSource), TOKEN)).toEqual([]);
     } finally {
       await app.close();
     }

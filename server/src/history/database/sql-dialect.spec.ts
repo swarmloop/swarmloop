@@ -12,16 +12,21 @@ import {
   minutesBetween,
   textPosition,
 } from './sql-dialect';
+import { installPostgresTypes } from './postgres-types';
 import { rows } from './raw-query';
+import { migratedDatabase, type PostgresDatabase } from '../../testing/postgres-database.spec-helpers';
 
-describe('SQLite dialect fragments', () => {
+describe('PostgreSQL dialect fragments', () => {
+  let database: PostgresDatabase;
   let dataSource: DataSource;
   beforeAll(async () => {
-    dataSource = new DataSource({ type: 'better-sqlite3', database: ':memory:' });
-    await dataSource.initialize();
+    installPostgresTypes();
+    database = await migratedDatabase();
+    dataSource = await new DataSource(database.options).initialize();
   });
   afterAll(async () => {
     await dataSource.destroy();
+    await database.close();
   });
 
   async function value(select: string): Promise<unknown> {
@@ -36,8 +41,8 @@ describe('SQLite dialect fragments', () => {
   });
 
   it('checks whether a text is JSON', async () => {
-    expect(await value(isJson(`'{"a":1}'`))).toBe(1);
-    expect(await value(isJson(`'not json'`))).toBe(0);
+    expect(await value(isJson(`'{"a":1}'`))).toBe(true);
+    expect(await value(isJson(`'not json'`))).toBe(false);
   });
 
   it('lists the elements of a JSON list', async () => {
@@ -64,7 +69,7 @@ describe('SQLite dialect fragments', () => {
   it('joins grouped text with a separator character', async () => {
     const [row] = await rows(
       dataSource,
-      `SELECT ${joinedText('t', 10)} AS v FROM (SELECT 'a' AS t UNION ALL SELECT 'b')`,
+      `SELECT ${joinedText('t', 10)} AS v FROM (SELECT 'a' AS t UNION ALL SELECT 'b') AS g`,
     );
     expect(row.v).toBe('a\nb');
   });
@@ -75,7 +80,7 @@ describe('SQLite dialect fragments', () => {
   });
 
   it('matches text without regard to case', async () => {
-    expect(await value(likeAnyCase(`'Hello'`, `'hel%'`))).toBe(1);
-    expect(await value(likeAnyCase(`'Hello'`, `'x%'`))).toBe(0);
+    expect(await value(likeAnyCase(`'Hello'`, `'hel%'`))).toBe(true);
+    expect(await value(likeAnyCase(`'Hello'`, `'x%'`))).toBe(false);
   });
 });

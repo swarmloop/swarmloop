@@ -676,7 +676,7 @@ describe('BacklogRepository', () => {
       ).id as number;
       const data = db.app.get(DataSource);
       const finish = (key: string, doneAt: string) =>
-        data.query(`UPDATE runs SET done_at = ? WHERE key = ?`, [doneAt, key]);
+        data.query(`UPDATE runs SET done_at = $1 WHERE key = $2`, [doneAt, key]);
       await backlogs.saveTask(task(shop, 'planned', { milestoneId: milestone, status: 'merged' }));
       await backlogs.saveTask(task(shop, 'item', { status: 'merged' }));
       await backlogs.saveTask(task(shop, 'dropped', { status: 'skipped' }));
@@ -685,11 +685,11 @@ describe('BacklogRepository', () => {
       await finish('planned-1', '2026-11-10T10:00:00.000Z');
       await finish('item-1', '2026-11-11T08:00:00.000Z');
       await finish('dropped-1', '2026-11-12T08:00:00.000Z');
-      await data.query(`UPDATE runs SET state = 'done', done_at = ?, merge_outcome = ? WHERE key = 'by-outcome-1'`, [
+      await data.query(`UPDATE runs SET state = 'done', done_at = $1, merge_outcome = $2 WHERE key = 'by-outcome-1'`, [
         '2026-11-09T09:00:00.000Z',
         JSON.stringify({ merged: { web: 'abc' } }),
       ]);
-      await data.query(`UPDATE runs SET state = 'failed', done_at = ? WHERE key = 'failed-1'`, [
+      await data.query(`UPDATE runs SET state = 'failed', done_at = $1 WHERE key = 'failed-1'`, [
         '2026-11-12T09:00:00.000Z',
       ]);
 

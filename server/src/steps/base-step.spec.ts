@@ -478,7 +478,7 @@ async function boot(root: string, clock?: Clock): Promise<TestingModule> {
     AGENTS_REVIEW: 'cursor:opus-5.5-extra-high',
     SWARMLOOP_ROOT: root,
   });
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   const builder = Test.createTestingModule({
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), PipelineModule],
     providers: [StepKernel, StubStep],

@@ -1,3 +1,4 @@
+import { tableNames } from '../../testing/database-text.spec-helpers';
 import type { ConnectionCard, IntegrationCardsView } from '../../contract/people/connections';
 import { DataSource } from 'typeorm';
 import type { Connection } from '../../integrations/connection';
@@ -161,8 +162,7 @@ describe('the integration cards, with a fake connection', () => {
   it('holds the plain secret only in the sealed column', async () => {
     await call(`${started.url}/fakeai`, 'alice', 'PUT', { fields: { apiKey: SECRET } });
     const db = started.app.get(DataSource);
-    const tables = await db.query<{ name: string }[]>(`SELECT name FROM sqlite_master WHERE type = 'table'`);
-    for (const { name } of tables) {
+    for (const name of await tableNames(db)) {
       const dump = JSON.stringify(await db.query(`SELECT * FROM "${name}"`));
       expect([name, dump.includes(SECRET)]).toEqual([name, false]);
     }

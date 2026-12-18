@@ -23,6 +23,8 @@ async function received(
   pages: LivePages,
   change: () => Promise<unknown>,
 ): Promise<Record<PageName, [string, ...unknown[]][]>> {
+  // What opening the pages or the change before started has ended, so none of its markers falls in this window.
+  await pages.settle();
   const sockets = pages.socketsByPage();
   const heard = Object.fromEntries(Object.keys(sockets).map((name) => [name, [] as [string, ...unknown[]][]]));
   const listeners = Object.entries(sockets).map(([name, socket]: [string, Socket]) => {

@@ -26,7 +26,7 @@ export interface CatalogApp {
 /** The real connection catalog over a fresh database, with the sandbox out of the way: Jira and Confluence tests use plain HTTP. */
 export async function startCatalog(env: Partial<SwarmloopEnv> = {}): Promise<CatalogApp> {
   const root = await mkdtemp(join(tmpdir(), 'atlassian-catalog-'));
-  seedMigratedDatabase(root);
+  await seedMigratedDatabase(root);
   const providers = [
     { provide: AppConfig, useValue: new AppConfig(testEnv({ SWARMLOOP_ROOT: root, ...env })) },
     { provide: Clock, useValue: new SystemClock() },

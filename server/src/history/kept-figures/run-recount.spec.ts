@@ -20,7 +20,7 @@ describe('the writers of the kept figures and the recount', () => {
       const run = await db.app.get(RunRepository).begin('run-scenario', 'implement');
       await data.query(
         `INSERT INTO backlog_turns (backlog_id, turn_key, status, runtime, model, usd, created_at)
-         VALUES (1, 'turn-1', 'running', 'claude', 'opus', 0, ?)`,
+         VALUES (1, 'turn-1', 'running', 'claude', 'opus', 0, $1)`,
         [AT],
       );
       const call = async (values: object, usd: number, requests = 1) => {
@@ -65,7 +65,7 @@ describe('the writers of the kept figures and the recount', () => {
 
       const read = async () => ({
         run: await data.query(
-          `SELECT spent_usd, tokens, active_ms, cpu_peak, mem_peak, returns FROM runs WHERE id = ?`,
+          `SELECT spent_usd, tokens, active_ms, cpu_peak, mem_peak, returns FROM runs WHERE id = $1`,
           [run.id],
         ),
         turn: await data.query(`SELECT usd, tokens_in, tokens_out FROM backlog_turns WHERE turn_key = 'turn-1'`),

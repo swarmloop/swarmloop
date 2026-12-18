@@ -30,7 +30,7 @@ export async function statsTurns(
 ): Promise<StatsTurnRow[]> {
   const ended = 'COALESCE(finished_at, created_at)';
   const wanted = [
-    ...(since === null ? ['1'] : [`${ended} >= :since`]),
+    ...(since === null ? ['TRUE'] : [`${ended} >= :since`]),
     ...(milestoneIds.length === 0 ? [] : ['milestone_id IN (:...milestoneIds)']),
   ];
   const stored = await rows<StoredTurn>(

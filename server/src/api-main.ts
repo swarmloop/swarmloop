@@ -14,7 +14,6 @@ import { ServerStallWatch } from './pipeline/housekeeping/server-stall-watch';
 import { BacklogScheduler } from './pipeline/backlog/scheduling/scheduler';
 import { BacklogPlanner } from './pipeline/backlog/planner/backlog-planner';
 import { Reconciler } from './pipeline/reconciler/reconciler';
-import { WalCheckpoint } from './history/database/wal-checkpoint';
 import { bindRefusal } from './auth/guard/bind-check';
 import { HostAppsService } from './auth/oauth/host-apps.service';
 import { codeHostAdapters } from './integrations/code-host/adapters';
@@ -61,7 +60,6 @@ async function bootstrap(): Promise<void> {
     app.get(Reconciler).schedule();
     app.get(BacklogScheduler).schedule();
     await app.get(BacklogPlanner).start();
-    app.get(WalCheckpoint).schedule();
     await app.get(ServerStallWatch).start();
   } catch (error) {
     fail(error);

@@ -1,3 +1,4 @@
+import { RunWaitLog } from '../history/waits/run-wait.log';
 import type { Socket } from 'socket.io-client';
 import { StatsPush } from '../api/stats/push';
 import type { DatabaseMeter } from '../api/database-meter.spec-helpers';
@@ -90,6 +91,8 @@ export async function serverStatements(
   try {
     const { sources } = await meter.measure(async () => {
       await work();
+      // The wait log looks at the change on its own turns; its reads are part of the change's.
+      await app.app.get(RunWaitLog).idle();
       await published();
       await app.app.get(StatsPush).settled();
     });
