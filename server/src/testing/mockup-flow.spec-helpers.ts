@@ -61,11 +61,7 @@ export function screensManifest(approval: 'person' | 'planner' | 'agent'): strin
 }
 
 /** A mockup a plan draws: of `home` unless it names a screen. */
-interface Drawing {
-  screen?: string;
-  change: 'new' | 'redesign' | 'small';
-  html: string;
-}
+type Drawing = { screen?: string } & ({ change: 'new' | 'redesign' | 'small'; html: string } | { change: 'removed' });
 
 /** A plan result for the task of a screen; with drawings it draws each of them. */
 export function planOf(...drawings: Drawing[]): ScriptedAnswer {
