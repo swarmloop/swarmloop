@@ -52,7 +52,7 @@ describe('FakeScreenCapture', () => {
       ['home', 20, 10, 'screenshot'],
       ['home', 8, 16, 'screenshot'],
     ]);
-    const folder = join(root, 'data', 'runs', 'run-1', 'agent-state', 'images', 'checks', '1');
+    const folder = join(root, 'data', 'runs', 'run-1', 'images', 'checks', '1');
     expect(size(join(folder, 'home-20x10.png'))).toEqual([20, 10]);
     expect(size(join(folder, 'home-8x16.png'))).toEqual([8, 16]);
     expect(capture.pageCalls).toEqual([input]);

@@ -353,13 +353,13 @@ describe('BacklogScheduler', () => {
           prompt: 'Do a',
           projects: ['web'],
           owner: 'ada',
-          from: saved.key,
+          from: saved.attachmentsOwner,
           files: [],
           mains: [{ repository: 'web', state: 'green' }],
         },
       ]);
       expect(await rows()).toBe(before);
-      expect(await h.task(id, 'a')).toMatchObject({ runKey: saved.key, attachmentsOwner: null });
+      expect(await h.task(id, 'a')).toMatchObject({ runKey: saved.key, attachmentsOwner: saved.attachmentsOwner });
     }));
 
   it('counts a planned run in neither the started tasks nor the places', () =>
@@ -416,7 +416,7 @@ describe('BacklogScheduler', () => {
         await h.setPaused('one', false);
         await h.tick();
         expect(h.started()).toEqual(['a']);
-        expect(await h.task(id, 'a')).toMatchObject({ runKey: saved.key, attachmentsOwner: null });
+        expect(await h.task(id, 'a')).toMatchObject({ runKey: saved.key, attachmentsOwner: 'draft-owner' });
       }));
 
     it('starts the other backlog, keeps its place counting, and starts the paused one once it is open again', () =>

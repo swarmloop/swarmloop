@@ -35,11 +35,13 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The start records each repository's main state on the run (`main_at_start`), which the run page shows.
   The run's own time starts here, not at the add: its `created_at` is the start, so the days a task waited planned are no run time in a task's elapsed time, the stats or the estimates.
   A start that fails leaves the run planned, with a note that says why and that the next tick tries again; a start that arrived is not repeated, because the run has left its wait.
-  The start takes the run out of its planned wait first, then moves the task's files into it and submits the start command; a move or a submit that fails puts the run back to planned.
+  The start takes the run out of its planned wait first, then copies the task's files into it and submits the start command; a copy or a submit that fails puts the run back to planned.
   The run goes on from `requirements`.
 - **Files and attachments of a task.**
-  A task's attachments are held under the key in `attachments_owner`: its own key for a task added after this change, `backlog-task-<old id>` for a task the migration brought over.
-  The start moves them into the run, after it took the run out of its planned wait, when that owner differs from the run's key, and clears `attachments_owner`; a start that a pause refused moves nothing and leaves `attachments_owner` as it is.
+  A task's attachments are held under the key in `attachments_owner`, which is never a run's key: `backlog.<id>.task.<uuid>` for a new task, `backlog-task-<old id>` for a task the migration brought over.
+  The start copies the files that are present into the run, after it took the run out of its planned wait, when that owner differs from the run's key, and keeps `attachments_owner`; a start that a pause refused copies nothing.
+  The Backlog page serves a task's files from its owner.
+  Deleting the task, or its run, removes them, and nothing else does.
 - **The main wake.**
   A run, or an epic one of whose parts is held, because its red is main's red goes on, with the plain rebase onto main, as soon as the task that fixes that main is merged, without waiting for main's CI.
   A main that cannot be read holds the wake, with the outage's next try in the words, because the rebase needs main's head.
@@ -96,7 +98,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A repository that cannot be cloned is refused with the reason and nothing is written; a code host outage is a wait as everywhere else.
   A repository already in scope, picked or named by its folder, changes nothing.
 - **Attachments and mockup approvals.**
-  A task carries attachments, which are held under its file owner and moved into its run when it starts.
+  A task carries attachments, which are held under its file owner and copied into its run when it starts.
   A run that waits for the OK of a mockup waits on its open question as any run does and holds only itself: the other tasks of the backlog go on.
   The backlog planner passes a mockup question the person approves on to the person with its images in the chat, and relays the person's chat words with `answerRun`, naming their message of the turn (the server refuses a relay that names none), and answers what it decides itself as its own decision; it approves a question the planner approves itself, and never passes that on.
   A picture a task carries as a page's approved look is that page's mockup, so no mockup question is asked for that page.

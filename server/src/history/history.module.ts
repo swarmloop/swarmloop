@@ -56,6 +56,7 @@ import { KeptFiguresCatchUp } from './kept-figures/catch-up';
 import { LegacyFiles } from './upgrade/legacy-files';
 import { StateImport } from './upgrade/state-import';
 import { OutputImport } from './upgrade/output-import';
+import { AttachmentsMove } from './upgrade/attachments-move';
 import { RunFilesUpgrade } from './upgrade/run-files-upgrade';
 
 /** The settings of the database connection, as the server's env carries them. */
@@ -158,6 +159,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     StateImport,
     OutputImport,
     RunFilesUpgrade,
+    AttachmentsMove,
     { provide: OpenItemRules, useClass: OpenItemFacts },
   ],
   exports: [
@@ -201,10 +203,14 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
   ],
 })
 export class HistoryModule implements OnModuleInit {
-  constructor(private readonly upgrade: RunFilesUpgrade) {}
+  constructor(
+    private readonly upgrade: RunFilesUpgrade,
+    private readonly attachmentsMove: AttachmentsMove,
+  ) {}
 
   /** The one-time move of an old installation's files ends here, before any onApplicationBootstrap starts the pipeline or a backfill. */
   async onModuleInit(): Promise<void> {
     await this.upgrade.run();
+    await this.attachmentsMove.run();
   }
 }

@@ -164,8 +164,11 @@ describe('task actions', () => {
         const view = await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [mockup.id] })]);
         const [saved] = await tasksOf(harness);
         expect(saved.attachments).toEqual([mockup]);
-        expect(harness.files.names(saved.key)).toEqual(['mockup.png']);
-        expect(view.tasks[0].attachments).toEqual([{ ...mockup, path: `/files/${saved.key}/attachments/mockup.png` }]);
+        const owner = saved.attachmentsOwner as string;
+        expect(owner).not.toBe(saved.key);
+        expect(harness.files.names(owner)).toEqual(['mockup.png']);
+        expect(harness.files.names(saved.key)).toEqual([]);
+        expect(view.tasks[0].attachments).toEqual([{ ...mockup, path: `/files/${owner}/attachments/mockup.png` }]);
       }));
 
     it('replaces the list on a change, keeps the ids it holds and removes the dropped files', () =>
@@ -178,7 +181,7 @@ describe('task actions', () => {
         await harness.actions.changeTask('ada', 'shop', 'one', { attachments: [second.id, third.id] });
         const [after] = await tasksOf(harness);
         expect(after.attachments).toEqual([second, third]);
-        expect(harness.files.names(before.key)).toEqual(['b.png', 'c.png']);
+        expect(harness.files.names(before.attachmentsOwner as string)).toEqual(['b.png', 'c.png']);
         await harness.actions.changeTask('ada', 'shop', 'one', { title: 'Same files' });
         expect((await tasksOf(harness))[0].attachments).toEqual([second, third]);
       }));
@@ -191,7 +194,7 @@ describe('task actions', () => {
         await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [sent.id] })]);
         const [saved] = await tasksOf(harness);
         expect(saved.attachments).toEqual([sent]);
-        expect(harness.files.names(saved.key)).toEqual(['sent.png']);
+        expect(harness.files.names(saved.attachmentsOwner as string)).toEqual(['sent.png']);
         expect(harness.files.names(backlogMessageKey(backlog.id))).toEqual(['sent.png']);
       }));
 
@@ -215,9 +218,9 @@ describe('task actions', () => {
         await expect(harness.actions.changeTask('ada', 'shop', 'one', { attachments: [extra.id] })).rejects.toThrow(
           'one has started: its run takes changes through its own planner',
         );
-        expect(harness.files.names(record.key)).toEqual(['a.png']);
+        expect(harness.files.names(record.attachmentsOwner as string)).toEqual(['a.png']);
         const view = await harness.queries.view('shop');
-        expect(view.tasks[0].attachments[0].path).toBe(`/files/${record.key}/attachments/a.png`);
+        expect(view.tasks[0].attachments[0].path).toBe(`/files/${record.attachmentsOwner}/attachments/a.png`);
       }));
 
     it('claims nothing when a change is refused for a stale revision', () =>
@@ -229,7 +232,7 @@ describe('task actions', () => {
         await expect(
           harness.actions.changeTask('ada', 'shop', 'one', { attachments: [extra.id], expectedRevision: 9 }),
         ).rejects.toThrow();
-        expect(harness.files.names(record.key)).toEqual(['a.png']);
+        expect(harness.files.names(record.attachmentsOwner as string)).toEqual(['a.png']);
         expect((await tasksOf(harness))[0].attachments).toEqual([known]);
       }));
 
@@ -240,7 +243,7 @@ describe('task actions', () => {
         await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [first.id, second.id] })]);
         await harness.actions.addTasks('ada', 'shop', [task('two', { attachments: [] })]);
         const [one] = await tasksOf(harness);
-        const key = one.key;
+        const key = one.attachmentsOwner as string;
         const afterCommit: (() => Promise<void>)[] = [];
         await harness.backlogs.transaction(async (writers) => {
           const context = { turn: 't1', writers, afterCommit };
@@ -265,8 +268,10 @@ describe('task actions', () => {
         const known = await upload(harness, 'a.png');
         await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [known.id] })]);
         const [record] = await tasksOf(harness);
+        const owner = record.attachmentsOwner as string;
+        expect(harness.files.names(owner)).toEqual(['a.png']);
         await harness.actions.deleteTask('ada', 'shop', 'one');
-        expect(harness.files.names(record.key)).toEqual([]);
+        expect(harness.files.names(owner)).toEqual([]);
       }));
   });
 
@@ -284,7 +289,10 @@ describe('task actions', () => {
         { title: 'Title base', prompt: 'Do base', task_id: 'base', position: 1, state: 'waiting' },
         { title: 'Title next', prompt: 'Do next', task_id: 'next', position: 2, state: 'waiting' },
       ]);
-      expect(runs.map((run) => run.attachments_owner)).toEqual(runs.map((run) => run.key));
+      expect(runs.map((run) => run.attachments_owner)).toEqual([
+        expect.stringMatching(/^backlog\.\d+\.task\./),
+        expect.stringMatching(/^backlog\.\d+\.task\./),
+      ]);
       expect(runs.map((run) => run.key)).toEqual([expect.stringMatching(/^base-/), expect.stringMatching(/^next-/)]);
       expect(await harness.query('SELECT run_id, depends_on_run_id FROM run_dependencies')).toEqual([
         { run_id: expect.any(Number), depends_on_run_id: expect.any(Number) },

@@ -237,7 +237,7 @@ export class BacklogScheduler implements OnModuleDestroy {
   private async start(pass: BacklogPass, task: BacklogTask, mains: ReadonlyMap<string, MainReading>): Promise<void> {
     const record = pass.records.get(task.id) as BacklogTaskRecord;
     try {
-      const outcome = await this.port.start({
+      await this.port.start({
         key: record.key,
         title: record.title,
         prompt: record.description,
@@ -250,7 +250,6 @@ export class BacklogScheduler implements OnModuleDestroy {
           state: mains.get(repository)?.state ?? 'unreadable',
         })),
       });
-      if (outcome === 'started') await this.update(pass, task.id, { attachmentsOwner: null });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       await this.update(pass, task.id, { note: `could not start: ${reason}; next try on the next tick` });

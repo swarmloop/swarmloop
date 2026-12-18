@@ -22,11 +22,17 @@ describe('run folders', () => {
     const run = join(swarm, 'data', 'runs', 'PROJ-70');
     mkdirSync(join(run, 'agent-state', 'implement'), { recursive: true });
     mkdirSync(join(run, 'logs'), { recursive: true });
+    for (const folder of ['attachments', 'images']) {
+      mkdirSync(join(run, folder), { recursive: true });
+      writeFileSync(join(run, folder, 'kept.png'), 'png\n');
+    }
     const app = await boot(swarm, '..');
     try {
       await app.get(RunFolders).remove('PROJ-70');
       expect(existsSync(join(run, 'agent-state'))).toBe(false);
       expect(existsSync(join(run, 'logs'))).toBe(true);
+      expect(existsSync(join(run, 'attachments', 'kept.png'))).toBe(true);
+      expect(existsSync(join(run, 'images', 'kept.png'))).toBe(true);
       expect(existsSync(tree)).toBe(false);
       expect(existsSync(join(swarm, 'worktrees', 'PROJ-70'))).toBe(false);
       expect(existsSync(join(clone, 'README'))).toBe(true);

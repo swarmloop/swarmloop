@@ -8,6 +8,7 @@ import type {
 } from '../../../contract/commands/backlog-actions';
 import { Clock } from '../../../core/clock';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
+import { taskFilesKey } from '../../../history/backlog/task-files-key';
 import {
   BacklogActionSupport,
   outcome,
@@ -283,7 +284,7 @@ export class BacklogTaskActions {
   ): BacklogTaskRecord {
     return {
       key,
-      attachmentsOwner: key,
+      attachmentsOwner: taskFilesKey(backlog.id as number),
       backlogId: backlog.id as number,
       milestoneId: this.moves.milestoneId(milestones, body.milestone),
       slug,
