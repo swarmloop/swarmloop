@@ -62,6 +62,25 @@ describe('TimeBlock', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
+  it('says the server estimate takes longer than usual, with no left time and no end', () => {
+    const time: OverviewTime = {
+      ...open.time,
+      endAt: null,
+      leftMs: null,
+      percentOfTime: null,
+      noEstimate: 'takes longer than usual',
+    };
+    const { container } = render(<TimeBlock time={time} />);
+    expect(screen.getByText('running · takes longer than usual')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent('left');
+    expect(screen.queryByText(/done about/)).not.toBeInTheDocument();
+  });
+
+  it('only formats a left time of under a minute, with no minimum of its own', () => {
+    const { container } = render(<TimeBlock time={{ ...open.time, leftMs: 30_000 }} />);
+    expect(container).toHaveTextContent('running · about under 1 min left');
+  });
+
   it('says a milestone has not started and draws no bar', () => {
     render(<TimeBlock time={queued.time} />);
     expect(screen.getByText('Not started yet')).toBeInTheDocument();

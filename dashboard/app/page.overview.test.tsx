@@ -1,6 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OverviewTime } from '@contract/api';
 import { ReadinessProvider } from '../features/readiness';
 import { Shell } from '../features/shell';
 import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
@@ -129,6 +130,26 @@ describe('Overview page', () => {
     act(() => receive('overview', { range: 'week', part: { view: next } }));
     expect(await screen.findByText('19 of 20 merged')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /^Tasks: merged 19/ })).toBeInTheDocument();
+  });
+
+  it('shows the stored estimate of an overview event live: no estimate, then a new time left', async () => {
+    open('?backlog=swarmloop');
+    expect(await screen.findByText(/^done about /)).toBeInTheDocument();
+    expect(screen.getByText(/^running · about/)).toHaveTextContent('running · about 120 h left');
+    const send = (time: Partial<OverviewTime>): void => {
+      const next = answer();
+      const pick = next.scopes[1].milestones[0];
+      pick.block.time = { ...pick.block.time, ...time };
+      act(() => receive('overview', { range: 'week', part: { view: next } }));
+    };
+
+    send({ leftMs: null, endAt: null, percentOfTime: null, noEstimate: 'takes longer than usual' });
+    expect(await screen.findByText('running · takes longer than usual')).toBeInTheDocument();
+    expect(screen.queryByText(/^done about /)).not.toBeInTheDocument();
+
+    send({ leftMs: 2 * 3_600_000 });
+    expect(await screen.findByText(/^running · about/)).toHaveTextContent('running · about 2 h left');
+    expect(screen.queryByText('running · takes longer than usual')).not.toBeInTheDocument();
   });
 
   it('links to the backlog, the planner chat, all statistics and the active runs', async () => {
