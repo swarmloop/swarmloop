@@ -88,3 +88,19 @@ describe('phaseLine with the connection watched', () => {
     expect(phaseLine('shows tasks', { teardownMs: 45.5 })).not.toContain('navigate command');
   });
 });
+
+describe('phaseLine with the page opened at a size', () => {
+  it('prints the sizing before the navigation after the existing fields', () => {
+    const line = phaseLine('shows tasks', {
+      navigation: { requestMs: 12.4, responseMs: 340.6, status: 200 },
+      browserNavigation: { sentMs: 3.2, answeredMs: 5.4, requestMs: 11.6 },
+      sizingBeforeNavigation: { ms: 27577.3, finished: true },
+    });
+    expect(line).toMatch(/the browser's navigation request 12 ms, sizing before the navigation 27577 ms$/);
+  });
+
+  it('says the sizing was not finished when the test ended during it', () => {
+    const line = phaseLine('shows tasks', { sizingBeforeNavigation: { ms: 27577.3, finished: false } });
+    expect(line).toMatch(/sizing before the navigation 27577 ms \(not finished\)$/);
+  });
+});
