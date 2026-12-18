@@ -12,8 +12,12 @@ Its screens:
   A count that must read everything runs in its owner off the live update.
   Done lately is worked out again only when a run of the batch is listed done before or after it or a backlog changes; it takes the cost and returns of each finished item from the figures stored on its runs (see [limits, cost and estimates](limits-cost-and-estimates.md)), and reads the call and loop logs only for a run that is not done.
   A page or route read builds fresh, and a live update over a second logs one line with each phase's time;
-- **Runs:** the run column shows only the active runs, Needs you then Working, epics grouped with their tasks, with the Planned and Done counts that open the Runs page; picking a run opens it without scrolling the list or the page, and the page keeps its height while the picked run loads; when the open run finishes (done, failed, stopped or ready to merge) while it is open, the page opens the top run of the Active part as a click would, and with no other active run it stays, and a run opened after it had finished never hands over;
-- **Runs page:** `/runs` holds every run.
+- **Runs:** the run column shows only the active runs, Needs you then Working, epics grouped with their tasks, with the Planned and Done counts that open the Runs page.
+  It shows on every page but the Backlogs pages, the Runs page included, and is 360 px wide.
+  It reads the active rows and counts the live bridge keeps from the socket's `runs` page and from the plain active page, never the view the Runs page holds, so a filtered or paged view beside it changes nothing in the column.
+  Picking a run opens it without scrolling the list or the page, and the page keeps its height while the picked run loads.
+  When the open run finishes (done, failed, stopped or ready to merge) while it is open, the page opens the top run of the Active part as a click would; with no other active run it stays, and a run opened after it had finished never hands over;
+- **Runs page:** `/runs` holds every run, and `Runs` in the top bar opens it and is marked there and on a run's page; the logo opens the Overview.
   Its title is followed by the parts as pills with the server's counts (`Active`, `Needs you`, `Planned`, `Done`, `All`), a search over title, key and task, and three filters: `Backlog`, `Outcome` and `Ended`.
   The runs of the part are a table grouped by the day each ended, with the state, title and key, backlog and milestone, outcome (the step while a run is active), time, cost and when it ended; an epic opens to its subtasks; below 900 px the table is the run column's rows. `Newer` and `Older` follow the cursors the server gives, with the part's count in words.
   Every word of the view is in the URL (`show`, `filter`, `backlog`, `outcome`, `ended`, `from`), each change is a history entry, and a word the page cannot read is ignored.

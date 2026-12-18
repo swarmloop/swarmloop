@@ -15,7 +15,7 @@ import { epicFigures } from '@contract/steps/epic-figures';
 import { taskGroup } from '@contract/steps/task-order';
 import { ProgressBar } from '../../../components/ui/progress-bar';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
-import { duration, money } from '../../../lib/format/format';
+import { hoursMinutes, money } from '../../../lib/format/format';
 import { runWord, toneColor } from '../../run';
 import { orderedTasks, statusOf, taskCountsOf } from './epic-tasks';
 import { useEpicTasks } from './use-epic-tasks';
@@ -57,7 +57,7 @@ export function EpicGroup({
   const figures = run.epic
     ? epicFigures(
         { epicUsd: run.epic.usd, ownUsd: run.usd, epicMs: run.epic.durationMs, taskCount: total, workedMs: null },
-        { money, duration },
+        { money, duration: hoursMinutes },
       )
     : undefined;
   const blocked = counts.blocked ?? 0;
@@ -74,7 +74,7 @@ export function EpicGroup({
     </>
   );
   return (
-    <Box component="li" sx={{ listStyle: 'none', mb: 1.5, borderRadius: 1, bgcolor: 'action.hover', py: 0.25 }}>
+    <Box component="li" sx={{ listStyle: 'none', mb: 1.5, borderRadius: 1, bgcolor: open ? 'action.hover' : undefined, py: 0.25 }}>
       <List disablePadding>
         <RunRow
           run={run}
@@ -88,7 +88,7 @@ export function EpicGroup({
               size="small"
               aria-label={`${open ? 'Collapse' : 'Expand'} subtasks of ${run.title}`}
               aria-expanded={open}
-              sx={{ p: 0, width: 22, height: 22, flexShrink: 0 }}
+              sx={{ p: 0, width: 22, height: 22, flexShrink: 0, border: 1, borderColor: 'divider', borderRadius: 1, '& .MuiSvgIcon-root': { fontSize: 16 } }}
               onClick={(event) => {
                 event.stopPropagation();
                 setOverride(!open);

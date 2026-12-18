@@ -9,6 +9,9 @@ import type { PartCounts, RunsQuery } from '@contract/views/run-list';
 const WORKING_TICK_MS = 1000;
 const IDLE_TICK_MS = 30_000;
 
+/** The view of the left list: the active part with no text, no filter and no cursor. */
+const ACTIVE_VIEW: RunsQuery = { part: 'active', q: '' };
+
 /** True when the held query has a text, a filter or a cursor: its rows and counts are the server's, not the live list's. */
 function isServerPage(view: RunsQuery): boolean {
   return (
@@ -45,6 +48,7 @@ export function useRuns(): {
   const previous = useLiveBridge((snapshot) => snapshot.previous);
   const otherMatches = useLiveBridge((snapshot) => snapshot.otherMatches);
   const listing = useLiveBridge((snapshot) => snapshot.listing);
+  const activeRuns = useLiveBridge((snapshot) => snapshot.activeRuns);
   const { setRuns, setPage } = useLiveActions();
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
@@ -56,15 +60,22 @@ export function useRuns(): {
     }
   }, []);
 
+  // The held view is read, and the left list's own active view with it when another view is held, so the list loads with no socket.
   const reload = useCallback((): void => {
     setError(null);
-    listRuns(view)
-      .then((page) => {
-        if (mounted.current) {
-          setPage(page, view);
-        }
-      })
-      .catch(fail);
+    const read = (query: RunsQuery): void => {
+      listRuns(query)
+        .then((page) => {
+          if (mounted.current) {
+            setPage(page, query);
+          }
+        })
+        .catch(fail);
+    };
+    read(view);
+    if (view.part !== 'active' || isServerPage(view)) {
+      read(ACTIVE_VIEW);
+    }
   }, [view, setPage, fail]);
 
   useEffect(() => {
@@ -124,8 +135,8 @@ export function useRuns(): {
     setError(null);
   }, [runs]);
 
-  // The time of a working step counts in seconds. With nothing working, the relative times and day headers still move on.
-  const running = runs.some((run) => run.status === 'running');
+  // The time of a working step counts in seconds, in the shown rows and in the left list. With nothing working, the relative times and day headers still move on.
+  const running = [...runs, ...activeRuns].some((run) => run.status === 'running');
   useEffect(() => {
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), running ? WORKING_TICK_MS : IDLE_TICK_MS);

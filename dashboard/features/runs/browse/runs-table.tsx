@@ -13,18 +13,33 @@ import { RunRow } from '../rows/run-row';
 import { byDay } from '../run-days';
 import { ROW_COLUMNS, RunTableGroup } from './table-rows';
 
-const COLUMNS = ['', '', 'Title', 'Backlog', 'Outcome', 'Time', 'Cost', 'Ended', ''];
+const COLUMNS = [
+  { name: '' },
+  { name: '' },
+  { name: 'Run' },
+  { name: 'Backlog' },
+  { name: 'Outcome' },
+  { name: 'Time', right: true },
+  { name: 'Cost', right: true },
+  { name: 'Ended', right: true },
+  { name: '' },
+] as const;
 
+/** The names of the columns, repeated under the label of each day. */
 function ColumnNames(): ReactElement {
   return (
     <Box
       aria-hidden="true"
       data-testid="column-names"
-      sx={{ display: 'grid', gridTemplateColumns: ROW_COLUMNS, columnGap: 1, px: 1, py: 0.5, color: 'text.secondary' }}
+      sx={{ display: 'grid', gridTemplateColumns: ROW_COLUMNS, columnGap: 1.5, px: 2.5, py: 1, color: 'text.secondary' }}
     >
-      {COLUMNS.map((name, index) => (
-        <Typography key={index} variant="caption">
-          {name}
+      {COLUMNS.map((column, index) => (
+        <Typography
+          key={index}
+          variant="caption"
+          sx={{ textTransform: 'uppercase', letterSpacing: '0.08em', textAlign: 'right' in column ? 'right' : 'left' }}
+        >
+          {column.name}
         </Typography>
       ))}
     </Box>
@@ -51,12 +66,17 @@ export function RunsTable({
   const days = byDay(tops, now, (run) => run.endedAt ?? run.updatedAt);
   return (
     <Box>
-      {phone ? null : <ColumnNames />}
       {days.map((day) => (
         <Box key={day.label} component="section" aria-label={day.label}>
-          <Typography variant="overline" color="text.secondary" component="h2" sx={{ px: 1 }}>
+          <Typography
+            variant="overline"
+            color="text.secondary"
+            component="h2"
+            sx={{ display: 'block', px: 2.5, py: 0.75, lineHeight: 2, bgcolor: 'action.hover' }}
+          >
             {day.label}
           </Typography>
+          {phone ? null : <ColumnNames />}
           <List disablePadding>
             {day.runs.map((run) => {
               const tasks = children.get(run.key) ?? [];

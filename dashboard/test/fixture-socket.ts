@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { OverviewRange } from '@contract/api';
+import { listedRuns } from './fixtures/listed-runs';
 import { overviewPictureView } from './fixtures/overview-picture';
+import { runsPage } from './fixtures/runs-page';
 
 const WEBSOCKET_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
@@ -74,15 +76,18 @@ function overviewAnswer(packet: string): string | null {
   return `${OVERVIEW_EVENT}${JSON.stringify({ ...overviewPictureView(), range: query.range })}]`;
 }
 
-/** The packet that answers one a client sent: a Socket.IO connect gets its connect, a ping gets a pong, an `overview` query gets the fixture view, any other event gets none. */
-export function answerPacket(packet: string): string | null {
+/** The `runs` event the server sends on every connect: the active part of the fixture runs, as live.gateway.ts sends it. */
+function runsEvent(): string {
+  return `42${JSON.stringify(['runs', runsPage(listedRuns(), { part: 'active' })])}`;
+}
+
+/** The packets that answer one a client sent: a Socket.IO connect gets its connect and then the active `runs` page, a ping a pong, an `overview` query the fixture view, any other event none. */
+export function answerPackets(packet: string): string[] {
   if (packet.startsWith('40')) {
-    return `40${JSON.stringify({ sid: 'fixture-socket' })}`;
+    return [`40${JSON.stringify({ sid: 'fixture-socket' })}`, runsEvent()];
   }
-  if (packet.startsWith(OVERVIEW_EVENT)) {
-    return overviewAnswer(packet);
-  }
-  return packet === '2' ? '3' : null;
+  const answer = packet.startsWith(OVERVIEW_EVENT) ? overviewAnswer(packet) : packet === '2' ? '3' : null;
+  return answer === null ? [] : [answer];
 }
 
 function accept(request: IncomingMessage, connection: Duplex): void {
@@ -105,8 +110,7 @@ function accept(request: IncomingMessage, connection: Duplex): void {
       } else if (frame.opcode === OPCODE.ping) {
         connection.write(encodeFrame(OPCODE.pong, frame.payload));
       } else if (frame.opcode === OPCODE.text) {
-        const answer = answerPacket(frame.payload.toString());
-        if (answer !== null) {
+        for (const answer of answerPackets(frame.payload.toString())) {
           connection.write(encodeFrame(OPCODE.text, answer));
         }
       }

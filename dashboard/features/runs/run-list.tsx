@@ -49,10 +49,12 @@ function runsPage(show: 'all' | 'planned' | 'done'): Route {
 function Section({
   title,
   count,
+  color,
   children,
 }: {
   title: string;
   count: number;
+  color: string;
   children: ReactElement[];
 }): ReactElement | null {
   if (children.length === 0) {
@@ -60,11 +62,28 @@ function Section({
   }
   return (
     <Box component="section" aria-label={title}>
-      <Typography variant="overline" color="text.secondary" sx={{ px: 1, display: 'block', lineHeight: 2 }}>
+      <Typography variant="overline" sx={{ color, px: 1, display: 'block', lineHeight: 2 }}>
         {`${title} ${count}`}
       </Typography>
       <List disablePadding>{children}</List>
     </Box>
+  );
+}
+
+/** A link of the footer: the part's word, and its count once it is known. */
+function FooterLink({ href, word, count }: { href: Route; word: string; count: number | null }): ReactElement {
+  return (
+    <MuiLink component={Link} prefetch={false} href={href} variant="body2" color="text.secondary" underline="hover">
+      {word}
+      {count === null ? null : (
+        <>
+          {' '}
+          <Box component="span" sx={{ color: 'text.primary' }}>
+            {count}
+          </Box>
+        </>
+      )}
+    </MuiLink>
   );
 }
 
@@ -109,10 +128,19 @@ export function RunList({
     );
   };
   return (
-    <Box sx={{ flex: 1, overflow: 'auto' }}>
-      <Box sx={{ px: 1.5, pt: 1, display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-        <Typography variant="subtitle2" component="h2">
-          {loaded ? `Active runs ${counts.active}` : 'Active runs'}
+    <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+      <Box sx={{ px: 2, pt: 2, display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <Typography variant="subtitle2" component="h2" sx={{ fontWeight: 600 }}>
+          Active runs
+          {loaded ? (
+            <>
+              {' '}
+              <Box component="span" sx={{ fontFamily: 'var(--font-mono)', fontWeight: 400, color: 'text.secondary' }}>
+                {counts.active}
+              </Box>
+            </>
+          ) : null}
         </Typography>
         <MuiLink component={Link} prefetch={false} href={runsPage('all')} variant="body2">
           All runs →
@@ -129,10 +157,10 @@ export function RunList({
       ) : null}
       {loaded ? (
         <Box onKeyDown={moveFocus} sx={{ px: 0.5, py: 0.5 }}>
-          <Section title="Needs you" count={counts['needs-you']}>
+          <Section title="Needs you" count={counts['needs-you']} color="error.main">
             {tops.filter(needsYou).map(rowOf)}
           </Section>
-          <Section title="Working" count={counts.working}>
+          <Section title="Working" count={counts.working} color="text.secondary">
             {tops.filter((run) => !needsYou(run)).map(rowOf)}
           </Section>
         </Box>
@@ -147,13 +175,10 @@ export function RunList({
           </Button>
         </Box>
       ) : null}
-      <Box sx={{ px: 1.5, py: 1, display: 'flex', gap: 2, borderTop: 1, borderColor: 'divider' }}>
-        <MuiLink component={Link} prefetch={false} href={runsPage('planned')} variant="body2">
-          {loaded ? `Planned ${counts.planned}` : 'Planned'}
-        </MuiLink>
-        <MuiLink component={Link} prefetch={false} href={runsPage('done')} variant="body2">
-          {loaded ? `Done ${counts.done}` : 'Done'}
-        </MuiLink>
+      </Box>
+      <Box sx={{ px: 2, py: 1.5, display: 'flex', gap: 2, borderTop: 1, borderColor: 'divider' }}>
+        <FooterLink href={runsPage('planned')} word="Planned" count={loaded ? counts.planned : null} />
+        <FooterLink href={runsPage('done')} word="Done" count={loaded ? counts.done : null} />
       </Box>
     </Box>
   );

@@ -30,10 +30,17 @@ interface RunRowsState {
   runs: RunSummary[];
   /** The rows of the plain active view, kept whatever view the list shows. */
   activeRuns: RunSummary[];
+  /** The counts of the parts as the active list shows them, whatever filter the held view has. */
+  activeCounts: PartCounts;
+  /** True once the active rows have come from the socket or an API page of the plain active view. */
+  activeLoaded: boolean;
   loaded: boolean;
   counts: PartCounts;
   view: RunsQuery;
   next: string | null;
+  previous: string | null;
+  otherMatches: number;
+  listing: boolean;
   statusStamp: number;
   listStamp: number;
 }
@@ -47,14 +54,43 @@ export class RunRowsLive {
     rows.forEach((run) => this.statuses.set(run.key, run.status));
   }
 
-  /** The patch for the `runs` page: the active page is always the active rows, with the subtask rows already held of its epics; the list takes it only in the plain active view. */
+  /** The patch for the `runs` page: the active page is always the active rows and counts, with the subtask rows already held of its epics; the list takes it only in the plain active view. */
   onRuns(state: RunRowsState, page: RunsPage): Partial<RunRowsState> {
     this.remember(page.runs);
-    const activeRuns = keepSubtaskRows(state.activeRuns, page.runs);
+    const active = {
+      activeRuns: keepSubtaskRows(state.activeRuns, page.runs),
+      activeCounts: page.counts,
+      activeLoaded: true,
+    };
     if (isPlainActive(state.view)) {
-      return { counts: page.counts, runs: keepSubtaskRows(state.runs, page.runs), activeRuns, loaded: true };
+      return { ...active, counts: page.counts, runs: keepSubtaskRows(state.runs, page.runs), loaded: true };
     }
-    return isFiltered(state.view) ? { activeRuns } : { counts: page.counts, activeRuns };
+    return isFiltered(state.view) ? active : { ...active, counts: page.counts };
+  }
+
+  /** The patch for a page: the plain active view always fills the active list; the held query takes a page asked for it, and an answer for another query is dropped. */
+  onPage(state: RunRowsState, page: RunsPage, query: RunsQuery): Partial<RunRowsState> {
+    const held = sameQuery(query, state.view);
+    if (!held && !isPlainActive(query)) {
+      return {};
+    }
+    this.remember(page.runs);
+    const active = isPlainActive(query)
+      ? { activeRuns: keepSubtaskRows(state.activeRuns, page.runs), activeCounts: page.counts, activeLoaded: true }
+      : {};
+    if (!held) {
+      return active;
+    }
+    return {
+      ...active,
+      runs: page.runs,
+      counts: page.counts,
+      next: page.next,
+      previous: page.previous,
+      otherMatches: page.otherMatches,
+      loaded: true,
+      listing: false,
+    };
   }
 
   /** The patch for a `run` change: the stamps, the counts and the rows of the shown view and of the active view. */
@@ -71,6 +107,7 @@ export class RunRowsLive {
         ? state.runs
         : applyRunChange({ runs: state.runs, ...state.view, next: state.next }, change),
       activeRuns: applyRunChange({ runs: state.activeRuns, part: 'active', q: '', next: null }, change),
+      activeCounts: change.counts,
     };
   }
 }
