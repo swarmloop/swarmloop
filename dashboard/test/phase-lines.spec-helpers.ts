@@ -68,6 +68,17 @@ export interface Phases {
    * during it. Unset when the test opened no page at a size.
    */
   sizingBeforeNavigation?: { ms: number; finished: boolean };
+  /**
+   * The time gotoAtSize spent sizing the page again after its load, and the stage it stood in when the test ended during
+   * it (sending the size, or waiting for the page's report of it). Unset when the test opened no page at a size.
+   */
+  sizingAfterNavigation?: { ms: number; finished: boolean; stage: string };
+  /**
+   * The oldest command of the page's session that the browser had not answered when the test's steps ended, in
+   * milliseconds from the start of the test's steps; null when every command was answered. Unset when the connection was
+   * not watched or the page sent no navigate command.
+   */
+  unansweredCommand?: { method: string; sentMs: number } | null;
 }
 
 /**
@@ -115,6 +126,15 @@ function sizingFields(sizing: { ms: number; finished: boolean }): string {
   return `, sizing before the navigation ${formatMs(sizing.ms)}${sizing.finished ? '' : ' (not finished)'}`;
 }
 
+function sizingAfterFields(sizing: { ms: number; finished: boolean; stage: string }): string {
+  return `, sizing after the navigation ${formatMs(sizing.ms)}${sizing.finished ? '' : ` (not finished, ${sizing.stage})`}`;
+}
+
+function unansweredCommandFields(command: { method: string; sentMs: number } | null): string {
+  if (!command) return ", the page's oldest unanswered command none";
+  return `, the page's oldest unanswered command ${command.method} sent ${formatMs(command.sentMs)}`;
+}
+
 /**
  * The one line of a test. A line without the navigation's fields means the page sent no navigation request.
  * The navigate command's fields come last and only when the connection was watched.
@@ -124,6 +144,10 @@ function sizingFields(sizing: { ms: number; finished: boolean }): string {
  * A browser request with no navigation fields means the page did not take the browser's events.
  * The sizing before the navigation comes after them, for a page opened at a size: the time the page took to get its size
  * before its navigation was sent, and not finished when the test ended during it.
+ * The sizing after the navigation follows it: the time the page took to be sized again after its load, and, when the test
+ * ended during it, the stage it stood in.
+ * The page's oldest unanswered command comes last: the method of the oldest command of the page's session that the browser
+ * had not answered when the test's steps ended, or none when it had answered every one.
  */
 export function phaseLine(title: string, phases: Phases): string {
   return (
@@ -133,6 +157,8 @@ export function phaseLine(title: string, phases: Phases): string {
     `test steps ${formatMs(phases.stepsMs)}, page teardown ${formatMs(phases.teardownMs)}` +
     (phases.navigation ? navigationFields(phases.navigation) : '') +
     (phases.browserNavigation ? browserNavigationFields(phases.browserNavigation) : '') +
-    (phases.sizingBeforeNavigation ? sizingFields(phases.sizingBeforeNavigation) : '')
+    (phases.sizingBeforeNavigation ? sizingFields(phases.sizingBeforeNavigation) : '') +
+    (phases.sizingAfterNavigation ? sizingAfterFields(phases.sizingAfterNavigation) : '') +
+    (phases.unansweredCommand === undefined ? '' : unansweredCommandFields(phases.unansweredCommand))
   );
 }
