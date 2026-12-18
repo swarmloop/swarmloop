@@ -3,6 +3,8 @@ import { Brackets, In, IsNull, Not } from 'typeorm';
 import type { MilestoneStatus, RunBacklog } from '../../contract/backlog/backlog';
 import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { RunEntity } from '../entities';
+import { rows } from '../database/raw-query';
+import { jsonText, likeAnyCase } from '../database/sql-dialect';
 import { mergedRunSql } from '../run-state';
 import {
   BacklogEntity,
@@ -234,9 +236,9 @@ export async function lastDescriptionChange(
     .createQueryBuilder(BacklogEventEntity, 'event')
     .where('event.backlog_id = :backlogId', { backlogId })
     .andWhere("event.kind = 'action'")
-    .andWhere("json_extract(event.facts, '$.action') = 'change task'")
-    .andWhere("json_extract(event.facts, '$.task') = :slug", { slug })
-    .andWhere("json_extract(event.facts, '$.before') IS NOT NULL")
+    .andWhere(`${jsonText('event.facts', 'action')} = 'change task'`)
+    .andWhere(`${jsonText('event.facts', 'task')} = :slug`, { slug })
+    .andWhere(`${jsonText('event.facts', 'before')} IS NOT NULL`)
     .orderBy('event.id', 'DESC')
     .getOne();
   return row === null ? null : toEvent(row);
@@ -257,7 +259,7 @@ export async function latestMainEvent(
   const row = await manager
     .createQueryBuilder(BacklogEventEntity, 'event')
     .where('event.backlog_id = :backlogId', { backlogId })
-    .andWhere("event.event_key LIKE :pattern ESCAPE '\\'", { pattern: `main-%:${escaped}:%` })
+    .andWhere(`${likeAnyCase('event.event_key', ':pattern')} ESCAPE '\\'`, { pattern: `main-%:${escaped}:%` })
     .orderBy('event.id', 'DESC')
     .getOne();
   return row === null ? null : (row.kind as 'main-red' | 'main-green');
@@ -265,10 +267,11 @@ export async function latestMainEvent(
 
 /** The newest main event (`main-red` or `main-green`) of each repository of each backlog, in one statement. */
 export function latestMainEvents(manager: EntityManager): Promise<LatestMainEvent[]> {
-  const repository = (alias: string): string => `json_extract(${alias}.facts, '$.repository')`;
+  const repository = (alias: string): string => jsonText(`${alias}.facts`, 'repository');
   const main = (alias: string): string => `${alias}.kind IN ('main-red', 'main-green')`;
-  return manager.query(
-    `SELECT event.backlog_id AS backlogId, ${repository('event')} AS repository, event.kind AS kind
+  return rows<LatestMainEvent>(
+    manager,
+    `SELECT event.backlog_id AS "backlogId", ${repository('event')} AS "repository", event.kind AS "kind"
        FROM backlog_events event
        WHERE ${main('event')} AND event.id = (
          SELECT MAX(later.id) FROM backlog_events later
@@ -284,8 +287,9 @@ export function latestMainEvents(manager: EntityManager): Promise<LatestMainEven
  * no merged task gives no entry.
  */
 export function lastMerges(manager: EntityManager): Promise<LastMerge[]> {
-  return manager.query(
-    `SELECT run.backlog_id AS backlogId, MAX(run.done_at) AS doneAt FROM runs run
+  return rows<LastMerge>(
+    manager,
+    `SELECT run.backlog_id AS "backlogId", MAX(run.done_at) AS "doneAt" FROM runs run
        WHERE run.backlog_id IS NOT NULL AND run.parent_run_id IS NULL AND run.done_at IS NOT NULL
          AND CASE WHEN run.task_status IN ('merged', 'skipped') THEN run.task_status = 'merged'
            ELSE ${mergedRunSql('run')} END
@@ -295,11 +299,12 @@ export function lastMerges(manager: EntityManager): Promise<LastMerge[]> {
 
 /** Every milestone of every backlog, in one statement, ordered by backlog id and milestone number. */
 export function allMilestones(manager: EntityManager): Promise<MilestoneOfBacklog[]> {
-  return manager.query(
-    `SELECT backlog.name AS backlogName, backlog.id AS backlogId, milestone.id AS id, milestone.number AS number,
+  return rows<MilestoneOfBacklog>(
+    manager,
+    `SELECT backlog.name AS "backlogName", backlog.id AS "backlogId", milestone.id AS id, milestone.number AS number,
          milestone.title AS title, milestone.goal AS goal, milestone.status AS status
        FROM backlog_milestones milestone JOIN backlogs backlog ON backlog.id = milestone.backlog_id
-       ORDER BY backlog.id, milestone.number`,
+       ORDER BY backlog.id, milestone.number, milestone.id`,
   );
 }
 

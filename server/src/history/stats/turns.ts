@@ -1,7 +1,7 @@
 import type { Repository } from 'typeorm';
 import type { TurnStatus } from '../../contract/backlog/chat';
 import type { BacklogTurnEntity } from '../backlog/planner.entities';
-import { placeholders } from '../database/sql-placeholders';
+import { rows } from '../database/raw-query';
 
 /** What the statistics count of a backlog planner's turn: what it cost, its agent, and when its last launch ended. */
 export type StatsTurnRow = Pick<
@@ -14,8 +14,8 @@ export type StatsTurnRow = Pick<
   open: boolean;
 };
 
-/** A turn as the database gives it: SQLite answers `open` as 0 or 1. */
-type StoredTurn = Omit<StatsTurnRow, 'open'> & { open: number | boolean };
+/** A turn as the database gives it: `open` is 0 or 1. */
+type StoredTurn = Omit<StatsTurnRow, 'open'> & { open: number };
 
 const asTurn = ({ open, ...turn }: StoredTurn): StatsTurnRow => ({ ...turn, open: Boolean(open) });
 
@@ -30,14 +30,16 @@ export async function statsTurns(
 ): Promise<StatsTurnRow[]> {
   const ended = 'COALESCE(finished_at, created_at)';
   const wanted = [
-    ...(since === null ? ['1'] : [`${ended} >= ?`]),
-    ...(milestoneIds.length === 0 ? [] : [`milestone_id IN (${placeholders(milestoneIds)})`]),
+    ...(since === null ? ['1'] : [`${ended} >= :since`]),
+    ...(milestoneIds.length === 0 ? [] : ['milestone_id IN (:...milestoneIds)']),
   ];
-  const stored: StoredTurn[] = await turns.manager.query(
-    `SELECT id, backlog_id AS backlogId, milestone_id AS milestoneId, runtime, model, effort,
-       tokens_in AS tokensIn, tokens_out AS tokensOut, usd, ${ended} AS finishedAt, finished_at IS NULL AS open
+  const stored = await rows<StoredTurn>(
+    turns.manager,
+    `SELECT id, backlog_id AS "backlogId", milestone_id AS "milestoneId", runtime, model, effort,
+       tokens_in AS "tokensIn", tokens_out AS "tokensOut", usd, ${ended} AS "finishedAt",
+       CASE WHEN finished_at IS NULL THEN 1 ELSE 0 END AS open
      FROM backlog_turns WHERE ${wanted.join(' OR ')} ORDER BY id`,
-    [...(since === null ? [] : [since]), ...milestoneIds],
+    { since, milestoneIds },
   );
   return stored.map(asTurn);
 }
@@ -48,13 +50,14 @@ export async function changedTurns(
   afterId: number,
   openIds: number[],
 ): Promise<StatsTurnRow[]> {
-  const wanted = ['id > ?', ...(openIds.length === 0 ? [] : [`id IN (${placeholders(openIds)})`])];
-  const stored: StoredTurn[] = await turns.manager.query(
-    `SELECT id, backlog_id AS backlogId, milestone_id AS milestoneId, runtime, model, effort,
-       tokens_in AS tokensIn, tokens_out AS tokensOut, usd, COALESCE(finished_at, created_at) AS finishedAt,
-       finished_at IS NULL AS open
+  const wanted = ['id > :afterId', ...(openIds.length === 0 ? [] : ['id IN (:...openIds)'])];
+  const stored = await rows<StoredTurn>(
+    turns.manager,
+    `SELECT id, backlog_id AS "backlogId", milestone_id AS "milestoneId", runtime, model, effort,
+       tokens_in AS "tokensIn", tokens_out AS "tokensOut", usd, COALESCE(finished_at, created_at) AS "finishedAt",
+       CASE WHEN finished_at IS NULL THEN 1 ELSE 0 END AS open
      FROM backlog_turns WHERE ${wanted.join(' OR ')} ORDER BY id`,
-    [afterId, ...openIds],
+    { afterId, openIds },
   );
   return stored.map(asTurn);
 }
@@ -74,11 +77,12 @@ const RUNNING_STATUSES: TurnStatus[] = ['running', 'waiting'];
  * failed turn is not followed, whether or not its `finished_at` was ever written.
  */
 export async function turnFloor(turns: Repository<BacklogTurnEntity>): Promise<TurnFloor> {
-  const running = `finished_at IS NULL AND status IN (${placeholders(RUNNING_STATUSES)})`;
-  const stored: Array<{ id: number; open: number | boolean }> = await turns.manager.query(
-    `SELECT id, ${running} AS open FROM backlog_turns
+  const running = 'finished_at IS NULL AND status IN (:...statuses)';
+  const stored = await rows<{ id: number; open: number }>(
+    turns.manager,
+    `SELECT id, CASE WHEN ${running} THEN 1 ELSE 0 END AS open FROM backlog_turns
      WHERE (${running}) OR id = (SELECT MAX(id) FROM backlog_turns) ORDER BY id`,
-    [...RUNNING_STATUSES, ...RUNNING_STATUSES],
+    { statuses: RUNNING_STATUSES },
   );
   return {
     lastId: stored.reduce((last, { id }) => Math.max(last, id), 0),

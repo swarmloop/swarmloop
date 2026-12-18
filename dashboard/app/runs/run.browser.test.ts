@@ -1,13 +1,7 @@
 import { expect } from '@playwright/test';
 import { collectApiAnswers, failedAnswers } from '../../test/api-answers.spec-helpers';
 import { test } from '../../test/renderer.spec-helpers';
-import {
-  boxScrollTop,
-  scrollBoxOf,
-  scrollBoxToEnd,
-  scrollWindowToEnd,
-  windowScrollTop,
-} from '../../test/scroll-box.spec-helpers';
+import { scrollOffsets, scrollToEnd } from '../../test/scroll-box.spec-helpers';
 import { gotoAtSize } from '../../test/worker-start.spec-helpers';
 
 test('the run page shows its steps and the events of a step', async ({ page }) => {
@@ -68,21 +62,16 @@ test('picking a run on the left leaves the page and the list where they were, wi
   await expect(page.getByRole('textbox', { name: 'Message to the planner' })).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   const picked = page.locator('[data-nav]').filter({ hasText: 'Title of run-active-18' });
-  const list = await scrollBoxOf(picked);
-  await scrollBoxToEnd(list);
-  await scrollWindowToEnd(page);
-  const listTop = await boxScrollTop(list);
-  const pageTop = await windowScrollTop(page);
-  expect(listTop).toBeGreaterThan(0);
-  expect(pageTop).toBeGreaterThan(0);
+  const before = await scrollToEnd(picked);
+  expect(before.box).toBeGreaterThan(0);
+  expect(before.window).toBeGreaterThan(0);
 
   await picked.click();
 
   await expect(page).toHaveURL(/\/runs\/run-active-18$/);
   await expect(page.getByRole('main').getByText('Title of run-active-18', { exact: true }).first()).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  expect(await windowScrollTop(page)).toBe(pageTop);
-  expect(await boxScrollTop(await scrollBoxOf(picked))).toBe(listTop);
+  expect(await scrollOffsets(picked)).toEqual(before);
   await expect(picked).toBeFocused();
   expect(await failedAnswers(responses)).toEqual([]);
 });

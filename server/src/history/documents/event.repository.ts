@@ -3,6 +3,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { Clock } from '../../core/clock';
 import { LiveHub } from '../../live/live.hub';
+import { write } from '../database/raw-query';
 import { transaction } from '../database/transaction';
 import { isReturn } from '../visits/loop-detail';
 import { LoopEventEntity, HttpCallEntity, RunEntity } from '../entities';
@@ -32,7 +33,7 @@ export class EventRepository {
         }),
       );
       if (isReturn({ counter })) {
-        await manager.query(`UPDATE runs SET returns = returns + 1 WHERE id = ?`, [run.id]);
+        await write(manager, `UPDATE runs SET returns = returns + 1 WHERE id = :id`, { id: run.id });
       }
     });
     this.live?.changed({ kind: 'loop', key: run.key });

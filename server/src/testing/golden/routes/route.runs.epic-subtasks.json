@@ -1,0 +1,79 @@
+{
+  "counts": {
+    "active": 4,
+    "all": 5,
+    "done": 1,
+    "needs-you": 1,
+    "planned": 1,
+    "working": 3
+  },
+  "next": null,
+  "otherMatches": 0,
+  "previous": null,
+  "runs": [
+    {
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "currentStep": "requirements",
+      "durationMs": 0,
+      "eta": {
+        "doneAt": "2026-12-01T01:20:00.000Z",
+        "leftMs": 4800000
+      },
+      "key": "PROJ-810-b",
+      "lastPassFailure": null,
+      "name": "PROJ-810-b",
+      "outcome": null,
+      "parentKey": "PROJ-810",
+      "state": "waiting",
+      "stateReason": null,
+      "status": "waiting",
+      "stepStartedAt": null,
+      "steps": {
+        "blocked": 0,
+        "done": 0,
+        "running": 0,
+        "waiting": 13
+      },
+      "task": {
+        "index": 1,
+        "status": "running"
+      },
+      "taskId": "b",
+      "title": "PROJ-810-b",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "usd": 0
+    },
+    {
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "currentStep": "implement",
+      "durationMs": 300000,
+      "eta": {
+        "doneAt": "2026-12-01T00:45:42.857Z",
+        "leftMs": 2742857.1428571427
+      },
+      "key": "PROJ-810-a",
+      "lastPassFailure": null,
+      "name": "PROJ-810-a",
+      "outcome": null,
+      "parentKey": "PROJ-810",
+      "state": "working",
+      "stateReason": null,
+      "status": "running",
+      "stepStartedAt": null,
+      "steps": {
+        "blocked": 0,
+        "done": 6,
+        "running": 1,
+        "waiting": 6
+      },
+      "task": {
+        "index": 0,
+        "status": "running"
+      },
+      "taskId": "a",
+      "title": "PROJ-810-a",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "usd": 0.42
+    }
+  ]
+}

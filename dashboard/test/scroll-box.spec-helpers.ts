@@ -1,24 +1,40 @@
-import type { JSHandle, Locator, Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
-/** The nearest ancestor of an element that scrolls on its own: its overflow is auto or scroll and it has more to show. */
-export function scrollBoxOf(locator: Locator): Promise<JSHandle<HTMLElement>> {
-  return locator.evaluateHandle((element) => {
+/** Where the scrolling box around an element stands, and where the window stands. */
+interface ScrollOffsets {
+  box: number;
+  window: number;
+}
+
+/**
+ * Reads the offsets of the nearest ancestor of the element that scrolls on its own (its overflow is auto or scroll and
+ * it has more to show) and of the window, after scrolling both to their ends when asked to. It is one round trip to the
+ * page: a test that reads and scrolls through several calls pays the busy machine's delay on each of them.
+ */
+function scrollOffsetsOf(locator: Locator, toEnd: boolean): Promise<ScrollOffsets> {
+  return locator.evaluate((element, scrollToEnd) => {
     for (let box = element.parentElement; box !== null; box = box.parentElement) {
       const { overflowY } = getComputedStyle(box);
-      if ((overflowY === 'auto' || overflowY === 'scroll') && box.scrollHeight > box.clientHeight) return box;
+      if ((overflowY === 'auto' || overflowY === 'scroll') && box.scrollHeight > box.clientHeight) {
+        if (scrollToEnd) {
+          box.scrollTop = box.scrollHeight;
+          window.scrollTo(0, document.documentElement.scrollHeight);
+        }
+        return { box: box.scrollTop, window: window.scrollY };
+      }
     }
     throw new Error('The element has no ancestor that scrolls');
-  });
+  }, toEnd);
 }
 
-export function scrollBoxToEnd(box: JSHandle<HTMLElement>): Promise<void> {
-  return box.evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
-  });
+/** Scrolls the box around the element and the window to their ends, and returns where they stand. */
+export function scrollToEnd(locator: Locator): Promise<ScrollOffsets> {
+  return scrollOffsetsOf(locator, true);
 }
 
-export function boxScrollTop(box: JSHandle<HTMLElement>): Promise<number> {
-  return box.evaluate((element) => element.scrollTop);
+/** Where the box around the element and the window stand now. */
+export function scrollOffsets(locator: Locator): Promise<ScrollOffsets> {
+  return scrollOffsetsOf(locator, false);
 }
 
 export function scrollWindowToEnd(page: Page): Promise<void> {

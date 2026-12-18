@@ -18,7 +18,7 @@ interface Measure<T> {
   strings: string[];
 }
 
-export interface SqliteMeter {
+export interface DatabaseMeter {
   measure<T>(callback: () => Promise<T>): Promise<Measure<T>>;
 }
 
@@ -45,7 +45,7 @@ function rowsStrings(rows: unknown): string[] {
  * Wraps the test database's better-sqlite3 handle so that, inside `measure`, every statement run and every string
  * SQLite returns is recorded. Install it before the first query: it stays on until the database closes.
  */
-export function meterDatabase(data: DataSource): SqliteMeter {
+export function meterDatabase(data: DataSource): DatabaseMeter {
   const handle = (data.driver as unknown as { databaseConnection: Handle }).databaseConnection;
   const realPrepare = handle.prepare.bind(handle);
   let counting = false;

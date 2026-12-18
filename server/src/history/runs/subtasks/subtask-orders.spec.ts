@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm';
-import { meterDatabase } from '../../../api/sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../../api/database-meter.spec-helpers';
 import { LiveHub } from '../../../live/live.hub';
 import { DocumentRepository } from '../../documents/document.repository';
 import { repositoryDatabase, repositoryVisit } from '../../repository.spec-helpers';

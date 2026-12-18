@@ -17,7 +17,8 @@ import {
   type Scenario,
 } from './live-pages-scenario.spec-helpers';
 import { LivePages, type ChangeName } from './live-pages.spec-helpers';
-import { fakeHour, firstLoads, hourOfChanges, meterOf, printNumbers, UpdateTimes } from './page-load.spec-helpers';
+import { fakeHour, firstLoads, hourOfChanges, meterOf, UpdateTimes } from './page-load.spec-helpers';
+import { printNumbers } from './page-load-print.spec-helpers';
 import { createTestApp, type TestApp } from './test-app';
 
 /**
@@ -176,6 +177,9 @@ describe('every open page shows what a reload shows', () => {
     printNumbers(loads, hour);
     for (const load of Object.values(loads)) expect(load.bytes).toBeGreaterThan(0);
     for (const bytes of Object.values(hour.bytes)) expect(bytes).toBeGreaterThan(0);
+    expect(Number.isFinite(hour.block.longestMs)).toBe(true);
+    expect(Number.isFinite(hour.block.totalMs)).toBe(true);
+    expect(Number.isFinite(hour.block.stalls)).toBe(true);
     expect(new Set(hour.updates.map((update) => update.name)).size).toBe(7);
     await expectReloaded(
       'task edit',

@@ -83,6 +83,12 @@ export interface SwarmloopEnv extends CodeHostServerEnv, CodeHostLoginEnv {
   SWARMLOOP_ALLOW: string;
   SWARMLOOP_TOKEN: string;
   SWARMLOOP_SECRET: string;
+  DATABASE_HOST: string;
+  DATABASE_PORT: number;
+  DATABASE_NAME: string;
+  DATABASE_USER: string;
+  DATABASE_PASSWORD: string;
+  DATABASE_POOL: number;
 }
 
 /** An empty limit means there is no cap. Zero is a real cap. */
@@ -231,6 +237,12 @@ export function readEnv(config: ConfigService, hostKeys: HostEnvKeys): Swarmloop
     SWARMLOOP_ALLOW: config.getOrThrow<string>('SWARMLOOP_ALLOW'),
     SWARMLOOP_TOKEN: config.getOrThrow<string>('SWARMLOOP_TOKEN'),
     SWARMLOOP_SECRET: config.getOrThrow<string>('SWARMLOOP_SECRET'),
+    DATABASE_HOST: config.getOrThrow<string>('DATABASE_HOST'),
+    DATABASE_PORT: config.getOrThrow<number>('DATABASE_PORT'),
+    DATABASE_NAME: config.getOrThrow<string>('DATABASE_NAME'),
+    DATABASE_USER: config.getOrThrow<string>('DATABASE_USER'),
+    DATABASE_PASSWORD: config.getOrThrow<string>('DATABASE_PASSWORD'),
+    DATABASE_POOL: config.getOrThrow<number>('DATABASE_POOL'),
   };
   return env as SwarmloopEnv;
 }

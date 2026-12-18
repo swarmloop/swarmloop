@@ -1,6 +1,6 @@
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { DataSource } from 'typeorm';
-import { meterDatabase } from '../../../api/sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../../api/database-meter.spec-helpers';
 import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
