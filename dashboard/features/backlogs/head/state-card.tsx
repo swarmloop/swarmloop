@@ -4,13 +4,15 @@ import { type ReactElement, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import PauseIcon from '@mui/icons-material/Pause';
 import Typography from '@mui/material/Typography';
 import type { OverviewBlock, OverviewMilestonePick, OverviewScope } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
 import { milestoneWork } from '@contract/steps/milestone-work';
 import { Segments } from '../../../components/ui/progress/segments';
 import { acceptMilestone, pauseBacklog, runMilestone, unpauseBacklog } from '../../../lib/endpoints/backlog-endpoints';
-import { duration, money } from '../../../lib/format/format';
+import { hoursMinutes, money } from '../../../lib/format/format';
+import { toneColor, WorkingIcon } from '../../run';
 import { ConfirmDialog } from '../../shell';
 import { MERGE_MODE_WORDS } from './merge-mode-words';
 
@@ -70,6 +72,7 @@ export function StateCard({ name, pick, scope, view, login, owner, onView }: Sta
         <Button
           size="small"
           variant="outlined"
+          startIcon={<PauseIcon />}
           disabled={busy}
           onClick={() => send(() => pauseBacklog(name), 'pause failed')}
         >
@@ -96,9 +99,14 @@ export function StateCard({ name, pick, scope, view, login, owner, onView }: Sta
       }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
-        <Typography variant="subtitle2" component="h2" sx={{ mr: 'auto' }}>
-          {state}
-        </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mr: 'auto' }}>
+          {state === 'In progress' ? (
+            <WorkingIcon sx={{ fontSize: 16, color: toneColor('working') }} aria-hidden="true" />
+          ) : null}
+          <Typography variant="subtitle2" component="h2">
+            {state}
+          </Typography>
+        </Box>
         {toggle()}
         {state === 'Not started' && owner && pick?.status === 'proposed' ? (
           <Button
@@ -153,7 +161,7 @@ export function StateCard({ name, pick, scope, view, login, owner, onView }: Sta
             <>
               {'about '}
               <Typography component="span" variant="body2" color="text.primary" sx={{ fontWeight: 600 }}>
-                {duration(time.leftMs)}
+                {hoursMinutes(time.leftMs)}
               </Typography>
               {' left'}
             </>

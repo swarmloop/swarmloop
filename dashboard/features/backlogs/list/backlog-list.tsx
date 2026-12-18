@@ -53,7 +53,9 @@ export function BacklogList({ selected, onPick }: { selected: string; onPick?: (
         <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>
           Backlogs <span style={{ fontFamily: 'var(--font-mono)' }}>{backlogs.length}</span>
         </Typography>
-        <Button onClick={() => setCreating(true)}>+ New</Button>
+        <Button variant="outlined" size="small" sx={{ borderRadius: 999 }} onClick={() => setCreating(true)}>
+          + New
+        </Button>
       </Box>
       <Box sx={{ overflowY: 'auto', flex: 1 }}>
         {GROUPS.map(({ group, title }) => {

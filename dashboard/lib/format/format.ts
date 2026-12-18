@@ -12,6 +12,16 @@ export function duration(ms: number): string {
   return `${rest}s`;
 }
 
+/** A time as hours and minutes: `6 h 13 min`, `27 min`, or `under 1 min`. */
+export function hoursMinutes(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) {
+    return 'under 1 min';
+  }
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
+}
+
 export function money(usd: number): string {
   if (usd === 0) {
     return '$0';

@@ -62,6 +62,17 @@ describe('StateCard', () => {
     expect(pauseBacklog).toHaveBeenCalledWith('swarmloop');
   });
 
+  it('draws a dot before In progress and a pause icon on Pause, and neither on Paused', () => {
+    card();
+    expect(screen.getByText('In progress').previousElementSibling?.querySelector('circle')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Pause' }).querySelector('[data-testid="PauseIcon"]')).not.toBeNull();
+  });
+
+  it('draws no dot before Paused', () => {
+    card({ paused: true });
+    expect(screen.getByText('Paused').previousElementSibling).toBeNull();
+  });
+
   it('is Paused with Resume, which resumes the backlog', async () => {
     card({ paused: true });
     expect(screen.getByText('Paused')).toBeTruthy();
@@ -108,7 +119,7 @@ describe('StateCard', () => {
     expect(screen.getByText('10')).toBeTruthy();
     expect(screen.getByText('of 22 merged · 4 running')).toBeTruthy();
     expect(screen.getByText(/^\$84\.\d\d/)).toBeTruthy();
-    expect(screen.getByText('120h 0m').parentElement).toHaveTextContent('about 120h 0m left');
+    expect(screen.getByText('120 h 0 min').parentElement).toHaveTextContent('about 120 h 0 min left');
     expect(screen.getByText('Merges on green')).toBeTruthy();
     expect(screen.getAllByTestId('segment').map((s) => s.getAttribute('data-key'))).toEqual([
       'merged',

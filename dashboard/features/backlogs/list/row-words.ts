@@ -1,6 +1,6 @@
 import type { OverviewMilestonePick } from '@contract/api';
 import type { BacklogFigures } from '@contract/backlog/figures';
-import { dayLabel, wholeDollars } from '../../../lib/format/format';
+import { dayLabel, hoursMinutes, wholeDollars } from '../../../lib/format/format';
 
 /** The milestone the row speaks of: the shown number among the scope's milestones, else among the proposed ones. */
 export function shownPick(figures: BacklogFigures): OverviewMilestonePick | null {
@@ -26,16 +26,6 @@ export function workingLine(figures: BacklogFigures): string {
   return pick === null ? '' : `M${pick.number} · ${pick.title}`;
 }
 
-/** A time left as the list says it: `6 h 27 min`, `27 min`, or `under 1 min`. */
-function leftIn(ms: number): string {
-  const minutes = Math.floor(ms / 60_000);
-  if (minutes < 1) {
-    return 'under 1 min';
-  }
-  const hours = Math.floor(minutes / 60);
-  return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
-}
-
 /** The money so far and the time left of a working backlog, or its running count when the server knows no time left. */
 export function workingFigures(figures: BacklogFigures): { money: string; left: string } | null {
   const pick = shownPick(figures);
@@ -45,7 +35,7 @@ export function workingFigures(figures: BacklogFigures): { money: string; left: 
   const { leftMs } = pick.block.time;
   return {
     money: wholeDollars(pick.block.money.total.usd),
-    left: leftMs === null ? `${pick.block.tasks.running} running` : `about ${leftIn(leftMs)} left`,
+    left: leftMs === null ? `${pick.block.tasks.running} running` : `about ${hoursMinutes(leftMs)} left`,
   };
 }
 

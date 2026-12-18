@@ -1,4 +1,5 @@
 import type { OverviewMilestonePick, OverviewScope } from '@contract/api';
+import { pickMilestone } from '../../components/ui/progress/pick-milestone';
 import { useViewUrl } from '../../lib/view-url';
 
 interface SelectedScope {
@@ -25,27 +26,14 @@ function pickScope(scopes: OverviewScope[], word: string | null): OverviewScope 
   return wanted ?? defaultScope(scopes);
 }
 
-function defaultMilestone(scope: OverviewScope): OverviewMilestonePick | null {
-  const { milestones } = scope;
-  return (
-    milestones.find((pick) => pick.number === scope.activeMilestone) ??
-    milestones.find((pick) => pick.status !== 'accepted') ??
-    milestones[milestones.length - 1] ??
-    null
-  );
-}
-
-function pickMilestone(scope: OverviewScope, word: string | null): OverviewMilestonePick | null {
-  if (word === ALL) return null;
-  const wanted = scope.milestones.find((pick) => String(pick.number) === word);
-  return wanted ?? defaultMilestone(scope);
-}
-
 /** The backlog and milestone the `backlog` and `milestone` words select, with the defaults for a missing or unknown word. */
 export function useScope(scopes: OverviewScope[]): SelectedScope {
   const { words, go } = useViewUrl();
   const scope = pickScope(scopes, words.get('backlog'));
-  const milestone = scope === null || scope.backlog === null ? null : pickMilestone(scope, words.get('milestone'));
+  const milestone =
+    scope === null || scope.backlog === null
+      ? null
+      : pickMilestone(scope.milestones, scope.activeMilestone, words.get('milestone'));
   return {
     scope,
     milestone,

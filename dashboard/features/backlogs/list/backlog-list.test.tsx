@@ -89,7 +89,8 @@ describe('BacklogList', () => {
   it('opens the new-backlog dialog from + New', async () => {
     render(<BacklogList selected="billing" />, { wrapper: Wrapper });
 
-    await userEvent.click(await screen.findByRole('button', { name: '+ New' }));
+    expect(await screen.findByRole('button', { name: '+ New' })).toHaveClass('MuiButton-outlined');
+    await userEvent.click(screen.getByRole('button', { name: '+ New' }));
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });

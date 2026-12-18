@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { Fragment, type ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { PHASES } from '@contract/steps/steps';
@@ -18,18 +18,24 @@ export function StepBar({ step }: { step: string }): ReactElement {
     { key: 'left', value: PHASES.length - at - 1, color: 'action.disabled', label: 'phases left' },
   ];
   return (
-    <Box sx={{ minWidth: 0, flex: '1 1 160px', maxWidth: 360 }}>
+    <Box sx={{ minWidth: 0 }}>
       <Segments shape="bar" segments={segments} label="Steps" />
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1, mt: 0.5 }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 0.75, mt: 0.5 }}>
         {PHASES.map((phase, index) => (
-          <Typography
-            key={phase}
-            variant="caption"
-            data-current={index === at ? 'true' : undefined}
-            sx={{ color: index === at ? CURRENT : 'text.secondary' }}
-          >
-            {phaseLabel(phase)}
-          </Typography>
+          <Fragment key={phase}>
+            {index > 0 ? (
+              <Typography variant="caption" color="text.secondary" aria-hidden="true">
+                ·
+              </Typography>
+            ) : null}
+            <Typography
+              variant="caption"
+              data-current={index === at ? 'true' : undefined}
+              sx={{ color: index === at ? CURRENT : 'text.secondary' }}
+            >
+              {phaseLabel(phase)}
+            </Typography>
+          </Fragment>
         ))}
       </Box>
     </Box>
