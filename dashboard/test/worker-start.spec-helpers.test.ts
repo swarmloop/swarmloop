@@ -1,7 +1,7 @@
 import type { BrowserContext, Page, Response } from '@playwright/test';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WorkerReady } from './phase-lines.spec-helpers';
-import { gotoAtSize, sizingBeforeNavigation, startWorker } from './worker-start.spec-helpers';
+import { gotoAtSize, sizingAfterNavigation, sizingBeforeNavigation, startWorker } from './worker-start.spec-helpers';
 import type { WorkerTargets } from './worker-targets.spec-helpers';
 
 interface Deferred<T> {
@@ -157,11 +157,13 @@ interface Size {
 /**
  * A page that behaves as the failed check's page did: a size is sent only when it differs from the last one sent, and a
  * `goto` leaves the page at 1280x720 whatever was sent. `reportsSent: false` leaves the reported size to the test, and
- * `sendEnds: false` leaves a sent size never acknowledged. `sentAtGoto` holds the last size sent when each `goto` was called.
+ * `sendEnds: false` leaves a sent size never acknowledged, and `sendEndsAfterGoto: false` only a size sent after a `goto`.
+ * `sentAtGoto` holds the last size sent when each `goto` was called.
  */
 function fakeSizedPage(
   reportsSent = true,
   sendEnds = true,
+  sendEndsAfterGoto = true,
 ): {
   page: Page;
   sent: Size[];
@@ -174,6 +176,7 @@ function fakeSizedPage(
   const sentAtGoto: (Size | undefined)[] = [];
   const pending: (() => void)[] = [];
   let last: Size | undefined;
+  let navigated = false;
   const report = (width: number, height: number): void => {
     Object.assign(window, { innerWidth: width, innerHeight: height });
     pending.forEach((check) => check());
@@ -185,9 +188,11 @@ function fakeSizedPage(
         sent.push(size);
         if (reportsSent) report(size.width, size.height);
       }
-      return sendEnds ? Promise.resolve() : new Promise<void>(() => undefined);
+      const ends = sendEnds && (sendEndsAfterGoto || !navigated);
+      return ends ? Promise.resolve() : new Promise<void>(() => undefined);
     },
     goto: (url: string) => {
+      navigated = true;
       urls.push(url);
       sentAtGoto.push(last);
       report(1280, 720);
@@ -255,6 +260,39 @@ describe('gotoAtSize', () => {
     const sizing = sizingBeforeNavigation(fake.page, performance.now() + 1000);
     expect(sizing?.finished).toBe(false);
     expect(sizing?.ms).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('records the sizing after the navigation, finished once the page reports the size', async () => {
+    const fake = fakeSizedPage();
+    await gotoAtSize(fake.page, '/runs', { width: 390, height: 844 });
+    const sizing = sizingAfterNavigation(fake.page, performance.now());
+    expect(sizing?.finished).toBe(true);
+    expect(sizing?.ms).toBeGreaterThanOrEqual(0);
+  });
+
+  it("records a sizing after the navigation that stands waiting for the page's report of its size", async () => {
+    const fake = fakeSizedPage(false);
+    void gotoAtSize(fake.page, '/runs', { width: 390, height: 844 });
+    await settle();
+    const sizing = sizingAfterNavigation(fake.page, performance.now() + 1000);
+    expect(sizing?.finished).toBe(false);
+    expect(sizing?.stage).toBe("waiting for the page's report of its size");
+    expect(sizing?.ms).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('records a sizing after the navigation that stands sending the size when only that size is never acknowledged', async () => {
+    const fake = fakeSizedPage(true, true, false);
+    void gotoAtSize(fake.page, '/runs', { width: 390, height: 844 });
+    await settle();
+    expect(fake.urls).toEqual(['/runs']);
+    expect(sizingBeforeNavigation(fake.page, performance.now())?.finished).toBe(true);
+    const sizing = sizingAfterNavigation(fake.page, performance.now());
+    expect(sizing?.finished).toBe(false);
+    expect(sizing?.stage).toBe('sending the size');
+  });
+
+  it('records no sizing after the navigation for a page that was never sized', () => {
+    expect(sizingAfterNavigation(fakeSizedPage().page, 5)).toBeUndefined();
   });
 
   it('leaves the page at the size after a load that took the size off it', async () => {
