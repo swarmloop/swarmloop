@@ -62,6 +62,38 @@ describe('CdpTraffic.watchNavigation', () => {
     expect(phases.browserNavigation?.requestMs).toBeUndefined();
   });
 
+  it("names the page's oldest command that the browser has not answered when the watch stops", () => {
+    const { traffic, phases, stop } = watch();
+    traffic.note('sent', navigate);
+    traffic.note('received', answer);
+    traffic.note('sent', { id: 8, method: 'Emulation.setDeviceMetricsOverride', sessionId: 'S-PAGE' });
+    traffic.note('sent', { id: 9, method: 'Runtime.evaluate', sessionId: 'S-PAGE' });
+    expect(phases.unansweredCommand).toBeUndefined();
+    stop();
+    expect(phases.unansweredCommand).toEqual({
+      method: 'Emulation.setDeviceMetricsOverride',
+      sentMs: expect.any(Number) as number,
+    });
+  });
+
+  it('names no command once the browser answered it, and none of another session', () => {
+    const { traffic, phases, stop } = watch();
+    traffic.note('sent', navigate);
+    traffic.note('sent', { id: 8, method: 'Runtime.evaluate', sessionId: 'S-PAGE' });
+    traffic.note('sent', { id: 9, method: 'Runtime.evaluate', sessionId: 'S-OTHER' });
+    traffic.note('received', answer);
+    traffic.note('received', { id: 8, sessionId: 'S-PAGE' });
+    stop();
+    expect(phases.unansweredCommand).toBeNull();
+  });
+
+  it('leaves the unanswered command unset for a test that sent no navigate', () => {
+    const { traffic, phases, stop } = watch();
+    traffic.note('sent', { id: 8, method: 'Runtime.evaluate', sessionId: 'S-PAGE' });
+    stop();
+    expect(phases.unansweredCommand).toBeUndefined();
+  });
+
   it('keeps nothing after it was stopped', () => {
     const { traffic, phases, stop } = watch();
     stop();
