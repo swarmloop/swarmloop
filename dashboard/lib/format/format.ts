@@ -22,6 +22,22 @@ export function hoursMinutes(ms: number): string {
   return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
 }
 
+/** A time as hours and zero-padded minutes: `24 h 07 min`, `27 min`, or `under 1 min`. */
+export function spanWords(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) {
+    return 'under 1 min';
+  }
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours} h ${String(minutes % 60).padStart(2, '0')} min` : `${minutes} min`;
+}
+
+/** A rough time: whole hours from one hour up (`10 h`), else as `spanWords`. */
+export function aboutSpan(ms: number): string {
+  const hours = Math.floor(ms / 3_600_000);
+  return hours > 0 ? `${hours} h` : spanWords(ms);
+}
+
 export function money(usd: number): string {
   if (usd === 0) {
     return '$0';
@@ -92,6 +108,16 @@ export function clock(iso: string): string {
 export function localTime(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : new Intl.DateTimeFormat('en-GB', { timeStyle: 'short' }).format(date);
+}
+
+/** The weekday and time of day of an ISO time in the viewer's time, `Mon 20:03`. */
+export function weekdayTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  const options = { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
+  return new Intl.DateTimeFormat('en-GB', options).format(date).replace(',', '');
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

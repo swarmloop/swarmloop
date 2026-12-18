@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { cores, dayLabel, hoursMinutes, localDay, memory, relative, tokens, wholeDollars } from './format.ts';
+import {
+  aboutSpan,
+  cores,
+  dayLabel,
+  hoursMinutes,
+  localDay,
+  memory,
+  relative,
+  spanWords,
+  tokens,
+  weekdayTime,
+  wholeDollars,
+} from './format.ts';
 
 describe('hoursMinutes', () => {
   it('reads hours and minutes, minutes alone, and under a minute', () => {
@@ -103,5 +115,42 @@ describe('localDay', () => {
   it('writes the local day with a zero-padded month and day', () => {
     assert.equal(localDay(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
     assert.equal(localDay(new Date(2026, 10, 12, 0, 1)), '2026-11-12');
+  });
+});
+
+describe('spanWords', () => {
+  it('writes hours and zero-padded minutes', () => {
+    assert.equal(spanWords(24 * 3_600_000 + 7 * 60_000), '24 h 07 min');
+    assert.equal(spanWords(2 * 3_600_000 + 33 * 60_000), '2 h 33 min');
+    assert.equal(spanWords(3_600_000), '1 h 00 min');
+  });
+
+  it('writes minutes alone below an hour, and under 1 min below a minute', () => {
+    assert.equal(spanWords(27 * 60_000), '27 min');
+    assert.equal(spanWords(59_000), 'under 1 min');
+  });
+});
+
+describe('aboutSpan', () => {
+  it('rounds down to whole hours from one hour up', () => {
+    assert.equal(aboutSpan(10 * 3_600_000 + 5 * 60_000), '10 h');
+    assert.equal(aboutSpan(3_600_000), '1 h');
+  });
+
+  it('writes less than an hour as spanWords does', () => {
+    assert.equal(aboutSpan(27 * 60_000), '27 min');
+    assert.equal(aboutSpan(30_000), 'under 1 min');
+  });
+});
+
+describe('weekdayTime', () => {
+  it('writes the weekday and the 24-hour time in the viewer time', () => {
+    assert.equal(weekdayTime(new Date(2026, 11, 14, 20, 3).toISOString()), 'Mon 20:03');
+    assert.equal(weekdayTime(new Date(2026, 11, 16, 6, 15).toISOString()), 'Wed 06:15');
+    assert.equal(weekdayTime(new Date(2026, 11, 16, 0, 5).toISOString()), 'Wed 00:05');
+  });
+
+  it('returns a time that is no time as it is', () => {
+    assert.equal(weekdayTime('not a time'), 'not a time');
   });
 });

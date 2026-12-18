@@ -21,8 +21,9 @@ const READINESS: ReadinessView = {
 const ME: MeView = { user: 'fixture', provider: 'fixture', avatarUrl: null, version: 'ae0a069', sourceUrl: null };
 
 async function fixtures() {
-  const [overview, runs, base] = await Promise.all([
+  const [overview, picture, runs, base] = await Promise.all([
     import('./fixtures/overview-fixtures'),
+    import('./fixtures/overview-picture'),
     import('./fixtures/runs-page'),
     import('./fixtures/fixtures'),
   ]);
@@ -37,7 +38,7 @@ async function fixtures() {
     ...LISTED_RUN_KEYS.map((key, index) => listedRun(key, index)),
     ...ACTIVE_RUN_KEYS.map((key) => overview.workingRun(key)),
   ];
-  return { overview, runs, base, rows, listed };
+  return { overview, picture, runs, base, rows, listed };
 }
 
 export interface Answer {
@@ -71,7 +72,7 @@ function runsAnswer(runs: Fixtures['runs'], listed: Fixtures['listed'], search: 
 function overviewAnswer(
   pathname: string,
   search: URLSearchParams,
-  { overview, runs, base, rows, listed }: Fixtures,
+  { overview, picture, runs, base, rows, listed }: Fixtures,
 ): Answer | undefined {
   switch (pathname) {
     case '/runs':
@@ -79,7 +80,7 @@ function overviewAnswer(
     case '/stats':
       return ok(base.statsView());
     case '/overview':
-      return ok(overview.overviewView());
+      return ok(picture.overviewPictureView());
     case '/overview/done':
       return ok(overview.doneItemsOf(rows));
     case `/runs/${rows[2].key}`:
