@@ -9,4 +9,6 @@ export interface RepositoryMainView {
   /** How long the last pipeline took; null when it has no checks. */
   durationMs: number | null;
   url: string | null;
+  /** What the main waits for or what was tried, when its CI did not run the project's own steps (an outage on the host); absent otherwise. */
+  note?: string;
 }

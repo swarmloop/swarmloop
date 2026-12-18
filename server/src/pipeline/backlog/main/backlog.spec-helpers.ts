@@ -28,6 +28,7 @@ import { LiveHub } from '../../../live/live.hub';
 import type { RemoteRepositories } from '../../../steps/prepare/remote-repositories.service';
 import { MergeLanding } from '../../../steps/shared/publishing/merge-landing';
 import type { MergedFilesRecord } from '../../../steps/shared/publishing/merged-files-record';
+import { MainReruns } from '../../../steps/shared/ci-outage/main-reruns';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import type { RepositoryOrigins } from '../../../steps/shared/git-work/repository-origins';
 import type { RunNames } from '../../../steps/shared/reports/run-names';
@@ -187,7 +188,12 @@ export async function backlogHarness(parallel = 3) {
     byName: () => fake,
   } as unknown as CodeHostRegistry;
   const repositoryOrigins = { of: async (repo: string) => origins.get(repo) } as unknown as RepositoryOrigins;
-  const host = new RepositoryHost(repositoryOrigins, registry, { taskTitle: async () => null } as unknown as RunNames);
+  const host = new RepositoryHost(
+    repositoryOrigins,
+    registry,
+    { taskTitle: async () => null } as unknown as RunNames,
+    new MainReruns(db.clock),
+  );
   const documents = db.app.get(DocumentRepository);
   const accepts: { type: string; key: string; idempotencyKey?: string }[] = [];
   /** The payload each accepted command carried, by its idempotency key. */

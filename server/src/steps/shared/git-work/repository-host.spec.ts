@@ -1,8 +1,10 @@
 import { Logger } from '@nestjs/common';
 import { HostUnavailable } from '../../../core/errors/swarmloop-error';
-import type { PipelineCheck } from '../../../integrations/code-host/code-host';
+import type { PipelineCheck, PipelineSnapshot } from '../../../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
 import { FakeBacklogHost, pipelineOf } from '../../../testing/fakes/fake-backlog-host';
+import { FakeClock } from '../../../core/fake-clock.spec-helpers';
+import { MainReruns } from '../ci-outage/main-reruns';
 import { RepositoryHost } from './repository-host';
 import type { RepositoryOrigins } from './repository-origins';
 import type { RunNames } from '../reports/run-names';
@@ -22,11 +24,26 @@ function check(name: string, status: PipelineCheck['status'], durationMs = 1000)
   };
 }
 
+/** A failed pipeline of one run whose jobs failed before the project's steps (`before`) or in one of them. */
+function failedRun(before: boolean, ...jobIds: number[]): PipelineSnapshot {
+  const jobs = jobIds.map((id) => ({
+    id,
+    name: `job ${id}`,
+    stage: '',
+    status: 'failed',
+    allowFailure: false,
+    failedBeforeSteps: before,
+  }));
+  const checks = jobs.map((job) => check(job.name, 'failed'));
+  return { ...pipelineOf('failed', checks), jobs, runs: [{ id: 9, status: 'failed', url: '', jobs }] };
+}
+
 const run = { codeHost: 'backlog-fake', startedBy: 'ada', key: 'PROJ-1', parentRunId: null, taskId: null, title: null };
 const request = { project: 'acme/web', iid: 7 };
 
 function setup(title: string | null = null) {
   const fake = new FakeBacklogHost();
+  const clock = new FakeClock();
   fake.addProject('acme/web', 'main', 'web-head');
   const origins = new Map([['web', { origin: FakeBacklogHost.originOf('acme/web'), project: 'acme/web' }]]);
   const registry = {
@@ -37,7 +54,7 @@ function setup(title: string | null = null) {
   } as unknown as CodeHostRegistry;
   const names = { taskTitle: async () => title } as unknown as RunNames;
   const originsOf = { of: async (repo: string) => origins.get(repo) } as unknown as RepositoryOrigins;
-  return { fake, host: new RepositoryHost(originsOf, registry, names) };
+  return { fake, clock, host: new RepositoryHost(originsOf, registry, names, new MainReruns(clock)) };
 }
 
 describe('RepositoryHost', () => {
@@ -218,7 +235,7 @@ describe('RepositoryHost', () => {
         deleteBranch: async (project: string, branch: string) => void deleted.push([project, branch]),
       }),
     } as unknown as CodeHostRegistry;
-    const host = new RepositoryHost({} as RepositoryOrigins, registry, {} as RunNames);
+    const host = new RepositoryHost({} as RepositoryOrigins, registry, {} as RunNames, new MainReruns(new FakeClock()));
 
     await host.deleteBranch(run, 'acme/web', 'task-1');
 
@@ -291,6 +308,57 @@ describe('RepositoryHost', () => {
       fake.setPipeline('acme/web', pipelineOf('success', [check('test', 'success')]));
 
       expect((await host.main('web', 'ada')).state).toBe('green');
+    });
+  });
+
+  describe('a main whose CI did not run the project steps', () => {
+    it('reads as pending with the time of its next try, and is read again, not kept', async () => {
+      const { fake, host, clock } = setup();
+      fake.setPipeline('acme/web', failedRun(true, 4));
+
+      const first = await host.main('web', 'ada');
+      expect(first.state).toBe('pending');
+      expect(first.note).toContain('re-run 1 of 2 at 2026-01-01T00:01:00.000Z');
+      expect(fake.reruns).toEqual([]);
+
+      clock.advance(60_000);
+      await expect(host.main('web', 'ada')).resolves.toMatchObject({ state: 'pending' });
+      expect(fake.reruns).toEqual([{ project: 'acme/web', id: 9 }]);
+
+      fake.setPipeline('acme/web', pipelineOf('success', [check('test', 'success')]));
+      await expect(host.main('web', 'ada')).resolves.toMatchObject({ state: 'green' });
+    });
+
+    it('reads red with what was tried when the last re-run fails the same way', async () => {
+      const { fake, host, clock } = setup();
+      fake.setPipeline('acme/web', failedRun(true, 4));
+      await host.main('web', 'ada');
+      clock.advance(60_000);
+      await host.main('web', 'ada');
+      fake.setPipeline('acme/web', failedRun(true, 5));
+      await host.main('web', 'ada');
+      clock.advance(300_000);
+      await host.main('web', 'ada');
+      fake.setPipeline('acme/web', failedRun(true, 6));
+
+      const last = await host.main('web', 'ada');
+      expect(last.state).toBe('red');
+      expect(last.note).toContain('2 of 2 re-runs were tried');
+      expect(fake.reruns).toHaveLength(2);
+
+      fake.setPipeline('acme/web', pipelineOf('success', [check('test', 'success')]));
+      await expect(host.main('web', 'ada')).resolves.toMatchObject({ state: 'red' });
+    });
+
+    it('reads a failure in a step of the project as red, with no re-run and no note', async () => {
+      const { fake, host, clock } = setup();
+      fake.setPipeline('acme/web', failedRun(false, 4));
+      clock.advance(600_000);
+
+      const view = await host.main('web', 'ada');
+      expect(view.state).toBe('red');
+      expect(view.note).toBeUndefined();
+      expect(fake.reruns).toEqual([]);
     });
   });
 });

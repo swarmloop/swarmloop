@@ -2,8 +2,15 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { RepositoryMainView } from '../../../contract/views/repository-main';
 import type { RunEntity } from '../../../history/runs/run.entity';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
-import type { MergeGate, MergeRequestRecord, PipelineSnapshot } from '../../../integrations/code-host/code-host';
+import type {
+  CodeHost,
+  MergeGate,
+  MergeRequestRecord,
+  PipelineSnapshot,
+} from '../../../integrations/code-host/code-host';
 import { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
+import { MainReruns, type OutageReading } from '../ci-outage/main-reruns';
+import { ciCause } from '../ci-outage/outage-cause';
 import { ciState, projectHasCi, readCi } from '../publishing/ci-reading';
 import { mergeHow } from '../publishing/merge-method';
 import { RepositoryOrigins } from './repository-origins';
@@ -35,6 +42,7 @@ export class RepositoryHost {
     private readonly origins: RepositoryOrigins,
     private readonly hosts: CodeHostRegistry,
     private readonly names: RunNames,
+    private readonly reruns: MainReruns,
   ) {}
 
   private readonly logger = new Logger(RepositoryHost.name);
@@ -69,13 +77,17 @@ export class RepositoryHost {
       this.logState(repo, kept.state);
       return { ...kept, branch };
     }
-    const { state, snapshot } = await ciState(host, { project, ref: branch, sha });
+    const read = await ciState(host, { project, ref: branch, sha });
+    const { snapshot } = read;
+    const outage = await this.outageOf(host, { repository: repo, project, head: sha }, read);
+    const state = outage?.state ?? read.state;
     this.logState(repo, state);
     const durations = (snapshot?.checks ?? []).map((check) => check.durationMs);
     const view: RepositoryMainView = {
       repository: repo,
       branch,
       state,
+      ...(outage ? { note: outage.note } : {}),
       head: sha,
       failingJobs: namesOf(snapshot, ['failed', 'canceled']),
       durationMs: durations.length > 0 ? Math.max(...durations) : null,
@@ -83,6 +95,17 @@ export class RepositoryHost {
     };
     this.kept.set(repo, view);
     return view;
+  }
+
+  /** The wait or the red of a main whose CI failed only because it did not run the project's own steps; null for any other reading. */
+  private async outageOf(
+    host: CodeHost,
+    main: { repository: string; project: string; head: string },
+    read: { state: RepositoryMainView['state']; snapshot: PipelineSnapshot | null },
+  ): Promise<OutageReading | null> {
+    const { state, snapshot } = read;
+    if (state !== 'red' || snapshot === null || ciCause(snapshot.runs, snapshot.checks) === 'failed') return null;
+    return this.reruns.read(host, { ...main, snapshot });
   }
 
   /** The first failed job of a repository's default branch with its whole log, or null when no job of a workflow failed. */

@@ -233,7 +233,12 @@ export class BacklogEvents {
       const reading = mains.get(repository);
       if (reading?.state === 'red') {
         const head = reading.head ?? 'unknown';
-        await this.backlogs.recordEvent(id, `main-red:${repository}:${head}`, 'main-red', { repository, head });
+        const tried = 'note' in reading ? reading.note : undefined;
+        await this.backlogs.recordEvent(id, `main-red:${repository}:${head}`, 'main-red', {
+          repository,
+          head,
+          ...(tried ? { tried } : {}),
+        });
       } else if (reading?.state === 'green' && reading.head) {
         if ((await this.backlogs.latestMainEvent(id, repository)) !== 'main-red') continue;
         const head = reading.head;
