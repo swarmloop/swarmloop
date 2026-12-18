@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { RequirementsVia } from '../../integrations/requirements-source/requirements-source.registry';
+import { databasePassword } from './database-password';
 
 /** The base urls and server tokens of the code hosts. `env.schema.ts` declares the keys, next to their list. */
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- declaration merging: the keys are added in env.schema.ts
@@ -88,6 +89,7 @@ export interface SwarmloopEnv extends CodeHostServerEnv, CodeHostLoginEnv {
   DATABASE_NAME: string;
   DATABASE_USER: string;
   DATABASE_PASSWORD: string;
+  DATABASE_PASSWORD_FILE: string;
   DATABASE_POOL: number;
 }
 
@@ -241,7 +243,11 @@ export function readEnv(config: ConfigService, hostKeys: HostEnvKeys): Swarmloop
     DATABASE_PORT: config.getOrThrow<number>('DATABASE_PORT'),
     DATABASE_NAME: config.getOrThrow<string>('DATABASE_NAME'),
     DATABASE_USER: config.getOrThrow<string>('DATABASE_USER'),
-    DATABASE_PASSWORD: config.getOrThrow<string>('DATABASE_PASSWORD'),
+    DATABASE_PASSWORD: databasePassword(
+      config.getOrThrow<string>('DATABASE_PASSWORD'),
+      config.getOrThrow<string>('DATABASE_PASSWORD_FILE'),
+    ),
+    DATABASE_PASSWORD_FILE: config.getOrThrow<string>('DATABASE_PASSWORD_FILE'),
     DATABASE_POOL: config.getOrThrow<number>('DATABASE_POOL'),
   };
   return env as SwarmloopEnv;

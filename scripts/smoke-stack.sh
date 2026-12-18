@@ -5,9 +5,9 @@
 set -eu
 
 # The closing `docker compose down -v` drops the fixed-name volumes, so an existing installation must not be here.
-for volume in swarmloop-data swarmloop-worktrees swarmloop-checkouts swarmloop-postgres; do
+for volume in swarmloop-data swarmloop-worktrees swarmloop-checkouts swarmloop-postgres swarmloop-database-password; do
   if docker volume inspect "$volume" > /dev/null 2>&1; then
-    echo "The volume $volume already exists on this Docker host; the closing docker compose down -v would drop swarmloop-data, swarmloop-worktrees, swarmloop-checkouts and swarmloop-postgres. Not starting." >&2
+    echo "The volume $volume already exists on this Docker host; the closing docker compose down -v would drop swarmloop-data, swarmloop-worktrees, swarmloop-checkouts, swarmloop-postgres and swarmloop-database-password. Not starting." >&2
     exit 1
   fi
 done
@@ -24,6 +24,18 @@ trap 'docker compose logs; docker compose down -v' EXIT
 retry=(--retry 20 --retry-all-errors --retry-delay 3)
 docker compose pull postgres
 docker compose up -d --wait --pull never
+# With no DATABASE_PASSWORD the stack made a password of its own: a non-empty file of mode 600. Only its hash is kept, never its content.
+password_file() {
+  docker compose exec -T server sh -c 'test -s /run/swarmloop-database/password && stat -c %a /run/swarmloop-database/password && sha256sum < /run/swarmloop-database/password'
+}
+first_password="$(password_file)"
+case "$first_password" in
+  600$'\n'*) ;;
+  *)
+    echo "The database password file is missing, empty or not mode 600." >&2
+    exit 1
+    ;;
+esac
 curl -fsS "${retry[@]}" http://127.0.0.1:3920/health
 curl -fsS "${retry[@]}" http://127.0.0.1:3920/auth/first-run
 curl -fsS "${retry[@]}" http://127.0.0.1:3921/ > /dev/null
@@ -35,6 +47,12 @@ curl -fsS http://127.0.0.1:3921/login > /dev/null
 docker compose exec -T server node -e "fetch((process.env.RENDERER_CDP_URL ?? 'http://198.19.0.3:9222') + '/json/version').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
 SWARMLOOP_SOCKET_URL=http://live.example:4000 docker compose up -d --wait --pull never
 curl -fsS "${retry[@]}" http://127.0.0.1:3921/ | grep -F 'http://live.example:4000'
+# The second up ran the password service again: the password stays the one the database was made with.
+if [ "$(password_file)" != "$first_password" ]; then
+  echo "The database password changed at the second start." >&2
+  exit 1
+fi
+curl -fsS "${retry[@]}" http://127.0.0.1:3920/health
 # Files a leaked data folder would expose, written by the server's own user so the folder keeps its owner.
 docker compose exec -T server sh -c 'mkdir -p /app/data/codex && echo "{}" > /app/data/codex/auth.json && echo "{}" > /app/data/x-session.json'
 assert_status() {
