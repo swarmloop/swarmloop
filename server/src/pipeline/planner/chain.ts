@@ -9,6 +9,7 @@ import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { epicsAbove } from '../../history/runs/subtasks/epics-above';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
+import { SUBTASK_ASKING_STEPS } from '../../steps/implement/asking/question';
 import { mergeHandoff } from '../../steps/shared/visits/handoff';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
@@ -69,6 +70,11 @@ function askKey(question: ChainQuestion): string {
 /** The key of the entry a question has in the plan chat: the same question is the same entry. */
 function entryKey(question: ChainQuestion): string {
   return `${ENTRY_PREFIX}${createHash('sha1').update(askKey(question)).digest('hex').slice(0, 10)}`;
+}
+
+/** The key of the escalation the run's own planner writes for a question of the chain. */
+function escalationKey(question: ChainQuestion): string {
+  return `escalate-${entryKey(question)}`;
 }
 
 /** What one level gave: an answer, an escalation that goes straight to the person with the planner's words if it has them, or nothing usable. */
@@ -254,6 +260,10 @@ export class PlannerChain {
   ): Promise<string | null> {
     const waiting = parent ?? run;
     if (parent) {
+      if (!SUBTASK_ASKING_STEPS.includes(question.from)) {
+        // The parent reads this question from its own questions, so the part's planner escalation for it is closed.
+        await this.chat.markTaken(run.key, [escalationKey(question)]);
+      }
       if (parent.status === 'waiting') {
         const given = await this.ancestors.handUp(parent, run.taskId ?? run.key, question.text, lines, {
           ...(question.attachments ? { attachments: question.attachments } : {}),
@@ -263,7 +273,7 @@ export class PlannerChain {
       }
     } else {
       const escalation: PlanChatEntry = {
-        key: `escalate-${entryKey(question)}`,
+        key: escalationKey(question),
         role: 'planner',
         kind: 'escalation',
         from: question.from,

@@ -1,0 +1,180 @@
+import { FakeClock } from '../../core/fake-clock.spec-helpers';
+import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
+import type { RunEntity } from '../../history/entities';
+import { ARTIFACTS } from '../../steps/contract/artifacts';
+import { renderQuestions } from '../../steps/research/record';
+import { SubtaskPlannerAnswer } from './planner-answer';
+
+describe('the parent finds what a subtask asks at plan and implement', () => {
+  const escalation = {
+    key: 'escalate-ask-1',
+    role: 'planner',
+    kind: 'escalation',
+    from: 'implement',
+    text: 'Which pagination?',
+    at: '2026-01-01T00:00:00.000Z',
+    state: 'pending',
+  } as PlanChatEntry;
+
+  function answerer(stored: Record<string, string>, entries: PlanChatEntry[]) {
+    const appended: PlanChatEntry[] = [];
+    const taken: string[] = [];
+    const chat = {
+      read: async () => ({ entries: [...entries, ...appended], revisions: [] }),
+      answerFor: async (_key: string, step: string) =>
+        [...entries, ...appended].find(
+          (entry) => entry.kind === 'answer' && entry.from === step && entry.state === 'pending',
+        ) ?? null,
+      appendEntry: async (_key: string, entry: PlanChatEntry) => void appended.push(entry),
+      markTaken: async (_key: string, keys: string[]) => void taken.push(...keys),
+    };
+    const resume = jest.fn().mockResolvedValue('accepted');
+    const documents = {
+      latestBody: async (_key: string, kind: string) => stored[kind] ?? null,
+      latestDocument: async (_key: string, kind: string) => (kind in stored ? { id: 7, body: stored[kind] } : null),
+      putDocument: async () => undefined,
+    };
+    const submit = jest.fn().mockResolvedValue(undefined);
+    const planner = new SubtaskPlannerAnswer(
+      documents as never,
+      { submit } as never,
+      { resume } as never,
+      { chat, clock: new FakeClock() } as never,
+    );
+    return { planner, appended, taken, resume, submit };
+  }
+
+  it("finds a plan's question in the questions of the run", async () => {
+    const stored = {
+      questions: renderQuestions(['Which column?']),
+      plan_result: ARTIFACTS.planResult.format({
+        summary: [],
+        plan: [],
+        questions: [],
+        question: 'Which column?',
+        contract: [],
+        tasks: [],
+        keep: [],
+      }),
+    };
+    const run = { key: 'child', status: 'waiting', currentStep: 'plan' } as RunEntity;
+    expect(await answerer(stored, []).planner.asking(run)).toBe(true);
+    const answers = `question: Which column?\nanswer: int\n`;
+    expect(await answerer({ ...stored, answers }, []).planner.asking(run)).toBe(false);
+  });
+
+  it("finds an implement escalation, and closes it when the parent's answer is delivered", async () => {
+    const run = { key: 'child', status: 'waiting', currentStep: 'implement' } as RunEntity;
+    const { planner, appended, taken, resume } = answerer({}, [escalation]);
+    expect(await planner.asking(run)).toBe(true);
+
+    await planner.deliver(run, 'The person answered: Use a cursor.');
+
+    expect(appended).toMatchObject([{ kind: 'answer', from: 'implement', text: 'The person answered: Use a cursor.' }]);
+    expect(taken).toEqual(['escalate-ask-1']);
+    expect(resume).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'child' }),
+      expect.objectContaining({ by: 'planner', level: 0 }),
+    );
+  });
+
+  it.each([
+    ['an answer the planner decided', 'The planner decided: Use a cursor.', 'planner'],
+    ['an answer the person gave', 'The person answered: Use a cursor.', 'person'],
+    ['an answer written before heads', 'Use a cursor.', 'person'],
+  ])('hands %s down bare, with the source its head names, so it is headed once', async (_name, stored, source) => {
+    const run = { key: 'child', status: 'waiting', currentStep: 'research' } as RunEntity;
+    const { planner, submit } = answerer({ questions: renderQuestions(['Which?']) }, []);
+
+    await planner.deliver(run, stored);
+
+    expect(submit).toHaveBeenCalledWith(
+      'answer',
+      'child',
+      { answers: [{ kind: 'question', id: 'Which?', body: 'Use a cursor.' }], source },
+      expect.anything(),
+    );
+  });
+
+  it("writes the planner's decision into the chat of a part at implement headed as the planner's", async () => {
+    const run = { key: 'child', status: 'waiting', currentStep: 'implement' } as RunEntity;
+    const { planner, appended } = answerer({}, [escalation]);
+
+    await planner.deliver(run, 'The planner decided: Use a cursor.');
+
+    expect(appended).toMatchObject([{ kind: 'answer', from: 'implement', text: 'The planner decided: Use a cursor.' }]);
+  });
+
+  it('keeps the answer recorded when the gate holds the start back for a stopped task', async () => {
+    const run = { key: 'child', status: 'waiting', currentStep: 'implement' } as RunEntity;
+    const { planner, appended, taken, resume } = answerer({}, [escalation]);
+    resume.mockResolvedValue('stopped');
+
+    await expect(planner.deliver(run, 'Use a cursor.')).resolves.toBe('sent');
+
+    expect(appended).toMatchObject([
+      { key: 'answer-escalate-ask-1', kind: 'answer', text: 'The person answered: Use a cursor.' },
+    ]);
+    // The escalation is closed, so the answer is read once the person resumes the task, and no later pass asks again.
+    expect(taken).toEqual(['escalate-ask-1']);
+  });
+
+  it("records the planner's typed finding for the subtask's review next to the answer it sends", async () => {
+    const run = { key: 'child', status: 'waiting', currentStep: 'code-review' } as RunEntity;
+    const stored = { review_questions: renderQuestions(['quality still returns: x. Which holds?']) };
+    const { planner, appended, submit } = answerer(stored, []);
+    jest.spyOn(planner, 'askAbout').mockResolvedValue({ decision: 'It is fine.', finding: 'ruled-out' });
+
+    await planner.answer({} as never, run, { id: 'a' } as never, '');
+
+    expect(appended).toMatchObject([
+      { kind: 'answer', from: 'code-review', finding: 'ruled-out', text: 'It is fine.' },
+    ]);
+    expect(submit).toHaveBeenCalled();
+  });
+
+  it('does not find a question that waits for the own planner of the subtask', async () => {
+    const run = { key: 'child', status: 'waiting', currentStep: 'implement' } as RunEntity;
+    const question = { ...escalation, key: 'ask-1', kind: 'question' } as PlanChatEntry;
+    expect(await answerer({}, [question]).planner.asking(run)).toBe(false);
+  });
+
+  describe('a part whose own planner answered', () => {
+    const run = { key: 'child', status: 'waiting', currentStep: 'implement' } as RunEntity;
+    const pendingAnswer = {
+      key: 'answer-ask-1',
+      role: 'planner',
+      kind: 'answer',
+      from: 'implement',
+      text: 'Fix the two tests.',
+      at: '2025-12-31T00:00:00.000Z',
+      state: 'pending',
+    } as PlanChatEntry;
+    const closedPlanEscalation = {
+      ...escalation,
+      key: 'escalate-up-a07570990e',
+      from: 'plan',
+      state: 'taken',
+    } as PlanChatEntry;
+
+    it('is not asking the epic for an answer the part reads itself', async () => {
+      expect(await answerer({}, [pendingAnswer]).planner.asking(run)).toBe(false);
+    });
+
+    it('is not asking for the answer when its plan escalation was closed as the chain handed it up', async () => {
+      expect(await answerer({}, [closedPlanEscalation, pendingAnswer]).planner.asking(run)).toBe(false);
+    });
+
+    it('asks the epic with the text of the escalation for the starter, never with no text', async () => {
+      const { planner } = answerer({}, [closedPlanEscalation, pendingAnswer, escalation]);
+      expect(await planner.asking(run)).toBe(true);
+      const askAbout = jest.spyOn(planner, 'askAbout').mockResolvedValue({ decision: 'Use a cursor.' });
+
+      await planner.answer({} as never, run, { id: 'a' } as never, '');
+
+      const [, , questions] = askAbout.mock.calls[0];
+      expect(questions).toContain('Which pagination?');
+      expect(questions.trim()).not.toBe('');
+    });
+  });
+});
