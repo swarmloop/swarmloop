@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import type { EtaTable, FinishedRunInput } from '../eta/eta.types';
 import { stepNumbers } from '../eta/step-numbers';
-import type { FigureRun, FinalFigures } from '../history/figures/final-figures';
+import type { FinalFigures, SeenRun } from '../history/figures/final-figures';
 import { FinalFiguresStore } from '../history/figures/final-figures.store';
 import {
   countsForEstimates,
@@ -54,6 +54,7 @@ export class EtaSummary implements OnModuleDestroy {
   /** What was heard before the first read ended, by run id: the run's kind and its entry, or null when it does not count. */
   private early = new Map<number, { kind: FinishedRun['kind']; entry: FinishedRun | null }>();
   private cached: EtaTable | undefined;
+  private readonly changed: (() => void)[] = [];
   private readonly unsubscribe: () => void;
   private tail: Promise<unknown> = Promise.resolve();
 
@@ -66,6 +67,15 @@ export class EtaSummary implements OnModuleDestroy {
 
   onModuleDestroy(): void {
     this.unsubscribe();
+  }
+
+  /** Calls `listener` when a run heard after the first read enters or leaves a window, so the numbers are different; the result stops the calls. */
+  onChanged(listener: () => void): () => void {
+    this.changed.push(listener);
+    return () => {
+      const at = this.changed.indexOf(listener);
+      if (at >= 0) this.changed.splice(at, 1);
+    };
   }
 
   table(): Promise<EtaTable> {
@@ -90,11 +100,14 @@ export class EtaSummary implements OnModuleDestroy {
     this.cached = undefined;
   }
 
-  private hear(run: FigureRun, figures: FinalFigures | null): void {
+  private hear(run: SeenRun, figures: FinalFigures | null): void {
     const kind = kindOf(run);
     const entry = figures && countsForEstimates(kind, run) ? finishedRunOf(kind, run, figures) : null;
     if (!this.windows) this.early.set(run.id, { kind, entry });
-    else if (this.apply(kind, run.id, entry)) this.cached = undefined;
+    else if (this.apply(kind, run.id, entry)) {
+      this.cached = undefined;
+      for (const listener of [...this.changed]) listener();
+    }
   }
 
   /** Puts the run into its kind's window, or takes it out when it has no entry. True when the window changed. */

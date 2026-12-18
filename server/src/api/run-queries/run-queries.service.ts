@@ -5,7 +5,6 @@ import { RunEntity } from '../../history/entities';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
-import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { AgentStepRepository } from '../../history/visits/agent-step.repository';
@@ -67,7 +66,6 @@ export class RunQueriesService {
     private readonly runReport: RunReport,
     private readonly backlogs: BacklogRepository,
     private readonly rows: RunListRows,
-    private readonly waitLog: RunWaitLog,
     private readonly etaSummary: EtaSummary,
     private readonly holds: QuestionHolds,
     private readonly calls: AgentCallRepository,
@@ -172,12 +170,10 @@ export class RunQueriesService {
     return {
       visits: this.visits,
       documents: this.documents,
-      flows: this.flows,
       commands: this.commands,
       pipeline: this.pipeline,
       config: this.config,
       clock: this.clock,
-      waitLog: this.waitLog,
       etaSummary: this.etaSummary,
     };
   }

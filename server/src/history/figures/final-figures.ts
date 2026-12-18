@@ -1,4 +1,5 @@
 import type { FindOptionsSelect } from 'typeorm';
+import type { StoredStateColumns } from '../run-state';
 import type { RunEntity } from '../runs/run.entity';
 import type { FinishedStep } from './finished-steps';
 
@@ -35,6 +36,9 @@ export type FigureRun = Pick<
   | 'activeMs'
   | 'returns'
 >;
+
+/** A run as the wait log hears it: its figure columns, its state and the step it is in. */
+export type SeenRun = FigureRun & StoredStateColumns & Pick<RunEntity, 'currentStep' | 'stepStartedAt'>;
 
 export const FIGURE_RUN_COLUMNS: FindOptionsSelect<RunEntity> = {
   id: true,

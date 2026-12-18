@@ -8,7 +8,7 @@ import { RunEntity } from '../runs/run.entity';
 import { RunRepository } from '../runs/run.repository';
 import { waitsOfRuns } from '../waits/wait-stretches';
 import { FIGURE_RUN_COLUMNS, readFinalFigures, writeFinalFigures } from './final-figures';
-import type { FigureRun, FinalFigures } from './final-figures';
+import type { FigureRun, FinalFigures, SeenRun } from './final-figures';
 import { stepsOfRuns } from './finished-steps';
 
 /** How many runs are worked out in one read of each kind of row. */
@@ -27,7 +27,7 @@ function waitsClosed(figures: FinalFigures): boolean {
  */
 @Injectable()
 export class FinalFiguresStore implements OnModuleDestroy {
-  private readonly listeners: ((run: FigureRun, figures: FinalFigures | null) => void)[] = [];
+  private readonly listeners: ((run: SeenRun, figures: FinalFigures | null) => void)[] = [];
   private tail: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -37,7 +37,7 @@ export class FinalFiguresStore implements OnModuleDestroy {
   ) {}
 
   /** Calls `listener` with a run and its figures each time `seen` is told of it, with none for a run that is not done; the result stops the calls. */
-  onRunSeen(listener: (run: FigureRun, figures: FinalFigures | null) => void): () => void {
+  onRunSeen(listener: (run: SeenRun, figures: FinalFigures | null) => void): () => void {
     this.listeners.push(listener);
     return () => {
       const at = this.listeners.indexOf(listener);
@@ -49,7 +49,7 @@ export class FinalFiguresStore implements OnModuleDestroy {
    * A change of a run: works its figures out when it is done and has none, and tells the listeners the run as it is
    * now, with its figures, or with none when it is not done (a run that left done).
    */
-  async seen(run: FigureRun): Promise<void> {
+  async seen(run: SeenRun): Promise<void> {
     const made = run.status === 'done' ? ((await this.of([run])).get(run.key) ?? null) : null;
     for (const listener of [...this.listeners]) listener(run, made);
   }

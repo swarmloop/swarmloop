@@ -7,6 +7,7 @@ import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunEntity } from '../runs/run.entity';
 import { RunRepository } from '../runs/run.repository';
 import { RunWaitLog } from './run-wait.log';
+import { waitsOfRuns } from './wait-stretches';
 import { stateColumns, writeRunState } from '../run-state';
 
 async function setup() {
@@ -22,7 +23,7 @@ async function setup() {
     hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
     await log.idle();
   };
-  const stretches = async () => (await log.waitsOf([run.id])).get(run.id) ?? [];
+  const stretches = async () => (await waitsOfRuns(dataSource.manager, [run.id])).get(run.id) ?? [];
   return { db, dataSource, hub, log, run, move, stretches };
 }
 
@@ -83,6 +84,32 @@ describe('RunWaitLog', () => {
       db.clock.advance(1000);
       await move('done');
       expect((await stretches())[0].endedAt).toBe(db.clock.iso());
+      await log.onModuleDestroy();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('tells a listener the step the run is in, when its visit began and its state, once its wait is recorded', async () => {
+    const { db, dataSource, hub, log, run, stretches } = await setup();
+    try {
+      const heard: { currentStep: string; stepStartedAt: string | null; state: string | null }[] = [];
+      db.app.get(FinalFiguresStore).onRunSeen(({ currentStep, stepStartedAt, state }) => {
+        heard.push({ currentStep, stepStartedAt, state });
+      });
+      const { state, stateReason } = stateColumns(run, {
+        status: 'waiting',
+        reason: { code: 'NEEDS_ANSWERS', message: 'x' },
+      });
+      const stepStartedAt = '2026-01-01T00:30:00.000Z';
+      await dataSource
+        .getRepository(RunEntity)
+        .update({ key: run.key }, { status: 'waiting', state, stateReason, currentStep: 'implement', stepStartedAt });
+      hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
+      await log.idle();
+
+      expect(heard.at(-1)).toEqual({ currentStep: 'implement', stepStartedAt, state });
+      expect(await stretches()).toHaveLength(1);
       await log.onModuleDestroy();
     } finally {
       await db.close();

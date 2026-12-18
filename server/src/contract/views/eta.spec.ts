@@ -1,5 +1,5 @@
 import { ERROR_CODES } from '../reasons/error-codes';
-import { ETA_MIN_MS, etaPhase, etaWords, nextTryAt } from './eta';
+import { ETA_MIN_MS, TAKES_LONGER, WAITS_FOR_YOU, etaAt, etaPhase, etaWords, nextTryAt } from './eta';
 import type { EtaPhase, RunKind } from './eta';
 import { NEEDS_ANSWERS, REASON } from '../states/run-state';
 import type { StateReason } from '../states/run-state';
@@ -65,7 +65,29 @@ describe('etaWords', () => {
     expect(etaWords({ leftMs: 25 * MIN, doneAt: '2026-11-19T19:40:00Z' }, time).text).toBe('~25m left');
   });
 
-  it('reads no estimate as waits for you', () => {
-    expect(etaWords({ leftMs: null, doneAt: null }, time)).toEqual({ text: 'waits for you', tip: '' });
+  it('reads a run that waits for a person as waits for you', () => {
+    expect(etaWords(WAITS_FOR_YOU, time)).toEqual({ text: 'waits for you', tip: '' });
+  });
+
+  it('reads a run that has run longer than every earlier run as takes longer than usual, with no time', () => {
+    expect(etaWords(TAKES_LONGER, time)).toEqual({
+      text: 'takes longer than usual',
+      tip: 'it has run longer than every earlier run in this step · rough estimate',
+    });
+  });
+});
+
+describe('etaAt', () => {
+  const doneAt = '2026-11-19T19:40:00.000Z';
+  const before = (minutes: number): number => Date.parse(doneAt) - minutes * MIN;
+
+  it('counts a stored time down to now and never below 0', () => {
+    expect(etaAt({ leftMs: 25 * MIN, doneAt }, before(10))).toEqual({ leftMs: 10 * MIN, doneAt });
+    expect(etaAt({ leftMs: 25 * MIN, doneAt }, before(-5))).toEqual({ leftMs: 0, doneAt });
+  });
+
+  it('gives an estimate with no time back as it is', () => {
+    expect(etaAt(WAITS_FOR_YOU, before(10))).toBe(WAITS_FOR_YOU);
+    expect(etaAt(TAKES_LONGER, before(10))).toBe(TAKES_LONGER);
   });
 });

@@ -7,14 +7,11 @@ import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { CommandRepository } from '../../history/commands/command.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
-import { FlowRepository } from '../../history/documents/flow.repository';
 import { FinalFiguresStore } from '../../history/figures/final-figures.store';
 import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
 import { MERGE_WATCH_COUNTER } from '../../history/visits/loop-detail';
-import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { writeRunState } from '../../history/run-state';
-import { VisitRepository } from '../../history/visits/visit.repository';
 import { LiveHub } from '../../live/live.hub';
 import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
 import { PipelineService } from '../../pipeline/pipeline.service';
@@ -138,9 +135,6 @@ export function doneLately(app: TestingModule): { service: DoneLatelyService; ro
     app.get(PipelineService),
     app.get(Clock),
     app.get(EtaSummary),
-    app.get(RunWaitLog),
-    app.get(FlowRepository),
-    app.get(VisitRepository),
     app.get(AppConfig),
     app.get(AgentCallRepository),
     app.get(FinalFiguresStore),

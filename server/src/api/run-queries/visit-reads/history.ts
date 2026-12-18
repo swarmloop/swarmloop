@@ -9,7 +9,7 @@ import type { RunRepository } from '../../../history/runs/run.repository';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
 import { documentView, filesOf, withoutServerRecords } from '../../run-view/visits/documents';
 import { launchView, loopView } from '../../run-view/visits/live';
-import { relaunchViews } from '../../run-view/flow/relaunch';
+import { relaunchViews } from '../../../pipeline/relaunch';
 import { exchangesOf } from '../../run-view/visits/visit-parts';
 import { filesRemoved, requireRun } from '../run';
 import { visitLogSize } from '../log';

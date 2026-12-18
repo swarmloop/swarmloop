@@ -7,17 +7,12 @@ import type { AgentCallRepository } from '../../../history/agent-calls/agent-cal
 import type { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import type { CommandRepository } from '../../../history/commands/command.repository';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
-import type { FlowRepository } from '../../../history/documents/flow.repository';
 import type { FinalFiguresStore } from '../../../history/figures/final-figures.store';
 import type { ListedRun } from '../../../history/runs/reads/listed-runs';
 import type { RunRepository } from '../../../history/runs/run.repository';
-import type { VisitRepository } from '../../../history/visits/visit.repository';
-import type { RunWaitEntity } from '../../../history/waits/run-wait.entity';
-import type { RunWaitLog } from '../../../history/waits/run-wait.log';
 import type { PipelineService } from '../../../pipeline/pipeline.service';
 import { listPlans } from '../../run-view/list-state';
 import { ownStates, type OwnState } from '../../run-view/own-state';
-import { relaunchSteps } from '../../run-view/flow/relaunch';
 import { requirementBodies } from '../../run-view/run-title';
 import type { RowPart } from './change-parts';
 
@@ -29,9 +24,6 @@ export interface AssemblyDeps {
   backlogs: BacklogRepository;
   pipeline: PipelineService;
   clock: Clock;
-  waitLog: RunWaitLog;
-  flows: FlowRepository;
-  visits: VisitRepository;
   config: AppConfig;
   calls: AgentCallRepository;
   figures: FinalFiguresStore;
@@ -45,10 +37,6 @@ export interface KeptRun {
   /** The tasks of its latest plan; only a run that can hold a plan has them. */
   plan: Subtask[] | undefined;
   own: OwnState;
-  /** The stretches the run waited in; read only while the run has not ended. */
-  waits: RunWaitEntity[];
-  /** The steps the run's open relaunch still has to run; read only while the run has not ended. */
-  relaunch: string[] | undefined;
   label: RunBacklog | undefined;
   /** What the run's rows in the log cost; read again on each list read only while the run can still gain rows. */
   usd: number;
@@ -109,20 +97,6 @@ export async function readParts(
       if (parts.has('label')) {
         const labels = await deps.backlogs.labelsFor(runs.map((run) => run.key));
         for (const run of runs) set(run, { label: labels.get(run.key) });
-      }
-    });
-  }
-
-  if (parts.has('waits') || parts.has('relaunch')) {
-    const unended = runs.filter((run) => run.status !== 'done').map((run) => run.id);
-    await phases.time('waits', async () => {
-      if (parts.has('waits')) {
-        const waits = await deps.waitLog.waitsOf(unended);
-        for (const run of runs) set(run, { waits: waits.get(run.id) ?? [] });
-      }
-      if (parts.has('relaunch')) {
-        const relaunches = await relaunchSteps(deps.flows, deps.visits, unended);
-        for (const run of runs) set(run, { relaunch: relaunches.get(run.id) });
       }
     });
   }

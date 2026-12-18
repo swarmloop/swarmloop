@@ -20,6 +20,17 @@ describe('RunningNow', () => {
     expect(screen.getByText('Fix the tax rounding').closest('a')).toHaveAttribute('href', '/runs/shop-11');
   });
 
+  it('says a run takes longer than usual in place of a time, for the run and for a task', () => {
+    const { runs, more } = overviewView().running;
+    const [epic, ...rest] = runs;
+    const tasks = epic.tasks.map((task) => (task.key === 'shop-10-2' ? { ...task, takesLonger: true } : task));
+    render(<RunningNow running={{ runs: [{ ...epic, takesLonger: true, tasks }, ...rest], more }} />);
+    const card = screen.getByText('Rebuild the cart').closest('div') as HTMLElement;
+    expect(within(card).getByText(/^Started /)).toHaveTextContent('takes longer than usual');
+    expect(within(card).getByText(/Cart page/)).toHaveTextContent('takes longer than usual');
+    expect(within(card).getByText(/Cart totals/)).toHaveTextContent(/done about \d\d:\d\d/);
+  });
+
   it('links `and N more` to the run list with a touch target of 40 px on a phone', () => {
     render(<RunningNow running={overviewView().running} />);
     const more = screen.getByRole('link', { name: 'and 2 more' });
