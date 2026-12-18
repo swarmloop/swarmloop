@@ -380,6 +380,13 @@ export async function askOverview(socket: Socket, query: { range: OverviewRange;
   await answered;
 }
 
+/** A socket watches a read by name; it returns the first message of that name, the whole view. */
+export async function watch(socket: Socket, name: string, query: unknown): Promise<unknown> {
+  const answered = new Promise<unknown>((resolve) => socket.once(name, resolve));
+  socket.emit(name, query);
+  return answered;
+}
+
 /** A socket asks for the Stats of some days; it returns when the server's answer has come. */
 export async function askStats(socket: Socket, query: { days: number; tz: number }): Promise<void> {
   const answered = new Promise<void>((resolve) => socket.once('stats', () => resolve()));

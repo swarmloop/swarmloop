@@ -2,6 +2,7 @@ import type { RunState } from '../contract/states/run-state';
 import type { PhaseTimes } from '../core/output/phase-times';
 import type { LiveRunUsage } from '../contract/views/live';
 import type { BacklogChange, LiveChange } from '../live/change';
+import { LiveWatches } from '../live/watch-registry';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { BacklogLive } from './backlogs/backlog-live';
 import type { DoneLatelyService } from './done-lately/done-lately.service';
@@ -93,6 +94,11 @@ export function noPush(): LivePush {
 /** A backlog live service for specs that are not about backlogs: it has no event for any batch. */
 export function noBacklogLive(): BacklogLive {
   return { parts: async () => [] } as unknown as BacklogLive;
+}
+
+/** A registry of watched reads with no definitions: every watch is answered with nothing. */
+export function noWatches(): LiveWatches {
+  return new LiveWatches();
 }
 
 /** A Stats push that records the queries watched, the sockets forgotten and the changes it was asked to answer again. */

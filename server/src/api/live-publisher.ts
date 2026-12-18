@@ -6,6 +6,7 @@ import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { Clock } from '../core/clock';
 import { PhaseTimes, SLOW_MS } from '../core/output/phase-times';
 import type { BacklogChange, LiveChange } from '../live/change';
+import type { LiveWatches } from '../live/watch-registry';
 import type { BacklogLive } from './backlogs/backlog-live';
 import { DoneLatelyChanges } from './done-lately/changes';
 import type { DoneLatelyService } from './done-lately/done-lately.service';
@@ -37,6 +38,7 @@ export class LivePublisher {
     private readonly statsPush: StatsPush,
     private readonly flows: LiveFlowRooms,
     private readonly backlogLive: BacklogLive,
+    private readonly watches: LiveWatches,
     private readonly server: () => Server<ClientToServerEvents, ServerToClientEvents>,
   ) {}
 
@@ -71,6 +73,7 @@ export class LivePublisher {
     let read: string[] = [];
     let doneTouched = false;
     try {
+      await this.watches.onBatch(changes, backlogChanges);
       if (keys.length > 0) {
         const update = await this.rows.update(changes, phases);
         read = update.read;

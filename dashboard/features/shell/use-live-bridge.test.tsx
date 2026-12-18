@@ -12,6 +12,8 @@ import {
   useBacklogLastMessage,
   useLiveActions,
   useLiveBridge,
+  useLiveMessage,
+  useLiveWatch,
 } from './use-live-bridge';
 import { useActiveList, useActiveRuns } from './index';
 import type { RunSummary } from '@contract/api';
@@ -209,7 +211,23 @@ describe('useLiveBridge', () => {
 
     unmount();
 
-    for (const event of ['connect', 'disconnect', 'runs', 'run', 'flow', 'log', 'backlog', 'done', 'overview']) {
+    for (const event of [
+      'connect',
+      'disconnect',
+      'runs',
+      'run',
+      'flow',
+      'log',
+      'backlog',
+      'done',
+      'overview',
+      'step',
+      'transcript',
+      'readiness',
+      'figures',
+      'signIn',
+      'remote',
+    ]) {
       expect(fakeSocket.listenerCount(event)).toBe(0);
     }
   });
@@ -699,6 +717,63 @@ describe('useLiveBridge held query', () => {
         actions.setPage({ ...runsPage([runSummary()], { part: 'active' }), counts }, { part: 'active', q: '' }),
       );
       expect(screen.getByText('loaded active 2 done 1 rows run-1')).toBeInTheDocument();
+    });
+  });
+  describe('watched reads', () => {
+    function Watch({ query }: { query: { tz: number } | null }) {
+      useLiveWatch('figures', query);
+      return null;
+    }
+
+    function Hear({ heard }: { heard: unknown[] }) {
+      useLiveMessage('figures', (message) => heard.push(message));
+      return null;
+    }
+
+    it('sends its query, sends it again on every connect, and stops on a null query', () => {
+      const { rerender } = render(<Watch query={{ tz: -60 }} />, { wrapper: LiveBridgeProvider });
+      expect(emitted).toHaveBeenLastCalledWith('figures', { tz: -60 });
+
+      emitted.mockClear();
+      act(() => receive('connect'));
+      expect(emitted).toHaveBeenCalledWith('figures', { tz: -60 });
+
+      rerender(<Watch query={{ tz: 0 }} />);
+      expect(emitted).toHaveBeenLastCalledWith('figures', { tz: 0 });
+
+      emitted.mockClear();
+      rerender(<Watch query={null} />);
+      expect(emitted).toHaveBeenCalledWith('figures', null);
+      emitted.mockClear();
+      act(() => receive('connect'));
+      expect(emitted).not.toHaveBeenCalledWith('figures', expect.anything());
+    });
+
+    it('sends nothing again for an equal query of a new render', () => {
+      const { rerender } = render(<Watch query={{ tz: 5 }} />, { wrapper: LiveBridgeProvider });
+      emitted.mockClear();
+      rerender(<Watch query={{ tz: 5 }} />);
+      expect(emitted).not.toHaveBeenCalled();
+    });
+
+    it('stops its watch on unmount', () => {
+      const { unmount } = render(<Watch query={{ tz: 1 }} />, { wrapper: LiveBridgeProvider });
+      emitted.mockClear();
+      unmount();
+      expect(emitted).toHaveBeenCalledWith('figures', null);
+    });
+
+    it('sends a null query nothing when nothing was watched', () => {
+      render(<Watch query={null} />, { wrapper: LiveBridgeProvider });
+      expect(emitted).not.toHaveBeenCalledWith('figures', null);
+    });
+
+    it('hands a message to the listeners of its name only', () => {
+      const heard: unknown[] = [];
+      render(<Hear heard={heard} />, { wrapper: LiveBridgeProvider });
+      act(() => receive('figures', { tz: 0, part: { view: {} } }));
+      act(() => receive('readiness', { part: { view: {} } }));
+      expect(heard).toEqual([{ tz: 0, part: { view: {} } }]);
     });
   });
 });

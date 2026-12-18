@@ -66,5 +66,7 @@ describe('the fixture socket', () => {
   it('answers a ping with a pong and ignores an event', () => {
     expect(answerPackets('2')).toEqual(['3']);
     expect(answerPackets('42["watch","run-1"]')).toEqual([]);
+    expect(answerPackets('42["step",{"key":"run-1","step":"plan"}]')).toEqual([]);
+    expect(answerPackets('42["runs",[{"part":"active","q":""}]]')).toEqual([]);
   });
 });
