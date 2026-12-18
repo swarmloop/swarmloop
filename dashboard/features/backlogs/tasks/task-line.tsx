@@ -8,8 +8,9 @@ import type { BacklogView } from '@contract/backlog/backlog';
 import { settled } from '@contract/steps/subtask';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
 import { NotStartedIcon } from '../../../components/ui/not-started-icon';
+import { StepBar } from '../../../components/ui/progress/step-bar';
 import { hoursMinutes, money } from '../../../lib/format/format';
-import { RunStateIcon } from '../../run';
+import { phaseOf, RunStateIcon } from '../../run';
 import { taskWord } from './task-word';
 import { DragHandle } from '../drag/row-handle';
 import type { DragTarget } from '../drag/use-row-drag';
@@ -18,7 +19,6 @@ import { TaskMenu } from '../panel/task-menu';
 import { EpicBar, EpicCount, EpicSubtasks } from './epic-lines';
 import { MergeCell } from './merge-button';
 import { RunNowButton } from './run-now-button';
-import { StepBar } from './step-bar';
 
 const ABOVE_LINK = { position: 'relative', zIndex: 1 } as const;
 
@@ -196,7 +196,7 @@ export function TaskLine(props: TaskLineProps): ReactElement {
       ) : null}
       {plainRunning && task.step !== null ? (
         <Box sx={{ gridColumn: 3, gridRow: { xs: 3, md: 2 }, minWidth: 0, mt: 0.5 }}>
-          <StepBar step={task.step} />
+          <StepBar phase={phaseOf(task.step)} />
         </Box>
       ) : null}
       <Box

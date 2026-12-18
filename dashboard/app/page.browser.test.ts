@@ -26,7 +26,7 @@ async function expectOverviewFits(page: Page): Promise<void> {
   // The rest of the page draws from its other API answers, so it is judged once they have all arrived.
   await page.waitForLoadState('networkidle');
   // The fixture API's active milestone of its first backlog.
-  await expect(title).toHaveText('Sales pipeline');
+  await expect(title).toHaveText('Record what the legacy system does');
   expect(await clippedBlocks(page)).toEqual([]);
 }
 
