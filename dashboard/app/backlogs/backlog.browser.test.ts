@@ -25,6 +25,36 @@ test('the backlog page shows the fixture tasks of the active milestone in severa
   expect(await failedAnswers(responses)).toEqual([]);
 });
 
+test('the Merged section shows five merged tasks latest first, folds the rest and opens the merged epic without a bar', async ({
+  page,
+}) => {
+  await page.goto('/backlogs/swarmloop');
+  const merged = page.getByRole('region', { name: 'MERGED' });
+  await expect(merged).toBeVisible();
+  const titles = merged.getByRole('link', { name: /^Task f14\d/ });
+  await expect(titles).toHaveText(['Task f140', 'Task f141', 'Task f142', 'Task f143', 'Task f144']);
+
+  await merged.getByRole('button', { name: 'Show 2 more merged' }).click();
+  await expect(titles).toHaveText([
+    'Task f140',
+    'Task f141',
+    'Task f142',
+    'Task f143',
+    'Task f144',
+    'Task f145',
+    'Task f146',
+  ]);
+  await expect(merged.getByRole('button', { name: /more merged$/ })).toHaveCount(0);
+
+  await expect(merged.getByText('3 subtasks · 3 merged')).toBeVisible();
+  await expect(merged.getByRole('img', { name: 'Subtasks' })).toHaveCount(0);
+  await merged.getByRole('button', { name: 'Show subtasks of Task f140' }).click();
+  await expect(merged.getByRole('button', { name: '✓ 3 merged' })).toBeVisible();
+  await merged.getByRole('button', { name: '✓ 3 merged' }).click();
+  await expect(merged.getByRole('link', { name: 'Write the model' })).toBeVisible();
+  await expect(merged.getByRole('img', { name: 'Subtasks' })).toHaveCount(0);
+});
+
 for (const size of SIZES) {
   for (const scheme of SCHEMES) {
     test(`the backlog page on a ${size.name} in ${scheme} shows its parts, ${size.name === 'desktop' ? 'the heading beside the card' : 'the heading and the card stacked'}, and cuts nothing`, async ({
@@ -57,6 +87,24 @@ for (const size of SIZES) {
 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow).toBeLessThanOrEqual(0);
+
+      // One read for the three sections: a call per section makes the test slow on a busy machine.
+      const boxes = await page
+        .locator('section[aria-label="RUNNING"], section[aria-label="UP NEXT"], section[aria-label="MERGED"]')
+        .evaluateAll((sections) =>
+          sections.map((section) => {
+            const { x, y, width, height } = section.getBoundingClientRect();
+            return { x, y: y + window.scrollY, width, height };
+          }),
+        );
+      expect(boxes).toHaveLength(3);
+      boxes.forEach((box, index) => {
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+        if (index > 0) {
+          expect(box.y).toBeGreaterThanOrEqual(boxes[index - 1].y + boxes[index - 1].height - 1);
+        }
+      });
     });
   }
 }
