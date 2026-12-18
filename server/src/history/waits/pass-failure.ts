@@ -1,4 +1,5 @@
 import type { LastPassFailure } from '../../contract/views/run-summary';
+import { jsonObject, jsonText } from '../database/sql-dialect';
 
 /** The stored text of a run's last failed pass; null when unset or not readable. */
 export function parsePassFailure(stored: string | null): LastPassFailure | null {
@@ -15,4 +16,8 @@ export function parsePassFailure(stored: string | null): LastPassFailure | null 
 }
 
 /** The value of the column after a failure: the since of a failure already stored stays. */
-export const SET_PASS_FAILURE = `json_object('message', :message, 'errorId', :errorId, 'since', COALESCE(json_extract(last_pass_failure, '$.since'), :since))`;
+export const SET_PASS_FAILURE = jsonObject([
+  ['message', ':message'],
+  ['errorId', ':errorId'],
+  ['since', `COALESCE(${jsonText('last_pass_failure', 'since')}, :since)`],
+]);

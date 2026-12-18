@@ -2,6 +2,7 @@ import type { EntityManager } from 'typeorm';
 import type { MessageAuthor, MessageKind, StartOffer, TurnStatus } from '../../../contract/backlog/chat';
 import type { AttachmentRef } from '../../../contract/documents/attachments';
 import { BacklogMessageEntity, BacklogTurnEntity } from '../planner.entities';
+import { isUniqueViolation } from '../../database/driver-errors';
 import { saveRow } from './save-row';
 
 export interface BacklogMessageRecord {
@@ -81,7 +82,7 @@ export function messageWritersOn(manager: EntityManager): MessageWriters {
           offers: JSON.stringify(record.offers),
         });
       } catch (error) {
-        if ((error as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE') return false;
+        if (isUniqueViolation(error)) return false;
         throw error;
       }
       return true;

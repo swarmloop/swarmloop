@@ -4,7 +4,7 @@ import { mkdtemp } from 'fs/promises';
 import { DataSource } from 'typeorm';
 import { PhaseTimes } from '../../../core/output/phase-times';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
-import { meterDatabase } from '../../sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../database-meter.spec-helpers';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { AuthService } from '../../../auth/sessions/auth.service';

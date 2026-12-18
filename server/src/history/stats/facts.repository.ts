@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { rows } from '../database/raw-query';
 import { RunEntity } from '../entities';
 import { mergedRunSql, plannedColumn, skippedRunSql } from '../run-state';
 
@@ -12,35 +13,35 @@ import { mergedRunSql, plannedColumn, skippedRunSql } from '../run-state';
  * it has a row per merged unit, for the times the units module works out.
  */
 const SETS = `WITH top AS (
-    SELECT run.id AS id, run.key AS key, run.title AS title, run.created_at AS createdAt, run.done_at AS doneAt,
-      run.spent_usd AS usd, run.returns AS returns, run.active_ms AS activeMs,
+    SELECT run.id AS id, run.key AS key, run.title AS title, run.created_at AS "createdAt", run.done_at AS "doneAt",
+      run.spent_usd AS usd, run.returns AS returns, run.active_ms AS "activeMs",
       ${mergedRunSql('run')} AS merged, ${plannedColumn('run')}
     FROM runs run WHERE run.parent_run_id IS NULL
   ),
   counted AS (SELECT * FROM top WHERE planned = 0),
   sub AS (
-    SELECT run.id AS id, run.parent_run_id AS parentId, run.created_at AS createdAt, run.done_at AS doneAt,
-      run.spent_usd AS usd, run.returns AS returns, run.active_ms AS activeMs,
+    SELECT run.id AS id, run.parent_run_id AS "parentId", run.created_at AS "createdAt", run.done_at AS "doneAt",
+      run.spent_usd AS usd, run.returns AS returns, run.active_ms AS "activeMs",
       ${mergedRunSql('run')} AS merged, ${skippedRunSql('run')} AS skipped
     FROM runs run WHERE run.parent_run_id IN (SELECT id FROM counted)
   ),
   member AS (
     SELECT id AS root, usd, returns FROM counted
     UNION ALL
-    SELECT parentId, usd, returns FROM sub
+    SELECT "parentId", usd, returns FROM sub
   ),
   family AS (SELECT root AS id, SUM(usd) AS usd, SUM(returns) AS returns FROM member GROUP BY root),
   inside AS (
-    SELECT parentId AS id, SUM(CASE WHEN skipped = 0 THEN 1 ELSE 0 END) AS tasks FROM sub GROUP BY parentId
+    SELECT "parentId" AS id, SUM(CASE WHEN skipped = 0 THEN 1 ELSE 0 END) AS tasks FROM sub GROUP BY "parentId"
   ),
   task AS (
-    SELECT id, createdAt, doneAt, usd, returns, activeMs FROM counted WHERE merged = 1 AND id NOT IN (SELECT parentId FROM sub)
+    SELECT id, "createdAt", "doneAt", usd, returns, "activeMs" FROM counted WHERE merged = 1 AND id NOT IN (SELECT "parentId" FROM sub)
     UNION ALL
-    SELECT id, createdAt, doneAt, usd, returns, activeMs FROM sub WHERE merged = 1
+    SELECT id, "createdAt", "doneAt", usd, returns, "activeMs" FROM sub WHERE merged = 1
   ),
   epic AS (
-    SELECT counted.id AS id, counted.key AS key, counted.title AS title, counted.createdAt AS createdAt,
-      counted.doneAt AS doneAt, inside.tasks AS tasks, family.usd AS usd, family.returns AS returns
+    SELECT counted.id AS id, counted.key AS key, counted.title AS title, counted."createdAt" AS "createdAt",
+      counted."doneAt" AS "doneAt", inside.tasks AS tasks, family.usd AS usd, family.returns AS returns
     FROM counted JOIN inside ON inside.id = counted.id JOIN family ON family.id = counted.id
     WHERE counted.merged = 1
   )`;
@@ -78,34 +79,43 @@ export class FactsRepository {
 
   /** The keys of the runs done with a merged outcome, in key order: what the all-time figures were counted from. */
   async mergedKeys(): Promise<string[]> {
-    const rows: { key: string }[] = await this.runs.manager.query(
+    const merged = await rows<{ key: string }>(
+      this.runs.manager,
       `SELECT run.key AS key FROM runs run WHERE ${mergedRunSql('run')} ORDER BY run.key`,
     );
-    return rows.map(({ key }) => key);
+    return merged.map(({ key }) => key);
   }
 
   /** The tasks merged and those that merged on the first try: with no return of their own. */
   async firstTry(): Promise<FirstTryRow> {
     const [row] = await this.query<FirstTryRow>(
-      `SELECT COUNT(*) AS merged, COALESCE(SUM(CASE WHEN returns = 0 THEN 1 ELSE 0 END), 0) AS firstTry
+      `SELECT COUNT(*) AS merged, COALESCE(SUM(CASE WHEN returns = 0 THEN 1 ELSE 0 END), 0) AS "firstTry"
        FROM task`,
     );
-    return row ?? { merged: 0, firstTry: 0 };
+    return row ? { merged: Number(row.merged), firstTry: Number(row.firstTry) } : { merged: 0, firstTry: 0 };
   }
 
   /** The average costs and the priciest epic. */
   async epics(): Promise<EpicFactsRow> {
     const [totals] = await this.query<Omit<EpicFactsRow, 'priciest'>>(
-      `SELECT (SELECT COUNT(*) FROM epic) AS epicCount,
-         (SELECT COALESCE(AVG(usd), 0) FROM epic) AS averageEpicUsd,
-         (SELECT COUNT(*) FROM task) AS taskCount,
-         (SELECT COALESCE(AVG(usd), 0) FROM task) AS averageTaskUsd`,
+      `SELECT (SELECT COUNT(*) FROM epic) AS "epicCount",
+         (SELECT COALESCE(AVG(usd), 0) FROM epic) AS "averageEpicUsd",
+         (SELECT COUNT(*) FROM task) AS "taskCount",
+         (SELECT COALESCE(AVG(usd), 0) FROM task) AS "averageTaskUsd"`,
     );
     const [priciest] = await this.query<PriciestEpicRow>(
-      `SELECT key, COALESCE(NULLIF(title, ''), key) AS title, tasks, createdAt, doneAt, returns, usd
+      `SELECT key, COALESCE(NULLIF(title, ''), key) AS title, tasks, "createdAt", "doneAt", returns, usd
        FROM epic ORDER BY usd DESC, id LIMIT 1`,
     );
-    return { ...totals, priciest: priciest ?? null };
+    return {
+      epicCount: Number(totals?.epicCount),
+      taskCount: Number(totals?.taskCount),
+      averageEpicUsd: Number(totals?.averageEpicUsd),
+      averageTaskUsd: Number(totals?.averageTaskUsd),
+      priciest: priciest
+        ? { ...priciest, tasks: Number(priciest.tasks), returns: Number(priciest.returns), usd: Number(priciest.usd) }
+        : null,
+    };
   }
 
   /** The id and active time of the tasks merged and the start and done time of the epics merged: what their times are worked out from. */
@@ -113,12 +123,17 @@ export class FactsRepository {
     tasks: { id: number; activeMs: number }[];
     epics: { createdAt: string; doneAt: string | null }[];
   }> {
-    const tasks = await this.query<{ id: number; activeMs: number }>('SELECT id, activeMs FROM task');
-    const epics = await this.query<{ createdAt: string; doneAt: string | null }>('SELECT createdAt, doneAt FROM epic');
-    return { tasks, epics };
+    const tasks = await this.query<{ id: number; activeMs: number }>('SELECT id, "activeMs" FROM task');
+    const epics = await this.query<{ createdAt: string; doneAt: string | null }>(
+      'SELECT "createdAt", "doneAt" FROM epic',
+    );
+    return {
+      tasks: tasks.map((task) => ({ id: Number(task.id), activeMs: Number(task.activeMs) })),
+      epics,
+    };
   }
 
   private query<Row>(select: string): Promise<Row[]> {
-    return this.runs.manager.query(`${SETS} ${select}`);
+    return rows<Row>(this.runs.manager, `${SETS} ${select}`);
   }
 }

@@ -16,7 +16,7 @@ import { Clock } from '../../core/clock';
 import { REBASE_COUNTER } from '../../history/visits/loop-detail';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
-import { meterDatabase, type SqliteMeter } from '../sqlite-meter.spec-helpers';
+import { meterDatabase, type DatabaseMeter } from '../database-meter.spec-helpers';
 import { StatsReport } from '../stats/report';
 import { AllTimeFactsService } from './all-time-facts';
 import { OverviewController } from './overview.controller';
@@ -542,7 +542,7 @@ describe('OverviewService', () => {
     // The statement that selects the runs' own rows; the step statement only joins a run for its runtime.
     const runRows = (sources: string[]): string[] => sources.filter((source) => /\) earliest\b/.test(source));
 
-    async function measured(app: App, meter: SqliteMeter, range: OverviewRange) {
+    async function measured(app: App, meter: DatabaseMeter, range: OverviewRange) {
       const rows = app.get(RunListRows);
       const view = (await rows.read()).view;
       const service = overviewOn(app);

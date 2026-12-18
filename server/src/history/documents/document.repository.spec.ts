@@ -1,6 +1,6 @@
 import type { LiveChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
-import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { DataSource } from 'typeorm';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { DocumentEntity } from '../entities';

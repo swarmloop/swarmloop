@@ -8,7 +8,8 @@ import { CommandEntity, DocumentEntity, LoopEventEntity, RunEntity, StepStatEnti
 import type { DurationRows } from '../runs/reads/run-durations';
 import { ServerStallEntity } from '../waits/server-stall.entities';
 import { plannedColumn, taskStateColumn } from '../run-state';
-import { placeholders } from '../database/sql-placeholders';
+import { character, joinedText, textPosition } from '../database/sql-dialect';
+import { rows } from '../database/raw-query';
 import { loopRows, stepRows, type StatsLoopRow, type StatsStepRow } from './step-rows';
 import { statsDocuments, type StatsDocument, type WantedDocuments } from './documents';
 import { changedTurns, statsTurns, turnFloor, type StatsTurnRow, type TurnFloor } from './turns';
@@ -25,24 +26,24 @@ const PROMPT_PREFIX = 4096;
  * The prompt a name and a title need: its first 4096 characters when the first line that has text besides markdown
  * marks ends inside them (a newline follows the first character that is no mark), else the whole text.
  */
-const PROMPT_FOR_TITLE = `CASE WHEN instr(ltrim(substr(run.prompt, 1, ${PROMPT_PREFIX}), ?), char(10)) > 0
+const PROMPT_FOR_TITLE = `CASE WHEN ${textPosition(`ltrim(substr(run.prompt, 1, ${PROMPT_PREFIX}), :marks)`, character(10))} > 0
   THEN substr(run.prompt, 1, ${PROMPT_PREFIX}) ELSE run.prompt END`;
 
-const RUN_COLUMNS = `run.id AS id, run.key AS key, run.title AS title, run.parent_run_id AS parentRunId,
-  run.status AS status, run.runtime AS runtime, run.created_at AS createdAt, run.state AS state,
-  ${plannedColumn('run')}, run.merge_outcome AS mergeOutcome, run.done_at AS doneAt, run.started_by AS startedBy,
-  run.milestone_id AS milestoneId,
-  run.spent_usd AS spentUsd, run.active_ms AS activeMs`;
+const RUN_COLUMNS = `run.id AS id, run.key AS key, run.title AS title, run.parent_run_id AS "parentRunId",
+  run.status AS status, run.runtime AS runtime, run.created_at AS "createdAt", run.state AS state,
+  ${plannedColumn('run')}, run.merge_outcome AS "mergeOutcome", run.done_at AS "doneAt", run.started_by AS "startedBy",
+  run.milestone_id AS "milestoneId",
+  run.spent_usd AS "spentUsd", run.active_ms AS "activeMs"`;
 
 /** The columns of the runs that hold a task of a milestone, and the milestone and backlog they belong to. */
-const TASK_COLUMNS = `run.backlog_id AS backlogId, run.task_id AS taskId, run.task_note AS taskNote,
-  run.position AS position, ${taskStateColumn('run')} AS taskState, run.depends_refs AS dependsRefs,
-  milestone.number AS milestoneNumber, milestone.title AS milestoneTitle, milestone.status AS milestoneStatus,
-  backlog.name AS backlogName, (run.milestone_id IS NOT NULL) AS inMilestone,
+const TASK_COLUMNS = `run.backlog_id AS "backlogId", run.task_id AS "taskId", run.task_note AS "taskNote",
+  run.position AS position, ${taskStateColumn('run')} AS "taskState", run.depends_refs AS "dependsRefs",
+  milestone.number AS "milestoneNumber", milestone.title AS "milestoneTitle", milestone.status AS "milestoneStatus",
+  backlog.name AS "backlogName", CASE WHEN run.milestone_id IS NOT NULL THEN 1 ELSE 0 END AS "inMilestone",
   CASE WHEN milestone.status = 'active' THEN (
-    SELECT group_concat(depended.task_id, char(31)) FROM run_dependencies link
+    SELECT ${joinedText('depended.task_id', 31)} FROM run_dependencies link
     JOIN runs depended ON depended.id = link.depends_on_run_id WHERE link.run_id = run.id
-  ) END AS dependencySlugs`;
+  ) END AS "dependencySlugs"`;
 
 const TASK_JOINS = `LEFT JOIN backlog_milestones milestone ON milestone.id = run.milestone_id
   LEFT JOIN backlogs backlog ON backlog.id = run.backlog_id`;
@@ -157,8 +158,8 @@ export class StatsRepository {
     const read = await timed(phases, 'documents', () => statsDocuments(this.documents, since, wantedDocuments));
     const planChats = read.filter(({ kind }) => kind === PLAN_CHAT_KIND).map(({ body }) => body);
     const documents = read.filter(({ kind }) => kind !== PLAN_CHAT_KIND);
-    const { tasks: _tasks, ...rows } = counted;
-    return { ...rows, stalls, person: { ...person, planChats }, documents };
+    const { tasks: _tasks, ...counts } = counted;
+    return { ...counts, stalls, person: { ...person, planChats }, documents };
   }
 
   /**
@@ -189,11 +190,12 @@ export class StatsRepository {
     if (runKeys.length === 0) {
       return empty;
     }
-    const tops = `SELECT COALESCE(parent_run_id, id) FROM runs WHERE key IN (${placeholders(runKeys)})`;
-    const found: FoundRun[] = await this.runs.manager.query(
+    const tops = `SELECT COALESCE(parent_run_id, id) FROM runs WHERE key IN (:...runKeys)`;
+    const found = await rows<FoundRun>(
+      this.runs.manager,
       `SELECT ${RUN_COLUMNS}, ${PROMPT_FOR_TITLE} AS prompt FROM runs run
          WHERE run.id IN (${tops}) OR run.parent_run_id IN (${tops}) ORDER BY run.id`,
-      [TITLE_MARK_CHARACTERS, ...runKeys, ...runKeys],
+      { marks: TITLE_MARK_CHARACTERS, runKeys },
     );
     const { runs, doneRuns } = rangeRunsOf(
       found.map((row) => ({ ...row, firstRunAt: null })),
@@ -208,10 +210,11 @@ export class StatsRepository {
 
   /** The tasks of every milestone with their task state, as `counted` gives them for `milestones`. */
   async milestoneTasks(): Promise<StatsTaskRow[]> {
-    const found: FoundRun[] = await this.runs.manager.query(
+    const found = await rows<FoundRun>(
+      this.runs.manager,
       `SELECT ${RUN_COLUMNS}, ${TASK_COLUMNS}, ${PROMPT_FOR_TITLE} AS prompt FROM runs run ${TASK_JOINS}
          WHERE ${MILESTONE_RUN} ORDER BY run.id`,
-      [TITLE_MARK_CHARACTERS],
+      { marks: TITLE_MARK_CHARACTERS },
     );
     return rangeRunsOf(
       found.map((row) => ({ ...row, firstRunAt: null })),
@@ -245,19 +248,20 @@ export class StatsRepository {
       since === null
         ? ['1']
         : [
-            'run.created_at >= ?',
-            'run.done_at >= ?',
+            'run.created_at >= :since',
+            'run.done_at >= :since',
             ...(mergedRuns
-              ? [`run.parent_run_id IN (SELECT id FROM runs WHERE parent_run_id IS NULL AND done_at >= ?)`]
+              ? ['run.parent_run_id IN (SELECT id FROM runs WHERE parent_run_id IS NULL AND done_at >= :since)']
               : []),
           ];
-    const found: FoundRun[] = await this.runs.manager.query(
-      `SELECT earliest.at AS firstRunAt, ${RUN_COLUMNS}, ${milestones ? `${TASK_COLUMNS}, ` : ''}${PROMPT_FOR_TITLE} AS prompt
+    const found = await rows<FoundRun>(
+      this.runs.manager,
+      `SELECT earliest.at AS "firstRunAt", ${RUN_COLUMNS}, ${milestones ? `${TASK_COLUMNS}, ` : ''}${PROMPT_FOR_TITLE} AS prompt
          FROM (SELECT MIN(created_at) AS at FROM runs) earliest
          LEFT JOIN runs run ON (${[...wanted, ...(milestones ? [MILESTONE_RUN] : [])].join(' OR ')})
          ${milestones ? TASK_JOINS : ''}
          ORDER BY run.id`,
-      [TITLE_MARK_CHARACTERS, ...(since === null ? [] : wanted.map(() => since))],
+      { marks: TITLE_MARK_CHARACTERS, since },
     );
     return rangeRunsOf(found, since, mergedRuns);
   }

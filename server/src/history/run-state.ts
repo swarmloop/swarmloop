@@ -8,6 +8,9 @@ import type { StoredAgents } from '../contract/api';
 import { waitRecord } from './waits/wait-since';
 import type { RunEntity } from './entities';
 
+export { mergedRunSql, plannedColumn, skippedRunSql, taskStateColumn } from './runs/run-state-sql';
+export type { TaskStateRow } from './runs/run-state-sql';
+
 /** What the run row alone cannot say. */
 export interface StateFacts {
   /** A Stop is accepted and has not finished. */
@@ -394,34 +397,6 @@ export function ownerColumns(
   at: string,
 ): Pick<RunEntity, 'startedBy' | 'agents' | 'ownerSince'> {
   return { startedBy: login, agents, ownerSince: at };
-}
-
-/** The select column `planned` of a raw read over the run table `alias`: 1 for a planned run, else 0. */
-export function plannedColumn(alias: string): string {
-  return `IFNULL(${alias}.state = 'waiting' AND ${alias}.state_reason LIKE '%"code":"${REASON.notStarted}"%', 0) AS planned`;
-}
-
-/** The columns of a run row that tell the status of the task the run holds. */
-export type TaskStateRow = Pick<
-  RunEntity,
-  'status' | 'taskStatus' | 'state' | 'stateReason' | 'mergeOutcome' | 'currentStep'
->;
-
-/** The select expression of a raw read over the run table `alias`: the run's `TaskStateRow` as one JSON object. */
-export function taskStateColumn(alias: string): string {
-  return `json_object('status', ${alias}.status, 'taskStatus', ${alias}.task_status, 'state', ${alias}.state,
-    'stateReason', ${alias}.state_reason, 'mergeOutcome', ${alias}.merge_outcome, 'currentStep', ${alias}.current_step)`;
-}
-
-/** The SQL condition of a raw read over the run table `alias` that holds for a run done with a merged outcome (`readOutcome` reads the same). */
-export function mergedRunSql(alias: string): string {
-  return `(${alias}.state = 'done' AND CASE WHEN json_valid(${alias}.merge_outcome)
-    THEN json_extract(${alias}.merge_outcome, '$.merged') IS NOT NULL ELSE 0 END)`;
-}
-
-/** The SQL condition of a raw read over the run table `alias` that holds for a run done with no merge outcome: a skipped run. */
-export function skippedRunSql(alias: string): string {
-  return `(${alias}.state = 'done' AND COALESCE(${alias}.merge_outcome, '') = '')`;
 }
 
 /** A run's own state as far as the status of its task needs it. */

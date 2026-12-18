@@ -16,7 +16,7 @@ import { REASON } from '../../contract/states/run-state';
 import { startWaitColumns, storedState, writeRunState } from '../run-state';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { VisitRepository } from '../visits/visit.repository';
-import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 
 describe('RunRepository', () => {
   it('creates, reads, updates and removes a run through the facade', async () => {

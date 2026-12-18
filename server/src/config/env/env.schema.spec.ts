@@ -399,4 +399,21 @@ describe('split settings', () => {
       'BACKLOG_PARALLEL',
     );
   });
+
+  it('reads the DATABASE_* keys with their shipped defaults and checks the port and pool', () => {
+    expect(validateSettings(complete, { convert: true }).value).toMatchObject({
+      DATABASE_HOST: 'postgres',
+      DATABASE_PORT: 5432,
+      DATABASE_NAME: 'swarmloop',
+      DATABASE_USER: 'swarmloop',
+      DATABASE_PASSWORD: '',
+      DATABASE_POOL: 10,
+    });
+    expect(validateSettings({ ...complete, DATABASE_PORT: '0' }, { convert: true }).error?.message).toContain(
+      'DATABASE_PORT',
+    );
+    expect(validateSettings({ ...complete, DATABASE_POOL: '0' }, { convert: true }).error?.message).toContain(
+      'DATABASE_POOL',
+    );
+  });
 });

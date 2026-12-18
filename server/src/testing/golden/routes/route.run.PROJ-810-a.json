@@ -1,0 +1,189 @@
+{
+  "actions": ["stop", "replay"],
+  "brief": {
+    "instructions": [],
+    "planned": false,
+    "plannerChange": null,
+    "task": null,
+    "text": ""
+  },
+  "conversation": {
+    "composer": "subtask",
+    "entries": [],
+    "parentKey": "PROJ-810",
+    "questions": [],
+    "replying": false,
+    "revisions": []
+  },
+  "currentStep": "implement",
+  "delivery": [],
+  "dependsOn": [],
+  "eta": {
+    "doneAt": "2026-12-01T00:45:42.857Z",
+    "leftMs": 2742857.1428571427
+  },
+  "items": [],
+  "key": "PROJ-810-a",
+  "lastPassFailure": null,
+  "launches": [],
+  "mergeRequests": [],
+  "metrics": {
+    "attemptsChecks": 0,
+    "attemptsPipeline": 0,
+    "attemptsReview": 0,
+    "closedStarts": [],
+    "cpuPeak": 12.5,
+    "durationMs": 300000,
+    "memPeak": 2048,
+    "status": "running",
+    "tokens": 3880,
+    "usd": 0.42
+  },
+  "name": "PROJ-810-a",
+  "neededBy": [],
+  "outcome": null,
+  "parentKey": "PROJ-810",
+  "paths": [],
+  "phases": [
+    {
+      "phase": "planning",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "requirements",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "prepare",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "research",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "plan",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "plan-improve",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "phase": "implementation",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "branch",
+          "status": "done"
+        },
+        {
+          "attempts": 2,
+          "current": true,
+          "name": "implement",
+          "status": "running"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "implement-improve",
+          "status": "idle"
+        }
+      ]
+    },
+    {
+      "phase": "checks",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "checks",
+          "status": "idle"
+        }
+      ]
+    },
+    {
+      "phase": "code-review",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-requirements",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-code",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-behavior",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review",
+          "status": "idle"
+        }
+      ]
+    },
+    {
+      "phase": "ci",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "commit",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "merge-request",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "pipeline",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "done",
+          "status": "idle"
+        }
+      ]
+    }
+  ],
+  "projects": [],
+  "reason": null,
+  "resume": "running",
+  "returns": [],
+  "revision": 0,
+  "sentence": "This step is running. The output is below.",
+  "state": "working",
+  "stateReason": null,
+  "status": "running",
+  "stepStartedAt": null,
+  "title": "PROJ-810-a",
+  "updatedAt": "2026-01-01T00:00:00.000Z",
+  "workspace": null
+}

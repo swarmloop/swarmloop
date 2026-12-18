@@ -3,7 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
 import { seededBoot } from '../../../api/runs-boot.spec-helpers';
-import { meterDatabase } from '../../../api/sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../../api/database-meter.spec-helpers';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { RunRepository } from '../run.repository';
 

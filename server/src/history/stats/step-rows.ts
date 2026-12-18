@@ -1,7 +1,7 @@
 import type { EntityManager } from 'typeorm';
 import type { LoopEventEntity, StepStatEntity } from '../entities';
 import type { DurationRows } from '../runs/reads/run-durations';
-import { placeholders } from '../database/sql-placeholders';
+import { rows } from '../database/raw-query';
 
 /** What a step read carries besides the step row: what tells a visit from a ping, and the times durations need. */
 interface StepRowExtras {
@@ -55,16 +55,16 @@ export function loopRows(
     return Promise.resolve([]);
   }
   const wanted = onlyRuns
-    ? [`run_id IN (${placeholders(runIds)})`]
+    ? ['run_id IN (:...runIds)']
     : [
-        ...(since === null ? ['1'] : ['created_at >= ?']),
-        ...(since === null || runIds.length === 0 ? [] : [`run_id IN (${placeholders(runIds)})`]),
+        ...(since === null ? ['1'] : ['created_at >= :since']),
+        ...(since === null || runIds.length === 0 ? [] : ['run_id IN (:...runIds)']),
       ];
-  const params = onlyRuns ? runIds : since === null ? [] : [since, ...runIds];
-  return manager.query(
-    `SELECT run_id AS runId, counter, reason, detail, created_at AS createdAt FROM loop_events
+  return rows<StatsLoopRow>(
+    manager,
+    `SELECT run_id AS "runId", counter, reason, detail, created_at AS "createdAt" FROM loop_events
        WHERE ${wanted.join(' OR ')} ORDER BY id`,
-    params,
+    { since, runIds },
   );
 }
 
@@ -81,30 +81,23 @@ export async function stepRows(
   if (onlyRuns && runIds.length === 0) {
     return { steps: [], durationRows: { stats: [], reportMs: new Map() } };
   }
-  const listed = placeholders(runIds);
   const pingFinished = `CASE WHEN call.finished_at = '' THEN call.started_at ELSE call.finished_at END`;
-  const wantedSteps = onlyRuns
-    ? `SELECT id FROM step_stats WHERE run_id IN (${listed})`
-    : `SELECT id FROM step_stats WHERE run_id IN (${listed}) OR finished_at >= ?`;
+  const listed = runIds.length === 0 ? [] : ['run_id IN (:...runIds)'];
+  const wantedSteps = `SELECT id FROM step_stats WHERE ${(onlyRuns ? listed : [...listed, 'finished_at >= :since']).join(' OR ')}`;
   const scoped = onlyRuns || since !== null;
   const visitScope = scoped ? ` WHERE step.id IN (${wantedSteps})` : '';
   const pingScope = !scoped
     ? ''
     : onlyRuns
-      ? ` AND run.id IN (${listed})`
-      : ` AND (run.id IN (${listed}) OR ${pingFinished} >= ?)`;
-  let params: (string | number)[] = [];
-  if (onlyRuns) {
-    params = [...runIds, ...runIds];
-  } else if (since !== null) {
-    params = [...runIds, since, ...runIds, since];
-  }
-  const rows: (Omit<StatsStepRow, 'ping'> & StepRowExtras)[] = await manager.query(
-    `SELECT 0 AS ping, step.id AS statId, 0 AS callId, step.run_id AS runId, step.step AS step, COALESCE(NULLIF(step.runtime, ''), run.runtime) AS runtime,
-         step.model AS model, step.effort AS effort, step.status AS status, step.kill_reason AS killReason,
-         step.usd AS usd, step.tokens_in AS tokensIn, step.tokens_out AS tokensOut,
-         step.duration_ms AS durationMs, step.finished_at AS finishedAt, step.shell_edits AS shellEdits,
-         step.step_started_at AS stepStartedAt, step.started_at AS startedAt, step.report_ms AS reportMs
+      ? ' AND run.id IN (:...runIds)'
+      : ` AND (${[...(runIds.length === 0 ? [] : ['run.id IN (:...runIds)']), `${pingFinished} >= :since`].join(' OR ')})`;
+  const found = await rows<Omit<StatsStepRow, 'ping'> & StepRowExtras>(
+    manager,
+    `SELECT 0 AS ping, step.id AS "statId", 0 AS "callId", step.run_id AS "runId", step.step AS step, COALESCE(NULLIF(step.runtime, ''), run.runtime) AS runtime,
+         step.model AS model, step.effort AS effort, step.status AS status, step.kill_reason AS "killReason",
+         step.usd AS usd, step.tokens_in AS "tokensIn", step.tokens_out AS "tokensOut",
+         step.duration_ms AS "durationMs", step.finished_at AS "finishedAt", step.shell_edits AS "shellEdits",
+         step.step_started_at AS "stepStartedAt", step.started_at AS "startedAt", step.report_ms AS "reportMs"
        FROM step_stats step
        JOIN runs run ON run.id = step.run_id${visitScope}
        UNION ALL
@@ -113,13 +106,13 @@ export async function stepRows(
          0, ${pingFinished}, 0, NULL, NULL, NULL
        FROM agent_exchanges call JOIN runs run ON run.key = call.run_key
        WHERE call.kind = 'ping'${pingScope}
-       ORDER BY ping, statId, callId`,
-    params,
+       ORDER BY ping, "statId", "callId"`,
+    { since, runIds },
   );
   const steps: StatsStepRow[] = [];
   const stats: DurationRows['stats'] = [];
   const reportMs = new Map<number, number>();
-  for (const row of rows) {
+  for (const row of found) {
     // Plain assignments: this loop runs once for every step row of the range.
     const step: StatsStepRow = {
       runId: row.runId,

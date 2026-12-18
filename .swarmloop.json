@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "image": "node:22-bookworm",
+  "dockerfile": ".swarmloop/Dockerfile",
   "setup": "npm ci --prefix server && npm ci --prefix dashboard && bash scripts/ci-tools.sh lint",
   "checks": [
     {

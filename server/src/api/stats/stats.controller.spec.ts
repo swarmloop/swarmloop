@@ -11,7 +11,7 @@ import { StatsRepository } from '../../history/stats/stats.repository';
 import { checkInput } from '../../core/input/check-input';
 import { StatsReport } from './report';
 import { statsQuery } from './stats.controller';
-import { meterDatabase } from '../sqlite-meter.spec-helpers';
+import { meterDatabase } from '../database-meter.spec-helpers';
 import { rangeStart } from './stats';
 import { seedStatsFixture } from './stats-fixture.spec-helpers';
 
