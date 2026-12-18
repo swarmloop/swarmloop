@@ -3,12 +3,12 @@ import Link from 'next/link';
 import Box from '@mui/material/Box';
 import CheckCircle from '@mui/icons-material/CheckCircle';
 import ListItemButton from '@mui/material/ListItemButton';
-import SvgIcon from '@mui/material/SvgIcon';
 import Typography from '@mui/material/Typography';
 import type { BacklogFigures } from '@contract/backlog/figures';
 import { Segments } from '../../../components/ui/progress/segments';
 import { backlogPath } from '../../../lib/endpoints/backlog-path';
-import { WorkingIcon } from '../../run';
+import { NotStartedIcon } from '../../../components/ui/not-started-icon';
+import { toneColor, WorkingIcon } from '../../run';
 import {
   blockedWords,
   changedWords,
@@ -34,13 +34,9 @@ function StateIcon({ figures }: { figures: BacklogFigures }): ReactElement {
     return <CheckCircle fontSize="small" sx={{ color: 'success.main' }} titleAccess="Done" />;
   }
   if (figures.group === 'working' && figures.scope.working.count > 0) {
-    return <WorkingIcon fontSize="small" sx={{ color: 'var(--chart-active)' }} titleAccess="Running" />;
+    return <WorkingIcon fontSize="small" sx={{ color: toneColor('working') }} titleAccess="Running" />;
   }
-  return (
-    <SvgIcon fontSize="small" sx={{ color: 'text.secondary' }} titleAccess="Not started">
-      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="2" />
-    </SvgIcon>
-  );
+  return <NotStartedIcon fontSize="small" sx={{ color: 'text.secondary' }} titleAccess="Not started" />;
 }
 
 function ActiveBar({ figures }: { figures: BacklogFigures }): ReactElement | null {

@@ -7,7 +7,8 @@ import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
 import { settled } from '@contract/steps/subtask';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
-import { duration, money } from '../../../lib/format/format';
+import { NotStartedIcon } from '../../../components/ui/not-started-icon';
+import { hoursMinutes, money } from '../../../lib/format/format';
 import { RunStateIcon } from '../../run';
 import { taskWord } from './task-word';
 import { DragHandle } from '../drag/row-handle';
@@ -92,6 +93,15 @@ function TitleLine({ task }: { task: Task }): ReactElement {
   );
 }
 
+/** The state icon of a row: a hollow circle while the task has not started, else the icon of its state, a skipped task with no run included. */
+function RowIcon({ task }: { task: Task }): ReactElement {
+  const word = taskWord(task);
+  if (task.runKey !== null || settled(task)) {
+    return <RunStateIcon view={word} size={16} />;
+  }
+  return <NotStartedIcon titleAccess={word.word} sx={{ fontSize: 16, color: 'text.secondary', flexShrink: 0 }} />;
+}
+
 const FIGURE = { fontFamily: 'var(--font-mono)', textAlign: 'right', whiteSpace: 'nowrap' } as const;
 
 /** The right of a row's first line: what an Up next row waits for or Run now, Merge, then the time and the money in their columns. */
@@ -119,11 +129,15 @@ function Aside({ view, task, owner, onView, place }: TaskLineProps): ReactElemen
       {owner && task.waitsForOk ? <MergeCell view={view} task={task} onView={onView} /> : null}
       {task.elapsedMs > 0 ? (
         <Typography component="span" variant="caption" sx={{ ...FIGURE, minWidth: { md: 72 } }}>
-          {duration(task.elapsedMs)}
+          {hoursMinutes(task.elapsedMs)}
         </Typography>
       ) : null}
       {task.usd > 0 ? (
-        <Typography component="span" variant="caption" sx={{ ...FIGURE, minWidth: { md: 64 } }}>
+        <Typography
+          component="span"
+          variant="caption"
+          sx={{ ...FIGURE, minWidth: { md: 64 }, color: 'secondary.main' }}
+        >
           {money(task.usd)}
         </Typography>
       ) : null}
@@ -167,7 +181,7 @@ export function TaskLine(props: TaskLineProps): ReactElement {
         )}
       </Box>
       <Box sx={{ gridColumn: 2, gridRow: 1, display: 'flex', alignItems: 'center', height: 24 }}>
-        <RunStateIcon view={taskWord(task)} size={16} />
+        <RowIcon task={task} />
       </Box>
       <Box sx={{ gridColumn: 3, gridRow: 1, minWidth: 0 }}>
         <TitleLine task={task} />

@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runBacklogTaskNow } from '../../../lib/endpoints/backlog-endpoints';
+import { PHASES } from '@contract/steps/steps';
 import { backlogView, task } from '../../../test/fixtures/backlog-fixtures';
 import { TaskLine, type TaskLineProps } from './task-line';
 
@@ -40,12 +41,12 @@ beforeEach(() => {
 describe('TaskLine', () => {
   it('links the title to the run and shows slug, time and money with an empty toggle cell for a plain task', () => {
     const row = within(
-      line({ key: 'run-1', runKey: 'run-1', run: working, step: 'implement', elapsedMs: 90_000, usd: 1.5 }),
+      line({ key: 'run-1', runKey: 'run-1', run: working, step: 'implement', elapsedMs: 22_380_000, usd: 1.5 }),
     );
 
     expect(row.getByRole('link', { name: 'Pay by card' })).toHaveAttribute('href', '/runs/run-1');
     expect(row.getByText('pay-by-card')).toBeInTheDocument();
-    expect(row.getByText('1m 30s')).toBeInTheDocument();
+    expect(row.getByText('6 h 13 min')).toBeInTheDocument();
     expect(row.getByText('$1.50')).toBeInTheDocument();
     expect(row.getByTestId('toggle-cell')).toBeEmptyDOMElement();
     expect(row.queryByRole('button', { name: /subtasks of/ })).not.toBeInTheDocument();
@@ -134,17 +135,43 @@ describe('TaskLine', () => {
       line({
         runKey: 'run-1',
         run: working,
-        elapsedMs: 90_000,
+        elapsedMs: 22_380_000,
         usd: 1.5,
         subtaskCounts: { merged: 1, running: 1, waiting: 1, total: 3 },
       }),
     );
     const titleLine = row.getByRole('link', { name: 'Pay by card' }).parentElement!;
 
-    expect(row.getByText('1m 30s')).toBeInTheDocument();
+    expect(row.getByText('6 h 13 min')).toBeInTheDocument();
     expect(row.getByText('$1.50')).toBeInTheDocument();
     expect(within(titleLine).getByText('3 subtasks · 1 merged')).toBeInTheDocument();
     expect(within(titleLine).queryByRole('img', { name: /Subtasks/ })).not.toBeInTheDocument();
     expect(row.getByRole('img', { name: /Subtasks/ })).toBeInTheDocument();
+  });
+
+  it('draws the money in the money colour, not the text colour of the time', () => {
+    const row = within(line({ runKey: 'run-1', run: working, elapsedMs: 60_000, usd: 4 }));
+
+    expect(getComputedStyle(row.getByText('$4.00')).color).not.toBe(getComputedStyle(row.getByText('1 min')).color);
+  });
+
+  it('draws a hollow circle for a task that has not started, and the icon of its run state once it has', () => {
+    const waiting = within(line({ runKey: null, status: 'waiting' }));
+    const circle = waiting.getByRole('img', { name: 'Waiting to start' }).querySelector('circle');
+
+    expect(circle).toHaveAttribute('fill', 'none');
+  });
+
+  it('keeps the skipped icon, not the hollow circle, for a planned task that was skipped and never had a run', () => {
+    const row = within(line({ runKey: null, status: 'skipped' }));
+    const icon = row.getByRole('img', { name: /skipped/i });
+
+    expect(icon.querySelector('circle')).toBeNull();
+  });
+
+  it('puts the phase words of the step bar apart with a dot between each two', () => {
+    const row = within(line({ runKey: 'run-1', run: working, step: 'checks' }));
+
+    expect(row.getAllByText('·')).toHaveLength(PHASES.length - 1);
   });
 });

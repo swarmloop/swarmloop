@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import type { BacklogFigures } from '@contract/backlog/figures';
 import { describe, expect, it } from 'vitest';
+import { RunStateIcon } from '../../run';
 import { backlogFiguresView } from '../../../test/fixtures/backlog-figures-fixtures';
 import { BacklogRow } from './backlog-row';
 
@@ -11,6 +12,12 @@ describe('BacklogRow', () => {
     render(<BacklogRow figures={working} selected={false} />);
 
     expect(screen.getByTitle('Running')).toBeInTheDocument();
+    const { container } = render(
+      <RunStateIcon view={{ word: 'Working', tip: '', tone: 'working', icon: 'working' }} />,
+    );
+    expect(getComputedStyle(screen.getByTitle('Running')).color).toBe(
+      getComputedStyle(container.querySelector('svg') as SVGElement).color,
+    );
     expect(screen.getByText(/^\d+\/\d+$/)).toBeInTheDocument();
     expect(screen.getByText('1 blocked')).toBeInTheDocument();
     const keys = screen.getAllByTestId('segment').map((segment) => segment.getAttribute('data-key'));

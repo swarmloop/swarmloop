@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { cores, dayLabel, localDay, memory, relative, tokens, wholeDollars } from './format.ts';
+import { cores, dayLabel, hoursMinutes, localDay, memory, relative, tokens, wholeDollars } from './format.ts';
+
+describe('hoursMinutes', () => {
+  it('reads hours and minutes, minutes alone, and under a minute', () => {
+    assert.equal(hoursMinutes(6 * 3_600_000 + 13 * 60_000), '6 h 13 min');
+    assert.equal(hoursMinutes(120 * 3_600_000), '120 h 0 min');
+    assert.equal(hoursMinutes(27 * 60_000), '27 min');
+    assert.equal(hoursMinutes(59_000), 'under 1 min');
+  });
+});
 
 describe('tokens', () => {
   it('shows an integer under 1,000 and the nearest thousand as k', () => {
