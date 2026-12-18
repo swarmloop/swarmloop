@@ -14,12 +14,14 @@ export function TaskEditorDialog({
   view,
   task,
   milestone,
+  owner,
   onView,
   onClose,
 }: {
   view: BacklogView;
   task?: Task;
   milestone: number | null;
+  owner?: boolean;
   onView: (view: BacklogView) => void;
   onClose: () => void;
 }): ReactElement {
@@ -34,6 +36,7 @@ export function TaskEditorDialog({
             task={task}
             detail={detail ?? undefined}
             milestone={milestone}
+            owner={owner}
             onView={onView}
             onDone={onClose}
           />

@@ -4,7 +4,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { duration, when } from '../../../lib/format/format';
 import { figureSx } from '../figure-style';
-import { Segments } from '../segments';
+import { Segments } from '../../../components/ui/progress/segments';
 
 function stateWords(time: OverviewTime): string {
   if (time.finished) return 'done';

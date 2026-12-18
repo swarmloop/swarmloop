@@ -5,7 +5,6 @@ import type {
   BacklogTaskDetail,
   BacklogView,
 } from '@contract/backlog/backlog';
-import { milestoneWork } from '@contract/steps/milestone-work';
 import type { BacklogChatView, BacklogItemsPart, BacklogMessageView } from '@contract/backlog/chat';
 import type { ListChanges } from '@contract/views/list-changes';
 
@@ -54,7 +53,8 @@ export function task(overrides: Partial<Task> = {}): Task {
     elapsedMs: 0,
     etaMs: null,
     mergeRequests: [],
-    subtaskCounts: {},
+    mergedAt: null,
+    subtaskCounts: null,
     ...overrides,
   };
 }
@@ -84,9 +84,8 @@ export function backlogView(overrides: Partial<BacklogView> = {}): BacklogView {
   };
 }
 
-/** The summary the list answers for a backlog: the figures of its active milestone as its full view gives them. */
+/** The summary the list answers for a backlog. */
 export function summaryOf(view: BacklogView): BacklogSummary {
-  const current = view.milestones.find((item) => item.status === 'active');
   const { name, repositories, mergeMode, paused } = view;
   return {
     name,
@@ -94,15 +93,6 @@ export function summaryOf(view: BacklogView): BacklogSummary {
     mergeMode,
     paused,
     milestones: view.milestones.map(({ number, title, status }) => ({ number, title, status })),
-    active: current
-      ? {
-          number: current.number,
-          settled: milestoneWork(view, current.number).settled,
-          total: milestoneWork(view, current.number).total,
-          usd: current.cost.usd,
-          etaMs: current.etaMs,
-        }
-      : null,
     changedAt: '2026-01-01T10:00:00.000Z',
     lastMessageAt: null,
   };
@@ -214,16 +204,53 @@ export function boardBacklog(): BacklogView {
         step: 'implement',
         usd: 3,
         elapsedMs: 240_000,
-        subtaskCounts: { running: 2 },
+        subtaskCounts: { merged: 0, running: 2, waiting: 0, total: 2 },
       }),
       boardTask('f123', 3, { status: 'running', runKey: 'run-f123', run: ASKING }),
       boardTask('f124', 4),
+      ...mergedBoardTasks(),
       boardTask('f130', 0, { milestone: 2 }),
       boardTask('f131', 0, { milestone: 3 }),
-      boardTask('f132', 0, { milestone: 4, status: 'merged', runKey: 'run-f132' }),
+      boardTask('f132', 0, {
+        milestone: 4,
+        status: 'merged',
+        runKey: 'run-f132',
+        mergedAt: '2026-01-05T10:00:00.000Z',
+      }),
       boardTask('f133', 0, { milestone: null }),
     ],
   });
+}
+
+/** The slug of the merged epic of milestone 1: its subtasks are all merged. */
+export const MERGED_EPIC_SLUG = 'f140';
+
+/** Seven merged tasks of milestone 1, the newest first by their slug number: the epic f140 and six plain tasks. */
+function mergedBoardTasks(): Task[] {
+  return Array.from({ length: 7 }, (_, index) => {
+    const slug = index === 0 ? MERGED_EPIC_SLUG : `f14${index}`;
+    return boardTask(slug, index + 10, {
+      status: 'merged',
+      runKey: `run-${slug}`,
+      usd: 4 + index,
+      elapsedMs: 3_600_000 + index * 600_000,
+      mergedAt: `2026-01-0${7 - index}T10:00:00.000Z`,
+      subtaskCounts: index === 0 ? { merged: 3, running: 0, waiting: 0, total: 3 } : null,
+    });
+  });
+}
+
+/** The three merged subtask lines of the merged epic, as its row reads them when it opens. */
+export function mergedSubtaskLines(): BacklogSubtaskView[] {
+  return ['Write the model', 'Write the route', 'Write the page'].map((title, index) => ({
+    title,
+    state: 'done',
+    status: 'merged',
+    step: null,
+    runKey: `run-${MERGED_EPIC_SLUG}-${index + 1}`,
+    usd: 2,
+    elapsedMs: 180_000,
+  }));
 }
 
 /** The two subtask lines of the board's task f122, as its row reads them when it opens. */
@@ -231,6 +258,7 @@ export function boardSubtaskLines(): BacklogSubtaskView[] {
   const line = (title: string, runKey: string): BacklogSubtaskView => ({
     title,
     state: 'working',
+    status: 'running',
     step: 'implement',
     runKey,
     usd: 1.5,

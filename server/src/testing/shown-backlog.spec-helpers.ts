@@ -43,7 +43,7 @@ export async function opened(
   const earlier = new Map(held?.view.tasks.map((task) => [task.slug, task.revision]));
   const kept = (slug: string, revision: number) =>
     held !== null && held !== undefined && earlier.get(slug) === revision;
-  const epics = view.tasks.filter((task) => Object.values(task.subtaskCounts).some((count) => (count ?? 0) > 0));
+  const epics = view.tasks.filter((task) => task.subtaskCounts !== null);
   const [descriptions, decisions, lines] = await Promise.all([
     Promise.all(
       view.tasks.map(async (task) =>

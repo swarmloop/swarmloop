@@ -31,9 +31,6 @@ export interface SummaryTask {
   run: SummaryRun | null;
 }
 
-/** An aggregate of the rows of every backlog, grouped by backlog or milestone id. */
-type ByIdRows = { id: number; usd: number | null }[];
-
 /** The few aggregate reads behind the backlog list. None reads a task's prompt, a decision, an event or a requirement. */
 @Injectable()
 export class BacklogSummaryReads {
@@ -83,25 +80,6 @@ export class BacklogSummaryReads {
       depends: [...(slugs.get(row.id) ?? []), ...(JSON.parse(row.dependsRefs) as string[])],
       run: isStartedRun(row) ? row : null,
     }));
-  }
-
-  /** What the tasks of each milestone spent, their subtasks included, by milestone id. */
-  async taskSpend(milestoneIds: readonly number[]): Promise<Map<number, number>> {
-    if (milestoneIds.length === 0) return new Map();
-    const marks = milestoneIds.map(() => '?').join(', ');
-    // Each run keeps its own spend: the task's run and its subtasks' runs, one indexed read each.
-    const rows: ByIdRows = await this.dataSource.query(
-      `SELECT id, SUM(usd) AS usd FROM (
-         SELECT task.milestone_id AS id, task.spent_usd AS usd FROM runs task
-         WHERE task.milestone_id IN (${marks})
-         UNION ALL
-         SELECT task.milestone_id AS id, child.spent_usd AS usd FROM runs task
-         JOIN runs child ON child.parent_run_id = task.id
-         WHERE task.milestone_id IN (${marks})
-       ) GROUP BY id`,
-      [...milestoneIds, ...milestoneIds],
-    );
-    return new Map(rows.map((row) => [row.id, Number(row.usd) || 0]));
   }
 
   /** When each backlog, or the one with this id, last changed: the newest of its tasks' runs, its milestones and the backlog itself, by backlog id. */

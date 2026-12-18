@@ -5,7 +5,7 @@ import Typography from '@mui/material/Typography';
 import { money } from '../../lib/format/format';
 import { stepLabel } from '../run';
 import { figureSx } from './figure-style';
-import { Segments, type Segment } from './segments';
+import { Segments, type Segment } from '../../components/ui/progress/segments';
 
 interface Bar {
   segments: Segment[];

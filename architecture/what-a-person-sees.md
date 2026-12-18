@@ -36,8 +36,15 @@ Its screens:
   The flow is sent to a room as the top-level parts that changed since the last one that room got, with removed keys named; the first message after `watch` is the whole view.
   The step view is read again when a visit of the step starts or ends (the step chip's attempts or status), not on every revision of the run.
   One shared file, `server/src/contract/views/live-parts.ts`, holds the rules of a part for the server, the dashboard and the whole-flow spec helper.
-- **Backlogs:** one table per backlog, grouped by milestone (active, queued, proposed, accepted folded, then `Backlog items`); a task is a row with its order, state, dependencies, cost and time, and opens to its subtasks or, when it has not split, to its description and editor; tasks and milestones are put in order by dragging, with mouse, touch or keyboard; picking a backlog in the list opens it without scrolling the list or the page, and the Planner chat's message box takes no focus on its own;
-- **Planner panel:** the backlog's chat and events, opened from the `Planner` button in the header on every screen, on one conversation; a task's or a run's page adds that task to the message as a chip; the chat shows a turn at work and where each of the person's messages stands;
+- **Backlogs:** the page of one backlog shows its milestone at a glance:
+  a backlog switch with one pill per backlog and its active milestone's percent, `All backlogs` (the Overview) and `+ New backlog`;
+  a milestone switch with the pills of the Overview, the proposed milestones included;
+  the milestone's title and goal with three chips (the state in words, the running count, main) and its repositories, beside the state card (the state with Pause, Resume or Start, `N of M merged`, the one bar, money, time left, merge mode), which stack on a narrow area;
+  the tabs `Tasks <n>` and `Planner chat`, a path segment each (`/backlogs/<name>` and `/backlogs/<name>/chat`);
+  the Tasks tab holds the three sections Running, Up next (three shown, in order, put in order by dragging with mouse, touch or keyboard, with Run now or `waits for <slug>`) and Merged (five shown, latest first), every task, epic and subtask row opening its run, then the folded Requirements and the folded milestones' order, where queued and proposed milestones are put in order by dragging;
+  the list on the left groups the backlogs as Working, Not started and Done, with every figure from the Overview's computation;
+  picking a backlog in the list opens it without scrolling the list or the page, and the Planner chat's message box takes no focus on its own;
+- **Planner panel:** the backlog's chat and events, opened from the `Planner` button in the header on every screen, on one conversation; a task's or a run's page adds that task to the message as a chip; the chat shows a turn at work and where each of the person's messages stands, and each decision as a small grey `planner decided:` line among the messages;
 - **Stats, Settings, Connections:** Stats opens with the At a glance section (the header with its range, what needs a person, the parts and the readiness line), whose range is the `period` word of the URL, above the statistics, which keep their own `range` word.
   Settings' Server section is read only except its Retention choice, which an admin changes; its groups, order and descriptions are those of `defaults.env`, read once through `DefaultsLayout`.
 
