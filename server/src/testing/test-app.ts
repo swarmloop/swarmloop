@@ -47,7 +47,6 @@ import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { RunListRows } from '../api/run-queries/run-list/rows';
 import { RunUsageReader } from '../api/run-usage';
 import { EtaSummary } from '../pipeline/eta-summary';
-import { RunEtaKeeper } from '../pipeline/run-eta-keeper';
 import { RunRebaseService } from '../api/run-commands/run-rebase.service';
 import { ReadinessController } from '../api/system/readiness.controller';
 import { RunsController } from '../api/runs.controller';
@@ -307,7 +306,6 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       RunListRows,
       RunUsageReader,
       EtaSummary,
-      RunEtaKeeper,
       RunCommandsService,
       RunAnswersService,
       RunSubtaskCommandsService,
