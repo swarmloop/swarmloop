@@ -12,12 +12,16 @@ import { needsYou } from '@contract/views/run-list';
 import { BacklogLabel } from '../../../components/ui/backlog-label';
 import { openRunMs } from '../../../lib/format/elapsed';
 import type { epicFigures } from '@contract/steps/epic-figures';
+import { etaAt } from '@contract/views/eta';
+import type { RunEta } from '@contract/views/eta';
 import { etaText } from '../../../lib/format/eta-words';
-import { duration, money, when } from '../../../lib/format/format';
+import { hoursMinutes, money, when } from '../../../lib/format/format';
 import { RunStateIcon, runWord, toneColor } from '../../run';
 import { ProgressBar } from '../../../components/ui/progress-bar';
 import { RowDelete, useRowReveal } from './row-delete';
 import { rowButtonSx } from './row-style';
+
+const MONO = 'var(--font-mono)';
 
 const ELLIPSIS = {
   display: '-webkit-box',
@@ -27,7 +31,7 @@ const ELLIPSIS = {
   overflowWrap: 'anywhere',
 } as const;
 
-/** The line under the title: a run that needs you says its state in its tone; any other the step, time and cost. */
+/** The line under the title: a run that needs you says its state in its tone; any other the step, time and cost, the cost in the money colour. */
 function RowFigures({
   run,
   view,
@@ -52,8 +56,8 @@ function RowFigures({
   }
   const parts = [
     { text: step },
-    { text: figures?.time ?? duration(totals.durationMs), tip: figures?.timeTip },
-    { text: figures?.money ?? money(totals.usd), tip: figures?.moneyTip },
+    { text: figures?.time ?? hoursMinutes(totals.durationMs), tip: figures?.timeTip },
+    { text: figures?.money ?? money(totals.usd), tip: figures?.moneyTip, sx: { fontFamily: MONO, color: 'secondary.main' } },
   ].filter((part) => part.text);
   return (
     <>
@@ -62,15 +66,26 @@ function RowFigures({
           {index > 0 ? ' · ' : null}
           {part.tip ? (
             <Tooltip title={part.tip}>
-              <span>{part.text}</span>
+              <Box component="span" sx={part.sx}>
+                {part.text}
+              </Box>
             </Tooltip>
           ) : (
-            part.text
+            <Box component="span" sx={part.sx}>
+              {part.text}
+            </Box>
           )}
         </Fragment>
       ))}
     </>
   );
+}
+
+/** The estimate at the right of a row: `~24 min` while it has a time, the words of etaText otherwise; the tooltip is etaText's. */
+function etaOfRow(eta: RunEta, now: number): { text: string; tip: string } {
+  const words = etaText(eta, now);
+  const { leftMs } = etaAt(eta, now);
+  return leftMs === null ? words : { text: `~${hoursMinutes(leftMs)}`, tip: words.tip };
 }
 
 /** One run: its state icon, title and time left, then its step, time and cost, its backlog and its step bar. */
@@ -101,7 +116,7 @@ export function RunRow({
   const step = view.tone === 'working' && run.state !== 'done' ? run.currentStep.replace(/[-_]/g, ' ') : '';
   // An epic's time is the server's wall clock; any other run adds the step it is in, which `durationMs` leaves out.
   const totals = run.epic ?? { durationMs: run.durationMs + openRunMs(run, now), usd: run.usd };
-  const eta = run.eta ? etaText(run.eta, now) : null;
+  const eta = run.eta ? etaOfRow(run.eta, now) : null;
   return (
     <ListItem disablePadding disableGutters sx={{ mb: 0.5 }} {...handlers}>
       <ListItemButton
@@ -118,7 +133,7 @@ export function RunRow({
               <RunStateIcon view={view} size={16} />
             </Box>
             <Tooltip title={`Started ${when(run.createdAt)} · Last change ${when(run.updatedAt)}`}>
-              <Typography variant="body2" sx={{ fontWeight: 500, flex: 1, minWidth: 0, ...ELLIPSIS }}>
+              <Typography variant="body2" sx={{ fontWeight: 600, flex: 1, minWidth: 0, ...ELLIPSIS }}>
                 {run.title}
               </Typography>
             </Tooltip>
@@ -127,7 +142,7 @@ export function RunRow({
                 <Typography
                   variant="caption"
                   color="text.secondary"
-                  sx={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}
+                  sx={{ flexShrink: 0, fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }}
                 >
                   {eta.text}
                 </Typography>

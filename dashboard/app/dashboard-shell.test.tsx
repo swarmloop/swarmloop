@@ -10,11 +10,11 @@ import { getSession, listProjects, listRemote, listRuns, removeRun } from '../li
 import { pageScroll, scrollPageDown } from '../test/environment/fake-navigation';
 import { receive } from '../test/environment/fake-socket';
 import { flowView, runSummary } from '../test/fixtures/fixtures';
-import { useRunsList } from '../features/runs';
+import { RunsScreen, useRunsList } from '../features/runs';
 import { useLiveActions } from '../features/shell';
 import { QueryWrapper } from '../test/render/query-wrapper';
 import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
-import { listRunsFrom } from '../test/fixtures/runs-page';
+import { listRunsFrom, runsPage } from '../test/fixtures/runs-page';
 import { fakeIntersectionObserver } from '../test/environment/intersection-observer';
 import { mediaWidth } from '../test/environment/viewport';
 import { DashboardShell } from './dashboard-shell';
@@ -282,6 +282,86 @@ describe('Shell at 375 px', () => {
   });
 });
 
+describe('The Runs page with its left list', () => {
+  mediaWidth(1280);
+
+  const swarmloop = { name: 'swarmloop', task: 'task', milestone: null };
+  const finished = (key: string, backlog: typeof swarmloop): RunSummary => ({
+    ...runSummary(),
+    key,
+    name: key,
+    title: `Finished ${key}`,
+    status: 'done',
+    state: 'done',
+    outcome: 'merged',
+    endedAt: new Date().toISOString(),
+    backlog,
+  });
+  const working = { ...runSummary(), key: 'work-1', name: 'Work one', title: 'Work one', backlog: swarmloop };
+  const failed = {
+    ...runSummary(),
+    key: 'need-1',
+    name: 'Needs one',
+    title: 'Needs one',
+    status: 'failed',
+    state: 'failed' as const,
+  };
+  const rows = [
+    working,
+    failed,
+    finished('done-a', swarmloop),
+    finished('done-b', swarmloop),
+    finished('done-c', { ...swarmloop, name: 'blog' }),
+  ];
+
+  it('shows the filtered Done runs in the table and the unfiltered active runs in the left list, live', async () => {
+    const user = userEvent.setup({ delay: null });
+    window.history.pushState(null, '', '/runs?show=done&backlog=swarmloop');
+    vi.mocked(listRuns).mockImplementation(listRunsFrom(rows));
+    renderShell(<RunsScreen backlogs={['blog', 'swarmloop']} />);
+
+    expect(await screen.findByText('Finished done-a')).toBeInTheDocument();
+    expect(screen.getByText('Finished done-b')).toBeInTheDocument();
+    expect(screen.queryByText('Finished done-c')).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Runs' }),
+    ).toHaveAttribute('aria-current', 'page');
+
+    act(() => receive('runs', runsPage(rows, { part: 'active' })));
+
+    expect(await screen.findByRole('heading', { name: 'Active runs 2' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Needs you 1')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Working' })).getByText('Working 1')).toBeInTheDocument();
+    expect(screen.getByText('Finished done-a')).toBeInTheDocument();
+
+    const ended = { ...working, status: 'done', state: 'done' as const, outcome: 'merged' as const };
+    const after = rows.map((run) => (run.key === working.key ? ended : run));
+    act(() => receive('run', { rows: [ended], removed: [], counts: runsPage(after, { part: 'active' }).counts }));
+
+    expect(await screen.findByRole('heading', { name: 'Active runs 1' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Working' })).not.toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Needs one'));
+
+    expect(window.location.pathname).toBe('/runs/need-1');
+  });
+});
+
+describe('Shell on /runs at 375 px', () => {
+  mediaWidth(375);
+
+  it('keeps the run list in the drawer that the menu button opens, like every other page', async () => {
+    const user = userEvent.setup({ delay: null });
+    window.history.pushState(null, '', '/runs');
+    renderShell();
+
+    expect(screen.queryByRole('heading', { name: /^Active runs/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open the list of runs' }));
+
+    expect(await screen.findByRole('heading', { name: /^Active runs/ })).toBeInTheDocument();
+  });
+});
+
 describe('Shell at 1280 px', () => {
   mediaWidth(1280);
 
@@ -410,21 +490,14 @@ describe('Shell on /runs at 1280 px', () => {
     window.history.pushState(null, '', '/runs');
   });
 
-  it('has no run column and no left margin, keeps the nav in the header and opens the drawer with the menu button', async () => {
-    const user = userEvent.setup({ delay: null });
+  it('shows the run column beside the page with the nav in the header, and has no menu button', async () => {
     vi.mocked(getSession).mockResolvedValue({ user: 'octocat' });
     renderShell();
 
+    expect(await screen.findByRole('heading', { name: /^Active runs/ })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
-    expect(screen.queryByText('Active runs')).not.toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveStyle({ marginLeft: '0px' });
-
-    await user.click(screen.getByRole('button', { name: 'Open the main menu' }));
-
-    const drawer = await screen.findByRole('presentation');
-    expect(within(drawer).getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
-    expect(within(drawer).getByRole('button', { name: /octocat/ })).toBeInTheDocument();
-    expect(within(drawer).queryByRole('heading', { name: /Active runs/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Open the/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveStyle({ marginLeft: '360px' });
   });
 
   it('gives the page the shell openRun, which lands on /runs/<key> without scrolling the page', async () => {
@@ -439,29 +512,50 @@ describe('Shell on /runs at 1280 px', () => {
   });
 
   it('shows the column placeholders, not the Runs page view, until the column has its own active list', async () => {
-    const user = userEvent.setup({ delay: null });
     const shop = { name: 'shop', task: 'task', milestone: null };
     const merged = { ...runSummary(), state: 'done' as const, outcome: 'merged' as const, backlog: shop };
     vi.mocked(listRuns).mockImplementation((query) =>
       query.part === 'active' ? new Promise(() => undefined) : listRunsFrom([merged])(query),
     );
     function FilteredView() {
-      const { showList, openRun, runs } = useRunsList();
+      const { showList, runs } = useRunsList();
       useEffect(() => showList('done', '', { backlog: 'shop' }), [showList]);
-      return (
-        <button type="button" onClick={() => openRun('run-1')}>
-          Open {runs.length} through the list
-        </button>
-      );
+      return <p>The page holds {runs.length}</p>;
     }
     renderShell(<FilteredView />);
-    await user.click(await screen.findByRole('button', { name: 'Open 1 through the list' }));
 
-    expect(await screen.findByLabelText('Loading runs')).toBeInTheDocument();
+    expect(await screen.findByText('The page holds 1')).toBeInTheDocument();
+    expect(screen.getByLabelText('Loading runs')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Active runs' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Done' })).toBeInTheDocument();
     expect(screen.queryByText(/^Nothing running/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Working' })).not.toBeInTheDocument();
+
+    act(() => receive('runs', runsPage([runSummary()], { part: 'active' })));
+
+    expect(await screen.findByRole('heading', { name: 'Active runs 1' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Loading runs')).not.toBeInTheDocument();
+  });
+
+  it("reads the column's own active list over HTTP while the page holds another view, with no socket", async () => {
+    const shop = { name: 'shop', task: 'task', milestone: null };
+    const merged = {
+      ...runSummary(),
+      key: 'm-1',
+      title: 'Merged one',
+      state: 'done' as const,
+      outcome: 'merged' as const,
+      backlog: shop,
+    };
+    vi.mocked(listRuns).mockImplementation(listRunsFrom([runSummary(), merged]));
+    function FilteredView() {
+      const { showList } = useRunsList();
+      useEffect(() => showList('done', '', { backlog: 'shop' }), [showList]);
+      return null;
+    }
+    renderShell(<FilteredView />);
+
+    expect(await screen.findByRole('heading', { name: 'Active runs 1' })).toBeInTheDocument();
+    expect(screen.getByText('Run one')).toBeInTheDocument();
+    expect(screen.queryByText('Merged one')).not.toBeInTheDocument();
   });
 
   it('opens the one remove dialog from askRemove', async () => {

@@ -2,10 +2,13 @@
 
 import { useState } from 'react';
 import type { ReactElement } from 'react';
+import Search from '@mui/icons-material/Search';
 import Box from '@mui/material/Box';
+import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import { localDay } from '../../../lib/format/format';
+import { FilterSelect } from './filter-select';
 import type { RunsView, RunsWords } from './view-words';
 
 const OUTCOMES = ['merged', 'closed', 'skipped', 'failed'] as const;
@@ -37,6 +40,12 @@ function endedChoice(ended: RunsView['ended'], now: number): string {
   return preset?.value ?? RANGE;
 }
 
+/** The words of a choice of Ended, as its option reads. */
+function endedWords(choice: string): string {
+  if (choice === ANY) return 'Any time';
+  return choice === RANGE ? 'A range' : (PRESETS.find((one) => one.value === choice)?.label ?? '');
+}
+
 function EndedControl({
   ended,
   now,
@@ -57,14 +66,7 @@ function EndedControl({
   };
   return (
     <>
-      <TextField
-        select
-        size="small"
-        label="Ended"
-        value={choice}
-        onChange={(e) => pick(e.target.value)}
-        sx={{ ...CONTROL_SX, ...TOUCH }}
-      >
+      <FilterSelect label="Ended" value={choice} chosen={endedWords(choice)} onChange={pick}>
         <MenuItem value={ANY}>Any time</MenuItem>
         {PRESETS.map((one) => (
           <MenuItem key={one.value} value={one.value}>
@@ -72,7 +74,7 @@ function EndedControl({
           </MenuItem>
         ))}
         <MenuItem value={RANGE}>A range</MenuItem>
-      </TextField>
+      </FilterSelect>
       {choice === RANGE ? (
         <>
           <TextField
@@ -122,25 +124,33 @@ export function FilterBar({
     if (value !== view.q) onChange({ filter: value === '' ? null : value });
   };
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, alignItems: 'center' }}>
       <TextField
         size="small"
-        label="Title, key or task"
+        placeholder="Title, key or task"
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') commit(text);
         }}
         onBlur={() => commit(text)}
-        sx={{ flex: '1 1 240px', ...TOUCH }}
+        slotProps={{
+          htmlInput: { 'aria-label': 'Title, key or task' },
+          input: {
+            startAdornment: (
+              <InputAdornment position="start">
+                <Search fontSize="small" aria-hidden />
+              </InputAdornment>
+            ),
+          },
+        }}
+        sx={{ flex: '1 1 240px', '& .MuiInputBase-root': { fontSize: 14, minHeight: { xs: 40, md: 'auto' } } }}
       />
-      <TextField
-        select
-        size="small"
+      <FilterSelect
         label="Backlog"
         value={view.backlog}
-        onChange={(e) => onChange({ backlog: e.target.value || null })}
-        sx={{ ...CONTROL_SX, ...TOUCH }}
+        chosen={view.backlog === ANY ? 'All' : view.backlog}
+        onChange={(value) => onChange({ backlog: value || null })}
       >
         <MenuItem value={ANY}>All</MenuItem>
         {backlogs.map((name) => (
@@ -148,14 +158,12 @@ export function FilterBar({
             {name}
           </MenuItem>
         ))}
-      </TextField>
-      <TextField
-        select
-        size="small"
+      </FilterSelect>
+      <FilterSelect
         label="Outcome"
         value={view.outcome ?? ANY}
-        onChange={(e) => onChange({ outcome: e.target.value || null })}
-        sx={{ ...CONTROL_SX, ...TOUCH }}
+        chosen={view.outcome ?? 'Any'}
+        onChange={(value) => onChange({ outcome: value || null })}
       >
         <MenuItem value={ANY}>Any</MenuItem>
         {OUTCOMES.map((outcome) => (
@@ -163,7 +171,7 @@ export function FilterBar({
             {outcome}
           </MenuItem>
         ))}
-      </TextField>
+      </FilterSelect>
       <EndedControl ended={view.ended} now={now} onChange={onChange} />
     </Box>
   );

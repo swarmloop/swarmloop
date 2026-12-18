@@ -17,9 +17,33 @@ describe('MainNav at 375 px', () => {
 describe('MainNav at 1280 px', () => {
   mediaWidth(1280);
 
-  it('sets no minimum height and marks the current page', () => {
+  it('sets no minimum height', () => {
     render(<MainNav />);
     expect(screen.getByRole('link', { name: 'Runs' })).not.toHaveStyle({ minHeight: '40px' });
+  });
+
+  it.each(['/runs', '/runs/run-x'])('links Runs to /runs and marks it on %s', (path) => {
+    window.history.pushState(null, '', path);
+    render(<MainNav />);
+
+    expect(screen.getByRole('link', { name: 'Runs' })).toHaveAttribute('href', '/runs');
     expect(screen.getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Backlogs' })).not.toHaveAttribute('aria-current');
+  });
+
+  it.each(['/', '/settings'])('marks no link on %s', (path) => {
+    window.history.pushState(null, '', path);
+    render(<MainNav />);
+
+    expect(screen.getByRole('link', { name: 'Runs' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Backlogs' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('marks Backlogs on a backlog page', () => {
+    window.history.pushState(null, '', '/backlogs/shop');
+    render(<MainNav />);
+
+    expect(screen.getByRole('link', { name: 'Backlogs' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Runs' })).not.toHaveAttribute('aria-current');
   });
 });

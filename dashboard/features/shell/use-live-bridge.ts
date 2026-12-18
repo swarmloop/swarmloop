@@ -31,6 +31,10 @@ interface LiveSnapshot {
   runs: RunSummary[];
   /** The rows of the active part with no text, no filter and no cursor, kept from the `runs` page and the `run` changes whatever view the list shows. */
   activeRuns: RunSummary[];
+  /** The counts of the parts for the active list, unfiltered, kept from the `runs` page and the `run` changes. */
+  activeCounts: PartCounts;
+  /** True once the active list has come from the socket or an API page of the plain active view. */
+  activeLoaded: boolean;
   /** True once the runs list has come from the API or the socket. */
   loaded: boolean;
   connected: boolean;
@@ -108,6 +112,8 @@ function createStore(): LiveStore {
   let snapshot: LiveSnapshot = {
     runs: [],
     activeRuns: [],
+    activeCounts: { active: 0, 'needs-you': 0, working: 0, done: 0, planned: 0, all: 0 },
+    activeLoaded: false,
     loaded: false,
     connected: false,
     connects: 0,
@@ -168,19 +174,7 @@ function createStore(): LiveStore {
       update({ view, runs: [], next: null, previous: null, listing: true });
     },
     setPage(page, query) {
-      if (!sameQuery(query, snapshot.view)) {
-        return;
-      }
-      rows.remember(page.runs);
-      update({
-        runs: page.runs,
-        counts: page.counts,
-        next: page.next,
-        previous: page.previous,
-        otherMatches: page.otherMatches,
-        loaded: true,
-        listing: false,
-      });
+      update(rows.onPage(snapshot, page, query));
     },
     watchRun(key) {
       if (key === watched) {
@@ -338,6 +332,14 @@ export function useBacklogLastMessage(name: string): string | null {
 /** The rows of the active part, kept live whatever view the run list shows. */
 export function useActiveRuns(): RunSummary[] {
   return useLiveBridge((snapshot) => snapshot.activeRuns);
+}
+
+/** The active runs with their counts, kept live whatever view the run list shows; `loaded` is false until the first of them arrives. */
+export function useActiveList(): { runs: RunSummary[]; counts: PartCounts; loaded: boolean } {
+  const runs = useLiveBridge((snapshot) => snapshot.activeRuns);
+  const counts = useLiveBridge((snapshot) => snapshot.activeCounts);
+  const loaded = useLiveBridge((snapshot) => snapshot.activeLoaded);
+  return { runs, counts, loaded };
 }
 
 /** A number that moves each time a command of no run ends. */

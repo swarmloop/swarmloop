@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ERROR_CODES } from '@contract/reasons/error-codes';
 import type { RunSummary } from '@contract/api';
 import { epicFigures } from '@contract/steps/epic-figures';
-import { duration, money } from '../../lib/format/format';
+import { hoursMinutes, money } from '../../lib/format/format';
 import { runSummary } from '../../test/fixtures/fixtures';
 import { mediaWidth } from '../../test/environment/viewport';
 import { epicOfThree, listCounts, listRun, renderList, STATE_RUNS, YESTERDAY } from './run-list.spec-helpers';
@@ -25,6 +25,8 @@ describe('RunList', () => {
 
     expect(screen.getByRole('heading', { name: 'Active runs 7' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'All runs →' })).toHaveAttribute('href', '/runs?show=all');
+    expect(screen.getByText('7')).toHaveStyle({ fontFamily: 'var(--font-mono)' });
+    expect(screen.getByRole('heading', { name: 'Active runs 7' })).toHaveStyle({ fontWeight: '600' });
   });
 
   it('has no filter field and no tabs', () => {
@@ -43,8 +45,8 @@ describe('RunList', () => {
     const sections = screen.getAllByRole('region').map((section) => section.getAttribute('aria-label'));
     expect(sections).toEqual(['Needs you', 'Working']);
     const needs = within(screen.getByRole('region', { name: 'Needs you' }));
-    expect(screen.getByText('Needs you 5')).toBeInTheDocument();
-    expect(screen.getByText('Working 9')).toBeInTheDocument();
+    expect(screen.getByText('Needs you 5')).toHaveStyle({ color: 'rgb(211, 47, 47)' });
+    expect(screen.getByText('Working 9')).toHaveStyle({ color: 'rgba(0, 0, 0, 0.6)' });
     expect(needs.getAllByText(/ run$/).map((node) => node.textContent)).toEqual(['Answer run', 'Failed run']);
     expect(within(screen.getByRole('region', { name: 'Working' })).getByText('Working run')).toBeInTheDocument();
   });
@@ -54,6 +56,8 @@ describe('RunList', () => {
 
     expect(screen.getByRole('link', { name: 'Planned 4' })).toHaveAttribute('href', '/runs?show=planned');
     expect(screen.getByRole('link', { name: 'Done 12' })).toHaveAttribute('href', '/runs?show=done');
+    expect(screen.getByText('12')).toHaveStyle({ color: 'rgba(0, 0, 0, 0.87)' });
+    expect(screen.getByRole('link', { name: 'Done 12' })).toHaveStyle({ color: 'rgba(0, 0, 0, 0.6)' });
   });
 
   it('says Nothing running with a link to the done runs', () => {
@@ -267,7 +271,7 @@ describe('RunList', () => {
     it('shows the epic total and the task summary, with one bar segment per group', () => {
       renderList(epic);
 
-      const line = screen.getByText('2h 6m').parentElement;
+      const line = screen.getByText('2 h 6 min').parentElement;
       expect(line).toHaveTextContent('$14.88');
       expect(line).toHaveTextContent('3 tasks · 1 merged · 1 blocked');
       expect(screen.getByRole('img', { name: '1 of 3 tasks merged' })).toHaveStyle({ height: '3px' });
@@ -277,7 +281,7 @@ describe('RunList', () => {
       const user = userEvent.setup({ delay: null });
       const figures = epicFigures(
         { epicUsd: 14.88, ownUsd: 1, epicMs: 126 * 60_000, taskCount: 3, workedMs: null },
-        { money, duration },
+        { money, duration: hoursMinutes },
       );
       renderList(epic);
 

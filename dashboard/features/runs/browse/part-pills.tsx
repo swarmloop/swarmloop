@@ -24,26 +24,34 @@ export function PartPills({
   onPick: (part: Part) => void;
 }): ReactElement {
   return (
-    <Box role="group" aria-label="Part" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-      {PARTS.map(({ part: own, label }) => (
-        <Chip
-          key={own}
-          clickable
-          color={own === part ? 'primary' : 'default'}
-          variant={own === part ? 'filled' : 'outlined'}
-          aria-pressed={own === part}
-          onClick={() => onPick(own)}
-          sx={{ minHeight: { xs: 40, md: 32 } }}
-          label={
-            <>
-              {label}{' '}
-              <Box component="span" sx={{ fontFamily: 'var(--font-mono)' }}>
-                {counts[own]}
-              </Box>
-            </>
-          }
-        />
-      ))}
+    <Box role="group" aria-label="Part" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25 }}>
+      {PARTS.map(({ part: own, label }) => {
+        const shown = own === part;
+        return (
+          <Chip
+            key={own}
+            clickable
+            variant="outlined"
+            aria-pressed={shown}
+            onClick={() => onPick(own)}
+            sx={{
+              height: { xs: 40, md: 34 },
+              borderRadius: 4,
+              fontSize: 14,
+              color: 'text.primary',
+              ...(shown ? { bgcolor: 'action.selected', '&:hover': { bgcolor: 'action.selected' } } : {}),
+            }}
+            label={
+              <>
+                {label}{' '}
+                <Box component="span" sx={{ fontFamily: 'var(--font-mono)', color: 'text.secondary' }}>
+                  {counts[own]}
+                </Box>
+              </>
+            }
+          />
+        );
+      })}
     </Box>
   );
 }

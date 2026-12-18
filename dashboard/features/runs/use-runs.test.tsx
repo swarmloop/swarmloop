@@ -175,6 +175,24 @@ describe('useRuns clock', () => {
     expect(shown() - start).toBe(1000);
   });
 
+  it('moves the time on every second for a working row of the left list while another view is held', async () => {
+    vi.useFakeTimers();
+    vi.mocked(listRuns).mockResolvedValue(runsPage([], { part: 'done' }));
+    function DoneNow() {
+      const { showList } = useLiveActions();
+      useEffect(() => showList('done', ''), [showList]);
+      return <NowProbe />;
+    }
+    render(<DoneNow />, { wrapper: LiveBridgeProvider });
+    await act(async () => {});
+    act(() => receive('runs', runsPage([{ ...runSummary(), status: 'running' }], { part: 'active' })));
+    const start = shown();
+
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(shown() - start).toBe(1000);
+  });
+
   it('keeps moving the time on when no run works, so relative times and day headers do not freeze', async () => {
     await renderAt('waiting');
     const start = shown();

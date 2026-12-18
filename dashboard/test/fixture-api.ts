@@ -21,24 +21,19 @@ const READINESS: ReadinessView = {
 const ME: MeView = { user: 'fixture', provider: 'fixture', avatarUrl: null, version: 'ae0a069', sourceUrl: null };
 
 async function fixtures() {
-  const [overview, picture, runs, base] = await Promise.all([
+  const [overview, picture, runs, base, { listedRuns }] = await Promise.all([
     import('./fixtures/overview-fixtures'),
     import('./fixtures/overview-picture'),
     import('./fixtures/runs-page'),
     import('./fixtures/fixtures'),
+    import('./fixtures/listed-runs'),
   ]);
   const rows = [
     overview.workingRun('run-working'),
     overview.questionRun('run-question'),
     overview.mergedRun('run-merged'),
   ];
-  const { ACTIVE_RUN_KEYS, LISTED_RUN_KEYS, listedRun } = await import('./fixtures/run-fixtures');
-  const listed = [
-    ...rows,
-    ...LISTED_RUN_KEYS.map((key, index) => listedRun(key, index)),
-    ...ACTIVE_RUN_KEYS.map((key) => overview.workingRun(key)),
-  ];
-  return { overview, picture, runs, base, rows, listed };
+  return { overview, picture, runs, base, rows, listed: listedRuns() };
 }
 
 export interface Answer {

@@ -13,7 +13,7 @@ vi.mock('../../lib/live', async () => (await import('../../test/environment/fake
 
 function Column() {
   const list = useRuns();
-  return <RunColumn {...list} selected="" onRetry={list.retry} onOpen={vi.fn()} onRemove={vi.fn()} />;
+  return <RunColumn now={list.now} error={list.error} selected="" onRetry={list.retry} onOpen={vi.fn()} onRemove={vi.fn()} />;
 }
 
 const run = (key: string, overrides: Partial<RunSummary> = {}): RunSummary => ({
