@@ -38,11 +38,24 @@ export function SeeAllLink(): ReactElement {
   );
 }
 
-/** Backlog, Planner chat and All statistics; All backlogs (no name) opens the backlog list and the planner without a backlog. */
+/** The footer: Backlog, Planner chat and All statistics, aligned right; All backlogs (no name) opens the backlog list and the planner without a backlog. */
 export function Links({ backlog }: { backlog: string | null }): ReactElement {
   const hrefOf = useWordHref();
   return (
-    <Box component="nav" aria-label="Links" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 3, rowGap: 0.5 }}>
+    <Box
+      component="nav"
+      aria-label="Links"
+      sx={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        justifyContent: 'flex-end',
+        columnGap: 3,
+        rowGap: 0.5,
+        borderTop: 1,
+        borderColor: 'divider',
+        pt: 2,
+      }}
+    >
       <MuiLink component={Link} href={backlogHref(backlog)} sx={linkSx}>
         Backlog
       </MuiLink>

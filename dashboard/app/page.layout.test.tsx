@@ -77,6 +77,27 @@ describe('Overview layout', () => {
     expect(css).not.toMatch(/@media[^{]*\{[^}]*overview-heading/);
   });
 
+  it('sets three money columns and two Working now columns from the same width, one column below it', async () => {
+    renderPage();
+    await pageRoot();
+    const tiles = screen.getByRole('region', { name: 'Money' }).firstElementChild as HTMLElement;
+    const cards = screen.getByRole('region', { name: 'Working now' }).querySelector('ul') as HTMLElement;
+    expect(getComputedStyle(tiles).gridTemplateColumns).toBe('minmax(0, 1fr)');
+    expect(getComputedStyle(cards).gridTemplateColumns).toBe('minmax(0, 1fr)');
+    const css = pageCss();
+    expect(css).toMatch(/@container \(min-width: 900px\)\{[^}]*grid-template-columns:repeat\(3, minmax\(0, 1fr\)\)/);
+    expect(css).toMatch(/@container \(min-width: 900px\)\{[^}]*grid-template-columns:repeat\(2, minmax\(0, 1fr\)\)/);
+  });
+
+  it('puts the links last as a footer aligned right under a divider line', async () => {
+    renderPage();
+    const page = await pageRoot();
+    const footer = screen.getByRole('navigation', { name: 'Links' });
+    expect(page.firstElementChild?.lastElementChild).toBe(footer);
+    expect(getComputedStyle(footer).justifyContent).toBe('flex-end');
+    expect(getComputedStyle(footer).borderTopWidth).toBe('1px');
+  });
+
   it('has no fixed height, and a long title wraps', async () => {
     renderPage();
     const page = await pageRoot();

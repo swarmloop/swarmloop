@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { OverviewRange } from '@contract/api';
-import { overviewView } from './fixtures/overview-fixtures';
+import { overviewPictureView } from './fixtures/overview-picture';
 
 const WEBSOCKET_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
@@ -71,7 +71,7 @@ function overviewAnswer(packet: string): string | null {
   if (query === null) {
     return null;
   }
-  return `${OVERVIEW_EVENT}${JSON.stringify({ ...overviewView(), range: query.range })}]`;
+  return `${OVERVIEW_EVENT}${JSON.stringify({ ...overviewPictureView(), range: query.range })}]`;
 }
 
 /** The packet that answers one a client sent: a Socket.IO connect gets its connect, a ping gets a pong, an `overview` query gets the fixture view, any other event gets none. */
