@@ -208,6 +208,7 @@ export function boardBacklog(): BacklogView {
       }),
       boardTask('f123', 3, { status: 'running', runKey: 'run-f123', run: ASKING }),
       boardTask('f124', 4),
+      ...mergedBoardTasks(),
       boardTask('f130', 0, { milestone: 2 }),
       boardTask('f131', 0, { milestone: 3 }),
       boardTask('f132', 0, {
@@ -219,6 +220,37 @@ export function boardBacklog(): BacklogView {
       boardTask('f133', 0, { milestone: null }),
     ],
   });
+}
+
+/** The slug of the merged epic of milestone 1: its subtasks are all merged. */
+export const MERGED_EPIC_SLUG = 'f140';
+
+/** Seven merged tasks of milestone 1, the newest first by their slug number: the epic f140 and six plain tasks. */
+function mergedBoardTasks(): Task[] {
+  return Array.from({ length: 7 }, (_, index) => {
+    const slug = index === 0 ? MERGED_EPIC_SLUG : `f14${index}`;
+    return boardTask(slug, index + 10, {
+      status: 'merged',
+      runKey: `run-${slug}`,
+      usd: 4 + index,
+      elapsedMs: 3_600_000 + index * 600_000,
+      mergedAt: `2026-01-0${7 - index}T10:00:00.000Z`,
+      subtaskCounts: index === 0 ? { merged: 3, running: 0, waiting: 0, total: 3 } : null,
+    });
+  });
+}
+
+/** The three merged subtask lines of the merged epic, as its row reads them when it opens. */
+export function mergedSubtaskLines(): BacklogSubtaskView[] {
+  return ['Write the model', 'Write the route', 'Write the page'].map((title, index) => ({
+    title,
+    state: 'done',
+    status: 'merged',
+    step: null,
+    runKey: `run-${MERGED_EPIC_SLUG}-${index + 1}`,
+    usd: 2,
+    elapsedMs: 180_000,
+  }));
 }
 
 /** The two subtask lines of the board's task f122, as its row reads them when it opens. */
