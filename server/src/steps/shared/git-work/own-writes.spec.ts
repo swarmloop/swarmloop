@@ -24,6 +24,17 @@ describe('ownWrites', () => {
     expect([...ownWrites(environment(), [], ['settings'])]).toEqual([['design/mockups/settings.html', null]]);
   });
 
+  it('puts the removal of a mockup the plan names as removed among the writes, as no content', () => {
+    const removed = { screen: 'backlogs-panel', change: 'removed' } as const;
+    expect([...ownWrites(environment(), [removed])]).toEqual([['design/mockups/backlogs-panel.html', null]]);
+  });
+
+  it('keeps the latest entry of a screen: a drawn mockup that a later visit removes ends as a removal', () => {
+    expect([...ownWrites(environment(), [home, { screen: 'home', change: 'removed' }])]).toEqual([
+      ['design/mockups/home.html', null],
+    ]);
+  });
+
   it('has no writes without an environment', () => {
     expect(ownWrites(undefined, [home]).size).toBe(0);
   });
@@ -88,6 +99,15 @@ describe('foreignPaths', () => {
     const other = await tree();
     rmSync(join(other, path));
     expect(await foreignPaths(other, [path], ownWrites(environment(), [], ['about']))).toEqual([path]);
+  });
+
+  it('counts the removal of a mockup the plan names as removed as own, and the same path still holding HTML as foreign', async () => {
+    const own = ownWrites(environment(), [{ screen: 'home', change: 'removed' }]);
+    const path = 'design/mockups/home.html';
+    const removed = await tree();
+    rmSync(join(removed, path));
+    expect(await foreignPaths(removed, [path], own)).toEqual([]);
+    expect(await foreignPaths(await tree(), [path], own)).toEqual([path]);
   });
 
   it('counts a path the plan did not write', async () => {

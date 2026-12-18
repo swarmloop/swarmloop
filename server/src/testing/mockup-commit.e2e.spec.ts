@@ -84,6 +84,33 @@ describe('an approved mockup is committed by the run that made it, as its HTML s
     expect(existsSync(join(world.tree(runs.home), 'design/mockups/home.html'))).toBe(true);
   });
 
+  it('a later run whose plan removes a committed mockup asks nothing, renders nothing and commits the removal', async () => {
+    const pass = turnOf('Passing it on.');
+    const relay = turnOf('Passing on the answer.');
+    world = await bootMockupFlow(
+      KEY,
+      'person',
+      { plan: [planOf(HOME), planOf(), planOf({ change: 'removed' })], planner: [pass, relay] },
+      { git: true },
+    );
+    const runs = await world.start(['a', 'home']);
+
+    await world.plan(runs.a);
+    await approve(runs.a, 'Looks great, go ahead.', pass, relay);
+    await world.commit(runs.a);
+
+    await world.startFrom(runs.home, runs.a);
+    await world.plan(runs.home);
+
+    expect((await world.run(runs.home)).currentStep).toBe('plan-improve');
+    expect(world.renders.mockupCalls.filter((call) => call.key === runs.home)).toEqual([]);
+    expect(existsSync(join(world.tree(runs.home), 'design/mockups/home.html'))).toBe(false);
+
+    await world.commit(runs.home);
+    expect(world.committedPaths(runs.home)).toEqual(['design/mockups/home.html']);
+    expect(git(world.tree(runs.home), ['ls-tree', '--name-only', 'HEAD', '--', 'design/mockups/home.html'])).toBe('');
+  });
+
   it('commits only the mockup files of a design task that writes no code', async () => {
     const ask = turnOf('I added a design task for both screens.');
     const pass = turnOf('Passing them on.');

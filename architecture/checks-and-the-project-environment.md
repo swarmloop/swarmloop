@@ -49,7 +49,9 @@ One approved mockup per page, and a page built from it is judged against it:
   A new or redesign mockup shows the page with its data at real size, and the run that builds the page gives the page's fixture exactly the mockup's data;
 - only a plan writes the mockups folder (`design.mockups`).
   The checks step compares the run's branch with where it meets its base (the merge base with the base ref the run's prompt names, as the code review's diff reads it) and returns to implement, as a failed check named `mockups` that names each file, every change in that folder that neither the run's plan nor the plans of its parts wrote with the HTML they stored, a deleted mockup included.
-  It reads the writes through the one `ownWrites` and `foreignPaths` that the branch step's switch uses, and runs before the other checks;
+  It reads the writes through the one `ownWrites` and `foreignPaths` that the branch step's switch uses, and runs before the other checks.
+  A plan removes a mockup by naming it in `mockups` with `change: removed` and no `html`.
+  The plan visit removes the file where it writes a drawn one, nothing is rendered or asked, and the removal is the run's own write, as a drawn mockup's HTML is;
 - the look is judged, besides a page with an approved picture, only in the run that builds a page from a mockup its work drew: the run whose plan items or whose own task list the page's mockup file, while that file differs from the base of the run's root.
   Implement and the requirements reviewer compare each screenshot of such a page with the render of its mockup at the same size and in the same scheme, by the one rule in `judgedLooks`, and every other run, the other parts of an epic included, is judged as before.
   For such a page both images come from the one renderer.

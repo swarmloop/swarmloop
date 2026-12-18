@@ -6,8 +6,8 @@ import { designFiles } from '../screens/design-files';
 
 /**
  * The run's own writes before its branch exists: each drawn mockup of its stored plan, by the path the plan wrote it
- * to and with the HTML it stored, and for a page with an approved picture (its mockup is the picture) the removal of
- * its committed HTML, as no content (`null`). Read from the stored plan, never from a name pattern. A project without
+ * to and with the HTML it stored, the removal of a mockup the plan names as removed and, for a page with an approved
+ * picture (its mockup is the picture), the removal of its committed HTML, each as no content (`null`). Read from the stored plan, never from a name pattern. A project without
  * screens draws nothing, so it has none.
  */
 export function ownWrites(
@@ -22,7 +22,7 @@ export function ownWrites(
       writes.set(files.mockupPath(page), null);
     }
     for (const mockup of mockups) {
-      writes.set(files.mockupPath(mockup.screen), mockup.html);
+      writes.set(files.mockupPath(mockup.screen), mockup.change === 'removed' ? null : mockup.html);
     }
   }
   return writes;

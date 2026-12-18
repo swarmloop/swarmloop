@@ -6,12 +6,12 @@ import { CHANGE_KEY, type GitChange } from '../implementation/git-change';
 import { starterKeys, type OutOfScope, type StarterDecision } from '../starter/fields';
 import { coversKey, keysFor, splitKeys, storedContractKey, type SplitFields } from './split-fields';
 
-/** A screen the plan draws: its name, how far it changes the screen and the page as one HTML file. */
-export interface PlanMockup {
-  screen: string;
-  change: 'new' | 'redesign' | 'small';
-  html: string;
-}
+/**
+ * A screen the plan draws: its name, how far it changes the screen and the page as one HTML file; or a committed
+ * mockup the plan removes: its name, with `change: 'removed'` and no page.
+ */
+export type PlanMockup =
+  { screen: string; change: 'new' | 'redesign' | 'small'; html: string } | { screen: string; change: 'removed' };
 
 /** What the plan step hands to the server: one checklist, the questions a person must answer, or a split into tasks. */
 export interface PlanResult extends SplitFields {
@@ -70,13 +70,17 @@ const keys = {
           .required()
           .description('The name of the screen: lowercase letters, digits and "-"'),
         change: Joi.string()
-          .valid('new', 'redesign', 'small')
+          .valid('new', 'redesign', 'small', 'removed')
           .required()
-          .description('How far the task changes the screen: new, redesign or small'),
-        html: Joi.string().required().description('The mockup as one HTML file'),
+          .description(
+            'How far the task changes the screen: new, redesign or small; removed for a committed mockup the task removes',
+          ),
+        html: Joi.string()
+          .when('change', { is: 'removed', then: Joi.forbidden(), otherwise: Joi.required() })
+          .description('The mockup as one HTML file; required for every change but removed, and left out for removed'),
       }),
     )
-    .description('Mockups of the screens the task creates or reworks; leave out when none'),
+    .description('Mockups of the screens the task creates, reworks or removes; leave out when none'),
   approvedLooks: Joi.array()
     .items(
       Joi.object({
