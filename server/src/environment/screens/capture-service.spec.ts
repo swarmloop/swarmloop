@@ -105,10 +105,7 @@ describe('CaptureService', () => {
       });
       const result = await call();
       expect(result.ok).toBe(true);
-      const kept = readFileSync(
-        join(root, 'data', 'runs', 'r1', 'agent-state', 'images', 'checks', '1', 'pages.log'),
-        'utf8',
-      );
+      const kept = readFileSync(join(root, 'data', 'runs', 'r1', 'images', 'checks', '1', 'pages.log'), 'utf8');
       expect(kept).toContain('GET cdn.example.com refused r1');
     });
 
@@ -172,8 +169,8 @@ describe('CaptureService', () => {
       expect(first.run).toBe('r1');
       expect(first.source).toEqual({ url: `http://${ADDRESS}:3921/` });
       expect(first.sizes.map((size) => size.output)).toEqual([
-        join(root, 'data', 'runs', 'r1', 'agent-state', 'images', 'checks', '1', 'home-1440x900.png'),
-        join(root, 'data', 'runs', 'r1', 'agent-state', 'images', 'checks', '1', 'home-390x844.png'),
+        join(root, 'data', 'runs', 'r1', 'images', 'checks', '1', 'home-1440x900.png'),
+        join(root, 'data', 'runs', 'r1', 'images', 'checks', '1', 'home-390x844.png'),
       ]);
       expect(sent(render, 1).source).toEqual({
         url: `http://${ADDRESS}:3921/runs/1`,
@@ -340,10 +337,7 @@ describe('CaptureService', () => {
       });
       writeFileSync(join(tree, 'other.html'), '<h1>x</h1>');
       await service.renderMockup({ ...mockup('other', 'other.html'), environment, tree });
-      const kept = readFileSync(
-        join(root, 'data', 'runs', 'r1', 'agent-state', 'images', 'plan', '2', 'mockup-other.log'),
-        'utf8',
-      );
+      const kept = readFileSync(join(root, 'data', 'runs', 'r1', 'images', 'plan', '2', 'mockup-other.log'), 'utf8');
       expect(kept).toContain('font did not load: Plex Sans');
     });
 
