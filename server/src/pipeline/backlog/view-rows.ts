@@ -55,7 +55,7 @@ export function taskViewOf(task: BacklogTaskRecord, sources: RowSources): Backlo
     revision: task.revision ?? 0,
     attachments: task.attachments.map((ref) => ({
       ...ref,
-      path: fileRoute(task.runKey ?? task.attachmentsOwner ?? task.key, 'attachments', ref.name),
+      path: fileRoute(task.attachmentsOwner ?? task.key, 'attachments', ref.name),
     })),
     position: task.position,
     ...figureOf(task.runKey),

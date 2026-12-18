@@ -192,7 +192,7 @@ describe('BacklogStart', () => {
 });
 
 describe('BacklogStart files', () => {
-  it('moves the files of the task into the run key before the start is submitted, and a replayed start does not fail', async () => {
+  it('copies the files of the task into the run key before the start is submitted, keeps the task its own and does not fail on a replay', async () => {
     const test = doubles();
     const port = started(test);
     const staged = await test.files.stage('mockup.png', Buffer.from('png'));
@@ -208,14 +208,26 @@ describe('BacklogStart files', () => {
     await port.start(start);
     expect(seen).toEqual(['mockup.png']);
     expect(test.files.names('task-1')).not.toContain('stray.png');
-    expect(test.files.names('backlog-task-7')).toEqual(['stray.png']);
+    expect(test.files.names('backlog-task-7')).toEqual(['mockup.png', 'stray.png']);
     await expect(port.start(start)).resolves.toBe('started');
     expect(test.files.names('task-1')).toEqual(['mockup.png']);
   });
 
-  it('puts the run back to planned when the files cannot move, and leaves nothing submitted', async () => {
+  it('starts a task whose file was removed, and copies the others', async () => {
     const test = doubles();
-    jest.spyOn(test.files, 'move').mockRejectedValue(new Error('disk full'));
+    const staged = await test.files.stage('mockup.png', Buffer.from('png'));
+    await test.files.claim('backlog-task-7', [staged.id]);
+
+    await expect(
+      started(test).start(request({ from: 'backlog-task-7', files: ['mockup.png', 'gone.png'] })),
+    ).resolves.toBe('started');
+
+    expect(test.files.names('task-1')).toEqual(['mockup.png']);
+  });
+
+  it('puts the run back to planned when the files cannot be copied, and leaves nothing submitted', async () => {
+    const test = doubles();
+    jest.spyOn(test.files, 'copyPresent').mockRejectedValue(new Error('disk full'));
 
     await expect(started(test).start(request({ from: 'backlog-task-7', files: ['mockup.png'] }))).rejects.toThrow(
       'disk full',

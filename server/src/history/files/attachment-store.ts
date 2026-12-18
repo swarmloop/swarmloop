@@ -83,11 +83,11 @@ export class AttachmentStore {
   }
 
   /**
-   * Moves the named files of one key's attachments folder into another key's folder, with the same names. A file whose
-   * source is gone was moved before, so a replayed move changes nothing.
+   * Copies the named files of one key's attachments folder into another key's folder, with the same names, and leaves
+   * out a file whose source is gone. The source stays in place, so a replayed copy changes nothing.
    */
-  move(fromKey: string, toKey: string, names: readonly string[]): Promise<void> {
-    return this.queue.run(toKey, () => this.moveAll(fromKey, toKey, names));
+  copyPresent(fromKey: string, toKey: string, names: readonly string[]): Promise<void> {
+    return this.queue.run(toKey, () => this.copyAll(fromKey, toKey, this.present(fromKey, names)));
   }
 
   /**
@@ -175,13 +175,9 @@ export class AttachmentStore {
     return refs;
   }
 
-  private async moveAll(fromKey: string, toKey: string, names: readonly string[]): Promise<void> {
-    const source = attachmentsDir(this.config, fromKey);
-    const present = names.map((name) => basename(name)).filter((file) => existsSync(join(source, file)));
-    await this.copyAll(fromKey, toKey, present);
-    for (const file of present) {
-      await rm(join(source, file), { force: true });
-    }
+  private present(key: string, names: readonly string[]): string[] {
+    const source = attachmentsDir(this.config, key);
+    return names.map((name) => basename(name)).filter((file) => existsSync(join(source, file)));
   }
 
   private async copyAll(fromKey: string, toKey: string, names: readonly string[]): Promise<void> {

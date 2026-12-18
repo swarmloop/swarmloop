@@ -19,6 +19,7 @@ import {
 } from './backlog.entities';
 import { messageWritersOn, type BacklogMessageRecord, type BacklogTurnRecord } from './rows/message-writers';
 import { saveRow } from './rows/save-row';
+import { taskFilesKey } from './task-files-key';
 import { TASK_RUN_COLUMNS } from './rows/task-run-columns';
 import {
   isPlannedRun,
@@ -246,7 +247,7 @@ async function saveTaskRun(
     const owner = (await manager.findOneBy(BacklogEntity, { id: record.backlogId }))?.owner ?? null;
     run = Object.assign(plannedRun(key, owner), taskColumns(record, refs), plannedColumns(record), {
       createdAt: record.createdAt,
-      attachmentsOwner: record.attachmentsOwner ?? key,
+      attachmentsOwner: record.attachmentsOwner ?? taskFilesKey(record.backlogId),
     });
     writeRunState(run, { status: 'waiting', currentStep: 'requirements', reason: plannedReason(record.note), at });
     run = await manager.save(RunEntity, run);
