@@ -12,10 +12,10 @@ export function rowButtonSx(selected: boolean): SxProps<Theme> {
           content: '""',
           position: 'absolute',
           left: 0,
-          top: 4,
-          bottom: 4,
+          top: 0,
+          bottom: 0,
           width: 3,
-          borderRadius: 2,
+          borderRadius: '4px 0 0 4px',
           bgcolor: 'primary.main',
         }
       : undefined,

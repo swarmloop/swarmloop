@@ -42,6 +42,20 @@ describe('FilterBar search', () => {
 });
 
 describe('FilterBar filters', () => {
+  it('reads each closed filter as its label and its chosen value', () => {
+    bar();
+    expect(screen.getByRole('combobox', { name: 'Backlog' })).toHaveTextContent('Backlog All');
+    expect(screen.getByRole('combobox', { name: 'Outcome' })).toHaveTextContent('Outcome Any');
+    expect(screen.getByRole('combobox', { name: 'Ended' })).toHaveTextContent('Ended Any time');
+    expect(screen.getByPlaceholderText('Title, key or task')).toBeInTheDocument();
+  });
+
+  it('reads a chosen backlog and outcome after their labels', () => {
+    bar('backlog=shop&outcome=failed');
+    expect(screen.getByRole('combobox', { name: 'Backlog' })).toHaveTextContent('Backlog shop');
+    expect(screen.getByRole('combobox', { name: 'Outcome' })).toHaveTextContent('Outcome failed');
+  });
+
   it('writes one backlog, and All removes it', async () => {
     const onChange = bar('backlog=shop');
     await choose('Backlog', 'swarmloop');

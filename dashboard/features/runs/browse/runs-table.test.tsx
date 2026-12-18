@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createTheme } from '@mui/material/styles';
 import { describe, expect, it, vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
 import { ERROR_CODES } from '@contract/reasons/error-codes';
@@ -85,9 +86,31 @@ describe('RunsTable', () => {
     expect(cells.getByText('r-merged')).toBeInTheDocument();
     expect(cells.getByRole('link', { name: 'Open backlog shop' })).toHaveTextContent('shop · M2');
     expect(cells.getByText('merged')).toBeInTheDocument();
-    expect(cells.getByText('1m 30s')).toBeInTheDocument();
+    expect(cells.getByText('1 min')).toBeInTheDocument();
     expect(cells.getByText('$1.50')).toBeInTheDocument();
-    expect(cells.getByText(/^\d\d:\d\d:\d\d$/)).toBeInTheDocument();
+    expect(cells.getByText(/^\d\d:\d\d$/)).toBeInTheDocument();
+  });
+
+  it('opens each day with its label, and the names of the columns follow it', () => {
+    table([merged, working]);
+
+    for (const name of ['Today', 'May 3']) {
+      const day = screen.getByRole('region', { name });
+      const [label, names] = [day.querySelector('h2'), within(day).getByTestId('column-names')];
+      expect(label).toHaveTextContent(name);
+      expect(label?.compareDocumentPosition(names)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(names).toHaveTextContent('RunBacklogOutcomeTimeCostEnded');
+    }
+  });
+
+  it('colours merged green, failed red and any other outcome quiet, and the cost in the money colour', () => {
+    const { palette } = createTheme();
+    table([merged, failed, working]);
+
+    expect(within(row('Merged run')).getByText('merged')).toHaveStyle({ color: palette.success.main });
+    expect(within(row('Failed run')).getByText('failed')).toHaveStyle({ color: palette.error.main });
+    expect(within(row('Working run')).getByText('code review')).toHaveStyle({ color: palette.text.secondary });
+    expect(within(row('Merged run')).getByText('$1.50')).toHaveStyle({ color: palette.secondary.main });
   });
 
   it('says under the title that the last pass of a waiting run failed, and says nothing otherwise', () => {

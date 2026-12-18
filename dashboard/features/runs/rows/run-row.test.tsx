@@ -33,15 +33,36 @@ describe('RunRow of a working run', () => {
     row(WORKING);
 
     expect(screen.getByRole('img', { name: 'Working' }).querySelector('circle[fill="currentColor"]')).not.toBeNull();
-    expect(screen.getByText('~25m left')).toBeInTheDocument();
-    expect(screen.getByText(/^code review · 5m 0s · \$1\.50/)).toBeInTheDocument();
+    expect(screen.getByText('~25 min')).toBeInTheDocument();
+    expect(screen.getByText('$1.50').parentElement).toHaveTextContent(/^code review · 5 min · \$1\.50/);
+  });
+
+  it('writes the cost in the money colour and the time left in the mono face', () => {
+    row(WORKING);
+
+    expect(screen.getByText('$1.50')).toHaveStyle({ color: 'rgb(156, 39, 176)', fontFamily: 'var(--font-mono)' });
+    expect(screen.getByText('~25 min')).toHaveStyle({ fontFamily: 'var(--font-mono)' });
+  });
+
+  it('shows a long title whole and clamps it to two lines by style', () => {
+    const title = `Record the legacy API: ${'authentication, users, groups, roles, '.repeat(8)}end`;
+    row({ ...WORKING, title });
+
+    expect(screen.getByText(title)).toHaveStyle({ fontWeight: '600', overflow: 'hidden' });
+    expect(screen.getByText(title)).toHaveStyle('-webkit-line-clamp: 2');
+  });
+
+  it('counts the estimate down in hours and minutes as the clock moves', () => {
+    row({ ...WORKING, eta: { leftMs: 150 * MIN, doneAt: new Date(NOW + 150 * MIN).toISOString() } });
+
+    expect(screen.getByText('~2 h 30 min')).toBeInTheDocument();
   });
 
   it('says it takes longer than usual in place of a time when it has run longer than every earlier run', () => {
     row({ ...WORKING, eta: TAKES_LONGER });
 
     expect(screen.getByText('takes longer than usual')).toBeInTheDocument();
-    expect(screen.queryByText(/left$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^~/)).not.toBeInTheDocument();
   });
 
   it('shows the backlog with its milestone and a thin step bar', () => {
