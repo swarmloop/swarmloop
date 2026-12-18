@@ -51,6 +51,7 @@ import { RunOpenItems } from './runs/run-open-items';
 import { OpenItemFacts } from '../steps/shared/questions/open-item-facts';
 import { EtaHistoryRepository } from './stats/eta-history.repository';
 import { FinalFiguresStore } from './figures/final-figures.store';
+import { RunEtaStore } from './kept-figures/run-eta.store';
 import { FinalFiguresBackfill } from './figures/final-figures.backfill';
 import { KeptFiguresCatchUp } from './kept-figures/catch-up';
 import { LegacyFiles } from './upgrade/legacy-files';
@@ -148,6 +149,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     RunWaitLog,
     EtaHistoryRepository,
     FinalFiguresStore,
+    RunEtaStore,
     FinalFiguresBackfill,
     KeptFiguresCatchUp,
     VisitStartRepository,
@@ -193,6 +195,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     RunWaitLog,
     EtaHistoryRepository,
     FinalFiguresStore,
+    RunEtaStore,
     VisitStartRepository,
     AgentCallRepository,
     AgentCallTextRepository,

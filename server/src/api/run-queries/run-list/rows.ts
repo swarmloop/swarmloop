@@ -8,13 +8,10 @@ import { AgentCallRepository } from '../../../history/agent-calls/agent-call.rep
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { CommandRepository } from '../../../history/commands/command.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
-import { FlowRepository } from '../../../history/documents/flow.repository';
 import { FinalFiguresStore } from '../../../history/figures/final-figures.store';
 import type { ListedRun } from '../../../history/runs/reads/listed-runs';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { runOver } from '../../../history/runs/reads/run-over';
-import { VisitRepository } from '../../../history/visits/visit.repository';
-import { RunWaitLog } from '../../../history/waits/run-wait.log';
 import { LiveHub } from '../../../live/live.hub';
 import type { LiveChange } from '../../../live/change';
 import { PipelineService } from '../../../pipeline/pipeline.service';
@@ -56,9 +53,6 @@ export class RunListRows implements OnModuleDestroy {
     private readonly pipeline: PipelineService,
     private readonly clock: Clock,
     private readonly etaSummary: EtaSummary,
-    private readonly waitLog: RunWaitLog,
-    flows: FlowRepository,
-    visits: VisitRepository,
     config: AppConfig,
     private readonly calls: AgentCallRepository,
     figures: FinalFiguresStore,
@@ -71,9 +65,6 @@ export class RunListRows implements OnModuleDestroy {
       backlogs,
       pipeline,
       clock,
-      waitLog,
-      flows,
-      visits,
       config,
       calls,
       figures,
@@ -88,7 +79,6 @@ export class RunListRows implements OnModuleDestroy {
   read(): Promise<{ view: RunsView }> {
     const next = this.tail.then(async () => {
       const phases = new PhaseTimes(this.clock);
-      await this.waitLog.idle();
       const table = await this.etaSummary.table();
       await this.refresh(phases);
       await this.refreshSpend();
@@ -109,7 +99,6 @@ export class RunListRows implements OnModuleDestroy {
   ): Promise<{ rows: RunSummary[]; removed: string[]; read: string[] }> {
     const keys = changes.map((change) => change.key);
     const next = this.tail.then(async () => {
-      await phases.time('wait log', () => this.waitLog.idle());
       const table = await phases.time('eta table', () => this.etaSummary.table());
       const building = !this.built;
       await this.refresh(phases);

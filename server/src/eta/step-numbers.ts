@@ -1,5 +1,6 @@
 import type { RunKind } from '../contract/views/eta';
 import type { EtaTable, FinishedRunInput, KindNumbers } from './eta.types';
+import { median } from './median';
 import { runKind, workingMs } from './working-time';
 
 const SAMPLE_RUNS = 50;
@@ -9,15 +10,6 @@ const KINDS: readonly RunKind[] = ['plain', 'epic', 'subtask'];
 interface Ended {
   run: FinishedRunInput;
   end: string;
-}
-
-function median(values: number[]): number | null {
-  if (values.length === 0) {
-    return null;
-  }
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
 function endOf(run: FinishedRunInput, kind: RunKind): string | null {
@@ -66,9 +58,9 @@ function numbersFor(runs: Ended[]): KindNumbers {
       }
     }
   }
-  const steps: Record<string, number> = {};
+  const steps: Record<string, number[]> = {};
   for (const [step, values] of samples) {
-    steps[step] = median(values) ?? 0;
+    steps[step] = [...values].sort((a, b) => a - b);
   }
   const whole = median(
     newestFirst.slice(0, SAMPLE_RUNS).map(({ run, end }) => workingMs(run.createdAt, end, run.waits)),
@@ -76,7 +68,7 @@ function numbersFor(runs: Ended[]): KindNumbers {
   return { steps, visits: visitNumbers(newestFirst), whole };
 }
 
-/** One number per step and kind of run, from the newest finished runs of that kind that entered the step. */
+/** The sorted samples per step and kind of run, from the newest finished runs of that kind that entered the step. */
 export function stepNumbers(runs: readonly FinishedRunInput[]): EtaTable {
   const grouped: Record<RunKind, Ended[]> = { plain: [], epic: [], subtask: [] };
   for (const run of runs) {

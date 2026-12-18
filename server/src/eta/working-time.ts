@@ -2,7 +2,7 @@ import type { RunKind } from '../contract/views/eta';
 import type { Wait } from './eta.types';
 
 /** A parent run id means a subtask, an epic time means an epic parent, anything else does not split. */
-export function runKind(facts: { parentRunId?: string | null; epicAt?: string | null }): RunKind {
+export function runKind(facts: { parentRunId?: string | number | null; epicAt?: string | null }): RunKind {
   if (facts.parentRunId) {
     return 'subtask';
   }

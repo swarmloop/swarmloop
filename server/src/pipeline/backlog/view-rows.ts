@@ -99,7 +99,7 @@ export function milestoneViewOf(
     goal: milestone.goal,
     status: milestone.status,
     queuedAfter: sources.numberOf(milestone.queuedAfterId ?? null),
-    etaMs: figures.milestoneEta(tasks.filter((task) => task.milestoneId === id)),
+    etaMs: figures.milestoneEta(tasks.filter((task) => task.milestoneId === id))?.leftMs ?? null,
     cost: milestoneCost(id, costed, turnUsd),
   };
 }

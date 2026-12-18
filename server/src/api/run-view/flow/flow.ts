@@ -27,7 +27,7 @@ import {
 } from './chips';
 import type { ReviewReads } from './review-launch';
 import type { OpenReviewRound } from '../../../steps/shared/review-rounds/open-review-rounds';
-import { awaitsRelaunch } from './relaunch';
+import { awaitsRelaunch } from '../../../pipeline/relaunch';
 import { lastOutcome } from './last-outcome';
 export { latest } from '../status';
 import { PHASES } from '../run-view.types';

@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import type { OverviewRun } from '@contract/api';
+import { etaWords, TAKES_LONGER } from '@contract/views/eta';
 import type { Route } from 'next';
 import Link from 'next/link';
 import Box from '@mui/material/Box';
@@ -8,7 +9,8 @@ import { usePhone } from '../../../../lib/appearance/use-phone';
 import { localTime, money, when } from '../../../../lib/format/format';
 import { figureSx } from '../format';
 
-function doneAbout(etaAt: string | null): string {
+function doneAbout({ etaAt, takesLonger }: { etaAt: string | null; takesLonger: boolean }): string {
+  if (takesLonger) return etaWords(TAKES_LONGER, localTime).text;
   return etaAt === null ? 'no estimate yet' : `done about ${localTime(etaAt)}`;
 }
 
@@ -36,7 +38,7 @@ export function RunCard({ run }: { run: OverviewRun }): ReactElement {
         {`${run.key} · ${run.kind === 'epic' ? `Epic · ${run.taskCount} tasks` : 'Task'}`}
       </Typography>
       <Typography variant="body2" sx={{ color: 'info.main' }}>
-        {`Started ${when(run.startedAt)} · ${doneAbout(run.etaAt)}`}
+        {`Started ${when(run.startedAt)} · ${doneAbout(run)}`}
       </Typography>
       <Typography variant="body2">
         {'Spent so far '}
@@ -48,7 +50,7 @@ export function RunCard({ run }: { run: OverviewRun }): ReactElement {
             <Typography key={task.key} component="li" variant="body2" sx={{ overflowWrap: 'anywhere' }}>
               {`${task.title} · ${task.doing} · `}
               <Money usd={task.usd} />
-              {` · ${doneAbout(task.etaAt)}`}
+              {` · ${doneAbout(task)}`}
             </Typography>
           ))}
           <Typography component="li" variant="body2" color="text.secondary">

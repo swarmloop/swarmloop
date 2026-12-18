@@ -1,0 +1,176 @@
+import 'reflect-metadata';
+import { DataSource } from 'typeorm';
+import type { RunSummary } from '../contract/api';
+import { TAKES_LONGER, WAITS_FOR_YOU, type RunEta } from '../contract/views/eta';
+import { Clock } from '../core/clock';
+import { RunEtaStore } from '../history/kept-figures/run-eta.store';
+import { RunEntity } from '../history/runs/run.entity';
+import { RunRepository } from '../history/runs/run.repository';
+import { RunWaitLog } from '../history/waits/run-wait.log';
+import { writeRunState } from '../history/run-state';
+import { RunEtaKeeper } from '../pipeline/run-eta-keeper';
+import { storeRun } from './store-run.spec-helpers';
+import type { ShownBacklog } from './shown-backlog.spec-helpers';
+import { fakeBatchTimer } from './live-clients.spec-helpers';
+import { LivePages } from './live-pages.spec-helpers';
+import { buildScenario, EPIC, FAILED_RUN, RUNNING_RUN, stepSubtask, SUBTASK } from './live-pages-scenario.spec-helpers';
+import { fakeHour } from './page-load.spec-helpers';
+import { createTestApp, type TestApp } from './test-app';
+
+/**
+ * The estimate of a run is kept on its row by the one that works it out, and every page shows that one: the run list,
+ * the run page with its task lines, and the backlog page. A change of it reaches each open page as a changed part, so
+ * what a page holds is what a reload of it shows.
+ */
+describe('the estimate of a run', () => {
+  let app: TestApp;
+  let pages: LivePages;
+
+  beforeEach(async () => {
+    fakeBatchTimer();
+    fakeHour();
+    app = await createTestApp({ socket: true });
+    pages = new LivePages(app);
+    await buildScenario(app);
+    await pages.open();
+  });
+
+  afterEach(async () => {
+    jest.useRealTimers();
+    for (const socket of pages.sockets.splice(0)) socket.close();
+    await app.close();
+    jest.restoreAllMocks();
+  });
+
+  /** Every change of the runs is seen by the wait log, the keeper works what it has to out, and the pages take what it sent. */
+  async function settle(): Promise<void> {
+    for (let round = 0; round < 3; round += 1) {
+      await app.app.get(RunWaitLog).idle();
+      await app.app.get(RunEtaKeeper).idle();
+      await pages.settle();
+    }
+  }
+
+  const storedOf = async (key: string): Promise<RunEta | null> => {
+    const row = await app.app.get(DataSource).getRepository(RunEntity).findOneByOrFail({ key });
+    return row.eta === null ? null : (JSON.parse(row.eta) as RunEta);
+  };
+
+  const rowOf = (key: string): RunSummary | undefined =>
+    (pages.held().active as RunSummary[]).find((row) => row.key === key);
+
+  const taskLine = (slug: string) => pages.epic.held()?.tasks?.find((task) => task.id === slug);
+
+  it('is stored when a run enters a step, shown the same on every page, and held by an open page as a reload shows it', async () => {
+    await stepSubtask(app, 'review');
+    await settle();
+
+    const stored = await storedOf(SUBTASK);
+    expect(stored).toMatchObject({ doneAt: expect.any(String) });
+    expect(rowOf(SUBTASK)?.eta?.doneAt).toBe(stored?.doneAt);
+    expect(taskLine('a')?.eta?.doneAt).toBe(stored?.doneAt);
+    const { held, shown } = await pages.compare('subtask step');
+    expect(shown.active).toEqual(expect.arrayContaining([expect.objectContaining({ key: SUBTASK })]));
+    expect((held.active as RunSummary[]).map((row) => [row.key, row.eta?.doneAt])).toEqual(
+      (shown.active as RunSummary[]).map((row) => [row.key, row.eta?.doneAt]),
+    );
+  });
+
+  it('says a run takes longer than usual on the run list and on the run page, and its epic does too', async () => {
+    await stepSubtask(app, 'review');
+    await settle();
+
+    const run = (await app.app.get(RunRepository).findRun(SUBTASK))!;
+    await app.app.get(RunEtaStore).keep(run, TAKES_LONGER);
+    await settle();
+
+    expect(await storedOf(SUBTASK)).toEqual(TAKES_LONGER);
+    expect(rowOf(SUBTASK)?.eta).toEqual(TAKES_LONGER);
+    expect(taskLine('a')?.eta).toEqual(TAKES_LONGER);
+    expect(rowOf(EPIC)?.eta).toEqual(TAKES_LONGER);
+    expect(pages.epic.held()?.eta).toEqual(TAKES_LONGER);
+    const { held, shown } = await pages.compare('subtask step');
+    expect(held).toEqual(shown);
+  });
+
+  it('waits for you on every page while a run waits for a person, and shows a time again after', async () => {
+    await stepSubtask(app, 'review');
+    await settle();
+    const run = (await app.app.get(RunRepository).findRun(SUBTASK))!;
+    const store = app.app.get(RunEtaStore);
+
+    await store.keep(run, WAITS_FOR_YOU);
+    await settle();
+    expect(rowOf(SUBTASK)?.eta).toEqual(WAITS_FOR_YOU);
+    expect(taskLine('a')?.eta).toEqual(WAITS_FOR_YOU);
+
+    await store.keep((await app.app.get(RunRepository).findRun(SUBTASK))!, {
+      leftMs: 60_000,
+      doneAt: '2099-01-01T00:00:00.000Z',
+    });
+    await settle();
+    expect(rowOf(SUBTASK)?.eta?.doneAt).toBe('2099-01-01T00:00:00.000Z');
+    expect(taskLine('a')?.eta?.doneAt).toBe('2099-01-01T00:00:00.000Z');
+  });
+  /** The run moves to `state` the way the pipeline writes it, and the page of the run is told. */
+  async function move(key: string, change: Parameters<typeof writeRunState>[1]): Promise<void> {
+    const runs = app.app.get(RunRepository);
+    const run = (await runs.findRun(key))!;
+    writeRunState(run, change);
+    await storeRun(runs, run);
+    await settle();
+  }
+
+  /** The visit of the run began `minutes` ago: the keeper reads the time spent from it. */
+  async function begunAgo(key: string, minutes: number): Promise<void> {
+    const at = new Date(app.app.get(Clock).now() - minutes * 60_000).toISOString();
+    await app.app.get(DataSource).getRepository(RunEntity).update({ key }, { stepStartedAt: at });
+    app.app.get(RunRepository).notify(key, ['stepStartedAt']);
+    await settle();
+  }
+
+  const backlogView = () => (pages.held().backlog as ShownBacklog).view;
+  const taskEta = (slug: string) => backlogView().tasks.find((task) => task.slug === slug)?.etaMs;
+  const milestoneEta = () => backlogView().milestones.find((milestone) => milestone.number === 2)?.etaMs;
+
+  it('follows a run through a wait and an overrun on the run list, the run page and the backlog page, each as a reload shows it', async () => {
+    // Nothing waits for a person in the active milestone, so its estimate has a time to lose.
+    await move(FAILED_RUN, { status: 'running', currentStep: 'implement' });
+    await move(RUNNING_RUN, { status: 'running', currentStep: 'implement' });
+    await stepSubtask(app, 'implement');
+    await settle();
+    expect(rowOf(RUNNING_RUN)?.eta?.leftMs).toBeGreaterThan(0);
+    expect(rowOf(SUBTASK)?.eta?.leftMs).toBeGreaterThan(0);
+    expect(taskEta('working')).toBeGreaterThan(0);
+    expect(milestoneEta()).toBeGreaterThan(0);
+
+    await move(RUNNING_RUN, { status: 'failed', currentStep: 'implement' });
+    expect(await storedOf(RUNNING_RUN)).toEqual(WAITS_FOR_YOU);
+    expect(rowOf(RUNNING_RUN)?.eta).toEqual(WAITS_FOR_YOU);
+    expect(taskEta('working')).toBeNull();
+    expect(milestoneEta()).toBeNull();
+
+    await move(RUNNING_RUN, { status: 'running', currentStep: 'implement' });
+    expect(rowOf(RUNNING_RUN)?.eta?.leftMs).toBeGreaterThan(0);
+    expect(taskEta('working')).toBeGreaterThan(0);
+    expect(milestoneEta()).toBeGreaterThan(0);
+
+    await begunAgo(RUNNING_RUN, 600);
+    expect(await storedOf(RUNNING_RUN)).toEqual(TAKES_LONGER);
+    expect(rowOf(RUNNING_RUN)?.eta).toEqual(TAKES_LONGER);
+    expect(taskEta('working')).toBeNull();
+    // The run that takes longer is off the longest chain of the milestone, which still has a time.
+    expect(milestoneEta()).toBeGreaterThan(0);
+
+    await begunAgo(FAILED_RUN, 600);
+    await begunAgo(EPIC, 600);
+    expect(milestoneEta()).toBeNull();
+    expect(JSON.stringify(pages.held().overview)).toContain('takes longer than usual');
+
+    await begunAgo(SUBTASK, 600);
+    expect(taskLine('a')?.eta).toEqual(TAKES_LONGER);
+    expect(rowOf(EPIC)?.eta).toEqual(TAKES_LONGER);
+    const { held, shown } = await pages.compare('subtask step');
+    expect(held).toEqual(shown);
+  });
+});

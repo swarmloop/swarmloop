@@ -190,10 +190,10 @@ describe('the PostgreSQL initial schema', () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it('has the tables and columns of the last SQLite schema, and commands.seq besides', () => {
+  it('has the tables and columns of the last SQLite schema, and commands.seq and the columns later migrations add besides', () => {
     const extra = [...postgres.columns.keys()].filter((name) => !sqlite.columns.has(name));
     const missing = [...sqlite.columns.keys()].filter((name) => !postgres.columns.has(name));
-    expect(extra).toEqual(['commands.seq']);
+    expect(extra).toEqual(['commands.seq', 'runs.eta']);
     expect(missing).toEqual([]);
   });
 

@@ -111,6 +111,10 @@ export class RunEntity {
   @Column({ name: 'final_figures', type: 'text', nullable: true })
   finalFigures!: string | null;
 
+  /** JSON `RunEta`: the run's own estimate, kept by the one that works it out when it can change. Null until then and once the run has ended. */
+  @Column({ name: 'eta', type: 'text', nullable: true })
+  eta!: string | null;
+
   /** When a person took the run over from `machine`. Null for a run nobody took over. */
   @Column({ name: 'owner_since', type: 'text', nullable: true })
   ownerSince!: string | null;

@@ -4,6 +4,11 @@ import { isPlanned } from '../../../contract/states/planned';
 import type { OverviewRun, OverviewRunTask } from '../../../contract/views/overview/progress';
 import { taskDoing } from './task-doing';
 
+/** Whether the row's estimate says the run has run longer than every earlier run: it has no time to show. */
+function takesLonger(row: RunSummary): boolean {
+  return row.eta?.leftMs === null && row.eta.why === 'longer';
+}
+
 /** How many runs Running now shows. */
 const SHOWN = 3;
 
@@ -25,6 +30,7 @@ function taskOf(row: RunSummary, siblings: RunSummary[]): OverviewRunTask {
     doing: taskDoing(row, siblings),
     usd: row.usd,
     etaAt: row.eta?.doneAt ?? null,
+    takesLonger: takesLonger(row),
   };
 }
 
@@ -37,6 +43,7 @@ function runOf(row: RunSummary, children: RunSummary[]): OverviewRun {
     taskCount: children.length,
     startedAt: row.createdAt,
     etaAt: row.eta?.doneAt ?? null,
+    takesLonger: takesLonger(row),
     usd: row.epic?.usd ?? row.usd,
     ownUsd: epic ? row.usd : 0,
     tasks: children.map((child) => taskOf(child, children)),
