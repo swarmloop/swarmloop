@@ -2,6 +2,7 @@ import type { Browser, BrowserContext, Page, Response } from '@playwright/test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CdpTraffic } from './cdp-traffic.spec-helpers';
 import { rendererFixtures } from './renderer-fixtures.spec-helpers';
+import { gotoAtSize } from './worker-start.spec-helpers';
 
 // The worker's attach opens the browser's endpoint itself; the fake browser has none, and the fake playwright takes no transport.
 vi.mock('./cdp-transport.spec-helpers', () => ({ openTracedTransport: () => Promise.resolve({}) }));
@@ -48,6 +49,8 @@ function fakeBrowser(log: Log): Browser {
         log.events.push(`closed page of ${name}`);
         return Promise.resolve();
       },
+      setViewportSize: () => Promise.resolve(),
+      waitForFunction: () => Promise.resolve(),
       goto: () => {
         if (log.appFails) return Promise.reject(new Error('net::ERR_CONNECTION_REFUSED'));
         return Promise.resolve({ request: () => ({ timing: () => ({ responseEnd: 3 }) }) });
@@ -226,6 +229,19 @@ describe('rendererFixtures', () => {
     await run.finish();
     return testInfo.annotations[0]?.description ?? '';
   }
+
+  it("a test's phase line names the sizing before the navigation of a page opened at a size", async () => {
+    const run = await startWorker();
+    const { context, phases } = await runTest(run.worker);
+    const testInfo = { title: 'shows tasks', annotations: [] as { type: string; description: string }[] };
+    await fixtureOf('page').run(
+      { context, phases, worker: run.worker },
+      (page) => gotoAtSize(page as Page, '/runs', { width: 390, height: 844 }),
+      testInfo,
+    );
+    await run.finish();
+    expect(testInfo.annotations[0]?.description).toMatch(/, sizing before the navigation \d+ ms$/);
+  });
 
   it("a test's phase line names the navigation's request and response", async () => {
     const own = requestOf(true);

@@ -1,7 +1,7 @@
 import type { BrowserContext, Page, Response } from '@playwright/test';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WorkerReady } from './phase-lines.spec-helpers';
-import { gotoAtSize, startWorker } from './worker-start.spec-helpers';
+import { gotoAtSize, sizingBeforeNavigation, startWorker } from './worker-start.spec-helpers';
 import type { WorkerTargets } from './worker-targets.spec-helpers';
 
 interface Deferred<T> {
@@ -156,16 +156,22 @@ interface Size {
 
 /**
  * A page that behaves as the failed check's page did: a size is sent only when it differs from the last one sent, and a
- * `goto` leaves the page at 1280x720 whatever was sent. `reportsSent: false` leaves the reported size to the test.
+ * `goto` leaves the page at 1280x720 whatever was sent. `reportsSent: false` leaves the reported size to the test, and
+ * `sendEnds: false` leaves a sent size never acknowledged. `sentAtGoto` holds the last size sent when each `goto` was called.
  */
-function fakeSizedPage(reportsSent = true): {
+function fakeSizedPage(
+  reportsSent = true,
+  sendEnds = true,
+): {
   page: Page;
   sent: Size[];
   urls: string[];
+  sentAtGoto: (Size | undefined)[];
   report: (width: number, height: number) => void;
 } {
   const sent: Size[] = [];
   const urls: string[] = [];
+  const sentAtGoto: (Size | undefined)[] = [];
   const pending: (() => void)[] = [];
   let last: Size | undefined;
   const report = (width: number, height: number): void => {
@@ -179,10 +185,11 @@ function fakeSizedPage(reportsSent = true): {
         sent.push(size);
         if (reportsSent) report(size.width, size.height);
       }
-      return Promise.resolve();
+      return sendEnds ? Promise.resolve() : new Promise<void>(() => undefined);
     },
     goto: (url: string) => {
       urls.push(url);
+      sentAtGoto.push(last);
       report(1280, 720);
       return Promise.resolve(null);
     },
@@ -195,7 +202,7 @@ function fakeSizedPage(reportsSent = true): {
         check();
       }),
   } as unknown as Page;
-  return { page, sent, urls, report };
+  return { page, sent, urls, sentAtGoto, report };
 }
 
 describe('gotoAtSize', () => {
@@ -211,20 +218,43 @@ describe('gotoAtSize', () => {
       done = true;
     });
     await settle();
-    expect(fake.urls).toEqual([]);
+    expect(fake.urls).toEqual(['/runs']);
+    expect(done).toBe(false);
 
     fake.report(1280, 844);
     await settle();
-    expect(fake.urls).toEqual([]);
-
-    fake.report(390, 844);
-    await settle();
-    expect(fake.urls).toEqual(['/runs']);
     expect(done).toBe(false);
 
     fake.report(390, 844);
     await opened;
     expect(done).toBe(true);
+  });
+
+  it('sends its navigation once the size is sent, without waiting for the page to report it', async () => {
+    const fake = fakeSizedPage(false);
+    void gotoAtSize(fake.page, '/runs', { width: 390, height: 844 });
+    await settle();
+    expect(fake.urls).toEqual(['/runs']);
+    expect(fake.sentAtGoto).toEqual([{ width: 390, height: 844 }]);
+  });
+
+  it('records the sizing before the navigation, finished once the size is sent', async () => {
+    const fake = fakeSizedPage();
+    expect(sizingBeforeNavigation(fake.page, 5)).toBeUndefined();
+    await gotoAtSize(fake.page, '/runs', { width: 390, height: 844 });
+    const sizing = sizingBeforeNavigation(fake.page, performance.now());
+    expect(sizing?.finished).toBe(true);
+    expect(sizing?.ms).toBeGreaterThanOrEqual(0);
+  });
+
+  it('records a sizing that has not finished, and sends no navigation during it', async () => {
+    const fake = fakeSizedPage(true, false);
+    void gotoAtSize(fake.page, '/runs', { width: 390, height: 844 });
+    await settle();
+    expect(fake.urls).toEqual([]);
+    const sizing = sizingBeforeNavigation(fake.page, performance.now() + 1000);
+    expect(sizing?.finished).toBe(false);
+    expect(sizing?.ms).toBeGreaterThanOrEqual(1000);
   });
 
   it('leaves the page at the size after a load that took the size off it', async () => {

@@ -63,6 +63,11 @@ export interface Phases {
   navigation?: Navigation;
   /** What the worker's connection carried of the page's last navigate command; unset when it was not watched. */
   browserNavigation?: BrowserNavigation;
+  /**
+   * The time gotoAtSize spent giving the page its size before it sent the navigation; not finished when the test ended
+   * during it. Unset when the test opened no page at a size.
+   */
+  sizingBeforeNavigation?: { ms: number; finished: boolean };
 }
 
 /**
@@ -106,6 +111,10 @@ function browserNavigationFields(browserNavigation: BrowserNavigation): string {
   );
 }
 
+function sizingFields(sizing: { ms: number; finished: boolean }): string {
+  return `, sizing before the navigation ${formatMs(sizing.ms)}${sizing.finished ? '' : ' (not finished)'}`;
+}
+
 /**
  * The one line of a test. A line without the navigation's fields means the page sent no navigation request.
  * The navigate command's fields come last and only when the connection was watched.
@@ -113,6 +122,8 @@ function browserNavigationFields(browserNavigation: BrowserNavigation): string {
  * Sent and not answered means the command or its answer was lost between the connection and the browser.
  * Answered with no browser request means the browser held the navigation's request.
  * A browser request with no navigation fields means the page did not take the browser's events.
+ * The sizing before the navigation comes after them, for a page opened at a size: the time the page took to get its size
+ * before its navigation was sent, and not finished when the test ended during it.
  */
 export function phaseLine(title: string, phases: Phases): string {
   return (
@@ -121,6 +132,7 @@ export function phaseLine(title: string, phases: Phases): string {
     `context ${formatMs(phases.contextMs)}, runner's work since the worker's previous step ${formatMs(phases.sincePreviousStepMs)}, ` +
     `test steps ${formatMs(phases.stepsMs)}, page teardown ${formatMs(phases.teardownMs)}` +
     (phases.navigation ? navigationFields(phases.navigation) : '') +
-    (phases.browserNavigation ? browserNavigationFields(phases.browserNavigation) : '')
+    (phases.browserNavigation ? browserNavigationFields(phases.browserNavigation) : '') +
+    (phases.sizingBeforeNavigation ? sizingFields(phases.sizingBeforeNavigation) : '')
   );
 }
