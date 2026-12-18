@@ -69,9 +69,10 @@ It reaches the network only through the egress proxy, which lets a step reach on
 Nothing a run writes lands in a folder of your machine.
 The rules are in [Sandbox and network](../architecture/sandbox-and-network.md).
 
-The server keeps one SQLite history of every run: its prompt, each document a step wrote, each model request and response, each return, each call to the code host and the tracker, tokens, dollars, CPU and memory.
+The server keeps one PostgreSQL history of every run: its prompt, each document a step wrote, each model request and response, each return, each call to the code host and the tracker, tokens, dollars, CPU and memory.
 An identical document is stored once.
-The data volume holds secrets (the Codex login and the database, which also holds the agents' chat sessions): never share it and never serve it.
+The data volume `swarmloop-data` holds secrets (the Codex login), and the volume `swarmloop-postgres` holds the database, which also holds the agents' chat sessions.
+Never share either volume and never serve either.
 The dashboard mounts no host folder and reads step logs only through the API ([Storage and housekeeping](../architecture/storage-and-housekeeping.md)).
 
 ## Rebase in one click
