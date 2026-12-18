@@ -3,72 +3,83 @@ import type { OverviewWorking } from '@contract/api';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { money } from '../../lib/format/format';
-import { stepLabel } from '../run';
+import { phaseOf } from '../run';
+import { cardSx } from './card-style';
 import { figureSx } from './figure-style';
-import { Segments, type Segment } from '../../components/ui/progress/segments';
+import { Segments } from '../../components/ui/progress/segments';
+import { StepBar } from '../../components/ui/progress/step-bar';
 
-interface Bar {
-  segments: Segment[];
-  words: string;
+function SentBackWords({ count }: { count: number }): ReactElement {
+  return (
+    <>
+      {'sent back '}
+      <Box component="strong" sx={{ fontWeight: 500, color: 'text.primary' }}>
+        {count}
+      </Box>
+      {count === 1 ? ' time' : ' times'}
+    </>
+  );
 }
 
-function stepBar({ names, current }: NonNullable<OverviewWorking['steps']>): Bar {
-  const now = names[current] === undefined ? 'no step' : stepLabel(names[current]);
-  const done = Math.min(current, names.length);
-  return {
-    words: `now ${now}`,
-    segments: [
-      { key: 'done', value: done, color: 'success.main', label: 'steps done' },
-      {
-        key: 'current',
-        value: names[current] === undefined ? 0 : 1,
-        color: 'var(--chart-active)',
-        label: now,
-        text: `now ${now}`,
-      },
-      { key: 'left', value: Math.max(names.length - done - 1, 0), color: 'action.disabled', label: 'steps left' },
-    ],
-  };
+function EpicBar({
+  title,
+  subtasks,
+  sentBack,
+}: {
+  title: string;
+  subtasks: NonNullable<OverviewWorking['subtasks']>;
+  sentBack: number;
+}) {
+  const { merged, running, waiting, total } = subtasks;
+  return (
+    <>
+      <Segments
+        shape="bar"
+        label={title}
+        segments={[
+          { key: 'merged', value: merged, color: 'var(--chart-done)', label: 'merged' },
+          { key: 'running', value: running, color: 'var(--chart-active)', label: 'running' },
+          { key: 'waiting', value: waiting, color: 'divider', label: 'waiting' },
+        ]}
+      />
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1, fontSize: '0.8125rem' }}>
+        {`epic of ${total} subtasks · ${merged} merged, ${running} running`}
+        {sentBack > 0 ? (
+          <>
+            {' · '}
+            <SentBackWords count={sentBack} />
+          </>
+        ) : null}
+      </Typography>
+    </>
+  );
 }
 
-function subtaskBar({ merged, running, waiting }: NonNullable<OverviewWorking['subtasks']>): Bar {
-  return {
-    words: `${merged} merged, ${running} running`,
-    segments: [
-      { key: 'merged', value: merged, color: 'success.main', label: 'merged' },
-      { key: 'running', value: running, color: 'var(--chart-active)', label: 'running' },
-      { key: 'waiting', value: waiting, color: 'action.disabled', label: 'waiting' },
-    ],
-  };
-}
-
-function barOf(run: OverviewWorking): Bar | null {
-  if (run.steps) return stepBar(run.steps);
-  return run.subtasks ? subtaskBar(run.subtasks) : null;
+function TaskBar({ run, steps }: { run: OverviewWorking; steps: NonNullable<OverviewWorking['steps']> }) {
+  const step = steps.names[steps.current];
+  if (step === undefined) {
+    return run.sentBack > 0 ? (
+      <Typography variant="caption" color="text.secondary">
+        <SentBackWords count={run.sentBack} />
+      </Typography>
+    ) : null;
+  }
+  return <StepBar phase={phaseOf(step)}>{run.sentBack > 0 ? <SentBackWords count={run.sentBack} /> : null}</StepBar>;
 }
 
 function Card({ run }: { run: OverviewWorking }): ReactElement {
-  const bar = barOf(run);
   return (
-    <Box
-      component="li"
-      sx={{ flex: '1 1 240px', minWidth: 0, p: 1.5, border: 1, borderColor: 'divider', borderRadius: 1 }}
-    >
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1 }}>
-        <Typography sx={{ overflowWrap: 'anywhere', minWidth: 0 }}>{run.title}</Typography>
-        <Typography sx={{ ...figureSx, color: 'var(--chart-money)' }}>{money(run.usd)}</Typography>
+    <Box component="li" sx={cardSx}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1, mb: 1 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere', minWidth: 0 }}>
+          {run.title}
+        </Typography>
+        <Typography variant="body2" sx={{ ...figureSx, color: 'secondary.main' }}>
+          {money(run.usd)}
+        </Typography>
       </Box>
-      {bar ? <Segments shape="bar" label={run.title} segments={bar.segments} /> : null}
-      {bar ? (
-        <Typography variant="body2" color="text.secondary">
-          {bar.words}
-        </Typography>
-      ) : null}
-      {run.sentBack > 0 ? (
-        <Typography variant="body2" color="text.secondary">
-          {`sent back ${run.sentBack} ${run.sentBack === 1 ? 'time' : 'times'}`}
-        </Typography>
-      ) : null}
+      {run.steps ? <TaskBar run={run} steps={run.steps} /> : null}
+      {run.subtasks ? <EpicBar title={run.title} subtasks={run.subtasks} sentBack={run.sentBack} /> : null}
     </Box>
   );
 }
@@ -77,7 +88,18 @@ function Card({ run }: { run: OverviewWorking }): ReactElement {
 export function WorkingNow({ runs }: { runs: OverviewWorking[] }): ReactElement {
   if (runs.length === 0) return <Typography color="text.secondary">Nothing is running now</Typography>;
   return (
-    <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+    <Box
+      component="ul"
+      sx={{
+        listStyle: 'none',
+        m: 0,
+        p: 0,
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        gap: 2.5,
+        '@container (min-width: 900px)': { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
+      }}
+    >
       {runs.slice(0, 2).map((run) => (
         <Card key={run.key} run={run} />
       ))}

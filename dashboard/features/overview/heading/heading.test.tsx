@@ -3,18 +3,19 @@ import { describe, expect, it } from 'vitest';
 import type { OverviewScope } from '@contract/api';
 import { overviewScopes } from '../../../test/fixtures/overview-scopes';
 import { MilestoneHeading } from './milestone-heading';
+import { ScopeCounts } from './scope-counts';
 import { StateChips } from './state-chips';
 import { TaskRing } from './task-ring';
 
 const [inshop, , all] = overviewScopes();
-const chips = () => screen.getAllByText(/./).map((e) => e.textContent);
+const chipsOf = (container: HTMLElement) =>
+  Array.from(container.firstElementChild?.children ?? []).map((chip) => chip.textContent);
 
 describe('MilestoneHeading', () => {
-  it('shows the title and goal word for word, and the sub-line', () => {
+  it('shows the title and goal word for word', () => {
     render(<MilestoneHeading scope={inshop} milestone={inshop.milestones[1]} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Sales pipeline' })).toBeInTheDocument();
     expect(screen.getByText('Move the deals to the new CRM.')).toBeInTheDocument();
-    expect(screen.getByText('4 repositories · 22 tasks, 3 of them epics with 14 subtasks')).toBeInTheDocument();
   });
 
   it('names the backlog for All milestones, with no goal', () => {
@@ -29,10 +30,29 @@ describe('MilestoneHeading', () => {
   });
 });
 
+describe('ScopeCounts', () => {
+  it('says the repositories and the tasks as two phrases, with no read-only clause', () => {
+    const { container } = render(<ScopeCounts tasks={inshop.milestones[1].block.tasks} />);
+    const phrases = Array.from(container.firstElementChild?.children ?? []).map((phrase) => phrase.textContent);
+    expect(phrases).toEqual(['4 repositories', '22 tasks, 3 of them epics with 14 subtasks']);
+    expect(container).not.toHaveTextContent('read-only');
+  });
+
+  it('draws the figures bold', () => {
+    render(<ScopeCounts tasks={inshop.milestones[1].block.tasks} />);
+    expect(screen.getByText('14').tagName).toBe('STRONG');
+  });
+});
+
 describe('StateChips', () => {
   it('shows moving, last merge and main green', () => {
-    render(<StateChips scope={inshop} />);
-    expect(chips()).toEqual(['All moving · nothing waits for you', 'last merge 2h 33m ago', 'main green']);
+    const { container } = render(<StateChips scope={inshop} />);
+    expect(chipsOf(container)).toEqual([
+      'All moving · nothing waits for you',
+      'last merge 2 h 33 min ago',
+      'main green',
+    ]);
+    expect(screen.getByText('2 h 33 min').tagName).toBe('STRONG');
   });
 
   it('shows what waits, no merge and red repositories', () => {
@@ -42,8 +62,8 @@ describe('StateChips', () => {
       sinceMergeMs: null,
       main: { repositories: 4, red: ['api', 'web'], green: 2, unchecked: 0 },
     };
-    render(<StateChips scope={scope} />);
-    expect(chips()).toEqual(['3 waits for you', 'no merge yet', 'main red in api, web']);
+    const { container } = render(<StateChips scope={scope} />);
+    expect(chipsOf(container)).toEqual(['3 waits for you', 'no merge yet', 'main red in api, web']);
   });
 
   it('shows Blocked with why and main not checked yet', () => {
@@ -52,8 +72,12 @@ describe('StateChips', () => {
       state: { kind: 'blocked', why: 'Docker is not reachable' },
       main: { repositories: 4, red: [], green: 0, unchecked: 4 },
     };
-    render(<StateChips scope={scope} />);
-    expect(chips()).toEqual(['Blocked · Docker is not reachable', 'last merge 2h 33m ago', 'main not checked yet']);
+    const { container } = render(<StateChips scope={scope} />);
+    expect(chipsOf(container)).toEqual([
+      'Blocked · Docker is not reachable',
+      'last merge 2 h 33 min ago',
+      'main not checked yet',
+    ]);
   });
 });
 
