@@ -1,4 +1,5 @@
 import type { OverviewBlock, OverviewMoneyTiles, OverviewTaskCounts, OverviewTime } from '../../../contract/api';
+import { countStatuses } from '../../../contract/steps/status-counts';
 import type { SubtaskStatus } from '../../../contract/steps/subtask';
 import { milestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import { round } from '../../stats/groups';
@@ -9,15 +10,10 @@ import { sumTimes } from './milestone-time';
 const percentOf = (merged: number, total: number): number => (total === 0 ? 0 : Math.round((merged / total) * 100));
 
 function countsOf(statuses: SubtaskStatus[], sum: MilestoneSum, repositories: number): OverviewTaskCounts {
-  const counted = statuses.filter((status) => status !== 'skipped');
-  const merged = counted.filter((status) => status === 'merged').length;
-  const running = counted.filter((status) => status === 'running' || status === 'green').length;
+  const counts = countStatuses(statuses);
   return {
-    merged,
-    running,
-    waiting: counted.length - merged - running,
-    total: counted.length,
-    percent: percentOf(merged, counted.length),
+    ...counts,
+    percent: percentOf(counts.merged, counts.total),
     epics: sum.shape.epics,
     subtasks: sum.shape.subtasks,
     repositories,

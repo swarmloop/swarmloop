@@ -3,12 +3,13 @@ import type { OverviewView } from '@contract/api';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { RunsPage } from '@contract/views/run-list';
 import type { ReadinessView } from '@contract/views/readiness';
-import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogSubtaskView, BacklogView } from '@contract/backlog/backlog';
+import type { BacklogFiguresView } from '@contract/backlog/figures';
 import type { FlowView, HistoryView, StepView } from '@contract/api';
 import type { StepEventPage } from '@contract/steps/step-events';
 import { STEPS } from '@contract/steps/steps';
 import { answer } from './fixture-api';
-import { LISTED_BACKLOG_NAMES } from './fixtures/backlog-fixtures';
+import { LISTED_BACKLOG_NAMES, MERGED_EPIC_SLUG } from './fixtures/backlog-fixtures';
 import { reviewLog } from './fixtures/review-log';
 import { ACTIVE_RUN_KEYS, LISTED_RUN_KEYS } from './fixtures/run-fixtures';
 
@@ -38,6 +39,10 @@ describe('the fixture API', () => {
     expect(backlog.owner).toBe('fixture');
     expect(backlog.milestones.some((item) => item.status === 'proposed')).toBe(false);
     expect((await answer(`/backlogs/${LISTED_BACKLOG_NAMES[0]}/messages`)).status).toBe(200);
+    expect(await answer(`/backlogs/${LISTED_BACKLOG_NAMES[0]}/decisions`)).toMatchObject({
+      status: 200,
+      body: [expect.objectContaining({ text: expect.any(String) })],
+    });
   });
 
   it('answers the stats whatever the days and the time zone', async () => {
@@ -84,6 +89,8 @@ describe('the fixture API', () => {
   it('answers the backlog list, the finished run, a ready server and a signed-in user', async () => {
     const backlogs = (await answer('/backlogs')).body as BacklogView[];
     expect(backlogs.map((one) => one.name)).toEqual(['swarmloop', ...LISTED_BACKLOG_NAMES]);
+    const figures = (await answer('/backlog-figures')).body as BacklogFiguresView;
+    expect(figures.backlogs.map((one) => one.backlog)).toEqual(['swarmloop', ...LISTED_BACKLOG_NAMES]);
     const done = (await answer('/overview/done')).body as DoneLatelyItem[];
     expect(done.map((item) => item.key)).toEqual(['run-merged']);
     const readiness = (await answer('/readiness')).body as ReadinessView;
@@ -98,6 +105,19 @@ describe('the fixture API', () => {
     expect(board.tasks.some((task) => task.milestone === null)).toBe(true);
     const chat = (await answer('/backlogs/swarmloop/messages')).body as { messages: unknown[] };
     expect(chat.messages.length).toBeGreaterThan(0);
+  });
+
+  it('answers more than five merged tasks of the active milestone, one an epic whose subtasks are all merged', async () => {
+    const board = (await answer('/backlogs/swarmloop')).body as BacklogView;
+    const merged = board.tasks.filter((task) => task.milestone === 1 && task.status === 'merged');
+    expect(merged.length).toBeGreaterThan(5);
+    expect(merged.every((task) => task.mergedAt !== null)).toBe(true);
+    const epic = merged.find((task) => task.slug === MERGED_EPIC_SLUG);
+    expect(epic?.subtaskCounts).toEqual({ merged: 3, running: 0, waiting: 0, total: 3 });
+    const lines = (await answer(`/backlogs/swarmloop/tasks/${MERGED_EPIC_SLUG}/subtasks`)).body as BacklogSubtaskView[];
+    expect(lines.map((line) => line.status)).toEqual(['merged', 'merged', 'merged']);
+    const running = (await answer('/backlogs/swarmloop/tasks/f122/subtasks')).body as BacklogSubtaskView[];
+    expect(running.map((line) => line.status)).toEqual(['running', 'running']);
   });
 
   it('answers the flow of the finished run that Done lately opens, and the pictures of the run page', async () => {

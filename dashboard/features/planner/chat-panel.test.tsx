@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getBacklog,
   getBacklogChat,
+  getBacklogDecisions,
   listBacklogs,
   runMilestone,
   sendBacklogMessage,
@@ -19,6 +20,7 @@ vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   listBacklogs: vi.fn(),
   getBacklog: vi.fn(),
   getBacklogChat: vi.fn(),
+  getBacklogDecisions: vi.fn(),
   sendBacklogMessage: vi.fn(),
   runMilestone: vi.fn(),
   runBacklog: vi.fn(),
@@ -59,6 +61,7 @@ beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
   vi.mocked(listBacklogs).mockResolvedValue([shop, swarmloop].map(summaryOf));
   vi.mocked(getBacklog).mockImplementation((name) => Promise.resolve(name === 'shop' ? shop : swarmloop));
+  vi.mocked(getBacklogDecisions).mockResolvedValue([]);
   vi.mocked(getBacklogChat).mockImplementation((name) =>
     Promise.resolve(backlogChatView({ messages: [chatMessage({ text: chats[name] })] })),
   );
@@ -81,6 +84,18 @@ describe('PlannerPanel', () => {
     expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'swarmloop' })).toBeInTheDocument();
     expect(screen.queryByText(/^about /)).not.toBeInTheDocument();
+  });
+
+  it('shows what the planner decided among the messages', async () => {
+    vi.mocked(getBacklogDecisions).mockResolvedValue([
+      { text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' },
+    ]);
+    window.history.pushState(null, '', '/backlogs/swarmloop');
+    show(<Page />);
+    await open();
+
+    expect(await screen.findByText('planner decided: Use cards only')).toBeInTheDocument();
+    expect(getBacklogDecisions).toHaveBeenCalledWith('swarmloop');
   });
 
   it("opens on a task's page and on a run page of the same backlog on one conversation, each with its chip", async () => {

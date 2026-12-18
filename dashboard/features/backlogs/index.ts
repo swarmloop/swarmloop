@@ -1,6 +1,7 @@
 export { useBacklog } from './data/use-backlog';
 export { useBacklogs } from './data/use-backlogs';
-export { BacklogList } from './backlog-list';
+export { useDecisions } from './data/use-decisions';
+export { BacklogList } from './list/backlog-list';
 export { BacklogScreen } from './backlog-screen';
 export { BacklogsHome } from './home';
 export { BacklogChat } from './chat/backlog-chat';

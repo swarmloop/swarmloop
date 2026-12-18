@@ -67,14 +67,13 @@ export const historyVisitOf = (pathname: string): HistoryVisit | null => {
   return { step, attempt: number };
 };
 
-/** The path of a backlog's open task. */
-export const backlogTaskPath = (name: string, slug: string): Route => build('backlogs', name, 'tasks', slug);
+/** The path of a backlog's Planner chat tab; the Tasks tab is the backlog's own path. */
+export const backlogChatPath = (name: string): Route => build('backlogs', name, 'chat');
 
-/** The slug of the task a backlog path names, or null. */
-export const openTaskOf = (pathname: string): string | null => {
-  const [page, , tasks, slug] = segmentsOf(pathname);
-  if (page !== 'backlogs' || tasks !== 'tasks' || slug === undefined) return null;
-  return slug;
+/** The tab a backlog path names: the Planner chat for `/backlogs/<name>/chat`, else the tasks. */
+export const backlogTabOf = (pathname: string): 'tasks' | 'chat' => {
+  const [page, , tab] = segmentsOf(pathname);
+  return page === 'backlogs' && tab === 'chat' ? 'chat' : 'tasks';
 };
 
 /** The path of the settings, and of one section when given. */

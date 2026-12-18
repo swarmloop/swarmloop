@@ -102,14 +102,27 @@ async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
           (view) => ({ ...backlog.summaryOf(view), lastMessageAt: newestMessageAt(backlog.backlogChatView()) }),
         ),
       );
+    case '/backlog-figures':
+      return ok(
+        (await import('./fixtures/backlog-figures-fixtures')).backlogFiguresFor([
+          'swarmloop',
+          ...backlog.LISTED_BACKLOG_NAMES,
+        ]),
+      );
     case '/backlogs/swarmloop':
       return ok(backlog.boardBacklog());
     case '/backlogs/swarmloop/messages':
       return ok(backlog.backlogChatView());
     default:
       return (
-        openedAnswer(pathname, backlog) ??
-        listedBacklogAnswer(pathname, backlog.LISTED_BACKLOG_NAMES, backlog.listedBacklog, backlog.backlogChatView) ??
+        openedAnswer(pathname, { ...backlog, mergedEpicSlug: backlog.MERGED_EPIC_SLUG }) ??
+        listedBacklogAnswer(
+          pathname,
+          backlog.LISTED_BACKLOG_NAMES,
+          backlog.listedBacklog,
+          backlog.backlogChatView,
+          backlog.boardDecisions,
+        ) ??
         repositoryAnswer(pathname)
       );
   }
@@ -120,13 +133,16 @@ interface OpenedReads {
   boardDecisions: () => unknown;
   boardTaskDetail: (slug: string) => unknown;
   boardSubtaskLines: () => unknown;
+  mergedSubtaskLines: () => unknown;
+  mergedEpicSlug: string;
 }
 
 function openedAnswer(pathname: string, backlog: OpenedReads): Answer | undefined {
   const match = /^\/backlogs\/swarmloop\/(?:decisions|tasks\/([^/]+)(\/subtasks)?)$/.exec(pathname);
   if (match === null) return undefined;
   if (match[1] === undefined) return ok(backlog.boardDecisions());
-  return ok(match[2] === undefined ? backlog.boardTaskDetail(match[1]) : backlog.boardSubtaskLines());
+  if (match[2] === undefined) return ok(backlog.boardTaskDetail(match[1]));
+  return ok(match[1] === backlog.mergedEpicSlug ? backlog.mergedSubtaskLines() : backlog.boardSubtaskLines());
 }
 
 /** When the newest message of a chat was written, as the list gives it for the header's dot. */
@@ -137,17 +153,19 @@ function newestMessageAt(chat: BacklogChatView): string | null {
   );
 }
 
-/** A listed backlog opens like the board's: its page and its chat. */
+/** A listed backlog opens like the board's: its page, its chat and the decisions the board has. */
 function listedBacklogAnswer(
   pathname: string,
   names: string[],
   page: (name: string) => BacklogView,
   chat: () => BacklogChatView,
+  decisions: () => unknown,
 ): Answer | undefined {
-  const match = /^\/backlogs\/([^/]+)(\/messages)?$/.exec(pathname);
+  const match = /^\/backlogs\/([^/]+)(\/messages|\/decisions)?$/.exec(pathname);
   const name = match === null ? undefined : names.find((one) => one === match[1]);
   if (match === null || name === undefined) return undefined;
-  return ok(match[2] === undefined ? page(name) : chat());
+  if (match[2] === undefined) return ok(page(name));
+  return ok(match[2] === '/messages' ? chat() : decisions());
 }
 
 /** The default branch of a repository of the board, as the board header asks: green. */
