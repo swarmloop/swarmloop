@@ -98,7 +98,7 @@ Such a command starts once those have ended and its artifacts folder's turn is i
 A command starts ahead of an older waiting command only on the cores and places that command does not need.
 What the older command still lacks is kept for it, counting as its own what its run's running checks will give back.
 With Docker's cores unknown only the places count.
-CI runs the same commands from the one workflow, lint included (the strict lint of the changed files against `origin/main` and the strict config over the repository are checks), and the tests besides: a run's checks run the static checks and the build, and only CI runs the server and dashboard tests, the server suite also under the seeds.
+CI runs the same commands from the one workflow, lint included, and more besides: a run's checks run the static checks, the build and the strict lint of the changed files against `origin/main`, and only CI runs the strict config over the whole repository and the server and dashboard tests, the server suite also under the seeds.
 The one exception is swarmloop's own `.swarmloop.json`: its browser check runs the dashboard's Playwright tests (`npm run test:browser --prefix dashboard`) on the renderer when a change touches `dashboard/` or `server/src/contract`, so their failure returns to implement at checks.
 The Playwright config records a trace for a failing test, and only for one that fails, under `dashboard/test-results/`, the check's artifacts folder, so the trace is kept with the check's files and a flaky failure can be read; CI still runs every test in full.
 Before handing over, the implement agent runs the specs of the files it changed and the golden specs.
