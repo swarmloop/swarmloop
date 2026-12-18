@@ -18,19 +18,40 @@ export class CommandOutcomes {
     waiting.forEach((resolve) => resolve(outcome));
   }
 
+  /** How many command ids have a caller waiting; an id keeps no waiter once its call has ended or failed. */
+  pending(): number {
+    return this.waiters.size;
+  }
+
   /**
    * Waits for the executor, or reads what an earlier executor stored. The read of the stored command ends before this
-   * returns its wait, and its failure is this call's failure.
+   * returns its wait, and its failure is this call's failure. A failed read takes this call's waiter with it, and only that waiter.
    */
   async outcome(command: CommandEntity): Promise<Outcome> {
+    let waiter: (outcome: Outcome) => void = () => undefined;
     const ended = new Promise<Outcome>((resolve) => {
+      waiter = resolve;
       this.waiters.set(command.id, [...(this.waiters.get(command.id) ?? []), resolve]);
     });
-    const stored = await this.commands.find(command.id);
-    if (stored?.state === 'succeeded' || stored?.state === 'failed' || stored?.state === 'superseded') {
-      this.settle(command.id, stored.state === 'succeeded' ? this.storedValue(stored) : await this.storedError(stored));
+    try {
+      const stored = await this.commands.find(command.id);
+      if (stored?.state === 'succeeded' || stored?.state === 'failed' || stored?.state === 'superseded') {
+        this.settle(
+          command.id,
+          stored.state === 'succeeded' ? this.storedValue(stored) : await this.storedError(stored),
+        );
+      }
+    } catch (error) {
+      this.forget(command.id, waiter);
+      throw error;
     }
     return ended;
+  }
+
+  private forget(id: string, waiter: (outcome: Outcome) => void): void {
+    const remaining = (this.waiters.get(id) ?? []).filter((waiting) => waiting !== waiter);
+    if (remaining.length > 0) this.waiters.set(id, remaining);
+    else this.waiters.delete(id);
   }
 
   private storedValue(stored: CommandEntity): Outcome {
