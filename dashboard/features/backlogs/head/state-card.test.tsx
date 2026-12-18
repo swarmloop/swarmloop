@@ -21,13 +21,20 @@ const active = scope.milestones[1];
 const view = backlogView();
 
 function card(
-  over: { pick?: OverviewMilestonePick; paused?: boolean; login?: string | null; owner?: boolean; done?: boolean } = {},
+  over: {
+    pick?: OverviewMilestonePick | null;
+    paused?: boolean;
+    login?: string | null;
+    owner?: boolean;
+    done?: boolean;
+  } = {},
 ) {
   const { pick = active, paused = false, login = 'ada', owner = true, done = false } = over;
+  const at = pick?.number ?? 1;
   const shown = backlogView({
     paused,
-    milestones: [milestone({ number: pick.number, status: pick.status === 'active' ? 'active' : 'proposed' })],
-    tasks: done ? [task({ milestone: pick.number, status: 'merged' })] : [task({ milestone: pick.number })],
+    milestones: [milestone({ number: at, status: pick?.status === 'active' ? 'active' : 'proposed' })],
+    tasks: done ? [task({ milestone: at, status: 'merged' })] : [task({ milestone: at })],
   });
   return render(
     <StateCard name="swarmloop" pick={pick} scope={scope} view={shown} login={login} owner={owner} onView={vi.fn()} />,
@@ -98,14 +105,25 @@ describe('StateCard', () => {
 
   it('shows the counts, bar, money, time left and merge mode as given', () => {
     card();
-    expect(screen.getByText('10 of 22 merged · 4 running')).toBeTruthy();
-    expect(screen.getByText('$84 so far')).toBeTruthy();
-    expect(screen.getByText('120h 0m left')).toBeTruthy();
+    expect(screen.getByText('10')).toBeTruthy();
+    expect(screen.getByText('of 22 merged · 4 running')).toBeTruthy();
+    expect(screen.getByText(/^\$84\.\d\d/)).toBeTruthy();
+    expect(screen.getByText('120h 0m').parentElement).toHaveTextContent('about 120h 0m left');
     expect(screen.getByText('Merges on green')).toBeTruthy();
     expect(screen.getAllByTestId('segment').map((s) => s.getAttribute('data-key'))).toEqual([
       'merged',
       'running',
       'waiting',
     ]);
+  });
+
+  it('shows the summed counts of All milestones, with no Start and no Accept', () => {
+    card({ pick: null });
+    expect(
+      screen.getByText(`of ${scope.all.tasks.total} merged · ${scope.all.tasks.running} running`)
+        .previousElementSibling,
+    ).toHaveTextContent(String(scope.all.tasks.merged));
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Accept/ })).toBeNull();
   });
 });

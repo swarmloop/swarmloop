@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
-import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
+import { getBacklogFigures, listBacklogs } from '../lib/endpoints/backlog-endpoints';
 import { getSession, listProjects, listRemote, listRuns, removeRun } from '../lib/endpoints/endpoints';
 import { pageScroll, scrollPageDown } from '../test/environment/fake-navigation';
 import { receive } from '../test/environment/fake-socket';
@@ -13,6 +13,7 @@ import { flowView, runSummary } from '../test/fixtures/fixtures';
 import { useRunsList } from '../features/runs';
 import { useLiveActions } from '../features/shell';
 import { QueryWrapper } from '../test/render/query-wrapper';
+import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
 import { listRunsFrom } from '../test/fixtures/runs-page';
 import { fakeIntersectionObserver } from '../test/environment/intersection-observer';
 import { mediaWidth } from '../test/environment/viewport';
@@ -28,7 +29,7 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   getSession: vi.fn(),
   logout: vi.fn(),
 }));
-vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
+vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn(), getBacklogFigures: vi.fn() }));
 vi.mock('../lib/live', async () => (await import('../test/environment/fake-socket')).fakeLive());
 
 const theme = createTheme({ cssVariables: true, colorSchemes: { light: true, dark: true } });
@@ -46,6 +47,7 @@ function renderShell(page: React.ReactNode = <p>page content</p>): void {
 beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: null });
   vi.mocked(listBacklogs).mockResolvedValue([]);
+  vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());
   vi.mocked(listRuns).mockImplementation(listRunsFrom([runSummary()]));
   vi.mocked(removeRun).mockResolvedValue({ key: 'run-1' });
   vi.mocked(listProjects).mockResolvedValue({ projects: [] });

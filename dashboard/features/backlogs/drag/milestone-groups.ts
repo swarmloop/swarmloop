@@ -4,7 +4,7 @@ export type Milestone = BacklogView['milestones'][number];
 export type Task = BacklogView['tasks'][number];
 
 /** One group of the board: a milestone with its tasks, or the backlog items that have no milestone. */
-export interface BoardGroup {
+interface BoardGroup {
   /** The drag group of its tasks: `tasks:M<n>`, or `tasks:items` for the backlog items. */
   key: string;
   milestone: Milestone | null;
@@ -84,10 +84,4 @@ export function boardGroups(view: BacklogView): BoardGroup[] {
     ...of(withStatus(view, 'accepted'), true),
     { key: taskGroupKey(null), milestone: null, tasks: tasksOf(null), folded: false },
   ];
-}
-
-/** How many of one milestone's requirements are closed, and how many it has. */
-export function requirementsMet(view: BacklogView, number: number): { closed: number; total: number } {
-  const own = view.requirements.filter((item) => item.milestone === number);
-  return { closed: own.filter((item) => item.status === 'closed').length, total: own.length };
 }

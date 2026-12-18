@@ -12,7 +12,7 @@ import {
 } from '../../../lib/endpoints/backlog-endpoints';
 import { backlogView, milestone, task, taskDetail } from '../../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
-import { BoardTable } from '../board/table';
+import { TaskSections } from '../tasks/task-sections';
 import { TaskEditorDialog } from './task-editor';
 import { TaskEditorForm } from './task-editor-form';
 
@@ -53,8 +53,10 @@ const view = backlogView({
   ],
 });
 
-function panel(login: string | null = 'ada', onView = vi.fn()): void {
-  render(<BoardTable view={view} owner={login === view.owner} onView={onView} />, { wrapper: QueryWrapper });
+function panel(login: string | null = 'ada', onView = vi.fn(), milestone: number | 'all' = 'all'): void {
+  render(<TaskSections view={view} owner={login === view.owner} milestone={milestone} onView={onView} />, {
+    wrapper: QueryWrapper,
+  });
 }
 
 async function openMenu(title: string): Promise<void> {
@@ -92,8 +94,8 @@ beforeEach(() => {
 describe('task editing', () => {
   it('adds a task with + Task into the preset milestone and passes the answer on', async () => {
     const onView = vi.fn();
-    panel('ada', onView);
-    await user.click(screen.getAllByRole('button', { name: '+ Task' })[0]);
+    panel('ada', onView, 3);
+    await user.click(screen.getByRole('button', { name: '+ Task' }));
     await user.click(screen.getByLabelText('Title'));
     await user.paste('Pay by card');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -121,7 +123,7 @@ describe('task editing', () => {
 
   it('adds a backlog item with a null milestone', async () => {
     panel();
-    await user.click(screen.getAllByRole('button', { name: '+ Task' }).at(-1)!);
+    await user.click(screen.getByRole('button', { name: '+ Task' }));
     await user.click(screen.getByLabelText('Title'));
     await user.paste('Fresh');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -231,6 +233,27 @@ describe('task editing', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('pay changed since it was read');
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+  });
+
+  it('shows the note and the files of the task in the editor, and only the owner can add or remove files', async () => {
+    const attached = task({
+      key: 'run-pay',
+      slug: 'pay',
+      title: 'Pay by card',
+      note: 'Waits for the design',
+      attachments: [{ id: 'f1', name: 'card.png', size: 3 }],
+    });
+    const props = { view, task: attached, milestone: null, onView: vi.fn(), onClose: vi.fn() };
+    const { unmount } = render(<TaskEditorDialog {...props} owner />, { wrapper: QueryWrapper });
+    expect(await screen.findByText('Waits for the design')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove card.png' }));
+    expect(changeBacklogTask).toHaveBeenCalledWith('swarmloop', 'pay', { attachments: [] });
+    unmount();
+
+    render(<TaskEditorDialog {...props} />, { wrapper: QueryWrapper });
+    await screen.findByText('Waits for the design');
+    expect(screen.queryByRole('button', { name: 'Remove card.png' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Add files')).not.toBeInTheDocument();
   });
 
   it('edits the milestone and does not offer an accepted one', async () => {

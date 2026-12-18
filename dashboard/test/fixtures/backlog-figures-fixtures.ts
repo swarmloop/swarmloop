@@ -79,6 +79,7 @@ export function backlogFiguresFor(names: string[]): BacklogFiguresView {
     backlogs: names.map((name, index) => ({
       ...templates[index % templates.length],
       backlog: name,
+      scope: { ...templates[index % templates.length].scope, backlog: name },
     })),
   };
 }
