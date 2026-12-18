@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import type { OverviewTaskCounts } from '@contract/api';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
+import { plural } from '../../../lib/format/format';
 
 function Figure({ children }: { children: ReactNode }): ReactElement {
   return (
@@ -21,15 +22,15 @@ export function ScopeCounts({ tasks }: { tasks: OverviewTaskCounts }): ReactElem
     >
       <span>
         <Figure>{tasks.repositories}</Figure>
-        {' repositories'}
+        {` ${plural(tasks.repositories, 'repository', 'repositories')}`}
       </span>
       <span>
         <Figure>{tasks.total}</Figure>
-        {' tasks, '}
+        {` ${plural(tasks.total, 'task', 'tasks')}, `}
         <Figure>{tasks.epics}</Figure>
-        {' of them epics with '}
+        {` of them ${plural(tasks.epics, 'an epic', 'epics')} with `}
         <Figure>{tasks.subtasks}</Figure>
-        {' subtasks'}
+        {` ${plural(tasks.subtasks, 'subtask', 'subtasks')}`}
       </span>
     </Typography>
   );
