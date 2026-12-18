@@ -6,6 +6,7 @@ export interface GitlabJob {
   stage?: string;
   status?: string;
   allow_failure?: boolean;
+  failure_reason?: string;
   retried?: boolean;
   duration?: number | null;
   web_url?: string;
@@ -40,6 +41,16 @@ export function jobScopes(status: string): string[] | null {
   return ['running', 'pending'];
 }
 
+/** The reasons of a failed job that lie on the host's side: its runner, its API or its scheduler, never the job's script. */
+const HOST_FAILURES = [
+  'runner_system_failure',
+  'api_failure',
+  'stuck_or_timeout_failure',
+  'scheduler_failure',
+  'data_integrity_failure',
+  'runner_unsupported',
+];
+
 export function asJob(row: unknown): PipelineJob | null {
   const job = row as GitlabJob | null;
   if (!job?.id || job.retried === true) {
@@ -56,6 +67,9 @@ export function asJob(row: unknown): PipelineJob | null {
     stage: job.stage ?? '',
     status,
     allowFailure: canceled ? false : job.allow_failure === true,
+    ...(status === 'failed' && job.failure_reason
+      ? { failedBeforeSteps: HOST_FAILURES.includes(job.failure_reason) }
+      : {}),
   };
 }
 

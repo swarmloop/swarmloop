@@ -311,6 +311,11 @@ export class FakeBacklogHost implements CodeHost {
   readCurrentUser = unsupported;
   readAuthor = unsupported;
   cancelPipeline = unsupported;
-  rerunFailedJobs = unsupported;
+  /** The runs the backlog re-ran, in order. */
+  readonly reruns: { project: string; id: number }[] = [];
+  rerunFailedJobs(project: string, id: number): Promise<{ httpCalls: HttpCallDraft[] }> {
+    this.reruns.push({ project, id });
+    return Promise.resolve({ httpCalls: [] });
+  }
   readRunNotes = unsupported;
 }
