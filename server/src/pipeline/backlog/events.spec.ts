@@ -1,6 +1,7 @@
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import type { BacklogEventKind } from '../../contract/backlog/backlog';
 import { join } from 'path';
+import type { PipelineSnapshot } from '../../integrations/code-host/code-host';
 import { ENVIRONMENT_BUILD } from '../../contract/states/environment-build';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
@@ -12,6 +13,7 @@ import { readStoredQuestions } from '../../steps/shared/questions/question-parts
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import { PlannerChain } from '../planner/chain';
 import { SubtaskPlannerAnswer } from '../subtasks/planner-answer';
+import { pipelineOf } from '../../testing/fakes/fake-backlog-host';
 import { backlogHarness } from './main/backlog.spec-helpers';
 
 type Harness = Awaited<ReturnType<typeof backlogHarness>>;
@@ -28,6 +30,24 @@ async function withHarness(body: (harness: Harness) => Promise<void>): Promise<v
 
 async function events(h: Harness, id: number, kind: BacklogEventKind) {
   return (await h.backlogs.events(id, 100)).filter((event) => event.kind === kind);
+}
+
+/** A failed pipeline of one run whose job `jobId` failed before the project's own steps ran. */
+function outageOf(jobId: number): PipelineSnapshot {
+  const job = { id: jobId, name: 'cycles', stage: '', status: 'failed', allowFailure: false, failedBeforeSteps: true };
+  const check = {
+    id: jobId,
+    name: 'cycles',
+    app: '',
+    status: 'failed' as const,
+    durationMs: 1000,
+    url: '',
+    summary: '',
+    annotations: [],
+    workflow: true,
+    counts: true,
+  };
+  return { ...pipelineOf('failed', [check]), jobs: [job], runs: [{ id: 9, status: 'failed', url: '', jobs: [job] }] };
 }
 
 const waitingRun = { status: 'waiting', reason: { code: 'GIT_AUTH', message: 'the git login was refused' } };
@@ -269,6 +289,64 @@ describe('BacklogEvents', () => {
       h.setMain('web', 'green');
       await h.tick();
       expect(await events(h, id, 'main-green')).toHaveLength(2);
+    }));
+
+  it('re-runs a main whose CI did not run the project steps, holds the merge, and sends main-red when the re-runs fail the same way', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }]);
+      h.fake.setPipeline('acme/web', outageOf(4));
+
+      await h.tick();
+      await h.tick();
+      expect(await events(h, id, 'main-red')).toEqual([]);
+      expect(await events(h, id, 'task-merged')).toEqual([]);
+      expect(h.fake.reruns).toEqual([]);
+
+      h.db.clock.advance(60_000);
+      await h.tick();
+      expect(h.fake.reruns).toEqual([{ project: 'acme/web', id: 9 }]);
+
+      h.fake.setPipeline('acme/web', outageOf(5));
+      await h.tick();
+      h.db.clock.advance(299_000);
+      await h.tick();
+      expect(h.fake.reruns).toHaveLength(1);
+      h.db.clock.advance(1_000);
+      await h.tick();
+      expect(h.fake.reruns).toHaveLength(2);
+      expect(await events(h, id, 'main-red')).toEqual([]);
+
+      h.fake.setPipeline('acme/web', outageOf(6));
+      await h.tick();
+      await h.tick();
+      expect(await events(h, id, 'main-red')).toMatchObject([
+        { facts: { repository: 'web', head: 'acme/web-head-0', tried: expect.stringContaining('2 of 2 re-runs') } },
+      ]);
+      expect(await events(h, id, 'task-merged')).toEqual([]);
+      expect(h.fake.reruns).toHaveLength(2);
+    }));
+
+  it('lets a task merge when the re-run of an outage main turns green, with no main-red', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }]);
+      h.fake.setPipeline('acme/web', outageOf(4));
+      await h.tick();
+      h.db.clock.advance(60_000);
+      await h.tick();
+      expect(h.fake.reruns).toHaveLength(1);
+
+      h.fake.setPipeline('acme/web', pipelineOf('success', []));
+      await h.tick();
+      await h.tick();
+
+      expect(await events(h, id, 'task-merged')).toMatchObject([{ facts: { slug: 'a' } }]);
+      expect(await events(h, id, 'main-red')).toEqual([]);
     }));
 
   it('tells the planner once per content that a waiting run cannot build its environment', () =>
