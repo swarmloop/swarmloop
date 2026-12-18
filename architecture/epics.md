@@ -42,6 +42,8 @@ Every part of an epic whose plan names a page's approved picture checks that pag
 **A part's failure.**
 A failure in a part of an epic is fixed or asked about, never left as a silent block.
 A part fixes its red check, also in the files of a sibling that is already merged into the epic, or asks through `needs`: an unfinished sibling it waits for, or a question that goes up to the epic's planner.
+Only the escalations of a part's implement and implement-improve wait in the part's chat for the epic's planner.
+The chain closes the part's other escalations (plan, research, code review) as taken when it hands their questions up, so the epic's questions carry them and the part's own drive is not held by them.
 It never does an unfinished sibling's work, and the code reviewers hold the same line: they return a change to another task's file only when that task is not merged.
 An answer to a checks return that changes nothing and asks nothing is refused ([returns and loops](returns-and-loops.md)).
 
