@@ -7,6 +7,7 @@ import {
   hoursMinutes,
   localDay,
   memory,
+  plural,
   relative,
   spanWords,
   tokens,
@@ -20,6 +21,15 @@ describe('hoursMinutes', () => {
     assert.equal(hoursMinutes(120 * 3_600_000), '120 h 0 min');
     assert.equal(hoursMinutes(27 * 60_000), '27 min');
     assert.equal(hoursMinutes(59_000), 'under 1 min');
+  });
+});
+
+describe('plural', () => {
+  it('gives the singular for one and the plural for every other count', () => {
+    assert.equal(plural(1, 'task', 'tasks'), 'task');
+    assert.equal(plural(0, 'task', 'tasks'), 'tasks');
+    assert.equal(plural(2, 'task', 'tasks'), 'tasks');
+    assert.equal(plural(14, 'repository', 'repositories'), 'repositories');
   });
 });
 

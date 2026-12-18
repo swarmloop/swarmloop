@@ -38,6 +38,13 @@ describe('ScopeCounts', () => {
     expect(container).not.toHaveTextContent('read-only');
   });
 
+  it('says every count of one in the singular', () => {
+    const tasks = { ...inshop.milestones[1].block.tasks, repositories: 1, total: 1, epics: 1, subtasks: 1 };
+    const { container } = render(<ScopeCounts tasks={tasks} />);
+    const phrases = Array.from(container.firstElementChild?.children ?? []).map((phrase) => phrase.textContent);
+    expect(phrases).toEqual(['1 repository', '1 task, 1 of them an epic with 1 subtask']);
+  });
+
   it('draws the figures bold', () => {
     render(<ScopeCounts tasks={inshop.milestones[1].block.tasks} />);
     expect(screen.getByText('14').tagName).toBe('STRONG');

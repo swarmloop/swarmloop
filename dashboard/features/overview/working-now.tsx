@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import type { OverviewWorking } from '@contract/api';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { money } from '../../lib/format/format';
+import { money, plural } from '../../lib/format/format';
 import { phaseOf } from '../run';
 import { cardSx } from './card-style';
 import { figureSx } from './figure-style';
@@ -16,7 +16,7 @@ function SentBackWords({ count }: { count: number }): ReactElement {
       <Box component="strong" sx={{ fontWeight: 500, color: 'text.primary' }}>
         {count}
       </Box>
-      {count === 1 ? ' time' : ' times'}
+      {` ${plural(count, 'time', 'times')}`}
     </>
   );
 }
@@ -43,7 +43,7 @@ function EpicBar({
         ]}
       />
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1, fontSize: '0.8125rem' }}>
-        {`epic of ${total} subtasks · ${merged} merged, ${running} running`}
+        {`epic of ${total} ${plural(total, 'subtask', 'subtasks')} · ${merged} merged, ${running} running`}
         {sentBack > 0 ? (
           <>
             {' · '}
