@@ -407,6 +407,7 @@ describe('split settings', () => {
       DATABASE_NAME: 'swarmloop',
       DATABASE_USER: 'swarmloop',
       DATABASE_PASSWORD: '',
+      DATABASE_PASSWORD_FILE: '',
       DATABASE_POOL: 10,
     });
     expect(validateSettings({ ...complete, DATABASE_PORT: '0' }, { convert: true }).error?.message).toContain(

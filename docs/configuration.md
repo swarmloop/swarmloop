@@ -113,5 +113,6 @@ An agent entry is `runtime:model[:effort]`, with `runtime` one of `cursor`, `cla
 | `DATABASE_PORT` | `5432` | The port of the PostgreSQL server. |
 | `DATABASE_NAME` | `swarmloop` | The name of the PostgreSQL database. |
 | `DATABASE_USER` | `swarmloop` | The PostgreSQL user. |
-| `DATABASE_PASSWORD` | empty: compose's default applies | The PostgreSQL password. |
+| `DATABASE_PASSWORD` | empty: made at the first start | The PostgreSQL password. When it is empty, the stack makes a random password at the first start and keeps it in the volume `swarmloop-database-password`. Set it before the first start: PostgreSQL keeps the password its volume was made with. |
+| `DATABASE_PASSWORD_FILE` | empty: no file | A file that holds the PostgreSQL password, read when `DATABASE_PASSWORD` is empty. `compose.yml` sets it to the file its `database-password` service writes. |
 | `DATABASE_POOL` | `10` | The size of the connection pool. |

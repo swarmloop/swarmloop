@@ -8,6 +8,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The server opens no database while the volume is empty and the old host folder, mounted read-only at `/app/host-data`, still holds one (`assertDataMoved`).
 - **The database** is PostgreSQL, a service of its own with its data in the `swarmloop-postgres` volume.
   The server reaches it through a pool (`DATABASE_POOL`), so no statement runs on the main thread.
+  Its password is `DATABASE_PASSWORD` when set, otherwise one that the compose service `database-password` makes once at the first start into the volume `swarmloop-database-password`; PostgreSQL reads it as `POSTGRES_PASSWORD_FILE` and the server as `DATABASE_PASSWORD_FILE` (`databasePassword`).
   Changes come only through additive migrations in `history/migrations/postgres/`, behind a guard.
   Before a pending migration of a database that holds runs, the guard writes a `pg_dump` to `data/backups/swarmloop-<time>.dump`, with the password only in `PGPASSWORD`.
   It keeps the newest 3 of the dumps and the old `.sqlite.gz` backups together, and removes an old backup's `.sessions` folder with it.
