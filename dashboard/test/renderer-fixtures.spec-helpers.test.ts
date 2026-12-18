@@ -18,6 +18,8 @@ function fixtureOf(name: keyof typeof rendererFixtures): { run: Fixture } {
 interface Log {
   events: string[];
   appFails?: boolean;
+  /** The fake pages never report the size they were given, as a page that stands in gotoAtSize's wait for it. */
+  sizeNeverReported?: boolean;
   /** The handlers the fixtures put on the fake pages, by event. */
   handlers: Record<string, ((arg: unknown) => void)[]>;
 }
@@ -50,7 +52,7 @@ function fakeBrowser(log: Log): Browser {
         return Promise.resolve();
       },
       setViewportSize: () => Promise.resolve(),
-      waitForFunction: () => Promise.resolve(),
+      waitForFunction: () => (log.sizeNeverReported ? new Promise<void>(() => undefined) : Promise.resolve()),
       goto: () => {
         if (log.appFails) return Promise.reject(new Error('net::ERR_CONNECTION_REFUSED'));
         return Promise.resolve({ request: () => ({ timing: () => ({ responseEnd: 3 }) }) });
@@ -240,7 +242,32 @@ describe('rendererFixtures', () => {
       testInfo,
     );
     await run.finish();
-    expect(testInfo.annotations[0]?.description).toMatch(/, sizing before the navigation \d+ ms$/);
+    expect(testInfo.annotations[0]?.description).toMatch(
+      /, sizing before the navigation \d+ ms, sizing after the navigation \d+ ms$/,
+    );
+  });
+
+  it("a test's phase line says where a test that ran out of time stood: in the page's size report, with a command unanswered", async () => {
+    log.sizeNeverReported = true;
+    const run = await startWorker();
+    const { traffic } = run.worker as { traffic: CdpTraffic };
+    const { context, phases } = await runTest(run.worker);
+    const testInfo = { title: 'shows tasks', annotations: [] as { type: string; description: string }[] };
+    await fixtureOf('page').run(
+      { context, phases, worker: run.worker },
+      async (page) => {
+        traffic.note('sent', { id: 7, method: 'Page.navigate', sessionId: 'S-PAGE' });
+        traffic.note('received', { id: 7, sessionId: 'S-PAGE' });
+        traffic.note('sent', { id: 8, method: 'Emulation.setDeviceMetricsOverride', sessionId: 'S-PAGE' });
+        void gotoAtSize(page as Page, '/runs', { width: 390, height: 844 });
+        for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+      },
+      testInfo,
+    );
+    await run.finish();
+    expect(testInfo.annotations[0]?.description).toMatch(
+      /, sizing before the navigation \d+ ms, sizing after the navigation \d+ ms \(not finished, waiting for the page's report of its size\), the page's oldest unanswered command Emulation\.setDeviceMetricsOverride sent \d+ ms$/,
+    );
   });
 
   it("a test's phase line names the navigation's request and response", async () => {
@@ -292,7 +319,7 @@ describe('rendererFixtures', () => {
     });
     await run.finish();
     expect(testInfo.annotations[0]?.description).toMatch(
-      /page teardown \d+ ms, the page's navigate command sent \d+ ms, answered \d+ ms, the browser's navigation request not seen$/,
+      /page teardown \d+ ms, the page's navigate command sent \d+ ms, answered \d+ ms, the browser's navigation request not seen, the page's oldest unanswered command none$/,
     );
     expect((phases as { browserNavigation?: { requestMs?: number } }).browserNavigation?.requestMs).toBeUndefined();
   });
