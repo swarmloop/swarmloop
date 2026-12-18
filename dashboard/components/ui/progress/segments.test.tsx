@@ -1,6 +1,9 @@
 import { render, screen } from '@testing-library/react';
+import { createTheme } from '@mui/material/styles';
 import { describe, expect, it } from 'vitest';
 import { Segments, type Segment } from './segments';
+
+const DIVIDER = createTheme().palette.divider;
 
 const PARTS: Segment[] = [
   { key: 'merged', value: 10, color: 'success.main', label: 'merged' },
@@ -29,15 +32,30 @@ describe.each(['ring', 'bar'] as const)('Segments as a %s', (shape) => {
 describe('Segments gaps', () => {
   it('a bar has one gap between states: segments minus one', () => {
     render(<Segments shape="bar" segments={PARTS} />);
-    const gaps = screen.getAllByTestId('segment').filter((s) => getComputedStyle(s).marginLeft === '2px');
+    const gaps = screen.getAllByTestId('segment').filter((s) => getComputedStyle(s).marginLeft === '6px');
     expect(gaps).toHaveLength(1);
+  });
+
+  it('a bar shows no track behind its parts', () => {
+    render(<Segments shape="bar" segments={PARTS} />);
+    expect(getComputedStyle(screen.getByTestId('segments-track')).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  });
+
+  it('an empty bar shows one divider-coloured track', () => {
+    render(<Segments shape="bar" segments={PARTS.map((part) => ({ ...part, value: 0 }))} />);
+    expect(getComputedStyle(screen.getByTestId('segments-track')).backgroundColor).toBe(DIVIDER);
+  });
+
+  it('a ring track uses the divider colour', () => {
+    render(<Segments shape="ring" segments={PARTS} />);
+    expect(getComputedStyle(screen.getByTestId('segments-track')).color).toBe(DIVIDER);
   });
 
   it('a ring has no gap with a single state', () => {
     render(<Segments shape="ring" segments={[PARTS[0]]} />);
     const [segment] = screen.getAllByTestId('segment');
     const length = Number(segment.getAttribute('stroke-dasharray')?.split(' ')[0]);
-    expect(length).toBeCloseTo(2 * Math.PI * 42, 1);
+    expect(length).toBeCloseTo(2 * Math.PI * 47, 1);
   });
 
   it('a ring cuts a gap at each state', () => {
@@ -45,7 +63,7 @@ describe('Segments gaps', () => {
     const lengths = screen
       .getAllByTestId('segment')
       .map((s) => Number(s.getAttribute('stroke-dasharray')?.split(' ')[0]));
-    expect(lengths[0]).toBeCloseTo((10 / 14) * 2 * Math.PI * 42 - 2, 1);
+    expect(lengths[0]).toBeCloseTo((10 / 14) * 2 * Math.PI * 47 - 4, 1);
   });
 
   it('a ring shows its middle', () => {

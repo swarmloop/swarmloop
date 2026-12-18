@@ -9,6 +9,7 @@ import {
   Links,
   MilestoneHeading,
   MoneyTiles,
+  ScopeCounts,
   SeeAllLink,
   SentBack,
   StateChips,
@@ -72,22 +73,32 @@ export default function HomePage(): ReactElement {
             <BacklogSwitch scopes={view.scopes} selected={scope} onSelect={setBacklog} />
             <MilestoneSwitch scope={scope} selected={milestone} onSelect={setMilestone} />
             <Box className="overview-heading">
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                 <MilestoneHeading scope={scope} milestone={milestone} />
                 <StateChips scope={scope} />
+                <ScopeCounts tasks={block.tasks} />
               </Box>
-              <Box sx={{ width: 200, maxWidth: '100%' }}>
+              <Box sx={{ width: 210, maxWidth: '100%' }}>
                 <TaskRing tasks={block.tasks} />
               </Box>
             </Box>
             <TimeBlock time={block.time} />
             <MoneyTiles money={block.money} />
             <SentBack sentBack={block.sentBack} />
-            <Box component="section" aria-label="Working now" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <Typography variant="subtitle2" component="h2">
-                {`Working now · ${scope.working.count} ${scope.working.count === 1 ? 'task' : 'tasks'} · `}
-                <SeeAllLink />
-              </Typography>
+            <Box
+              component="section"
+              aria-label="Working now"
+              sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}
+            >
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1.5 }}>
+                <Typography component="h2" sx={{ fontSize: '1.25rem', fontWeight: 600, letterSpacing: '-0.02em' }}>
+                  Working now
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {`${scope.working.count} ${scope.working.count === 1 ? 'task' : 'tasks'} · `}
+                  <SeeAllLink />
+                </Typography>
+              </Box>
               <WorkingNow runs={scope.working.runs} />
             </Box>
           </>

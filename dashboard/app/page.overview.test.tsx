@@ -72,6 +72,54 @@ describe('Overview page', () => {
     expect(screen.getByText('28 of 49 merged')).toBeInTheDocument();
   });
 
+  it('shows each pick of a milestone and a backlog in every block, and All milestones sums them', async () => {
+    const user = userEvent.setup();
+    const next = answer();
+    next.scopes[1].working = {
+      count: 1,
+      runs: [{ key: 'swarm-1', title: 'Tune the ring', usd: 1.25, sentBack: 0, steps: null, subtasks: null }],
+    };
+    vi.mocked(getOverview).mockResolvedValue(next);
+    const counts = () => screen.getByText(/of them epics with/);
+
+    open('');
+    await screen.findByRole('heading', { level: 1, name: 'Sales pipeline' });
+    expect(screen.getByText('Move the deals to the new CRM.')).toBeInTheDocument();
+    expect(counts()).toHaveTextContent('22 tasks, 3 of them epics with 14 subtasks');
+    expect(screen.getByText('10 of 22 merged')).toBeInTheDocument();
+    expect(screen.getByText('120 h 00 min')).toBeInTheDocument();
+    expect(screen.getByText('$84.20')).toBeInTheDocument();
+    expect(screen.getByText('26')).toBeInTheDocument();
+    expect(screen.getByText('Sync the deal stages')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'M2 · not started' }));
+    expect(window.location.search).toBe('?milestone=2');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Reports' })).toBeInTheDocument();
+    expect(counts()).toHaveTextContent('9 tasks, 3 of them epics with 14 subtasks');
+    expect(screen.getByText('0 of 9 merged')).toBeInTheDocument();
+    expect(screen.getByText('Not started yet')).toBeInTheDocument();
+    expect(screen.getByText('No finished epics yet')).toBeInTheDocument();
+    expect(screen.getByText('Nothing was sent back')).toBeInTheDocument();
+    expect(screen.getByText('Sync the deal stages')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'All milestones' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'inshop-crm-legacy-rewrite' })).toBeInTheDocument();
+    expect(counts()).toHaveTextContent('49 tasks, 3 of them epics with 14 subtasks');
+    expect(screen.getByText('28 of 49 merged')).toBeInTheDocument();
+    expect(screen.getByText('624 h 00 min')).toBeInTheDocument();
+    expect(screen.getByText('$215.80')).toBeInTheDocument();
+    expect(screen.getByText('64')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'swarmloop 85%' }));
+    expect(window.location.search).toBe('?backlog=swarmloop');
+    expect(await screen.findByRole('heading', { level: 1, name: 'One look' })).toBeInTheDocument();
+    expect(counts()).toHaveTextContent('20 tasks, 3 of them epics with 14 subtasks');
+    expect(screen.getByText('17 of 20 merged')).toBeInTheDocument();
+    expect(screen.getByText('Tune the ring')).toBeInTheDocument();
+    expect(screen.getByText('1 task ·')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('Sync the deal stages');
+  });
+
   it('updates the ring when an overview event arrives', async () => {
     open('?backlog=swarmloop');
     expect(await screen.findByText('17 of 20 merged')).toBeInTheDocument();
@@ -93,7 +141,8 @@ describe('Overview page', () => {
       '/?backlog=swarmloop&planner=swarmloop',
     );
     expect(links.getByRole('link', { name: 'All statistics' })).toHaveAttribute('href', '/stats');
-    expect(screen.getByRole('heading', { name: /^Working now · 4 tasks · see all$/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Working now' })).toBeInTheDocument();
+    expect(screen.getByText('4 tasks ·')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'see all' })).toHaveAttribute('href', '/?backlog=swarmloop&show=active');
   });
 
@@ -102,7 +151,7 @@ describe('Overview page', () => {
     next.scopes[1].working = { ...next.scopes[1].working, count: 1 };
     vi.mocked(getOverview).mockResolvedValue(next);
     open('?backlog=swarmloop');
-    expect(await screen.findByRole('heading', { name: /^Working now · 1 task · see all$/ })).toBeInTheDocument();
+    expect(await screen.findByText('1 task ·')).toBeInTheDocument();
   });
 
   it('links All backlogs to the backlog list and the planner without a name', async () => {

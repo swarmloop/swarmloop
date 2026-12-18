@@ -21,9 +21,9 @@ interface SegmentsProps {
   label?: string;
 }
 
-const RADIUS = 42;
+const RADIUS = 47;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
-const GAP = 2;
+const GAP = 4;
 
 function wordsOf(label: string | undefined, segments: Segment[]): string {
   const parts = segments.map((segment) => segment.text ?? `${segment.label} ${segment.value}`).join(', ');
@@ -41,9 +41,9 @@ function Ring({ segments, total }: { segments: Segment[]; total: number }): Reac
         cy={50}
         r={RADIUS}
         fill="none"
-        strokeWidth={9}
+        strokeWidth={4}
         data-testid="segments-track"
-        sx={{ color: 'action.disabled', stroke: 'currentColor' }}
+        sx={{ color: 'divider', stroke: 'currentColor' }}
       />
       {segments.map((segment) => {
         const length = (segment.value / total) * CIRCUMFERENCE;
@@ -59,7 +59,7 @@ function Ring({ segments, total }: { segments: Segment[]; total: number }): Reac
             cy={50}
             r={RADIUS}
             fill="none"
-            strokeWidth={9}
+            strokeWidth={4}
             strokeDasharray={`${Math.max(length - gap, 0.01)} ${CIRCUMFERENCE}`}
             strokeDashoffset={-offset}
             transform="rotate(-90 50 50)"
@@ -71,6 +71,7 @@ function Ring({ segments, total }: { segments: Segment[]; total: number }): Reac
   );
 }
 
+/** A thin row of parts set apart by a gap; with no part above 0 it shows one divider-coloured track. */
 function Bar({ segments }: { segments: Segment[] }): ReactElement {
   return (
     <Box
@@ -78,10 +79,9 @@ function Bar({ segments }: { segments: Segment[] }): ReactElement {
       sx={{
         display: 'flex',
         width: '100%',
-        height: 10,
+        height: 6,
         borderRadius: 1,
-        overflow: 'hidden',
-        bgcolor: 'action.disabled',
+        bgcolor: segments.length === 0 ? 'divider' : 'transparent',
       }}
     >
       {segments.map((segment, index) => (
@@ -93,8 +93,9 @@ function Bar({ segments }: { segments: Segment[] }): ReactElement {
             flexGrow: segment.value,
             flexBasis: 0,
             minWidth: 2,
+            borderRadius: 1,
             bgcolor: segment.color,
-            ml: index === 0 ? 0 : '2px',
+            ml: index === 0 ? 0 : 0.75,
           }}
         />
       ))}

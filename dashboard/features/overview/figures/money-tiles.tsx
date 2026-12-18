@@ -1,77 +1,108 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import type { OverviewMoneyTiles } from '@contract/api';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { duration, money } from '../../../lib/format/format';
+import { money, spanWords } from '../../../lib/format/format';
+import { cardSx, overlineSx } from '../card-style';
 import { figureSx } from '../figure-style';
 
 interface TileProps {
   name: string;
   usd: number | null;
-  ms: number | null;
-  sentence: string;
+  /** The bold line under the dollars; null says there is no time yet. */
+  time: string | null;
+  sentence: ReactNode;
 }
 
-function Tile({ name, usd, ms, sentence }: TileProps): ReactElement {
+function Tile({ name, usd, time, sentence }: TileProps): ReactElement {
   return (
-    <Box
-      component="li"
-      sx={{
-        flex: '1 1 160px',
-        minWidth: 0,
-        p: 1.5,
-        border: 1,
-        borderColor: 'divider',
-        borderRadius: 1,
-        overflowWrap: 'anywhere',
-      }}
-    >
-      <Typography variant="caption" color="text.secondary">
+    <Box component="li" sx={{ ...cardSx, overflowWrap: 'anywhere' }}>
+      <Typography component="p" sx={overlineSx}>
         {name}
       </Typography>
       {usd === null ? null : (
-        <Typography variant="h5" component="p" sx={{ ...figureSx, color: 'var(--chart-money)' }}>
+        <Typography
+          component="p"
+          sx={{ ...figureSx, color: 'secondary.main', fontSize: '2.5rem', fontWeight: 500, lineHeight: 1.3, mt: 1 }}
+        >
           {money(usd)}
         </Typography>
       )}
-      {usd === null ? null : <Typography variant="body2">{ms === null ? 'no time yet' : duration(ms)}</Typography>}
-      <Typography variant="body2" color="text.secondary">
+      {usd === null ? null : (
+        <Typography variant="body2" sx={{ fontWeight: 500, mt: 0.5 }}>
+          {time ?? 'no time yet'}
+        </Typography>
+      )}
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
         {sentence}
       </Typography>
     </Box>
   );
 }
 
-/** Three tiles: the milestone's total, an epic with its subtasks and a subtask, each with its average time. */
+function Dollars({ usd }: { usd: number }): ReactElement {
+  return (
+    <Box component="span" sx={figureSx}>
+      {money(usd)}
+    </Box>
+  );
+}
+
+function epicSentence({ finished, subtasks }: { finished: number; subtasks: number }): string {
+  return finished === 1
+    ? `1 finished epic of ${subtasks} subtasks, its own planning and review included`
+    : `${finished} finished epics of about ${subtasks} subtasks each, their own planning and review included`;
+}
+
+function subtaskSentence(finished: number): string {
+  return finished === 1
+    ? '1 finished subtask, from plan to merge'
+    : `${finished} finished subtasks, each from plan to merge`;
+}
+
+/** Three tiles: the milestone's total, an epic with its subtasks and a subtask, each with its time. */
 export function MoneyTiles({ money: tiles }: { money: OverviewMoneyTiles }): ReactElement {
   const { total, epic, subtask } = tiles;
+  const epicMs = epic?.ms ?? null;
+  const subtaskMs = subtask?.ms ?? null;
   return (
-    <Box component="section" aria-label="Money" sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
-      <Typography variant="subtitle2" component="h2">
-        Money
-      </Typography>
-      <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+    <Box component="section" aria-label="Money" sx={{ minWidth: 0 }}>
+      <Box
+        component="ul"
+        sx={{
+          listStyle: 'none',
+          m: 0,
+          p: 0,
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr)',
+          gap: 2.5,
+          '@container (min-width: 900px)': { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' },
+        }}
+      >
         <Tile
-          name="Milestone total"
+          name="Total"
           usd={total.usd}
-          ms={total.ms}
-          sentence={`${money(total.tasksUsd)} for tasks and ${money(total.plannerUsd)} for planners`}
+          time={total.ms === null ? null : `in ${spanWords(total.ms)}`}
+          sentence={
+            <>
+              {'tasks '}
+              <Dollars usd={total.tasksUsd} />
+              {' · planners '}
+              <Dollars usd={total.plannerUsd} />
+            </>
+          }
         />
         <Tile
-          name="An epic with its subtasks"
+          name="An epic, with its subtasks"
           usd={epic?.usd ?? null}
-          ms={epic?.ms ?? null}
-          sentence={
-            epic
-              ? `Average of ${epic.finished} finished epics, about ${epic.subtasks} subtasks each, their own steps included`
-              : 'No finished epics yet'
-          }
+          time={epicMs === null ? null : spanWords(epicMs)}
+          sentence={epic ? epicSentence(epic) : 'No finished epics yet'}
         />
         <Tile
           name="A subtask"
           usd={subtask?.usd ?? null}
-          ms={subtask?.ms ?? null}
-          sentence={subtask ? `Average of ${subtask.finished} finished subtasks` : 'No finished subtasks yet'}
+          time={subtaskMs === null ? null : `${spanWords(subtaskMs)} on average`}
+          sentence={subtask ? subtaskSentence(subtask.finished) : 'No finished subtasks yet'}
         />
       </Box>
     </Box>

@@ -62,7 +62,7 @@ describe('TaskLine', () => {
     expect(colors).toHaveLength(3);
     expect(new Set(colors).size).toBe(3);
     expect(row.getByText('checks')).toHaveAttribute('data-current', 'true');
-    expect(row.getByText('planning')).not.toHaveAttribute('data-current');
+    expect(row.getByText('plan')).not.toHaveAttribute('data-current');
   });
 
   it('draws no step bar for a task that has not started', () => {

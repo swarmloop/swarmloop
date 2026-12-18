@@ -1,6 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { STEPS } from '@contract/steps/steps';
 import { overviewScopes } from '../../test/fixtures/overview-scopes';
 import { WorkingNow } from './working-now';
 
@@ -8,26 +7,34 @@ const [inshop] = overviewScopes();
 const [task, epic] = inshop.working.runs;
 
 describe('WorkingNow', () => {
-  it('shows a task with its step bar in stepLabel words and how often it was sent back', () => {
-    render(<WorkingNow runs={[task]} />);
+  it('shows a task with its stage words, the current one marked, and how often it was sent back', () => {
+    const { container } = render(<WorkingNow runs={[task]} />);
     expect(screen.getByText('Sync the deal stages')).toBeInTheDocument();
     expect(screen.getByText('$3.40')).toBeInTheDocument();
-    const current = STEPS.indexOf('implement');
-    expect(
-      screen.getByRole('img', {
-        name: `Sync the deal stages: steps done ${current}, now implement, steps left ${STEPS.length - current - 1}`,
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByTestId('segment').map((s) => s.dataset.key)).toEqual(['done', 'current', 'left']);
-    expect(screen.getByText('sent back 7 times')).toBeInTheDocument();
+    expect(screen.getByText('implement')).toHaveAttribute('data-current', 'true');
+    expect(screen.getByText('plan')).not.toHaveAttribute('data-current');
+    expect(screen.getByRole('img', { name: 'Steps: phases done 1, now implement, phases left 3' })).toBeInTheDocument();
+    expect(container).toHaveTextContent('plan·implement·checks·three reviews·merge·sent back 7 times');
   });
 
-  it('shows an epic with its subtask bar', () => {
-    render(<WorkingNow runs={[epic]} />);
-    expect(screen.getByText('5 merged, 1 running')).toBeInTheDocument();
+  it('shows an epic with its subtask bar and the words of its counts', () => {
+    const { container } = render(<WorkingNow runs={[epic]} />);
+    expect(container).toHaveTextContent('epic of 7 subtasks · 5 merged, 1 running');
     expect(
       screen.getByRole('img', { name: 'Move the contact history: merged 5, running 1, waiting 1' }),
     ).toBeInTheDocument();
+  });
+
+  it('adds the returns to an epic once above 0', () => {
+    const { container } = render(<WorkingNow runs={[{ ...epic, sentBack: 2 }]} />);
+    expect(container).toHaveTextContent('epic of 7 subtasks · 5 merged, 1 running · sent back 2 times');
+  });
+
+  it('draws no bar for a task with no current step', () => {
+    const steps = { names: [], current: 0 };
+    const { container } = render(<WorkingNow runs={[{ ...task, steps }]} />);
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(container).toHaveTextContent('sent back 7 times');
   });
 
   it('shows at most two cards and says when nothing runs', () => {
@@ -38,7 +45,8 @@ describe('WorkingNow', () => {
   });
 
   it('says sent back once for one return', () => {
-    render(<WorkingNow runs={[{ ...task, sentBack: 1 }]} />);
-    expect(screen.getByText('sent back 1 time')).toBeInTheDocument();
+    const { container } = render(<WorkingNow runs={[{ ...task, sentBack: 1 }]} />);
+    expect(container).toHaveTextContent('sent back 1 time');
+    expect(container).not.toHaveTextContent('sent back 1 times');
   });
 });

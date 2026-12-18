@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { overviewScopes } from '../../../test/fixtures/overview-scopes';
@@ -41,6 +41,13 @@ describe('BacklogSwitch', () => {
     expect(pills().slice(-2)).toEqual(['All backlogs', '+ New backlog']);
   });
 
+  it('draws the name and the percent as separate parts', () => {
+    render(<BacklogSwitch scopes={scopes} selected={scopes[0]} onSelect={vi.fn()} />);
+    const pill = screen.getByRole('button', { name: 'inshop-crm-legacy-rewrite 45%' });
+    expect(within(pill).getByText('45%')).toBeInTheDocument();
+    expect(within(pill).getByText('inshop-crm-legacy-rewrite')).toBeInTheDocument();
+  });
+
   it('shows no percent for a backlog with no active milestone', () => {
     render(<BacklogSwitch scopes={[{ ...scopes[0], activePercent: null }]} selected={null} onSelect={vi.fn()} />);
     expect(pills()).toEqual(['inshop-crm-legacy-rewrite']);
@@ -70,6 +77,25 @@ describe('MilestoneSwitch', () => {
   it('marks All milestones when no milestone is selected', () => {
     render(<MilestoneSwitch scope={scopes[0]} selected={null} onSelect={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'All milestones' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('draws the percent as its own part', () => {
+    render(<MilestoneSwitch scope={scopes[0]} selected={scopes[0].milestones[1]} onSelect={vi.fn()} />);
+    const percent = within(screen.getByRole('button', { name: 'M1 · 45%' })).getByText('45%');
+    expect(percent).toBeInTheDocument();
+    // A button lays its parts out as a flex row, which drops a space between them: the gap is a margin.
+    expect(getComputedStyle(percent).marginLeft).toBe('4px');
+  });
+
+  it('puts a separator, hidden from assistive tech, before All milestones', () => {
+    render(<MilestoneSwitch scope={scopes[0]} selected={null} onSelect={vi.fn()} />);
+    const separator = screen.getByTestId('milestone-separator');
+    expect(separator).toHaveAttribute('aria-hidden', 'true');
+    const all = screen.getByRole('button', { name: 'All milestones' });
+    expect(separator.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'M2 · not started' }).compareDocumentPosition(separator)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it('renders nothing for All backlogs', () => {
