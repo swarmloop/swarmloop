@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { OPEN_PACKET, OPCODE, acceptKey, answerPacket, decodeFrames, encodeFrame } from './fixture-socket';
+import type { RunsPage } from '@contract/views/run-list';
+import { OPEN_PACKET, OPCODE, acceptKey, answerPackets, decodeFrames, encodeFrame } from './fixture-socket';
 
 /** A client frame: masked, as RFC 6455 requires of a client. */
 function clientFrame(opcode: number, text: string, mask = Buffer.from([1, 2, 3, 4])): Buffer {
@@ -35,11 +36,22 @@ describe('the fixture socket', () => {
   it('opens with the Engine.IO open packet and answers a Socket.IO connect with its connect', () => {
     expect(OPEN_PACKET.startsWith('0{')).toBe(true);
     expect(JSON.parse(OPEN_PACKET.slice(1))).toMatchObject({ upgrades: [] });
-    expect(answerPacket('40')).toMatch(/^40\{"sid":"[^"]+"\}$/);
+    expect(answerPackets('40')[0]).toMatch(/^40\{"sid":"[^"]+"\}$/);
+  });
+
+  it('sends the active runs page right after the connect, as the server does on every connect', () => {
+    const packets = answerPackets('40');
+    expect(packets).toHaveLength(2);
+    expect(packets[1].startsWith('42["runs",')).toBe(true);
+    const [event, page] = JSON.parse(packets[1].slice(2)) as [string, RunsPage];
+    expect(event).toBe('runs');
+    expect(page.runs.length).toBeGreaterThan(0);
+    expect(page.runs.every((run) => run.state !== 'done')).toBe(true);
+    expect(page.counts).toMatchObject({ done: 463, planned: 22 });
   });
 
   it('answers an overview query with the fixture view of its range', () => {
-    const answer = answerPacket('42["overview",{"range":"day","tz":-60}]') ?? '';
+    const answer = answerPackets('42["overview",{"range":"day","tz":-60}]')[0] ?? '';
     expect(answer.startsWith('42["overview",')).toBe(true);
     const [event, view] = JSON.parse(answer.slice(2)) as [string, { range: string; milestones: unknown[] }];
     expect(event).toBe('overview');
@@ -48,11 +60,11 @@ describe('the fixture socket', () => {
   });
 
   it('answers no overview to a client that asks no more', () => {
-    expect(answerPacket('42["overview",null]')).toBeNull();
+    expect(answerPackets('42["overview",null]')).toEqual([]);
   });
 
   it('answers a ping with a pong and ignores an event', () => {
-    expect(answerPacket('2')).toBe('3');
-    expect(answerPacket('42["watch","run-1"]')).toBeNull();
+    expect(answerPackets('2')).toEqual(['3']);
+    expect(answerPackets('42["watch","run-1"]')).toEqual([]);
   });
 });

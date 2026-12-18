@@ -76,6 +76,14 @@ describe('useRunsView', () => {
     expect(showList).toHaveBeenLastCalledWith('done', '', { outcome: 'failed' }, undefined);
   });
 
+  it('gives the list back to the active view when the page is left', () => {
+    const { unmount } = renderHook(() => useRunsView(), { wrapper });
+
+    unmount();
+
+    expect(showList).toHaveBeenLastCalledWith('active', '');
+  });
+
   it('writes a change as one history entry and clears from, unless the change moves from', () => {
     const { result } = renderHook(() => useRunsView(), { wrapper });
     const before = window.history.length;

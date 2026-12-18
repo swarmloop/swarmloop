@@ -16,7 +16,11 @@ async function openRuns(page: Page, scheme: (typeof SCHEMES)[number], size: (typ
   await gotoAtSize(page, '/runs?show=all', { width: size.width, height: size.height });
   await expect(page.getByText('Title of run-working').first()).toBeVisible();
   // The page may first draw for a wider window, until the window's own size reaches it: wait for the layout of its width.
-  await expect(page.getByTestId('column-names')).toHaveCount(size.name === 'desktop' ? 1 : 0);
+  if (size.name === 'desktop') {
+    await expect(page.getByTestId('column-names').first()).toBeVisible();
+  } else {
+    await expect(page.getByTestId('column-names')).toHaveCount(0);
+  }
 }
 
 for (const size of SIZES) {
@@ -33,6 +37,22 @@ for (const size of SIZES) {
     });
 
     for (const scheme of SCHEMES) {
+      test(`in ${scheme} shows the left list of active runs ${size.name === 'desktop' ? 'beside the table' : 'behind its menu button'}`, async ({
+        page,
+      }) => {
+        await openRuns(page, scheme, size);
+        const list = page.getByRole('heading', { name: /^Active runs/ });
+
+        if (size.name === 'desktop') {
+          await expect(list).toBeVisible();
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+          expect(overflow).toBeLessThanOrEqual(0);
+        } else {
+          await expect(list).toBeHidden();
+          await expect(page.getByRole('button', { name: 'Open the list of runs' })).toBeVisible();
+        }
+      });
+
       test(`in ${scheme} cuts nothing and overlaps nothing`, async ({ page }) => {
         await openRuns(page, scheme, size);
         await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
@@ -40,8 +60,8 @@ for (const size of SIZES) {
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         expect(overflow).toBeLessThanOrEqual(0);
 
-        // One read for every row: a call per row makes the test slow on a busy machine.
-        const boxes = await page.locator('[data-nav]').evaluateAll((rows) =>
+        // One read for every row of the table: a call per row makes the test slow on a busy machine.
+        const boxes = await page.getByRole('region', { name: 'Runs table' }).locator('[data-nav]').evaluateAll((rows) =>
           rows.map((row) => {
             const { x, y, width, height } = row.getBoundingClientRect();
             return { x, y: y + window.scrollY, width, height };
@@ -66,7 +86,7 @@ for (const size of SIZES) {
       const pageTop = await windowScrollTop(page);
       expect(pageTop).toBeGreaterThan(0);
 
-      const picked = page.locator('[data-nav]').last();
+      const picked = page.getByRole('region', { name: 'Runs table' }).locator('[data-nav]').last();
       const title = (
         await picked
           .getByText(/^Title of /)

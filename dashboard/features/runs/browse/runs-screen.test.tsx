@@ -63,6 +63,11 @@ beforeEach(() => {
   window.history.pushState(null, '', '/runs');
 });
 
+/** The paragraph of the pager that says the count in words. */
+function countLine(text: string): HTMLElement {
+  return screen.getByText((_, element) => element?.tagName === 'P' && element.textContent === text);
+}
+
 describe('RunsScreen', () => {
   it('shows the title, the five parts with the server counts and the selected part filled', () => {
     window.history.pushState(null, '', '/runs?show=done');
@@ -104,7 +109,7 @@ describe('RunsScreen', () => {
       },
       undefined,
     );
-    expect(screen.getByText('463 done, newest first')).toBeInTheDocument();
+    expect(countLine('463 done, newest first')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Newer' })).toBeDisabled();
 
     await userEvent.click(screen.getByRole('button', { name: 'Older' }));
@@ -119,6 +124,17 @@ describe('RunsScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Newer' }));
     expect(window.location.search).toBe('?show=done&from=newer-1');
     expect(screen.getByRole('button', { name: 'Older' })).toBeDisabled();
+  });
+
+  it('puts the count line and Newer and Older after the table region, outside it', () => {
+    window.history.pushState(null, '', '/runs?show=done');
+    screenWith();
+
+    const table = screen.getByRole('region', { name: 'Runs table' });
+    for (const pager of [countLine('463 done, newest first'), screen.getByRole('button', { name: 'Older' })]) {
+      expect(table).not.toContainElement(pager);
+      expect(table.compareDocumentPosition(pager) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
   it('drops from when the part changes', async () => {

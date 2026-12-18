@@ -115,6 +115,14 @@
         ]
       },
       {
+        "name": "runs",
+        "path": "/runs",
+        "sizes": [
+          { "width": 1440, "height": 900 },
+          { "width": 390, "height": 844 }
+        ]
+      },
+      {
         "name": "backlogs",
         "path": "/backlogs/swarmloop",
         "sizes": [

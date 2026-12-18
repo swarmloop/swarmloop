@@ -11,6 +11,7 @@ import { STEPS } from '@contract/steps/steps';
 import { answer } from './fixture-api';
 import { LISTED_BACKLOG_NAMES, MERGED_EPIC_SLUG } from './fixtures/backlog-fixtures';
 import { reviewLog } from './fixtures/review-log';
+import { DRAWN_RUN_KEYS } from './fixtures/listed-runs';
 import { ACTIVE_RUN_KEYS, LISTED_RUN_KEYS } from './fixtures/run-fixtures';
 
 describe('the fixture API', () => {
@@ -22,10 +23,20 @@ describe('the fixture API', () => {
     expect(page.next).toBeNull();
   });
 
-  it('answers the done runs: the merged run and the listed ones, in one page', async () => {
+  it('answers the done runs newest first, the drawn ones leading, with the counts of the approved page', async () => {
     const page = (await answer('/runs?part=done')).body as RunsPage;
-    expect(page.runs.map((run) => run.key)).toEqual(['run-merged', ...LISTED_RUN_KEYS]);
-    expect(page.next).toBeNull();
+    expect(page.runs.map((run) => run.key).slice(0, DRAWN_RUN_KEYS.length)).toEqual(DRAWN_RUN_KEYS);
+    expect(page.runs[0]).toMatchObject({ outcome: 'merged', usd: 3.24, backlog: { name: 'swarmloop', milestone: 6 } });
+    expect(page.counts).toMatchObject({ done: 463, planned: 22 });
+    expect(page.next).not.toBeNull();
+  });
+
+  it('answers the planned part with the planned runs, waiting for their turn', async () => {
+    const page = (await answer('/runs?part=planned')).body as RunsPage;
+    expect(page.counts.planned).toBe(22);
+    expect(page.runs).toHaveLength(20);
+    expect(page.next).not.toBeNull();
+    expect(page.runs.every((run) => run.stateReason?.code === 'NOT_STARTED')).toBe(true);
   });
 
   it('answers the page and the chat of a listed run and of a listed backlog', async () => {

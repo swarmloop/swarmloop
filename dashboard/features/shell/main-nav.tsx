@@ -7,18 +7,18 @@ import Box from '@mui/material/Box';
 import { usePhone } from '../../lib/appearance/use-phone';
 
 const Items = [
-  { label: 'Runs', href: '/' },
-  { label: 'Backlogs', href: '/backlogs' },
+  { label: 'Runs', href: '/runs', current: /^\/runs(\/|$)/ },
+  { label: 'Backlogs', href: '/backlogs', current: /^\/backlogs(\/|$)/ },
 ] as const;
 
 /** Links between the main parts of the dashboard; the one for the current page is marked. */
 export function MainNav(): ReactElement {
   const phone = usePhone();
-  const onBacklogs = /^\/backlogs(\/|$)/.test(usePathname());
+  const pathname = usePathname();
   return (
     <Box component="nav" aria-label="Main" sx={{ display: 'flex', gap: 0.5, ml: 3 }}>
       {Items.map((item) => {
-        const active = (item.href === '/backlogs') === onBacklogs;
+        const active = item.current.test(pathname);
         return (
           <Box
             key={item.href}
