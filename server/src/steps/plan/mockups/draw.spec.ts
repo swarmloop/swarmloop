@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
@@ -52,6 +52,17 @@ describe('drawing the mockups of a plan', () => {
     await expect(drawMockups({ ...made.render, capture }, [MOCKUP])).rejects.toBe(outage);
   });
 
+  it('removes the file of a mockup the plan names as removed and renders nothing', async () => {
+    const path = join(made.render.tree, 'design/mockups/overview.html');
+    mkdirSync(join(made.render.tree, 'design/mockups'), { recursive: true });
+    writeFileSync(path, MOCKUP.html);
+    const removed = { screen: 'overview', change: 'removed' as const };
+    await expect(drawMockups(made.render, [removed])).resolves.toEqual({ drawn: [], errors: [] });
+    expect(existsSync(path)).toBe(false);
+    expect(made.capture.mockupCalls).toEqual([]);
+    await expect(drawMockups(made.render, [removed])).resolves.toEqual({ drawn: [], errors: [] });
+  });
+
   it('refuses to write through a symbolic link out of the worktree', async () => {
     const outside = join(made.root, 'outside');
     mkdirSync(outside, { recursive: true });
@@ -63,6 +74,10 @@ describe('drawing the mockups of a plan', () => {
     expect(errors).toEqual([expect.stringContaining('symbolic link')]);
     expect(existsSync(join(outside, 'overview.html'))).toBe(false);
     expect(made.capture.mockupCalls).toEqual([]);
+    writeFileSync(join(outside, 'overview.html'), MOCKUP.html);
+    const refused = await drawMockups(made.render, [{ screen: 'overview', change: 'removed' }]);
+    expect(refused.errors).toEqual([expect.stringContaining('symbolic link')]);
+    expect(existsSync(join(outside, 'overview.html'))).toBe(true);
     rmSync(join(made.render.tree, 'design'), { recursive: true, force: true });
   });
 

@@ -246,6 +246,10 @@ describe('the plan skill, Screens', () => {
       expect(screens).not.toContain('it is approved as any drawn mockup is');
     });
 
+    it('removes a committed mockup by naming it with change removed and no html', () => {
+      expect(screens).toContain("with the screen's name, `change: removed` and no `html`");
+    });
+
     it('draws a mockup with its data at real size, and asks the planner when the brief names none', () => {
       expect(screens).toContain('the most entries each list on it shows and the longest texts');
       expect(screens).toContain('ask your planner through `questions` (a part: `question`) before you draw');
