@@ -64,7 +64,14 @@ export function BacklogTabs({
       </Tabs>
       {tab === 'chat' ? (
         <Box role="tabpanel" aria-label="Planner chat" sx={{ minWidth: 0 }}>
-          <BacklogChat view={view} chat={chat} decisions={decisions ?? []} login={login} onView={onView} onChat={onChat} />
+          <BacklogChat
+            view={view}
+            chat={chat}
+            decisions={decisions ?? []}
+            login={login}
+            onView={onView}
+            onChat={onChat}
+          />
         </Box>
       ) : (
         <Box role="tabpanel" aria-label="Tasks" sx={{ display: 'grid', gap: 2, minWidth: 0 }}>

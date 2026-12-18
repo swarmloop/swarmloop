@@ -105,9 +105,10 @@ describe('StateCard', () => {
 
   it('shows the counts, bar, money, time left and merge mode as given', () => {
     card();
-    expect(screen.getByText('10 of 22 merged · 4 running')).toBeTruthy();
+    expect(screen.getByText('10')).toBeTruthy();
+    expect(screen.getByText('of 22 merged · 4 running')).toBeTruthy();
     expect(screen.getByText(/^\$84\.\d\d/)).toBeTruthy();
-    expect(screen.getByText('about 120h 0m left')).toBeTruthy();
+    expect(screen.getByText('120h 0m').parentElement).toHaveTextContent('about 120h 0m left');
     expect(screen.getByText('Merges on green')).toBeTruthy();
     expect(screen.getAllByTestId('segment').map((s) => s.getAttribute('data-key'))).toEqual([
       'merged',
@@ -119,10 +120,9 @@ describe('StateCard', () => {
   it('shows the summed counts of All milestones, with no Start and no Accept', () => {
     card({ pick: null });
     expect(
-      screen.getByText(
-        `${scope.all.tasks.merged} of ${scope.all.tasks.total} merged · ${scope.all.tasks.running} running`,
-      ),
-    ).toBeTruthy();
+      screen.getByText(`of ${scope.all.tasks.total} merged · ${scope.all.tasks.running} running`)
+        .previousElementSibling,
+    ).toHaveTextContent(String(scope.all.tasks.merged));
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Accept/ })).toBeNull();
   });

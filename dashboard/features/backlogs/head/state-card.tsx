@@ -96,7 +96,7 @@ export function StateCard({ name, pick, scope, view, login, owner, onView }: Sta
       }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
-        <Typography variant="h6" component="h2">
+        <Typography variant="subtitle2" component="h2" sx={{ mr: 'auto' }}>
           {state}
         </Typography>
         {toggle()}
@@ -122,7 +122,14 @@ export function StateCard({ name, pick, scope, view, login, owner, onView }: Sta
           </Button>
         ) : null}
       </Box>
-      <Typography sx={mono}>{`${tasks.merged} of ${tasks.total} merged · ${tasks.running} running`}</Typography>
+      <Box sx={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 1 }}>
+        <Typography component="span" sx={{ ...mono, fontSize: '2rem', lineHeight: 1.1 }}>
+          {tasks.merged}
+        </Typography>
+        <Typography component="span" variant="body2" color="text.secondary">
+          {`of ${tasks.total} merged · ${tasks.running} running`}
+        </Typography>
+      </Box>
       <Segments
         shape="bar"
         label="Tasks"
@@ -132,20 +139,30 @@ export function StateCard({ name, pick, scope, view, login, owner, onView }: Sta
           { key: 'waiting', value: tasks.waiting, color: 'action.disabled', label: 'waiting' },
         ]}
       />
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 3, rowGap: 0.5 }}>
-        <Typography variant="body2" sx={{ ...mono, color: 'secondary.main' }}>
-          {money(spent.total.usd)}
-          <Typography component="span" variant="body2" color="text.primary" sx={mono}>
-            {' so far'}
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 3, rowGap: 0.5 }}>
+        <Typography variant="body2" color="text.secondary">
+          <Typography component="span" variant="body2" sx={{ ...mono, color: 'secondary.main' }}>
+            {money(spent.total.usd)}
           </Typography>
-        </Typography>
-        <Typography variant="body2" sx={mono}>
-          {time.leftMs === null ? (time.noEstimate ?? 'no estimate') : `about ${duration(time.leftMs)} left`}
+          {' so far'}
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          {MERGE_MODE_WORDS[view.mergeMode]}
+          {time.leftMs === null ? (
+            (time.noEstimate ?? 'no estimate')
+          ) : (
+            <>
+              {'about '}
+              <Typography component="span" variant="body2" color="text.primary" sx={{ fontWeight: 600 }}>
+                {duration(time.leftMs)}
+              </Typography>
+              {' left'}
+            </>
+          )}
         </Typography>
       </Box>
+      <Typography variant="body2" color="text.secondary" sx={{ borderTop: 1, borderColor: 'divider', pt: 1.5 }}>
+        {MERGE_MODE_WORDS[view.mergeMode]}
+      </Typography>
       {error ? (
         <Alert severity="error" role="alert">
           {error}

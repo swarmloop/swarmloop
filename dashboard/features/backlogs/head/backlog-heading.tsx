@@ -21,6 +21,20 @@ interface BacklogHeadingProps {
   onView: (view: BacklogView) => void;
 }
 
+const DOT = (color: string): ReactElement => (
+  <Box component="span" sx={{ width: 8, height: 8, ml: '10px !important', borderRadius: '50%', bgcolor: color }} />
+);
+
+function stateColor(state: OverviewScope['state']): string {
+  if (state.kind === 'moving') return 'success.main';
+  return state.kind === 'waits' ? 'warning.main' : 'error.main';
+}
+
+function mainColor(main: OverviewScope['main']): string {
+  if (main.red.length > 0) return 'error.main';
+  return main.green > 0 ? 'success.main' : 'var(--swarmloop-skipped)';
+}
+
 /** The milestone's title and goal (the backlog's name for All milestones), three chips and, under a divider, the backlog's repositories. */
 export function BacklogHeading({ pick, scope, view, owner, onView }: BacklogHeadingProps): ReactElement {
   const [adding, setAdding] = useState(false);
@@ -37,6 +51,8 @@ export function BacklogHeading({ pick, scope, view, owner, onView }: BacklogHead
         <Typography
           color="text.secondary"
           sx={{
+            fontSize: { xs: '1rem', md: '1.125rem' },
+            lineHeight: 1.5,
             overflowWrap: 'anywhere',
             display: '-webkit-box',
             WebkitLineClamp: 2,
@@ -48,13 +64,17 @@ export function BacklogHeading({ pick, scope, view, owner, onView }: BacklogHead
         </Typography>
       )}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-        <Chip size="small" label={stateWords(scope.state)} />
-        <Chip size="small" label={`${(pick?.block ?? scope.all).tasks.running} running`} />
-        <Chip size="small" label={mainWords(scope.main)} />
+        <Chip variant="outlined" icon={DOT(stateColor(scope.state))} label={stateWords(scope.state)} />
+        <Chip variant="outlined" label={`${(pick?.block ?? scope.all).tasks.running} running`} />
+        <Chip variant="outlined" icon={DOT(mainColor(scope.main))} label={mainWords(scope.main)} />
       </Box>
       <Divider />
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
-        <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{ mr: 0.5, letterSpacing: '0.08em', textTransform: 'uppercase' }}
+        >
           Repositories
         </Typography>
         {view.repositories.map((repository) => (

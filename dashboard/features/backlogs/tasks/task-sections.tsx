@@ -28,8 +28,15 @@ function Section({ title, count, empty, aside, children }: SectionProps): ReactE
       aria-label={title}
       sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper', minWidth: 0 }}
     >
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, px: 1, py: 0.5 }}>
-        <Typography variant="overline" component="h3">{`${title} ${count}`}</Typography>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, px: 2, py: 1 }}>
+        <Typography
+          variant="overline"
+          component="h3"
+          sx={{ letterSpacing: '0.1em', '& span': { fontFamily: 'var(--font-mono)' } }}
+        >
+          {`${title} `}
+          <span>{count}</span>
+        </Typography>
         {aside}
       </Box>
       {count === 0 ? (

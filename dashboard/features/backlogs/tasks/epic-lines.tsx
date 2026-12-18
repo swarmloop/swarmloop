@@ -20,7 +20,7 @@ export function EpicCount({ task }: { task: Task }): ReactElement | null {
     return null;
   }
   return (
-    <Typography component="span" variant="caption" color="text.secondary">
+    <Typography component="span" variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
       {`${counts.total} subtasks · ${counts.merged} merged`}
     </Typography>
   );
@@ -50,10 +50,7 @@ export function EpicBar({ task }: { task: Task }): ReactElement | null {
 function SubtaskLine({ subtask }: { subtask: BacklogSubtaskView }): ReactElement {
   const word = taskStateWord({ status: 'running', run: { state: subtask.state } }, localTime);
   return (
-    <Box
-      component="li"
-      sx={{ listStyle: 'none', display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flexWrap: 'wrap', py: 0.5 }}
-    >
+    <Box component="li" sx={{ listStyle: 'none', display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, py: 0.5 }}>
       <RunStateIcon view={word} size={16} />
       <Box
         component={Link}
@@ -62,7 +59,7 @@ function SubtaskLine({ subtask }: { subtask: BacklogSubtaskView }): ReactElement
       >
         {subtask.title}
       </Box>
-      <Typography component="span" variant="caption" sx={{ fontFamily: 'var(--font-mono)' }}>
+      <Typography component="span" variant="caption" sx={{ fontFamily: 'var(--font-mono)', ml: 'auto' }}>
         {money(subtask.usd)}
       </Typography>
     </Box>
@@ -82,7 +79,10 @@ function SubtaskList({ subtasks }: { subtasks: BacklogSubtaskView[] }): ReactEle
   const skipped = settled.filter((subtask) => subtask.status === 'skipped').length;
   const merged = settled.length - skipped;
   return (
-    <Box component="ul" sx={{ m: 0, pl: 5, flexBasis: '100%', order: 4, minWidth: 0, position: 'relative', zIndex: 1 }}>
+    <Box
+      component="ul"
+      sx={{ m: 0, p: 0, gridColumn: '3 / -1', gridRow: { xs: 4, md: 3 }, minWidth: 0, position: 'relative', zIndex: 1 }}
+    >
       {open.map((subtask) => (
         <SubtaskLine key={subtask.runKey} subtask={subtask} />
       ))}
