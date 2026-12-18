@@ -8,7 +8,6 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { RunRepository } from '../../history/runs/run.repository';
 import { FinalFiguresStore } from '../../history/figures/final-figures.store';
 import { EtaHistoryRepository } from '../../history/stats/eta-history.repository';
-import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { EtaSummary } from '../eta-summary';
 import { BacklogQueries } from './queries';
 import { BacklogSummaries } from './summaries';
@@ -18,7 +17,6 @@ import { TaskFigures } from './task-figures';
 export function taskFiguresOn(app: { get<T>(token: Type<T>): T }, clock: Clock): TaskFigures {
   return new TaskFigures(
     app.get(RunRepository),
-    app.get(RunWaitLog),
     app.get(DocumentRepository),
     new EtaSummary(app.get(EtaHistoryRepository), app.get(FinalFiguresStore)),
     app.get(FinalFiguresStore),

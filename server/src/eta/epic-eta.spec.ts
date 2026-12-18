@@ -1,22 +1,23 @@
-import { WAITS_FOR_YOU } from '../contract/views/eta';
+import { TAKES_LONGER, WAITS_FOR_YOU } from '../contract/views/eta';
+import { etaAfter } from './run-eta';
 import type { SubtaskStatus } from '../contract/states/run-state';
 import type { EtaTable, TaskInput } from './eta.types';
-import { emptyTable, liveRun, MIN, NOW } from './eta.spec-helpers';
+import { emptyTable, MIN, NOW } from './eta.spec-helpers';
 import { epicEta } from './epic-eta';
-import { seedFor } from './seed';
 
 const table = (): EtaTable => ({
   ...emptyTable(),
-  epic: { steps: { 'implement-improve': 7 * MIN }, visits: {}, whole: null },
+  epic: { steps: { 'implement-improve': [7 * MIN] }, visits: {}, whole: null },
   subtask: { steps: {}, visits: {}, whole: 10 * MIN },
 });
-const parent = liveRun({ kind: 'epic', currentStep: 'implement' });
+const OWN = etaAfter(5 * MIN, NOW);
 const task = (id: string, depends: string[] = [], status: SubtaskStatus = 'waiting'): TaskInput => ({
   id,
   status,
   depends,
 });
-const leftOf = (tasks: TaskInput[], parallel = 3, t = table()) => epicEta(parent, tasks, t, parallel, NOW)?.leftMs;
+const leftOf = (tasks: TaskInput[], parallel = 3, t = table()) =>
+  epicEta('implement', OWN, tasks, t, parallel, NOW)?.leftMs;
 
 describe('epicEta', () => {
   it('gives the longest chain of a graph of 6 tasks', () => {
@@ -35,29 +36,50 @@ describe('epicEta', () => {
     expect(before! - after!).toBe(10 * MIN);
   });
 
-  it('counts a green task as nothing and a started task by its own estimate', () => {
-    const started: TaskInput = {
-      ...task('a', [], 'running'),
-      run: liveRun({ kind: 'subtask', currentStep: 'implement' }),
-    };
-    expect(leftOf([started, task('g', [], 'green')])).toBe(seedFor('implement') + 7 * MIN);
+  it('counts a green task as nothing and a started task by its own stored estimate', () => {
+    const started: TaskInput = { ...task('a', [], 'running'), eta: etaAfter(25 * MIN, NOW) };
+    expect(leftOf([started, task('g', [], 'green')])).toBe(25 * MIN + 7 * MIN);
+  });
+
+  it('counts a stored estimate down to now', () => {
+    const started: TaskInput = { ...task('a', [], 'running'), eta: etaAfter(25 * MIN, NOW) };
+    const later = new Date(Date.parse(NOW) + 10 * MIN).toISOString();
+    expect(epicEta('implement', OWN, [started], table(), 3, later)?.leftMs).toBe(15 * MIN + 7 * MIN);
   });
 
   it('waits for you when a task is blocked or its run waits for a person', () => {
-    expect(epicEta(parent, [task('a'), task('b', [], 'blocked')], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
-    const stuck: TaskInput = { ...task('a', [], 'running'), run: liveRun({ kind: 'subtask', state: 'failed' }) };
-    expect(epicEta(parent, [stuck], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
+    expect(epicEta('implement', OWN, [task('a'), task('b', [], 'blocked')], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
+    const stuck: TaskInput = { ...task('a', [], 'running'), eta: WAITS_FOR_YOU };
+    expect(epicEta('implement', OWN, [stuck], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
   });
 
-  it('reads the parent alone when no task is left, and none when it waits or ended', () => {
-    expect(leftOf([task('a', [], 'merged'), task('b', [], 'skipped')])).toBe(seedFor('implement'));
-    expect(epicEta(liveRun({ kind: 'epic', state: 'failed' }), [task('a')], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
-    expect(epicEta(liveRun({ kind: 'epic', state: 'done' }), [task('a')], table(), 3, NOW)).toBeUndefined();
+  it('lets a person wait win over a task that takes longer than usual', () => {
+    const slow: TaskInput = { ...task('a', [], 'running'), eta: TAKES_LONGER };
+    const stuck: TaskInput = { ...task('b', [], 'running'), eta: WAITS_FOR_YOU };
+    expect(epicEta('implement', OWN, [slow, stuck], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
   });
 
-  it('adds nothing after the last step and survives a cycle and unknown ids', () => {
-    const last = liveRun({ kind: 'epic', currentStep: 'done' });
+  it('says it takes longer than usual when the longest chain holds a task that does', () => {
+    const slow: TaskInput = { ...task('a', [], 'running'), eta: TAKES_LONGER };
+    expect(epicEta('implement', OWN, [slow, task('b', ['a'])], table(), 3, NOW)).toEqual(TAKES_LONGER);
+  });
+
+  it('gives a time when a task that takes longer than usual is off the longest chain', () => {
+    const slow: TaskInput = { ...task('a', [], 'running'), eta: TAKES_LONGER };
+    const tasks = [slow, task('b'), task('c', ['b'])];
+    expect(leftOf(tasks, 3)).toBe(2 * 10 * MIN + 7 * MIN);
+  });
+
+  it('reads the parent alone when no task is left, and none when it waits, takes longer or ended', () => {
+    expect(leftOf([task('a', [], 'merged'), task('b', [], 'skipped')])).toBe(5 * MIN);
+    expect(epicEta('implement', WAITS_FOR_YOU, [task('a')], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
+    expect(epicEta('implement', TAKES_LONGER, [task('a')], table(), 3, NOW)).toEqual(TAKES_LONGER);
+    expect(epicEta('implement', undefined, [task('a')], table(), 3, NOW)).toBeUndefined();
+  });
+
+  it('adds the median of the next step and nothing after the last step, and survives a cycle and unknown ids', () => {
     const tasks = [task('a', ['b', 'zzz']), task('b', ['a'])];
-    expect(epicEta(last, tasks, table(), 3, NOW)?.leftMs).toBe(20 * MIN);
+    expect(epicEta('done', OWN, tasks, table(), 3, NOW)?.leftMs).toBe(20 * MIN);
+    expect(epicEta('implement', OWN, [task('a')], table(), 3, NOW)?.leftMs).toBe(10 * MIN + 7 * MIN);
   });
 });

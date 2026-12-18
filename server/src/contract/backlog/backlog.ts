@@ -57,7 +57,7 @@ export interface BacklogMilestoneView {
   status: MilestoneStatus;
   /** The number of the milestone whose acceptance starts this queued one; null when it is not queued. */
   queuedAfter: number | null;
-  /** The time left for its open tasks in milliseconds; null when none is open or one waits for a person. */
+  /** The time left for its open tasks in milliseconds; null when none is open, one waits for a person, or it takes longer than usual. */
   etaMs: number | null;
   /** Its tasks' spend (subtasks included) and the planner turns stored with it; no task's cost includes a turn. */
   cost: BacklogMilestoneCost;
@@ -119,7 +119,7 @@ export interface BacklogTaskView {
   usd: number;
   /** How long its run has been going, or took once done; 0 until it starts. */
   elapsedMs: number;
-  /** The time left for its run in milliseconds; null when it has ended, waits for a person or has not started. */
+  /** The time left for its run in milliseconds; null when it has ended, waits for a person, takes longer than usual or has not started. */
   etaMs: number | null;
   /** The merge requests of its run. */
   mergeRequests: string[];

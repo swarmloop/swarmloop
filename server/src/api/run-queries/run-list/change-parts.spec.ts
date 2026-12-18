@@ -7,7 +7,8 @@ describe('partsOf', () => {
   it('gives a run change its row and the parts its columns feed', () => {
     expect(partsOf(run('title'))).toEqual(['row', 'requirements']);
     expect(partsOf(run('stepStartedAt'))).toEqual(['row']);
-    expect(partsOf(run('state', 'stateReason'))).toEqual(['row', 'state', 'waits']);
+    expect(partsOf(run('eta'))).toEqual(['row']);
+    expect(partsOf(run('state', 'stateReason'))).toEqual(['row', 'state']);
     expect(partsOf(run('activeMs'))).toEqual(['row', 'duration']);
     expect(partsOf(run('doneAt'))).toEqual(['row', 'duration', 'figures']);
   });
@@ -18,8 +19,8 @@ describe('partsOf', () => {
     expect(partsOf({ kind: 'document', key: 'run-1', document: 'plan' })).toEqual([]);
   });
 
-  it('redoes the durations and the relaunch for a visit, the label for a label and the row for a removal', () => {
-    expect(partsOf({ kind: 'visit', key: 'run-1', step: 'implement' })).toEqual(['duration', 'relaunch']);
+  it('redoes the durations for a visit, the label for a label and the row for a removal', () => {
+    expect(partsOf({ kind: 'visit', key: 'run-1', step: 'implement' })).toEqual(['duration']);
     expect(partsOf({ kind: 'label', key: 'run-1' })).toEqual(['label']);
     expect(partsOf({ kind: 'removed', key: 'run-1' })).toEqual(['row']);
   });
@@ -36,6 +37,7 @@ describe('touchesParent', () => {
   it('is true for the columns that feed counts, the look flag and the epic figures', () => {
     expect(touchesParent(run('state'))).toBe(true);
     expect(touchesParent(run('spentUsd'))).toBe(true);
+    expect(touchesParent(run('eta'))).toBe(true);
     expect(touchesParent({ kind: 'removed', key: 'run-1' })).toBe(true);
     expect(touchesParent({ kind: 'agent', key: 'run-1', step: 'implement' })).toBe(true);
   });
@@ -48,8 +50,8 @@ describe('touchesParent', () => {
 });
 
 describe('CLAIM_PARTS', () => {
-  it('feeds the state and the waits', () => {
-    expect(CLAIM_PARTS).toEqual(['state', 'waits']);
+  it('feeds the state', () => {
+    expect(CLAIM_PARTS).toEqual(['state']);
   });
 });
 

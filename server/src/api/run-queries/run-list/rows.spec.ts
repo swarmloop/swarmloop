@@ -117,6 +117,8 @@ describe('RunListRows', () => {
       const child = await runOf(app, SEEDED.open);
       await storeRun(app.get(RunRepository), child);
       app.get(LiveHub).changed(runChanged(child.key));
+      // The wait log looks at the change on its own; the update no longer waits for it, so it ends before the measure.
+      await app.get(RunWaitLog).idle();
       return meter.measure(() => rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock))));
     }
 
@@ -268,7 +270,7 @@ describe('RunListRows', () => {
         for (const row of update.rows) expect(row).toEqual(fresh.find((entry) => entry.key === row.key));
       }));
 
-    it('gives a run whose claim changes the state and waits of a fresh build, reading no plan', () =>
+    it('gives a run whose claim changes the state of a fresh build, reading no plan', () =>
       withApp(async (app) => {
         await seedRuns(app, 10);
         const rows = app.get(RunListRows);
@@ -330,17 +332,7 @@ describe('RunListRows', () => {
           .line()
           .split(', ')
           .map((part) => part.replace(/ \d+ ms$/, ''));
-        expect(named).toEqual([
-          'wait log',
-          'eta table',
-          're-read',
-          'documents',
-          'figures',
-          'states',
-          'waits',
-          'spend',
-          'assemble',
-        ]);
+        expect(named).toEqual(['eta table', 're-read', 'documents', 'figures', 'states', 'spend', 'assemble']);
       }));
 
     it('returns a removed run and the parent row without it', () =>

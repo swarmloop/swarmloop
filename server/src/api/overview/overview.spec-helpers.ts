@@ -167,7 +167,7 @@ export const NO_BACKLOGS: BacklogFactsRead = {
   mainEvents: [],
   lastMerges: [],
   readiness: [],
-  leftMs: new Map(),
+  etas: new Map(),
 };
 
 /** The backlog facts over the app's repositories; `readiness` is the report the readiness service gives, with no docker to ask. */

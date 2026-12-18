@@ -3,14 +3,28 @@ import { stateWord } from '../states/state-words';
 import type { RunState, StateReason } from '../states/run-state';
 import { waitsOnMerge } from '../states/waits';
 
-/** A rough estimate of how long a run still needs: the time left and when it should be done (UTC, ISO 8601). */
-export type RunEta = { leftMs: number; doneAt: string } | { leftMs: null; doneAt: null };
+/**
+ * A rough estimate of how long a run still needs: the time left and when it should be done (UTC, ISO 8601).
+ * One with no time says why: `person` waits for a person, `longer` has run longer than every earlier run in its step.
+ */
+export type RunEta = { leftMs: number; doneAt: string } | { leftMs: null; doneAt: null; why: 'person' | 'longer' };
 
 /** The estimate of a run that waits for a person: it has no time left to give. */
-export const WAITS_FOR_YOU: RunEta = { leftMs: null, doneAt: null };
+export const WAITS_FOR_YOU: RunEta = { leftMs: null, doneAt: null, why: 'person' };
+
+/** The estimate of a run that has run longer than every earlier run in its step: it has no time left to give. */
+export const TAKES_LONGER: RunEta = { leftMs: null, doneAt: null, why: 'longer' };
 
 /** The least time an estimate shows. */
 export const ETA_MIN_MS = 60_000;
+
+/** A stored estimate as of `now`: a timed one counts down to its `doneAt`, never below 0; any other is returned as it is. */
+export function etaAt(eta: RunEta, now: number): RunEta {
+  if (eta.doneAt === null) {
+    return eta;
+  }
+  return { leftMs: Math.max(0, Date.parse(eta.doneAt) - now), doneAt: eta.doneAt };
+}
 
 /** A run that does not split, an epic parent, or a subtask: each keeps its own step numbers. */
 export type RunKind = 'plain' | 'epic' | 'subtask';
@@ -49,10 +63,15 @@ function roundedLeft(leftMs: number): string {
   return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
 }
 
-/** The words of an estimate and its tooltip; an estimate with no time is a run that waits for a person. */
+/** The words of an estimate and its tooltip; an estimate with no time says why it has none. */
 export function etaWords(eta: RunEta, time: (iso: string) => string): { text: string; tip: string } {
   if (eta.leftMs === null) {
-    return { text: 'waits for you', tip: '' };
+    return eta.why === 'longer'
+      ? {
+          text: 'takes longer than usual',
+          tip: 'it has run longer than every earlier run in this step · rough estimate',
+        }
+      : { text: 'waits for you', tip: '' };
   }
   return { text: `~${roundedLeft(eta.leftMs)} left`, tip: `done around ${time(eta.doneAt)} · rough estimate` };
 }

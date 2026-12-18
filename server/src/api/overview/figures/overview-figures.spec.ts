@@ -196,7 +196,7 @@ describe('OverviewFigures', () => {
   describe('the figures of a milestone', () => {
     const READS = {
       milestones: [7, 8].map((id) => ({ id, status: 'active' as const, backlogName: 'main' })),
-      leftMsOf: () => 3_600_000,
+      etaOf: () => ({ leftMs: 3_600_000, doneAt: new Date(NOW + 3_600_000).toISOString() }),
       repositoriesOf: () => 2,
     };
 

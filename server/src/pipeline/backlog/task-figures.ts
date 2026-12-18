@@ -1,23 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import type { BacklogSubtaskView, BacklogTaskView } from '../../contract/backlog/backlog';
+import type { RunEta } from '../../contract/views/eta';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { countStatuses } from '../../contract/steps/status-counts';
 import { isEpic } from '../../contract/steps/subtask';
-import type { LiveRun } from '../../eta/eta.types';
-import { runEta } from '../../eta/run-eta';
-import { runKind } from '../../eta/working-time';
 import type { MilestoneRow, SummaryTask } from '../../history/backlog/summary-reads';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { MERGE_REQUEST, mergeRequestUrls } from '../../history/documents/merge-request-blocks';
 import type { RunEntity } from '../../history/entities';
 import type { FinalFigures } from '../../history/figures/final-figures';
 import { FinalFiguresStore } from '../../history/figures/final-figures.store';
-import { storedState, type TaskStateRow } from '../../history/run-state';
+import { storedEta } from '../../history/kept-figures/run-eta.store';
+import { storedState } from '../../history/run-state';
 import type { SubtaskLine } from '../../history/runs/subtasks/line';
 import { statusOf } from '../../history/backlog/task-rows';
 import { RunRepository } from '../../history/runs/run.repository';
-import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { EtaSummary } from '../eta-summary';
 import { milestoneEta, type MilestoneTask } from './milestone-cost';
 
@@ -30,24 +28,18 @@ type TaskFigure = Pick<
 /** The figures of the started tasks of a backlog, and the time left of any set of its tasks. */
 interface BacklogFigures {
   byRun: ReadonlyMap<string, TaskFigure>;
-  /** The time left for the open tasks given, in milliseconds; null when none is open or one waits for a person. */
-  milestoneEta: (tasks: readonly MilestoneTask[]) => number | null;
+  /** The estimate for the open tasks given; null when none is open. It has no time when one waits for a person or it takes longer than usual. */
+  milestoneEta: (tasks: readonly MilestoneTask[]) => RunEta | null;
 }
 
-/** The live run of a task's run row, with its waits: what the time left of the run is worked out from. */
-function liveRunOf(
-  run: TaskStateRow & Pick<RunEntity, 'parentRunId' | 'epicAt' | 'stepStartedAt'>,
-  waits: LiveRun['waits'],
-): LiveRun {
-  const { state, reason } = storedState(run);
-  return {
-    kind: runKind({ parentRunId: run.parentRunId?.toString(), epicAt: run.epicAt }),
-    state,
-    reason,
-    currentStep: run.currentStep,
-    stepStartedAt: run.stepStartedAt,
-    waits,
-  };
+/** The stored estimate of each run that has one, by run key, counted down to `now`. */
+function etasOf(runs: readonly Pick<RunEntity, 'key' | 'eta'>[], now: number): Map<string, RunEta> {
+  const etas = new Map<string, RunEta>();
+  for (const run of runs) {
+    const eta = storedEta(run.eta, now);
+    if (eta) etas.set(run.key, eta);
+  }
+  return etas;
 }
 
 /**
@@ -58,7 +50,6 @@ function liveRunOf(
 export class TaskFigures {
   constructor(
     private readonly runs: RunRepository,
-    private readonly waitLog: RunWaitLog,
     private readonly documents: DocumentRepository,
     private readonly etas: EtaSummary,
     private readonly figures: FinalFiguresStore,
@@ -76,9 +67,8 @@ export class TaskFigures {
     const lines = await this.runs.children(started.filter(isEpic).map((run) => run.id));
     const openStarted = started.filter((run) => run.status !== 'done');
     const unread = openStarted.filter((run) => !known?.has(run.key));
-    const [stored, waits, table, requests] = await Promise.all([
+    const [stored, table, requests] = await Promise.all([
       this.figures.of(started),
-      this.waitLog.waitsOf(openStarted.map((run) => run.id)),
       this.etas.table(),
       this.documents.latestDocuments(
         unread.map((run) => run.id),
@@ -89,20 +79,15 @@ export class TaskFigures {
     const now = this.clock.now();
     const at = new Date(now).toISOString();
     const byRun = new Map<string, TaskFigure>();
-    const lives = new Map<string, LiveRun>();
+    const estimates = etasOf(started, now);
     for (const run of started) {
       const kept = stored.get(run.key);
       const children = lines.get(run.id) ?? [];
-      const live = liveRunOf(
-        run,
-        kept?.waits ?? (waits.get(run.id) ?? []).map((wait) => ({ from: wait.startedAt, to: wait.endedAt })),
-      );
-      lives.set(run.key, live);
       byRun.set(run.key, {
         step: run.currentStep || null,
         usd: children.reduce((sum, child) => sum + child.spentUsd, run.spentUsd),
         elapsedMs: elapsedOf(run, now, kept),
-        etaMs: runEta(live, table, at)?.leftMs ?? null,
+        etaMs: estimates.get(run.key)?.leftMs ?? null,
         mergeRequests: kept?.mergeRequests ?? known?.get(run.key) ?? urls.get(run.id) ?? [],
         mergedAt: mergedAtOf(run),
         subtaskCounts: subtaskCountsOf(children),
@@ -110,25 +95,19 @@ export class TaskFigures {
     }
     return {
       byRun,
-      milestoneEta: (tasks) => milestoneEta(tasks, lives, table, this.config.env.BACKLOG_PARALLEL, at),
+      milestoneEta: (tasks) => milestoneEta(tasks, estimates, table, this.config.env.BACKLOG_PARALLEL, at),
     };
   }
 
-  /** The time left of each milestone of `active`, by milestone id, worked out as a milestone's view works it out. */
+  /** The estimate of each milestone of `active`, by milestone id, worked out as a milestone's view works it out. */
   async timeLeftOf(
     active: readonly Pick<MilestoneRow, 'id'>[],
     tasks: readonly SummaryTask[],
-  ): Promise<ReadonlyMap<number, number | null>> {
-    const started = tasks.flatMap((task) => (task.run === null ? [] : [task.run]));
-    const [waits, table] = await Promise.all([this.waitLog.waitsOf(started.map((run) => run.id)), this.etas.table()]);
-    const lives = new Map<string, LiveRun>(
-      started.map((run) => [
-        run.key,
-        liveRunOf(
-          run,
-          (waits.get(run.id) ?? []).map((wait) => ({ from: wait.startedAt, to: wait.endedAt })),
-        ),
-      ]),
+  ): Promise<ReadonlyMap<number, RunEta | null>> {
+    const table = await this.etas.table();
+    const estimates = etasOf(
+      tasks.flatMap((task) => (task.run === null ? [] : [task.run])),
+      this.clock.now(),
     );
     const now = this.clock.iso();
     return new Map(
@@ -136,7 +115,7 @@ export class TaskFigures {
         const own = tasks
           .filter((task) => task.milestoneId === milestone.id)
           .map(({ slug, status, depends, run }) => ({ slug, status, depends, runKey: run?.key ?? null }));
-        return [milestone.id, milestoneEta(own, lives, table, this.config.env.BACKLOG_PARALLEL, now)] as const;
+        return [milestone.id, milestoneEta(own, estimates, table, this.config.env.BACKLOG_PARALLEL, now)] as const;
       }),
     );
   }

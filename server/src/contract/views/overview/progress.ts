@@ -29,6 +29,8 @@ export interface OverviewRunTask {
   usd: number;
   /** When the task should be done (ISO), or null when there is no estimate. */
   etaAt: string | null;
+  /** True when the task has run longer than every earlier run in its step: it has no time, and says so. */
+  takesLonger: boolean;
 }
 
 /** A top-level run that is running or waits for its subtasks, as Running now shows it. */
@@ -42,6 +44,8 @@ export interface OverviewRun {
   startedAt: string;
   /** When the run should be done (ISO), or null when there is no estimate. */
   etaAt: string | null;
+  /** True when the run has run longer than every earlier run in its step: it has no time, and says so. */
+  takesLonger: boolean;
   /** What the run spent so far, its subtasks included, in dollars. */
   usd: number;
   /** An epic's own spend (planning, research, merging) in dollars; 0 for a task. */

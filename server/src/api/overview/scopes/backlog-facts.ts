@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { RunEta } from '../../../contract/views/eta';
 import type { ReadinessItem } from '../../../contract/views/readiness';
 import type { LastMerge, LatestMainEvent, MilestoneOfBacklog } from '../../../history/backlog/record-reads';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
@@ -15,8 +16,8 @@ export interface BacklogFactsRead {
   /** When each backlog's latest task merged, whether or not it is in a milestone. */
   lastMerges: LastMerge[];
   readiness: ReadinessItem[];
-  /** The one milestone estimate of each active milestone, by milestone id. */
-  leftMs: ReadonlyMap<number, number | null>;
+  /** The one milestone estimate of each active milestone, by milestone id; null when no task is open. */
+  etas: ReadonlyMap<number, RunEta | null>;
 }
 
 /**
@@ -61,7 +62,7 @@ export class BacklogFacts {
       mainEvents,
       lastMerges,
       readiness: report.items,
-      leftMs: await this.figures.timeLeftOf(active, tasks),
+      etas: await this.figures.timeLeftOf(active, tasks),
     };
   }
 }

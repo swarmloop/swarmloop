@@ -16,6 +16,8 @@ import { StepEventLog } from '../history/documents/step-event.log';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { CommandRepository } from '../history/commands/command.repository';
 import { RunRepository } from '../history/runs/run.repository';
+import { RunWaitLog } from '../history/waits/run-wait.log';
+import { RunEtaKeeper } from '../pipeline/run-eta-keeper';
 import { CommandService } from '../pipeline/commands/command.service';
 import { Reconciler } from '../pipeline/reconciler/reconciler';
 import { BlockAgentRunner } from './result-answer';
@@ -180,6 +182,9 @@ describe('crash matrix', () => {
     await crashed;
     const before = await visits(app);
     expect(before).toHaveLength(1);
+    // The keeper stores the estimate of the run's last state on its own turn: it ends before the run is read.
+    await app.app.get(RunWaitLog).idle();
+    await app.app.get(RunEtaKeeper).idle();
     const run = await app.app.get(RunRepository).findRun(KEY);
 
     app = await app.restart();

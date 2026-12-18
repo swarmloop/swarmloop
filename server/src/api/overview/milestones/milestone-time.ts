@@ -1,5 +1,6 @@
 import type { OverviewTime } from '../../../contract/api';
 import type { MilestoneStatus } from '../../../contract/backlog/backlog';
+import type { RunEta } from '../../../contract/views/eta';
 import { statusOf } from '../../../history/backlog/task-rows';
 import type { StatsTaskRow } from '../../../history/stats/milestone-tasks';
 
@@ -12,8 +13,6 @@ const NOT_STARTED: OverviewTime = {
   percentOfTime: null,
   noEstimate: null,
 };
-
-const isoOf = (ms: number): string => new Date(ms).toISOString();
 
 function finishedTime(startedAt: string, endAt: string | null): OverviewTime {
   const elapsedMs = endAt === null ? null : Math.max(0, Date.parse(endAt) - Date.parse(startedAt));
@@ -30,8 +29,9 @@ function runningTime(startedAt: string, endAt: string | null, now: number, noEst
   return { startedAt, endAt, finished: false, elapsedMs, leftMs, percentOfTime, noEstimate: null };
 }
 
-/** Why an open milestone has no estimate: a task waits for a person, or there is nothing left to run. */
-function noEstimateWhy(rows: StatsTaskRow[]): string {
+/** Why an open milestone has no estimate: its longest chain takes longer than usual, a task waits for a person, or there is nothing left to run. */
+function noEstimateWhy(rows: StatsTaskRow[], eta: RunEta | null): string {
+  if (eta && eta.leftMs === null && eta.why === 'longer') return 'takes longer than usual';
   const waits = rows.some(({ taskState }) => {
     const status = statusOf(taskState);
     return !['merged', 'skipped', 'running', 'green'].includes(status);
@@ -41,18 +41,18 @@ function noEstimateWhy(rows: StatsTaskRow[]): string {
 
 /**
  * The time of one milestone from its task rows: not started before a task run that is not planned exists; finished with
- * its final figures once accepted; else running to the expected end, `leftMs` being the one milestone estimate.
+ * its final figures once accepted; else running to the expected end, `eta` being the one milestone estimate.
  */
 export function timeOf({
   rows,
   status,
   now,
-  leftMs,
+  eta,
 }: {
   rows: StatsTaskRow[];
   status: MilestoneStatus;
   now: number;
-  leftMs: number | null;
+  eta: RunEta | null;
 }): OverviewTime {
   const started = rows.filter(({ planned }) => planned === 0).map(({ createdAt }) => createdAt);
   if (started.length === 0) return NOT_STARTED;
@@ -63,12 +63,8 @@ export function timeOf({
       .flatMap(({ doneAt }) => (doneAt === null ? [] : [doneAt]));
     return finishedTime(startedAt, ends.length === 0 ? null : ends.reduce((last, at) => (at > last ? at : last)));
   }
-  return runningTime(
-    startedAt,
-    leftMs === null ? null : isoOf(now + leftMs),
-    now,
-    leftMs === null ? noEstimateWhy(rows) : null,
-  );
+  const endAt = eta?.doneAt ?? null;
+  return runningTime(startedAt, endAt, now, endAt === null ? noEstimateWhy(rows, eta) : null);
 }
 
 /** The time of several milestones: from the earliest start to the latest end, finished only when all are. */

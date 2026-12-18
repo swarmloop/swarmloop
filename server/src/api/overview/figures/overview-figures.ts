@@ -7,6 +7,7 @@ import type {
   RunsView,
 } from '../../../contract/api';
 import type { MilestoneStatus } from '../../../contract/backlog/backlog';
+import type { RunEta } from '../../../contract/views/eta';
 import { statusOf } from '../../../history/backlog/task-rows';
 import { activeMilestonesOf, type StatsTaskRow } from '../../../history/stats/milestone-tasks';
 import type { FamilyRows } from '../../../history/stats/stats.repository';
@@ -229,14 +230,14 @@ export class OverviewFigures {
   }
 
   /**
-   * The block of each of `milestones` by id, for `now`: a milestone with no task rows gets a zero one. `leftMsOf` is the
+   * The block of each of `milestones` by id, for `now`: a milestone with no task rows gets a zero one. `etaOf` is the
    * one milestone estimate of an active milestone; `repositoriesOf` the repository count of a backlog by its name.
    */
   blocksByMilestone(
     now: number,
     reads: {
       milestones: readonly { id: number; status: MilestoneStatus; backlogName: string }[];
-      leftMsOf: (milestoneId: number) => number | null;
+      etaOf: (milestoneId: number) => RunEta | null;
       repositoriesOf: (backlog: string) => number;
     },
   ): Map<number, OverviewBlock> {
@@ -245,7 +246,7 @@ export class OverviewFigures {
     return new Map(
       reads.milestones.map(({ id, status, backlogName }) => {
         const rows = rowsOf.get(id) ?? [];
-        const time = timeOf({ rows, status, now, leftMs: status === 'active' ? reads.leftMsOf(id) : null });
+        const time = timeOf({ rows, status, now, eta: status === 'active' ? reads.etaOf(id) : null });
         return [
           id,
           blockOf({
@@ -306,7 +307,7 @@ export class OverviewFigures {
     const repositories = new Map(facts.backlogs.map(({ name, repositories: list }) => [name, list.length]));
     const blocks = this.blocksByMilestone(now, {
       milestones: facts.milestones,
-      leftMsOf: (id) => facts.leftMs.get(id) ?? null,
+      etaOf: (id) => facts.etas.get(id) ?? null,
       repositoriesOf: (name) => repositories.get(name) ?? 0,
     });
     return scopesOf({ facts, view, blocks, rows: this.tasks, now, sentBackOf: (key) => this.sentBackOf(key) });

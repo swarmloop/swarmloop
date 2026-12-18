@@ -341,7 +341,10 @@ describe('RunHeader', () => {
   });
 
   it('reads waits for you when the run waits for a person', () => {
-    header('running', { now: Date.now(), flow: flowView({ status: 'running', eta: { leftMs: null, doneAt: null } }) });
+    header('running', {
+      now: Date.now(),
+      flow: flowView({ status: 'running', eta: { leftMs: null, doneAt: null, why: 'person' } }),
+    });
 
     expect(screen.getByText('waits for you')).toBeInTheDocument();
   });

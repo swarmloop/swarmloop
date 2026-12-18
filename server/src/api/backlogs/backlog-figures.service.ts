@@ -58,7 +58,7 @@ function proposedReads(facts: BacklogFactsRead) {
   const repositories = new Map(facts.backlogs.map(({ name, repositories: list }) => [name, list.length]));
   return {
     milestones: facts.milestones.filter(({ status }) => status === 'proposed'),
-    leftMsOf: () => null,
+    etaOf: () => null,
     repositoriesOf: (name: string) => repositories.get(name) ?? 0,
   };
 }

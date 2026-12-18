@@ -3,7 +3,7 @@ import type { RunRow } from '../../history/runs/reads/listed-runs';
 import { isLoopStep } from '../../core/errors/pipeline-result';
 import { readOutcome } from '../../history/run-state';
 import type { RelaunchView } from '../../contract/commands/relaunch';
-import { awaitsRelaunch } from './flow/relaunch';
+import { awaitsRelaunch } from '../../pipeline/relaunch';
 import type { MergeOutcome } from '../../contract/states/run-state';
 import { STEPS } from '../../contract/steps/steps';
 import type { StepName } from '../../contract/steps/steps';

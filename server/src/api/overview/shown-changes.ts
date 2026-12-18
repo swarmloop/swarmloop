@@ -28,8 +28,8 @@ const SHOWN_COLUMNS: ReadonlySet<string> = new Set([
   'dependsRefs',
 ]);
 
-/** The columns of a run row that move a merge: what the backlog facts read of when a task merged. */
-const MERGE_COLUMNS: ReadonlySet<string> = new Set(['mergeOutcome', 'state', 'status', 'taskStatus']);
+/** The columns of a run row that move what the backlog facts read: when a task merged, and a run's stored estimate, which the milestone time is worked out from. */
+const MERGE_COLUMNS: ReadonlySet<string> = new Set(['mergeOutcome', 'state', 'status', 'taskStatus', 'eta']);
 
 /** A step row or a loop row of the stats read: a visit and a loop change. A run that is gone leaves the figures too. */
 const ROW_KINDS: ReadonlySet<LiveChange['kind']> = new Set(['visit', 'loop', 'removed']);
@@ -46,7 +46,7 @@ export function figureKeysOf(changes: LiveChange[]): string[] {
   return [...new Set(changes.filter(touchesFigures).map((change) => change.key))];
 }
 
-/** True when a run change moves a merge or a task's status, or a run is gone: the backlog facts read it. */
+/** True when a run change moves a merge, a task's status or a run's estimate, or a run is gone: the backlog facts read it. */
 export function mergeChanged(changes: LiveChange[]): boolean {
   return changes.some(
     (change) =>
