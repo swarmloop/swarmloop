@@ -31,7 +31,7 @@ import {
 import { DashboardHeader } from './dashboard-header';
 import { hostOf } from './login/hosts';
 
-const DrawerWidth = 280;
+const DrawerWidth = 360;
 
 export function DashboardShell({ children }: { children: React.ReactNode }): ReactElement {
   const [open, setOpen] = useState(false);
@@ -51,9 +51,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }): Rea
 }
 
 function menuLabelOf(pathname: string): string {
-  if (pathname === '/runs') {
-    return 'Open the main menu';
-  }
   return /^\/backlogs(\/|$)/.test(pathname) ? 'Open the list of backlogs' : 'Open the list of runs';
 }
 
@@ -77,7 +74,7 @@ function DashboardFrame({
   const pathname = usePathname();
   const router = useRouter();
   const list = useRuns();
-  const { runs, counts, loaded, listing, now, error, retry, connected, removeRun } = list;
+  const { now, error, retry, connected, removeRun } = list;
   const { showList } = useLiveActions();
   const openNewRun = useNewRun();
   const { contentRef, minHeight, hold } = usePageHold();
@@ -87,10 +84,7 @@ function DashboardFrame({
   const selected = decodePart(matched);
 
   const onBacklogs = /^\/backlogs(\/|$)/.test(pathname);
-  const onRunsPage = pathname === '/runs';
   const phone = usePhone();
-  // On the Runs page the drawer is temporary at every width: the page itself is the list.
-  const temporary = phone || onRunsPage;
   const { panel } = useSidePanel();
   const [listOpen, setListOpen] = useState(false);
   // A link in the drawer (the main nav, the account menu) opens another page: the list must not cover it.
@@ -124,12 +118,12 @@ function DashboardFrame({
         onNewRun={openNewRun}
         onMenu={() => setListOpen(true)}
         phone={phone}
-        showMenu={temporary}
+        showMenu={phone}
         menuLabel={menuLabelOf(pathname)}
       />
       <Drawer
-        variant={temporary ? 'temporary' : 'permanent'}
-        open={temporary ? listOpen : undefined}
+        variant={phone ? 'temporary' : 'permanent'}
+        open={phone ? listOpen : undefined}
         onClose={() => setListOpen(false)}
         sx={{
           width: DrawerWidth,
@@ -146,7 +140,7 @@ function DashboardFrame({
         }}
       >
         <Toolbar />
-        {temporary ? (
+        {phone ? (
           <Box sx={{ px: 2, py: 1, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
             <MainNav />
             <ReadinessStatus />
@@ -161,15 +155,11 @@ function DashboardFrame({
                 setListOpen(false);
               }}
             />
-          ) : onRunsPage ? null : (
+          ) : (
             <Suspense fallback={null}>
               <RunColumn
-                runs={runs}
-                counts={counts}
                 selected={selected}
                 now={now}
-                loaded={loaded}
-                listing={listing}
                 error={error}
                 onRetry={retry}
                 onOpen={openRun}
@@ -185,7 +175,7 @@ function DashboardFrame({
       <Box
         component="main"
         sx={{
-          ml: temporary ? 0 : `${DrawerWidth}px`,
+          ml: phone ? 0 : `${DrawerWidth}px`,
           mr: phone || panel === null ? 0 : `${SIDE_PANEL_WIDTH}px`,
           minHeight,
           minWidth: 0,

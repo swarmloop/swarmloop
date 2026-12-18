@@ -13,7 +13,7 @@ import {
   useLiveActions,
   useLiveBridge,
 } from './use-live-bridge';
-import { useActiveRuns } from './index';
+import { useActiveList, useActiveRuns } from './index';
 import type { RunSummary } from '@contract/api';
 
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
@@ -631,5 +631,74 @@ describe('useLiveBridge held query', () => {
     expect(screen.getByText(/stamp 1/)).toBeInTheDocument();
     expect(screen.queryByText('Run two')).not.toBeInTheDocument();
     expect(screen.getByText('Run one')).toBeInTheDocument();
+  });
+  describe('the active list', () => {
+    function ActiveProbe() {
+      const { runs, counts, loaded } = useActiveList();
+      actions = useLiveActions();
+      return (
+        <p>
+          {loaded ? 'loaded' : 'waiting'} active {counts.active} done {counts.done} rows{' '}
+          {runs.map((run) => run.key).join(',')}
+        </p>
+      );
+    }
+
+    it('takes the socket pages and run changes with their unfiltered counts while a filtered view is held', () => {
+      const everything = { ...page([finishedRun]).counts, active: 5, done: 463 };
+      render(
+        <>
+          <QueryProbe />
+          <ActiveProbe />
+        </>,
+        { wrapper: LiveBridgeProvider },
+      );
+      act(() => actions.showList('done', '', { backlog: 'shop' }));
+      act(() =>
+        actions.setPage(
+          { ...page([finishedRun]), counts: { ...everything, done: 3 } },
+          { part: 'done', q: '', backlog: 'shop' },
+        ),
+      );
+      expect(screen.getByText(/^waiting active 0/)).toBeInTheDocument();
+
+      act(() => receive('runs', { ...runsPage([runSummary()], { part: 'active' }), counts: everything }));
+      expect(screen.getByText('loaded active 5 done 463 rows run-1')).toBeInTheDocument();
+
+      act(() => receive('run', { rows: [], removed: ['run-1'], counts: { ...everything, active: 4 } }));
+      expect(screen.getByText('loaded active 4 done 463 rows')).toBeInTheDocument();
+      expect(screen.getByText('done count 3')).toBeInTheDocument();
+    });
+
+    it('takes an API page of the plain active view while another view is held, and leaves the held view alone', () => {
+      render(
+        <>
+          <QueryProbe />
+          <ActiveProbe />
+        </>,
+        { wrapper: LiveBridgeProvider },
+      );
+      act(() => actions.showList('done', ''));
+
+      act(() => actions.setPage(runsPage([runSummary()], { part: 'active' }), { part: 'active', q: '' }));
+
+      expect(screen.getByText(/^loaded active 1 /)).toBeInTheDocument();
+      expect(screen.getByText(/^listing/)).toBeInTheDocument();
+      expect(screen.queryByText('Run one')).not.toBeInTheDocument();
+    });
+
+    it('takes an API page of the plain active view and no page of another view', () => {
+      const counts = { ...page([finishedRun]).counts, active: 2 };
+      render(<ActiveProbe />, { wrapper: LiveBridgeProvider });
+      act(() => actions.showList('done', ''));
+      act(() => actions.setPage({ ...page([finishedRun]), counts }, { part: 'done', q: '' }));
+      expect(screen.getByText(/^waiting active 0/)).toBeInTheDocument();
+
+      act(() => actions.showList('active', ''));
+      act(() =>
+        actions.setPage({ ...runsPage([runSummary()], { part: 'active' }), counts }, { part: 'active', q: '' }),
+      );
+      expect(screen.getByText('loaded active 2 done 1 rows run-1')).toBeInTheDocument();
+    });
   });
 });

@@ -11,7 +11,7 @@ import type { RunSummary } from '@contract/api';
 import { isPlanned } from '@contract/states/planned';
 import { BacklogLabel } from '../../../components/ui/backlog-label';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
-import { clock, duration, money } from '../../../lib/format/format';
+import { hoursMinutes, localTime, money } from '../../../lib/format/format';
 import { PassFailureNote, RunStateIcon, runWord } from '../../run';
 import { isEpicRow } from '../epics/epic-tasks';
 import { useEpicTasks } from '../epics/use-epic-tasks';
@@ -20,7 +20,10 @@ import { RowDelete, useRowReveal } from '../rows/row-delete';
 const MONO = 'var(--font-mono)';
 
 /** The columns of a row: toggle, state icon, title and key, backlog, outcome, time, cost, ended, remove. */
-export const ROW_COLUMNS = '28px 24px minmax(0, 1fr) 180px 130px 80px 70px 80px 28px';
+export const ROW_COLUMNS = '28px 24px minmax(0, 1fr) 210px 100px 90px 80px 60px 28px';
+
+/** The colour of an outcome word: green for merged, red for failed, quiet for any other. */
+const OUTCOME_COLORS: Record<string, string> = { merged: 'success.main', failed: 'error.main' };
 
 /** The outcome column: how the run ended, the step it is at, or the state word of a planned run. */
 function outcomeWord(run: RunSummary): string {
@@ -50,6 +53,7 @@ function RunTableRow({
 }): ReactElement {
   const { shown, handlers } = useRowReveal();
   const view = runWord(run);
+  const outcome = outcomeWord(run);
   return (
     <ListItemButton
       component="li"
@@ -59,10 +63,10 @@ function RunTableRow({
       sx={{
         display: 'grid',
         gridTemplateColumns: ROW_COLUMNS,
-        columnGap: 1,
+        columnGap: 1.5,
         alignItems: 'center',
-        px: 1,
-        py: 0.5,
+        px: 2.5,
+        py: 1.25,
         borderTop: 1,
         borderColor: 'divider',
         listStyle: 'none',
@@ -84,7 +88,7 @@ function RunTableRow({
               event.stopPropagation();
             }
           }}
-          sx={{ color: 'inherit', fontSize: 14, textDecoration: 'none', overflowWrap: 'anywhere' }}
+          sx={{ color: 'text.primary', fontSize: 14, fontWeight: 600, textDecoration: 'none', overflowWrap: 'anywhere' }}
         >
           {run.title}
         </Box>
@@ -92,10 +96,14 @@ function RunTableRow({
         <Box sx={{ fontFamily: MONO, fontSize: 12, color: 'text.secondary', overflowWrap: 'anywhere' }}>{run.key}</Box>
       </Box>
       <Box sx={{ minWidth: 0 }}>{run.backlog ? <BacklogLabel label={run.backlog} /> : null}</Box>
-      <Box sx={{ fontSize: 13 }}>{outcomeWord(run)}</Box>
-      <Box sx={{ fontFamily: MONO, fontSize: 13 }}>{duration(run.epic?.durationMs ?? run.durationMs)}</Box>
-      <Box sx={{ fontFamily: MONO, fontSize: 13 }}>{money(run.epic?.usd ?? run.usd)}</Box>
-      <Box sx={{ fontFamily: MONO, fontSize: 13 }}>{run.endedAt ? clock(run.endedAt) : ''}</Box>
+      <Box sx={{ fontSize: 13, color: OUTCOME_COLORS[outcome] ?? 'text.secondary' }}>{outcome}</Box>
+      <Box sx={{ fontSize: 13, textAlign: 'right' }}>{hoursMinutes(run.epic?.durationMs ?? run.durationMs)}</Box>
+      <Box sx={{ fontFamily: MONO, fontSize: 13, textAlign: 'right', color: 'secondary.main' }}>
+        {money(run.epic?.usd ?? run.usd)}
+      </Box>
+      <Box sx={{ fontFamily: MONO, fontSize: 13, textAlign: 'right', color: 'text.secondary' }}>
+        {run.endedAt ? localTime(run.endedAt) : ''}
+      </Box>
       <RowDelete run={run} shown={shown} onRemove={onRemove} />
     </ListItemButton>
   );
