@@ -14,15 +14,15 @@ describe('stepNumbers', () => {
     );
     const fresh = Array.from({ length: 50 }, (_, i) => finishedRun(1000 + i));
     const table = stepNumbers([...old, ...fresh]);
-    expect(table.plain.steps.implement).toBe(30 * MIN);
+    expect(table.plain.steps.implement).toEqual(Array(50).fill(30 * MIN));
     expect(table.plain.whole).toBe(60 * MIN);
   });
 
-  it('takes the median of the samples', () => {
-    const runs = [10, 20, 90].map((spent, i) =>
+  it('keeps the samples of a step sorted, the shortest first', () => {
+    const runs = [90, 10, 20].map((spent, i) =>
       finishedRun(i, { entries: [{ step: 'checks', startedAt: at(i - spent), finishedAt: at(i) }] }),
     );
-    expect(stepNumbers(runs).plain.steps.checks).toBe(20 * MIN);
+    expect(stepNumbers(runs).plain.steps.checks).toEqual([10 * MIN, 20 * MIN, 90 * MIN]);
   });
 
   it('leaves person and limit stretches out of the time', () => {
@@ -31,7 +31,7 @@ describe('stepNumbers', () => {
       { from: at(-5), to: null },
     ];
     const table = stepNumbers([finishedRun(0, { waits })]);
-    expect(table.plain.steps.implement).toBe(20 * MIN);
+    expect(table.plain.steps.implement).toEqual([20 * MIN]);
     expect(table.plain.whole).toBe(50 * MIN);
   });
 
@@ -40,7 +40,7 @@ describe('stepNumbers', () => {
       { step: 'implement', startedAt: at(-10), finishedAt: at(0) },
       { step: 'implement', startedAt: at(-40), finishedAt: at(-30) },
     ];
-    expect(stepNumbers([finishedRun(0, { entries })]).plain.steps.implement).toBe(40 * MIN);
+    expect(stepNumbers([finishedRun(0, { entries })]).plain.steps.implement).toEqual([40 * MIN]);
   });
 
   it('takes the median working time of one visit of a step, waits left out', () => {
@@ -57,8 +57,8 @@ describe('stepNumbers', () => {
   it('keeps subtask numbers apart and ends them at the merge', () => {
     const task = finishedRun(0, { parentRunId: 'p', lastFinishedAt: at(50), mergedAt: at(-5) });
     const table = stepNumbers([task, finishedRun(0)]);
-    expect(table.subtask.steps.implement).toBe(25 * MIN);
-    expect(table.plain.steps.implement).toBe(30 * MIN);
+    expect(table.subtask.steps.implement).toEqual([25 * MIN]);
+    expect(table.plain.steps.implement).toEqual([30 * MIN]);
     expect(table.epic.steps).toEqual({});
   });
 

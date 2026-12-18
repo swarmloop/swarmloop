@@ -1,11 +1,11 @@
 import type { RunEta } from '@contract/views/eta';
-import { etaWords } from '@contract/views/eta';
+import { etaAt, etaWords } from '@contract/views/eta';
 import { localTime } from './format';
 
-/** The words of an estimate counted down to `now`, so a surface that ticks `now` needs no new request. */
+/**
+ * The words of an estimate counted down to `now`, so a surface that ticks `now` needs no new request.
+ * An estimate with no time (it waits for you, or takes longer than usual) shows its words in place of a time.
+ */
 export function etaText(eta: RunEta, now: number): { text: string; tip: string } {
-  if (eta.doneAt === null) {
-    return etaWords(eta, localTime);
-  }
-  return etaWords({ leftMs: Math.max(0, Date.parse(eta.doneAt) - now), doneAt: eta.doneAt }, localTime);
+  return etaWords(etaAt(eta, now), localTime);
 }

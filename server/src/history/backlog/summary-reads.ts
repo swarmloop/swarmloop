@@ -19,9 +19,8 @@ export interface MilestoneRow {
   status: MilestoneStatus;
 }
 
-/** The columns of a task's run row that the list reads: its state, its place in the flow and its time, never its prompt. */
-export type SummaryRun = TaskStateRow &
-  Pick<RunEntity, 'id' | 'key' | 'ownerSince' | 'agentCalls' | 'parentRunId' | 'epicAt' | 'stepStartedAt'>;
+/** The columns of a task's run row that the list reads: its state, its place in the flow and its stored estimate, never its prompt. */
+export type SummaryRun = TaskStateRow & Pick<RunEntity, 'id' | 'key' | 'ownerSince' | 'agentCalls' | 'eta'>;
 
 /** A task of a milestone as the list reads it; its run is set once the run has started. */
 export interface SummaryTask {
@@ -65,9 +64,7 @@ export class BacklogSummaryReads {
         currentStep: true,
         ownerSince: true,
         agentCalls: true,
-        parentRunId: true,
-        epicAt: true,
-        stepStartedAt: true,
+        eta: true,
         dependsRefs: true,
       },
       where: { milestoneId: In([...milestoneIds]) },

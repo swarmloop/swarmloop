@@ -50,7 +50,7 @@ const FACTS: BacklogFactsRead = {
     { backlogId: 2, doneAt: '2026-11-09T09:00:00.000Z' },
   ],
   readiness: [],
-  leftMs: new Map(),
+  etas: new Map(),
 };
 
 function block(milestoneId: number, statuses: SubtaskStatus[], repositories: number): OverviewBlock {
@@ -58,7 +58,7 @@ function block(milestoneId: number, statuses: SubtaskStatus[], repositories: num
     milestoneId,
     statuses,
     sum: emptySum(),
-    time: timeOf({ rows: [], status: 'active', now: NOW, leftMs: null }),
+    time: timeOf({ rows: [], status: 'active', now: NOW, eta: null }),
     turnUsd: new Map(),
     repositories,
   });

@@ -45,6 +45,7 @@ export const TASK_RUN_COLUMNS: FindOptionsSelect<RunEntity> = {
   parentRunId: true,
   epicAt: true,
   stepStartedAt: true,
+  eta: true,
   finalFigures: true,
   spentUsd: true,
   activeMs: true,

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
 import { ERROR_CODES } from '@contract/reasons/error-codes';
+import { TAKES_LONGER } from '@contract/views/eta';
 import { READY_TO_MERGE, runSummary } from '../../../test/fixtures/fixtures';
 import { STATE_RUNS } from '../run-list.spec-helpers';
 import { RunRow } from './run-row';
@@ -34,6 +35,13 @@ describe('RunRow of a working run', () => {
     expect(screen.getByRole('img', { name: 'Working' }).querySelector('circle[fill="currentColor"]')).not.toBeNull();
     expect(screen.getByText('~25m left')).toBeInTheDocument();
     expect(screen.getByText(/^code review · 5m 0s · \$1\.50/)).toBeInTheDocument();
+  });
+
+  it('says it takes longer than usual in place of a time when it has run longer than every earlier run', () => {
+    row({ ...WORKING, eta: TAKES_LONGER });
+
+    expect(screen.getByText('takes longer than usual')).toBeInTheDocument();
+    expect(screen.queryByText(/left$/)).not.toBeInTheDocument();
   });
 
   it('shows the backlog with its milestone and a thin step bar', () => {

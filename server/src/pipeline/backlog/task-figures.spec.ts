@@ -1,6 +1,9 @@
 import { DataSource } from 'typeorm';
 import { meterDatabase, type DatabaseMeter } from '../../api/database-meter.spec-helpers';
 import { REASON } from '../../contract/states/run-state';
+import { TAKES_LONGER, WAITS_FOR_YOU, type RunEta } from '../../contract/views/eta';
+import { etaAfter } from '../../eta/run-eta';
+import { RunEtaStore } from '../../history/kept-figures/run-eta.store';
 import { writeRunState, type RunStateChange } from '../../history/run-state';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import type { CallStart } from '../../history/agent-calls/agent-call';
@@ -28,6 +31,8 @@ async function withFigures(
     spend: (runKey: string | undefined, usd: number, turnKey?: string) => Promise<void>;
     advance: (ms: number) => void;
     put: (key: string, kind: string, body: string) => Promise<void>;
+    /** Stores the estimate of a run: a time left from now, or one with no time. */
+    keep: (key: string, eta: number | RunEta) => Promise<void>;
     meter: DatabaseMeter;
   }) => Promise<void>,
 ): Promise<void> {
@@ -67,6 +72,10 @@ async function withFigures(
       },
       put: async (key, kind, body) => {
         await documents.putDocument((await runs.findRun(key))!, kind, body);
+      },
+      keep: async (key, eta) => {
+        const stored = typeof eta === 'number' ? etaAfter(eta, db.clock.iso()) : eta;
+        await db.app.get(RunEtaStore).keep((await runs.findRun(key))!, stored);
       },
     });
   } finally {
@@ -179,9 +188,10 @@ describe('TaskFigures', () => {
     }));
 
   it('counts a running task from its start to now, and a done one from its start to its end', () =>
-    withFigures(async ({ figures, runs, advance }) => {
+    withFigures(async ({ figures, runs, advance, keep }) => {
       await open(runs, 'going-1');
       await open(runs, 'ended-1');
+      await keep('going-1', 600 * SECOND);
       advance(60 * SECOND);
       const ended = await runs.change('ended-1', (row) => {
         writeRunState(row, DONE);
@@ -199,7 +209,7 @@ describe('TaskFigures', () => {
       ).byRun;
 
       expect(found.get('going-1')).toMatchObject({ elapsedMs: 120 * SECOND, step: 'implement' });
-      expect(found.get('going-1')?.etaMs).toBeGreaterThan(0);
+      expect(found.get('going-1')?.etaMs).toBe(480 * SECOND);
       expect(found.get('ended-1')).toMatchObject({ elapsedMs: 30 * SECOND, etaMs: null });
     }));
 
@@ -286,19 +296,64 @@ describe('TaskFigures', () => {
       expect(later.get('going-1')?.usd).toBe(2);
     }));
 
-  it('gives the time left of the open tasks of a milestone, and none when every task is merged', () =>
-    withFigures(async ({ figures, runs }) => {
+  it('gives the time left of the open tasks of a milestone from the stored estimates, and none when every task is merged', () =>
+    withFigures(async ({ figures, runs, keep }) => {
       await open(runs, 'going-1');
+      await keep('going-1', 30 * 60_000);
       const { milestoneEta } = await figures.of(new Map([['going-1', (await runs.findRun('going-1'))!]]));
       const task = { slug: 'going', status: 'running' as const, depends: [], runKey: 'going-1' };
 
-      expect(milestoneEta([task])).toBeGreaterThan(0);
+      expect(milestoneEta([task])?.leftMs).toBe(30 * 60_000);
       expect(milestoneEta([{ ...task, status: 'merged' }])).toBeNull();
     }));
 
+  it('says a milestone takes longer than usual when the run on its longest chain does, and waits for a person when one waits', () =>
+    withFigures(async ({ figures, runs, keep }) => {
+      await open(runs, 'going-1');
+      await open(runs, 'waiting-1');
+      const milestoneEta = async (...tasks: { slug: string; runKey: string }[]) =>
+        (
+          await figures.of(
+            new Map([
+              ['going-1', (await runs.findRun('going-1'))!],
+              ['waiting-1', (await runs.findRun('waiting-1'))!],
+            ]),
+          )
+        ).milestoneEta(tasks.map((task) => ({ ...task, status: 'running' as const, depends: [] })));
+      const going = { slug: 'going', runKey: 'going-1' };
+      const other = { slug: 'other', runKey: 'waiting-1' };
+
+      await keep('going-1', TAKES_LONGER);
+      expect(await milestoneEta(going)).toEqual(TAKES_LONGER);
+
+      await keep('waiting-1', WAITS_FOR_YOU);
+      expect(await milestoneEta(going, other)).toEqual(WAITS_FOR_YOU);
+    }));
+
+  it('gives the time left of a task from its stored estimate, none when it takes longer than usual', () =>
+    withFigures(async ({ figures, runs, keep }) => {
+      await open(runs, 'going-1');
+      await open(runs, 'slow-1');
+      await keep('going-1', 12 * 60_000);
+      await keep('slow-1', TAKES_LONGER);
+      const found = (
+        await figures.of(
+          new Map([
+            ['going-1', (await runs.findRun('going-1'))!],
+            ['slow-1', (await runs.findRun('slow-1'))!],
+          ]),
+        )
+      ).byRun;
+
+      expect(found.get('going-1')?.etaMs).toBe(12 * 60_000);
+      expect(found.get('slow-1')?.etaMs).toBeNull();
+    }));
+
   it('gives the time left of each active milestone by id, the same as the milestone estimate of the backlog view', () =>
-    withFigures(async ({ figures, runs }) => {
-      const run = await open(runs, 'going-1');
+    withFigures(async ({ figures, runs, keep }) => {
+      await open(runs, 'going-1');
+      await keep('going-1', 30 * 60_000);
+      const run = (await runs.findRun('going-1'))!;
       const { milestoneEta } = await figures.of(new Map([['going-1', run]]));
       const task = { slug: 'going', status: 'running' as const, depends: [], runKey: 'going-1' };
       const summary = { milestoneId: 7, slug: 'going', status: 'running' as const, depends: [], run };
@@ -306,8 +361,8 @@ describe('TaskFigures', () => {
 
       const left = await figures.timeLeftOf([{ id: 7 }, { id: 8 }], [summary, ended]);
 
-      expect(left.get(7)).toBe(milestoneEta([task]));
-      expect(left.get(7)).toBeGreaterThan(0);
+      expect(left.get(7)).toEqual(milestoneEta([task]));
+      expect(left.get(7)?.leftMs).toBe(30 * 60_000);
       expect(left.get(8)).toBeNull();
     }));
 

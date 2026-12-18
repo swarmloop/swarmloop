@@ -131,6 +131,7 @@ import { RunSettler } from './lifecycle/run-settler';
 import { MessageTurnEntry } from './commands/message-turn-entry';
 import { PipelineService } from './pipeline.service';
 import { EtaSummary } from './eta-summary';
+import { RunEtaKeeper } from './run-eta-keeper';
 import { AuthModule } from '../auth/auth.module';
 import { RunRebase, RunRebaseEnvironment } from '../steps/run-rebase';
 import { PlanConversation } from '../steps/shared/planning/plan-conversation';
@@ -203,6 +204,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     StepRegistry,
     PipelineService,
     EtaSummary,
+    RunEtaKeeper,
     { provide: MessageTurnEntry, useExisting: PipelineService },
     CommandService,
     StartGate,

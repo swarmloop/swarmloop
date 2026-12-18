@@ -1,82 +1,113 @@
-import { ETA_MIN_MS, WAITS_FOR_YOU } from '../contract/views/eta';
+import { TAKES_LONGER, WAITS_FOR_YOU, etaAt } from '../contract/views/eta';
 import type { RunEta } from '../contract/views/eta';
 import { STEPS } from '../contract/steps/steps';
-import type { EtaTable, LiveRun, TaskInput } from './eta.types';
-import { etaAfter, runEta } from './run-eta';
+import type { EtaTable, TaskInput } from './eta.types';
+import { etaAfter, leftAfter } from './run-eta';
 import { SEED_RUN_MS, seedFor } from './seed';
 
-/** Each remaining task's time left; null when a task waits for a person. */
-function taskLefts(tasks: readonly TaskInput[], table: EtaTable, now: string): Map<string, number> | null {
+/** What the tasks still to do need: each one's time left, and which of them have run longer than every earlier run. */
+interface TaskLefts {
+  lefts: Map<string, number>;
+  overrunning: Set<string>;
+}
+
+/** Each remaining task's time left, an overrunning task counted at 0; null when a task waits for a person. */
+function taskLefts(tasks: readonly TaskInput[], table: EtaTable, now: string): TaskLefts | null {
   const lefts = new Map<string, number>();
+  const overrunning = new Set<string>();
   for (const task of tasks) {
     if (task.status === 'blocked') {
       return null;
     }
     if (task.status === 'green') {
       lefts.set(task.id, 0);
-    } else if (task.run) {
-      const eta = runEta(task.run, table, now);
-      if (eta?.leftMs === null) {
+    } else if (task.eta) {
+      const eta = etaAt(task.eta, Date.parse(now));
+      if (eta.leftMs === null && eta.why === 'person') {
         return null;
       }
-      lefts.set(task.id, eta?.leftMs ?? 0);
+      if (eta.leftMs === null) {
+        overrunning.add(task.id);
+      }
+      lefts.set(task.id, eta.leftMs ?? 0);
     } else {
       lefts.set(task.id, table.subtask.whole ?? SEED_RUN_MS);
     }
   }
-  return lefts;
+  return { lefts, overrunning };
 }
 
-function longestChain(tasks: readonly TaskInput[], lefts: Map<string, number>): number {
+/** A chain of tasks: its time left, and whether it holds an overrunning task. */
+interface Chain {
+  ms: number;
+  overruns: boolean;
+}
+
+const NO_CHAIN: Chain = { ms: 0, overruns: false };
+
+/** The longer of two chains; of equal length the one that holds an overrunning task. */
+function longerOf(a: Chain, b: Chain): Chain {
+  return b.ms > a.ms || (b.ms === a.ms && b.overruns) ? b : a;
+}
+
+/** The longest chain of tasks through their dependencies. */
+function longestChain(tasks: readonly TaskInput[], { lefts, overrunning }: TaskLefts): Chain {
   const byId = new Map(tasks.map((task) => [task.id, task]));
-  const done = new Map<string, number>();
+  const done = new Map<string, Chain>();
   const open = new Set<string>();
-  const chainTo = (id: string): number => {
+  const chainTo = (id: string): Chain => {
     const known = done.get(id);
     const task = byId.get(id);
     if (known !== undefined || !task || open.has(id)) {
-      return known ?? 0;
+      return known ?? NO_CHAIN;
     }
     open.add(id);
-    const before = Math.max(0, ...task.depends.map(chainTo));
+    const before = task.depends.map(chainTo).reduce(longerOf, NO_CHAIN);
     open.delete(id);
-    const total = before + (lefts.get(id) ?? 0);
+    const total = { ms: before.ms + (lefts.get(id) ?? 0), overruns: before.overruns || overrunning.has(id) };
     done.set(id, total);
     return total;
   };
-  return Math.max(0, ...tasks.map((task) => chainTo(task.id)));
+  return tasks.map((task) => chainTo(task.id)).reduce(longerOf, NO_CHAIN);
 }
 
-function nextStepNumber(parent: LiveRun, table: EtaTable): number {
-  const index = (STEPS as readonly string[]).indexOf(parent.currentStep);
+function nextStepNumber(parentStep: string, table: EtaTable): number {
+  const index = (STEPS as readonly string[]).indexOf(parentStep);
   if (index === STEPS.length - 1) {
     return 0;
   }
   const next = index < 0 ? undefined : STEPS[index + 1];
   if (next === undefined) {
-    return seedFor(parent.currentStep);
+    return seedFor(parentStep);
   }
-  return table.epic.steps[next] ?? seedFor(next);
+  return leftAfter(table.epic.steps[next] ?? [seedFor(next)], 0) ?? 0;
 }
 
-/** The estimate of an epic parent: the longer of its longest chain and its load over `parallel`, plus the parent's next step. */
+/**
+ * The estimate of an epic parent in `parentStep` with its own estimate `own`: the longer of the longest chain of its tasks
+ * and their load over `parallel`, plus the parent's next step. A task that waits for a person gives `WAITS_FOR_YOU`; a
+ * longest chain that holds a task that has run longer than every earlier run gives `TAKES_LONGER`.
+ */
 export function epicEta(
-  parent: LiveRun,
+  parentStep: string,
+  own: RunEta | undefined,
   tasks: readonly TaskInput[],
   table: EtaTable,
   parallel: number,
   now: string,
 ): RunEta | undefined {
-  const own = runEta(parent, table, now);
   const remaining = tasks.filter((task) => task.status !== 'merged' && task.status !== 'skipped');
   if (!own || own.leftMs === null || remaining.length === 0) {
     return own;
   }
-  const lefts = taskLefts(remaining, table, now);
-  if (lefts === null) {
+  const known = taskLefts(remaining, table, now);
+  if (known === null) {
     return WAITS_FOR_YOU;
   }
-  const load = [...lefts.values()].reduce((sum, left) => sum + left, 0) / Math.max(1, parallel);
-  const left = Math.max(longestChain(remaining, lefts), load) + nextStepNumber(parent, table);
-  return etaAfter(Math.max(ETA_MIN_MS, left), now);
+  const chain = longestChain(remaining, known);
+  if (chain.overruns) {
+    return TAKES_LONGER;
+  }
+  const load = [...known.lefts.values()].reduce((sum, left) => sum + left, 0) / Math.max(1, parallel);
+  return etaAfter(Math.max(chain.ms, load) + nextStepNumber(parentStep, table), now);
 }
