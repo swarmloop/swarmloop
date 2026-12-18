@@ -37,7 +37,7 @@ describe('RunFiles', () => {
     const { config, files } = await setup();
     const folder = join(imagesDir(config, 'proj-1'), 'plan', '1');
     mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, 'mockup-home-1440x900.png'), 'x');
+    writeFileSync(join(folder, 'mockup-home-1440x900-light.png'), 'x');
     const view = await files.view('proj-1');
     expect(view.images).toEqual([
       {
@@ -47,7 +47,8 @@ describe('RunFiles', () => {
         screen: 'home',
         width: 1440,
         height: 900,
-        path: '/files/proj-1/images/plan/1/mockup-home-1440x900.png',
+        scheme: 'light',
+        path: '/files/proj-1/images/plan/1/mockup-home-1440x900-light.png',
       },
     ]);
   });
@@ -92,6 +93,7 @@ describe('RunFiles', () => {
         screen: 'shot.png',
         width: 800,
         height: 600,
+        scheme: 'light',
         path: '/files/proj-1/attachments/shot.png',
       },
     ]);

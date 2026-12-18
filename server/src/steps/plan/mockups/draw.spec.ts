@@ -34,7 +34,7 @@ describe('drawing the mockups of a plan', () => {
       { mockup: MOCKUP, images: [expect.objectContaining({ kind: 'mockup', step: 'plan', round: '7' })] },
     ]);
     const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: made.root }));
-    expect(existsSync(join(imagesDir(config, 'PROJ-1'), 'plan', '7', 'mockup-overview-20x10.png'))).toBe(true);
+    expect(existsSync(join(imagesDir(config, 'PROJ-1'), 'plan', '7', 'mockup-overview-20x10-light.png'))).toBe(true);
   });
 
   it('gives the agent the log of a page that rendered and failed', async () => {

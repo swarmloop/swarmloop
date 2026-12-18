@@ -73,7 +73,23 @@ describe('plan result', () => {
     expect(read.ok && (read.value as PlanResult).approvedLooks).toEqual(looks);
     expect(readResult(plan, block({ ...PLAN, approvedLooks: [{ page: 'backlogs' }] })).ok).toBe(false);
     expect(resultPrompt(planFor({ split: false, subtask: false, screens: true }))).toContain('- approvedLooks[].page');
+    expect(resultPrompt(planFor({ split: false, subtask: false, screens: true }))).toContain(
+      '- approvedLooks[].scheme',
+    );
     expect(resultPrompt(planFor({ split: false, subtask: false }))).not.toContain('approvedLooks');
+  });
+
+  it('reads the scheme of an approved look, refuses one that is not light or dark, and reads a stored look without one', () => {
+    const picture = '/work/brief/attachments/backlogs.png';
+    const dark = readResult(plan, block({ ...PLAN, approvedLooks: [{ page: 'backlogs', picture, scheme: 'dark' }] }));
+    expect(dark.ok && (dark.value as PlanResult).approvedLooks).toEqual([
+      { page: 'backlogs', picture, scheme: 'dark' },
+    ]);
+    expect(
+      readResult(plan, block({ ...PLAN, approvedLooks: [{ page: 'backlogs', picture, scheme: 'sepia' }] })).ok,
+    ).toBe(false);
+    const stored = readResult(plan, block({ ...PLAN, approvedLooks: [{ page: 'backlogs', picture }] }));
+    expect(stored.ok && (stored.value as PlanResult).approvedLooks).toEqual([{ page: 'backlogs', picture }]);
   });
 
   it('lets a subtask send needs in place of all three', () => {

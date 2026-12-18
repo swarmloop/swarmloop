@@ -294,7 +294,7 @@ describe('a page built from a mockup its plan drew is judged by look, and the mo
 
       const implement = blocks.prompts.filter((launch) => launch.step === 'implement');
       const first = `${implement[0]?.prompt}\n${implement[0]?.freshPrompt}`;
-      expect(first).toContain('/work/brief/images/plan/1/mockup-home-20x10.png');
+      expect(first).toContain('/work/brief/images/plan/1/mockup-home-20x10-light.png');
       expect(first).toContain('correct every visible difference');
       expect(implement[1]?.prompt).toContain(STRAY);
       expect(implement[1]?.prompt).toContain('only a plan writes the mockups folder');

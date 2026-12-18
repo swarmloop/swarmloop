@@ -67,9 +67,17 @@ export class RunFiles {
     return refs;
   }
 
-  /** An image attachment is a reference image of the run, from its start. */
+  /** An image attachment is a reference image of the run, from its start. It names no scheme, so it reads as light. */
   private async reference(key: string, ref: AttachmentRef): Promise<RunImageView> {
     const size = await pngSize(join(attachmentsDir(this.config, key), ref.name)).catch(() => ({ width: 0, height: 0 }));
-    return { step: 'start', round: '0', kind: 'reference', screen: ref.name, ...size, path: ref.path as string };
+    return {
+      step: 'start',
+      round: '0',
+      kind: 'reference',
+      screen: ref.name,
+      ...size,
+      scheme: 'light',
+      path: ref.path as string,
+    };
   }
 }

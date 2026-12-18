@@ -1,3 +1,5 @@
+import type { ColorScheme } from '../../contract/documents/run-files';
+
 /** The folder, relative to the repository, where a browser check writes its screenshots, videos and traces. @public */
 export const DEFAULT_CHECK_ARTIFACTS = 'test-results/';
 
@@ -64,6 +66,8 @@ export interface ScreensConfig {
   signIn?: ScreenSignIn;
   fonts?: string[];
   hosts?: string[];
+  /** The colour schemes every page and mockup is drawn in. Absent: `light` only. */
+  schemes?: ColorScheme[];
 }
 
 export interface DesignConfig {

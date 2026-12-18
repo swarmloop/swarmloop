@@ -46,12 +46,12 @@ describe('asking for the OK of the drawn mockups', () => {
       approval: 'person',
       attachments: [
         expect.objectContaining({
-          name: 'mockup-screen-0-1440x900.png',
-          path: '/files/PROJ-1/images/plan/7/mockup-screen-0-1440x900.png',
+          name: 'mockup-screen-0-1440x900-light.png',
+          path: '/files/PROJ-1/images/plan/7/mockup-screen-0-1440x900-light.png',
         }),
         expect.objectContaining({
-          name: 'mockup-screen-0-390x844.png',
-          path: '/files/PROJ-1/images/plan/7/mockup-screen-0-390x844.png',
+          name: 'mockup-screen-0-390x844-light.png',
+          path: '/files/PROJ-1/images/plan/7/mockup-screen-0-390x844-light.png',
         }),
       ],
     });

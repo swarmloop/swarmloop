@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import type { ColorScheme } from '../../../contract/documents/run-files';
 import { defineResult, type ResultDefinition } from '../../result-definition';
 import type { Need } from './research';
 import { CHANGE_KEY, type GitChange } from '../implementation/git-change';
@@ -28,8 +29,8 @@ export interface PlanResult extends SplitFields {
   decisions?: StarterDecision[];
   outOfScope?: OutOfScope[];
   mockups?: PlanMockup[];
-  /** The pictures the person gave as the approved look of a page, each with the page it shows. */
-  approvedLooks?: { page: string; picture: string }[];
+  /** The pictures the person gave as the approved look of a page, each with the page and the colour scheme it shows; a stored plan may name no scheme. */
+  approvedLooks?: { page: string; picture: string; scheme?: ColorScheme }[];
 }
 
 const filled = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
@@ -81,6 +82,9 @@ const keys = {
       Joi.object({
         page: Joi.string().required().description('The name of the page the picture shows'),
         picture: Joi.string().required().description('The picture path as the Attachments section lists it'),
+        scheme: Joi.string()
+          .valid('light', 'dark')
+          .description("The colour scheme the picture shows: light or dark, one of the project's screens schemes"),
       }),
     )
     .description(
