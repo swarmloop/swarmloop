@@ -91,18 +91,38 @@ describe('judgedLooks', () => {
   it('judges a checked page whose changed mockup a plan item lists, with the newest render of each size', async () => {
     const { config, mounts, render, redraw } = await setup();
     redraw();
-    render('1', 'mockup-overview-1440x900.png');
-    const newest = render('2', 'mockup-overview-1440x900.png');
-    const small = render('1', 'reference-overview-390x844.png');
+    render('1', 'mockup-overview-1440x900-light.png');
+    const newest = render('2', 'mockup-overview-1440x900-light.png');
+    const small = render('1', 'reference-overview-390x844-light.png');
     const documents = documentsOf({ 'PROJ-1': planOf(MOCKUP, 'dashboard/app/page.tsx') });
     expect(await judgedLooks({ config, runs: noRuns, documents }, run('PROJ-1'), mounts, ['overview'])).toEqual([
       {
         page: 'overview',
         renders: [
-          { width: 1440, height: 900, path: newest },
-          { width: 390, height: 844, path: small },
+          { width: 1440, height: 900, scheme: 'light', path: newest },
+          { width: 390, height: 844, scheme: 'light', path: small },
         ],
       },
+    ]);
+  });
+
+  it('judges a page of a project with both schemes against the newest render of each size in each scheme', async () => {
+    const { config, mounts, render, redraw, clone } = await setup();
+    const both = JSON.parse(MANIFEST) as { screens: object };
+    writeFileSync(
+      join(clone, '.swarmloop.json'),
+      JSON.stringify({ ...both, screens: { ...both.screens, schemes: ['light', 'dark'] } }),
+    );
+    git(clone, ['commit', '-q', '-am', 'draw both schemes']);
+    redraw();
+    render('1', 'mockup-overview-1440x900-dark.png');
+    const light = render('2', 'mockup-overview-1440x900-light.png');
+    const dark = render('2', 'mockup-overview-1440x900-dark.png');
+    const documents = documentsOf({ 'PROJ-1': planOf(MOCKUP) });
+    const looks = await judgedLooks({ config, runs: noRuns, documents }, run('PROJ-1'), mounts, ['overview']);
+    expect(looks[0]?.renders).toEqual([
+      { width: 1440, height: 900, scheme: 'light', path: light },
+      { width: 1440, height: 900, scheme: 'dark', path: dark },
     ]);
   });
 
@@ -187,7 +207,7 @@ describe('judgedLooks of a page with an approved picture', () => {
     const part = run('PROJ-1-a', { id: 8, parentRunId: EPIC_ID, taskId: 'a' });
     const path = '/work/brief/epics/PROJ-1/attachments/overview.png';
     expect(await judgedLooks({ config, runs, documents }, part, mounts, ['overview'])).toEqual([
-      { page: 'overview', pictures: [path], renders: [{ width: 1440, height: 900, path }] },
+      { page: 'overview', pictures: [path], renders: [{ width: 1440, height: 900, scheme: 'light', path }] },
     ]);
   });
 
@@ -210,8 +230,8 @@ describe('judgedLooks of a page with an approved picture', () => {
         page: 'overview',
         pictures: [PICTURE, panel],
         renders: [
-          { width: 1440, height: 900, path: PICTURE },
-          { width: 1440, height: 900, path: panel },
+          { width: 1440, height: 900, scheme: 'light', path: PICTURE },
+          { width: 1440, height: 900, scheme: 'light', path: panel },
         ],
       },
     ]);
@@ -220,8 +240,25 @@ describe('judgedLooks of a page with an approved picture', () => {
   it('pairs the epic with its own picture, whoever drew what', async () => {
     const { config, mounts, documents, runs, epic } = await epicWithLook();
     expect(await judgedLooks({ config, runs, documents }, epic, mounts, ['overview'])).toEqual([
-      { page: 'overview', pictures: [PICTURE], renders: [{ width: 1440, height: 900, path: PICTURE }] },
+      {
+        page: 'overview',
+        pictures: [PICTURE],
+        renders: [{ width: 1440, height: 900, scheme: 'light', path: PICTURE }],
+      },
     ]);
+  });
+
+  it('pairs a picture with the page in the scheme the picture shows', async () => {
+    const { config, mounts, runs, epic } = await epicWithLook();
+    const planResult = ARTIFACTS.planResult.format({
+      summary: [],
+      plan: ['Build it'],
+      questions: [],
+      approvedLooks: [{ page: 'overview', picture: PICTURE, scheme: 'dark' }],
+    } as never);
+    const documents = documentsOf({ 'PROJ-1': { plan_result: planResult } });
+    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, ['overview']);
+    expect(looks[0]?.renders).toEqual([{ width: 1440, height: 900, scheme: 'dark', path: PICTURE }]);
   });
 
   it('judges a run outside the epic against nothing new, and a page the brief did not ask to check not at all', async () => {

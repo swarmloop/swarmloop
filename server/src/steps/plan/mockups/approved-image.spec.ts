@@ -23,7 +23,7 @@ const SCREENS = {
 } as ScreensConfig;
 const html = '<html></html>';
 
-function setup(epicLooks: { page: string; picture: string }[] = []) {
+function setup(epicLooks: { page: string; picture: string; scheme: 'light' | 'dark' }[] = []) {
   const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: mkdtempSync(join(tmpdir(), 'swarmloop-looks-check-')) }));
   for (const [owner, name] of [
     ['EPIC-1', 'look.png'],
@@ -53,27 +53,31 @@ function result(patch: Partial<PlanResult>): PlanResult {
 
 describe('looksErrors', () => {
   it('lets a look through that names an attachment of the run or of its epic, for a page of the project', async () => {
-    const own = result({ approvedLooks: [{ page: 'settings', picture: '/work/brief/attachments/own.png' }] });
+    const own = result({
+      approvedLooks: [{ page: 'settings', picture: '/work/brief/attachments/own.png', scheme: 'light' as const }],
+    });
     expect(await looksErrors(own, PART, setup(), SCREENS)).toEqual([]);
     const epic = result({
-      approvedLooks: [{ page: 'backlogs', picture: '/work/brief/epics/EPIC-1/attachments/look.png' }],
+      approvedLooks: [
+        { page: 'backlogs', picture: '/work/brief/epics/EPIC-1/attachments/look.png', scheme: 'light' as const },
+      ],
     });
     expect(await looksErrors(epic, PART, setup(), SCREENS)).toEqual([]);
   });
 
   it('lets a page name several pictures, the whole page and its pieces', async () => {
     const looks = [
-      { page: 'backlogs', picture: '/work/brief/attachments/own.png' },
-      { page: 'backlogs', picture: '/work/brief/epics/EPIC-1/attachments/look.png' },
+      { page: 'backlogs', picture: '/work/brief/attachments/own.png', scheme: 'light' as const },
+      { page: 'backlogs', picture: '/work/brief/epics/EPIC-1/attachments/look.png', scheme: 'light' as const },
     ];
     expect(await looksErrors(result({ approvedLooks: looks }), PART, setup(), SCREENS)).toEqual([]);
   });
 
   it('refuses a picture that is no attached file, and a page that is not a screen of the project', async () => {
     const looks = [
-      { page: 'backlogs', picture: '/work/brief/attachments/nope.png' },
-      { page: 'billing', picture: '/work/brief/attachments/own.png' },
-      { page: 'settings', picture: '/work/brief/images/plan/1/own.png' },
+      { page: 'backlogs', picture: '/work/brief/attachments/nope.png', scheme: 'light' as const },
+      { page: 'billing', picture: '/work/brief/attachments/own.png', scheme: 'light' as const },
+      { page: 'settings', picture: '/work/brief/images/plan/1/own.png', scheme: 'light' as const },
     ];
     expect(await looksErrors(result({ approvedLooks: looks }), PART, setup(), SCREENS)).toEqual([
       'approvedLooks: /work/brief/attachments/nope.png is not a file attached to this task or its epic; name a picture from the Attachments section',
@@ -82,15 +86,36 @@ describe('looksErrors', () => {
     ]);
   });
 
+  it('refuses a look with no scheme, and a scheme that the project does not draw', async () => {
+    const picture = '/work/brief/attachments/own.png';
+    const looks = [
+      { page: 'settings', picture },
+      { page: 'backlogs', picture, scheme: 'dark' as const },
+    ];
+    expect(await looksErrors(result({ approvedLooks: looks }), PART, setup(), SCREENS)).toEqual([
+      `approvedLooks: ${picture} names no scheme; name the scheme it shows, one of: light`,
+      "approvedLooks: dark is not a scheme of the project's screens (light)",
+    ]);
+  });
+
+  it('accepts a dark look when the project draws both schemes', async () => {
+    const both = { ...SCREENS, schemes: ['light', 'dark'] } as ScreensConfig;
+    const look = { page: 'settings', picture: '/work/brief/attachments/own.png', scheme: 'dark' as const };
+    expect(await looksErrors(result({ approvedLooks: [look] }), PART, setup(), both)).toEqual([]);
+  });
+
   it('refuses a mockup for a page that has an approved picture, the plan own or the epic', async () => {
     const mockups = [
       { screen: 'backlogs', change: 'new' as const, html },
       { screen: 'settings', change: 'new' as const, html },
     ];
-    const own = result({ mockups, approvedLooks: [{ page: 'backlogs', picture: '/work/brief/attachments/own.png' }] });
+    const own = result({
+      mockups,
+      approvedLooks: [{ page: 'backlogs', picture: '/work/brief/attachments/own.png', scheme: 'light' as const }],
+    });
     const expected = ['mockups: backlogs has an approved picture, which is its mockup; send no mockup for it'];
     expect(await looksErrors(own, PART, setup(), SCREENS)).toEqual(expected);
-    const epicLook = [{ page: 'backlogs', picture: '/work/brief/attachments/look.png' }];
+    const epicLook = [{ page: 'backlogs', picture: '/work/brief/attachments/look.png', scheme: 'light' as const }];
     expect(await looksErrors(result({ mockups }), PART, setup(epicLook), SCREENS)).toEqual(expected);
   });
 

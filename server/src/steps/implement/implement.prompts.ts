@@ -136,13 +136,13 @@ function lookLines(looks: RenderOffer['looks']): string[] {
       renders.length > 0
         ? renders.map(
             (render) =>
-              `- ${page}, ${render.width}x${render.height}: ${pictures ? 'approved picture' : 'mockup render'} ${render.path}`,
+              `- ${page}, ${render.width}x${render.height}, ${render.scheme}: ${pictures ? 'approved picture' : 'mockup render'} ${render.path}`,
           )
         : [`- ${page}: the mockup has no render yet`],
     ),
     pictured
-      ? 'Compare each render with the mockup render or the approved picture of the same size by look, as the Screens section of your skill says; correct every visible difference.'
-      : 'Compare each render with the mockup render of the same size by look, as the Screens section of your skill says; the data is the same and one renderer draws both, so correct every visible difference.',
+      ? 'Compare each render with the mockup render or the approved picture of the same size and scheme by look, as the Screens section of your skill says; correct every visible difference.'
+      : 'Compare each render with the mockup render of the same size and scheme by look, as the Screens section of your skill says; the data is the same and one renderer draws both, so correct every visible difference.',
   ];
 }
 

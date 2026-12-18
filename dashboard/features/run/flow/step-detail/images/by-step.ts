@@ -30,9 +30,11 @@ function screenWords(screen: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** A page by its name and size; a picture that was sent with the task is named by its file, whatever its size. */
+/** A page by its name, size and colour scheme; a picture that was sent with the task is named by its file, whatever its size. */
 function imageWords(image: RunImageView): string {
-  return image.step === 'start' ? image.screen : `${screenWords(image.screen)}, ${image.width} by ${image.height}`;
+  return image.step === 'start'
+    ? image.screen
+    : `${screenWords(image.screen)}, ${image.width} by ${image.height}, ${image.scheme}`;
 }
 
 function groupsOf(images: readonly RunImageView[], heading: (image: RunImageView) => string): ImageGroup[] {

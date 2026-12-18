@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'fs/promises';
 import { basename, dirname, join } from 'path';
 import { AppConfig } from '../../config/env/env';
 import { agentFor } from '../../config/agents/agents';
-import { fileRoute, type RunImageView } from '../../contract/documents/run-files';
+import { fileRoute, type ColorScheme, type RunImageView } from '../../contract/documents/run-files';
 import { Clock } from '../../core/clock';
 import { HaltedRuns } from '../../core/errors/halted-runs';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -16,6 +16,7 @@ import { SandboxService } from '../../sandbox/sandbox.service';
 import type { CapturePagesInput, CaptureResult, RenderMockupInput, ScreenCapture } from './capture-types';
 import { EnvironmentService } from '../environment.service';
 import type { PreparedEnvironment } from '../project/types';
+import { screenSchemes } from '../project/screens-schema';
 import type { ShellInput } from '../project/shell-launch';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
@@ -153,16 +154,26 @@ export class CaptureService implements ScreenCapture {
     if ('missing' in fonts) {
       return { ok: false, images: [], log: fonts.missing };
     }
-    const outputs = this.outputs(input, `${input.kind}-${screen}`, sizes);
-    const done = await this.renderer.render({
-      run: key,
-      source: { htmlFile: html },
-      sizes: outputs.map((item) => ({ ...item.size, output: item.output })),
-      hosts: lease.allowed,
-      fonts: fonts.files,
-    });
-    const images = done.ok ? outputs.map((item) => this.view(input, input.kind, screen, item)) : [];
-    return { ok: done.ok, images, log: [...lease.refused, done.log].join('\n') };
+    const images: RunImageView[] = [];
+    const lines = [...lease.refused];
+    let ok = true;
+    for (const scheme of screenSchemes(screens)) {
+      const outputs = this.outputs(input, `${input.kind}-${screen}`, sizes, scheme);
+      const done = await this.renderer.render({
+        run: key,
+        source: { htmlFile: html },
+        sizes: outputs.map((item) => ({ ...item.size, output: item.output })),
+        scheme,
+        hosts: lease.allowed,
+        fonts: fonts.files,
+      });
+      lines.push(done.log);
+      ok &&= done.ok;
+      if (done.ok) {
+        images.push(...outputs.map((item) => this.view(input, input.kind, screen, item)));
+      }
+    }
+    return { ok, images, log: lines.join('\n') };
   }
 
   private async renderPages(
@@ -182,34 +193,38 @@ export class CaptureService implements ScreenCapture {
     const lines = [app.log(), signedIn.log];
     let ok = true;
     for (const page of pages) {
-      const outputs = this.outputs(target, page.name, page.sizes);
-      const done = await this.renderer.render({
-        run: target.key,
-        source: { url: new URL(page.path, app.base).toString() },
-        sizes: outputs.map((item) => ({ ...item.size, output: item.output })),
-        hosts: [app.address, ...target.extra],
-        fonts: fonts.files,
-        ...(signedIn.form ? { signIn: signedIn.form } : {}),
-        ...(signedIn.session ? { session: signedIn.session } : {}),
-      });
-      lines.push(`${page.name}: ${done.log}`);
-      ok &&= done.ok;
-      if (done.ok) {
-        images.push(...outputs.map((item) => this.view(target, 'screenshot', page.name, item)));
+      for (const scheme of screenSchemes(target.screens)) {
+        const outputs = this.outputs(target, page.name, page.sizes, scheme);
+        const done = await this.renderer.render({
+          run: target.key,
+          source: { url: new URL(page.path, app.base).toString() },
+          sizes: outputs.map((item) => ({ ...item.size, output: item.output })),
+          scheme,
+          hosts: [app.address, ...target.extra],
+          fonts: fonts.files,
+          ...(signedIn.form ? { signIn: signedIn.form } : {}),
+          ...(signedIn.session ? { session: signedIn.session } : {}),
+        });
+        lines.push(`${page.name}, ${scheme}: ${done.log}`);
+        ok &&= done.ok;
+        if (done.ok) {
+          images.push(...outputs.map((item) => this.view(target, 'screenshot', page.name, item)));
+        }
       }
     }
     return { ok, images, log: lines.join('\n') };
   }
 
-  /** The PNG each size is written to: `<images>/<step>/<round>/<name>-<width>x<height>.png`. */
+  /** The PNG each size is written to in a scheme: `<images>/<step>/<round>/<name>-<width>x<height>-<scheme>.png`. */
   private outputs(
     at: { key: string; step: string; round: string },
     name: string,
     sizes: { width: number; height: number }[],
-  ): { size: { width: number; height: number }; file: string; output: string }[] {
+    scheme: ColorScheme,
+  ): { size: { width: number; height: number }; scheme: ColorScheme; file: string; output: string }[] {
     return sizes.map((size) => {
-      const file = `${name}-${size.width}x${size.height}.png`;
-      return { size, file, output: join(imagesDir(this.config, at.key), at.step, at.round, file) };
+      const file = `${name}-${size.width}x${size.height}-${scheme}.png`;
+      return { size, scheme, file, output: join(imagesDir(this.config, at.key), at.step, at.round, file) };
     });
   }
 
@@ -217,7 +232,7 @@ export class CaptureService implements ScreenCapture {
     at: { key: string; step: string; round: string },
     kind: RunImageView['kind'],
     screen: string,
-    item: { size: { width: number; height: number }; file: string },
+    item: { size: { width: number; height: number }; scheme: ColorScheme; file: string },
   ): RunImageView {
     return {
       step: at.step,
@@ -226,6 +241,7 @@ export class CaptureService implements ScreenCapture {
       screen,
       width: item.size.width,
       height: item.size.height,
+      scheme: item.scheme,
       path: fileRoute(at.key, 'images', `${at.step}/${at.round}/${item.file}`),
     };
   }

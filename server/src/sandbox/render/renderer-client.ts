@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'fs/promises';
 import { dirname } from 'path';
 import { chromium } from 'playwright-core';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import type { ColorScheme } from '../../contract/documents/run-files';
 import { RENDER_PROXY_IP, type Egress } from '../containers/egress';
 import { loadingFailure, type BusyPage } from './busy-page';
 import { CdpRelay } from './relay/cdp-relay';
@@ -44,6 +45,8 @@ export interface RenderBrowser {
     storageState?: StorageState;
     reducedMotion: 'reduce';
     timezoneId: string;
+    /** The browser's `prefers-color-scheme`. Absent: the browser's own. */
+    colorScheme?: ColorScheme;
   }): Promise<RenderContext>;
   close(): Promise<void>;
 }
@@ -57,6 +60,8 @@ export interface RenderRequest {
   source: { url: string } | { htmlFile: string };
   /** One PNG per size, written at its output path. */
   sizes: { width: number; height: number; output: string }[];
+  /** The colour scheme the browser reports while it draws the sizes. */
+  scheme: ColorScheme;
   /** The hosts the page may reach: the lease. */
   hosts: string[];
   /** Font files of the repository, served for the requests that ask for a file of the same name. */
@@ -276,7 +281,7 @@ export class RendererClient {
   }
 
   private async inContext(browser: RenderBrowser, lease: Lease, request: RenderRequest): Promise<RenderResult> {
-    const context = await newSteadyContext(browser, lease, request);
+    const context = await newSteadyContext(browser, lease, request, request.scheme);
     try {
       const page = await context.newPage();
       const lines: string[] = [];
@@ -310,16 +315,21 @@ export class RendererClient {
   }
 }
 
-/** A context behind the lease's proxy with the steady settings. The lease serves the repository's fonts. */
+/**
+ * A context behind the lease's proxy with the steady settings, and the given colour scheme when there is one. The
+ * lease serves the repository's fonts.
+ */
 async function newSteadyContext(
   browser: RenderBrowser,
   lease: Lease,
   request: { session?: StorageState },
+  scheme?: ColorScheme,
 ): Promise<RenderContext> {
   const context = await browser.newContext({
     proxy: { server: lease.proxy },
     ...(request.session ? { storageState: request.session } : {}),
     ...steadyContextOptions,
+    ...(scheme ? { colorScheme: scheme } : {}),
   });
   try {
     await makeSteady(context);

@@ -56,8 +56,8 @@ describe('a person asks the backlog planner for mockups of two screens', () => {
     const questions = await world.items(design);
     expect(questions.map((item) => item.parts?.approval)).toEqual(['person', 'person']);
     expect(questions.map((item) => item.parts?.attachments?.[0].name)).toEqual([
-      'mockup-home-20x10.png',
-      'mockup-settings-20x10.png',
+      'mockup-home-20x10-light.png',
+      'mockup-settings-20x10-light.png',
     ]);
 
     pass.block.actions.push({ action: 'passQuestion', run: design, reason: 'Please look at both mockups.' });
@@ -65,8 +65,8 @@ describe('a person asks the backlog planner for mockups of two screens', () => {
     const chat = await world.get(BacklogChatService).chat(BACKLOG);
     const shown = chat.messages.find((message) => message.text === 'Please look at both mockups.');
     expect(shown?.attachments?.map((file) => file.name)).toEqual([
-      `${design}-plan-1-mockup-home-20x10.png`,
-      `${design}-plan-1-mockup-settings-20x10.png`,
+      `${design}-plan-1-mockup-home-20x10-light.png`,
+      `${design}-plan-1-mockup-settings-20x10-light.png`,
     ]);
     expect((await world.state(design)).reason?.code).toBe('NEEDS_ANSWERS');
 

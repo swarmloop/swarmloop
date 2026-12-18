@@ -12,7 +12,7 @@ import { checkDocker } from './check-docker.spec-helpers';
 import { FakeScreenCapture } from './fakes/fake-screen-capture';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
-import { BlockAgentRunner, DEFAULT_RESEARCH } from './result-answer';
+import { BlockAgentRunner, DEFAULT_RESEARCH, PLAN_CHANGE } from './result-answer';
 import { remember } from './runs.spec-helpers';
 
 const KEY = 'PROJ-480';
@@ -96,7 +96,7 @@ describe('a change to a named screen is captured for the implementer and in the 
     });
     const references = imagesDir(config(), KEY);
     mkdirSync(join(references, 'plan', '1'), { recursive: true });
-    writeFileSync(join(references, 'plan', '1', 'mockup-overview-20x10.png'), 'x');
+    writeFileSync(join(references, 'plan', '1', 'mockup-overview-20x10-light.png'), 'x');
     mkdirSync(attachmentsDir(config(), KEY), { recursive: true });
     writeFileSync(join(attachmentsDir(config(), KEY), 'sketch.png'), 'x');
     await start();
@@ -106,11 +106,11 @@ describe('a change to a named screen is captured for the implementer and in the 
       ['checks', '1', ['overview']],
     ]);
     const implement = blocks.prompts.filter((launch) => launch.step === 'implement');
-    expect(implement[1]?.prompt).toContain('/work/brief/images/implement/1/overview-20x10.png');
-    expect(existsSync(join(references, 'checks', '1', 'overview-20x10.png'))).toBe(true);
+    expect(implement[1]?.prompt).toContain('/work/brief/images/implement/1/overview-20x10-light.png');
+    expect(existsSync(join(references, 'checks', '1', 'overview-20x10-light.png'))).toBe(true);
     const requirements = reviewerPrompt(blocks, 'requirements');
-    expect(requirements).toContain('/work/brief/images/checks/1/overview-20x10.png');
-    expect(requirements).toContain('/work/brief/images/plan/1/mockup-overview-20x10.png');
+    expect(requirements).toContain('/work/brief/images/checks/1/overview-20x10-light.png');
+    expect(requirements).toContain('/work/brief/images/plan/1/mockup-overview-20x10-light.png');
     expect(requirements).toContain('/work/brief/attachments/sketch.png');
     expect(requirements).toContain('The design rules of the project are in DESIGN.md.');
     expect(requirements).toContain('what the reference shows and the screen lacks');
@@ -120,6 +120,36 @@ describe('a change to a named screen is captured for the implementer and in the 
     }
     expect(await stepOf()).toBe('done');
     await assertInvariants(flow.app);
+  });
+
+  it('captures each page in both schemes and judges a dark approved picture against the dark screenshot only', async () => {
+    const picture = '/work/brief/attachments/dark.png';
+    await boot(manifest({ ...SCREENS, schemes: ['light', 'dark'] }), {
+      plan: [
+        {
+          block: {
+            summary: ['planned the change'],
+            plan: ['do the change - files: a.ts - proof: a.spec.ts'],
+            covers: [['R1']],
+            change: PLAN_CHANGE,
+            approvedLooks: [{ page: 'overview', picture, scheme: 'dark' }],
+          },
+        },
+      ],
+    });
+    mkdirSync(attachmentsDir(config(), KEY), { recursive: true });
+    writeFileSync(join(attachmentsDir(config(), KEY), 'dark.png'), 'x');
+    await start();
+
+    const shots = join(imagesDir(config(), KEY), 'checks', '1');
+    expect(existsSync(join(shots, 'overview-20x10-light.png'))).toBe(true);
+    expect(existsSync(join(shots, 'overview-20x10-dark.png'))).toBe(true);
+    const requirements = reviewerPrompt(blocks, 'requirements');
+    expect(requirements).toContain(
+      `- overview, 20x10, dark: /work/brief/images/checks/1/overview-20x10-dark.png against the approved picture ${picture}`,
+    );
+    expect(requirements).not.toContain('overview-20x10-light.png against');
+    expect(await stepOf()).toBe('done');
   });
 
   it('captures only the page the brief names, renders it for the implementer and shows it to the requirements reviewer', async () => {
@@ -145,7 +175,7 @@ describe('a change to a named screen is captured for the implementer and in the 
     ]);
     const implement = blocks.prompts.filter((launch) => launch.step === 'implement');
     expect(implement[1]?.prompt).toContain('There is no page named overview in this run.');
-    expect(reviewerPrompt(blocks, 'requirements')).toContain('/work/brief/images/checks/1/run-20x10.png');
+    expect(reviewerPrompt(blocks, 'requirements')).toContain('/work/brief/images/checks/1/run-20x10-light.png');
     expect(await stepOf()).toBe('done');
   });
 

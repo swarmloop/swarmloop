@@ -2,7 +2,9 @@ import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
 import type { AppConfig } from '../../../config/env/env';
 import { briefFolderPath } from '../../../core/files/brief-folders';
+import type { ColorScheme } from '../../../contract/documents/run-files';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
+import { screenSchemes } from '../../../environment/project/screens-schema';
 import { repositoryScreens } from '../../../environment/screens/repository-screens';
 import type { ScreenPage } from '../../../environment/image/manifest-types';
 import { imagesDir } from '../../../history/files/run-paths';
@@ -18,11 +20,12 @@ import { designFiles } from './design-files';
 
 /**
  * A page whose look is judged in the run, with what it is judged against: the render of the mockup its own work drew at
- * each of the page's sizes, or each approved picture the person gave, paired with the page's first size.
+ * each of the page's sizes in each scheme, or each approved picture the person gave, paired with the page's first size
+ * in the scheme the picture shows.
  */
 export interface LookPage {
   page: string;
-  renders: { width: number; height: number; path: string }[];
+  renders: { width: number; height: number; scheme: ColorScheme; path: string }[];
   /** The paths of the approved pictures of the page as the run sees them, the whole page and its pieces; unset for a page judged against a mockup. */
   pictures?: string[];
 }
@@ -64,29 +67,40 @@ async function planRounds(config: AppConfig, key: string): Promise<string[]> {
   return rounds.sort((a, b) => Number(b) - Number(a));
 }
 
-/** The newest render of the page's mockup, or of its committed mockup as a reference, at each size the page has. */
-async function mockupRenders(config: AppConfig, key: string, page: ScreenPage): Promise<LookPage['renders']> {
+/** The newest render of the page's mockup, or of its committed mockup as a reference, at each size the page has in each scheme. */
+async function mockupRenders(
+  config: AppConfig,
+  key: string,
+  page: ScreenPage,
+  schemes: ColorScheme[],
+): Promise<LookPage['renders']> {
   const rounds = await planRounds(config, key);
   const renders: LookPage['renders'] = [];
   for (const { width, height } of page.sizes) {
-    for (const round of rounds) {
-      const files = await readdir(join(imagesDir(config, key), 'plan', round)).catch(() => [] as string[]);
-      const file = ['mockup', 'reference']
-        .map((kind) => `${kind}-${page.name}-${width}x${height}.png`)
-        .find((name) => files.includes(name));
-      if (file) {
-        renders.push({ width, height, path: join(IMAGES_MOUNT, 'plan', round, file) });
-        break;
+    for (const scheme of schemes) {
+      for (const round of rounds) {
+        const files = await readdir(join(imagesDir(config, key), 'plan', round)).catch(() => [] as string[]);
+        const file = ['mockup', 'reference']
+          .map((kind) => `${kind}-${page.name}-${width}x${height}-${scheme}.png`)
+          .find((name) => files.includes(name));
+        if (file) {
+          renders.push({ width, height, scheme, path: join(IMAGES_MOUNT, 'plan', round, file) });
+          break;
+        }
       }
     }
   }
   return renders;
 }
 
-/** A checked page judged against each approved picture of the run or of an epic above it, each paired with the page's first configured size. */
-function pictureLook(page: ScreenPage, pictures: string[]): LookPage {
+/** A checked page judged against each approved picture of the run or of an epic above it, each paired with the page's first configured size in the scheme the picture shows. */
+function pictureLook(page: ScreenPage, pictures: { path: string; scheme: ColorScheme }[]): LookPage {
   const { width, height } = page.sizes[0];
-  return { page: page.name, pictures, renders: pictures.map((path) => ({ width, height, path })) };
+  return {
+    page: page.name,
+    pictures: pictures.map(({ path }) => path),
+    renders: pictures.map(({ path, scheme }) => ({ width, height, scheme, path })),
+  };
 }
 
 /**
@@ -116,14 +130,19 @@ export async function judgedLooks(
       continue;
     }
     for (const page of checkedPages(environment.screens, pageNames)) {
-      const pictures = pictured.filter((look) => look.page === page.name).map((look) => lookPicturePath(run, look));
+      const pictures = pictured
+        .filter((look) => look.page === page.name)
+        .map((look) => ({ path: lookPicturePath(run, look), scheme: look.scheme }));
       if (pictures.length > 0) {
         looks.push(pictureLook(page, pictures));
         continue;
       }
       const path = designFiles(environment).mockupPath(page.name);
       if (listed.includes(path) && (await differsFromBase(mount.hostPath, prompt, path))) {
-        looks.push({ page: page.name, renders: await mockupRenders(deps.config, run.key, page) });
+        looks.push({
+          page: page.name,
+          renders: await mockupRenders(deps.config, run.key, page, screenSchemes(environment.screens)),
+        });
       }
     }
   }

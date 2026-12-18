@@ -46,6 +46,7 @@ When the brief brings a picture as the approved look of a page and it is not att
 A reference image does not keep you from drawing such a page.
 A picture the person attached to the task or its epic as a page's approved look is that page's mockup.
 Name it with its page in `approvedLooks`, by its path in the Attachments section.
+Each entry also names in `scheme` the colour scheme the picture shows, `light` or `dark`, one of the project's screens schemes.
 A page with several approved pictures, the whole page and its pieces, gets one entry for each.
 Draw no mockup for that page and ask no one to approve it.
 The core checks that page in this task and its parts, and the reviewer judges it against the picture.

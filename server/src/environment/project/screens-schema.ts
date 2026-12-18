@@ -1,5 +1,6 @@
 import { posix } from 'path';
 import Joi from 'joi';
+import type { ColorScheme } from '../../contract/documents/run-files';
 import type { DesignConfig, ScreensConfig } from '../image/manifest-types';
 
 export const DEFAULT_DESIGN: DesignConfig = { rules: 'DESIGN.md', approval: 'person', mockups: 'design/mockups/' };
@@ -45,6 +46,7 @@ export const screensSchema = Joi.object({
   signIn,
   fonts: Joi.array().items(repoPath('fonts')),
   hosts: Joi.array().items(Joi.string().min(1)),
+  schemes: Joi.array().items(Joi.string().valid('light', 'dark')).min(1).unique(),
 });
 
 export const designSchema = Joi.object({
@@ -52,6 +54,11 @@ export const designSchema = Joi.object({
   approval: Joi.string().valid('person', 'planner', 'agent'),
   mockups: repoPath('design.mockups'),
 });
+
+/** The colour schemes the screens draw in: the ones the manifest names, or `light` alone. */
+export function screenSchemes(screens: ScreensConfig | undefined): ColorScheme[] {
+  return screens?.schemes ?? ['light'];
+}
 
 /** The design section with its defaults, or undefined when the manifest names neither `design` nor `screens`. */
 export function resolvedDesign(

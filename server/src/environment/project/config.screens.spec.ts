@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fromSwarmloop } from './config';
+import { screenSchemes } from './screens-schema';
 
 describe('screens and design of the manifest', () => {
   const page = { name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }] };
@@ -28,6 +29,14 @@ describe('screens and design of the manifest', () => {
     expect(built.screens?.build).toBe('npm run build');
     const plain = fromSwarmloop(manifest({ screens }));
     expect(plain.screens).not.toHaveProperty('build');
+  });
+
+  it('reads the schemes of the screens, and gives light alone when the manifest names none', () => {
+    const both = fromSwarmloop(manifest({ screens: { ...screens, schemes: ['light', 'dark'] } }));
+    expect(screenSchemes(both.screens)).toEqual(['light', 'dark']);
+    const plain = fromSwarmloop(manifest({ screens }));
+    expect(screenSchemes(plain.screens)).toEqual(['light']);
+    expect(screenSchemes(undefined)).toEqual(['light']);
   });
 
   it('reads a sign-in command', () => {
@@ -73,6 +82,9 @@ describe('screens and design of the manifest', () => {
     ['a path without a slash', { pages: [{ ...page, path: 'home' }] }, '"path" must start with "/"'],
     ['no pages', { pages: [] }, '"screens.pages" must contain at least 1 items'],
     ['an empty build', { build: '' }, '"screens.build" is not allowed to be empty'],
+    ['a scheme that is not light or dark', { schemes: ['sepia'] }, '"screens.schemes[0]" must be one of [light, dark]'],
+    ['no schemes', { schemes: [] }, '"screens.schemes" must contain at least 1 items'],
+    ['a repeated scheme', { schemes: ['dark', 'dark'] }, 'contains a duplicate value'],
     ['no serve command', { serve: undefined }, '"screens.serve" is required'],
     ['a font outside the repository', { fonts: ['../x.woff2'] }, '"fonts" must be a path inside the repository'],
   ])('refuses screens with %s', (_label, change, message) => {
