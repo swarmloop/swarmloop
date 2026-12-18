@@ -1,6 +1,7 @@
+import { RunWaitLog } from '../history/waits/run-wait.log';
 import type { Socket } from 'socket.io-client';
 import { StatsPush } from '../api/stats/push';
-import type { SqliteMeter } from '../api/sqlite-meter.spec-helpers';
+import type { DatabaseMeter } from '../api/database-meter.spec-helpers';
 import type { ListPart, ViewPart } from '../contract/views/live';
 import { applyListPart, applyViewPart } from '../contract/views/live-parts';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
@@ -75,7 +76,11 @@ export function repeatedItems(first: DoneLatelyItem[], parts: ListPart<DoneLatel
  * The SQL the server runs for `work` while the pages' reads wait: a page reads again only after what the server sent,
  * so the meter holds only what the server does itself.
  */
-export async function serverStatements(app: TestApp, meter: SqliteMeter, work: () => Promise<void>): Promise<string[]> {
+export async function serverStatements(
+  app: TestApp,
+  meter: DatabaseMeter,
+  work: () => Promise<void>,
+): Promise<string[]> {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
   const real = global.fetch;
@@ -86,6 +91,8 @@ export async function serverStatements(app: TestApp, meter: SqliteMeter, work: (
   try {
     const { sources } = await meter.measure(async () => {
       await work();
+      // The wait log looks at the change on its own turns; its reads are part of the change's.
+      await app.app.get(RunWaitLog).idle();
       await published();
       await app.app.get(StatsPush).settled();
     });

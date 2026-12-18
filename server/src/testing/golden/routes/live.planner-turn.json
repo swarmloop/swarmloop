@@ -1,0 +1,1797 @@
+{
+  "active": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "planner",
+          "createdAt": "2026-11-30T10:00:00Z",
+          "id": 4,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "text": "I added the search task and recorded the order."
+        }
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "turn": {
+          "durationMs": 0,
+          "effort": null,
+          "model": "",
+          "nextTryAt": null,
+          "reason": "",
+          "runtime": "",
+          "startedAt": "2026-11-30T10:00:00Z",
+          "status": "done",
+          "tokensIn": 0,
+          "tokensOut": 0,
+          "usd": 0
+        }
+      }
+    ],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 4,
+          "all": 5,
+          "done": 1,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 3
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 3,
+              "name": "swarmloop",
+              "task": "search"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "requirements",
+            "durationMs": 0,
+            "eta": {
+              "doneAt": "2026-01-01T01:20:00.000Z",
+              "leftMs": 4800000
+            },
+            "key": "PROJ-805",
+            "lastPassFailure": null,
+            "name": "Line 0 of search: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "NOT_STARTED",
+              "message": "",
+              "on": "backlog",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "waiting",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 0,
+              "running": 0,
+              "waiting": 13
+            },
+            "title": "Task search",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-805": {
+              "instructions": [],
+              "planned": true,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "search"
+              },
+              "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [
+            {
+              "at": "2026-11-30T10:00:00Z",
+              "text": "Search comes after the field.",
+              "who": "the planner"
+            }
+          ],
+          "descriptions": [
+            {
+              "description": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it.",
+              "revision": 0,
+              "slug": "search"
+            }
+          ],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "add tasks",
+                "via": "the planner",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0,
+                  "usd": 0
+                },
+                "etaMs": 4800000,
+                "goal": "Ship it.",
+                "number": 3,
+                "queuedAfter": null,
+                "status": "proposed",
+                "title": "Milestone 3"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/search.ts"],
+                "key": "PROJ-805",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 3,
+                "note": "",
+                "position": 2,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": null,
+                "runKey": null,
+                "slug": "search",
+                "status": "waiting",
+                "step": null,
+                "subtaskCounts": null,
+                "title": "Task search",
+                "usd": 0,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "all": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "planner",
+          "createdAt": "2026-11-30T10:00:00Z",
+          "id": 4,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "text": "I added the search task and recorded the order."
+        }
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "turn": {
+          "durationMs": 0,
+          "effort": null,
+          "model": "",
+          "nextTryAt": null,
+          "reason": "",
+          "runtime": "",
+          "startedAt": "2026-11-30T10:00:00Z",
+          "status": "done",
+          "tokensIn": 0,
+          "tokensOut": 0,
+          "usd": 0
+        }
+      }
+    ],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 4,
+          "all": 5,
+          "done": 1,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 3
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 3,
+              "name": "swarmloop",
+              "task": "search"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "requirements",
+            "durationMs": 0,
+            "eta": {
+              "doneAt": "2026-01-01T01:20:00.000Z",
+              "leftMs": 4800000
+            },
+            "key": "PROJ-805",
+            "lastPassFailure": null,
+            "name": "Line 0 of search: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "NOT_STARTED",
+              "message": "",
+              "on": "backlog",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "waiting",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 0,
+              "running": 0,
+              "waiting": 13
+            },
+            "title": "Task search",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-805": {
+              "instructions": [],
+              "planned": true,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "search"
+              },
+              "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [
+            {
+              "at": "2026-11-30T10:00:00Z",
+              "text": "Search comes after the field.",
+              "who": "the planner"
+            }
+          ],
+          "descriptions": [
+            {
+              "description": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it.",
+              "revision": 0,
+              "slug": "search"
+            }
+          ],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "add tasks",
+                "via": "the planner",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0,
+                  "usd": 0
+                },
+                "etaMs": 4800000,
+                "goal": "Ship it.",
+                "number": 3,
+                "queuedAfter": null,
+                "status": "proposed",
+                "title": "Milestone 3"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/search.ts"],
+                "key": "PROJ-805",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 3,
+                "note": "",
+                "position": 2,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": null,
+                "runKey": null,
+                "slug": "search",
+                "status": "waiting",
+                "step": null,
+                "subtaskCounts": null,
+                "title": "Task search",
+                "usd": 0,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "backlog": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "planner",
+          "createdAt": "2026-11-30T10:00:00Z",
+          "id": 4,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "text": "I added the search task and recorded the order."
+        }
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "turn": {
+          "durationMs": 0,
+          "effort": null,
+          "model": "",
+          "nextTryAt": null,
+          "reason": "",
+          "runtime": "",
+          "startedAt": "2026-11-30T10:00:00Z",
+          "status": "done",
+          "tokensIn": 0,
+          "tokensOut": 0,
+          "usd": 0
+        }
+      }
+    ],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 4,
+          "all": 5,
+          "done": 1,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 3
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 3,
+              "name": "swarmloop",
+              "task": "search"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "requirements",
+            "durationMs": 0,
+            "eta": {
+              "doneAt": "2026-01-01T01:20:00.000Z",
+              "leftMs": 4800000
+            },
+            "key": "PROJ-805",
+            "lastPassFailure": null,
+            "name": "Line 0 of search: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "NOT_STARTED",
+              "message": "",
+              "on": "backlog",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "waiting",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 0,
+              "running": 0,
+              "waiting": 13
+            },
+            "title": "Task search",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-805": {
+              "instructions": [],
+              "planned": true,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "search"
+              },
+              "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [
+            {
+              "at": "2026-11-30T10:00:00Z",
+              "text": "Search comes after the field.",
+              "who": "the planner"
+            }
+          ],
+          "descriptions": [
+            {
+              "description": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it.",
+              "revision": 0,
+              "slug": "search"
+            }
+          ],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "add tasks",
+                "via": "the planner",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0,
+                  "usd": 0
+                },
+                "etaMs": 4800000,
+                "goal": "Ship it.",
+                "number": 3,
+                "queuedAfter": null,
+                "status": "proposed",
+                "title": "Milestone 3"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/search.ts"],
+                "key": "PROJ-805",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 3,
+                "note": "",
+                "position": 2,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": null,
+                "runKey": null,
+                "slug": "search",
+                "status": "waiting",
+                "step": null,
+                "subtaskCounts": null,
+                "title": "Task search",
+                "usd": 0,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "backlogs": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "planner",
+          "createdAt": "2026-11-30T10:00:00Z",
+          "id": 4,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "text": "I added the search task and recorded the order."
+        }
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "turn": {
+          "durationMs": 0,
+          "effort": null,
+          "model": "",
+          "nextTryAt": null,
+          "reason": "",
+          "runtime": "",
+          "startedAt": "2026-11-30T10:00:00Z",
+          "status": "done",
+          "tokensIn": 0,
+          "tokensOut": 0,
+          "usd": 0
+        }
+      }
+    ],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 4,
+          "all": 5,
+          "done": 1,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 3
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 3,
+              "name": "swarmloop",
+              "task": "search"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "requirements",
+            "durationMs": 0,
+            "eta": {
+              "doneAt": "2026-01-01T01:20:00.000Z",
+              "leftMs": 4800000
+            },
+            "key": "PROJ-805",
+            "lastPassFailure": null,
+            "name": "Line 0 of search: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "NOT_STARTED",
+              "message": "",
+              "on": "backlog",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "waiting",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 0,
+              "running": 0,
+              "waiting": 13
+            },
+            "title": "Task search",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-805": {
+              "instructions": [],
+              "planned": true,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "search"
+              },
+              "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [
+            {
+              "at": "2026-11-30T10:00:00Z",
+              "text": "Search comes after the field.",
+              "who": "the planner"
+            }
+          ],
+          "descriptions": [
+            {
+              "description": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it.",
+              "revision": 0,
+              "slug": "search"
+            }
+          ],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "add tasks",
+                "via": "the planner",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0,
+                  "usd": 0
+                },
+                "etaMs": 4800000,
+                "goal": "Ship it.",
+                "number": 3,
+                "queuedAfter": null,
+                "status": "proposed",
+                "title": "Milestone 3"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/search.ts"],
+                "key": "PROJ-805",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 3,
+                "note": "",
+                "position": 2,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": null,
+                "runKey": null,
+                "slug": "search",
+                "status": "waiting",
+                "step": null,
+                "subtaskCounts": null,
+                "title": "Task search",
+                "usd": 0,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "done": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "planner",
+          "createdAt": "2026-11-30T10:00:00Z",
+          "id": 4,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "text": "I added the search task and recorded the order."
+        }
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "turn": {
+          "durationMs": 0,
+          "effort": null,
+          "model": "",
+          "nextTryAt": null,
+          "reason": "",
+          "runtime": "",
+          "startedAt": "2026-11-30T10:00:00Z",
+          "status": "done",
+          "tokensIn": 0,
+          "tokensOut": 0,
+          "usd": 0
+        }
+      }
+    ],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 4,
+          "all": 5,
+          "done": 1,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 3
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 3,
+              "name": "swarmloop",
+              "task": "search"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "requirements",
+            "durationMs": 0,
+            "eta": {
+              "doneAt": "2026-01-01T01:20:00.000Z",
+              "leftMs": 4800000
+            },
+            "key": "PROJ-805",
+            "lastPassFailure": null,
+            "name": "Line 0 of search: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "NOT_STARTED",
+              "message": "",
+              "on": "backlog",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "waiting",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 0,
+              "running": 0,
+              "waiting": 13
+            },
+            "title": "Task search",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-805": {
+              "instructions": [],
+              "planned": true,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "search"
+              },
+              "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [
+            {
+              "at": "2026-11-30T10:00:00Z",
+              "text": "Search comes after the field.",
+              "who": "the planner"
+            }
+          ],
+          "descriptions": [
+            {
+              "description": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it.",
+              "revision": 0,
+              "slug": "search"
+            }
+          ],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "add tasks",
+                "via": "the planner",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0,
+                  "usd": 0
+                },
+                "etaMs": 4800000,
+                "goal": "Ship it.",
+                "number": 3,
+                "queuedAfter": null,
+                "status": "proposed",
+                "title": "Milestone 3"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/search.ts"],
+                "key": "PROJ-805",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 3,
+                "note": "",
+                "position": 2,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": null,
+                "runKey": null,
+                "slug": "search",
+                "status": "waiting",
+                "step": null,
+                "subtaskCounts": null,
+                "title": "Task search",
+                "usd": 0,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "epic": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "planner",
+          "createdAt": "2026-11-30T10:00:00Z",
+          "id": 4,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "text": "I added the search task and recorded the order."
+        }
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "turn": {
+          "durationMs": 0,
+          "effort": null,
+          "model": "",
+          "nextTryAt": null,
+          "reason": "",
+          "runtime": "",
+          "startedAt": "2026-11-30T10:00:00Z",
+          "status": "done",
+          "tokensIn": 0,
+          "tokensOut": 0,
+          "usd": 0
+        }
+      }
+    ],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 4,
+          "all": 5,
+          "done": 1,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 3
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 3,
+              "name": "swarmloop",
+              "task": "search"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "requirements",
+            "durationMs": 0,
+            "eta": {
+              "doneAt": "2026-01-01T01:20:00.000Z",
+              "leftMs": 4800000
+            },
+            "key": "PROJ-805",
+            "lastPassFailure": null,
+            "name": "Line 0 of search: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "NOT_STARTED",
+              "message": "",
+              "on": "backlog",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "waiting",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 0,
+              "running": 0,
+              "waiting": 13
+            },
+            "title": "Task search",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-805": {
+              "instructions": [],
+              "planned": true,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "search"
+              },
+              "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [
+            {
+              "at": "2026-11-30T10:00:00Z",
+              "text": "Search comes after the field.",
+              "who": "the planner"
+            }
+          ],
+          "descriptions": [
+            {
+              "description": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it.",
+              "revision": 0,
+              "slug": "search"
+            }
+          ],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "add tasks",
+                "via": "the planner",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0,
+                  "usd": 0
+                },
+                "etaMs": 4800000,
+                "goal": "Ship it.",
+                "number": 3,
+                "queuedAfter": null,
+                "status": "proposed",
+                "title": "Milestone 3"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/search.ts"],
+                "key": "PROJ-805",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 3,
+                "note": "",
+                "position": 2,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": null,
+                "runKey": null,
+                "slug": "search",
+                "status": "waiting",
+                "step": null,
+                "subtaskCounts": null,
+                "title": "Task search",
+                "usd": 0,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "overview": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "planner",
+          "createdAt": "2026-11-30T10:00:00Z",
+          "id": 4,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "text": "I added the search task and recorded the order."
+        }
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "turn": {
+          "durationMs": 0,
+          "effort": null,
+          "model": "",
+          "nextTryAt": null,
+          "reason": "",
+          "runtime": "",
+          "startedAt": "2026-11-30T10:00:00Z",
+          "status": "done",
+          "tokensIn": 0,
+          "tokensOut": 0,
+          "usd": 0
+        }
+      }
+    ],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 4,
+          "all": 5,
+          "done": 1,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 3
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 3,
+              "name": "swarmloop",
+              "task": "search"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "requirements",
+            "durationMs": 0,
+            "eta": {
+              "doneAt": "2026-01-01T01:20:00.000Z",
+              "leftMs": 4800000
+            },
+            "key": "PROJ-805",
+            "lastPassFailure": null,
+            "name": "Line 0 of search: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "NOT_STARTED",
+              "message": "",
+              "on": "backlog",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "waiting",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 0,
+              "running": 0,
+              "waiting": 13
+            },
+            "title": "Task search",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-805": {
+              "instructions": [],
+              "planned": true,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "search"
+              },
+              "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [
+            {
+              "at": "2026-11-30T10:00:00Z",
+              "text": "Search comes after the field.",
+              "who": "the planner"
+            }
+          ],
+          "descriptions": [
+            {
+              "description": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it.",
+              "revision": 0,
+              "slug": "search"
+            }
+          ],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "add tasks",
+                "via": "the planner",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0,
+                  "usd": 0
+                },
+                "etaMs": 4800000,
+                "goal": "Ship it.",
+                "number": 3,
+                "queuedAfter": null,
+                "status": "proposed",
+                "title": "Milestone 3"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/search.ts"],
+                "key": "PROJ-805",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 3,
+                "note": "",
+                "position": 2,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": null,
+                "runKey": null,
+                "slug": "search",
+                "status": "waiting",
+                "step": null,
+                "subtaskCounts": null,
+                "title": "Task search",
+                "usd": 0,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ],
+  "stats": [
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "message": {
+          "author": "planner",
+          "createdAt": "2026-11-30T10:00:00Z",
+          "id": 4,
+          "kind": "message",
+          "offers": [],
+          "proposes": null,
+          "text": "I added the search task and recorded the order."
+        }
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "turn": {
+          "durationMs": 0,
+          "effort": null,
+          "model": "",
+          "nextTryAt": null,
+          "reason": "",
+          "runtime": "",
+          "startedAt": "2026-11-30T10:00:00Z",
+          "status": "done",
+          "tokensIn": 0,
+          "tokensOut": 0,
+          "usd": 0
+        }
+      }
+    ],
+    [
+      "run",
+      {
+        "counts": {
+          "active": 4,
+          "all": 5,
+          "done": 1,
+          "needs-you": 1,
+          "planned": 2,
+          "working": 3
+        },
+        "removed": [],
+        "rows": [
+          {
+            "backlog": {
+              "milestone": 3,
+              "name": "swarmloop",
+              "task": "search"
+            },
+            "createdAt": "2026-11-30T10:00:00Z",
+            "currentStep": "requirements",
+            "durationMs": 0,
+            "eta": {
+              "doneAt": "2026-01-01T01:20:00.000Z",
+              "leftMs": 4800000
+            },
+            "key": "PROJ-805",
+            "lastPassFailure": null,
+            "name": "Line 0 of search: change the field and prove it.",
+            "outcome": null,
+            "state": "waiting",
+            "stateReason": {
+              "code": "NOT_STARTED",
+              "message": "",
+              "on": "backlog",
+              "since": "2026-01-01T00:00:00.000Z"
+            },
+            "status": "waiting",
+            "stepStartedAt": null,
+            "steps": {
+              "blocked": 0,
+              "done": 0,
+              "running": 0,
+              "waiting": 13
+            },
+            "title": "Task search",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "usd": 0
+          }
+        ]
+      }
+    ],
+    [
+      "backlog",
+      {
+        "backlog": "swarmloop",
+        "items": {
+          "briefs": {
+            "PROJ-805": {
+              "instructions": [],
+              "planned": true,
+              "plannerChange": null,
+              "task": {
+                "backlog": "swarmloop",
+                "revision": 0,
+                "slug": "search"
+              },
+              "text": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it."
+            }
+          },
+          "decisionCount": 4,
+          "decisions": [
+            {
+              "at": "2026-11-30T10:00:00Z",
+              "text": "Search comes after the field.",
+              "who": "the planner"
+            }
+          ],
+          "descriptions": [
+            {
+              "description": "Line 0 of search: change the field and prove it.\nLine 1 of search: change the field and prove it.\nLine 2 of search: change the field and prove it.\nLine 3 of search: change the field and prove it.\nLine 4 of search: change the field and prove it.\nLine 5 of search: change the field and prove it.\nLine 6 of search: change the field and prove it.\nLine 7 of search: change the field and prove it.\nLine 8 of search: change the field and prove it.\nLine 9 of search: change the field and prove it.\nLine 10 of search: change the field and prove it.\nLine 11 of search: change the field and prove it.\nLine 12 of search: change the field and prove it.\nLine 13 of search: change the field and prove it.\nLine 14 of search: change the field and prove it.\nLine 15 of search: change the field and prove it.\nLine 16 of search: change the field and prove it.\nLine 17 of search: change the field and prove it.\nLine 18 of search: change the field and prove it.\nLine 19 of search: change the field and prove it.\nLine 20 of search: change the field and prove it.\nLine 21 of search: change the field and prove it.\nLine 22 of search: change the field and prove it.\nLine 23 of search: change the field and prove it.\nLine 24 of search: change the field and prove it.\nLine 25 of search: change the field and prove it.\nLine 26 of search: change the field and prove it.\nLine 27 of search: change the field and prove it.\nLine 28 of search: change the field and prove it.\nLine 29 of search: change the field and prove it.\nLine 30 of search: change the field and prove it.\nLine 31 of search: change the field and prove it.\nLine 32 of search: change the field and prove it.\nLine 33 of search: change the field and prove it.\nLine 34 of search: change the field and prove it.\nLine 35 of search: change the field and prove it.\nLine 36 of search: change the field and prove it.\nLine 37 of search: change the field and prove it.\nLine 38 of search: change the field and prove it.\nLine 39 of search: change the field and prove it.",
+              "revision": 0,
+              "slug": "search"
+            }
+          ],
+          "events": [
+            {
+              "at": "2026-01-01T00:00:00.000Z",
+              "facts": {
+                "action": "add tasks",
+                "via": "the planner",
+                "who": "test-admin"
+              },
+              "kind": "action"
+            }
+          ],
+          "milestones": {
+            "changed": [
+              {
+                "cost": {
+                  "plannerUsd": 0,
+                  "tasksUsd": 0,
+                  "usd": 0
+                },
+                "etaMs": 4800000,
+                "goal": "Ship it.",
+                "number": 3,
+                "queuedAfter": null,
+                "status": "proposed",
+                "title": "Milestone 3"
+              }
+            ],
+            "order": ["1", "2", "3"],
+            "removed": []
+          },
+          "subtasks": {},
+          "tasks": {
+            "changed": [
+              {
+                "attachments": [],
+                "covers": [],
+                "depends": [],
+                "elapsedMs": 0,
+                "etaMs": null,
+                "files": ["src/search.ts"],
+                "key": "PROJ-805",
+                "mergeRequests": [],
+                "merged": {},
+                "mergedAt": null,
+                "milestone": 3,
+                "note": "",
+                "position": 2,
+                "repositories": ["demo"],
+                "revision": 0,
+                "run": null,
+                "runKey": null,
+                "slug": "search",
+                "status": "waiting",
+                "step": null,
+                "subtaskCounts": null,
+                "title": "Task search",
+                "usd": 0,
+                "waitsForOk": false
+              }
+            ],
+            "order": ["shipped", "working", "idea", "broken", "search", "epic"],
+            "removed": []
+          }
+        },
+        "summaries": {
+          "changed": [
+            {
+              "changedAt": "2026-11-30T10:00:00Z",
+              "lastMessageAt": "2026-11-30T10:00:00Z",
+              "mergeMode": "ok",
+              "milestones": [
+                {
+                  "number": 1,
+                  "status": "accepted",
+                  "title": "Milestone 1"
+                },
+                {
+                  "number": 2,
+                  "status": "active",
+                  "title": "Milestone 2"
+                },
+                {
+                  "number": 3,
+                  "status": "proposed",
+                  "title": "Milestone 3"
+                }
+              ],
+              "name": "swarmloop",
+              "paused": true,
+              "repositories": ["demo"]
+            }
+          ],
+          "order": ["swarmloop"],
+          "removed": []
+        }
+      }
+    ],
+    [
+      "stats",
+      {
+        "days": 0,
+        "part": {
+          "changed": {
+            "agents": [
+              {
+                "count": 9,
+                "name": "claude",
+                "tokens": 15520,
+                "usd": 1.68
+              }
+            ]
+          },
+          "removed": []
+        }
+      }
+    ],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
+    ["delivered", null]
+  ]
+}

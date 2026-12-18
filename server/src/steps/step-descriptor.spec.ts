@@ -48,7 +48,7 @@ describe('step descriptors', () => {
 
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), 'swarmloop-descriptor-'));
-    seedMigratedDatabase(root);
+    await seedMigratedDatabase(root);
     app = await boot(root);
   });
 

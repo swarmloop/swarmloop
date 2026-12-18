@@ -27,7 +27,7 @@ const COMMON = { startedAt: AT, runtime: 'claude', model: 'claude-opus-5-5', req
 
 /** Stores the prompt and answer of a call a spec wrote straight into the log's table, as the log's writer stores them. */
 export async function seedTexts(data: DataSource, id: number, request: string, response: string): Promise<void> {
-  await data.query(`INSERT INTO agent_exchange_texts (id, request_text, response_text) VALUES (?, ?, ?)`, [
+  await data.query(`INSERT INTO agent_exchange_texts (id, request_text, response_text) VALUES ($1, $2, $3)`, [
     id,
     request,
     response,

@@ -6,8 +6,16 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **Where it lives:** the database and every other file of `data/` live in the `swarmloop-data` volume.
   The one-time move of an old host data folder is `scripts/move-to-volumes.sh`.
   The server opens no database while the volume is empty and the old host folder, mounted read-only at `/app/host-data`, still holds one (`assertDataMoved`).
-- **The database** is one SQLite database in WAL mode.
-  Changes come only through additive migrations, behind a guard that backs up the database before it migrates.
+- **The database** is PostgreSQL, a service of its own with its data in the `swarmloop-postgres` volume.
+  The server reaches it through a pool (`DATABASE_POOL`), so no statement runs on the main thread.
+  Changes come only through additive migrations in `history/migrations/postgres/`, behind a guard.
+  Before a pending migration of a database that holds runs, the guard writes a `pg_dump` to `data/backups/swarmloop-<time>.dump`, with the password only in `PGPASSWORD`.
+  It keeps the newest 3 of the dumps and the old `.sqlite.gz` backups together, and removes an old backup's `.sessions` folder with it.
+  A failed dump stops the start with what failed and that nothing was migrated.
+  There is no WAL checkpoint and no VACUUM step.
+- **The one-time move:** the first start that finds `data/swarmloop.sqlite` and an empty PostgreSQL database copies every table row for row, in the migration transaction, from a work copy brought to the last SQLite schema by the frozen list in `history/migrations/`.
+  The SQLite file is never changed.
+  The move runs before the run-files pass, which then stores an old install's session and output files in the database.
 - **What is written once:** documents, events and stalls are appended and never rewritten.
   A newer document of a kind supersedes the older one.
 - **A write of a run** sets only the columns its writer changed, so a copy read earlier never sets back a change made since; after the write the copy is the stored row.

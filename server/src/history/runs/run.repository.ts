@@ -28,13 +28,16 @@ import { durationByRun, type DurationRows } from './reads/run-durations';
 import type { RunStateChange } from '../run-state';
 import { LiveHub } from '../../live/live.hub';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { isUniqueViolation, isWriteConflict, uniqueConstraintOf } from '../database/driver-errors';
 import { runBusy } from '../commands/run-busy';
 import { BacklogEntity } from '../backlog/backlog.entities';
 import { RunEntity, StepStatEntity } from '../entities';
 import type { LastPassFailure } from '../../contract/views/run-summary';
 
-/** SQLite refuses to write on a read that another connection wrote under: the try lost, as a conditional update does. */
-const SNAPSHOT_BUSY = 'database is locked';
+/** The unique constraint of `runs.key`: a start that breaks it lost the race for the key. */
+const RUN_KEY_CONSTRAINT = 'UQ_5ea9cda5f88a328ec492cbbe82d';
+
+/** The try lost to another writer, as a conditional update does: it goes again. */
 const LOST = Symbol('lost');
 /** The try found the run's backlog paused: it wrote nothing. */
 const REFUSED = Symbol('refused');
@@ -62,7 +65,11 @@ export class RunRepository {
     private readonly removal: RunRemoval,
     @Optional() private readonly live?: LiveHub,
   ) {
-    this.records = new RunRecords(runs, (key, apply) => this.changes.run(key, () => this.write(key, apply, true)), live);
+    this.records = new RunRecords(
+      runs,
+      (key, apply) => this.changes.run(key, () => this.write(key, apply, true)),
+      live,
+    );
     this.recordStartWait = this.records.recordStartWait.bind(this.records);
   }
 
@@ -145,7 +152,7 @@ export class RunRepository {
     const seen = { columns: [] as string[] };
     for (let tries = 0; tries < 3; tries++) {
       const done = await this.attempt(key, apply, quiet, seen, admit).catch((error: unknown): typeof LOST => {
-        if (String(error).includes(SNAPSHOT_BUSY)) return LOST;
+        if (isWriteConflict(error)) return LOST;
         throw error;
       });
       if (done === LOST) continue;
@@ -306,7 +313,7 @@ export class RunRepository {
         .createQueryBuilder()
         .update()
         .set(columns)
-        .where('id = :id AND active_attempt IS :attempt', { id: run.id, attempt })
+        .where('id = :id AND active_attempt IS NOT DISTINCT FROM :attempt', { id: run.id, attempt })
         .execute();
       await this.openItems.hold(manager, { id: run.id });
     });
@@ -320,7 +327,7 @@ export class RunRepository {
     try {
       return await this.insertRun(created);
     } catch (error) {
-      if (String(error).includes('UNIQUE constraint failed: runs.key')) {
+      if (isUniqueViolation(error) && uniqueConstraintOf(error) === RUN_KEY_CONSTRAINT) {
         throw runBusy(key);
       }
       throw error;

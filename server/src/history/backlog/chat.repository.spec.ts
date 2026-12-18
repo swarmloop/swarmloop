@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
-import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
+import { queryPlan } from '../database/query-plan.spec-helpers';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { plannerDatabase } from '../../pipeline/backlog/planner/planner.spec-helpers';
 
 async function withPlanner(body: (db: Awaited<ReturnType<typeof plannerDatabase>>) => Promise<void>): Promise<void> {
@@ -51,11 +52,9 @@ describe('BacklogChatRepository', () => {
       const { sources } = await meterDatabase(data).measure(() => db.chat.usdByMilestone(id));
       const source = sources.find((statement) => statement.includes('FROM backlog_turns'));
 
-      const plan = await data.query<{ detail: string }[]>(`EXPLAIN QUERY PLAN ${source}`, [id]);
+      const plan = await queryPlan(data, source as string, [id]);
 
-      expect(plan.map((step) => step.detail).join(' ')).toContain(
-        'USING COVERING INDEX IDX_backlog_turns_backlog_milestone_usd',
-      );
+      expect(plan.indexes).toContain('IDX_backlog_turns_backlog_milestone_usd');
     }));
 
   it('writes a message once per key', () =>

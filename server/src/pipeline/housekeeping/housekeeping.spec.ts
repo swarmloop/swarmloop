@@ -390,7 +390,7 @@ describe('Housekeeping schedule', () => {
     expect(existsSync(files.state)).toBe(true);
 
     await jest.advanceTimersByTimeAsync(86_400_000 - 5 * 60_000);
-    await Promise.all([...freeSettled.mock.results, ...apply.mock.results].map((result) => result.value));
+    await housekeeping.idle();
     expect(existsSync(files.state)).toBe(false);
     await housekeeping.onModuleDestroy();
   });
@@ -520,7 +520,7 @@ describe('Housekeeping refreshes', () => {
     housekeeping.schedule();
     await jest.advanceTimersByTimeAsync(86_400_000);
     await jest.advanceTimersByTimeAsync(0);
-    await housekeeping.remoteRefreshed();
+    await housekeeping.idle();
 
     expect(await app.get(RuntimeModelsRepository).find('cursor')).toMatchObject({ failure: expect.any(String) });
     expect(fetches).toBeGreaterThan(0);

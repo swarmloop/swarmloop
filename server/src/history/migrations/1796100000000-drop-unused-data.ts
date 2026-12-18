@@ -8,11 +8,9 @@ const DROPPED_COLUMNS = [
 
 /**
  * Drops the tables and columns that nothing reads or writes any more. This migration deletes data: the stored `log`
- * documents of merged and closed runs, so the server compacts the database once after it.
+ * documents of merged and closed runs.
  */
 export class DropUnusedData1796100000000 implements MigrationInterface {
-  readonly deletesData = true;
-
   async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
       `DELETE FROM "documents" WHERE "kind" = 'log' AND "run_id" IN (SELECT "id" FROM "runs" WHERE "merge_outcome" IS NOT NULL)`,

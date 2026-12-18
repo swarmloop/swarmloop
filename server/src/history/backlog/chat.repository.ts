@@ -10,6 +10,7 @@ import { BacklogMessageEntity, BacklogTurnEntity } from './planner.entities';
 import { toMessage, toTurn, type BacklogMessageRecord, type BacklogTurnRecord } from './rows/message-writers';
 import { messageWritersOn } from './rows/message-writers';
 import { toEvent, type BacklogEventRecord } from './writers';
+import { rows as readRows } from '../database/raw-query';
 import { transaction } from '../database/transaction';
 
 /** The record of what a person or the planner did is state the planner reads, never an event that wakes it. */
@@ -157,12 +158,13 @@ export class BacklogChatRepository {
 
   /** The planner spend stored with each milestone of the backlog, by milestone id; a turn with no milestone is in none. */
   async usdByMilestone(backlogId: number): Promise<Map<number, number>> {
-    const rows: { milestoneId: number; usd: number | null }[] = await this.dataSource.query(
-      `SELECT milestone_id AS milestoneId, SUM(usd) AS usd FROM backlog_turns
-       WHERE backlog_id = ? AND milestone_id IS NOT NULL GROUP BY milestone_id`,
-      [backlogId],
+    const found = await readRows<{ milestoneId: number; usd: number | null }>(
+      this.dataSource,
+      `SELECT milestone_id AS "milestoneId", SUM(usd) AS usd FROM backlog_turns
+       WHERE backlog_id = :backlogId AND milestone_id IS NOT NULL GROUP BY milestone_id`,
+      { backlogId },
     );
-    return new Map(rows.map((row) => [row.milestoneId, Number(row.usd) || 0]));
+    return new Map(found.map((row) => [row.milestoneId, Number(row.usd) || 0]));
   }
 
   /** The backlogs that have a person's message or an event no turn has taken, in id order. */

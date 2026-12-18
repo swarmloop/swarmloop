@@ -1,13 +1,10 @@
-import { Logger } from '@nestjs/common';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { compactAfterLogMigration } from '../database/compact-database';
-import { GuardedDataSource } from '../database/guarded-data-source';
-import { historyDatabaseOptions } from '../history.module';
 import { DropUnusedData1796100000000 } from './1796100000000-drop-unused-data';
 import { migrations } from './index';
+import { oldDatabaseOptions } from './migration-insert.spec-helpers';
 
 interface Column {
   name: string;
@@ -46,7 +43,7 @@ async function tablesOf(dataSource: DataSource): Promise<string[]> {
 
 async function seedOldDatabase(directory: string, deleteLogsByHand: boolean): Promise<void> {
   const old = new DataSource({
-    ...historyDatabaseOptions(directory),
+    ...oldDatabaseOptions(directory),
     migrations: migrations.slice(0, migrations.indexOf(DropUnusedData1796100000000)),
   });
   await old.initialize();
@@ -74,8 +71,8 @@ async function seedOldDatabase(directory: string, deleteLogsByHand: boolean): Pr
   }
 }
 
-async function upgrade(directory: string): Promise<GuardedDataSource> {
-  return new GuardedDataSource(historyDatabaseOptions(directory)).initialize();
+async function upgrade(directory: string): Promise<DataSource> {
+  return new DataSource(oldDatabaseOptions(directory)).initialize();
 }
 
 describe('DropUnusedData', () => {
@@ -86,7 +83,6 @@ describe('DropUnusedData', () => {
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
     rmSync(directory, { recursive: true, force: true });
   });
 
@@ -124,27 +120,6 @@ describe('DropUnusedData', () => {
       expect(await columnsOf(dataSource, 'runs')).not.toContain('attempts_qa');
     } finally {
       await dataSource.destroy();
-    }
-  });
-
-  it('compacts the database once after the upgrade and not on the next start', async () => {
-    await seedOldDatabase(directory, false);
-    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
-    const upgraded = await upgrade(directory);
-    try {
-      await compactAfterLogMigration(upgraded);
-      expect(log).toHaveBeenCalledWith(expect.stringMatching(/^Database compacted: .* freed$/));
-    } finally {
-      await upgraded.destroy();
-    }
-    log.mockClear();
-    const again = await upgrade(directory);
-    try {
-      expect(again.migrated).toEqual([]);
-      await compactAfterLogMigration(again);
-      expect(log).not.toHaveBeenCalled();
-    } finally {
-      await again.destroy();
     }
   });
 });

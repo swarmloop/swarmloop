@@ -20,7 +20,7 @@ async function setup() {
     const { state, stateReason } = stateColumns(run, { status, reason });
     await dataSource.getRepository(RunEntity).update({ key: run.key }, { status, state, stateReason });
     hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
-    await log.settled();
+    await log.idle();
   };
   const stretches = async () => (await log.waitsOf([run.id])).get(run.id) ?? [];
   return { db, dataSource, hub, log, run, move, stretches };
@@ -108,7 +108,7 @@ describe('RunWaitLog', () => {
 
         await seedCall(calls, { runKey: run.key, usd: 5 });
         hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
-        await log.settled();
+        await log.idle();
 
         expect(await storedOf(dataSource, run.key)).toMatchObject({ usd: 2 });
         await log.onModuleDestroy();
@@ -134,7 +134,7 @@ describe('RunWaitLog', () => {
         expect(await storedOf(dataSource, run.key)).toBeNull();
 
         hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
-        await log.settled();
+        await log.idle();
 
         const stored = await dataSource.getRepository(RunEntity).findOneByOrFail({ key: run.key });
         const figures = JSON.parse(stored.finalFigures as string) as { usd: number; waits: { to: string | null }[] };
@@ -162,7 +162,7 @@ describe('RunWaitLog', () => {
         await seedCall(db.app.get(AgentCallRepository), { runKey: run.key, usd: 5 });
         await runs.change(run.key, (row) => writeRunState(row, { status: 'done' }));
         hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
-        await log.settled();
+        await log.idle();
 
         expect(await storedOf(dataSource, run.key)).toMatchObject({ usd: 7 });
         await log.onModuleDestroy();
@@ -180,7 +180,7 @@ describe('RunWaitLog', () => {
       const before = await dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id });
       hub.onChanged((change) => notices.push(change.key));
       hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
-      await log.settled();
+      await log.idle();
       expect(notices).toEqual([run.key]);
       expect(await dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id })).toEqual(before);
       await log.onModuleDestroy();
@@ -197,7 +197,7 @@ describe('RunWaitLog', () => {
         .update({ key: run.key }, { status: 'waiting', stateReason: '{"code":"NEEDS_ANSWERS","message":"x"}' });
       hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
       expect(await stretches()).toEqual([]);
-      await log.settled();
+      await log.idle();
       expect(await stretches()).toHaveLength(1);
       await log.onModuleDestroy();
     } finally {
@@ -213,7 +213,7 @@ describe('RunWaitLog', () => {
         .update({ key: run.key }, { status: 'waiting', stateReason: '{"code":"NEEDS_ANSWERS","message":"x"}' });
       const fresh = new RunWaitLog(dataSource, db.clock, db.app.get(FinalFiguresStore));
       fresh.onApplicationBootstrap();
-      await fresh.settled();
+      await fresh.idle();
       expect(await stretches()).toMatchObject([{ kind: 'person', code: 'NEEDS_ANSWERS', endedAt: null }]);
     } finally {
       await db.close();

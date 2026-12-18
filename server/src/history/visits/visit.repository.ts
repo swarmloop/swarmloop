@@ -13,6 +13,7 @@ import { RunOpenItems } from '../runs/run-open-items';
 import { releasedColumns, stampWaitSince } from '../run-state';
 import { transaction } from '../database/transaction';
 import type { VisitDraft } from './visit';
+import { isUniqueViolation } from '../database/driver-errors';
 import { insertVisit, nextAttempt, tablesOf } from './visit-insert';
 import {
   StepStatEntity,
@@ -46,8 +47,6 @@ interface FinalizeCommand {
   idempotencyKey: string;
   now: string;
 }
-
-const DUPLICATE_ATTEMPT = 'UNIQUE constraint failed: step_stats.attempt_id';
 
 @Injectable()
 export class VisitRepository {
@@ -112,7 +111,7 @@ export class VisitRepository {
           updatedAt: visit.finishedAt,
           revision: () => 'revision + 1',
         })
-        .where('id = :id AND active_attempt IS :attemptId', { id, attemptId })
+        .where('id = :id AND active_attempt IS NOT DISTINCT FROM :attemptId', { id, attemptId })
         .execute();
       if (!moved.affected) return null;
       if (command) {
@@ -128,7 +127,7 @@ export class VisitRepository {
       await this.openItems.hold(manager, { id });
       return inserted;
     }).catch(async (error: unknown) => {
-      if (attemptId && String(error).includes(DUPLICATE_ATTEMPT)) {
+      if (attemptId && isUniqueViolation(error)) {
         return this.stepStats.findOneBy({ attemptId });
       }
       throw error;

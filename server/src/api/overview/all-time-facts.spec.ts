@@ -1,3 +1,4 @@
+import { RunWaitLog } from '../../history/waits/run-wait.log';
 import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { RunsView } from '../../contract/api';
@@ -8,7 +9,7 @@ import { LoopEventEntity, RunEntity, StepStatEntity } from '../../history/entiti
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { FactsRepository as RealFactsRepository } from '../../history/stats/facts.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
-import { meterDatabase } from '../sqlite-meter.spec-helpers';
+import { meterDatabase } from '../database-meter.spec-helpers';
 import { AllTimeFactsService } from './all-time-facts';
 
 const EPICS: EpicFactsRow = {
@@ -244,6 +245,7 @@ describe('AllTimeFactsService', () => {
         keys.push(run.key);
       }
       const service = new AllTimeFactsService(db.app.get(RealFactsRepository));
+      await db.app.get(RunWaitLog).idle();
       const meter = meterDatabase(data);
 
       const { result, sources, strings } = await meter.measure(() => service.of(viewOf(...keys)));

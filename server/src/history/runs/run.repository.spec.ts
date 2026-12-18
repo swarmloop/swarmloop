@@ -1,4 +1,7 @@
-import Database from 'better-sqlite3';
+import { Client } from 'pg';
+import { RunWaitLog } from '../waits/run-wait.log';
+import { PostgresQueryRunner } from 'typeorm/driver/postgres/PostgresQueryRunner';
+import { databaseEnv } from '../../testing/migrated-database.spec-helpers';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { BacklogRepository } from '../backlog/backlog.repository';
@@ -16,7 +19,7 @@ import { REASON } from '../../contract/states/run-state';
 import { startWaitColumns, storedState, writeRunState } from '../run-state';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { VisitRepository } from '../visits/visit.repository';
-import { meterDatabase } from '../../api/sqlite-meter.spec-helpers';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 
 describe('RunRepository', () => {
   it('creates, reads, updates and removes a run through the facade', async () => {
@@ -199,13 +202,38 @@ describe('RunRepository', () => {
     }
   });
 
-  function otherWriter(db: { root: string }, sql: string): void {
-    const other = new Database(join(db.root, 'data', 'swarmloop.sqlite'));
-    try {
-      other.prepare(sql).run();
-    } finally {
-      other.close();
-    }
+  /** Before each of the first `times` updates of a run row, a second connection runs `sql(n)`: the row changes between the read and the write. */
+  function otherWriterBeforeUpdate(
+    db: { root: string },
+    sql: (attempt: number) => string,
+    times: number,
+  ): () => Promise<void> {
+    const settings = databaseEnv(db.root);
+    const other = new Client({
+      host: settings.DATABASE_HOST,
+      port: settings.DATABASE_PORT,
+      user: settings.DATABASE_USER,
+      password: settings.DATABASE_PASSWORD,
+      database: settings.DATABASE_NAME,
+    });
+    const connected = other.connect();
+    const real = Reflect.get<PostgresQueryRunner, 'query'>(PostgresQueryRunner.prototype, 'query');
+    let attempts = 0;
+    jest.spyOn(PostgresQueryRunner.prototype, 'query').mockImplementation(function (
+      this: PostgresQueryRunner,
+      ...args: Parameters<typeof real>
+    ) {
+      if (/^UPDATE "runs"/.test(args[0]) && attempts < times) {
+        attempts += 1;
+        return connected.then(() => other.query(sql(attempts))).then(() => real.apply(this, args));
+      }
+      return real.apply(this, args);
+    });
+    return async () => {
+      jest.restoreAllMocks();
+      await connected;
+      await other.end();
+    };
   }
 
   it('applies a change again on the new row when it lost to a write of the same column', async () => {
@@ -214,11 +242,12 @@ describe('RunRepository', () => {
       const runs = db.app.get(RunRepository);
       await runs.openWaiting('run-1', '/target');
       const seen: Array<string | null> = [];
+      const stop = otherWriterBeforeUpdate(db, () => "UPDATE runs SET prompt = 'other'", 1);
       const changed = await runs.change('run-1', (run) => {
         seen.push(run.prompt);
-        if (seen.length === 1) otherWriter(db, "UPDATE runs SET prompt = 'other'");
         run.prompt = `${run.prompt ?? ''}+mine`;
       });
+      await stop();
       expect(seen).toEqual([null, 'other']);
       expect(changed.prompt).toBe('other+mine');
       expect((await runs.findRun('run-1'))!.prompt).toBe('other+mine');
@@ -233,13 +262,14 @@ describe('RunRepository', () => {
       const runs = db.app.get(RunRepository);
       await runs.openWaiting('run-1', '/target');
       let calls = 0;
+      const stop = otherWriterBeforeUpdate(db, (attempt) => `UPDATE runs SET prompt = 'other ${attempt}'`, 3);
       await expect(
         runs.change('run-1', (run) => {
           calls += 1;
-          otherWriter(db, `UPDATE runs SET prompt = 'other ${calls}'`);
           run.prompt = 'mine';
         }),
       ).rejects.toThrow('run-1: prompt changed under every one of three tries; nothing was written');
+      await stop();
       expect(calls).toBe(3);
       expect((await runs.findRun('run-1'))!.prompt).toBe('other 3');
     } finally {
@@ -252,12 +282,13 @@ describe('RunRepository', () => {
     try {
       const runs = db.app.get(RunRepository);
       await runs.openWaiting('run-1', '/target');
+      const stop = otherWriterBeforeUpdate(db, () => 'DELETE FROM runs', 1);
       await expect(
         runs.change('run-1', (run) => {
-          otherWriter(db, 'DELETE FROM runs');
           run.prompt = 'mine';
         }),
       ).rejects.toThrow('run-1: the run is gone; nothing was written');
+      await stop();
       expect(await runs.findRun('run-1')).toBeNull();
       await expect(runs.change('run-1', () => undefined)).rejects.toThrow('run-1: the run is gone');
     } finally {
@@ -387,6 +418,8 @@ describe('RunRepository', () => {
       };
       const first = await order('e-1', ['b', 'a']);
       const second = await order('e-2', ['a', 'b']);
+      // The wait log looks at the runs just opened on its own turns; its reads are not the children read.
+      await db.app.get(RunWaitLog).idle();
       const { result: lines, sources: sent } = await meterDatabase(db.app.get(DataSource)).measure(() =>
         runs.children([first.id, second.id]),
       );
@@ -521,8 +554,8 @@ describe('RunRepository', () => {
       expect(all.has(second.id)).toBe(true);
 
       const stats = await db.app.get(DataSource).query(
-        `SELECT id, run_id AS runId, step, duration_ms AS durationMs, step_started_at AS stepStartedAt,
-             started_at AS startedAt, finished_at AS finishedAt FROM step_stats WHERE run_id = ? ORDER BY id`,
+        `SELECT id, run_id AS "runId", step, duration_ms AS "durationMs", step_started_at AS "stepStartedAt",
+             started_at AS "startedAt", finished_at AS "finishedAt" FROM step_stats WHERE run_id = $1 ORDER BY id`,
         [first.id],
       );
       const given = { stats, reportMs: new Map<number, number>() };
@@ -605,7 +638,11 @@ describe('RunRepository', () => {
   });
 
   describe('recordPassFailure', () => {
-    const first = { message: 'implement failed: boom (E-aaaaaaaa)', errorId: 'E-aaaaaaaa', since: '2026-12-14T10:00:00.000Z' };
+    const first = {
+      message: 'implement failed: boom (E-aaaaaaaa)',
+      errorId: 'E-aaaaaaaa',
+      since: '2026-12-14T10:00:00.000Z',
+    };
 
     async function opened() {
       const db = await repositoryDatabase();
@@ -622,8 +659,17 @@ describe('RunRepository', () => {
         const seen = await row();
         await runs.recordPassFailure(run.key, first);
         expect(parsePassFailure((await row()).lastPassFailure)).toEqual(first);
-        expect(await row()).toMatchObject({ status: seen.status, stateReason: seen.stateReason, revision: seen.revision, updatedAt: seen.updatedAt });
-        const later = { message: 'implement failed: bang (E-bbbbbbbb)', errorId: 'E-bbbbbbbb', since: '2026-12-14T11:00:00.000Z' };
+        expect(await row()).toMatchObject({
+          status: seen.status,
+          stateReason: seen.stateReason,
+          revision: seen.revision,
+          updatedAt: seen.updatedAt,
+        });
+        const later = {
+          message: 'implement failed: bang (E-bbbbbbbb)',
+          errorId: 'E-bbbbbbbb',
+          since: '2026-12-14T11:00:00.000Z',
+        };
         await runs.recordPassFailure(run.key, later);
         expect(parsePassFailure((await row()).lastPassFailure)).toEqual({ ...later, since: first.since });
         await runs.recordPassFailure(run.key, null);

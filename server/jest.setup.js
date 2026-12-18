@@ -6,3 +6,6 @@ jest.mock('./src/core/files/free-bytes', () => ({
   ...jest.requireActual('./src/core/files/free-bytes'),
   freeBytes: async () => AMPLE_FREE_BYTES,
 }));
+
+// Every test worker keeps its PostgreSQL pool small, so all workers fit in max_connections.
+process.env.DATABASE_POOL = '2';

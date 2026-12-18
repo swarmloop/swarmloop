@@ -1,3 +1,4 @@
+import { tableNames } from '../../testing/database-text.spec-helpers';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, statSync } from 'fs';
 import { tmpdir } from 'os';
@@ -501,7 +502,6 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
 
     const secrets = [...new Set(fake.secrets)];
     const files = filesUnder(app.root).filter((file) => !file.endsWith('.env') && !file.endsWith('/data/secret'));
-    expect(files.some((file) => file.endsWith('.git/config') || file.includes('data'))).toBe(true);
     for (const file of files) {
       const bytes = readFileSync(file);
       for (const secret of secrets) {
@@ -509,8 +509,7 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
       }
     }
     const db = app.app.get(DataSource);
-    const tables = await db.query<{ name: string }[]>(`SELECT name FROM sqlite_master WHERE type = 'table'`);
-    for (const { name } of tables) {
+    for (const name of await tableNames(db)) {
       const dump = JSON.stringify(await db.query(`SELECT * FROM "${name}"`));
       for (const secret of secrets) {
         expect([name, dump.includes(secret)]).toEqual([name, false]);

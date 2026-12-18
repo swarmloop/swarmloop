@@ -1,6 +1,7 @@
+import { databaseEnv, hasDatabase } from '../../testing/migrated-database.spec-helpers';
 import type { SwarmloopEnv } from './env';
 
-/** A complete env for specs. Overrides replace only the fields a spec cares about. */
+/** A complete env for specs. Overrides replace only the fields a spec cares about; a root that has a test database gets its DATABASE_* settings. */
 export function testEnv(overrides: Partial<SwarmloopEnv> = {}): SwarmloopEnv {
   return {
     REQUIREMENTS_VIA: 'agent',
@@ -82,6 +83,15 @@ export function testEnv(overrides: Partial<SwarmloopEnv> = {}): SwarmloopEnv {
     SWARMLOOP_ALLOW: '',
     SWARMLOOP_TOKEN: '',
     SWARMLOOP_SECRET: '',
+    DATABASE_HOST: 'postgres',
+    DATABASE_PORT: 5432,
+    DATABASE_NAME: 'swarmloop',
+    DATABASE_USER: 'swarmloop',
+    DATABASE_PASSWORD: '',
+    DATABASE_POOL: 10,
+    ...(overrides.SWARMLOOP_ROOT !== undefined && hasDatabase(overrides.SWARMLOOP_ROOT)
+      ? databaseEnv(overrides.SWARMLOOP_ROOT)
+      : {}),
     ...overrides,
   };
 }

@@ -25,6 +25,12 @@ import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.regis
 import { FAKE_MODEL_KEY } from '../../testing/env.spec-helpers';
 import { fakeConnection } from '../../testing/fakes/fake-connection';
 
+/** The commands the test started end before the app closes, so none queries a closed database. */
+async function closed(testApp: Awaited<ReturnType<typeof app>>): Promise<void> {
+  await testApp.get(CommandService).idle();
+  await testApp.close();
+}
+
 async function app(name: string, env: Record<string, string> = {}) {
   return seededBoot(await mkdtemp(join(tmpdir(), `swarmloop-command-${name}-`)), undefined, undefined, env);
 }
@@ -47,7 +53,7 @@ describe('CommandService', () => {
       expect(found?.idempotencyKey).toBe('epic-main-my_repo@100%-a');
       expect(await commands.latestByKeyPrefix(run.id, 'epic-main-other')).toBeNull();
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -76,7 +82,7 @@ describe('CommandService', () => {
       const stored = testApp.get<Repository<CommandEntity>>(getRepositoryToken(CommandEntity));
       expect(await stored.count()).toBe(1);
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -101,7 +107,7 @@ describe('CommandService', () => {
       const expected = error instanceof HostUnavailable ? { code: error.code, retryAt: error.retryAt } : {};
       expect(JSON.parse(stored?.result ?? 'null')).toEqual({ error: { message: error.message, ...expected } });
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -121,7 +127,7 @@ describe('CommandService', () => {
       expect(handler).toHaveBeenCalledTimes(2);
       expect(again.value).toEqual(started);
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -139,7 +145,7 @@ describe('CommandService', () => {
       expect(refusedAsBusy(read)).toBe(true);
       expect(read).toMatchObject({ response: { message: 'proj-1 is already running' } });
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -157,7 +163,7 @@ describe('CommandService', () => {
 
       expect(handler).toHaveBeenCalledTimes(1);
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -174,7 +180,7 @@ describe('CommandService', () => {
       await expect(refused).rejects.toBeInstanceOf(UnprocessableEntityException);
       await expect(refused).rejects.toMatchObject({ status: 422 });
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -194,7 +200,7 @@ describe('CommandService', () => {
         response: { code: 'RUN_BUSY', state: 'working', message: 'proj-1 is already running' },
       });
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -215,7 +221,7 @@ describe('CommandService', () => {
       });
       expect(handler).not.toHaveBeenCalled();
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -235,7 +241,7 @@ describe('CommandService', () => {
       const accepted = await commands.submit('resume', 'proj-1', {}, { expectedRevision: run.revision });
       expect(accepted.receipt.revision).toBeGreaterThan(run.revision);
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -269,7 +275,7 @@ describe('CommandService', () => {
       const resumed = await commands.submit('resume', 'proj-2', {});
       expect(resumed.value).toEqual(started);
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -295,7 +301,7 @@ describe('CommandService', () => {
       await storeRun(runs, waiting);
       expect((await commands.submit('replay', 'proj-2', {})).value).toEqual(started);
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -326,7 +332,7 @@ describe('CommandService', () => {
         response: { message: 'run is blocked' },
       });
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -501,7 +507,7 @@ describe('CommandService', () => {
       expect((await testApp.get(RunRepository).findRun('proj-1'))?.revision).toBe(result.receipt.revision);
       expect(result.receipt.revision).toBe(1);
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -516,7 +522,7 @@ describe('CommandService', () => {
       expect((await testApp.get(CommandRepository).find(byPerson.receipt.commandId))?.actor).toBe('ann');
       expect((await testApp.get(CommandRepository).find(byPlanner.receipt.commandId))?.actor).toBeNull();
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -531,7 +537,7 @@ describe('CommandService', () => {
 
       expect((await repository.find(waiting.command.id))?.state).toBe('superseded');
     } finally {
-      await testApp.close();
+      await closed(testApp);
     }
   });
 
@@ -566,7 +572,7 @@ describe('CommandService', () => {
         expect(heldWhileSecondWaits).toEqual(['start 1']);
         expect(events).toEqual(['start 1', 'end 1', 'start 2', 'end 2']);
       } finally {
-        await testApp.close();
+        await closed(testApp);
       }
     });
 
@@ -600,7 +606,7 @@ describe('CommandService', () => {
 
         expect(events).toEqual(['resume start', 'stop', 'resume end']);
       } finally {
-        await testApp.close();
+        await closed(testApp);
       }
     });
   });
@@ -626,7 +632,7 @@ describe('CommandService', () => {
         await start(testApp, { targetPath: null, startedBy: 'ann', agents: claudeAgents });
         expect(await testApp.get(RunRepository).findRun('proj-1')).not.toBeNull();
       } finally {
-        await testApp.close();
+        await closed(testApp);
       }
     });
 
@@ -640,7 +646,7 @@ describe('CommandService', () => {
         await start(testApp, { targetPath: null, startedBy: 'ann', agents: levels });
         expect(await testApp.get(RunRepository).findRun('proj-1')).not.toBeNull();
       } finally {
-        await testApp.close();
+        await closed(testApp);
       }
     });
 
@@ -653,7 +659,7 @@ describe('CommandService', () => {
         expect(await testApp.get(RunRepository).findRun('proj-1')).toBeNull();
         expect(await testApp.get<Repository<CommandEntity>>(getRepositoryToken(CommandEntity)).count()).toBe(0);
       } finally {
-        await testApp.close();
+        await closed(testApp);
       }
     });
 
@@ -663,7 +669,7 @@ describe('CommandService', () => {
         await start(testApp, { targetPath: null, startedBy: 'bob' });
         expect(await testApp.get(RunRepository).findRun('proj-1')).not.toBeNull();
       } finally {
-        await testApp.close();
+        await closed(testApp);
       }
     });
 
@@ -674,7 +680,7 @@ describe('CommandService', () => {
         await start(testApp, { targetPath: null, startedBy: 'bob', agents: claudeAgents });
         expect(await testApp.get<Repository<CommandEntity>>(getRepositoryToken(CommandEntity)).count()).toBe(1);
       } finally {
-        await testApp.close();
+        await closed(testApp);
       }
     });
   });

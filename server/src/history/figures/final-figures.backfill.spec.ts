@@ -2,6 +2,7 @@ import { DataSource, IsNull, Not } from 'typeorm';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunEntity } from '../runs/run.entity';
 import { RunRepository } from '../runs/run.repository';
+import { RunWaitLog } from '../waits/run-wait.log';
 import { FinalFiguresBackfill } from './final-figures.backfill';
 import { FinalFiguresStore } from './final-figures.store';
 import { markDone } from './final-figures.spec-helpers';
@@ -29,6 +30,8 @@ async function withOldRuns(body: (db: Database, stored: () => Promise<number>) =
   try {
     for (let index = 0; index < 25; index++) {
       await db.app.get(RunRepository).openWaiting(`old-${index}`, '/t');
+      // The wait log looks at the run once it changed; it must be done before the run is marked done.
+      await db.app.get(RunWaitLog).idle();
       await markDone(db, `old-${index}`);
     }
     const stored = () =>

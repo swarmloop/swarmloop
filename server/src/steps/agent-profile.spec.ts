@@ -23,7 +23,7 @@ describe('agent profiles', () => {
 
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), 'swarmloop-profile-'));
-    seedMigratedDatabase(root);
+    await seedMigratedDatabase(root);
     app = await boot(root);
     env = { ...app.get(AppConfig).env, ...LISTS };
   });

@@ -10,7 +10,7 @@ import type { LiveChange } from '../../live/change';
 import { save, visit } from '../../testing/runs.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
-import { meterDatabase } from '../sqlite-meter.spec-helpers';
+import { meterDatabase } from '../database-meter.spec-helpers';
 import { layParts } from './flow-page';
 import { FLOW_PARTS, partsTouched, type FlowPartName } from './flow-parts';
 import { RunQueriesService } from './run-queries.service';

@@ -21,7 +21,7 @@ export async function seedPastPing(data: DataSource, row: PastPing): Promise<num
     `INSERT INTO agent_exchanges (
        kind, step_stat_id, started_at, finished_at, duration_ms, end_kind, stop_reason, previous_id,
        run_key, step, task_slug, start_reason, chat_id, resumed, runtime, model, due_at
-     ) VALUES (?, 0, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'claude', 'claude-opus-5-5', ?) RETURNING id`,
+     ) VALUES ($1, 0, $2, $3, 0, $4, $5, $6, $7, $8, $9, $10, $11, 1, 'claude', 'claude-opus-5-5', $12) RETURNING id`,
     [
       stop ? 'ping-stop' : 'ping',
       row.startedAt,
