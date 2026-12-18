@@ -15,6 +15,7 @@ import {
   noDone,
   noPush,
   noBacklogLive,
+  noWatches,
   noStats,
   statsPushOf,
   pushOf,
@@ -52,6 +53,7 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        noWatches(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -80,6 +82,7 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        noWatches(),
       );
       const sent: Array<{ room: string; entry: unknown }> = [];
       gateway.server = serverOf(1, watched, sent);
@@ -126,6 +129,7 @@ describe('LiveGateway', () => {
           noPush(),
           noStats(),
           noBacklogLive(),
+          noWatches(),
         );
         const sent: Array<{ room: string; entry: unknown }> = [];
         gateway.server = serverOf(1, watchedRooms, sent);
@@ -205,6 +209,7 @@ describe('LiveGateway', () => {
           noPush(),
           noStats(),
           noBacklogLive(),
+          noWatches(),
         );
         const sent: Array<{ room: string; entry: unknown }> = [];
         const server = serverOf(options.connected, options.watched, sent);
@@ -312,6 +317,7 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        noWatches(),
       );
       const joined: string[] = [];
       const told: Array<[string, unknown]> = [];
@@ -344,6 +350,7 @@ describe('LiveGateway', () => {
       noPush(),
       noStats(),
       noBacklogLive(),
+      noWatches(),
     );
     const sent: unknown[] = [];
     gateway.server = {
@@ -377,6 +384,7 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         backlogLive as unknown as BacklogLive,
+        noWatches(),
       );
       const server = serverOf(1, []);
       gateway.server = server;
@@ -412,6 +420,7 @@ describe('LiveGateway', () => {
       noPush(),
       noStats(),
       noBacklogLive(),
+      noWatches(),
     );
     const sent: unknown[] = [];
     gateway.server = {
@@ -439,6 +448,7 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        noWatches(),
       );
       const sent: unknown[] = [];
       gateway.server = {
@@ -492,6 +502,7 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        noWatches(),
       );
       const server = serverOf(connected, []);
       gateway.server = server;
@@ -562,6 +573,7 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        noWatches(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -589,6 +601,7 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        noWatches(),
       );
       const sent: Array<{ room: string; entry: unknown }> = [];
       gateway.server = {
@@ -676,10 +689,11 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        noWatches(),
       );
       let middleware!: (socket: unknown, next: (error?: Error) => void) => void;
       gateway.afterInit({ use: (fn: typeof middleware) => (middleware = fn) } as never);
-      return new Promise<Error | undefined>((resolve) => middleware({ handshake: { headers } }, resolve));
+      return new Promise<Error | undefined>((resolve) => middleware({ handshake: { headers }, data: {} }, resolve));
     }
 
     it('refuses a socket without a session or token and takes one with', async () => {
@@ -711,6 +725,7 @@ describe('LiveGateway', () => {
         push,
         stats,
         noBacklogLive(),
+        noWatches(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();

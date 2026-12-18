@@ -29,6 +29,15 @@ import type { OverviewRange, RunsView } from '../contract/api';
 import { Clock } from '../core/clock';
 import { markEntered } from '../core/output/entered-marks';
 import { LiveHub } from '../live/live.hub';
+import { LiveWatches } from '../live/watch-registry';
+import {
+  emptyWatchMessage,
+  figuresWatchMessage,
+  runsWatchMessage,
+  signInWatchMessage,
+  stepWatchMessage,
+  transcriptWatchMessage,
+} from './run-inputs';
 import type { BacklogChange, LiveChange } from '../live/change';
 import { readDefaultSettings } from '../config/env/load-env';
 import { rawEnv } from '../config/env/process-env';
@@ -91,6 +100,7 @@ export class LiveGateway
     private readonly overviewPush: LivePush,
     private readonly stats: StatsPush,
     backlogLive: BacklogLive,
+    private readonly watches: LiveWatches,
   ) {
     this.flows = new LiveFlowRooms(runs, () => this.server);
     this.publisher = new LivePublisher(
@@ -102,6 +112,7 @@ export class LiveGateway
       stats,
       this.flows,
       backlogLive,
+      watches,
       () => this.server,
     );
   }
@@ -111,7 +122,10 @@ export class LiveGateway
     server.use((socket, next) => {
       const { cookie, authorization } = socket.handshake.headers;
       this.auth.check({ cookie, authorization }).then(
-        ({ allowed }) => next(allowed ? undefined : new Error('log in first')),
+        ({ allowed, actor }) => {
+          socket.data = { login: actor };
+          next(allowed ? undefined : new Error('log in first'));
+        },
         () => next(new Error('log in first')),
       );
     });
@@ -174,6 +188,10 @@ export class LiveGateway
   }
 
   handleConnection(client: Socket<ClientToServerEvents, ServerToClientEvents>): Promise<void> {
+    const loose = client as unknown as Socket;
+    const data = (client.data ?? {}) as { login?: unknown };
+    const login = typeof data.login === 'string' ? data.login : null;
+    this.watches.connect({ id: client.id, login, emit: (event, payload) => void loose.emit(event, payload) });
     const sent = this.sendFirst(client);
     this.track(sent);
     return sent;
@@ -190,6 +208,7 @@ export class LiveGateway
   handleDisconnect(client: Socket<ClientToServerEvents, ServerToClientEvents>): void {
     this.overviewPush.forget(client.id);
     this.stats.forget(client.id);
+    this.watches.forget(client.id);
   }
 
   /** The Done lately items to a new socket; the first connect sets what later changes are compared with. */
@@ -252,6 +271,78 @@ export class LiveGateway
       return;
     }
     await this.stats.watch(client, query);
+  }
+
+  /**
+   * A socket's watch of a read: it is answered at once with the whole view, and again with the parts that change. A null
+   * query, or an empty list for `runs`, says the socket shows the read no more.
+   */
+  private watchRead(
+    client: Socket<ClientToServerEvents, ServerToClientEvents>,
+    name: string,
+    query: unknown,
+  ): Promise<void> {
+    this.watches.forget(client.id, name);
+    const queries = Array.isArray(query) ? query : query === null ? [] : [query];
+    const work = Promise.all(queries.map((each) => this.watches.watch(client.id, name, each))).then(() => undefined);
+    this.track(work);
+    return work;
+  }
+
+  @SubscribeMessage('step')
+  watchStep(
+    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
+    @MessageBody(input(stepWatchMessage)) query: { key: string; step: string } | null,
+  ): Promise<void> {
+    return this.watchRead(client, 'step', query);
+  }
+
+  @SubscribeMessage('transcript')
+  watchTranscript(
+    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
+    @MessageBody(input(transcriptWatchMessage)) query: { key: string; step: string; attempt: string } | null,
+  ): Promise<void> {
+    return this.watchRead(client, 'transcript', query);
+  }
+
+  @SubscribeMessage('readiness')
+  watchReadiness(
+    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
+    @MessageBody(input(emptyWatchMessage)) query: Record<string, never> | null,
+  ): Promise<void> {
+    return this.watchRead(client, 'readiness', query);
+  }
+
+  @SubscribeMessage('figures')
+  watchFigures(
+    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
+    @MessageBody(input(figuresWatchMessage)) query: { tz: number } | null,
+  ): Promise<void> {
+    return this.watchRead(client, 'figures', query);
+  }
+
+  @SubscribeMessage('signIn')
+  watchSignIn(
+    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
+    @MessageBody(input(signInWatchMessage)) query: { id: string; session: string } | null,
+  ): Promise<void> {
+    return this.watchRead(client, 'signIn', query);
+  }
+
+  @SubscribeMessage('remote')
+  watchRemote(
+    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
+    @MessageBody(input(emptyWatchMessage)) query: Record<string, never> | null,
+  ): Promise<void> {
+    return this.watchRead(client, 'remote', query);
+  }
+
+  @SubscribeMessage('runs')
+  watchRuns(
+    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
+    @MessageBody(input(runsWatchMessage)) queries: unknown[],
+  ): Promise<void> {
+    return this.watchRead(client, 'runs', queries);
   }
 
   /** At most one `events` message per run in a 500 ms window; the window ends with the latest entry. */
