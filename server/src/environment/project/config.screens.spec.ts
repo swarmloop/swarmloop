@@ -108,6 +108,7 @@ describe('screens and design of the manifest', () => {
     const rawPages = (JSON.parse(own) as { screens: { pages: { name: string }[] } }).screens.pages;
     expect(rawPages.map((p) => [p.name, 'paths' in p])).toEqual([
       ['overview', false],
+      ['runs', false],
       ['backlogs', false],
       ['run', false],
       ['settings', false],
@@ -132,6 +133,7 @@ describe('screens and design of the manifest', () => {
     ];
     expect(config.screens?.pages.map((p) => ({ name: p.name, path: p.path, sizes: p.sizes }))).toEqual([
       { name: 'overview', path: '/', sizes },
+      { name: 'runs', path: '/runs', sizes },
       { name: 'backlogs', path: '/backlogs/swarmloop', sizes },
       { name: 'run', path: '/runs/run-working', sizes },
       { name: 'settings', path: '/settings', sizes },
