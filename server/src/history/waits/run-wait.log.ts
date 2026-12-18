@@ -6,12 +6,11 @@ import type { EntityManager } from 'typeorm';
 import { etaPhase } from '../../contract/views/eta';
 import { Clock } from '../../core/clock';
 import { LiveHub } from '../../live/live.hub';
-import { FIGURE_RUN_COLUMNS, type FigureRun } from '../figures/final-figures';
+import { FIGURE_RUN_COLUMNS, type SeenRun } from '../figures/final-figures';
 import { FinalFiguresStore } from '../figures/final-figures.store';
 import { RunEntity } from '../runs/run.entity';
 import { storedState } from '../run-state';
 import { RunWaitEntity } from './run-wait.entity';
-import { waitsOfRuns } from './wait-stretches';
 
 /**
  * Keeps the stretches in which a run waited for a person or for a next try. It follows the live change notices,
@@ -62,11 +61,6 @@ export class RunWaitLog implements OnApplicationBootstrap, OnModuleDestroy {
     await this.tail;
   }
 
-  /** The stretches of each run, oldest first. */
-  waitsOf(runIds: number[]): Promise<Map<number, RunWaitEntity[]>> {
-    return waitsOfRuns(this.dataSource.manager, runIds);
-  }
-
   private enqueue(work: () => Promise<void>): void {
     this.tail = this.tail.then(work).catch((error: unknown) => {
       this.logger.warn(`Wait log failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -79,9 +73,9 @@ export class RunWaitLog implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /** Brings the run's open stretch in line with its state. Gives the run as read, or null when there is none. */
-  private async record(manager: EntityManager, key: string): Promise<FigureRun | null> {
+  private async record(manager: EntityManager, key: string): Promise<SeenRun | null> {
     const run = await manager.findOne(RunEntity, {
-      select: { ...FIGURE_RUN_COLUMNS, state: true, stateReason: true },
+      select: { ...FIGURE_RUN_COLUMNS, state: true, stateReason: true, currentStep: true, stepStartedAt: true },
       where: { key },
     });
     if (!run) return null;

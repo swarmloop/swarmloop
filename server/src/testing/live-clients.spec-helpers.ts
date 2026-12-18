@@ -3,6 +3,7 @@ import { KeptOverview } from '../api/overview/figures/kept-overview';
 import { AllTimeFactsService } from '../api/overview/all-time-facts';
 import { RunWaitLog } from '../history/waits/run-wait.log';
 import { FinalFiguresStore } from '../history/figures/final-figures.store';
+import { RunEtaKeeper } from '../pipeline/run-eta-keeper';
 import { io, type Socket } from 'socket.io-client';
 import type { FlowView, OverviewRange, RunSummary } from '../contract/api';
 import type { ListPart } from '../contract/views/live';
@@ -309,10 +310,13 @@ export async function published(): Promise<void> {
   await delivered();
 }
 
-/** The ends of the write chains that a change sets going: the wait log, the final figures and the Overview answers. */
+/** The ends of the write chains that a change sets going: the wait log, the estimates it makes the keeper work out, the final figures and the Overview answers. */
 async function idleOwners(): Promise<void> {
   const app = served?.app;
   if (!app) return;
+  await app.get(RunWaitLog).idle();
+  // The keeper stores the estimate of a changed run, which the wait log hears again: both end before the batch goes out.
+  await app.get(RunEtaKeeper).idle();
   await app.get(RunWaitLog).idle();
   await app.get(FinalFiguresStore).idle();
   await app.get(AllTimeFactsService).idle();

@@ -28,7 +28,8 @@
   "dependsOn": [],
   "eta": {
     "doneAt": null,
-    "leftMs": null
+    "leftMs": null,
+    "why": "person"
   },
   "items": [],
   "key": "PROJ-803",

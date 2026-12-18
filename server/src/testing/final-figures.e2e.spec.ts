@@ -127,7 +127,7 @@ describe('the final figures of a run', () => {
           fresh.onModuleDestroy();
         }
       };
-      expect((await etas.table()).plain.steps.implement).toBeGreaterThan(0);
+      expect((await etas.table()).plain.steps.implement).toEqual([3_600_000]);
       expect(await etas.table()).toEqual(await freshTable());
 
       await app.get(RunCommandsService).replay('plain-1', 'implement', 'Once more');
@@ -146,7 +146,7 @@ describe('the final figures of a run', () => {
       const shown = await costsShown(app);
       expect(shown.page['plain-1']).toBe(7);
       expect(shown.done['shop/1']).toMatchObject({ usd: 13 });
-      expect((await etas.table()).plain.steps.implement).toBeGreaterThan(0);
+      expect((await etas.table()).plain.steps.implement).toEqual([3_600_000]);
       expect(await etas.table()).toEqual(await freshTable());
     }));
 });

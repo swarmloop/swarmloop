@@ -1,6 +1,7 @@
 import type { RunSummary } from '../../../contract/api';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { REASON } from '../../../contract/states/run-state';
+import { TAKES_LONGER, WAITS_FOR_YOU } from '../../../contract/views/eta';
 import { runningNow } from './running-now';
 
 function row(key: string, extra: Partial<RunSummary> = {}): RunSummary {
@@ -64,6 +65,20 @@ describe('runningNow', () => {
       ownUsd: 0,
       tasks: [],
     });
+  });
+
+  it('tells a run and a task that take longer than usual apart from one that waits for a person', () => {
+    const rows = [
+      row('epic', { ...epicWaiting, eta: TAKES_LONGER }),
+      row('s1', { parentKey: 'epic', taskId: 't1', eta: TAKES_LONGER }),
+      row('s2', { parentKey: 'epic', taskId: 't2', eta: WAITS_FOR_YOU }),
+    ];
+    const [run] = runningNow(rows).runs;
+    expect(run).toMatchObject({ etaAt: null, takesLonger: true });
+    expect(run.tasks.map((task) => [task.key, task.etaAt, task.takesLonger])).toEqual([
+      ['s1', null, true],
+      ['s2', null, false],
+    ]);
   });
 
   it('describes an epic with its totals, its own spend and its tasks with their words', () => {

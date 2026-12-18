@@ -1,35 +1,22 @@
 import type { LiveChange } from '../../../live/change';
 
 /** A part of a run list row that is read apart from the run's own row. */
-export type RowPart =
-  'row' | 'state' | 'waits' | 'duration' | 'figures' | 'plan' | 'requirements' | 'relaunch' | 'label';
+export type RowPart = 'row' | 'state' | 'duration' | 'figures' | 'plan' | 'requirements' | 'label';
 
 /** Every part: what a run the list does not keep yet is read with. */
-export const ALL_PARTS: readonly RowPart[] = [
-  'row',
-  'state',
-  'waits',
-  'duration',
-  'figures',
-  'plan',
-  'requirements',
-  'relaunch',
-  'label',
-];
+export const ALL_PARTS: readonly RowPart[] = ['row', 'state', 'duration', 'figures', 'plan', 'requirements', 'label'];
 
 /** The run columns each part is worked out from. */
 const COLUMN_PARTS: ReadonlyArray<[RowPart, readonly string[]]> = [
   ['state', ['status', 'currentStep', 'state', 'stateReason', 'mergeOutcome']],
-  ['waits', ['status', 'state', 'stateReason']],
-  ['relaunch', ['status', 'currentStep']],
   ['duration', ['status', 'doneAt', 'endedAt', 'activeMs', 'finalFigures']],
   ['figures', ['status', 'doneAt', 'endedAt', 'spentUsd', 'finalFigures']],
   ['requirements', ['title']],
   ['label', ['backlogId', 'taskId']],
 ];
 
-/** The parts a change of the pipeline's claim on a run feeds: its own state, and the waits that go with it. */
-export const CLAIM_PARTS: readonly RowPart[] = ['state', 'waits'];
+/** The parts a change of the pipeline's claim on a run feeds: its own state. */
+export const CLAIM_PARTS: readonly RowPart[] = ['state'];
 
 /** The columns of a child that feed a part of its parent's row: a new place under a parent changes the parent's plan. */
 const PARENT_PARTS: ReadonlyArray<[RowPart, readonly string[]]> = [['plan', ['parentRunId']]];
@@ -46,6 +33,7 @@ const PARENT_COLUMNS: readonly string[] = [
   'endedAt',
   'parentRunId',
   'taskId',
+  'eta',
 ];
 
 /** The parts of a row a change feeds; none when the change touches nothing the row shows. */
@@ -62,7 +50,7 @@ export function partsOf(change: LiveChange): RowPart[] {
       if (change.document === 'subtasks') return ['plan'];
       return change.document === 'requirements' ? ['requirements'] : [];
     case 'visit':
-      return ['duration', 'relaunch'];
+      return ['duration'];
     case 'label':
       return ['label'];
     case 'agent':

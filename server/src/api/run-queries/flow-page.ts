@@ -36,7 +36,7 @@ import { briefOf } from '../run-view/flow/brief';
 import { dependencyChips } from '../run-view/flow/dependencies';
 import { latest, metrics, phases, returns, runName } from '../run-view/flow/flow';
 import { parentOf } from '../run-view/flow/merge-wait';
-import { openRelaunch, relaunchViews } from '../run-view/flow/relaunch';
+import { openRelaunch, relaunchViews } from '../../pipeline/relaunch';
 import { withRestartWait } from '../run-view/flow/restart-wait';
 import { reason, sentence, withSkip } from '../run-view/flow/waiting';
 import { mergeRequestViews } from '../run-view/merge-requests';
@@ -214,9 +214,8 @@ async function brief(reads: PageReads): Promise<Partial<FlowView>> {
 async function tasks(reads: PageReads): Promise<Partial<FlowView>> {
   const { run, documents, shown, sources } = reads;
   const children = await reads.children();
-  const { state } = await reads.state();
   return {
-    ...(await tasksAndEta(sources.tasks, run, documents, children, state)),
+    ...(await tasksAndEta(sources.tasks, run, documents, children)),
     ...epicTotal(shown, children, (line) => line.spentUsd, sources.clock.now()),
   };
 }

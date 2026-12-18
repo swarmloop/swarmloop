@@ -18,6 +18,7 @@ export function liveRun(extra: Partial<LiveRun> = {}): LiveRun {
     reason: null,
     currentStep: 'implement',
     stepStartedAt: null,
+    stepEnteredAt: null,
     waits: [],
     ...extra,
   };

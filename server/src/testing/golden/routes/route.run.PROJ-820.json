@@ -18,8 +18,8 @@
   "delivery": [],
   "dependsOn": [],
   "eta": {
-    "doneAt": "2026-12-01T00:01:00.000Z",
-    "leftMs": 60000
+    "doneAt": "2026-01-01T00:45:42.857Z",
+    "leftMs": 0
   },
   "items": [],
   "key": "PROJ-820",

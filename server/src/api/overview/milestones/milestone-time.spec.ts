@@ -1,12 +1,15 @@
+import { TAKES_LONGER, WAITS_FOR_YOU } from '../../../contract/views/eta';
 import { sumTimes, timeOf } from './milestone-time';
 import { taskRow } from './task-rows.spec-helpers';
 
 const NOW = Date.parse('2026-11-10T08:00:00.000Z');
 const DAY = 86_400_000;
+/** An estimate with a time: `ms` left of `NOW`. */
+const eta = (ms: number) => ({ leftMs: ms, doneAt: new Date(NOW + ms).toISOString() });
 
 describe('timeOf', () => {
   it('is not started while every task is planned', () => {
-    const time = timeOf({ rows: [taskRow(1, 'blocked', { planned: 1 })], status: 'queued', now: NOW, leftMs: null });
+    const time = timeOf({ rows: [taskRow(1, 'blocked', { planned: 1 })], status: 'queued', now: NOW, eta: null });
     expect(time).toEqual({
       startedAt: null,
       endAt: null,
@@ -24,7 +27,7 @@ describe('timeOf', () => {
       taskRow(2, 'running', { createdAt: '2026-11-08T08:00:00.000Z' }),
       taskRow(3, 'blocked', { planned: 1, createdAt: '2026-11-01T08:00:00.000Z' }),
     ];
-    expect(timeOf({ rows, status: 'active', now: NOW, leftMs: DAY })).toEqual({
+    expect(timeOf({ rows, status: 'active', now: NOW, eta: eta(DAY) })).toEqual({
       startedAt: '2026-11-06T08:00:00.000Z',
       endAt: '2026-11-11T08:00:00.000Z',
       finished: false,
@@ -36,11 +39,23 @@ describe('timeOf', () => {
   });
 
   it('has no end without an estimate, and says why in words', () => {
-    const waits = timeOf({ rows: [taskRow(1, 'blocked')], status: 'active', now: NOW, leftMs: null });
+    const waits = timeOf({ rows: [taskRow(1, 'blocked')], status: 'active', now: NOW, eta: null });
     expect(waits).toMatchObject({ endAt: null, leftMs: null, percentOfTime: null });
     expect(waits.noEstimate).toBe('no estimate while a task waits for you');
-    const none = timeOf({ rows: [taskRow(1, 'merged')], status: 'active', now: NOW, leftMs: null });
+    const none = timeOf({ rows: [taskRow(1, 'merged')], status: 'active', now: NOW, eta: null });
     expect(none.noEstimate).toBe('nothing left to estimate');
+    const person = timeOf({ rows: [taskRow(1, 'blocked')], status: 'active', now: NOW, eta: WAITS_FOR_YOU });
+    expect(person.noEstimate).toBe('no estimate while a task waits for you');
+  });
+
+  it('says it takes longer than usual, with no end, when the estimate has no time for that reason', () => {
+    const time = timeOf({ rows: [taskRow(1, 'running')], status: 'active', now: NOW, eta: TAKES_LONGER });
+    expect(time).toMatchObject({
+      endAt: null,
+      leftMs: null,
+      percentOfTime: null,
+      noEstimate: 'takes longer than usual',
+    });
   });
 
   it('keeps the final figures of an accepted milestone: from the start to the latest merge', () => {
@@ -48,7 +63,7 @@ describe('timeOf', () => {
       taskRow(1, 'merged', { createdAt: '2026-11-01T08:00:00.000Z', doneAt: '2026-11-03T08:00:00.000Z' }),
       taskRow(2, 'merged', { createdAt: '2026-11-02T08:00:00.000Z', doneAt: '2026-11-05T08:00:00.000Z' }),
     ];
-    expect(timeOf({ rows, status: 'accepted', now: NOW, leftMs: 5 })).toEqual({
+    expect(timeOf({ rows, status: 'accepted', now: NOW, eta: eta(5) })).toEqual({
       startedAt: '2026-11-01T08:00:00.000Z',
       endAt: '2026-11-05T08:00:00.000Z',
       finished: true,
@@ -65,13 +80,13 @@ describe('sumTimes', () => {
     rows: [taskRow(1, 'merged', { createdAt: '2026-11-01T08:00:00.000Z', doneAt: '2026-11-03T08:00:00.000Z' })],
     status: 'accepted',
     now: NOW,
-    leftMs: null,
+    eta: null,
   });
   const open = timeOf({
     rows: [taskRow(2, 'running', { createdAt: '2026-11-06T08:00:00.000Z' })],
     status: 'active',
     now: NOW,
-    leftMs: DAY,
+    eta: eta(DAY),
   });
 
   it('is finished only when all are, from the earliest start to the latest end', () => {
@@ -86,7 +101,7 @@ describe('sumTimes', () => {
   });
 
   it('has no end while one open milestone has none, with its reason', () => {
-    const none = timeOf({ rows: [taskRow(3, 'blocked')], status: 'active', now: NOW, leftMs: null });
+    const none = timeOf({ rows: [taskRow(3, 'blocked')], status: 'active', now: NOW, eta: null });
     expect(sumTimes([done, none], NOW)).toMatchObject({ endAt: null, noEstimate: none.noEstimate });
   });
 

@@ -36,8 +36,8 @@ describe('figureKeysOf', () => {
 });
 
 describe('mergeChanged', () => {
-  it('holds for a merge outcome, state, status or task status column', () => {
-    for (const column of ['mergeOutcome', 'state', 'status', 'taskStatus']) {
+  it('holds for a merge outcome, state, status, task status or stored estimate column', () => {
+    for (const column of ['mergeOutcome', 'state', 'status', 'taskStatus', 'eta']) {
       expect(mergeChanged([run('a', column)])).toBe(true);
     }
   });

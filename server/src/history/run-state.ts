@@ -194,6 +194,9 @@ export function liveState(run: StoredRow, live: LiveFacts): DerivedState {
 /** The columns that hold a run's stored state, for a read that takes them. */
 export const STATE_READ_COLUMNS = ['state', 'stateReason'] as const;
 
+/** The state columns of a run row, as a reader of the run takes them. */
+export type StoredStateColumns = Pick<RunEntity, (typeof STATE_READ_COLUMNS)[number]>;
+
 /** The state columns a run's agent start wait is stored in. */
 export type StartWaitColumns = Pick<RunEntity, 'state' | 'stateReason'>;
 

@@ -1,12 +1,12 @@
-import type { RelaunchView } from '../../../contract/commands/relaunch';
-import { PHASE_STEPS, STEPS } from '../../../contract/steps/steps';
-import type { PhaseName } from '../../../contract/steps/steps';
-import { normalizePhases } from '../../../core/errors/pipeline-result';
-import type { DocumentEntity, FlowEntity, RunEntity, StepStatEntity } from '../../../history/entities';
-import type { FlowRepository } from '../../../history/documents/flow.repository';
-import type { VisitRepository } from '../../../history/visits/visit.repository';
-import { ARTIFACTS } from '../../../steps/contract/artifacts';
-import { handoffSection } from '../../../steps/shared/visits/handoff';
+import type { RelaunchView } from '../contract/commands/relaunch';
+import { PHASE_STEPS, STEPS } from '../contract/steps/steps';
+import type { PhaseName } from '../contract/steps/steps';
+import { normalizePhases } from '../core/errors/pipeline-result';
+import type { DocumentEntity, FlowEntity, RunEntity, StepStatEntity } from '../history/entities';
+import type { FlowRepository } from '../history/documents/flow.repository';
+import type { VisitRepository } from '../history/visits/visit.repository';
+import { ARTIFACTS } from '../steps/contract/artifacts';
+import { handoffSection } from '../steps/shared/visits/handoff';
 
 /** The flow rows a relaunch is read from. */
 type RebaseRow = Pick<FlowEntity, 'phases' | 'fromStep' | 'createdAt'>;

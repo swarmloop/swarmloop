@@ -25,8 +25,8 @@
         "usd": 0.42
       },
       "eta": {
-        "doneAt": "2026-12-01T02:45:42.857Z",
-        "leftMs": 9942857.142857142
+        "doneAt": "2026-12-01T00:40:00.000Z",
+        "leftMs": 2400000
       },
       "key": "PROJ-810",
       "lastPassFailure": null,
@@ -56,7 +56,8 @@
       "endedAt": "2026-01-01T00:00:00.000Z",
       "eta": {
         "doneAt": null,
-        "leftMs": null
+        "leftMs": null,
+        "why": "person"
       },
       "key": "PROJ-803",
       "lastPassFailure": null,
@@ -86,8 +87,8 @@
       "currentStep": "implement",
       "durationMs": 300000,
       "eta": {
-        "doneAt": "2026-12-01T00:45:42.857Z",
-        "leftMs": 2742857.1428571427
+        "doneAt": "2026-01-01T00:45:42.857Z",
+        "leftMs": 0
       },
       "key": "PROJ-802",
       "lastPassFailure": null,
@@ -112,8 +113,8 @@
       "currentStep": "implement",
       "durationMs": 0,
       "eta": {
-        "doneAt": "2026-12-01T00:01:00.000Z",
-        "leftMs": 60000
+        "doneAt": "2026-01-01T00:45:42.857Z",
+        "leftMs": 0
       },
       "key": "PROJ-820",
       "lastPassFailure": null,

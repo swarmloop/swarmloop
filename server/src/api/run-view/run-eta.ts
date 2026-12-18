@@ -1,78 +1,71 @@
 import type { RunEta } from '../../contract/views/eta';
-import { shownTaskState, type Subtask } from '../../contract/steps/subtask';
+import { shownTaskState, type Subtask, type TaskRunState } from '../../contract/steps/subtask';
 import { epicEta } from '../../eta/epic-eta';
-import type { EtaTable, LiveRun, TaskInput } from '../../eta/eta.types';
-import { etaAfter, runEta } from '../../eta/run-eta';
+import type { EtaTable, TaskInput } from '../../eta/eta.types';
+import { etaAfter } from '../../eta/run-eta';
 import { SEED_RUN_MS } from '../../eta/seed';
-import { runKind } from '../../eta/working-time';
-import type { RunRow } from '../../history/runs/reads/listed-runs';
-import type { RunWaitEntity } from '../../history/waits/run-wait.entity';
-import type { OwnState } from './own-state';
 
-/** The own run of each task, by task id, as the estimate reads it. */
-type TaskLives = ReadonlyMap<string, LiveRun>;
+/** The own run of each task, by task id, as far as its shown state needs it. */
+type TaskStates = ReadonlyMap<string, TaskRunState>;
 
-/** A run that has not ended, as the estimate reads it: its own state and the stretches it did not work in. */
-export function liveRunOf(run: RunRow, own: OwnState, waits: readonly RunWaitEntity[], relaunch?: string[]): LiveRun {
-  return {
-    kind: runKind({ parentRunId: run.parentRunId?.toString(), epicAt: run.epicAt }),
-    state: own.state,
-    reason: own.stateReason ?? null,
-    currentStep: run.currentStep,
-    stepStartedAt: run.stepStartedAt,
-    waits: waits.map((wait) => ({ from: wait.startedAt, to: wait.endedAt })),
-    ...(relaunch ? { relaunch } : {}),
-  };
-}
+/** The stored estimate of each task's own run, by task id; a run with none is left out. */
+type TaskEtas = ReadonlyMap<string, RunEta>;
 
-function taskInputs(plan: readonly Subtask[], lives: TaskLives): TaskInput[] {
+function taskInputs(plan: readonly Subtask[], states: TaskStates, etas: TaskEtas): TaskInput[] {
   return plan.map((task) => {
-    const run = lives.get(task.id);
+    const eta = etas.get(task.id);
     return {
       id: task.id,
-      status: shownTaskState(task, run),
+      status: shownTaskState(task, states.get(task.id)),
       depends: task.depends,
-      ...(run ? { run } : {}),
+      ...(eta ? { eta } : {}),
     };
   });
 }
 
 /**
- * The estimate of a run for every view: `undefined` when it has ended, `WAITS_FOR_YOU` when it waits for a person. A run with
- * a plan of tasks is an epic; its tasks are the plan's, each with its own run.
+ * The estimate of a run for every view, from the stored estimates of the run and of its tasks' runs: `undefined` when
+ * it has none, `WAITS_FOR_YOU` when it waits for a person, `TAKES_LONGER` when it has run longer than every earlier
+ * run. A run with a plan of tasks is an epic; its tasks are the plan's, each with its own run.
  */
 export function runViewEta(
-  run: LiveRun,
+  own: RunEta | undefined,
+  parentStep: string,
   plan: readonly Subtask[] | undefined,
-  lives: TaskLives,
+  states: TaskStates,
+  etas: TaskEtas,
   table: EtaTable,
   parallel: number,
   now: number,
 ): RunEta | undefined {
-  const at = new Date(now).toISOString();
   if (!plan || plan.length === 0) {
-    return runEta(run, table, at);
+    return own;
   }
-  return epicEta(run, taskInputs(plan, lives), table, parallel, at);
+  return epicEta(parentStep, own, taskInputs(plan, states, etas), table, parallel, new Date(now).toISOString());
 }
 
-/** The estimate of each running, waiting or pending task of the plan, by task id; a task that waits for a person has WAITS_FOR_YOU. */
+/**
+ * The estimate of each running, waiting or pending task of the plan, by task id: the stored one of its run, or the
+ * whole-run number for a task not started. A task that waits for a person has WAITS_FOR_YOU.
+ */
 export function taskEtas(
   plan: readonly Subtask[],
-  lives: TaskLives,
+  states: TaskStates,
+  etas: TaskEtas,
   table: EtaTable,
   now: number,
 ): Map<string, RunEta> {
-  const at = new Date(now).toISOString();
-  const etas = new Map<string, RunEta>();
-  for (const task of taskInputs(plan, lives)) {
+  const shown = new Map<string, RunEta>();
+  for (const task of taskInputs(plan, states, etas)) {
     if (task.status !== 'running' && task.status !== 'waiting' && task.status !== 'pending') {
       continue;
     }
-    const eta = task.run ? runEta(task.run, table, at) : etaAfter(table.subtask.whole ?? SEED_RUN_MS, at);
+    const eta = states.has(task.id)
+      ? task.eta
+      : etaAfter(table.subtask.whole ?? SEED_RUN_MS, new Date(now).toISOString());
     if (eta) {
-      etas.set(task.id, eta);
+      shown.set(task.id, eta);
     }
   }
-  return etas;
+  return shown;
 }
