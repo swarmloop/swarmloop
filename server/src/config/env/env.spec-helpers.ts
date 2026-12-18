@@ -88,6 +88,7 @@ export function testEnv(overrides: Partial<SwarmloopEnv> = {}): SwarmloopEnv {
     DATABASE_NAME: 'swarmloop',
     DATABASE_USER: 'swarmloop',
     DATABASE_PASSWORD: '',
+    DATABASE_PASSWORD_FILE: '',
     DATABASE_POOL: 10,
     ...(overrides.SWARMLOOP_ROOT !== undefined && hasDatabase(overrides.SWARMLOOP_ROOT)
       ? databaseEnv(overrides.SWARMLOOP_ROOT)

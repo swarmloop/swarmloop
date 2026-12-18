@@ -126,6 +126,7 @@ export const envSchema = Joi.object({
   DATABASE_NAME: Joi.string(),
   DATABASE_USER: Joi.string(),
   DATABASE_PASSWORD: Joi.string().allow(''),
+  DATABASE_PASSWORD_FILE: Joi.string().allow(''),
   DATABASE_POOL: Joi.number().integer().min(1),
 }).messages({
   'any.only': '{{#label}} has unknown value {{#value}}',

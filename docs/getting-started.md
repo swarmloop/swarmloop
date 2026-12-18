@@ -29,6 +29,8 @@ Your project will differ.
 You need Docker.
 No `.env`, no Jira and no CI are needed to start.
 The database lives in the Docker volume `swarmloop-postgres`.
+Its password is made at the first start and kept in the Docker volume `swarmloop-database-password`.
+To choose it, set `DATABASE_PASSWORD` in `.env` before the first start, since a later value no longer matches the database.
 The rest of the data (each run's folder with its logs, backups and secrets) lives in the Docker volume `swarmloop-data`.
 A release ships `compose.yml` and `move-to-volumes.sh`, the script for the one-time move of an older install.
 Install the latest release into an empty folder, which pulls the images:
