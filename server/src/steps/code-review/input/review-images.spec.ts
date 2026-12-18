@@ -36,13 +36,13 @@ function mountWith(name: string, design: object | null, withScreens = true): San
 describe('reviewImages', () => {
   it('lists the latest checks round, the references and mockups, the image attachments and the rules path', async () => {
     const images = imagesDir(config, 'R-1');
-    touch(images, 'checks/1/overview-20x10.png');
-    touch(images, 'checks/2/overview-20x10.png');
-    touch(images, 'checks/10/overview-20x10.png');
-    touch(images, 'checks/10/overview-390x844.png');
-    touch(images, 'plan/1/mockup-overview-20x10.png');
-    touch(images, 'plan/1/reference-overview-20x10.png');
-    touch(images, 'implement/1/overview-20x10.png');
+    touch(images, 'checks/1/overview-20x10-light.png');
+    touch(images, 'checks/2/overview-20x10-light.png');
+    touch(images, 'checks/10/overview-20x10-light.png');
+    touch(images, 'checks/10/overview-390x844-light.png');
+    touch(images, 'plan/1/mockup-overview-20x10-light.png');
+    touch(images, 'plan/1/reference-overview-20x10-light.png');
+    touch(images, 'implement/1/overview-20x10-light.png');
     touch(attachmentsDir(config, 'R-1'), 'sketch.jpg');
     touch(attachmentsDir(config, 'R-1'), 'notes.txt');
     const section = await reviewImages(config, 'R-1', mountWith('rules', { rules: 'docs/RULES.md' }));
@@ -50,10 +50,10 @@ describe('reviewImages', () => {
     const lines = section?.body.split('\n') ?? [];
     expect(lines).toEqual(
       expect.arrayContaining([
-        '- /work/brief/images/checks/10/overview-20x10.png',
-        '- /work/brief/images/checks/10/overview-390x844.png',
-        '- /work/brief/images/plan/1/mockup-overview-20x10.png',
-        '- /work/brief/images/plan/1/reference-overview-20x10.png',
+        '- /work/brief/images/checks/10/overview-20x10-light.png',
+        '- /work/brief/images/checks/10/overview-390x844-light.png',
+        '- /work/brief/images/plan/1/mockup-overview-20x10-light.png',
+        '- /work/brief/images/plan/1/reference-overview-20x10-light.png',
         '- /work/brief/attachments/sketch.jpg',
         'The design rules of the project are in docs/RULES.md.',
       ]),
@@ -66,14 +66,24 @@ describe('reviewImages', () => {
 
   it('pairs each screenshot of a page judged by look with the mockup render of the same size', async () => {
     const images = imagesDir(config, 'R-4');
-    touch(images, 'checks/1/overview-20x10.png');
-    touch(images, 'checks/2/overview-20x10.png');
+    touch(images, 'checks/1/overview-20x10-light.png');
+    touch(images, 'checks/2/overview-20x10-light.png');
     const looks = [
       {
         page: 'overview',
         renders: [
-          { width: 20, height: 10, path: '/work/brief/images/plan/3/mockup-overview-20x10.png' },
-          { width: 390, height: 844, path: '/work/brief/images/plan/3/mockup-overview-390x844.png' },
+          {
+            width: 20,
+            height: 10,
+            scheme: 'light' as const,
+            path: '/work/brief/images/plan/3/mockup-overview-20x10-light.png',
+          },
+          {
+            width: 390,
+            height: 844,
+            scheme: 'light' as const,
+            path: '/work/brief/images/plan/3/mockup-overview-390x844-light.png',
+          },
         ],
       },
     ];
@@ -81,8 +91,8 @@ describe('reviewImages', () => {
     const lines = section?.body.split('\n') ?? [];
     expect(lines).toEqual(
       expect.arrayContaining([
-        '- overview, 20x10: /work/brief/images/checks/2/overview-20x10.png against the mockup render /work/brief/images/plan/3/mockup-overview-20x10.png',
-        '- overview, 390x844: no screenshot in the latest round against the mockup render /work/brief/images/plan/3/mockup-overview-390x844.png',
+        '- overview, 20x10, light: /work/brief/images/checks/2/overview-20x10-light.png against the mockup render /work/brief/images/plan/3/mockup-overview-20x10-light.png',
+        '- overview, 390x844, light: no screenshot in the latest round against the mockup render /work/brief/images/plan/3/mockup-overview-390x844-light.png',
       ]),
     );
     expect(section?.body).toContain('every visible difference is a return');
@@ -90,16 +100,22 @@ describe('reviewImages', () => {
   });
 
   it('pairs the screenshot of a page with an approved picture at its first size, and judges it strictly by its place in the epic', async () => {
-    touch(imagesDir(config, 'R-6'), 'checks/1/overview-1440x900.png');
+    touch(imagesDir(config, 'R-6'), 'checks/1/overview-1440x900-light.png');
     const picture = '/work/brief/epics/EPIC-1/attachments/overview.png';
-    const looks = [{ page: 'overview', pictures: [picture], renders: [{ width: 1440, height: 900, path: picture }] }];
+    const looks = [
+      {
+        page: 'overview',
+        pictures: [picture],
+        renders: [{ width: 1440, height: 900, scheme: 'light' as const, path: picture }],
+      },
+    ];
 
     const part = await reviewImages(config, 'R-6', mountWith('picture-part', {}), looks, true);
     const top = await reviewImages(config, 'R-6', mountWith('picture-top', {}), looks, false);
 
     for (const section of [part, top]) {
       expect(section?.body).toContain(
-        `- overview, 1440x900: /work/brief/images/checks/1/overview-1440x900.png against the approved picture ${picture}`,
+        `- overview, 1440x900, light: /work/brief/images/checks/1/overview-1440x900-light.png against the approved picture ${picture}`,
       );
       expect(section?.body).toContain('A page with approved pictures is judged strictly by each of them');
       expect(section?.body).toContain('listed region by region');
@@ -110,8 +126,28 @@ describe('reviewImages', () => {
     expect(top?.body).not.toContain('only the piece');
   });
 
+  it('pairs a dark approved picture with the dark screenshot of its page, and not the light one', async () => {
+    touch(imagesDir(config, 'R-8'), 'checks/1/overview-1440x900-light.png');
+    touch(imagesDir(config, 'R-8'), 'checks/1/overview-1440x900-dark.png');
+    const picture = '/work/brief/attachments/dark.png';
+    const looks = [
+      {
+        page: 'overview',
+        pictures: [picture],
+        renders: [{ width: 1440, height: 900, scheme: 'dark' as const, path: picture }],
+      },
+    ];
+    const section = await reviewImages(config, 'R-8', mountWith('dark-picture', {}), looks);
+    const pairs = (section?.body.split('\n') ?? []).filter(
+      (line) => line.startsWith('- ') && line.includes(' against '),
+    );
+    expect(pairs).toEqual([
+      `- overview, 1440x900, dark: /work/brief/images/checks/1/overview-1440x900-dark.png against the approved picture ${picture}`,
+    ]);
+  });
+
   it('pairs the screenshot of a page with each of its approved pictures, the whole page and a piece, on its own line', async () => {
-    touch(imagesDir(config, 'R-7'), 'checks/1/overview-1440x900.png');
+    touch(imagesDir(config, 'R-7'), 'checks/1/overview-1440x900-light.png');
     const whole = '/work/brief/attachments/backlog-approved.png';
     const panel = '/work/brief/attachments/backlogs-panel-approved.png';
     const looks = [
@@ -119,33 +155,33 @@ describe('reviewImages', () => {
         page: 'overview',
         pictures: [whole, panel],
         renders: [
-          { width: 1440, height: 900, path: whole },
-          { width: 1440, height: 900, path: panel },
+          { width: 1440, height: 900, scheme: 'light' as const, path: whole },
+          { width: 1440, height: 900, scheme: 'light' as const, path: panel },
         ],
       },
     ];
 
     const section = await reviewImages(config, 'R-7', mountWith('two-pictures', {}), looks, true);
 
-    const screenshot = '/work/brief/images/checks/1/overview-1440x900.png';
+    const screenshot = '/work/brief/images/checks/1/overview-1440x900-light.png';
     expect(section?.body.split('\n')).toEqual(
       expect.arrayContaining([
-        `- overview, 1440x900: ${screenshot} against the approved picture ${whole}`,
-        `- overview, 1440x900: ${screenshot} against the approved picture ${panel}`,
+        `- overview, 1440x900, light: ${screenshot} against the approved picture ${whole}`,
+        `- overview, 1440x900, light: ${screenshot} against the approved picture ${panel}`,
       ]),
     );
     expect(section?.body).toContain('judged strictly by each of them, the whole page and its pieces');
   });
 
   it('adds no look lines without a judged page, so the section is today’s', async () => {
-    touch(imagesDir(config, 'R-5'), 'checks/1/overview-20x10.png');
+    touch(imagesDir(config, 'R-5'), 'checks/1/overview-20x10-light.png');
     const section = await reviewImages(config, 'R-5', mountWith('plain', {}), []);
     expect(section?.body).not.toContain('mockup render');
     expect(section?.body).not.toContain('region by region');
   });
 
   it('takes the design rules of the first repository that names screens', async () => {
-    touch(imagesDir(config, 'R-3'), 'checks/1/overview-20x10.png');
+    touch(imagesDir(config, 'R-3'), 'checks/1/overview-20x10-light.png');
     const noScreens = mountWith('no-screens', {}, false);
     const both = [...noScreens, ...mountWith('second', { rules: 'docs/SECOND.md' })];
     const section = await reviewImages(config, 'R-3', both);
@@ -155,7 +191,7 @@ describe('reviewImages', () => {
 
   it('is null when the run has no checks folder or its round is empty', async () => {
     const mounts = mountWith('empty', {});
-    touch(imagesDir(config, 'R-2'), 'plan/1/mockup-overview-20x10.png');
+    touch(imagesDir(config, 'R-2'), 'plan/1/mockup-overview-20x10-light.png');
     expect(await reviewImages(config, 'R-2', mounts)).toBeNull();
     mkdirSync(join(imagesDir(config, 'R-2'), 'checks', '1'), { recursive: true });
     expect(await reviewImages(config, 'R-2', mounts)).toBeNull();

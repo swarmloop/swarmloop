@@ -96,30 +96,54 @@ describe('answerRenders', () => {
       expect.objectContaining({ key: KEY, step: 'implement', round: '1', pages: ['overview'] }),
     ]);
     expect(launches).toHaveLength(1);
-    expect(launches[0]?.prompt).toContain('/work/brief/images/implement/1/overview-20x10.png');
+    expect(launches[0]?.prompt).toContain('/work/brief/images/implement/1/overview-20x10-light.png');
     expect(launches[0]?.freshPrompt).toContain('FULL');
     expect(launches[0]?.images).toMatchObject({ containerPath: '/work/brief/images', readonly: true });
     expect(value.summary).toEqual(['done']);
   });
 
   it('names the mockup render of the same size beside the image of a judged page', async () => {
-    const mockup = '/work/brief/images/plan/1/mockup-overview-20x10.png';
-    const judged = { ...offer, looks: [{ page: 'overview', renders: [{ width: 20, height: 10, path: mockup }] }] };
+    const mockup = '/work/brief/images/plan/1/mockup-overview-20x10-light.png';
+    const judged = {
+      ...offer,
+      looks: [{ page: 'overview', renders: [{ width: 20, height: 10, scheme: 'light' as const, path: mockup }] }],
+    };
     const { launches } = await run([{}], { render: ['overview'] }, judged);
     expect(launches[0]?.prompt).toContain(
-      `/work/brief/images/implement/1/overview-20x10.png (overview, 20x10; compare with the mockup render ${mockup})`,
+      `/work/brief/images/implement/1/overview-20x10-light.png (overview, 20x10, light; compare with the mockup render ${mockup})`,
     );
+  });
+
+  it('names the mockup render of a scheme beside the image of that scheme only', async () => {
+    const dark = '/work/brief/images/plan/1/mockup-overview-20x10-dark.png';
+    const screens = { ...environment.screens, schemes: ['light', 'dark'] } as NonNullable<EnvironmentConfig['screens']>;
+    const render = { width: 20, height: 10, scheme: 'dark' as const, path: dark };
+    const judged = {
+      ...offer,
+      environment: { ...environment, screens },
+      looks: [{ page: 'overview', renders: [render] }],
+    };
+    const { launches } = await run([{}], { render: ['overview'] }, judged);
+    const prompt = launches[0]?.prompt ?? '';
+    expect(prompt).toContain('overview-20x10-light.png (overview, 20x10, light)');
+    expect(prompt).toContain(`overview-20x10-dark.png (overview, 20x10, dark; compare with the mockup render ${dark})`);
   });
 
   it('names the approved picture beside the image of a page that has one', async () => {
     const picture = '/work/brief/epics/EPIC-1/attachments/overview.png';
     const judged = {
       ...offer,
-      looks: [{ page: 'overview', pictures: [picture], renders: [{ width: 20, height: 10, path: picture }] }],
+      looks: [
+        {
+          page: 'overview',
+          pictures: [picture],
+          renders: [{ width: 20, height: 10, scheme: 'light' as const, path: picture }],
+        },
+      ],
     };
     const { launches } = await run([{}], { render: ['overview'] }, judged);
     expect(launches[0]?.prompt).toContain(
-      `/work/brief/images/implement/1/overview-20x10.png (overview, 20x10; compare with the approved picture ${picture})`,
+      `/work/brief/images/implement/1/overview-20x10-light.png (overview, 20x10, light; compare with the approved picture ${picture})`,
     );
   });
 
@@ -133,8 +157,8 @@ describe('answerRenders', () => {
           page: 'overview',
           pictures: [whole, panel],
           renders: [
-            { width: 20, height: 10, path: whole },
-            { width: 20, height: 10, path: panel },
+            { width: 20, height: 10, scheme: 'light' as const, path: whole },
+            { width: 20, height: 10, scheme: 'light' as const, path: panel },
           ],
         },
       ],
@@ -221,7 +245,12 @@ describe('renderOffer', () => {
 
   it('carries the pages judged by look that the provider names', async () => {
     const repo = project({ version: 1, image: 'node:22', screens });
-    const looks = [{ page: 'overview', renders: [{ width: 20, height: 10, path: '/work/brief/images/plan/1/m.png' }] }];
+    const looks = [
+      {
+        page: 'overview',
+        renders: [{ width: 20, height: 10, scheme: 'light' as const, path: '/work/brief/images/plan/1/m.png' }],
+      },
+    ];
     const made = await renderOffer(
       [{ hostPath: repo, containerPath: '/work/repo' }],
       ['overview'],

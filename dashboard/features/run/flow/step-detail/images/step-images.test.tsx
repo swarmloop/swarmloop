@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getRunFiles } from '../../../../../lib/endpoints/endpoints';
-import { runFilesView } from '../../../../../test/fixtures/fixtures';
+import { runFilesView, runImage } from '../../../../../test/fixtures/fixtures';
 import { StepImages } from './step-images';
 
 vi.mock('../../../../../lib/endpoints/endpoints', () => ({ getRunFiles: vi.fn() }));
@@ -20,12 +20,24 @@ describe('StepImages', () => {
     shown('checks');
 
     const round2 = (await screen.findByRole('heading', { name: 'Screenshots, round 2' })).parentElement as HTMLElement;
-    expect(within(round2).getByRole('button', { name: 'Home, 1440 by 900' })).toBeInTheDocument();
-    expect(within(round2).getByRole('button', { name: 'Home, 390 by 844' })).toBeInTheDocument();
+    expect(within(round2).getByRole('button', { name: 'Home, 1440 by 900, light' })).toBeInTheDocument();
+    expect(within(round2).getByRole('button', { name: 'Home, 390 by 844, light' })).toBeInTheDocument();
     const round1 = screen.getByRole('heading', { name: 'Screenshots, round 1' }).parentElement as HTMLElement;
     expect(within(round1).getAllByRole('button')).toHaveLength(1);
     expect(screen.queryByText(/mockup/i)).not.toBeInTheDocument();
     expect(getRunFiles).toHaveBeenCalledWith('run-1');
+  });
+
+  it('names the scheme of each picture, so the two pictures of one size can be told apart', async () => {
+    vi.mocked(getRunFiles).mockResolvedValue({
+      ...runFilesView(),
+      images: [runImage({ scheme: 'light' }), runImage({ scheme: 'dark' })],
+    });
+    shown('checks');
+
+    const round1 = (await screen.findByRole('heading', { name: 'Screenshots, round 1' })).parentElement as HTMLElement;
+    expect(within(round1).getByRole('button', { name: 'Home, 1440 by 900, light' })).toBeInTheDocument();
+    expect(within(round1).getByRole('button', { name: 'Home, 1440 by 900, dark' })).toBeInTheDocument();
   });
 
   it('shows the plan its mockups and the implement step its own screenshots', async () => {

@@ -3,6 +3,7 @@ import type { AppConfig } from '../../../config/env/env';
 import type { ScreensConfig } from '../../../environment/image/manifest-types';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunRepository } from '../../../history/runs/run.repository';
+import { screenSchemes } from '../../../environment/project/screens-schema';
 import { approvedLooks, resolvePicture } from '../../shared/screens/approved-looks';
 
 /** What the plan's check of its approved looks reads: the config for the files, the runs above, and their plan results. */
@@ -14,7 +15,7 @@ export interface LooksDeps {
 
 /**
  * The error lines of the approved looks a plan result names: a picture that is no file attached to the task or its epic,
- * a page that is not one of the project's screens, and a mockup for a page that has an approved picture (this plan's or
+ * a page that is not one of the project's screens, a scheme that is missing or that the screens do not draw, and a mockup for a page that has an approved picture (this plan's or
  * a run above it), since the picture is that page's mockup.
  */
 export async function looksErrors(
@@ -25,7 +26,8 @@ export async function looksErrors(
 ): Promise<string[]> {
   const errors: string[] = [];
   const pages = (screens?.pages ?? []).map((page) => page.name);
-  for (const { page, picture } of result.approvedLooks ?? []) {
+  const schemes = screenSchemes(screens);
+  for (const { page, picture, scheme } of result.approvedLooks ?? []) {
     if (!(await resolvePicture(deps, run, picture))) {
       errors.push(
         `approvedLooks: ${picture} is not a file attached to this task or its epic; name a picture from the Attachments section`,
@@ -33,6 +35,11 @@ export async function looksErrors(
     }
     if (!pages.includes(page)) {
       errors.push(`approvedLooks: ${page} is not a page of the project's screens (${pages.join(', ') || 'none'})`);
+    }
+    if (!scheme) {
+      errors.push(`approvedLooks: ${picture} names no scheme; name the scheme it shows, one of: ${schemes.join(', ')}`);
+    } else if (!schemes.includes(scheme)) {
+      errors.push(`approvedLooks: ${scheme} is not a scheme of the project's screens (${schemes.join(', ')})`);
     }
   }
   const pictured = new Set((await approvedLooks(run, deps, result.approvedLooks ?? [])).map((look) => look.page));
