@@ -146,6 +146,9 @@ export function doneLately(app: TestingModule): { service: DoneLatelyService; ro
   return { service, rows, close: () => rows.onModuleDestroy() };
 }
 
+/** How many plain runs `seedFinishedList` writes together. */
+const PLAIN_BATCH = 10;
+
 /**
  * A list of `total` finished runs: one created first that finished last, an epic with two subtasks, an accepted
  * milestone of three tasks, and plain runs that finished earlier. The log holds a row for each run that costs, and the
@@ -194,12 +197,18 @@ export async function seedFinishedList(
     1,
     tasks.map(([key]) => key),
   );
-  for (let n = 1; n <= total - 7; n++) {
-    await seedFinished(app, `plain-${n}`, {
-      at: '2026-01-01T00:00:00.000Z',
-      createdAt: new Date(Date.parse('2026-01-01T00:00:00.000Z') + n * 60_000).toISOString(),
-      usd: 0.5,
-      returns: returns[`plain-${n}`],
-    });
+  // The plain runs share nothing, so each batch writes together: one awaited write per run took 20 s for 300 runs.
+  for (let first = 1; first <= total - 7; first += PLAIN_BATCH) {
+    const batch = Array.from({ length: Math.min(PLAIN_BATCH, total - 7 - first + 1) }, (_, offset) => first + offset);
+    await Promise.all(
+      batch.map((n) =>
+        seedFinished(app, `plain-${n}`, {
+          at: '2026-01-01T00:00:00.000Z',
+          createdAt: new Date(Date.parse('2026-01-01T00:00:00.000Z') + n * 60_000).toISOString(),
+          usd: 0.5,
+          returns: returns[`plain-${n}`],
+        }),
+      ),
+    );
   }
 }
