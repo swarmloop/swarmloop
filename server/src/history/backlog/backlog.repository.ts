@@ -22,6 +22,7 @@ import {
   type BacklogEventRecord,
   type BacklogMessageRecord,
   type BacklogTaskInput,
+  type BacklogInput,
   type BacklogRecord,
   type BacklogTaskRecord,
   type BacklogTurnRecord,
@@ -220,7 +221,7 @@ export class BacklogRepository implements BacklogWriters {
     return reads.heldPlaces(this.dataSource.manager);
   }
 
-  saveBacklog(record: BacklogRecord): Promise<BacklogRecord> {
+  saveBacklog(record: BacklogInput): Promise<BacklogRecord> {
     return this.writers.saveBacklog(record);
   }
 

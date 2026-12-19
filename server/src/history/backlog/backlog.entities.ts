@@ -24,6 +24,14 @@ export class BacklogEntity {
 
   @Column({ name: 'created_at', type: 'text' })
   createdAt!: string;
+
+  /** When the backlog, one of its runs or one of its milestones last changed; null on a row written before it was kept. */
+  @Column({ name: 'changed_at', type: 'text', nullable: true })
+  changedAt!: string | null;
+
+  /** When the newest message of the planner chat was written; null while there is none. */
+  @Column({ name: 'last_message_at', type: 'text', nullable: true })
+  lastMessageAt!: string | null;
 }
 
 @Entity('backlog_milestones')
