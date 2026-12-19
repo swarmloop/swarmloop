@@ -35,55 +35,48 @@
       }
     ],
     [
-      "run",
+      "runs",
       {
-        "counts": {
-          "active": 4,
-          "all": 5,
-          "done": 1,
-          "needs-you": 1,
-          "planned": 2,
-          "working": 3
+        "page": {
+          "changed": {
+            "counts": {
+              "active": 4,
+              "all": 5,
+              "done": 1,
+              "needs-you": 1,
+              "planned": 2,
+              "working": 3
+            }
+          },
+          "removed": []
         },
-        "removed": [],
-        "rows": [
-          {
-            "backlog": {
-              "milestone": 3,
-              "name": "swarmloop",
-              "task": "search"
-            },
-            "createdAt": "2026-11-30T10:00:00Z",
-            "currentStep": "requirements",
-            "durationMs": 0,
-            "eta": {
-              "doneAt": "2026-01-01T01:20:00.000Z",
-              "leftMs": 4800000
-            },
-            "key": "PROJ-805",
-            "lastPassFailure": null,
-            "name": "Line 0 of search: change the field and prove it.",
-            "outcome": null,
-            "state": "waiting",
-            "stateReason": {
-              "code": "NOT_STARTED",
-              "message": "",
-              "on": "backlog",
-              "since": "2026-01-01T00:00:00.000Z"
-            },
-            "status": "waiting",
-            "stepStartedAt": null,
-            "steps": {
-              "blocked": 0,
-              "done": 0,
-              "running": 0,
-              "waiting": 13
-            },
-            "title": "Task search",
-            "updatedAt": "2026-01-01T00:00:00.000Z",
-            "usd": 0
-          }
-        ]
+        "query": {
+          "part": "active",
+          "q": ""
+        }
+      }
+    ],
+    [
+      "runs",
+      {
+        "page": {
+          "changed": {
+            "counts": {
+              "active": 4,
+              "all": 5,
+              "done": 1,
+              "needs-you": 1,
+              "planned": 2,
+              "working": 3
+            }
+          },
+          "removed": []
+        },
+        "query": {
+          "parent": "PROJ-810",
+          "part": "all",
+          "q": ""
+        }
       }
     ],
     [
@@ -257,55 +250,48 @@
       }
     ],
     [
-      "run",
+      "runs",
       {
-        "counts": {
-          "active": 4,
-          "all": 5,
-          "done": 1,
-          "needs-you": 1,
-          "planned": 2,
-          "working": 3
+        "page": {
+          "changed": {
+            "counts": {
+              "active": 4,
+              "all": 5,
+              "done": 1,
+              "needs-you": 1,
+              "planned": 2,
+              "working": 3
+            }
+          },
+          "removed": []
         },
-        "removed": [],
-        "rows": [
-          {
-            "backlog": {
-              "milestone": 3,
-              "name": "swarmloop",
-              "task": "search"
-            },
-            "createdAt": "2026-11-30T10:00:00Z",
-            "currentStep": "requirements",
-            "durationMs": 0,
-            "eta": {
-              "doneAt": "2026-01-01T01:20:00.000Z",
-              "leftMs": 4800000
-            },
-            "key": "PROJ-805",
-            "lastPassFailure": null,
-            "name": "Line 0 of search: change the field and prove it.",
-            "outcome": null,
-            "state": "waiting",
-            "stateReason": {
-              "code": "NOT_STARTED",
-              "message": "",
-              "on": "backlog",
-              "since": "2026-01-01T00:00:00.000Z"
-            },
-            "status": "waiting",
-            "stepStartedAt": null,
-            "steps": {
-              "blocked": 0,
-              "done": 0,
-              "running": 0,
-              "waiting": 13
-            },
-            "title": "Task search",
-            "updatedAt": "2026-01-01T00:00:00.000Z",
-            "usd": 0
-          }
-        ]
+        "query": {
+          "parent": "PROJ-810",
+          "part": "all",
+          "q": ""
+        }
+      }
+    ],
+    [
+      "runs",
+      {
+        "page": {
+          "changed": {
+            "counts": {
+              "active": 4,
+              "all": 5,
+              "done": 1,
+              "needs-you": 1,
+              "planned": 2,
+              "working": 3
+            }
+          },
+          "removed": []
+        },
+        "query": {
+          "part": "all",
+          "q": ""
+        }
       }
     ],
     [
@@ -479,58 +465,6 @@
       }
     ],
     [
-      "run",
-      {
-        "counts": {
-          "active": 4,
-          "all": 5,
-          "done": 1,
-          "needs-you": 1,
-          "planned": 2,
-          "working": 3
-        },
-        "removed": [],
-        "rows": [
-          {
-            "backlog": {
-              "milestone": 3,
-              "name": "swarmloop",
-              "task": "search"
-            },
-            "createdAt": "2026-11-30T10:00:00Z",
-            "currentStep": "requirements",
-            "durationMs": 0,
-            "eta": {
-              "doneAt": "2026-01-01T01:20:00.000Z",
-              "leftMs": 4800000
-            },
-            "key": "PROJ-805",
-            "lastPassFailure": null,
-            "name": "Line 0 of search: change the field and prove it.",
-            "outcome": null,
-            "state": "waiting",
-            "stateReason": {
-              "code": "NOT_STARTED",
-              "message": "",
-              "on": "backlog",
-              "since": "2026-01-01T00:00:00.000Z"
-            },
-            "status": "waiting",
-            "stepStartedAt": null,
-            "steps": {
-              "blocked": 0,
-              "done": 0,
-              "running": 0,
-              "waiting": 13
-            },
-            "title": "Task search",
-            "updatedAt": "2026-01-01T00:00:00.000Z",
-            "usd": 0
-          }
-        ]
-      }
-    ],
-    [
       "backlog",
       {
         "backlog": "swarmloop",
@@ -698,58 +632,6 @@
           "tokensOut": 0,
           "usd": 0
         }
-      }
-    ],
-    [
-      "run",
-      {
-        "counts": {
-          "active": 4,
-          "all": 5,
-          "done": 1,
-          "needs-you": 1,
-          "planned": 2,
-          "working": 3
-        },
-        "removed": [],
-        "rows": [
-          {
-            "backlog": {
-              "milestone": 3,
-              "name": "swarmloop",
-              "task": "search"
-            },
-            "createdAt": "2026-11-30T10:00:00Z",
-            "currentStep": "requirements",
-            "durationMs": 0,
-            "eta": {
-              "doneAt": "2026-01-01T01:20:00.000Z",
-              "leftMs": 4800000
-            },
-            "key": "PROJ-805",
-            "lastPassFailure": null,
-            "name": "Line 0 of search: change the field and prove it.",
-            "outcome": null,
-            "state": "waiting",
-            "stateReason": {
-              "code": "NOT_STARTED",
-              "message": "",
-              "on": "backlog",
-              "since": "2026-01-01T00:00:00.000Z"
-            },
-            "status": "waiting",
-            "stepStartedAt": null,
-            "steps": {
-              "blocked": 0,
-              "done": 0,
-              "running": 0,
-              "waiting": 13
-            },
-            "title": "Task search",
-            "updatedAt": "2026-01-01T00:00:00.000Z",
-            "usd": 0
-          }
-        ]
       }
     ],
     [
@@ -923,55 +805,48 @@
       }
     ],
     [
-      "run",
+      "runs",
       {
-        "counts": {
-          "active": 4,
-          "all": 5,
-          "done": 1,
-          "needs-you": 1,
-          "planned": 2,
-          "working": 3
+        "page": {
+          "changed": {
+            "counts": {
+              "active": 4,
+              "all": 5,
+              "done": 1,
+              "needs-you": 1,
+              "planned": 2,
+              "working": 3
+            }
+          },
+          "removed": []
         },
-        "removed": [],
-        "rows": [
-          {
-            "backlog": {
-              "milestone": 3,
-              "name": "swarmloop",
-              "task": "search"
-            },
-            "createdAt": "2026-11-30T10:00:00Z",
-            "currentStep": "requirements",
-            "durationMs": 0,
-            "eta": {
-              "doneAt": "2026-01-01T01:20:00.000Z",
-              "leftMs": 4800000
-            },
-            "key": "PROJ-805",
-            "lastPassFailure": null,
-            "name": "Line 0 of search: change the field and prove it.",
-            "outcome": null,
-            "state": "waiting",
-            "stateReason": {
-              "code": "NOT_STARTED",
-              "message": "",
-              "on": "backlog",
-              "since": "2026-01-01T00:00:00.000Z"
-            },
-            "status": "waiting",
-            "stepStartedAt": null,
-            "steps": {
-              "blocked": 0,
-              "done": 0,
-              "running": 0,
-              "waiting": 13
-            },
-            "title": "Task search",
-            "updatedAt": "2026-01-01T00:00:00.000Z",
-            "usd": 0
-          }
-        ]
+        "query": {
+          "part": "active",
+          "q": ""
+        }
+      }
+    ],
+    [
+      "runs",
+      {
+        "page": {
+          "changed": {
+            "counts": {
+              "active": 4,
+              "all": 5,
+              "done": 1,
+              "needs-you": 1,
+              "planned": 2,
+              "working": 3
+            }
+          },
+          "removed": []
+        },
+        "query": {
+          "parent": "PROJ-810",
+          "part": "all",
+          "q": ""
+        }
       }
     ],
     [
@@ -1145,58 +1020,6 @@
       }
     ],
     [
-      "run",
-      {
-        "counts": {
-          "active": 4,
-          "all": 5,
-          "done": 1,
-          "needs-you": 1,
-          "planned": 2,
-          "working": 3
-        },
-        "removed": [],
-        "rows": [
-          {
-            "backlog": {
-              "milestone": 3,
-              "name": "swarmloop",
-              "task": "search"
-            },
-            "createdAt": "2026-11-30T10:00:00Z",
-            "currentStep": "requirements",
-            "durationMs": 0,
-            "eta": {
-              "doneAt": "2026-01-01T01:20:00.000Z",
-              "leftMs": 4800000
-            },
-            "key": "PROJ-805",
-            "lastPassFailure": null,
-            "name": "Line 0 of search: change the field and prove it.",
-            "outcome": null,
-            "state": "waiting",
-            "stateReason": {
-              "code": "NOT_STARTED",
-              "message": "",
-              "on": "backlog",
-              "since": "2026-01-01T00:00:00.000Z"
-            },
-            "status": "waiting",
-            "stepStartedAt": null,
-            "steps": {
-              "blocked": 0,
-              "done": 0,
-              "running": 0,
-              "waiting": 13
-            },
-            "title": "Task search",
-            "updatedAt": "2026-01-01T00:00:00.000Z",
-            "usd": 0
-          }
-        ]
-      }
-    ],
-    [
       "backlog",
       {
         "backlog": "swarmloop",
@@ -1364,58 +1187,6 @@
           "tokensOut": 0,
           "usd": 0
         }
-      }
-    ],
-    [
-      "run",
-      {
-        "counts": {
-          "active": 4,
-          "all": 5,
-          "done": 1,
-          "needs-you": 1,
-          "planned": 2,
-          "working": 3
-        },
-        "removed": [],
-        "rows": [
-          {
-            "backlog": {
-              "milestone": 3,
-              "name": "swarmloop",
-              "task": "search"
-            },
-            "createdAt": "2026-11-30T10:00:00Z",
-            "currentStep": "requirements",
-            "durationMs": 0,
-            "eta": {
-              "doneAt": "2026-01-01T01:20:00.000Z",
-              "leftMs": 4800000
-            },
-            "key": "PROJ-805",
-            "lastPassFailure": null,
-            "name": "Line 0 of search: change the field and prove it.",
-            "outcome": null,
-            "state": "waiting",
-            "stateReason": {
-              "code": "NOT_STARTED",
-              "message": "",
-              "on": "backlog",
-              "since": "2026-01-01T00:00:00.000Z"
-            },
-            "status": "waiting",
-            "stepStartedAt": null,
-            "steps": {
-              "blocked": 0,
-              "done": 0,
-              "running": 0,
-              "waiting": 13
-            },
-            "title": "Task search",
-            "updatedAt": "2026-01-01T00:00:00.000Z",
-            "usd": 0
-          }
-        ]
       }
     ],
     [
@@ -1589,55 +1360,25 @@
       }
     ],
     [
-      "run",
+      "runs",
       {
-        "counts": {
-          "active": 4,
-          "all": 5,
-          "done": 1,
-          "needs-you": 1,
-          "planned": 2,
-          "working": 3
+        "page": {
+          "changed": {
+            "counts": {
+              "active": 4,
+              "all": 5,
+              "done": 1,
+              "needs-you": 1,
+              "planned": 2,
+              "working": 3
+            }
+          },
+          "removed": []
         },
-        "removed": [],
-        "rows": [
-          {
-            "backlog": {
-              "milestone": 3,
-              "name": "swarmloop",
-              "task": "search"
-            },
-            "createdAt": "2026-11-30T10:00:00Z",
-            "currentStep": "requirements",
-            "durationMs": 0,
-            "eta": {
-              "doneAt": "2026-01-01T01:20:00.000Z",
-              "leftMs": 4800000
-            },
-            "key": "PROJ-805",
-            "lastPassFailure": null,
-            "name": "Line 0 of search: change the field and prove it.",
-            "outcome": null,
-            "state": "waiting",
-            "stateReason": {
-              "code": "NOT_STARTED",
-              "message": "",
-              "on": "backlog",
-              "since": "2026-01-01T00:00:00.000Z"
-            },
-            "status": "waiting",
-            "stepStartedAt": null,
-            "steps": {
-              "blocked": 0,
-              "done": 0,
-              "running": 0,
-              "waiting": 13
-            },
-            "title": "Task search",
-            "updatedAt": "2026-01-01T00:00:00.000Z",
-            "usd": 0
-          }
-        ]
+        "query": {
+          "part": "active",
+          "q": ""
+        }
       }
     ],
     [

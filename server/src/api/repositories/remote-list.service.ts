@@ -4,6 +4,8 @@ import type { CommandAccepted } from '../../contract/commands/command';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { codeHostAdapters } from '../../integrations/code-host/adapters';
 import { RemoteRepositories } from '../../steps/prepare/remote-repositories.service';
+import { viewRead } from '../../contract/views/live-parts';
+import { LiveWatches } from '../../live/watch-registry';
 import { acceptCommand } from '../run-commands/run-command-dispatch';
 
 /** The remote list from the table, and the commands of no run that refresh it and create a repository. */
@@ -12,7 +14,14 @@ export class RemoteListService {
   constructor(
     private readonly remote: RemoteRepositories,
     private readonly commands: CommandService,
-  ) {}
+    watches: LiveWatches,
+  ) {
+    const watched = viewRead<unknown, RemoteListView>((_query, login) => this.remote.cachedList(login));
+    watches.define('remote', {
+      first: (query, login) => watched.first(query, login),
+      next: (query, login, state) => watched.next(query, login, state as RemoteListView),
+    });
+  }
 
   /** Answers the stored list at once. It sends no command and calls no host. */
   view(actor: string | null): Promise<RemoteListView> {
@@ -28,7 +37,7 @@ export class RemoteListService {
       } catch (error) {
         // The failed host and the hosts not sent yet have no command to end their mark.
         for (const unsent of hosts.slice(index)) {
-          this.remote.clearPending(actor, unsent);
+          await this.remote.clearPending(actor, unsent);
         }
         throw error;
       }

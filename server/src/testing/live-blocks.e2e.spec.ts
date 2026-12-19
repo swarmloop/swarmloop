@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
-import type { LiveEvents, LiveLogPart } from '../contract/views/live';
+import type { LiveLogPart } from '../contract/views/live';
 import { applyLogPart, type ShownLog } from '../contract/views/live-parts';
 import type { StepEventPage } from '../contract/steps/step-events';
 import { start } from '../agent/run/runner.spec-helpers';
@@ -46,11 +46,15 @@ class Streaming implements FakeAgentRunner {
 }
 
 describe('the blocks of a running agent step reach the page', () => {
-  it('pushes the last seq of the step, which the page reads after, and stores no output file', async () => {
+  it('announces the events of the step with their seq, and stores no output file', async () => {
     const flow = await createFlowHarness(KEY, { runner: new Streaming() });
     try {
-      const pushed: LiveEvents[] = [];
-      const stop = flow.app.app.get(LiveHub).onEvents((entry) => entry.step === 'research' && pushed.push(entry));
+      const pushed: number[] = [];
+      const stop = flow.app.app
+        .get(LiveHub)
+        .onEvents((entry) =>
+          pushed.push(...entry.events.filter((event) => event.step === 'research').map((event) => event.seq)),
+        );
       await remember(flow.app.app.get(RunRepository), flow.app.app.get(DocumentRepository), KEY, 'research', 'waiting');
       await flow.app.pipeline.step('research', KEY);
       stop();
@@ -67,7 +71,7 @@ describe('the blocks of a running agent step reach the page', () => {
 
       // A page that holds the events up to the first message reads one page after that seq and gets only what came after it.
       expect(pushed.length).toBeGreaterThan(0);
-      expect(pushed.map((entry) => entry.seq)).toEqual([...pushed.map((entry) => entry.seq)].sort((a, b) => a - b));
+      expect(pushed).toEqual([...pushed].sort((a, b) => a - b));
       const held = blocks[0].seq;
       const after = (await read(held)).events;
       expect(after.map((event) => event.seq)).toEqual(
@@ -75,7 +79,7 @@ describe('the blocks of a running agent step reach the page', () => {
       );
       expect(after.map((event) => event.kind)).toContain('agent.tool');
       expect(after.map((event) => event.seq)).not.toContain(held);
-      expect(pushed.at(-1)?.seq).toBe(all.at(-1)?.seq);
+      expect(pushed.at(-1)).toBe(all.at(-1)?.seq);
 
       const data = join(flow.app.root, 'data');
       expect(existsSync(data) ? readdirSync(data).filter((name) => name.endsWith('-output.txt')) : []).toEqual([]);

@@ -5,6 +5,7 @@ import { IssueTrackerRegistry } from '../integrations/issue-tracker/issue-tracke
 import { LinkedPagesService } from '../integrations/linked-pages/linked-pages';
 import { PastePageReader } from '../integrations/linked-pages/paste-page.reader';
 import { HistoryModule } from '../history/history.module';
+import { LiveModule } from '../live/live.module';
 import { ProvidersModule } from '../integrations/providers.module';
 import { CliSignIn } from '../sandbox/images/cli-sign-in';
 import { SandboxModule } from '../sandbox/sandbox.module';
@@ -15,7 +16,7 @@ import { IntegrationConnectionsController } from './connections/integration-conn
 import { SignInSessions } from './sessions/sign-in-sessions.service';
 
 @Module({
-  imports: [AuthModule, HistoryModule, ProvidersModule, SandboxModule],
+  imports: [AuthModule, HistoryModule, ProvidersModule, SandboxModule, LiveModule],
   controllers: [IntegrationConnectionsController],
   providers: [
     ConnectionCatalog,

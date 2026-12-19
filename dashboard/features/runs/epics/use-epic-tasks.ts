@@ -2,36 +2,36 @@
 
 import { useEffect } from 'react';
 import type { RunSummary } from '@contract/api';
+import type { RunsQuery } from '@contract/views/run-list';
 import { listRuns } from '../../../lib/endpoints/endpoints';
-import { useLiveActions } from '../../shell';
-
-/** The held rows with the subtask rows of one epic replaced by those just read. */
-function withSubtasks(held: RunSummary[], epic: string, subtasks: RunSummary[]): RunSummary[] {
-  return [...held.filter((run) => run.parentKey !== epic), ...subtasks];
-}
+import { useLiveActions, useLiveWatch } from '../../shell';
 
 /**
- * Reads an epic's subtask rows into the held list when its group is open and the list holds none of them: when it
- * opens, also by itself, when a new page dropped them, and when the epic's counts moved while it held none.
- * A failed read leaves the group without rows; the next change of the epic reads again.
+ * Keeps an epic's subtask rows in the held lists while its group is open: it watches the epic's own view, so its parts
+ * keep the rows current, and reads the view once when the group opens and the lists hold none of its rows.
+ * A failed read leaves the group without rows; the epic's whole view arrives from the socket.
  */
 export function useEpicTasks(epic: RunSummary, open: boolean, held: boolean): void {
-  const { setRuns } = useLiveActions();
-  const counts = JSON.stringify(epic.taskCounts);
+  const { readMark, setPage } = useLiveActions();
+  const view: RunsQuery = { part: 'all', q: '', parent: epic.key };
+  useLiveWatch('runs', open ? view : null);
   useEffect(() => {
     if (!open || held) {
       return;
     }
     let current = true;
-    listRuns({ part: 'all', q: '', parent: epic.key })
+    const mark = readMark(view);
+    listRuns(view)
       .then((page) => {
         if (current) {
-          setRuns((rows) => withSubtasks(rows, epic.key, page.runs));
+          setPage(page, view, mark);
         }
       })
       .catch(() => undefined);
     return () => {
       current = false;
     };
-  }, [open, held, epic.key, counts, setRuns]);
+    // The view is the epic's key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, held, epic.key, readMark, setPage]);
 }

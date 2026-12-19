@@ -147,8 +147,27 @@ describe('LiveFlowRooms', () => {
       flows.send('run-1', page);
       told.length = 0;
       await flows.publish('run-1', [{ kind: 'agent', key: 'run-1', step: 'implement' }]);
-      expect(asked).toEqual([['run-1', ['tasks', 'metrics', 'phases', 'launches']]]);
+      expect(asked).toEqual([['run-1', ['tasks', 'metrics', 'phases', 'launches', 'files']]]);
       expect(told).toEqual([['run:run-1', 'flow', { key: 'run-1', changed: { metrics: { tokens: 2 } }, removed: [] }]]);
+    });
+
+    it('sends the metrics of a run for the change of its spend, which is how a spend reaches its room', async () => {
+      const built = {
+        keys: ['metrics' as const],
+        values: { metrics: { tokens: 2, usd: 0.5 } },
+        notes: null,
+      } as unknown as BuiltFlowParts;
+      const { flows, told, asked } = setup({}, [], built);
+      flows.send('run-1', page);
+      told.length = 0;
+      await flows.publish('run-1', [{ kind: 'run', key: 'run-1', columns: ['spentUsd'] }]);
+      expect(asked[0][1]).toContain('metrics');
+      expect(asked[0][1]).not.toContain('phases');
+      expect(asked[0][1]).not.toContain('files');
+      expect(asked[0][1]).not.toContain('state');
+      expect(told).toEqual([
+        ['run:run-1', 'flow', { key: 'run-1', changed: { metrics: { tokens: 2, usd: 0.5 } }, removed: [] }],
+      ]);
     });
 
     it('drops a key a rebuilt part no longer has', async () => {

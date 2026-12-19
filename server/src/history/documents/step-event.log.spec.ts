@@ -316,15 +316,24 @@ describe('StepEventLog', () => {
       return { log: announcer, seen };
     }
 
-    it('announces a batch once, with the key, step and seq of its last event', async () => {
+    it('announces every stored event with its seq, mapped as page() maps rows', async () => {
       const run = await database.app.get(RunRepository).openWaiting('run-1', '/target');
       const { log: announcer, seen } = announcing();
       await announcer.append([event(1, { runId: run.id })]);
       await announcer.append([event(1, { runId: run.id }), event(2, { runId: run.id, step: 'implement' })]);
+      const stored = (await announcer.page(run.id, {})).events;
       expect(seen).toEqual([
-        { key: 'run-1', step: 'commit', seq: 1 },
-        { key: 'run-1', step: 'implement', seq: 3 },
+        { key: 'run-1', events: stored.slice(0, 1) },
+        { key: 'run-1', events: stored.slice(1) },
       ]);
+      expect(stored.map((each) => each.seq)).toEqual([1, 2, 3]);
+    });
+
+    it('announces nothing when it replaces the agent events of an attempt', async () => {
+      const run = await database.app.get(RunRepository).openWaiting('run-1', '/target');
+      const { log: announcer, seen } = announcing();
+      await announcer.replaceAgentEvents(run.id, 'implement', 'attempt-1', []);
+      expect(seen).toEqual([]);
     });
 
     it('announces nothing for an empty batch or a run without a row', async () => {

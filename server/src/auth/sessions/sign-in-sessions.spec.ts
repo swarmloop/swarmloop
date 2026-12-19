@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { IntegrationCardsView, SignInView } from '../../contract/people/connections';
+import { LiveWatches } from '../../live/watch-registry';
 import { ClaudeConnection } from '../../integrations/agent-runtime/claude/connection';
 import { FakeCliSandbox } from '../../testing/fakes/fake-cli';
 import { startFakeModelApi, type FakeModelApi } from '../../testing/fakes/fake-model-api';
@@ -108,6 +109,77 @@ describe('signing in with a CLI', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  describe('watched by the page', () => {
+    type Part = { part: { view?: SignInView; changed?: Partial<SignInView> } };
+
+    /** The sockets of two people; `next(login)` waits for the next message that login gets. */
+    function sockets() {
+      const watches = started.app.get(LiveWatches);
+      const sent: Record<string, Part[]> = { alice: [], bob: [] };
+      const waiting: Record<string, (() => void) | undefined> = {};
+      for (const login of ['alice', 'bob']) {
+        watches.connect({
+          id: login,
+          login,
+          emit: (_event, payload) => {
+            sent[login].push(payload as Part);
+            waiting[login]?.();
+          },
+        });
+      }
+      const next = (login: string) => new Promise<void>((done) => (waiting[login] = done));
+      const watch = (login: string, id: string) => watches.watch(login, 'signIn', { id: 'claude', session: id });
+      return { sent, next, watch };
+    }
+
+    it('sends the owner the whole view, then what changed after the code and after the CLI ends, and another login nothing', async () => {
+      const { sent, next, watch } = sockets();
+      const { view } = await begin();
+      await watch('alice', view.id);
+      await watch('bob', view.id);
+      expect(sent.alice[0].part.view).toMatchObject({ state: 'waiting', link: null });
+
+      cli.children[0].say(PROMPT);
+      const afterCode = next('alice');
+      await call(`${base()}/${view.id}/code`, 'alice', 'POST', { code: 'the-code-9876' });
+      await afterCode;
+      expect(sent.alice[1].part.changed).toMatchObject({ link: LINK });
+
+      const afterExit = next('alice');
+      cli.children[0].say(`\nYour token:\n${TOKEN}\n`);
+      cli.children[0].exit(0);
+      await afterExit;
+      expect(sent.alice[2].part.changed).toMatchObject({ state: 'done' });
+      expect(sent.bob).toEqual([]);
+    });
+
+    it('sends the owner the failed state when the CLI exits with an error', async () => {
+      const { sent, next, watch } = sockets();
+      const { view } = await begin();
+      await watch('alice', view.id);
+      const ended = next('alice');
+      cli.children[0].complain('Error: the login was denied');
+      cli.children[0].exit(1);
+      await ended;
+      expect(sent.alice[1].part.changed).toMatchObject({ state: 'failed', message: 'Error: the login was denied' });
+    });
+
+    it('sends the owner the failed state at the deadline with nobody polling', async () => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      try {
+        const { sent, next, watch } = sockets();
+        const { view } = await begin();
+        await watch('alice', view.id);
+        const ended = next('alice');
+        jest.advanceTimersByTime(10 * 60 * 1000);
+        await ended;
+        expect(sent.alice[1].part.changed).toMatchObject({ state: 'failed', message: 'the sign-in timed out' });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
   it('puts the token and the code in no view, message or log', async () => {

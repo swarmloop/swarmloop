@@ -3,7 +3,6 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In } from 'typeorm';
 import type { MilestoneStatus } from '../../contract/backlog/backlog';
 import type { SubtaskStatus } from '../../contract/steps/subtask';
-import { rows as readRows } from '../database/raw-query';
 import { RunEntity } from '../runs/run.entity';
 import type { TaskStateRow } from '../run-state';
 import { MilestoneEntity } from './backlog.entities';
@@ -78,37 +77,5 @@ export class BacklogSummaryReads {
       depends: [...(slugs.get(row.id) ?? []), ...(JSON.parse(row.dependsRefs) as string[])],
       run: isStartedRun(row) ? row : null,
     }));
-  }
-
-  /** When each backlog, or the one with this id, last changed: the newest of its tasks' runs, its milestones and the backlog itself, by backlog id. */
-  async changedAt(backlogId?: number): Promise<Map<number, string>> {
-    const found = await readRows<{ id: number; at: string }>(
-      this.dataSource,
-      `SELECT newest.id AS id, CASE
-           WHEN newest.created >= newest.run_at AND newest.created >= newest.milestone_at THEN newest.created
-           WHEN newest.run_at >= newest.milestone_at THEN newest.run_at
-           ELSE newest.milestone_at END AS at
-       FROM (
-         SELECT backlog.id AS id, backlog.created_at AS created,
-           COALESCE((SELECT MAX(run.updated_at) FROM runs run WHERE run.backlog_id = backlog.id), '') AS run_at,
-           COALESCE((SELECT MAX(milestone.created_at) FROM backlog_milestones milestone
-                     WHERE milestone.backlog_id = backlog.id), '') AS milestone_at
-         FROM backlogs backlog${backlogId === undefined ? '' : ' WHERE backlog.id = :backlogId'}
-       ) AS newest`,
-      backlogId === undefined ? {} : { backlogId },
-    );
-    return new Map(found.map((row) => [row.id, row.at]));
-  }
-
-  /** When the newest message of each backlog's planner chat, or of the one with this id, was written, every kind and author, by backlog id. */
-  async lastMessageAt(backlogId?: number): Promise<Map<number, string>> {
-    const found = await readRows<{ id: number; at: string }>(
-      this.dataSource,
-      `SELECT backlog_id AS id, MAX(created_at) AS at FROM backlog_messages${
-        backlogId === undefined ? '' : ' WHERE backlog_id = :backlogId'
-      } GROUP BY backlog_id`,
-      backlogId === undefined ? {} : { backlogId },
-    );
-    return new Map(found.map((row) => [row.id, row.at]));
   }
 }

@@ -168,7 +168,7 @@ export function filterRuns(
   return { visible, counts, otherMatches };
 }
 
-/** One answer of `GET /runs` and the `runs` event: whole groups (a top-level run with its subtasks) in view order. */
+/** One answer of `GET /runs` and the `runs` watch: whole groups (a top-level run with its subtasks) in view order. */
 export interface RunsPage {
   runs: RunSummary[];
   counts: PartCounts;
@@ -178,11 +178,4 @@ export interface RunsPage {
   next: string | null;
   /** The cursor of the newer page, or null on the first page. */
   previous: string | null;
-}
-
-/** The rows a live change touched, the keys that left the list, and the counts after it. */
-export interface RunChange {
-  rows: RunSummary[];
-  removed: string[];
-  counts: PartCounts;
 }

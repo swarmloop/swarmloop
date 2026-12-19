@@ -16,7 +16,7 @@ describe('PauseBanner', () => {
 
   it('shows the sentence once while the server is paused', () => {
     render(<PauseBanner />, { wrapper: LiveBridgeProvider });
-    act(() => receive('server', { paused: true }));
+    act(() => receive('server', { part: { view: { paused: true } } }));
     expect(screen.getAllByText(SENTENCE)).toHaveLength(1);
   });
 });

@@ -1,20 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { getSession } from '../../../../lib/endpoints/endpoints';
+import { useSession } from '../../../shell';
 
 const storageKey = (login: string): string => `swarmloop.conversation.${login}`;
 
 /** The signed-in login, or null while it loads and '' when it cannot be read. */
 function useLogin(): string | null {
-  const [login, setLogin] = useState<string | null>(null);
-  useEffect(() => {
-    getSession().then(
-      (me) => setLogin(me.user),
-      () => setLogin(''),
-    );
-  }, []);
-  return login;
+  const { data, isError } = useSession();
+  return data ? data.user : isError ? '' : null;
 }
 
 /**

@@ -19,6 +19,7 @@ import { commandLabel, commandMs } from '../../check-commands';
 import { CommandOutput } from './command-output';
 import { CheckFiles } from './images/check-files';
 import { CommandChart } from './step-chart';
+import type { RunFilesView } from '@contract/documents/run-files';
 
 const STATUS: Record<CheckCommandView['status'], { word: string; color: string; Icon: typeof Schedule }> = {
   waiting: { word: 'queued', color: 'text.secondary', Icon: Schedule },
@@ -62,14 +63,14 @@ function SkippedLine({ command, reason }: { command: CheckCommandView; reason: s
 /** One command of a checks visit: a line that opens in place to the full command, its output and its chart. A failed one starts open. */
 export function CheckCommandLine({
   runKey,
-  revision,
+  files,
   command,
   visit,
   now,
   skipReason,
 }: {
   runKey: string;
-  revision: string;
+  files: RunFilesView;
   command: CheckCommandView;
   visit: StepView['visits'][number] | undefined;
   now: number;
@@ -115,13 +116,7 @@ export function CheckCommandLine({
           </Box>
           <CommandOutput runKey={runKey} command={command} />
           {visit ? (
-            <CheckFiles
-              runKey={runKey}
-              revision={revision}
-              attempt={visit.attempt}
-              repo={command.repo}
-              command={command.command}
-            />
+            <CheckFiles files={files} attempt={visit.attempt} repo={command.repo} command={command.command} />
           ) : null}
           <CommandChart visit={visit} command={command} />
         </Box>

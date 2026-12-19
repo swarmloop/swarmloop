@@ -6,6 +6,7 @@ import { getSession, logout } from '../../../lib/endpoints/endpoints';
 import { receive, resetFakeSocket } from '../../../test/environment/fake-socket';
 import { mediaWidth } from '../../../test/environment/viewport';
 import { Account } from './index';
+import { QueryWrapper } from '../../../test/render/query-wrapper';
 import { LiveBridgeProvider } from '../use-live-bridge';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({ getSession: vi.fn(), logout: vi.fn() }));
@@ -23,9 +24,11 @@ const hostOf = (): { label: string; Mark: () => React.ReactElement } => ({ label
 function renderAccount(needsAttention = false): void {
   render(
     <ThemeProvider theme={theme}>
-      <LiveBridgeProvider>
-        <Account hostOf={hostOf} needsAttention={needsAttention} />
-      </LiveBridgeProvider>
+      <QueryWrapper>
+        <LiveBridgeProvider>
+          <Account hostOf={hostOf} needsAttention={needsAttention} />
+        </LiveBridgeProvider>
+      </QueryWrapper>
     </ThemeProvider>,
   );
 }
@@ -103,22 +106,7 @@ describe('Account', () => {
     expect(screen.queryByText(/^swarmloop/)).toBeNull();
   });
 
-  it('shows the person after the live connect when the first read failed', async () => {
-    vi.mocked(getSession).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(signedIn);
-
-    renderAccount();
-    await vi.waitFor(() => expect(getSession).toHaveBeenCalledTimes(1));
-    await act(async () => Promise.resolve());
-    expect(screen.queryByText('octocat')).not.toBeInTheDocument();
-    expect(screen.queryByText('Account')).not.toBeInTheDocument();
-
-    act(() => receive('connect'));
-
-    expect(await screen.findByRole('button', { name: /octocat/ })).toBeInTheDocument();
-    expect(getSession).toHaveBeenCalledTimes(2);
-  });
-
-  it('does not read again on the first connect when the first read worked', async () => {
+  it('reads once on mount, and not again on the first connect', async () => {
     vi.mocked(getSession).mockResolvedValue(signedIn);
 
     renderAccount();
@@ -127,6 +115,19 @@ describe('Account', () => {
     await act(async () => Promise.resolve());
 
     expect(getSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the person after a reconnect when the first read failed', async () => {
+    vi.mocked(getSession).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(signedIn);
+
+    renderAccount();
+    await vi.waitFor(() => expect(getSession).toHaveBeenCalledTimes(1));
+    await act(async () => Promise.resolve());
+    act(() => receive('connect'));
+    act(() => receive('connect'));
+
+    expect(await screen.findByRole('button', { name: /octocat/ })).toBeInTheDocument();
+    expect(getSession).toHaveBeenCalledTimes(2);
   });
 
   it('reads the person again on a connect that follows an earlier one', async () => {
