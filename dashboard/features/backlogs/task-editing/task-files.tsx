@@ -7,7 +7,6 @@ import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
 import { AttachedFiles } from '../../../components/images/attached-files';
 import { useAttachments } from '../../../components/composer/use-attachments';
-import { changeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 
 type Task = BacklogView['tasks'][number];
 
@@ -16,43 +15,41 @@ type Task = BacklogView['tasks'][number];
  * and removes them; each change sends the whole list of file ids the task keeps, as the list replaces the old one.
  */
 export function TaskFiles({
-  view,
   task,
   owner,
-  onView,
+  change,
+  writing,
 }: {
-  view: BacklogView;
   task: Task;
   owner: boolean;
-  onView: (view: BacklogView) => void;
+  /** Writes a change of the task from the dialog's current revision; it refuses when someone else changed the task. */
+  change: (body: { attachments: string[] }) => Promise<void>;
+  /** Whether the dialog is writing a change now: the next file save waits for it. */
+  writing: boolean;
 }): ReactElement | null {
   const { files: uploaded, busy, problem, add, remove } = useAttachments();
-  const [saving, setSaving] = useState(false);
   const [refusal, setRefusal] = useState('');
   const editable = owner && task.runKey === null;
   const kept = task.attachments.map((file) => file.id);
 
   const save = async (ids: string[]): Promise<void> => {
-    setSaving(true);
     setRefusal('');
     try {
-      onView(await changeBacklogTask(view.name, task.slug, { attachments: ids }));
+      await change({ attachments: ids });
     } catch (error) {
       setRefusal(error instanceof Error ? error.message : 'The files were not saved.');
-    } finally {
-      setSaving(false);
     }
   };
 
   useEffect(() => {
-    if (busy || uploaded.length === 0) {
+    if (busy || writing || uploaded.length === 0) {
       return;
     }
     uploaded.forEach((file) => remove(file.id));
     void save([...kept, ...uploaded.map((file) => file.id)]);
     // Only a finished upload saves; the list it extends is the one the task has at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy, uploaded]);
+  }, [busy, writing, uploaded]);
 
   if (task.attachments.length === 0 && !editable) {
     return null;
@@ -71,13 +68,13 @@ export function TaskFiles({
             <Button
               key={file.id}
               size="small"
-              disabled={saving}
+              disabled={writing || busy}
               onClick={() => void save(kept.filter((id) => id !== file.id))}
             >
               {`Remove ${file.name}`}
             </Button>
           ))}
-          <Button size="small" component="label" disabled={saving || busy}>
+          <Button size="small" component="label" disabled={writing || busy}>
             Add files
             <input hidden multiple type="file" onChange={pick} />
           </Button>

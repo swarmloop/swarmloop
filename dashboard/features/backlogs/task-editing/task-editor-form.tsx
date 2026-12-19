@@ -9,15 +9,13 @@ import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { BacklogTaskDetail, BacklogView } from '@contract/backlog/backlog';
-import type { ChangeTaskBody } from '@contract/commands/backlog-actions';
-import { addBacklogTasks, changeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
+import { MilestoneSelect } from './milestone-select';
 import { TaskFiles } from './task-files';
-import { taskSlug } from './task-slug';
+import { saveTask } from './save-task';
+import { useTaskRevision } from './use-task-revision';
 
 type Task = BacklogView['tasks'][number];
-
-const NONE = 'none';
 
 /** The milestones a task may sit in: every one that is not accepted. */
 export function openMilestones(view: BacklogView): BacklogView['milestones'] {
@@ -32,22 +30,6 @@ function filesOf(text: string): string[] {
     .filter((line) => line !== '');
 }
 
-/** The changed fields of an edit, only. */
-function changes(
-  task: Task,
-  detail: BacklogTaskDetail,
-  next: Required<Pick<ChangeTaskBody, 'title' | 'description' | 'repositories' | 'depends' | 'files' | 'milestone'>>,
-): ChangeTaskBody {
-  const body: ChangeTaskBody = {};
-  if (next.title !== task.title) body.title = next.title;
-  if (next.description !== detail.description) body.description = next.description;
-  if (next.repositories.join('\n') !== task.repositories.join('\n')) body.repositories = next.repositories;
-  if (next.depends.join('\n') !== task.depends.join('\n')) body.depends = next.depends;
-  if (next.files.join('\n') !== task.files.join('\n')) body.files = next.files;
-  if (next.milestone !== task.milestone) body.milestone = next.milestone;
-  return body;
-}
-
 /** The task editor's fields with their Save and Cancel bar; Edit (a task is given) and + Task (only a preset milestone) both use it. */
 export function TaskEditorForm({
   view,
@@ -57,6 +39,7 @@ export function TaskEditorForm({
   owner = false,
   onView,
   onDone,
+  onUnchanged,
 }: {
   view: BacklogView;
   task?: Task;
@@ -67,6 +50,8 @@ export function TaskEditorForm({
   owner?: boolean;
   onView: (view: BacklogView) => void;
   onDone: () => void;
+  /** The caller's choice for a Save of a task with no field changed: when given, Save calls it and writes nothing. */
+  onUnchanged?: () => void;
 }): ReactElement {
   // The task as the dialog opened with: the form, the diff and the revision all stay on it while the view reloads.
   const [opened] = useState(task);
@@ -80,6 +65,7 @@ export function TaskEditorForm({
   const [target, setTarget] = useState<number | null>(task ? task.milestone : milestone);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState('');
+  const { writing, change } = useTaskRevision(view.name, opened, openedDetail, onView);
   const others = view.tasks.filter((item) => item.slug !== task?.slug);
   const save = async (): Promise<void> => {
     setBusy(true);
@@ -93,23 +79,10 @@ export function TaskEditorForm({
         files: filesOf(filesText),
         milestone: target,
       };
-      onView(
-        opened && openedDetail
-          ? await changeBacklogTask(view.name, opened.slug, {
-              ...changes(opened, openedDetail, next),
-              expectedRevision: openedDetail.revision,
-            })
-          : await addBacklogTasks(view.name, [
-              {
-                id: taskSlug(
-                  next.title,
-                  view.tasks.map((item) => item.slug),
-                ),
-                ...next,
-              },
-            ]),
-      );
-      onDone();
+      const written = await saveTask({ view, opened, detail: openedDetail, next, change, onView, onUnchanged });
+      if (written) {
+        onDone();
+      }
     } catch (error) {
       setRefusal(error instanceof Error ? error.message : 'The task was refused.');
     } finally {
@@ -182,20 +155,7 @@ export function TaskEditorForm({
         value={filesText}
         onChange={(event) => setFilesText(event.target.value)}
       />
-      <TextField
-        select
-        label="Milestone"
-        size="small"
-        value={target === null ? NONE : String(target)}
-        onChange={(event) => setTarget(event.target.value === NONE ? null : Number(event.target.value))}
-      >
-        <MenuItem value={NONE}>Backlog items</MenuItem>
-        {openMilestones(view).map((item) => (
-          <MenuItem key={item.number} value={String(item.number)}>
-            {`M${item.number} · ${item.title}`}
-          </MenuItem>
-        ))}
-      </TextField>
+      <MilestoneSelect milestones={openMilestones(view)} value={target} onChange={setTarget} />
       {task ? (
         <Box sx={{ display: 'grid', gap: 1 }}>
           {task.note !== '' ? (
@@ -203,7 +163,7 @@ export function TaskEditorForm({
               {task.note}
             </Typography>
           ) : null}
-          <TaskFiles view={view} task={task} owner={owner} onView={onView} />
+          <TaskFiles task={task} owner={owner} change={change} writing={writing} />
         </Box>
       ) : null}
       {refusal !== '' ? (
@@ -215,7 +175,7 @@ export function TaskEditorForm({
         <Button onClick={onDone} disabled={busy}>
           Cancel
         </Button>
-        <Button variant="contained" disabled={busy || title.trim() === ''} onClick={() => void save()}>
+        <Button variant="contained" disabled={busy || writing || title.trim() === ''} onClick={() => void save()}>
           Save
         </Button>
       </Box>
