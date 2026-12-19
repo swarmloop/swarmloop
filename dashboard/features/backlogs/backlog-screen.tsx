@@ -1,22 +1,18 @@
 'use client';
 
-import { type ReactElement, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { type ReactElement, useEffect, useRef } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
-import { BacklogSwitch } from '../../components/ui/progress/backlog-switch';
-import { MilestoneSwitch } from '../../components/ui/progress/milestone-switch';
-import { backlogPath } from '../../lib/endpoints/backlog-path';
+import { MilestoneHeading } from '../../components/ui/milestone/heading';
+import { MilestoneProgress } from '../../components/ui/milestone/progress';
 import { BacklogTabs } from './backlog-tabs';
 import { BoardPlaceholder } from './first-paint';
 import { BacklogHeading } from './head/backlog-heading';
-import { StateCard } from './head/state-card';
+import { MilestoneActions } from './head/milestone-actions';
 import { useMilestoneWord } from './head/use-milestone-word';
-import { NewBacklogDialog } from './new-backlog-dialog';
+import { milestonesByNumber } from './milestones/milestone-words';
 import { useBacklog } from './data/use-backlog';
-import { useBacklogFigures } from './use-backlog-figures';
-import { usePanelPage, useSidePanel } from '../shell';
+import { useBacklogFigures, usePanelPage, useSidePanel } from '../shell';
 
 /** The page lays the heading and the card side by side by the width of its own area, so the side panel's narrowed area stacks like a phone. */
 const PAGE_SX = {
@@ -27,7 +23,7 @@ const PAGE_SX = {
   minWidth: 0,
   '& .backlog-heading': { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2, alignItems: 'start' },
   '@container (min-width: 900px)': {
-    '& .backlog-heading': { gridTemplateColumns: 'minmax(0, 1fr) 345px' },
+    '& .backlog-heading': { gridTemplateColumns: 'minmax(0, 1fr) 360px' },
   },
   '& *': { overflowWrap: 'anywhere' },
 } as const;
@@ -35,14 +31,10 @@ const PAGE_SX = {
 export function BacklogScreen({ name }: { name: string }): ReactElement {
   const { view, chat, login, error, onView, onChat } = useBacklog(name);
   const { figures, error: figuresError } = useBacklogFigures();
-  const router = useRouter();
-  const [creating, setCreating] = useState(false);
   const { openPlanner } = useSidePanel();
   usePanelPage({ backlog: name, task: null });
   const entry = figures?.backlogs.find((item) => item.backlog === name) ?? null;
-  const milestones = entry
-    ? [...entry.scope.milestones, ...entry.proposed].sort((left, right) => left.number - right.number)
-    : [];
+  const milestones = milestonesByNumber(entry);
   const { pick, setMilestone } = useMilestoneWord(milestones, entry?.scope.activeMilestone ?? null);
   // The Planner panel opens by itself only on the first visit, when the backlog has no tasks to show.
   const decided = useRef<string | null>(null);
@@ -68,34 +60,21 @@ export function BacklogScreen({ name }: { name: string }): ReactElement {
   }
   const scope = { ...entry.scope, milestones };
   const owner = login !== null && login === view.owner;
+  const block = pick?.block ?? scope.all;
   return (
     <Box sx={PAGE_SX}>
-      <BacklogSwitch
-        scopes={[...figures.backlogs.map((item) => item.scope), figures.all]}
-        selected={entry.scope}
-        onSelect={(next) => router.push(next === 'all' ? '/?backlog=all' : backlogPath(next))}
-      >
-        <Button
-          size="small"
-          variant="outlined"
-          onClick={() => setCreating(true)}
-          sx={{
-            borderRadius: 4,
-            borderStyle: 'dashed',
-            minHeight: { xs: 40, md: 'auto' },
-            overflowWrap: 'anywhere',
-            textTransform: 'none',
-          }}
-        >
-          + New backlog
-        </Button>
-      </BacklogSwitch>
-      <NewBacklogDialog open={creating} onClose={() => setCreating(false)} />
-      <MilestoneSwitch scope={scope} selected={pick} onSelect={setMilestone} />
       <Box className="backlog-heading">
-        <BacklogHeading pick={pick} scope={scope} view={view} owner={owner} onView={onView} />
-        <StateCard name={name} pick={pick} scope={scope} view={view} login={login} owner={owner} onView={onView} />
+        <MilestoneHeading scope={scope} pick={pick} onSelect={setMilestone} />
+        <MilestoneProgress
+          block={block}
+          mergeMode={view.mergeMode}
+          paused={view.paused}
+          actions={
+            <MilestoneActions view={view} block={block} pick={pick} owner={owner} login={login} onView={onView} />
+          }
+        />
       </Box>
+      <BacklogHeading view={view} owner={owner} onView={onView} />
       <BacklogTabs
         view={view}
         chat={chat}

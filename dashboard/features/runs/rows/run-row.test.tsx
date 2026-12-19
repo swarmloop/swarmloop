@@ -1,9 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
 import { ERROR_CODES } from '@contract/reasons/error-codes';
-import { TAKES_LONGER } from '@contract/views/eta';
+import { TAKES_LONGER, WAITS_FOR_YOU } from '@contract/views/eta';
 import { READY_TO_MERGE, runSummary } from '../../../test/fixtures/fixtures';
 import { STATE_RUNS } from '../run-list.spec-helpers';
 import { RunRow } from './run-row';
@@ -11,10 +11,10 @@ import { RunRow } from './run-row';
 const NOW = Date.parse('2026-11-12T12:00:00.000Z');
 const MIN = 60_000;
 
-function row(overrides: Partial<RunSummary> = {}) {
+function row(overrides: Partial<RunSummary> = {}, backlog: string | null = 'main') {
   const onOpen = vi.fn();
   const run = { ...runSummary(), ...overrides };
-  render(<RunRow run={run} selected={false} now={NOW} onOpen={onOpen} onRemove={vi.fn()} />);
+  render(<RunRow run={run} selected={false} now={NOW} backlog={backlog} onOpen={onOpen} onRemove={vi.fn()} />);
   return { onOpen, run };
 }
 
@@ -48,7 +48,7 @@ describe('RunRow of a working run', () => {
     const title = `Record the legacy API: ${'authentication, users, groups, roles, '.repeat(8)}end`;
     row({ ...WORKING, title });
 
-    expect(screen.getByText(title)).toHaveStyle({ fontWeight: '600', overflow: 'hidden' });
+    expect(screen.getByText(title)).toHaveStyle({ fontWeight: '500', overflow: 'hidden' });
     expect(screen.getByText(title)).toHaveStyle('-webkit-line-clamp: 2');
   });
 
@@ -65,11 +65,23 @@ describe('RunRow of a working run', () => {
     expect(screen.queryByText(/^~/)).not.toBeInTheDocument();
   });
 
-  it('shows the backlog with its milestone and a thin step bar', () => {
+  it('links to the run with the selected backlog, names no backlog, and draws a thin step bar', () => {
     row(WORKING);
 
-    expect(screen.getByRole('link', { name: 'Open backlog swarmloop' })).toHaveTextContent('swarmloop · M3');
-    expect(screen.getByRole('img', { name: '4 steps done' })).toHaveStyle({ height: '3px' });
+    expect(screen.getByRole('link')).toHaveAttribute('href', `/runs/${runSummary().key}?in=main`);
+    expect(screen.queryByText(/swarmloop · M3/)).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('img', { name: '4 steps done: done 4, running 1, waiting 3, blocked 0' })).getByTestId(
+        'segments-track',
+      ),
+    ).toHaveStyle({ height: '3px' });
+  });
+
+  it("names the run's own backlog and milestone as a link when the list is of every backlog", () => {
+    row(WORKING, null);
+
+    expect(screen.getByRole('link', { name: 'Open backlog swarmloop' })).toHaveAttribute('href', '/backlogs/swarmloop');
+    expect(screen.getByText('swarmloop · M3')).toBeInTheDocument();
   });
 
   it('shows no bar when the run has no step figures', () => {
@@ -119,6 +131,19 @@ describe('RunRow of a run that needs you', () => {
 
     expect(screen.getByText('Waiting for you')).toBeInTheDocument();
     expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
+  });
+});
+
+describe('RunRow estimate of a run that needs you', () => {
+  it('says it waits for you once, on its line, and has no estimate at the right', () => {
+    row({
+      state: 'failed',
+      status: 'failed',
+      stateReason: { code: ERROR_CODES.STEP_FAILED, message: 'The step failed' },
+      eta: WAITS_FOR_YOU,
+    });
+
+    expect(screen.getAllByText(/waits for you/)).toHaveLength(1);
   });
 });
 

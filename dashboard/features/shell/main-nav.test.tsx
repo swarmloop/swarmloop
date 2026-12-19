@@ -1,7 +1,17 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mediaWidth } from '../../test/environment/viewport';
 import { MainNav } from './main-nav';
+
+let selected: string | null = null;
+vi.mock('./use-selected-backlog', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useSelectedBacklog: () => ({ name: selected, backlogs: [], select: vi.fn() }),
+}));
+
+beforeEach(() => {
+  selected = null;
+});
 
 describe('MainNav at 375 px', () => {
   mediaWidth(375);
@@ -45,5 +55,19 @@ describe('MainNav at 1280 px', () => {
 
     expect(screen.getByRole('link', { name: 'Backlogs' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Runs' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('carries the selected backlog: Runs gets the `in` word and Backlogs its own page', () => {
+    selected = 'shop & co';
+    render(<MainNav />);
+
+    expect(screen.getByRole('link', { name: 'Runs' })).toHaveAttribute('href', '/runs?in=shop+%26+co');
+    expect(screen.getByRole('link', { name: 'Backlogs' })).toHaveAttribute('href', '/backlogs/shop%20%26%20co');
+  });
+
+  it('links Backlogs to the list when no backlog is selected', () => {
+    render(<MainNav />);
+
+    expect(screen.getByRole('link', { name: 'Backlogs' })).toHaveAttribute('href', '/backlogs');
   });
 });

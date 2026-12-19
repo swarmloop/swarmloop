@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { RunSummary, TaskEntry } from '@contract/api';
 import type { RunState } from '@contract/states/run-state';
 import type { SubtaskStatus } from '@contract/steps/subtask';
+import { nested } from '@contract/views/run-list';
 import { localTime, when } from '../../../../../lib/format/format';
 import { RunList } from '../../../../runs';
 import { LiveBridgeProvider } from '../../../../shell';
@@ -50,13 +51,17 @@ const openSettled = async (): Promise<void> =>
 function renderRunList(runs: RunSummary[]): void {
   render(
     <RunList
-      runs={runs}
-      counts={{ active: runs.length, 'needs-you': 0, working: runs.length, done: 0, planned: 0, all: runs.length }}
+      tops={nested(runs).tops}
+      subtasks={nested(runs).children}
+      backlog={null}
+      planned={null}
+      done={null}
       selected=""
       now={0}
       loaded
       error={null}
       onRetry={vi.fn()}
+      onNew={vi.fn()}
       onOpen={vi.fn()}
       onRemove={vi.fn()}
     />,

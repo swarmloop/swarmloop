@@ -123,6 +123,8 @@ const WORKING: OverviewWorking[] = [
   {
     key: 'inshop-41',
     title: 'Sync the deal stages',
+    slug: 'sync-deal-stages',
+    startedAt: '2026-12-01T08:00:00.000Z',
     usd: 3.4,
     sentBack: 7,
     steps: { names: [...STEPS], current: STEPS.indexOf('implement') },
@@ -131,6 +133,8 @@ const WORKING: OverviewWorking[] = [
   {
     key: 'inshop-30',
     title: 'Move the contact history',
+    slug: 'move-contact-history',
+    startedAt: '2026-12-01T09:30:00.000Z',
     usd: 21.8,
     sentBack: 2,
     steps: null,

@@ -77,6 +77,7 @@ export type StateIcon =
   | 'subtasks'
   | 'queued'
   | 'pending'
+  | 'not-started'
   | 'failed'
   | 'stopped'
   | 'ready'

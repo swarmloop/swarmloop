@@ -2,7 +2,8 @@ import type { ReactElement } from 'react';
 import type { OverviewMilestone } from '@contract/api';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { ProgressBar } from '../../../../components/ui/progress-bar';
+import { Segments } from '../../../../components/ui/progress/segments';
+import { stepSegments } from '../../../../components/ui/progress/step-segments';
 import { money } from '../../../../lib/format/format';
 import { figureSx, tasksMergedWords } from '../format';
 import { Placeholders } from '../sections/section-state';
@@ -15,13 +16,14 @@ function MilestoneBlock({ milestone }: { milestone: OverviewMilestone }): ReactE
         <Box component="span" sx={figureSx}>{`${milestone.percent}%`}</Box>
         {` · ${tasksMergedWords(milestone.merged, milestone.total)}`}
       </Typography>
-      <ProgressBar
-        counts={{
+      <Segments
+        shape="bar"
+        segments={stepSegments({
           done: milestone.merged,
           running: milestone.running,
           waiting: milestone.waiting,
           blocked: milestone.blocked,
-        }}
+        })}
         label={tasksMergedWords(milestone.merged, milestone.total)}
       />
       <Typography variant="body2" color="text.secondary">
