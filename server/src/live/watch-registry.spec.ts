@@ -150,25 +150,51 @@ describe('LiveWatches', () => {
     expect(sent.map((entry) => entry.id)).toEqual(['a', 'c']);
   });
 
-  it('replaces a second watch of a name and keeps each query of runs', async () => {
+  it('replaces a second watch of a name and keeps each query of runs and step', async () => {
     const { watches, sent, join } = setup();
     const answer = { value: 1 };
+    watches.define('figures', counter(answer));
     watches.define('step', counter(answer));
     watches.define('runs', counter(answer));
     join('a', null);
-    await watches.watch('a', 'step', { key: 'run-1' });
-    await watches.watch('a', 'step', { key: 'run-2' });
+    await watches.watch('a', 'figures', { tz: 1 });
+    await watches.watch('a', 'figures', { tz: 2 });
+    await watches.watch('a', 'step', { key: 'run-1', step: 'plan' });
+    await watches.watch('a', 'step', { key: 'run-1', step: 'implement' });
     await watches.watch('a', 'runs', { q: 'active' });
     await watches.watch('a', 'runs', { q: 'done' });
     sent.length = 0;
     answer.value = 2;
+    await watches.refresh('figures');
     await watches.refresh('step');
     await watches.refresh('runs');
     expect(sent.map((entry) => entry.payload)).toEqual([
-      { key: 'run-2', part: { changed: 2 } },
+      { tz: 2, part: { changed: 2 } },
+      { key: 'run-1', step: 'plan', part: { changed: 2 } },
+      { key: 'run-1', step: 'implement', part: { changed: 2 } },
       { q: 'active', part: { changed: 2 } },
       { q: 'done', part: { changed: 2 } },
     ]);
+  });
+
+  it('replaces only the watch of the same step query and stops every query of a name on forget', async () => {
+    const { watches, sent, join } = setup();
+    const answer = { value: 1 };
+    watches.define('step', counter(answer));
+    join('a', null);
+    const plan = { key: 'run-1', step: 'plan' };
+    await watches.watch('a', 'step', plan);
+    await watches.watch('a', 'step', { key: 'run-1', step: 'implement' });
+    await watches.watch('a', 'step', { ...plan });
+    sent.length = 0;
+    answer.value = 2;
+    await watches.refresh('step');
+    expect(sent).toHaveLength(2);
+
+    watches.forget('a', 'step');
+    answer.value = 3;
+    await watches.refresh('step');
+    expect(sent).toHaveLength(2);
   });
 
   it('keeps the order of the parts of one watch when refreshes overlap', async () => {

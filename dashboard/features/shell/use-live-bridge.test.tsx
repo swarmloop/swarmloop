@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { emitted, fakeSocket, receive } from '../../test/environment/fake-socket';
 import { flowView, runSummary } from '../../test/fixtures/fixtures';
 import { doneItem, overviewView } from '../../test/fixtures/overview-fixtures';
-import { runsPage } from '../../test/fixtures/runs-page';
 import { statsView } from '../../test/fixtures/stats-fixtures';
 import {
   LiveBridgeProvider,
@@ -15,21 +14,13 @@ import {
   useLiveMessage,
   useLiveWatch,
 } from './use-live-bridge';
-import { useActiveList, useActiveRuns } from './index';
+import { ACTIVE, wholeRuns } from './use-live-bridge.spec-helpers';
+import { useActiveRuns } from './index';
 import type { RunSummary } from '@contract/api';
-import type { RunsQuery } from '@contract/views/run-list';
 
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 let watch: (key: string | null) => void = () => undefined;
-
-const ACTIVE: RunsQuery = { part: 'active', q: '' };
-
-/** The whole `runs` message of a query: its rows as a list part and the rest of its page as a view part. */
-function wholeRuns(rows: RunSummary[], query: RunsQuery = ACTIVE, rest: object = {}) {
-  const { runs, ...page } = runsPage(rows, { part: query.part });
-  return { query, rows: { items: runs }, page: { view: { ...page, ...rest } } };
-}
 
 function Probe() {
   const { runs, loaded, flow, logs, connected, paused } = useLiveBridge((snapshot) => snapshot);
@@ -553,397 +544,89 @@ describe('useLiveBridge parts', () => {
   });
 });
 
-describe('useLiveBridge held query', () => {
-  const filters = { backlog: 'shop', outcome: 'merged' as const };
-  let actions: ReturnType<typeof useLiveActions>;
-
-  /** The shown view and its rows, and the page holding the watch of the view as use-runs does. */
-  function QueryProbe() {
-    const view = useLiveBridge((snapshot) => snapshot.view);
-    const { runs, previous, next, listing, counts } = useLiveBridge((snapshot) => snapshot);
-    actions = useLiveActions();
-    useLiveWatch('runs', view);
-    return (
-      <div>
-        <p>view {JSON.stringify(view)}</p>
-        <p>done count {counts.done}</p>
-        <p>
-          {listing ? 'listing' : 'listed'} previous {previous ?? 'none'} next {next ?? 'none'}
-        </p>
-        {runs.map((run) => (
-          <p key={run.key}>{run.name}</p>
-        ))}
-      </div>
-    );
-  }
-  const finishedRun = { ...runSummary(), state: 'done' as const, outcome: 'merged' as const };
-  const page = (rows: RunSummary[]) => ({ ...runsPage(rows, { part: 'done' }), previous: 'newer', next: 'older' });
-  const read = (query: RunsQuery) => actions.readMark(query);
-
-  it('holds the filters and the cursor, and stores both cursors of the answer', () => {
-    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
-    const query: RunsQuery = { part: 'done', q: 'one', cursor: 'c1', ...filters };
-    act(() => actions.showList('done', 'one', filters, 'c1'));
-    expect(screen.getByText(/^listing/)).toBeInTheDocument();
-
-    act(() => actions.setPage(page([finishedRun]), query, read(query)));
-
-    expect(screen.getByText(`view ${JSON.stringify(query)}`)).toBeInTheDocument();
-    expect(screen.getByText('listed previous newer next older')).toBeInTheDocument();
-    expect(screen.getByText('Run one')).toBeInTheDocument();
-  });
-
-  it('drops an answer for another filter or cursor, and an identical showList changes nothing', () => {
-    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
-    act(() => actions.showList('done', '', filters));
-
-    act(() => actions.setPage(page([finishedRun]), { part: 'done', q: '', backlog: 'blog', outcome: 'merged' }, 0));
-    act(() => actions.setPage(page([finishedRun]), { part: 'done', q: '', cursor: 'c1', ...filters }, 0));
-    expect(screen.queryByText('Run one')).not.toBeInTheDocument();
-
-    act(() => actions.setPage(page([finishedRun]), { part: 'done', q: '', ...filters }, 0));
-    act(() => actions.showList('done', '', { ...filters }));
-    expect(screen.getByText('Run one')).toBeInTheDocument();
-  });
-
-  it('takes the parts of the shown view for the list and the parts of the active view for the active list only', () => {
-    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
-    act(() => receive('runs', wholeRuns([runSummary()])));
-    expect(screen.getByText('Run one')).toBeInTheDocument();
-
-    act(() => actions.showList('active', '', { backlog: 'shop' }));
-    expect(screen.getByText(/^listing/)).toBeInTheDocument();
-    act(() => receive('runs', wholeRuns([{ ...runSummary(), name: 'Active again' }])));
-
-    expect(screen.queryByText('Active again')).not.toBeInTheDocument();
-    act(() =>
-      receive('runs', wholeRuns([{ ...runSummary(), name: 'Shop run' }], { part: 'active', q: '', backlog: 'shop' })),
-    );
-    expect(screen.getByText('Shop run')).toBeInTheDocument();
-  });
-
-  it('keeps the counts of each view from the page part of its own query', () => {
-    const everything = { ...page([finishedRun]).counts, done: 463 };
-    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
-    act(() => actions.showList('done', '', { backlog: 'shop' }));
-    const shown: RunsQuery = { part: 'done', q: '', backlog: 'shop' };
-    act(() => receive('runs', wholeRuns([finishedRun], shown, { counts: { ...everything, done: 3 } })));
-
-    act(() => receive('runs', wholeRuns([runSummary()], ACTIVE, { counts: everything })));
-
-    expect(screen.getByText('done count 3')).toBeInTheDocument();
-    act(() =>
-      receive('runs', { query: shown, page: { changed: { counts: { ...everything, done: 4 } }, removed: [] } }),
-    );
-    expect(screen.getByText('done count 4')).toBeInTheDocument();
-  });
-
-  it('drops a page read when a socket part reached its view after the read started', () => {
-    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
-    act(() => actions.showList('done', ''));
-    const query: RunsQuery = { part: 'done', q: '' };
-    const mark = read(query);
-
-    act(() => receive('runs', wholeRuns([{ ...finishedRun, name: 'Newer' }], query)));
-    act(() => actions.setPage(page([finishedRun]), query, mark));
-
-    expect(screen.getByText('Newer')).toBeInTheDocument();
-    expect(screen.queryByText('Run one')).not.toBeInTheDocument();
-  });
-
-  it('forgets the rows of a view that is not watched any more', () => {
-    function Page({ shown }: { shown: boolean }) {
-      useLiveWatch('runs', shown ? { part: 'done', q: '' } : null);
-      const runs = useLiveBridge((snapshot) => snapshot.runs);
-      actions = useLiveActions();
-      return <p>rows {runs.length}</p>;
-    }
-    const { rerender } = render(<Page shown />, { wrapper: LiveBridgeProvider });
-    act(() => actions.showList('done', ''));
-    act(() => receive('runs', wholeRuns([finishedRun], { part: 'done', q: '' })));
-    expect(screen.getByText('rows 1')).toBeInTheDocument();
-
-    rerender(<Page shown={false} />);
-    act(() => actions.showList('active', ''));
-    act(() => actions.showList('done', ''));
-
-    expect(screen.getByText('rows 0')).toBeInTheDocument();
-  });
-
-  describe('the active list', () => {
-    function ActiveProbe() {
-      const { runs, counts, loaded } = useActiveList();
-      actions = useLiveActions();
-      return (
-        <p>
-          {loaded ? 'loaded' : 'waiting'} active {counts.active} done {counts.done} rows{' '}
-          {runs.map((run) => run.key).join(',')}
-        </p>
-      );
-    }
-
-    it('takes the parts of the active view with their unfiltered counts while a filtered view is held', () => {
-      const everything = { ...page([finishedRun]).counts, active: 5, done: 463 };
-      render(
-        <>
-          <QueryProbe />
-          <ActiveProbe />
-        </>,
-        { wrapper: LiveBridgeProvider },
-      );
-      act(() => actions.showList('done', '', { backlog: 'shop' }));
-      const shown: RunsQuery = { part: 'done', q: '', backlog: 'shop' };
-      act(() => receive('runs', wholeRuns([finishedRun], shown, { counts: { ...everything, done: 3 } })));
-      expect(screen.getByText(/^waiting active 0/)).toBeInTheDocument();
-
-      act(() => receive('runs', wholeRuns([runSummary()], ACTIVE, { counts: everything })));
-      expect(screen.getByText('loaded active 5 done 463 rows run-1')).toBeInTheDocument();
-
-      act(() =>
-        receive('runs', {
-          query: ACTIVE,
-          rows: { changed: [], removed: ['run-1'], order: [] },
-          page: { changed: { counts: { ...everything, active: 4 } }, removed: [] },
-        }),
-      );
-      expect(screen.getByText('loaded active 4 done 463 rows')).toBeInTheDocument();
-      expect(screen.getByText('done count 3')).toBeInTheDocument();
-    });
-
-    it('takes an API page of the plain active view while another view is held, and leaves the held view alone', () => {
-      render(
-        <>
-          <QueryProbe />
-          <ActiveProbe />
-        </>,
-        { wrapper: LiveBridgeProvider },
-      );
-      act(() => actions.showList('done', ''));
-
-      act(() => actions.setPage(runsPage([runSummary()], { part: 'active' }), ACTIVE, 0));
-
-      expect(screen.getByText(/^loaded active 1 /)).toBeInTheDocument();
-      expect(screen.getByText(/^listing/)).toBeInTheDocument();
-      expect(screen.queryByText('Run one')).not.toBeInTheDocument();
-    });
-
-    it('shows the subtask rows of an epic from its own parent view, in the active list too', () => {
-      const epic = { ...runSummary(), key: 'epic-1', name: 'Epic' };
-      const task = { ...runSummary(), key: 'task-1', name: 'Task', parentKey: 'epic-1' };
-      const parent: RunsQuery = { part: 'all', q: '', parent: 'epic-1' };
-      render(
-        <>
-          <ActiveProbe />
-          <Watch view={parent} />
-        </>,
-        { wrapper: LiveBridgeProvider },
-      );
-      act(() => receive('runs', wholeRuns([epic])));
-      expect(screen.getByText('loaded active 1 done 0 rows epic-1')).toBeInTheDocument();
-
-      act(() => receive('runs', wholeRuns([task], parent)));
-      expect(screen.getByText('loaded active 1 done 0 rows epic-1,task-1')).toBeInTheDocument();
-
-      act(() =>
-        receive('runs', {
-          query: parent,
-          rows: { changed: [{ ...task, name: 'Task two' }], removed: [], order: ['task-1'] },
-        }),
-      );
-      expect(screen.getByText('loaded active 1 done 0 rows epic-1,task-1')).toBeInTheDocument();
-    });
-  });
-
-  function Watch({ view }: { view: RunsQuery | null }) {
-    useLiveWatch('runs', view);
+describe('useLiveBridge watched reads', () => {
+  function Watch({ query }: { query: { tz: number } | null }) {
+    useLiveWatch('figures', query);
     return null;
   }
 
-  describe('the runs message of the queries held', () => {
-    const done: RunsQuery = { part: 'done', q: '' };
-    const epic: RunsQuery = { part: 'all', q: '', parent: 'epic-1' };
+  function Hear({ heard }: { heard: unknown[] }) {
+    useLiveMessage('figures', (message) => heard.push(message));
+    return null;
+  }
 
-    it('sends the union of the held queries in one message, the plain active view with the views of the pages', () => {
-      render(
-        <>
-          <Watch view={done} />
-          <Watch view={epic} />
-        </>,
-        { wrapper: LiveBridgeProvider },
-      );
+  it('sends its query, sends it again on every connect, and stops on a null query', () => {
+    const { rerender } = render(<Watch query={{ tz: -60 }} />, { wrapper: LiveBridgeProvider });
+    expect(emitted).toHaveBeenLastCalledWith('figures', { tz: -60 });
 
-      expect(emitted.mock.calls).toEqual([
-        ['runs', [ACTIVE, done]],
-        ['runs', [ACTIVE, done, epic]],
-      ]);
-    });
+    emitted.mockClear();
+    act(() => receive('connect'));
+    expect(emitted).toHaveBeenCalledWith('figures', { tz: -60 });
 
-    it('sends nothing for a second page that holds the same query, and keeps the query until the last of them goes', () => {
-      const { rerender } = render(
-        <>
-          <Watch view={done} />
-          <Watch view={{ ...done }} />
-        </>,
-        { wrapper: LiveBridgeProvider },
-      );
-      expect(emitted.mock.calls).toEqual([['runs', [ACTIVE, done]]]);
+    rerender(<Watch query={{ tz: 0 }} />);
+    expect(emitted).toHaveBeenLastCalledWith('figures', { tz: 0 });
 
-      emitted.mockClear();
-      rerender(<Watch view={done} />);
-      expect(emitted).not.toHaveBeenCalled();
-
-      rerender(<Watch view={null} />);
-      expect(emitted.mock.calls).toEqual([['runs', [ACTIVE]]]);
-    });
-
-    it('releases one query and keeps the other', () => {
-      const { rerender } = render(
-        <>
-          <Watch view={done} />
-          <Watch view={epic} />
-        </>,
-        { wrapper: LiveBridgeProvider },
-      );
-      emitted.mockClear();
-
-      rerender(<Watch view={done} />);
-
-      expect(emitted.mock.calls).toEqual([['runs', [ACTIVE, done]]]);
-    });
-
-    it('sends the union again on every connect', () => {
-      render(
-        <>
-          <Watch view={done} />
-          <Watch view={epic} />
-        </>,
-        { wrapper: LiveBridgeProvider },
-      );
-      emitted.mockClear();
-
-      act(() => receive('connect'));
-
-      expect(emitted.mock.calls).toEqual([['runs', [ACTIVE, done, epic]]]);
-    });
-
-    it('names a query by its words, whichever way its filters are ordered', () => {
-      render(
-        <>
-          <Watch view={{ part: 'done', q: '', backlog: 'shop', outcome: 'merged' }} />
-          <Watch view={{ outcome: 'merged', backlog: 'shop', q: '', part: 'done' }} />
-        </>,
-        { wrapper: LiveBridgeProvider },
-      );
-
-      expect(emitted).toHaveBeenCalledTimes(1);
-    });
-
-    it('gives each query its own rows: the parts of two queries reach their own state', () => {
-      function Both() {
-        const active = useActiveRuns().map((run) => run.key);
-        const runs = useLiveBridge((snapshot) => snapshot.runs).map((run) => run.key);
-        actions = useLiveActions();
-        useLiveWatch('runs', done);
-        return (
-          <p>
-            active {active.join(',') || 'none'} shown {runs.join(',') || 'none'}
-          </p>
-        );
-      }
-      render(<Both />, { wrapper: LiveBridgeProvider });
-      act(() => actions.showList('done', ''));
-
-      act(() => receive('runs', wholeRuns([runSummary()])));
-      act(() => receive('runs', wholeRuns([{ ...finishedRun, key: 'done-1' }], done)));
-
-      expect(screen.getByText('active run-1 shown done-1')).toBeInTheDocument();
-    });
+    emitted.mockClear();
+    rerender(<Watch query={null} />);
+    expect(emitted).toHaveBeenCalledWith('figures', null);
+    emitted.mockClear();
+    act(() => receive('connect'));
+    expect(emitted).not.toHaveBeenCalledWith('figures', expect.anything());
   });
 
-  describe('watched reads', () => {
-    function Watch({ query }: { query: { tz: number } | null }) {
-      useLiveWatch('figures', query);
-      return null;
-    }
+  it('keeps one watch for two pages with the same query until the last of them goes', () => {
+    const { unmount } = render(
+      <>
+        <Watch query={{ tz: 5 }} />
+        <Watch query={{ tz: 5 }} />
+      </>,
+      { wrapper: LiveBridgeProvider },
+    );
+    expect(emitted).toHaveBeenCalledTimes(1);
+    expect(emitted).toHaveBeenCalledWith('figures', { tz: 5 });
+    unmount();
+    expect(emitted).toHaveBeenLastCalledWith('figures', null);
+  });
 
-    function Hear({ heard }: { heard: unknown[] }) {
-      useLiveMessage('figures', (message) => heard.push(message));
-      return null;
-    }
+  it('keeps the watch of a page that stays when another page with the same query goes', () => {
+    const { rerender } = render(
+      <>
+        <Watch query={{ tz: 5 }} />
+        <Watch query={{ tz: 5 }} />
+      </>,
+      { wrapper: LiveBridgeProvider },
+    );
+    emitted.mockClear();
+    rerender(<Watch query={{ tz: 5 }} />);
+    expect(emitted).not.toHaveBeenCalled();
+    act(() => receive('connect'));
+    expect(emitted).toHaveBeenCalledWith('figures', { tz: 5 });
+  });
 
-    it('sends its query, sends it again on every connect, and stops on a null query', () => {
-      const { rerender } = render(<Watch query={{ tz: -60 }} />, { wrapper: LiveBridgeProvider });
-      expect(emitted).toHaveBeenLastCalledWith('figures', { tz: -60 });
+  it('sends nothing again for an equal query of a new render', () => {
+    const { rerender } = render(<Watch query={{ tz: 5 }} />, { wrapper: LiveBridgeProvider });
+    emitted.mockClear();
+    rerender(<Watch query={{ tz: 5 }} />);
+    expect(emitted).not.toHaveBeenCalled();
+  });
 
-      emitted.mockClear();
-      act(() => receive('connect'));
-      expect(emitted).toHaveBeenCalledWith('figures', { tz: -60 });
+  it('stops its watch on unmount', () => {
+    const { unmount } = render(<Watch query={{ tz: 1 }} />, { wrapper: LiveBridgeProvider });
+    emitted.mockClear();
+    unmount();
+    expect(emitted).toHaveBeenCalledWith('figures', null);
+  });
 
-      rerender(<Watch query={{ tz: 0 }} />);
-      expect(emitted).toHaveBeenLastCalledWith('figures', { tz: 0 });
+  it('sends a null query nothing when nothing was watched', () => {
+    render(<Watch query={null} />, { wrapper: LiveBridgeProvider });
+    expect(emitted).not.toHaveBeenCalledWith('figures', null);
+  });
 
-      emitted.mockClear();
-      rerender(<Watch query={null} />);
-      expect(emitted).toHaveBeenCalledWith('figures', null);
-      emitted.mockClear();
-      act(() => receive('connect'));
-      expect(emitted).not.toHaveBeenCalledWith('figures', expect.anything());
-    });
-
-    it('keeps one watch for two pages with the same query until the last of them goes', () => {
-      const { unmount } = render(
-        <>
-          <Watch query={{ tz: 5 }} />
-          <Watch query={{ tz: 5 }} />
-        </>,
-        { wrapper: LiveBridgeProvider },
-      );
-      expect(emitted).toHaveBeenCalledTimes(1);
-      expect(emitted).toHaveBeenCalledWith('figures', { tz: 5 });
-      unmount();
-      expect(emitted).toHaveBeenLastCalledWith('figures', null);
-    });
-
-    it('keeps the watch of a page that stays when another page with the same query goes', () => {
-      const { rerender } = render(
-        <>
-          <Watch query={{ tz: 5 }} />
-          <Watch query={{ tz: 5 }} />
-        </>,
-        { wrapper: LiveBridgeProvider },
-      );
-      emitted.mockClear();
-      rerender(<Watch query={{ tz: 5 }} />);
-      expect(emitted).not.toHaveBeenCalled();
-      act(() => receive('connect'));
-      expect(emitted).toHaveBeenCalledWith('figures', { tz: 5 });
-    });
-
-    it('sends nothing again for an equal query of a new render', () => {
-      const { rerender } = render(<Watch query={{ tz: 5 }} />, { wrapper: LiveBridgeProvider });
-      emitted.mockClear();
-      rerender(<Watch query={{ tz: 5 }} />);
-      expect(emitted).not.toHaveBeenCalled();
-    });
-
-    it('stops its watch on unmount', () => {
-      const { unmount } = render(<Watch query={{ tz: 1 }} />, { wrapper: LiveBridgeProvider });
-      emitted.mockClear();
-      unmount();
-      expect(emitted).toHaveBeenCalledWith('figures', null);
-    });
-
-    it('sends a null query nothing when nothing was watched', () => {
-      render(<Watch query={null} />, { wrapper: LiveBridgeProvider });
-      expect(emitted).not.toHaveBeenCalledWith('figures', null);
-    });
-
-    it('hands a message to the listeners of its name only', () => {
-      const heard: unknown[] = [];
-      render(<Hear heard={heard} />, { wrapper: LiveBridgeProvider });
-      act(() => receive('figures', { tz: 0, part: { view: {} } }));
-      act(() => receive('readiness', { part: { view: {} } }));
-      expect(heard).toEqual([{ tz: 0, part: { view: {} } }]);
-    });
+  it('hands a message to the listeners of its name only', () => {
+    const heard: unknown[] = [];
+    render(<Hear heard={heard} />, { wrapper: LiveBridgeProvider });
+    act(() => receive('figures', { tz: 0, part: { view: {} } }));
+    act(() => receive('readiness', { part: { view: {} } }));
+    expect(heard).toEqual([{ tz: 0, part: { view: {} } }]);
   });
 });

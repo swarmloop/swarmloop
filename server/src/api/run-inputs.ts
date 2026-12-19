@@ -40,7 +40,9 @@ export const runsQuery = Joi.object({
 });
 
 /** The queries of the watched reads; null stops a watch. */
-export const stepWatchMessage = Joi.object({ key: name.required(), step: name.required() }).allow(null).required();
+export const stepWatchMessage = Joi.array()
+  .items(Joi.object({ key: name.required(), step: name.required() }))
+  .required();
 
 export const transcriptWatchMessage = Joi.object({
   key: name.required(),

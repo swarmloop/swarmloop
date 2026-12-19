@@ -116,7 +116,8 @@ export type ClientToServerEvents = {
   overview: (query: { range: OverviewRange; tz: number } | null) => void;
   /** The days and time zone offset of the Stats the client shows; null when it shows none any more. */
   stats: (query: { days: number; tz: number } | null) => void;
-  step: (query: { key: string; step: string } | null) => void;
+  /** Every step view the client shows; an empty list stops them. */
+  step: (queries: { key: string; step: string }[]) => void;
   transcript: (query: { key: string; step: string; attempt: string } | null) => void;
   readiness: (query: Record<string, never> | null) => void;
   figures: (query: { tz: number } | null) => void;

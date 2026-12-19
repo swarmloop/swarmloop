@@ -23,9 +23,9 @@ export const WATCH_MESSAGES: readonly WatchMessageName[] = [
   'remote',
 ];
 
-/** The query of one watch: for `runs` one view, which the client message lists with the others. */
-export type WatchQuery<N extends WatchName> = N extends 'runs'
-  ? RunsQuery
+/** The query of one watch: for a name whose client message lists queries (`runs`, `step`) one of them, else the query itself. */
+export type WatchQuery<N extends WatchName> = N extends 'runs' | 'step'
+  ? Parameters<ClientToServerEvents[N]>[0][number]
   : NonNullable<Parameters<ClientToServerEvents[N]>[0]>;
 
 export type WatchMessage<N extends WatchMessageName> = Parameters<ServerToClientEvents[N]>[0];
@@ -33,7 +33,7 @@ export type WatchMessage<N extends WatchMessageName> = Parameters<ServerToClient
 type Listener = (message: never) => void;
 
 /** The names whose client message lists every query the page shows; every other name holds one query. */
-const LIST_NAMES: readonly WatchName[] = ['runs'];
+const LIST_NAMES: readonly WatchName[] = ['runs', 'step'];
 
 /** One text for a run list query, whichever way its fields are ordered or left out. */
 export function runsQueryKey(query: RunsQuery): string {
@@ -42,7 +42,14 @@ export function runsQueryKey(query: RunsQuery): string {
 }
 
 function keyOf(name: WatchName, query: unknown): string {
-  return name === 'runs' ? runsQueryKey(query as RunsQuery) : JSON.stringify(query);
+  if (name === 'runs') {
+    return runsQueryKey(query as RunsQuery);
+  }
+  if (name === 'step') {
+    const { key, step } = query as WatchQuery<'step'>;
+    return JSON.stringify([key, step]);
+  }
+  return JSON.stringify(query);
 }
 
 /** One held query and the pages that hold it. */

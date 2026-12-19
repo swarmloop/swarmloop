@@ -49,6 +49,7 @@ vi.mock('../../lib/live', async () => (await import('../../test/environment/fake
 vi.mock('../shell', async () => {
   const bridge = await import('../shell/use-live-bridge');
   const { useOnReconnect } = await import('../shell/live/use-on-reconnect');
+  const { useSession } = await import('../shell/account/use-session');
   const { useCommandOutcome } = await import('../shell/live/use-command-outcome');
   const { ConfirmDialog } = await import('../shell/confirm-dialog');
   const panel = await import('../shell/side-panel/use-side-panel');
@@ -59,6 +60,7 @@ vi.mock('../shell', async () => {
     useSidePanel: panel.useSidePanel,
     usePanelPage: panel.usePanelPage,
     useOnReconnect,
+    useSession,
     useCommandOutcome,
     useLiveMessage: bridge.useLiveMessage,
     useLiveWatch: bridge.useLiveWatch,
