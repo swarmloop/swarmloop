@@ -26,6 +26,11 @@
   "currentStep": "done",
   "delivery": [],
   "dependsOn": [],
+  "files": {
+    "attachments": [],
+    "checkFiles": [],
+    "images": []
+  },
   "items": [],
   "key": "PROJ-801",
   "lastPassFailure": null,

@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { getStep } from '../../lib/endpoints/endpoints';
-import { type ShownLog, useLiveBridge } from '../shell';
+import { type ShownLog, useLiveBridge, useLiveMessage, useLiveWatch, useOnReconnect } from '../shell';
 import { liveLogStep } from './status/phases';
 import { withLog, withPush, withSamples } from './status/step-view';
 import type { LiveUsage } from '@contract/views/live';
 import type { StepView } from '@contract/api';
+import type { ViewPart } from '@contract/views/live';
+import { applyViewPart } from '@contract/views/live-parts';
 
 /** What a step's live log last said. `body` is the text a note or a shell log shows; '' for an agent attempt's push. */
 interface LatestLog {
@@ -22,13 +24,13 @@ function withLive(view: StepView, latest: LatestLog): StepView {
     : withLog(view, latest.body, latest.samples, latest.usage);
 }
 
+/**
+ * The view of one step of a run. It is read when the step opens (and on `retry`) and after a reconnect. Between those the
+ * socket's `step` parts keep it current; a part that comes while a read runs is applied to that read's answer.
+ */
 export function useStep(
   runKey: string,
   step: string,
-  live: boolean,
-  /** Moves when a visit of the step starts or ends: the step is read again then, not on every revision of the run. */
-  visitMark: string,
-  attempts: number,
   chosen: number | null,
 ): {
   view: StepView | null;
@@ -47,6 +49,8 @@ export function useStep(
   const currentLogs = useRef(logs);
   const seenLogs = useRef(new WeakSet<ShownLog>());
   const latestLog = useRef<LatestLog | null>(null);
+  /** The parts that came while a read runs, or null while none runs. */
+  const waiting = useRef<ViewPart<StepView>[] | null>(null);
 
   useEffect(() => {
     currentLogs.current = logs;
@@ -61,24 +65,55 @@ export function useStep(
     let stopped = false;
     latestLog.current = null;
     currentLogs.current.forEach((entry) => seenLogs.current.add(entry));
+    const queued: ViewPart<StepView>[] = [];
+    waiting.current = queued;
     getStep(runKey, step)
       .then((body) => {
         if (stopped) {
           return;
         }
+        const read = queued.reduce<StepView>((held, part) => applyViewPart(held, part) ?? held, body);
         const liveLog = latestLog.current;
-        setView(liveLog ? withLive(body, liveLog) : body);
+        setView(liveLog ? withLive(read, liveLog) : read);
         setError(null);
       })
       .catch((cause: unknown) => {
         if (!stopped) {
           setError(cause instanceof Error ? cause.message : 'step failed');
         }
+      })
+      .finally(() => {
+        if (waiting.current === queued) {
+          waiting.current = null;
+        }
       });
     return () => {
       stopped = true;
+      if (waiting.current === queued) {
+        waiting.current = null;
+      }
     };
-  }, [runKey, step, live, visitMark, attempts, reload]);
+  }, [runKey, step, reload]);
+
+  useLiveWatch('step', { key: runKey, step });
+  useLiveMessage('step', (message) => {
+    if (message.key !== runKey || message.step !== step) {
+      return;
+    }
+    if (waiting.current) {
+      waiting.current.push(message.part);
+      return;
+    }
+    setView((current) => {
+      const next = current ? applyViewPart(current, message.part) : null;
+      if (!next) {
+        return current;
+      }
+      return latestLog.current ? withLive(next, latestLog.current) : next;
+    });
+  });
+  // A reconnect may follow missed parts.
+  useOnReconnect(() => setReload((count) => count + 1));
 
   useEffect(() => {
     const fresh = logs.filter((entry) => !seenLogs.current.has(entry));

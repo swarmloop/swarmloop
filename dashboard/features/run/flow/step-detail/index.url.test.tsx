@@ -4,12 +4,11 @@ import { type ReactNode, useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
-import { getRunFiles, getStep, getStepEvents, getRunLogPage } from '../../../../lib/endpoints/endpoints';
+import { getStep, getStepEvents, getRunLogPage } from '../../../../lib/endpoints/endpoints';
 import { stepView, visitView } from '../../../../test/fixtures/fixtures';
 import { StepDetail } from './index';
 
 vi.mock('../../../../lib/endpoints/endpoints', () => ({
-  getRunFiles: vi.fn(),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
   getRunLogPage: vi.fn(),
@@ -41,7 +40,15 @@ const checks = [
 function open(path: string) {
   window.history.pushState(null, '', path);
   render(
-    <StepDetail runKey="run-1" step="code-review" live={false} revision="r1" visitMark="2:done" now={0} attempts={2} />,
+    <StepDetail
+      runKey="run-1"
+      step="code-review"
+      live={false}
+      revision="r1"
+      files={{ images: [], attachments: [], checkFiles: [] }}
+      now={0}
+      attempts={2}
+    />,
     {
       wrapper: Wrapper,
     },
@@ -50,7 +57,6 @@ function open(path: string) {
 
 describe('StepDetail and the run path', () => {
   beforeEach(() => {
-    vi.mocked(getRunFiles).mockResolvedValue({ images: [], attachments: [], checkFiles: [] });
     vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
     vi.mocked(getRunLogPage).mockResolvedValue(null);
     vi.mocked(getStep).mockResolvedValue(
