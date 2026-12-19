@@ -9,6 +9,7 @@ import { BoardPlaceholder } from './first-paint';
 import { BacklogHeading } from './head/backlog-heading';
 import { StateCard } from './head/state-card';
 import { useMilestoneWord } from './head/use-milestone-word';
+import { milestonesByNumber } from './milestones/milestone-words';
 import { useBacklog } from './data/use-backlog';
 import { useBacklogFigures, usePanelPage, useSidePanel } from '../shell';
 
@@ -32,9 +33,7 @@ export function BacklogScreen({ name }: { name: string }): ReactElement {
   const { openPlanner } = useSidePanel();
   usePanelPage({ backlog: name, task: null });
   const entry = figures?.backlogs.find((item) => item.backlog === name) ?? null;
-  const milestones = entry
-    ? [...entry.scope.milestones, ...entry.proposed].sort((left, right) => left.number - right.number)
-    : [];
+  const milestones = milestonesByNumber(entry);
   const { pick, setMilestone } = useMilestoneWord(milestones, entry?.scope.activeMilestone ?? null);
   // The Planner panel opens by itself only on the first visit, when the backlog has no tasks to show.
   const decided = useRef<string | null>(null);

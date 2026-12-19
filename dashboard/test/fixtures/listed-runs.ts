@@ -161,7 +161,9 @@ export function listedRuns(): RunSummary[] {
     }),
     mergedRun('run-merged'),
     ...LISTED_RUN_KEYS.map((key, index) => listedRun(key, index)),
-    ...ACTIVE_RUN_KEYS.map((key, index) => workingRun(key, index < 2 ? pictureRun(index + 2) : {})),
+    ...ACTIVE_RUN_KEYS.map((key, index) =>
+      workingRun(key, index < 2 ? pictureRun(index + 2) : { backlog: { name: 'swarmloop', milestone: 3 } }),
+    ),
     ...Array.from({ length: OLDER_COUNT }, (_, index) => olderRun(index)),
     ...Array.from({ length: PLANNED_COUNT }, (_, index) => plannedRun(index)),
   ];

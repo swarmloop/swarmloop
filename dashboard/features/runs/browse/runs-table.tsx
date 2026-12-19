@@ -90,11 +90,12 @@ export function RunsTable({
                   tasks={tasks}
                   selected=""
                   now={now}
+                  backlog={null}
                   onOpen={onOpen}
                   onRemove={onRemove}
                 />
               ) : (
-                <RunRow key={run.key} run={run} selected={false} now={now} onOpen={onOpen} onRemove={onRemove} />
+                <RunRow key={run.key} run={run} selected={false} now={now} backlog={null} onOpen={onOpen} onRemove={onRemove} />
               );
             })}
           </List>

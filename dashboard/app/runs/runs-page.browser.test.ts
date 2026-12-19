@@ -98,7 +98,7 @@ for (const size of SIZES) {
       ).trim();
       await picked.getByText(title, { exact: true }).first().click();
 
-      await expect(page).toHaveURL(/\/runs\/run-[\w-]+$/);
+      await expect(page).toHaveURL(/\/runs\/run-[\w-]+(\?in=[\w-]+)?$/);
       await expect(page.getByRole('main').getByText(title, { exact: true }).first()).toBeVisible();
       await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
       expect(await windowScrollTop(page)).toBe(pageTop);
