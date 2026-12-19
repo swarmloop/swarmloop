@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import type { OverviewBlock, OverviewMilestonePick, OverviewScope } from '../../contract/api';
 import type { BacklogFigures, BacklogFiguresView } from '../../contract/backlog/figures';
 import { Clock } from '../../core/clock';
-import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { AllTimeFactsService } from '../overview/all-time-facts';
 import { OverviewService } from '../overview/overview.service';
@@ -18,7 +17,6 @@ export class BacklogFiguresService {
     private readonly overview: OverviewService,
     private readonly allTime: AllTimeFactsService,
     private readonly backlogs: BacklogFacts,
-    private readonly changes: BacklogSummaryReads,
   ) {}
 
   async read(tzOffset: number): Promise<BacklogFiguresView> {
@@ -27,7 +25,6 @@ export class BacklogFiguresService {
     const facts = await this.backlogs.reread();
     const now = this.clock.now();
     const answer = figures.answer(view, await this.allTime.of(view), facts, now);
-    const changedAt = await this.changes.changedAt();
     const proposed = proposedOf(facts, figures.blocksByMilestone(now, proposedReads(facts)));
     const all = answer.scopes.find(({ backlog }) => backlog === null) as OverviewScope;
     const backlogs = facts.backlogs.flatMap((record): BacklogFigures[] => {
@@ -45,7 +42,7 @@ export class BacklogFiguresService {
           group,
           shown,
           active: answer.milestones.find(({ backlog }) => backlog === record.name) ?? null,
-          changedAt: changedAt.get(record.id as number) ?? record.createdAt,
+          changedAt: record.changedAt,
         },
       ];
     });

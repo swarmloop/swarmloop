@@ -8,7 +8,6 @@ import { DataSource } from 'typeorm';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { FactsRepository } from '../../history/stats/facts.repository';
-import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { AllTimeFactsService } from '../overview/all-time-facts';
@@ -82,7 +81,6 @@ function serviceOn(app: App): BacklogFiguresService {
     overview,
     new AllTimeFactsService(app.get(FactsRepository)),
     backlogFactsOn(app, clock),
-    app.get(BacklogSummaryReads),
   );
 }
 
@@ -114,7 +112,7 @@ describe('BacklogFiguresService', () => {
         expect(blog.active).toBeNull();
         expect(blog.proposed).toEqual([]);
         expect(shop.changedAt).toEqual(expect.stringMatching(/^\d{4}-\d\d-\d\dT/));
-        expect([...(await app.get(BacklogSummaryReads).changedAt()).values()]).toContain(shop.changedAt);
+        expect((await app.get(BacklogRepository).findBacklog('shop'))?.changedAt).toEqual(shop.changedAt);
       } finally {
         rows.onModuleDestroy();
       }
