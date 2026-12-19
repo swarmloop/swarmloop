@@ -3,6 +3,8 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
+import { CardLabel } from '../../../components/ui/cards/card-label';
+import { FigureCard } from '../../../components/ui/cards/figure-card';
 import { boardGroups, taskGroupKey, type Task } from '../drag/milestone-groups';
 import { useBoardOrder } from '../drag/use-board-order';
 import { AddTaskButton } from '../task-editing/task-editor';
@@ -23,21 +25,14 @@ interface SectionProps {
 
 function Section({ title, count, empty, aside, children }: SectionProps): ReactElement {
   return (
-    <Box
-      component="section"
-      aria-label={title}
-      sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper', minWidth: 0 }}
-    >
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, px: 2, py: 1 }}>
-        <Typography
-          variant="overline"
-          component="h3"
-          sx={{ letterSpacing: '0.1em', '& span': { fontFamily: 'var(--font-mono)' } }}
-        >
+    <FigureCard component="section" aria-label={title} flush>
+      <Box sx={{ px: 2, py: 1 }}>
+        <CardLabel component="h3" aside={aside}>
           {`${title} `}
-          <span>{count}</span>
-        </Typography>
-        {aside}
+          <Box component="span" sx={{ ml: 1, fontSize: '0.875rem', color: 'text.primary', letterSpacing: 0 }}>
+            {count}
+          </Box>
+        </CardLabel>
       </Box>
       {count === 0 ? (
         <Typography variant="body2" color="text.secondary" sx={{ px: 1, py: 1, borderTop: 1, borderColor: 'divider' }}>
@@ -48,7 +43,7 @@ function Section({ title, count, empty, aside, children }: SectionProps): ReactE
           {children}
         </Box>
       )}
-    </Box>
+    </FigureCard>
   );
 }
 

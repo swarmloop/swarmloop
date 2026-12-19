@@ -10,7 +10,6 @@ import {
   MilestoneHeading,
   MoneyTiles,
   ScopeCounts,
-  SeeAllLink,
   SentBack,
   StateChips,
   TaskRing,
@@ -20,7 +19,6 @@ import {
 } from '../features/overview';
 import { MilestoneSwitch } from '../components/ui/progress/milestone-switch';
 import { useLiveBridge } from '../features/shell';
-import { plural } from '../lib/format/format';
 import { Placeholders, useOverview } from '../features/stats';
 import { HOSTS } from './login/hosts';
 
@@ -84,22 +82,7 @@ export default function HomePage(): ReactElement {
             <TimeBlock time={block.time} />
             <MoneyTiles money={block.money} />
             <SentBack sentBack={block.sentBack} />
-            <Box
-              component="section"
-              aria-label="Working now"
-              sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}
-            >
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1.5 }}>
-                <Typography component="h2" sx={{ fontSize: '1.25rem', fontWeight: 600, letterSpacing: '-0.02em' }}>
-                  Working now
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {`${scope.working.count} ${plural(scope.working.count, 'task', 'tasks')} · `}
-                  <SeeAllLink />
-                </Typography>
-              </Box>
-              <WorkingNow runs={scope.working.runs} />
-            </Box>
+            <WorkingNow runs={scope.working.runs} count={scope.working.count} />
           </>
         ) : null}
         {loaded && all === 0 ? <EmptyState /> : null}

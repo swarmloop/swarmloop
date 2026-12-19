@@ -118,7 +118,7 @@ describe('Overview page', () => {
     expect(screen.getByText(/of them epics with/)).toHaveTextContent('20 tasks, 3 of them epics with 14 subtasks');
     expect(screen.getByText('17 of 20 merged')).toBeInTheDocument();
     expect(screen.getByText('Tune the ring')).toBeInTheDocument();
-    expect(screen.getByText('1 task ·')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Working now 1' })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('Sync the deal stages');
   });
 
@@ -163,17 +163,16 @@ describe('Overview page', () => {
       '/?in=swarmloop&planner=swarmloop',
     );
     expect(links.getByRole('link', { name: 'All statistics' })).toHaveAttribute('href', '/stats');
-    expect(screen.getByRole('heading', { name: 'Working now' })).toBeInTheDocument();
-    expect(screen.getByText('4 tasks ·')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Working now 4' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'see all' })).toHaveAttribute('href', '/?in=swarmloop&show=active');
   });
 
-  it('says "1 task" when the server counts one running task', async () => {
+  it('counts the running tasks the server counts in the Working now label', async () => {
     const next = answer();
     next.scopes[1].working = { ...next.scopes[1].working, count: 1 };
     vi.mocked(getOverview).mockResolvedValue(next);
     open('?in=swarmloop');
-    expect(await screen.findByText('1 task ·')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Working now 1' })).toBeInTheDocument();
   });
 
   it('shows only the links when the answer holds no scope', async () => {
