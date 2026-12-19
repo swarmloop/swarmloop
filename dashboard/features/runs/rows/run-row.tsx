@@ -14,6 +14,7 @@ import type { RunEta } from '@contract/views/eta';
 import { etaText } from '../../../lib/format/eta-words';
 import { hoursMinutes, money, when } from '../../../lib/format/format';
 import { runWord } from '../../run';
+import { BacklogLabel } from '../../../components/ui/backlog-label';
 import { RunStateIcon } from '../../../components/ui/status/state-icon';
 import { toneColor } from '../../../components/ui/status/tone-color';
 import { stepSegments } from '../../../components/ui/progress/step-segments';
@@ -99,7 +100,7 @@ export function RunRow({
   run: RunSummary;
   selected: boolean;
   now: number;
-  /** The selected backlog's name: the link carries it as the `in` word. */
+  /** The selected backlog's name: the link carries it as the `in` word. Null on a list of every backlog's runs: the row names the run's own backlog then. */
   backlog: string | null;
   /** An epic's time and money with the parts they add up from; the same figures as the run page. */
   figures?: ReturnType<typeof epicFigures>;
@@ -127,7 +128,14 @@ export function RunRow({
       figure={eta?.text}
       figureTip={eta?.tip}
       caption={
-        <RowFigures run={run} view={view} figures={figures} step={step} totals={totals} extras={extras} />
+        <>
+          {backlog === null && run.backlog ? (
+            <Box component="div">
+              <BacklogLabel label={run.backlog} />
+            </Box>
+          ) : null}
+          <RowFigures run={run} view={view} figures={figures} step={step} totals={totals} extras={extras} />
+        </>
       }
       bar={bar ?? steps}
       selected={selected}

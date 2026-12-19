@@ -42,11 +42,6 @@ const ICONS: Record<StateIcon, ComponentType<SvgIconProps>> = {
   skipped: SkipNext,
 };
 
-/** The color of a state icon: its tone's, except that running work is drawn in the charts' active blue. */
-function iconColor(tone: StateWord['tone']): string {
-  return tone === 'working' ? 'var(--chart-active)' : toneColor(tone);
-}
-
 /** The icon of a state in its tone's color. The word, and the tip when there is one, are the tooltip and the label. */
 export function RunStateIcon({ view, size = 18 }: { view: StateWord; size?: number }): ReactElement {
   const Icon = ICONS[view.icon];
@@ -56,7 +51,7 @@ export function RunStateIcon({ view, size = 18 }: { view: StateWord; size?: numb
       <Icon
         titleAccess={label}
         aria-label={label}
-        sx={{ fontSize: size, color: iconColor(view.tone), flexShrink: 0 }}
+        sx={{ fontSize: size, color: toneColor(view.tone), flexShrink: 0 }}
       />
     </Tooltip>
   );
