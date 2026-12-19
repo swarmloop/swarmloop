@@ -13,6 +13,8 @@ export {
   useCommandEnds,
   useLiveActions,
   useLiveBridge,
+  useLiveMessage,
+  useLiveWatch,
 } from './use-live-bridge';
 export { useOnReconnect } from './live/use-on-reconnect';
 export { SIDE_PANEL_WIDTH, SidePanelHost, SidePanelProvider, SidePanelSlot } from './side-panel/side-panel';

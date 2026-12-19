@@ -446,17 +446,23 @@ describe('a running agent step with events', () => {
     );
   }
 
-  it('shows the raw log from the stored events as the step pushes blocks, and the exchanges', async () => {
-    vi.mocked(getRunTranscript)
-      .mockResolvedValueOnce(transcriptPage([transcriptMessage(1, 'starting the agent')]))
-      .mockResolvedValueOnce(transcriptPage([transcriptMessage(2, 'reading the plan')]));
+  it('shows the raw log from the stored events as the transcript parts add blocks with no request, and the exchanges', async () => {
+    vi.mocked(getRunTranscript).mockResolvedValueOnce(transcriptPage([transcriptMessage(1, 'starting the agent')]));
     render(documents(), { wrapper: Wrapper });
 
     expect(await screen.findByText('starting the agent')).toBeInTheDocument();
     expect(screen.getByText(/claude-opus · /)).toBeInTheDocument();
 
-    act(() => receive('events', { key: 'run-1', step: 'implement', seq: 2 }));
+    act(() =>
+      receive('transcript', {
+        key: 'run-1',
+        step: 'implement',
+        attempt: 'att-1',
+        part: { appended: [transcriptMessage(2, 'reading the plan')] },
+      }),
+    );
 
     expect(await screen.findByText(/reading the plan/)).toBeInTheDocument();
+    expect(getRunTranscript).toHaveBeenCalledTimes(1);
   });
 });

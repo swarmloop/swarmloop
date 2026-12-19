@@ -23,7 +23,7 @@ const STREAM_HEIGHT = 160;
 
 /** The words of the reply the planner is writing now, read from the events of the running plan visit. */
 function useStreamingText(runKey: string, cursor: number): string {
-  const { events } = useStepEvents(runKey, 'plan', cursor, true);
+  const { events } = useStepEvents(runKey, 'plan', cursor);
   const visit = (events ?? []).filter((event) => event.step === 'plan');
   const start = visit.findLastIndex((event) => event.kind === 'attempt.started');
   const message = visit
