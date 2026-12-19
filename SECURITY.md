@@ -12,6 +12,6 @@ Claude and Codex API keys stay outside the container and are replaced by the pro
 Cursor keys and the Codex ChatGPT login cannot be replaced and stay inside the container.
 
 The server holds the Docker socket and can control containers on its host.
-The application has no login; network access to the server is the access control.
-Anyone who can reach it can use the panel and see run history.
-Treat the server and its network accordingly.
+Without a login provider it answers only on loopback, and the panel works for one person on that machine.
+With a GitHub or GitLab login, only the people `SWARMLOOP_ALLOW` names, or by default people who can push to a repository this server works on, can sign in, and everyone who signs in sees every run's history.
+Treat the server and its network accordingly, and do not put it on the public internet.
