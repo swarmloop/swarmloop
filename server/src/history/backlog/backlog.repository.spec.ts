@@ -339,12 +339,12 @@ describe('BacklogRepository', () => {
         createdAt: NOW,
       });
       await backlogs.saveTask(task(backlog.id as number, 'in', { milestoneId: milestone.id as number }));
-      await backlogs.saveTask(task(backlog.id as number, 'item'));
+      await backlogs.saveTask(task(backlog.id as number, 'item', { fixesMain: null }));
 
       const labels = await backlogs.labelsFor(['in-1', 'item-1', 'unknown']);
 
       expect([...labels.keys()].sort()).toEqual(['in-1', 'item-1']);
-      expect(labels.get('in-1')).toEqual({ name: 'swarmloop', milestone: 3, task: 'in' });
+      expect(labels.get('in-1')).toEqual({ name: 'swarmloop', milestone: 3, task: 'in', fixesMain: 'web' });
       expect(labels.get('item-1')).toEqual({ name: 'swarmloop', milestone: null, task: 'item' });
       expect(backlogLine(labels.get('in-1')!)).toBe('swarmloop · M3');
       expect(backlogLine(labels.get('item-1')!)).toBe('swarmloop');
