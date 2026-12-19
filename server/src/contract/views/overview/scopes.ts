@@ -95,6 +95,10 @@ export interface OverviewMain {
 export interface OverviewWorking {
   key: string;
   title: string;
+  /** The slug of the run's backlog task; null when the run holds none. */
+  slug: string | null;
+  /** When the run started. */
+  startedAt: string;
   usd: number;
   /** The returns kept for the run's family. */
   sentBack: number;
@@ -116,7 +120,7 @@ export interface OverviewScope {
   /** Now minus lastMergeAt; null before the first merge. */
   sinceMergeMs: number | null;
   main: OverviewMain;
-  /** The running top-level runs of the scope, newest first, at most two, and how many there are in all, the shown ones included. */
+  /** The running top-level runs of the scope, newest first, and how many there are. */
   working: { runs: OverviewWorking[]; count: number };
   /** Every milestone but the proposed, by number; empty for All backlogs. */
   milestones: OverviewMilestonePick[];

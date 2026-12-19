@@ -5,13 +5,27 @@ import { workingNowOf } from './working-now';
 const none = (): number => 0;
 
 describe('workingNowOf', () => {
-  it('shows at most two running runs, newest first, and counts them all', () => {
+  it('lists every running run, newest first, and counts them', () => {
     const runs = ['a', 'b', 'c', 'd'].map((key, index) =>
       runRow(key, { createdAt: `2026-11-30T0${index}:00:00.000Z` }),
     );
     const working = workingNowOf(runs, none);
-    expect(working.runs.map(({ key }) => key)).toEqual(['d', 'c']);
+    expect(working.runs.map(({ key }) => key)).toEqual(['d', 'c', 'b', 'a']);
     expect(working.count).toBe(4);
+  });
+
+  it('gives each run the slug of its backlog task, null without one, and its start', () => {
+    const runs = [
+      runRow('a', {
+        createdAt: '2026-12-01T08:00:00.000Z',
+        backlog: { name: 'inshop', milestone: 1, task: 'sync-stages' },
+      }),
+      runRow('b', { createdAt: '2026-12-01T07:00:00.000Z', backlog: undefined }),
+    ];
+    expect(workingNowOf(runs, none).runs.map(({ key, slug, startedAt }) => [key, slug, startedAt])).toEqual([
+      ['a', 'sync-stages', '2026-12-01T08:00:00.000Z'],
+      ['b', null, '2026-12-01T07:00:00.000Z'],
+    ]);
   });
 
   it('gives no run and the count 0 when nothing runs', () => {
@@ -40,6 +54,8 @@ describe('workingNowOf', () => {
       {
         key: 'e',
         title: 'Title e',
+        slug: null,
+        startedAt: '2026-11-30T08:00:00.000Z',
         usd: 6,
         sentBack: 0,
         steps: null,

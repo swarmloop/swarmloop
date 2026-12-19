@@ -3,8 +3,7 @@ import { createElement } from 'react';
 import type { ComponentProps } from 'react';
 import { vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
-import { needsYou, nested } from '@contract/views/run-list';
-import type { PartCounts } from '@contract/views/run-list';
+import { nested } from '@contract/views/run-list';
 import { ERROR_CODES } from '@contract/reasons/error-codes';
 import type { SubtaskStatus } from '@contract/steps/subtask';
 import { READY_TO_MERGE, runSummary } from '../../test/fixtures/fixtures';
@@ -159,31 +158,21 @@ export function epicOfThree(): { parent: RunSummary; merged: RunSummary; running
   };
 }
 
-/** The counts the server would give for these runs: the needs-you ones, the working ones, and some planned and done. */
-export function listCounts(runs: RunSummary[], overrides: Partial<PartCounts> = {}): PartCounts {
-  const { tops } = nested(runs);
-  const waiting = tops.filter(needsYou).length;
-  return {
-    active: tops.length,
-    'needs-you': waiting,
-    working: tops.length - waiting,
-    done: 0,
-    planned: 0,
-    all: tops.length,
-    ...overrides,
-  };
-}
-
-/** The props of the list for the given runs, with the server's counts and every handler a spy. */
+/** The props of the list for the given runs, as RunColumn hands them over, with every handler a spy. */
 function listProps(runs: RunSummary[], overrides: Partial<ComponentProps<typeof RunList>> = {}) {
+  const { tops, children } = nested(runs);
   return {
-    runs,
-    counts: listCounts(runs),
+    tops,
+    subtasks: children,
+    backlog: 'main',
+    planned: 0,
+    done: 0,
     selected: '',
     now: NOW,
     loaded: true,
     error: null,
     onRetry: vi.fn(),
+    onNew: vi.fn(),
     onOpen: vi.fn(),
     onRemove: vi.fn(),
     ...overrides,

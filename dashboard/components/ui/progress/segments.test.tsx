@@ -29,6 +29,16 @@ describe.each(['ring', 'bar'] as const)('Segments as a %s', (shape) => {
   });
 });
 
+describe('Segments bar size', () => {
+  it('is 6 high by default and 3 high when thin', () => {
+    const { rerender } = render(<Segments shape="bar" segments={PARTS} />);
+    expect(screen.getByTestId('segments-track')).toHaveStyle({ height: '6px' });
+
+    rerender(<Segments shape="bar" segments={PARTS} size="thin" />);
+    expect(screen.getByTestId('segments-track')).toHaveStyle({ height: '3px' });
+  });
+});
+
 describe('Segments gaps', () => {
   it('a bar has one gap between states: segments minus one', () => {
     render(<Segments shape="bar" segments={PARTS} />);

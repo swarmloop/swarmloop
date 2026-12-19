@@ -1,10 +1,13 @@
 export { useBacklog } from './data/use-backlog';
 export { useBacklogs } from './data/use-backlogs';
 export { useDecisions } from './data/use-decisions';
-export { BacklogList } from './list/backlog-list';
+export { MilestonePanel } from './milestones/milestone-panel';
+export { NewBacklogDialog } from './new-backlog-dialog';
 export { BacklogScreen } from './backlog-screen';
 export { BacklogsHome } from './home';
 export { BacklogChat } from './chat/backlog-chat';
 export { TaskEditorForm } from './task-editing/task-editor-form';
 export { useTaskDescription } from './data/use-task-description';
 export { useAppliedQuery } from './use-applied-query';
+export { EpicSubtasks } from './tasks/epic-lines';
+export { MilestoneActions } from './head/milestone-actions';

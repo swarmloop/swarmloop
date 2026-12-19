@@ -14,7 +14,8 @@ import type { RevisionMark } from '../../../conversation/entries/revision-marks'
 import { DisclosureIcon } from '../../../../../components/ui/disclosure-icon';
 import { ConfirmDialog } from '../../../../shell';
 import { duration, localTime, money } from '../../../../../lib/format/format';
-import { RunStateIcon, toneColor } from '../../../status/state-word';
+import { RunStateIcon } from '../../../../../components/ui/status/state-icon';
+import { toneColor } from '../../../../../components/ui/status/tone-color';
 import { TaskEta } from './eta';
 import { TaskDetails } from './details';
 import { taskNotes } from './notes';

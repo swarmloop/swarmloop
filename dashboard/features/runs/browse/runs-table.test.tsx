@@ -79,6 +79,15 @@ describe('RunsTable', () => {
     expect(today.getByText('Failed run')).toBeInTheDocument();
   });
 
+  it('sets a long title in one regular line cut with an ellipsis', () => {
+    table([listRun({ key: 'r-long', title: `A long title ${'that goes on '.repeat(20)}`.trim() })]);
+
+    const title = getComputedStyle(screen.getByRole('link', { name: /^A long title/ }));
+    expect(title.whiteSpace).toBe('nowrap');
+    expect(title.textOverflow).toBe('ellipsis');
+    expect(title.fontWeight).not.toBe('600');
+  });
+
   it("shows a run's key, backlog and milestone, outcome, time, cost and end", () => {
     table([merged]);
 
@@ -91,14 +100,14 @@ describe('RunsTable', () => {
     expect(cells.getByText(/^\d\d:\d\d$/)).toBeInTheDocument();
   });
 
-  it('opens each day with its label, and the names of the columns follow it', () => {
+  it('opens each day with the names of the columns, and its label follows them', () => {
     table([merged, working]);
 
     for (const name of ['Today', 'May 3']) {
       const day = screen.getByRole('region', { name });
       const [label, names] = [day.querySelector('h2'), within(day).getByTestId('column-names')];
       expect(label).toHaveTextContent(name);
-      expect(label?.compareDocumentPosition(names)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(names.compareDocumentPosition(label as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(names).toHaveTextContent('RunBacklogOutcomeTimeCostEnded');
     }
   });

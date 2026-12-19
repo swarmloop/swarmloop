@@ -9,7 +9,9 @@ describe('WhereWeAre', () => {
     const shop = screen.getByText('shop · Checkout').parentElement as HTMLElement;
     expect(within(shop).getByText('56%')).toBeInTheDocument();
     expect(within(shop).getByText(/9 of 16 tasks merged/)).toBeInTheDocument();
-    expect(within(shop).getByRole('img', { name: '9 of 16 tasks merged' })).toBeInTheDocument();
+    expect(
+      within(shop).getByRole('img', { name: '9 of 16 tasks merged: done 9, running 2, waiting 4, blocked 1' }),
+    ).toBeInTheDocument();
     expect(within(shop).getByText('2 running · 4 waiting')).toBeInTheDocument();
     expect(within(shop).getByText('1 task is blocked')).toBeInTheDocument();
     expect(within(shop).getByText(/Spent on Checkout/)).toHaveTextContent('Spent on Checkout $61.40');
