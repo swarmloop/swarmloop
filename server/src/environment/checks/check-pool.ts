@@ -125,6 +125,7 @@ export class CheckPool {
       if (this.deps.readCores) await this.capacity.enter();
       const taken = await this.slots.take(input.key, need.command + need.browser, onAhead, {
         age: input.run.createdAt,
+        fixesMain: Boolean(input.run.fixesMain),
         ready,
       });
       if (!taken) return null;

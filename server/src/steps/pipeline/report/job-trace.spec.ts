@@ -1,3 +1,10 @@
+import {
+  RECORDED_CLEAN_UP_LINE,
+  RECORDED_ERROR_LINE,
+  RECORDED_FAILING_TEST,
+  RECORDED_SERVICE_LINE,
+  recordedGithubFailedJob,
+} from '../../../testing/github-failed-job.spec-helpers';
 import { readableJobTrace, wholeJobTrace } from './job-trace';
 
 describe('readable job trace', () => {
@@ -48,6 +55,32 @@ describe('readable job trace', () => {
     expect(body).not.toContain(stamp.trim());
     expect(body).not.toContain('Stop and remove container');
     expect(body).not.toContain('service container output');
+  });
+
+  it('ends the recorded github log at its failed step, without the service teardown and the clean-up', () => {
+    const lines = wholeJobTrace(recordedGithubFailedJob());
+
+    expect(lines.at(-1)).toBe(RECORDED_ERROR_LINE);
+    expect(lines.join('\n')).toContain(RECORDED_FAILING_TEST);
+    expect(lines.join('\n')).not.toContain(RECORDED_SERVICE_LINE);
+    expect(lines.join('\n')).not.toContain(RECORDED_CLEAN_UP_LINE);
+  });
+
+  it('ends a github log at the step that failed first when a later clean-up step also reports an error', () => {
+    const trace = [
+      '##[group]Run npm test',
+      'Assertion failed',
+      '##[error]Process completed with exit code 1.',
+      '##[group]Post job cleanup',
+      '##[error]Docker stop failed',
+      'Cleaning up orphan processes',
+    ].join('\n');
+
+    expect(wholeJobTrace(trace)).toEqual([
+      '##[group]Run npm test',
+      'Assertion failed',
+      '##[error]Process completed with exit code 1.',
+    ]);
   });
 
   it('keeps the gitlab step script and drops the after script', () => {

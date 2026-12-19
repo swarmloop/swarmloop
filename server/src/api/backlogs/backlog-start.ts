@@ -1,6 +1,8 @@
 import type { OnModuleInit } from '@nestjs/common';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { redact } from '../../config/env/redact';
 import { Clock } from '../../core/clock';
+import { MAIN_FAILED_JOB_FILE } from '../../core/files/brief-folders';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { UserSettingRepository } from '../../history/accounts/user-setting.repository';
@@ -8,12 +10,15 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { plannedReason } from '../../history/backlog/task-rows';
 import { ownerColumns, writeRunState } from '../../history/run-state';
 import { BacklogStartPort } from '../../pipeline/backlog/scheduling/start-port';
+import { RepositoryHost } from '../../steps/shared/git-work/repository-host';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { RunCommandsService } from '../run-commands/run-commands.service';
 
 /** Starts the planned run of a backlog task as `POST /runs` starts a run: the same plan, the same command, the owner as the person. */
 @Injectable()
 export class BacklogStart implements OnModuleInit {
+  private readonly logger = new Logger(BacklogStart.name);
+
   constructor(
     private readonly port: BacklogStartPort,
     private readonly runs: RunCommandsService,
@@ -23,6 +28,7 @@ export class BacklogStart implements OnModuleInit {
     private readonly settings: UserSettingRepository,
     private readonly files: AttachmentStore,
     private readonly clock: Clock,
+    private readonly host: RepositoryHost,
   ) {}
 
   onModuleInit(): void {
@@ -51,6 +57,8 @@ export class BacklogStart implements OnModuleInit {
         // The run takes copies of the files into its own attachments, where the start command and the prompt find them;
         // the task keeps its own, for as long as the task lives.
         if (from !== key) await this.files.copyPresent(from, key, files);
+        // A run that fixes main reads the whole log of main's failed job as a file of its own, where the task's files are.
+        if (claimed.fixesMain !== null) await this.writeMainFailedJob(key, claimed.fixesMain, owner);
         await this.commands.submit(
           'start',
           key,
@@ -66,5 +74,19 @@ export class BacklogStart implements OnModuleInit {
       }
       return 'started';
     });
+  }
+
+  /**
+   * The run that fixes main reads the whole log of main's failed job under /work/brief/attachments; a main with no failed job gives no file.
+   * A read of the code host that fails gives no file either and never holds the start: the fix is what every other task waits for.
+   */
+  private async writeMainFailedJob(key: string, repository: string, owner: string): Promise<void> {
+    const job = await this.host.failedMainJob(repository, owner).catch((error: unknown) => {
+      this.logger.warn(
+        `${key} starts without the log of main's failed job: ${error instanceof Error ? error.message : 'the read failed'}`,
+      );
+      return null;
+    });
+    if (job) await this.files.write(key, MAIN_FAILED_JOB_FILE, redact(job.trace));
   }
 }
