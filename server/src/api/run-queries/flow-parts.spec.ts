@@ -30,6 +30,7 @@ describe('the parts of the run page a change touches', () => {
       'state',
       'metrics',
       'phases',
+      'files',
     ]);
     expect(touched({ kind: 'run', key: KEY, columns: ['projects'] })).toEqual([
       'identity',
@@ -38,6 +39,7 @@ describe('the parts of the run page a change touches', () => {
       'metrics',
       'phases',
       'launches',
+      'files',
     ]);
   });
 
@@ -55,11 +57,18 @@ describe('the parts of the run page a change touches', () => {
       'metrics',
       'phases',
       'launches',
+      'files',
     ]);
     expect(touched({ kind: 'loop', key: KEY })).toEqual(['phases']);
     expect(touched({ kind: 'review-round', key: KEY, step: 'code-review' })).toEqual(['phases']);
-    expect(touched({ kind: 'check', key: KEY, step: 'checks' })).toEqual(['phases']);
-    expect(touched({ kind: 'agent', key: KEY, step: 'implement' })).toEqual(['tasks', 'metrics', 'phases', 'launches']);
+    expect(touched({ kind: 'check', key: KEY, step: 'checks' })).toEqual(['phases', 'files']);
+    expect(touched({ kind: 'agent', key: KEY, step: 'implement' })).toEqual([
+      'tasks',
+      'metrics',
+      'phases',
+      'launches',
+      'files',
+    ]);
     expect(touched({ kind: 'label', key: KEY })).toEqual(['identity', 'brief']);
   });
 

@@ -1,4 +1,8 @@
 import 'reflect-metadata';
+import { mkdir, writeFile } from 'fs/promises';
+import { join } from 'path';
+import { AppConfig } from '../config/env/env';
+import { attachmentsDir } from '../history/files/run-paths';
 import { storeRun } from './store-run.spec-helpers';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Socket } from 'socket.io-client';
@@ -279,5 +283,28 @@ describe('the run page follows its run', () => {
     expect(sent && 'appended' in sent && sent.appended.map((event) => event.seq)).toEqual([1, 2]);
     const added = (await next).part;
     expect(added && 'appended' in added && added.appended.map((entry) => entry.event.seq)).toEqual([2]);
+  });
+
+  it('shows the files of the run in its view, and a step watcher gets the whole step first, then the parts after a visit', async () => {
+    const { page } = await start();
+    expect(page.flow?.files).toEqual((await page.read()).files);
+
+    const config = app.app.get(AppConfig);
+    await mkdir(attachmentsDir(config, KEY), { recursive: true });
+    await writeFile(join(attachmentsDir(config, KEY), 'brief.pdf'), 'pdf');
+    await moveTo('running', 'checks');
+    await pass();
+    expect(page.flow?.files.attachments.map((file) => file.name)).toEqual(['brief.pdf']);
+    expect(page.flow?.files).toEqual((await page.read()).files);
+
+    const socket = sockets[0];
+    const first = (await watch(socket, 'step', { key: KEY, step: 'implement' })) as { part: { view: StepView } };
+    expect(first.part.view.visits).toHaveLength(0);
+    const next = new Promise<{ part: unknown }>((resolve) => socket.once('step', resolve));
+    const run = (await runs().findRun(KEY))!;
+    await app.app.get(VisitRepository).finalize(run.activeAttempt, run, visit('implement', 'done'));
+    await pass();
+    const part = (await next).part as { changed: Partial<StepView> };
+    expect(part.changed.visits).toHaveLength(1);
   });
 });

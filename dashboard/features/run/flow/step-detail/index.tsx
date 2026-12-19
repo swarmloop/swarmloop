@@ -14,13 +14,14 @@ import { StepHeader } from './step-header';
 import { StepNotice } from './step-notice';
 import { EventsError, LoadEarlier, StepLoadError, StepLoading } from './parts';
 import { documentsOf, slowestPreparedOf, useStepEvidence, visitFacts } from './data';
+import type { RunFilesView } from '@contract/documents/run-files';
 
 export function StepDetail({
   runKey,
   step,
   live,
   revision,
-  visitMark,
+  files,
   now,
   onReplay,
   runStatus,
@@ -38,8 +39,8 @@ export function StepDetail({
   step: string;
   live: boolean;
   revision: string;
-  /** Moves when a visit of the step starts or ends. */
-  visitMark: string;
+  /** The files of the run, from the run page's view. */
+  files: RunFilesView;
   now: number;
   onReplay?: () => void;
   runStatus?: string;
@@ -62,14 +63,7 @@ export function StepDetail({
   const pathView = runViewOf(pathname);
   const pinned = pathView.step === step;
   const check = pinned ? pathView.check : null;
-  const { view, attempt, error, loading, retry } = useStep(
-    runKey,
-    step,
-    live,
-    visitMark,
-    attempts,
-    pinned ? pathView.attempt : null,
-  );
+  const { view, attempt, error, loading, retry } = useStep(runKey, step, pinned ? pathView.attempt : null);
   const stored = useVisitLog(runKey, step, view?.visits[attempt]);
   const { events, eventsError, run, waited, problems, issues } = useStepEvidence(runKey, step, view, attempt);
 
@@ -129,12 +123,12 @@ export function StepDetail({
         restartedAt={restartWait ? restartedAt : undefined}
         interruption={visit?.interruption}
       />
-      <StepImages runKey={runKey} step={step} revision={revision} />
+      <StepImages files={files} step={step} />
       {eventsError ? <EventsError text={eventsError} /> : null}
       <LoadEarlier onTop={stored.loadEarlier}>
         <StepDocuments
           runKey={runKey}
-          revision={revision}
+          files={files}
           events={eventsError ? [] : events}
           issues={issues}
           shownChecks={shownChecks}

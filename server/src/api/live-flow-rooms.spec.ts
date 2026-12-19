@@ -147,7 +147,7 @@ describe('LiveFlowRooms', () => {
       flows.send('run-1', page);
       told.length = 0;
       await flows.publish('run-1', [{ kind: 'agent', key: 'run-1', step: 'implement' }]);
-      expect(asked).toEqual([['run-1', ['tasks', 'metrics', 'phases', 'launches']]]);
+      expect(asked).toEqual([['run-1', ['tasks', 'metrics', 'phases', 'launches', 'files']]]);
       expect(told).toEqual([['run:run-1', 'flow', { key: 'run-1', changed: { metrics: { tokens: 2 } }, removed: [] }]]);
     });
 

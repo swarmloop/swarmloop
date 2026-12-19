@@ -21,6 +21,7 @@ import type { VisitRepository } from '../../history/visits/visit.repository';
 import { parsePassFailure } from '../../history/waits/pass-failure';
 import type { LiveHub } from '../../live/live.hub';
 import { parkedConflictIn } from '../../pipeline/commands/parked-conflict';
+import type { RunFiles } from '../files/run-files';
 import type { PipelineService } from '../../pipeline/pipeline.service';
 import type { PlannerTurns } from '../../pipeline/planner/turns';
 import type { ContainerGate } from '../../sandbox/containers/container-gate';
@@ -71,6 +72,7 @@ export interface FlowSources {
   dependencies: RunDependencyRepository;
   agentSteps: AgentStepRepository;
   gate: ContainerGate;
+  runFiles: RunFiles;
   tasks: TaskSources;
   /** The steps that run no agent: their visits are the stored ones. */
   serverSteps: () => Set<string>;
@@ -309,6 +311,11 @@ async function launches(reads: PageReads): Promise<Partial<FlowView>> {
   };
 }
 
+/** The pictures, attachments and check files of the run. */
+async function files({ run, sources }: PageReads): Promise<Partial<FlowView>> {
+  return { files: await sources.runFiles.view(run.key) };
+}
+
 const BUILDERS: Record<FlowPartName, PartBuilder> = {
   identity,
   delivery,
@@ -319,6 +326,7 @@ const BUILDERS: Record<FlowPartName, PartBuilder> = {
   metrics: figures,
   phases: flowPhases,
   launches,
+  files,
 };
 
 /** The documents the parts need: the latest of some kinds, every one of others, oldest first. */

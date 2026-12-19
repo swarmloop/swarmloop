@@ -32,6 +32,8 @@ import { eventPaging, requireRun, stepMeta } from './run';
 import { type LogRead, readCheckLog, readStepLog } from './log';
 import { readRawLog } from './raw-log';
 import { transcriptWatch } from './transcript-watch';
+import { RunFiles } from '../files/run-files';
+import { stepWatch } from './step-watch';
 import { LiveWatches } from '../../live/watch-registry';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import type { RunsPage, RunsQuery } from '../../contract/views/run-list';
@@ -74,12 +76,17 @@ export class RunQueriesService {
     private readonly dependencies: RunDependencyRepository,
     private readonly callTextRows: AgentCallTextRepository,
     private readonly agentSteps: AgentStepRepository,
+    private readonly runFiles: RunFiles,
     @Optional() private readonly live?: LiveHub,
     @Optional() private readonly gate: ContainerGate = new ContainerGate(),
     @Optional() private readonly turns?: PlannerTurns,
     @Optional() private readonly openRounds?: OpenReviewRounds,
     @Optional() watches?: LiveWatches,
   ) {
+    watches?.define(
+      'step',
+      stepWatch((key, step) => this.step(key, step)),
+    );
     watches?.define(
       'transcript',
       transcriptWatch((key, step, attempt, query) => this.rawLog(key, step, attempt, query)),
@@ -155,6 +162,7 @@ export class RunQueriesService {
       dependencies: this.dependencies,
       agentSteps: this.agentSteps,
       gate: this.gate,
+      runFiles: this.runFiles,
       tasks: this.taskSources(),
       serverSteps: () => this.serverSteps(),
       live: this.live,

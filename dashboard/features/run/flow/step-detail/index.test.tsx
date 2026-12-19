@@ -5,13 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveBridgeProvider, useLiveActions } from '../../../shell';
 import { receive } from '../../../../test/environment/fake-socket';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
-import {
-  getRunFiles,
-  getRunLogPage,
-  getRunTranscript,
-  getStep,
-  getStepEvents,
-} from '../../../../lib/endpoints/endpoints';
+import { getRunLogPage, getRunTranscript, getStep, getStepEvents } from '../../../../lib/endpoints/endpoints';
 import type { CheckCommandView } from '@contract/api';
 import { stepView, transcriptMessage, transcriptPage, visitView } from '../../../../test/fixtures/fixtures';
 import { commandEvents, stepEvent } from '../../../../test/fixtures/step-events';
@@ -30,7 +24,6 @@ const input = stepEvent(1, {
 });
 
 vi.mock('../../../../lib/endpoints/endpoints', () => ({
-  getRunFiles: vi.fn(),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
   getRunLogPage: vi.fn(),
@@ -45,7 +38,7 @@ function detail(overrides: Partial<ComponentProps<typeof StepDetail>> = {}) {
       step="implement"
       live={false}
       revision="2026-01-01T00:00:00.000Z"
-      visitMark="1:running"
+      files={{ images: [], attachments: [], checkFiles: [] }}
       now={0}
       attempts={0}
       {...overrides}
@@ -74,7 +67,6 @@ function Wrapper({ children }: { children: ReactNode }) {
 beforeEach(() => {
   vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
   vi.mocked(getStep).mockResolvedValue(stepView());
-  vi.mocked(getRunFiles).mockResolvedValue({ images: [], attachments: [], checkFiles: [] });
 });
 
 describe('StepDetail', () => {
@@ -723,7 +715,7 @@ describe('StepDetail', () => {
         step: 'checks',
         live: true,
         revision: '2026-01-01T00:00:00.000Z',
-        visitMark: '1:running',
+        files: { images: [], attachments: [], checkFiles: [] },
         now: 0,
         attempts: 1,
       };

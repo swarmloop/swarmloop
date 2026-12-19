@@ -11,6 +11,7 @@ import type { ConversationView } from './backlog/plan-chat';
 import type { RelaunchView } from './commands/relaunch';
 import type { DeliveryView } from './documents/delivery';
 import type { AttachmentRef } from './documents/attachments';
+import type { RunFilesView } from './documents/run-files';
 import type { LastPassFailure } from './views/run-summary';
 
 export type { SettingsBody, StoredAgents } from './views/settings';
@@ -237,6 +238,8 @@ export interface FlowView {
   projects: string[];
   /** `removed` after retention took the worktrees of a done run; the next action recreates them. */
   workspace: 'removed' | null;
+  /** The pictures, attachments and check files of the run. */
+  files: RunFilesView;
 }
 
 export interface VisitView {

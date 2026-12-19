@@ -12,7 +12,6 @@ import {
 } from '../lib/endpoints/backlog-endpoints';
 import {
   getFlow,
-  getRunFiles,
   getSession,
   getStep,
   getStepEvents,
@@ -43,7 +42,6 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   getFlow: vi.fn(),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
-  getRunFiles: vi.fn(),
 }));
 vi.mock('../lib/endpoints/backlog-endpoints', () => ({
   listBacklogs: vi.fn(),
@@ -106,7 +104,6 @@ beforeEach(() => {
   vi.mocked(listRuns).mockImplementation(listRunsFrom([{ ...runSummary(), status: 'done', state: 'waiting' }]));
   vi.mocked(getFlow).mockResolvedValue(runFlow('Add the **card** form.'));
   vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
-  vi.mocked(getRunFiles).mockResolvedValue({ images: [], attachments: [], checkFiles: [] });
   vi.mocked(getStep).mockImplementation((_key, step) =>
     Promise.resolve(
       step === 'plan'

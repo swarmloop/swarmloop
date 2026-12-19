@@ -19,6 +19,7 @@ export const FLOW_PARTS = [
   'metrics',
   'phases',
   'launches',
+  'files',
 ] as const;
 
 export type FlowPartName = (typeof FLOW_PARTS)[number];
@@ -171,6 +172,14 @@ export const PART_SOURCES: Record<FlowPartName, PartSources> = {
     columns: ['projects', 'currentStep', 'workspace'],
     latest: [ARTIFACTS.commit.kind, ARTIFACTS.pendingRepos.kind],
     visits: true,
+    agents: true,
+  },
+  files: {
+    ...NONE,
+    keys: ['files'],
+    columns: 'any',
+    visits: true,
+    checks: true,
     agents: true,
   },
 };

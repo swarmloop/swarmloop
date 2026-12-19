@@ -5,23 +5,11 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { AttachedFiles } from '../../../../../components/images/attached-files';
 import { ImageThumbs } from '../../../../../components/images/image-thumbs';
+import type { RunFilesView } from '@contract/documents/run-files';
 import { stepFiles } from './by-step';
-import { useRunFiles } from './use-run-files';
 
 /** The pictures and files of the run that belong to this step; nothing when it has none. */
-export function StepImages({
-  runKey,
-  step,
-  revision,
-}: {
-  runKey: string;
-  step: string;
-  revision: string;
-}): ReactElement | null {
-  const files = useRunFiles(runKey, revision);
-  if (files === null) {
-    return null;
-  }
+export function StepImages({ files, step }: { files: RunFilesView; step: string }): ReactElement | null {
   const { groups, downloads } = stepFiles(files, step);
   if (groups.length === 0 && downloads.length === 0) {
     return null;
