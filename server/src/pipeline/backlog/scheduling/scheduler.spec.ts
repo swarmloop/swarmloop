@@ -207,7 +207,7 @@ describe('BacklogScheduler', () => {
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       await h.seedTask(id, 'a', { milestoneId });
-      h.setMain('web', 'red');
+      h.setMain('web', 'green');
       await h.tick();
       const reads = (name: string) => h.fake.calls.filter((call) => call.name === name).length;
       const ciBefore = reads('readBranchPipeline');

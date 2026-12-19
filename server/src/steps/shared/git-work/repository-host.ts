@@ -66,14 +66,15 @@ export class RepositoryHost {
   }
 
   /**
-   * The state of a repository's default branch. The head is read every time; the CI is read again only
-   * when the head moved or the kept reading had not ended (pending).
+   * The state of a repository's default branch. The head is read every time. A reading is kept for a head
+   * only when it is green or the repository has no CI; a pending or red main reads the CI again on every
+   * call, so once per backlog pass, because a re-run on the same commit can change it.
    */
   async main(repo: string, person: string | null): Promise<RepositoryMainView> {
     const { host, project } = await this.hostOf(repo, person);
     const { branch, sha } = await host.readDefaultHead(project);
     const kept = this.kept.get(repo);
-    if (kept && kept.head === sha && kept.state !== 'pending') {
+    if (kept && kept.head === sha && (kept.state === 'green' || kept.state === 'none')) {
       this.logState(repo, kept.state);
       return { ...kept, branch };
     }

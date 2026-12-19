@@ -256,7 +256,6 @@ describe('RepositoryHost', () => {
 
     it.each([
       ['green', pipelineOf('success', [check('test', 'success')])],
-      ['red', pipelineOf('failed', [check('test', 'failed')])],
       ['none', null],
     ] as const)('returns a %s reading on the same head without reading the CI again', async (state, pipeline) => {
       const { fake, host } = setup();
@@ -278,6 +277,16 @@ describe('RepositoryHost', () => {
       fake.setPipeline('acme/web', pipelineOf('success', [check('test', 'success')]));
 
       expect((await host.main('web', 'ada')).state).toBe('green');
+    });
+
+    it('reads the CI again while the kept reading is red', async () => {
+      const { fake, host } = setup();
+      fake.setPipeline('acme/web', pipelineOf('failed', [check('test', 'failed')]));
+      expect((await host.main('web', 'ada')).state).toBe('red');
+
+      fake.setPipeline('acme/web', pipelineOf('success', [check('test', 'success')]));
+
+      await expect(host.main('web', 'ada')).resolves.toMatchObject({ state: 'green', head: 'web-head' });
     });
 
     it('reads the CI again when the head moved', async () => {
@@ -347,7 +356,7 @@ describe('RepositoryHost', () => {
       expect(fake.reruns).toHaveLength(2);
 
       fake.setPipeline('acme/web', pipelineOf('success', [check('test', 'success')]));
-      await expect(host.main('web', 'ada')).resolves.toMatchObject({ state: 'red' });
+      await expect(host.main('web', 'ada')).resolves.toMatchObject({ state: 'green' });
     });
 
     it('reads a failure in a step of the project as red, with no re-run and no note', async () => {

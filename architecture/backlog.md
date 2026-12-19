@@ -53,6 +53,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The main reads as a wait that names its next try, and its failed jobs are re-run on the same commit through `CodeHost.rerunFailedJobs`, after the pauses of a run's CI step, keyed by the commit and the failed jobs.
   The main becomes a red main, and the planner gets the `main-red` event with what was tried, only when the last re-run fails the same way.
   A job that failed in a step of the project reads red at once, as before, and sends `main-red` with its fix task.
+  A main reading is kept for a head only when it is green or has no CI.
+  A pending or red main is read again on each backlog pass, so a re-run that passes on the same commit is seen within one pass.
 - **A paused backlog starts nothing and changes nothing.**
   A pass skips a backlog it read as paused.
   A backlog it read as open can be paused while the pass works, so every action the pass takes for it (a task's merge, an epic's main move, a wake of a main wait) reads the flag again right before it changes anything and stops that backlog's work when it is paused, and so does the scheduler before it says what the tasks wait for and before each start.
