@@ -7,7 +7,7 @@ import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../
 import { receive } from '../test/environment/fake-socket';
 import { runSummary } from '../test/fixtures/fixtures';
 import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
-import { listRunsFrom, runsPage } from '../test/fixtures/runs-page';
+import { listRunsFrom, runsMessage } from '../test/fixtures/runs-page';
 import { doneItemsOf, overviewView } from '../test/fixtures/overview-fixtures';
 import { QueryWrapper } from '../test/render/query-wrapper';
 import HomePage from './page';
@@ -46,7 +46,7 @@ describe('HomePage', () => {
   it('offers Connect in the empty state', async () => {
     vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: null });
     renderPage();
-    act(() => receive('runs', runsPage([], { part: 'active' })));
+    act(() => receive('runs', runsMessage([])));
     expect(await screen.findByRole('link', { name: 'Connect GitHub or GitLab' })).toHaveAttribute(
       'href',
       '/connections',
@@ -92,7 +92,7 @@ describe('HomePage run line', () => {
     vi.mocked(listRuns).mockImplementation(listRunsFrom(runs));
     vi.mocked(getDoneLately).mockResolvedValue(doneItemsOf(runs));
     renderPage();
-    act(() => receive('runs', runsPage(runs, { part: 'active' })));
+    act(() => receive('runs', runsMessage(runs)));
 
     await screen.findByRole('heading', { level: 1, name: 'Sales pipeline' });
     expect(screen.queryByText('epic-task')).not.toBeInTheDocument();

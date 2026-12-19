@@ -5,7 +5,7 @@ import { when } from '../../../lib/format/format';
 import userEvent from '@testing-library/user-event';
 import { receive } from '../../../test/environment/fake-socket';
 import { flowView, historyView, runSummary, transcriptMessage, transcriptPage } from '../../../test/fixtures/fixtures';
-import { runsPage } from '../../../test/fixtures/runs-page';
+import { runsMessage } from '../../../test/fixtures/runs-page';
 import { expectNoRawJson } from '../../../test/render/raw-json';
 import { LiveBridgeProvider } from '../../shell';
 import { LOG_CHUNK } from './paged-log';
@@ -55,9 +55,7 @@ describe('HistoryScreen', () => {
     expect(await screen.findByRole('heading', { name: 'run-1' })).toBeInTheDocument();
     expect(document.title).toBe('run-1 · swarmloop');
 
-    act(() =>
-      receive('runs', runsPage([{ ...runSummary(), key: 'run-1', title: 'Add a stats page' }], { part: 'active' })),
-    );
+    act(() => receive('runs', runsMessage([{ ...runSummary(), key: 'run-1', title: 'Add a stats page' }])));
 
     expect(screen.getByRole('heading', { name: 'Add a stats page' })).toBeInTheDocument();
     expect(document.title).toBe('Add a stats page · swarmloop');

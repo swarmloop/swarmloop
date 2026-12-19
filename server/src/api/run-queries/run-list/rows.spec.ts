@@ -8,10 +8,7 @@ import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import { meterDatabase } from '../../database-meter.spec-helpers';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { AuthService } from '../../../auth/sessions/auth.service';
 import { Clock } from '../../../core/clock';
-import { PipelineService } from '../../../pipeline/pipeline.service';
-import { RunUsageReader } from '../../run-usage';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { seedCall } from '../../../history/agent-calls/agent-call.spec-helpers';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
@@ -20,17 +17,14 @@ import { RunRepository } from '../../../history/runs/run.repository';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import { RunWaitLog } from '../../../history/waits/run-wait.log';
 import { LiveHub } from '../../../live/live.hub';
+import { LiveWatches } from '../../../live/watch-registry';
 import type { LiveChange } from '../../../live/change';
 import { CommandService } from '../../../pipeline/commands/command.service';
-import { ContainerGate } from '../../../sandbox/containers/container-gate';
 import { writeRunState } from '../../../history/run-state';
 import { visit } from '../../../testing/runs.spec-helpers';
-import { LiveGateway } from '../../live.gateway';
-import { noBacklogLive, noDone, noPush, noStats, noWatches } from '../../live.gateway.spec-helpers';
 import { pageOf } from './page';
 import { RunListRows } from './rows';
 import { freshView, runOf, seedRuns, SEEDED } from './rows.spec-helpers';
-import { RunQueriesService } from '../run-queries.service';
 import { seededBoot } from '../../runs-boot.spec-helpers';
 import { runChanged } from '../../live.gateway.spec-helpers';
 
@@ -509,27 +503,15 @@ describe('RunListRows', () => {
       await same();
     }));
 
-  it('sends a connecting socket the runs of a fresh build', () =>
+  it('answers a watch of the active list with the runs of a fresh build', () =>
     withApp(async (app) => {
       await seedRuns(app, 40);
-      const gateway = new LiveGateway(
-        app.get(LiveHub),
-        app.get(RunQueriesService),
-        app.get(AuthService),
-        new ContainerGate(),
-        app.get(RunListRows),
-        app.get(Clock),
-        new RunUsageReader(app.get(RunRepository), app.get(PipelineService), app.get(Clock)),
-        noDone(),
-        noPush(),
-        noStats(),
-        noBacklogLive(),
-        noWatches(),
-      );
+      const watches = app.get(LiveWatches);
       const told: Array<[string, unknown]> = [];
-      await gateway.handleConnection({ emit: (name: string, entry: unknown) => told.push([name, entry]) } as never);
-      expect(told.find(([name]) => name === 'runs')?.[1]).toEqual(
-        pageOf((await freshView(app)).runs, { part: 'active', q: '' }),
-      );
+      watches.connect({ id: 'socket', login: null, emit: (name, entry) => told.push([name, entry]) });
+      const query = { part: 'active' as const, q: '' };
+      await watches.watch('socket', 'runs', query);
+      const { runs, ...rest } = pageOf((await freshView(app)).runs, query);
+      expect(told).toEqual([['runs', { query, rows: { items: runs }, page: { view: rest } }]]);
     }));
 });

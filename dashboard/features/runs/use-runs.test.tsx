@@ -7,11 +7,19 @@ import { receive } from '../../test/environment/fake-socket';
 import { runSummary } from '../../test/fixtures/fixtures';
 import { runsPage } from '../../test/fixtures/runs-page';
 import { LiveBridgeProvider, useLiveActions } from '../shell';
+import type { RunSummary } from '@contract/api';
+import type { RunsQuery } from '@contract/views/run-list';
 import { etaText } from '../../lib/format/eta-words';
 import { useRuns } from './use-runs';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({ listRuns: vi.fn(), removeRun: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
+
+/** The whole `runs` message of a query: its rows as a list part and the rest of its page as a view part. */
+function wholeRuns(rows: RunSummary[], query: RunsQuery = { part: 'active', q: '' }) {
+  const { runs, ...page } = runsPage(rows, { part: query.part });
+  return { query, rows: { items: runs }, page: { view: page } };
+}
 
 function Probe() {
   const { runs, error, connected, removeRun } = useRuns();
@@ -41,12 +49,12 @@ describe('useRuns', () => {
     expect(listRuns).toHaveBeenCalledWith({ part: 'active', q: '' });
   });
 
-  it('replaces the list with a runs socket event', async () => {
+  it('replaces the list with the whole message of its view', async () => {
     vi.mocked(listRuns).mockResolvedValue(runsPage([runSummary()], { part: 'active' }));
     render(<Probe />, { wrapper: LiveBridgeProvider });
     await screen.findByText('Run one');
 
-    act(() => receive('runs', runsPage([{ ...runSummary(), key: 'run-2', name: 'Run two' }], { part: 'active' })));
+    act(() => receive('runs', wholeRuns([{ ...runSummary(), key: 'run-2', name: 'Run two' }])));
 
     expect(await screen.findByText('Run two')).toBeInTheDocument();
     expect(screen.queryByText('Run one')).not.toBeInTheDocument();
@@ -134,9 +142,7 @@ describe('useRuns', () => {
     render(<Probe />, { wrapper: LiveBridgeProvider });
     await user.click(await screen.findByRole('button', { name: 'Remove Run one' }));
 
-    act(() =>
-      receive('runs', runsPage([runSummary(), { ...runSummary(), key: 'run-2', name: 'Run two' }], { part: 'active' })),
-    );
+    act(() => receive('runs', wholeRuns([runSummary(), { ...runSummary(), key: 'run-2', name: 'Run two' }])));
     await act(async () => {
       finish?.();
       await Promise.resolve();
@@ -185,7 +191,7 @@ describe('useRuns clock', () => {
     }
     render(<DoneNow />, { wrapper: LiveBridgeProvider });
     await act(async () => {});
-    act(() => receive('runs', runsPage([{ ...runSummary(), status: 'running' }], { part: 'active' })));
+    act(() => receive('runs', wholeRuns([{ ...runSummary(), status: 'running' }])));
     const start = shown();
 
     act(() => vi.advanceTimersByTime(1000));
@@ -308,10 +314,12 @@ describe('useRuns on a held query with filters', () => {
     ended: { from: '2026-11-01T00:00:00.000Z', to: null },
   };
   const row = { ...runSummary(), key: 'run-9', name: 'Run nine', state: 'done' as const, outcome: 'merged' as const };
+  let showListOf: ReturnType<typeof useLiveActions>['showList'] = () => undefined;
 
   function QueryProbe() {
     const { runs, counts, previous, next } = useRuns();
     const { showList } = useLiveActions();
+    showListOf = showList;
     useEffect(() => {
       const { part, q, cursor, ...filters } = query;
       showList(part, q, filters, cursor);
@@ -351,46 +359,63 @@ describe('useRuns on a held query with filters', () => {
     expect(screen.getByText('done 7 previous newer next older')).toBeInTheDocument();
   });
 
-  it('reads the page again after a live change and shows the counts of the server', async () => {
+  it('follows the parts of its view with no read: the counts, the cursors and the rows of the server', async () => {
     await shown();
-    vi.mocked(listRuns).mockResolvedValue(answer(6, []));
 
-    act(() => receive('run', { rows: [], removed: [row.key], counts: runsPage([], { part: 'done' }).counts }));
+    act(() =>
+      receive('runs', {
+        query,
+        rows: { changed: [], removed: [row.key], order: [] },
+        page: { changed: { counts: { ...runsPage([], { part: 'done' }).counts, done: 6 }, next: 'later' }, removed: [] },
+      }),
+    );
 
-    await waitFor(() => expect(screen.getByText(/done 6/)).toBeInTheDocument());
-    expect(listRuns).toHaveBeenCalledWith(query);
+    expect(screen.getByText('done 6 previous newer next later')).toBeInTheDocument();
     expect(screen.queryByText('Run nine')).not.toBeInTheDocument();
+    expect(listRuns).not.toHaveBeenCalled();
   });
 
-  it('makes one more request, not two, for the changes that come during one request', async () => {
+  it('reads the new view once when a person changes it, and never the plain active view', async () => {
     await shown();
-    const release: Array<() => void> = [];
-    vi.mocked(listRuns).mockImplementation(() => new Promise((resolve) => release.push(() => resolve(answer(5)))));
-    const change = { rows: [], removed: [], counts: runsPage([], { part: 'done' }).counts };
+    vi.mocked(listRuns).mockResolvedValue(answer(7, []));
 
-    act(() => receive('run', change));
-    act(() => receive('run', change));
-    act(() => receive('run', change));
-    expect(listRuns).toHaveBeenCalledTimes(1);
-    await act(async () => release[0]?.());
-    await waitFor(() => expect(listRuns).toHaveBeenCalledTimes(2));
-    await act(async () => release[1]?.());
+    act(() => {
+      showListOf('done', 'nine');
+    });
 
-    await act(async () => {});
-    expect(listRuns).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(listRuns).toHaveBeenCalledTimes(1));
+    expect(listRuns).toHaveBeenCalledWith({ part: 'done', q: 'nine' });
   });
 
-  it('does not read again for a live change of the plain active view', async () => {
+  it('does not read again for a change of the plain active view', async () => {
     vi.mocked(listRuns).mockReset();
     vi.mocked(listRuns).mockResolvedValue(runsPage([runSummary()], { part: 'active' }));
     render(<Probe />, { wrapper: LiveBridgeProvider });
     await screen.findByText('Run one');
     vi.mocked(listRuns).mockClear();
 
-    act(() => receive('run', { rows: [], removed: [], counts: runsPage([], { part: 'active' }).counts }));
+    act(() => receive('runs', { query: { part: 'active', q: '' }, rows: { changed: [], removed: [], order: [] } }));
     await act(async () => {});
 
     expect(listRuns).not.toHaveBeenCalled();
+  });
+
+  it('drops a read that a socket part overtook', async () => {
+    vi.mocked(listRuns).mockReset();
+    let release: (() => void) | undefined;
+    vi.mocked(listRuns).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(runsPage([{ ...runSummary(), name: 'Old read' }], { part: 'active' }));
+        }),
+    );
+    render(<Probe />, { wrapper: LiveBridgeProvider });
+
+    act(() => receive('runs', wholeRuns([{ ...runSummary(), name: 'From the socket' }])));
+    await act(async () => release?.());
+
+    expect(screen.getByText('From the socket')).toBeInTheDocument();
+    expect(screen.queryByText('Old read')).not.toBeInTheDocument();
   });
 });
 
@@ -412,20 +437,21 @@ describe('useRuns on a text search that matches an epic through a subtask', () =
     );
   }
 
-  it('keeps the epic after a live change of another run, reading the page again', async () => {
+  it('keeps the epic and follows the parts of the searched view, with no read', async () => {
     vi.mocked(listRuns).mockReset();
     vi.mocked(listRuns).mockResolvedValue(runsPage([epic], { part: 'active' }));
     render(<SearchProbe />, { wrapper: LiveBridgeProvider });
     await screen.findByText('Checkout');
     vi.mocked(listRuns).mockClear();
 
-    const other = { ...runSummary(), key: 'run-2', name: 'Other', createdAt: '2026-11-02T10:00:00.000Z' };
     act(() =>
-      receive('run', { rows: [other], removed: [], counts: runsPage([epic, other], { part: 'active' }).counts }),
+      receive('runs', {
+        query: { part: 'active', q: 'refund' },
+        rows: { changed: [{ ...epic, name: 'Checkout renamed' }], removed: [], order: ['epic-1'] },
+      }),
     );
 
-    await waitFor(() => expect(listRuns).toHaveBeenCalledWith({ part: 'active', q: 'refund' }));
-    expect(screen.getByText('Checkout')).toBeInTheDocument();
-    expect(screen.queryByText('Other')).not.toBeInTheDocument();
+    expect(screen.getByText('Checkout renamed')).toBeInTheDocument();
+    expect(listRuns).not.toHaveBeenCalled();
   });
 });

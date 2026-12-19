@@ -6,10 +6,10 @@ import { FinalFiguresStore } from '../history/figures/final-figures.store';
 import { RunEtaKeeper } from '../pipeline/run-eta-keeper';
 import { io, type Socket } from 'socket.io-client';
 import type { FlowView, OverviewRange, RunSummary } from '../contract/api';
-import type { ListPart } from '../contract/views/live';
-import { applyListPart } from '../contract/views/live-parts';
+import type { ListPart, ViewPart } from '../contract/views/live';
+import { applyListPart, applyViewPart } from '../contract/views/live-parts';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
-import type { LiveEvents, LiveFlow, LiveLog, LiveRunUsage } from '../contract/views/live';
+import type { LiveEvents, LiveFlow, LiveLog } from '../contract/views/live';
 import {
   applyFlowPart,
   applyLogNote,
@@ -20,7 +20,7 @@ import {
   shownFromTail,
   type ShownLog,
 } from '../contract/views/live-parts';
-import { filterRuns, type Part, type RunChange, type RunsPage } from '../contract/views/run-list';
+import type { Part, PartCounts, RunsPage, RunsQuery } from '../contract/views/run-list';
 import { LiveFlowRooms } from '../api/live-flow-rooms';
 import { LiveGateway } from '../api/live.gateway';
 import { LivePublisher } from '../api/live-publisher';
@@ -43,11 +43,29 @@ const forgetting = new Map<string, () => void>();
 /** The gateway sends a batch of changes after this long; a spec moves it with fake time. */
 export const BATCH_MS = 100;
 
-/** The list a dashboard holds for one part and filter: a page from the API or the socket, then `run` events applied to it. */
+/** What the server sends on `runs`: the query it answers and the parts of its page that changed. */
+export interface RunsEntry {
+  query: RunsQuery;
+  rows?: ListPart<RunSummary>;
+  page?: ViewPart<Omit<RunsPage, 'runs'>>;
+}
+
+/** One key for a query, whichever way its fields are ordered. */
+function queryKey(query: RunsQuery): string {
+  return JSON.stringify([query.part, query.q, query.parent ?? null]);
+}
+
+/**
+ * The list a dashboard holds for one part and filter: a page from the API, then the parts of its `runs` watch applied
+ * to it. The subtask rows of each epic it held come from the epic's own watched view.
+ */
 export class HeldList {
-  runs: RunSummary[] = [];
+  /** The rows of each watched query, by its key. */
+  private readonly rows = new Map<string, RunSummary[]>();
+  /** The rest of the page of each watched query: its counts and cursors. */
+  private readonly rests = new Map<string, Omit<RunsPage, 'runs'>>();
   /** The epics whose subtask rows the list holds. */
-  private readonly opened = new Set<string>();
+  private epics: string[] = [];
   /** The Done lately items: what GET /overview/done answered, then the `done` events. */
   done: DoneLatelyItem[] = [];
 
@@ -57,30 +75,66 @@ export class HeldList {
     readonly q: string,
   ) {}
 
+  /** The rows with each epic's subtask rows right after it. */
+  get runs(): RunSummary[] {
+    const subtasks = this.epics.flatMap((key) => this.rows.get(queryKey(parentView(key))) ?? []);
+    return grouped([...(this.rows.get(queryKey(this.view())) ?? []), ...subtasks]);
+  }
+
   keys(): string[] {
     return this.runs.map((run) => run.key);
   }
 
+  /** The counts of the list's own view; none before its page came. */
+  get counts(): PartCounts | undefined {
+    return this.rests.get(queryKey(this.view()))?.counts;
+  }
+
+  /** Every view the list watches: its own, and the subtask rows of each epic it holds. */
+  views(): RunsQuery[] {
+    return [this.view(), ...this.epics.map(parentView)];
+  }
+
+  private view(): RunsQuery {
+    return { part: this.part, q: this.q };
+  }
+
   /**
-   * What the dashboard does on mount and on every reconnect: GET /runs for the shown part and filter.
+   * What the dashboard does on mount and on every reconnect: GET /runs for the shown part and filter, and for each epic.
    * This mirrors the client; the reconnect reload itself is reproduced in use-runs.test.tsx.
    */
   async reload(): Promise<void> {
     const query = new URLSearchParams({ part: this.part, q: this.q });
     const response = await fetch(`${this.app.url}/runs?${query.toString()}`, { headers: this.app.auth });
-    this.runs = ((await response.json()) as RunsPage).runs;
-    await this.readSubtasks(this.runs.filter(isEpic));
+    const top = ((await response.json()) as RunsPage).runs;
+    this.rows.clear();
+    this.rests.clear();
+    this.rows.set(queryKey(this.view()), top);
+    this.epics = top.filter(isEpic).map((epic) => epic.key);
+    for (const key of this.epics) {
+      const subtasks = new URLSearchParams({ part: 'all', q: '', parent: key });
+      const read = await fetch(`${this.app.url}/runs?${subtasks.toString()}`, { headers: this.app.auth });
+      this.rows.set(queryKey(parentView(key)), ((await read.json()) as RunsPage).runs);
+    }
   }
 
-  /** An opened epic reads its subtask rows with GET /runs?parent=<key>, as use-epic-tasks does. */
-  private async readSubtasks(epics: RunSummary[]): Promise<void> {
-    for (const epic of epics) {
-      const query = new URLSearchParams({ part: 'all', q: '', parent: epic.key });
-      const response = await fetch(`${this.app.url}/runs?${query.toString()}`, { headers: this.app.auth });
-      this.opened.add(epic.key);
-      this.runs = [...this.runs, ...((await response.json()) as RunsPage).runs];
-    }
-    this.runs = grouped(this.runs);
+  /** Watches every view of the list, as the bridge does on connect: it returns when each has sent its whole page, and a pass waits for it. */
+  watch(socket: Socket): Promise<void> {
+    const queries = this.views();
+    const answered = queries.map(
+      (query) =>
+        new Promise<void>((resolve) => {
+          const listener = (entry: RunsEntry) => {
+            if (queryKey(entry.query) === queryKey(query)) {
+              socket.off('runs', listener);
+              resolve();
+            }
+          };
+          socket.on('runs', listener);
+        }),
+    );
+    socket.emit('runs', queries);
+    return track(Promise.all(answered).then(() => undefined));
   }
 
   /** What the dashboard reads for Done lately: GET /overview/done. */
@@ -94,36 +148,18 @@ export class HeldList {
     this.done = applyListPart(this.done, part, (item) => item.key) ?? this.done;
   }
 
-  /** The `runs` event: a page of the Active part with no filter, ignored by any other view. */
-  onRuns(page: RunsPage): void {
-    if (this.part !== 'active' || this.q !== '') return;
-    const kept = this.runs.filter(
-      (run) => run.parentKey !== undefined && page.runs.some((top) => top.key === run.parentKey),
-    );
-    this.runs = grouped([...page.runs, ...kept]);
+  /** The `runs` message of a view the list watches: its rows part is applied by key; any other view is ignored. */
+  onRuns(entry: RunsEntry): void {
+    const key = queryKey(entry.query);
+    if (!this.views().some((view) => queryKey(view) === key)) return;
+    if (entry.rows) this.rows.set(key, applyListPart(this.rows.get(key) ?? null, entry.rows, (row) => row.key) ?? []);
+    const rest = entry.page && applyViewPart(this.rests.get(key) ?? null, entry.page);
+    if (rest) this.rests.set(key, rest);
   }
+}
 
-  /** The `usage` event, by the rule of the dashboard's apply-usage: the row of the run takes the cost, and the epic total when the entry has one. */
-  onUsage(entry: LiveRunUsage): void {
-    this.runs = this.runs.map((run) =>
-      run.key === entry.key ? { ...run, usd: entry.usd, ...(entry.epic ? { epic: entry.epic } : {}) } : run,
-    );
-  }
-
-  /** The `run` event, by the rule of the dashboard's apply-run-change: changed rows replace or join, removed ones go, the view filters. */
-  onRun(change: RunChange): void {
-    const removed = new Set(change.removed);
-    const changed = new Map(change.rows.map((row) => [row.key, row]));
-    const held = this.runs.filter((run) => !removed.has(run.key)).map((run) => changed.get(run.key) ?? run);
-    const heldKeys = new Set(held.map((run) => run.key));
-    const joined = change.rows.filter(
-      (row) =>
-        !heldKeys.has(row.key) &&
-        !removed.has(row.key) &&
-        (row.parentKey === undefined || this.opened.has(row.parentKey)),
-    );
-    this.runs = grouped(filterRuns([...held, ...joined], this.q, this.part).visible);
-  }
+function parentView(key: string): RunsQuery {
+  return { part: 'all', q: '', parent: key };
 }
 
 /**
@@ -201,27 +237,6 @@ export class HeldRunPage {
     }
   }
 
-  /** The `usage` event, by the rule of the dashboard's flow-usage: numbers are replaced on the page's own run and on its task runs, never added. */
-  onUsage(entry: LiveRunUsage): void {
-    const flow = this.flow;
-    if (!flow) return;
-    if (entry.key === flow.key) {
-      const { tokens, usd, cpuPeak, memPeak } = entry;
-      this.flow = {
-        ...flow,
-        metrics: { ...flow.metrics, tokens, usd, cpuPeak, memPeak },
-        ...(entry.epic ? { epic: entry.epic } : {}),
-      };
-    } else if (flow.tasks?.some((task) => task.run?.key === entry.key)) {
-      this.flow = {
-        ...flow,
-        tasks: flow.tasks.map((task) =>
-          task.run?.key === entry.key ? { ...task, run: { ...task.run, usd: entry.usd } } : task,
-        ),
-      };
-    }
-  }
-
   /** Connects a socket with a session; every connect, the first included, asks to watch the run. */
   async open(sockets: Socket[]): Promise<Socket> {
     const socket = await newSocket(this.app, sockets);
@@ -231,7 +246,6 @@ export class HeldRunPage {
     socket.on('log', (entry: LiveLog) => {
       if (entry.key === this.key) this.logging = track(this.logging.then(() => this.takeLog(entry)));
     });
-    socket.on('usage', (entry: LiveRunUsage) => this.onUsage(entry));
     socket.on('events', (entry: LiveEvents) => {
       if (entry.key === this.key) this.events.push(entry);
     });
@@ -267,23 +281,22 @@ export async function newSocket(app: TestApp, sockets: Socket[]): Promise<Socket
 /** A socket with a session, feeding `held` as the dashboard does; every connect reads the view again. */
 export async function open(app: TestApp, sockets: Socket[], held: HeldList): Promise<Socket> {
   const socket = await newSocket(app, sockets);
-  socket.on('runs', (page: RunsPage) => held.onRuns(page));
-  socket.on('run', (change: RunChange) => held.onRun(change));
-  socket.on('usage', (entry: LiveRunUsage) => held.onUsage(entry));
+  socket.on('runs', (entry: RunsEntry) => held.onRuns(entry));
   socket.on('done', (part: ListPart<DoneLatelyItem>) => held.onDone(part));
   let connects = 0;
   socket.on('connect', () => {
     connects += 1;
-    if (connects > 1) void track(held.reload());
+    if (connects > 1) void track(held.reload().then(() => held.watch(socket)));
   });
   await connect(socket);
   await held.reload();
+  await held.watch(socket);
   return socket;
 }
 
 export async function connect(socket: Socket): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    socket.once('runs', () => resolve());
+    socket.once('done', () => resolve());
     socket.once('connect_error', reject);
     socket.connect();
   });

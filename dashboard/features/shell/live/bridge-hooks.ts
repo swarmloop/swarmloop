@@ -3,7 +3,6 @@
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
 import type { FlowView, RunSummary, StatsView } from '@contract/api';
 import type { LiveBacklog } from '@contract/backlog/chat';
-import type { LiveRunUsage } from '@contract/views/live';
 import type { ShownLog } from '@contract/views/live-parts';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
@@ -12,9 +11,9 @@ import type { Part, PartCounts, RunsPage, RunsQuery } from '@contract/views/run-
 
 export interface LiveSnapshot {
   runs: RunSummary[];
-  /** The rows of the active part with no text, no filter and no cursor, kept from the `runs` page and the `run` changes whatever view the list shows. */
+  /** The rows of the active part with no text, no filter and no cursor, kept from the parts of its watched view whatever view the list shows. */
   activeRuns: RunSummary[];
-  /** The counts of the parts for the active list, unfiltered, kept from the `runs` page and the `run` changes. */
+  /** The counts of the parts for the active list, unfiltered, kept from the parts of its watched view. */
   activeCounts: PartCounts;
   /** True once the active list has come from the socket or an API page of the plain active view. */
   activeLoaded: boolean;
@@ -35,18 +34,12 @@ export interface LiveSnapshot {
   otherMatches: number;
   /** True while the list of a newly chosen part has not arrived. */
   listing: boolean;
-  /** Moves when a run's status changes or a run goes, whether or not the list holds the run. */
-  statusStamp: number;
-  /** Moves on every live run change, so a filtered or paged view can read its page again from the server. */
-  listStamp: number;
   /** Per backlog, when its newest planner or person message was written, from the `backlog` events that carried one. */
   lastMessageAt: Record<string, string>;
   /** The flow of the watched run. */
   flow: FlowView | null;
   /** The latest log per step, and per command for the checks step, of the watched run; the newest entry is last. */
   logs: ShownLog[];
-  /** The latest usage entry per run key; a new object on each entry. */
-  usage: Record<string, LiveRunUsage>;
   /** The items of Done lately, from the `done` events applied one after another; null until the first one. */
   done: DoneLatelyItem[] | null;
   /** The Overview, from the `overview` events applied one after another, for the range and time zone last asked for; null until the first one. */
@@ -64,7 +57,8 @@ export interface LiveStore {
   getSnapshot: () => LiveSnapshot;
   /** Hears each `backlog` event, one after another in the order they arrive, none lost between renders. */
   subscribeBacklog: (listener: (entry: LiveBacklog) => void) => () => void;
-  setRuns: (next: RunSummary[] | ((current: RunSummary[]) => RunSummary[])) => void;
+  /** Takes a run that was removed out of every held view. */
+  dropRun: (key: string) => void;
   /** Sets the query the list shows; a changed part, text, filter or cursor clears the rows until its page arrives. */
   showList: (
     part: Part,
@@ -72,8 +66,10 @@ export interface LiveStore {
     filters?: Pick<RunsQuery, 'backlog' | 'outcome' | 'ended'>,
     cursor?: string,
   ) => void;
-  /** Stores a page of the query it was asked for; an answer for another query is dropped. */
-  setPage: (page: RunsPage, query: RunsQuery) => void;
+  /** How many socket messages the watched view of a query has applied: the mark a read of that query carries. */
+  readMark: (query: RunsQuery) => number;
+  /** Stores a page read of a watched query; the page is dropped when the query is not watched or a socket message reached it since `mark`. */
+  setPage: (page: RunsPage, query: RunsQuery, mark: number) => void;
   watchRun: (key: string | null) => void;
   /** Asks the server for the Overview of a range and time zone offset now, and again on every connect. */
   watchOverview: (range: OverviewRange, tz: number) => void;
@@ -83,8 +79,10 @@ export interface LiveStore {
   watchStats: (days: number, tz: number) => void;
   /** Tells the server this client shows no Stats any more: nothing is asked on connect. */
   unwatchStats: () => void;
-  /** Asks the server for the parts of a read now, and again on every connect; null (or an empty list for `runs`) stops it. */
-  watch: <N extends WatchName>(name: N, query: WatchQuery<N> | null) => void;
+  /** Asks the server for the parts of a read now, and again on every connect; `runs` sends every view held. */
+  watch: <N extends WatchName>(name: N, query: WatchQuery<N>) => void;
+  /** Lets one holder of a watch go; the server is told to stop when no page holds the query any more. */
+  unwatch: <N extends WatchName>(name: N, query: WatchQuery<N>) => void;
   /** Hears each message of a watched read, one after another in the order they arrive. */
   listen: <N extends WatchMessageName>(name: N, listener: (message: WatchMessage<N>) => void) => () => void;
   /** Connects the socket events to the store and returns the cleanup. */
@@ -144,7 +142,7 @@ export function useActiveList(): { runs: RunSummary[]; counts: PartCounts; loade
 
 /**
  * Watches the parts of a read while `query` is not null: the bridge sends it when it changes and again on every connect,
- * and tells the server to stop on a null query and when the component goes.
+ * and tells the server to stop when the query goes null and when the component goes.
  */
 export function useLiveWatch<N extends WatchName>(name: N, query: WatchQuery<N> | null): void {
   const store = useStore();
@@ -155,7 +153,7 @@ export function useLiveWatch<N extends WatchName>(name: N, query: WatchQuery<N> 
     }
     store.watch(name, query);
     // The watch of a page lasts while its query does; pages with the same query share one watch.
-    return () => store.watch(name, null);
+    return () => store.unwatch(name, query);
     // The query is held by its text, so an equal query of a new render sends nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, name, held]);
@@ -176,8 +174,17 @@ export function useLiveMessage<N extends WatchMessageName>(
 
 export function useLiveActions(): Pick<
   LiveStore,
-  'setRuns' | 'showList' | 'setPage' | 'watchRun' | 'watchOverview' | 'unwatchOverview' | 'watchStats' | 'unwatchStats'
+  | 'dropRun'
+  | 'showList'
+  | 'readMark'
+  | 'setPage'
+  | 'watchRun'
+  | 'watchOverview'
+  | 'unwatchOverview'
+  | 'watchStats'
+  | 'unwatchStats'
 > {
-  const { setRuns, showList, setPage, watchRun, watchOverview, unwatchOverview, watchStats, unwatchStats } = useStore();
-  return { setRuns, showList, setPage, watchRun, watchOverview, unwatchOverview, watchStats, unwatchStats };
+  const { dropRun, showList, readMark, setPage, watchRun, watchOverview, unwatchOverview, watchStats, unwatchStats } =
+    useStore();
+  return { dropRun, showList, readMark, setPage, watchRun, watchOverview, unwatchOverview, watchStats, unwatchStats };
 }

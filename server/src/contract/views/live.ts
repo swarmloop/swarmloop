@@ -1,4 +1,4 @@
-import type { FlowView, RemoteListView, StatsView, StepView } from '../api';
+import type { FlowView, RemoteListView, RunSummary, StatsView, StepView } from '../api';
 import type { CommandView } from '../commands/command';
 import type { LiveBacklog } from '../backlog/chat';
 import type { BacklogFiguresView } from '../backlog/figures';
@@ -9,7 +9,7 @@ import type { ListChanges } from './list-changes';
 import type { DoneLatelyItem } from './overview/done';
 import type { OverviewRange, OverviewView } from './overview/period';
 import type { ReadinessView } from './readiness';
-import type { RunChange, RunsPage, RunsQuery } from './run-list';
+import type { RunsPage, RunsQuery } from './run-list';
 import type { ServerState } from '../states/server-pause';
 
 export interface LiveUsage {
@@ -76,17 +76,6 @@ export interface LiveEvents {
   part: ListPart<StepEvent>;
 }
 
-/** A run's spend, tokens and peaks as totals (stored plus open), sent apart from the run page. The client replaces numbers, never adds. */
-export interface LiveRunUsage {
-  key: string;
-  tokens: number;
-  usd: number;
-  cpuPeak: number;
-  memPeak: number;
-  /** Set only on a run with subtask runs. */
-  epic?: { usd: number; durationMs: number };
-}
-
 /** A command of no run has ended: the command read's answer, sent to its actor. */
 export interface LiveCommand {
   commandId: string;
@@ -95,14 +84,13 @@ export interface LiveCommand {
 
 /** Type aliases, not interfaces: socket.io's EventsMap needs an index signature that interfaces lack. */
 export type ServerToClientEvents = {
-  runs: (page: RunsPage) => void;
-  run: (change: RunChange) => void;
+  /** A watched run list view: the whole page first, then only the rows and the rest of the page that changed. */
+  runs: (entry: { query: RunsQuery; rows?: ListPart<RunSummary>; page?: ViewPart<Omit<RunsPage, 'runs'>> }) => void;
   flow: (entry: LiveFlow) => void;
   log: (entry: LiveLog) => void;
   events: (entry: LiveEvents) => void;
-  server: (state: ServerState) => void;
+  server: (entry: { part: ViewPart<ServerState> }) => void;
   backlog: (entry: LiveBacklog) => void;
-  usage: (entry: LiveRunUsage) => void;
   /** Done lately: the whole list on connect, then only the items that changed. */
   done: (part: ListPart<DoneLatelyItem>) => void;
   /** The Overview for the range the socket asked for; sent when it differs from the last one sent. */

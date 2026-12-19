@@ -1,9 +1,10 @@
 import { NotFoundException } from '@nestjs/common';
 import type { Server, Socket } from 'socket.io';
 import type { FlowView, RunSummary } from '../contract/api';
-import type { ClientToServerEvents, LiveFlow, LiveRunUsage, ServerToClientEvents } from '../contract/views/live';
+import type { ClientToServerEvents, LiveFlow, ServerToClientEvents } from '../contract/views/live';
 import { flowPartOf } from '../contract/views/live-parts';
 import type { LiveChange } from '../live/change';
+import type { LiveRunUsage } from './run-usage';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import type { TaskNotes } from './run-view/visits/documents';
 import { layParts } from './run-queries/flow-page';
@@ -13,7 +14,7 @@ import { movesStoredLine, TASK_SECTION_KEYS, taskSectionFromRows, type TaskSecti
 type LiveServer = Server<ClientToServerEvents, ServerToClientEvents>;
 type LiveClient = Socket<ClientToServerEvents, ServerToClientEvents>;
 
-/** The numbers of a run that a `usage` entry carries and the page shows in its metrics. */
+/** The numbers of a run that its page shows in its metrics. */
 type Figures = Pick<LiveRunUsage, 'tokens' | 'usd' | 'cpuPeak' | 'memPeak'>;
 
 export function room(key: string): string {

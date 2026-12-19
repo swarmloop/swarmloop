@@ -124,6 +124,14 @@ describe('every page open at once follows what is written', () => {
     await expectReloaded();
   });
 
+  /** The `runs` messages a list page got: one for each view it watches at most. Returns the rows of its own view when they changed. */
+  function expectOneMessageEachQuery(page: string): unknown {
+    const entries = log.of(page, 'runs') as Array<{ query: object; rows?: unknown }>;
+    const queries = entries.map((entry) => JSON.stringify(entry.query));
+    expect(new Set(queries).size).toBe(queries.length);
+    return entries.find((entry) => !('parent' in entry.query))?.rows;
+  }
+
   it("sends a subtask's step change to the epic page and the lists in one event each, and reads no document for it", async () => {
     await openPages();
     const meter = meterOf(app);
@@ -135,7 +143,8 @@ describe('every page open at once follows what is written', () => {
     // 4b56a035 with the cache bypassed: one read): the one read is the epic's flow documents, none for another run.
     expect(statements.filter((source) => /documents/.test(source))).toHaveLength(1);
     expect(log.of('epic', 'flow')).toHaveLength(1);
-    for (const page of ['active', 'all', 'epic']) expect(log.of(page, 'run')).toHaveLength(1);
+    for (const page of ['active', 'all']) expect(expectOneMessageEachQuery(page)).toBeDefined();
+    expect(log.of('epic', 'runs')).toEqual([]);
     await expectReloaded();
   });
 
@@ -145,7 +154,8 @@ describe('every page open at once follows what is written', () => {
 
     await written(() => finishLooseRun(app));
 
-    for (const page of ['active', 'all']) expect(log.of(page, 'run')).toHaveLength(1);
+    expect(expectOneMessageEachQuery('all')).toBeDefined();
+    expect(expectOneMessageEachQuery('active')).toBeUndefined();
     expect(log.of('stats', 'stats')).toHaveLength(1);
     const done = log.of('done', 'done') as Extract<ListPart<{ key: string }>, { changed: unknown }>[];
     expect(done).toHaveLength(1);
