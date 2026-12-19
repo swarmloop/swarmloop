@@ -1,113 +1,115 @@
 'use client';
 
 import { Fragment } from 'react';
-import type { ReactElement, ReactNode } from 'react';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import Box from '@mui/material/Box';
-import ListItem from '@mui/material/ListItem';
-import ListItemButton from '@mui/material/ListItemButton';
+import type { SxProps, Theme } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
-import Typography from '@mui/material/Typography';
 import type { RunSummary } from '@contract/api';
 import { needsYou } from '@contract/views/run-list';
-import { BacklogLabel } from '../../../components/ui/backlog-label';
 import { openRunMs } from '../../../lib/format/elapsed';
 import type { epicFigures } from '@contract/steps/epic-figures';
 import { etaAt } from '@contract/views/eta';
 import type { RunEta } from '@contract/views/eta';
 import { etaText } from '../../../lib/format/eta-words';
 import { hoursMinutes, money, when } from '../../../lib/format/format';
-import { RunStateIcon, runWord, toneColor } from '../../run';
-import { ProgressBar } from '../../../components/ui/progress-bar';
+import { runWord } from '../../run';
+import { BacklogLabel } from '../../../components/ui/backlog-label';
+import { RunStateIcon } from '../../../components/ui/status/state-icon';
+import { toneColor } from '../../../components/ui/status/tone-color';
+import { stepSegments } from '../../../components/ui/progress/step-segments';
+import { ListRow } from '../../../components/ui/panel/list-row';
+import { backlogHref } from '../../shell';
 import { RowDelete, useRowReveal } from './row-delete';
-import { rowButtonSx } from './row-style';
 
 const MONO = 'var(--font-mono)';
 
-const ELLIPSIS = {
-  display: '-webkit-box',
-  WebkitBoxOrient: 'vertical',
-  WebkitLineClamp: 2,
-  overflow: 'hidden',
-  overflowWrap: 'anywhere',
-} as const;
+type Part = { text: string; tip?: string; sx?: SxProps<Theme> };
 
-/** The line under the title: a run that needs you says its state in its tone; any other the step, time and cost, the cost in the money colour. */
+/** The parts of a line joined by a dot, each with its tip when it has one. */
+function Joined({ parts, after = null }: { parts: Part[]; after?: ReactNode }): ReactElement {
+  return (
+    <>
+      {parts.map((part, index) => {
+        const text = (
+          <Box component="span" sx={part.sx}>
+            {part.text}
+          </Box>
+        );
+        return (
+          <Fragment key={part.text}>
+            {index > 0 ? ' · ' : null}
+            {part.tip ? <Tooltip title={part.tip}>{text}</Tooltip> : text}
+          </Fragment>
+        );
+      })}
+      {after}
+    </>
+  );
+}
+
+/** The line under the title: a run that needs you says its state in its tone; any other the step, time and cost, the cost in the money colour. An epic puts its task counts between its step and its cost. */
 function RowFigures({
   run,
   view,
   figures,
   step,
   totals,
+  extras,
 }: {
   run: RunSummary;
   view: ReturnType<typeof runWord>;
   figures?: ReturnType<typeof epicFigures>;
   step: string;
   totals: { durationMs: number; usd: number };
+  extras: Part[];
 }): ReactElement {
   if (needsYou(run)) {
-    return (
-      <Tooltip title={view.tip}>
-        <Box component="span" sx={{ color: toneColor(view.tone) }}>
-          {view.tone === 'error' ? `${view.word} · waits for you` : view.word}
-        </Box>
-      </Tooltip>
-    );
+    const state = view.tone === 'error' ? `${view.word} · waits for you` : view.word;
+    return <Joined parts={[{ text: state, tip: view.tip, sx: { color: toneColor(view.tone) } }, ...extras]} />;
   }
-  const parts = [
-    { text: step },
-    { text: figures?.time ?? hoursMinutes(totals.durationMs), tip: figures?.timeTip },
-    { text: figures?.money ?? money(totals.usd), tip: figures?.moneyTip, sx: { fontFamily: MONO, color: 'secondary.main' } },
-  ].filter((part) => part.text);
-  return (
-    <>
-      {parts.map((part, index) => (
-        <Fragment key={part.text}>
-          {index > 0 ? ' · ' : null}
-          {part.tip ? (
-            <Tooltip title={part.tip}>
-              <Box component="span" sx={part.sx}>
-                {part.text}
-              </Box>
-            </Tooltip>
-          ) : (
-            <Box component="span" sx={part.sx}>
-              {part.text}
-            </Box>
-          )}
-        </Fragment>
-      ))}
-    </>
-  );
+  const lead = [{ text: step }, ...(figures ? [] : [{ text: hoursMinutes(totals.durationMs) }])];
+  const cost = {
+    text: figures?.money ?? money(totals.usd),
+    tip: figures?.moneyTip,
+    sx: { fontFamily: MONO, color: 'secondary.main' },
+  };
+  return <Joined parts={[...lead, ...extras, cost].filter((part) => part.text)} />;
 }
 
-/** The estimate at the right of a row: `~24 min` while it has a time, the words of etaText otherwise; the tooltip is etaText's. */
+/** The estimate at the right of a row: `~24 min` while it has a time, the words of etaText otherwise; the tooltip is etaText's. A run that waits for you has none: its line says so. */
 function etaOfRow(eta: RunEta, now: number): { text: string; tip: string } {
   const words = etaText(eta, now);
   const { leftMs } = etaAt(eta, now);
   return leftMs === null ? words : { text: `~${hoursMinutes(leftMs)}`, tip: words.tip };
 }
 
-/** One run: its state icon, title and time left, then its step, time and cost, its backlog and its step bar. */
+/** One run as a row of the panel: its state icon, title and time left, then its state or step, time and cost, and its step bar. */
 export function RunRow({
   run,
   selected,
   now,
+  backlog,
   figures,
   toggle = null,
-  extras = null,
+  extras = [],
+  bar,
   onOpen,
   onRemove,
 }: {
   run: RunSummary;
   selected: boolean;
   now: number;
+  /** The selected backlog's name: the link carries it as the `in` word. Null on a list of every backlog's runs: the row names the run's own backlog then. */
+  backlog: string | null;
   /** An epic's time and money with the parts they add up from; the same figures as the run page. */
   figures?: ReturnType<typeof epicFigures>;
   /** The epic toggle at the start of line 1. */
   toggle?: ReactNode;
-  /** The epic task summary at the end of line 2. */
-  extras?: ReactNode;
+  /** The epic task summary, between the step and the cost on line 2. */
+  extras?: Part[];
+  /** The bar under the caption; the run's step bar when not given. */
+  bar?: ComponentProps<typeof ListRow>['bar'];
   onOpen: (key: string) => void;
   onRemove: (run: RunSummary) => void;
 }): ReactElement {
@@ -116,61 +118,32 @@ export function RunRow({
   const step = view.tone === 'working' && run.state !== 'done' ? run.currentStep.replace(/[-_]/g, ' ') : '';
   // An epic's time is the server's wall clock; any other run adds the step it is in, which `durationMs` leaves out.
   const totals = run.epic ?? { durationMs: run.durationMs + openRunMs(run, now), usd: run.usd };
-  const eta = run.eta ? etaOfRow(run.eta, now) : null;
+  const eta = run.eta && !needsYou(run) ? etaOfRow(run.eta, now) : null;
+  const steps = run.steps ? { segments: stepSegments(run.steps), label: `${run.steps.done} steps done` } : undefined;
   return (
-    <ListItem disablePadding disableGutters sx={{ mb: 0.5 }} {...handlers}>
-      <ListItemButton
-        component="div"
-        data-nav
-        selected={selected}
-        onClick={() => onOpen(run.key)}
-        sx={{ ...rowButtonSx(selected), alignItems: 'flex-start', py: 0.75, px: 1 }}
-      >
-        <Box sx={{ width: '100%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
-          <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75, minWidth: 0 }}>
-            {toggle}
-            <Box sx={{ pt: 0.25, display: 'flex' }}>
-              <RunStateIcon view={view} size={16} />
-            </Box>
-            <Tooltip title={`Started ${when(run.createdAt)} · Last change ${when(run.updatedAt)}`}>
-              <Typography variant="body2" sx={{ fontWeight: 600, flex: 1, minWidth: 0, ...ELLIPSIS }}>
-                {run.title}
-              </Typography>
-            </Tooltip>
-            {eta ? (
-              <Tooltip title={eta.tip}>
-                <Typography
-                  variant="caption"
-                  color="text.secondary"
-                  sx={{ flexShrink: 0, fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }}
-                >
-                  {eta.text}
-                </Typography>
-              </Tooltip>
-            ) : null}
-            <RowDelete run={run} shown={shown} onRemove={onRemove} />
-          </Box>
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            component="div"
-            sx={{ pl: toggle ? 3.5 : 0, ml: 2.75, fontVariantNumeric: 'tabular-nums', minWidth: 0 }}
-          >
-            <RowFigures run={run} view={view} figures={figures} step={step} totals={totals} />
-            {extras}
-          </Typography>
-          {run.backlog ? (
-            <Box sx={{ pl: toggle ? 3.5 : 0, ml: 2.75, typography: 'caption', color: 'text.secondary' }}>
+    <ListRow
+      icon={<RunStateIcon view={view} size={20} />}
+      title={run.title}
+      titleTip={`Started ${when(run.createdAt)} · Last change ${when(run.updatedAt)}`}
+      figure={eta?.text}
+      figureTip={eta?.tip}
+      caption={
+        <>
+          {backlog === null && run.backlog ? (
+            <Box component="div">
               <BacklogLabel label={run.backlog} />
             </Box>
           ) : null}
-          {run.steps ? (
-            <Box sx={{ pl: toggle ? 3.5 : 0, ml: 2.75 }}>
-              <ProgressBar counts={run.steps} label={`${run.steps.done} steps done`} size="thin" />
-            </Box>
-          ) : null}
-        </Box>
-      </ListItemButton>
-    </ListItem>
+          <RowFigures run={run} view={view} figures={figures} step={step} totals={totals} extras={extras} />
+        </>
+      }
+      bar={bar ?? steps}
+      selected={selected}
+      href={backlogHref(`/runs/${run.key}`, backlog)}
+      onClick={() => onOpen(run.key)}
+      toggle={toggle}
+      action={<RowDelete run={run} shown={shown} onRemove={onRemove} />}
+      itemProps={handlers}
+    />
   );
 }

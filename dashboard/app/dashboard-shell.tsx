@@ -8,7 +8,7 @@ import Box from '@mui/material/Box';
 import Drawer from '@mui/material/Drawer';
 import Toolbar from '@mui/material/Toolbar';
 import type { RunSummary } from '@contract/api';
-import { BacklogList } from '../features/backlogs';
+import { MilestonePanel } from '../features/backlogs';
 import { usePhone } from '../lib/appearance/use-phone';
 import { ReadinessProvider, ReadinessStatus, useReadiness } from '../features/readiness';
 import { PlannerPanel } from '../features/planner';
@@ -23,9 +23,11 @@ import {
   Shell,
   SidePanelHost,
   SidePanelProvider,
-  useNewRun,
+  backlogHref,
   useLiveActions,
+  useNewRun,
   usePageHold,
+  useSelectedBacklog,
   useSidePanel,
 } from '../features/shell';
 import { DashboardHeader } from './dashboard-header';
@@ -53,7 +55,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }): Rea
 }
 
 function menuLabelOf(pathname: string): string {
-  return /^\/backlogs(\/|$)/.test(pathname) ? 'Open the list of backlogs' : 'Open the list of runs';
+  return /^\/backlogs(\/|$)/.test(pathname) ? 'Open the list of milestones' : 'Open the list of runs';
 }
 
 function decodePart(part: string): string {
@@ -91,7 +93,7 @@ function DashboardFrame({
   const [listOpen, setListOpen] = useState(false);
   // A link in the drawer (the main nav, the account menu) opens another page: the list must not cover it.
   useEffect(() => setListOpen(false), [pathname]);
-  const backlogSelected = decodePart(pathname.match(/^\/backlogs\/([^/]+)/)?.[1] ?? '');
+  const { name: backlogName } = useSelectedBacklog();
 
   async function confirmRemove(): Promise<void> {
     if (!pendingRemove) {
@@ -106,7 +108,7 @@ function DashboardFrame({
   function openRun(key: string): void {
     hold();
     setListOpen(false);
-    router.push(`/runs/${key}` as Route, { scroll: false });
+    router.push(backlogHref(`/runs/${key}`, backlogName), { scroll: false });
   }
 
   return (
@@ -116,8 +118,6 @@ function DashboardFrame({
       </Suspense>
       <DashboardHeader
         connected={connected}
-        blocker={blocker}
-        onNewRun={openNewRun}
         onMenu={() => setListOpen(true)}
         phone={phone}
         showMenu={phone}
@@ -127,17 +127,18 @@ function DashboardFrame({
         variant={phone ? 'temporary' : 'permanent'}
         open={phone ? listOpen : undefined}
         onClose={() => setListOpen(false)}
-        sx={{
-          width: DrawerWidth,
-          flexShrink: 0,
-          '& .MuiDrawer-paper': {
-            width: DrawerWidth,
-            boxSizing: 'border-box',
-            bgcolor: 'background.paper',
-            borderRight: 1,
-            borderColor: 'divider',
-            display: 'flex',
-            flexDirection: 'column',
+        sx={{ width: DrawerWidth, flexShrink: 0 }}
+        slotProps={{
+          paper: {
+            sx: {
+              width: DrawerWidth,
+              boxSizing: 'border-box',
+              bgcolor: 'surface.panel',
+              borderRight: 1,
+              borderColor: 'divider',
+              display: 'flex',
+              flexDirection: 'column',
+            },
           },
         }}
       >
@@ -150,8 +151,7 @@ function DashboardFrame({
         ) : null}
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {onBacklogs ? (
-            <BacklogList
-              selected={backlogSelected}
+            <MilestonePanel
               onPick={() => {
                 hold();
                 setListOpen(false);
@@ -164,6 +164,8 @@ function DashboardFrame({
                 now={now}
                 error={error}
                 onRetry={retry}
+                onNew={openNewRun}
+                newBlockedBy={blocker?.action}
                 onOpen={openRun}
                 onRemove={setPendingRemove}
               />

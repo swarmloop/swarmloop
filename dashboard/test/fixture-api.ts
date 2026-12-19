@@ -90,28 +90,41 @@ function overviewAnswer(
 }
 
 async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
-  const backlog = await import('./fixtures/backlog-fixtures');
+  const [backlog, picture, { PICTURE_BACKLOG }] = await Promise.all([
+    import('./fixtures/backlog-fixtures'),
+    import('./fixtures/backlog-picture'),
+    import('./fixtures/overview-picture'),
+  ]);
+  const pictured = new RegExp(`^/backlogs/(swarmloop|${PICTURE_BACKLOG})(/messages)?$`).exec(pathname);
+  if (pictured !== null) {
+    return ok(pictured[2] === undefined ? picture.pictureBacklog(pictured[1]) : backlog.backlogChatView());
+  }
   switch (pathname) {
     case '/backlogs':
       return ok(
-        [backlog.boardBacklog(), ...backlog.LISTED_BACKLOG_NAMES.map((name) => backlog.listedBacklog(name))].map(
-          (view) => ({ ...backlog.summaryOf(view), lastMessageAt: newestMessageAt(backlog.backlogChatView()) }),
-        ),
+        [
+          picture.pictureBacklog(PICTURE_BACKLOG),
+          backlog.boardBacklog(),
+          ...backlog.LISTED_BACKLOG_NAMES.map((name) => backlog.listedBacklog(name)),
+        ].map((view) => ({ ...backlog.summaryOf(view), lastMessageAt: newestMessageAt(backlog.backlogChatView()) })),
       );
-    case '/backlog-figures':
-      return ok(
-        (await import('./fixtures/backlog-figures-fixtures')).backlogFiguresFor([
-          'swarmloop',
-          ...backlog.LISTED_BACKLOG_NAMES,
-        ]),
-      );
-    case '/backlogs/swarmloop':
-      return ok(backlog.boardBacklog());
-    case '/backlogs/swarmloop/messages':
-      return ok(backlog.backlogChatView());
+    case '/backlog-figures': {
+      const view = (await import('./fixtures/backlog-figures-fixtures')).backlogFiguresFor([
+        'swarmloop',
+        ...backlog.LISTED_BACKLOG_NAMES,
+      ]);
+      const [board, ...rest] = view.backlogs;
+      if (board === undefined) return ok(view);
+      const shown = [PICTURE_BACKLOG, board.backlog].map((name) => picture.pictureFigures(board, name));
+      return ok({ ...view, backlogs: [...shown, ...rest] });
+    }
     default:
       return (
-        openedAnswer(pathname, { ...backlog, mergedEpicSlug: backlog.MERGED_EPIC_SLUG }) ??
+        openedAnswer(pathname, {
+          ...backlog,
+          mergedEpicSlug: backlog.MERGED_EPIC_SLUG,
+          pictureBacklog: PICTURE_BACKLOG,
+        }) ??
         listedBacklogAnswer(
           pathname,
           backlog.LISTED_BACKLOG_NAMES,
@@ -131,10 +144,13 @@ interface OpenedReads {
   boardSubtaskLines: () => unknown;
   mergedSubtaskLines: () => unknown;
   mergedEpicSlug: string;
+  pictureBacklog: string;
 }
 
 function openedAnswer(pathname: string, backlog: OpenedReads): Answer | undefined {
-  const match = /^\/backlogs\/swarmloop\/(?:decisions|tasks\/([^/]+)(\/subtasks)?)$/.exec(pathname);
+  const match = new RegExp(
+    `^/backlogs/(?:swarmloop|${backlog.pictureBacklog})/(?:decisions|tasks/([^/]+)(/subtasks)?)$`,
+  ).exec(pathname);
   if (match === null) return undefined;
   if (match[1] === undefined) return ok(backlog.boardDecisions());
   if (match[2] === undefined) return ok(backlog.boardTaskDetail(match[1]));
