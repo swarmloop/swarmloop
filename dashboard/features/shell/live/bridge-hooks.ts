@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
 import type { FlowView, RunSummary, StatsView } from '@contract/api';
 import type { LiveBacklog } from '@contract/backlog/chat';
-import type { LiveEvents, LiveRunUsage } from '@contract/views/live';
+import type { LiveRunUsage } from '@contract/views/live';
 import type { ShownLog } from '@contract/views/live-parts';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
@@ -45,8 +45,6 @@ export interface LiveSnapshot {
   flow: FlowView | null;
   /** The latest log per step, and per command for the checks step, of the watched run; the newest entry is last. */
   logs: ShownLog[];
-  /** The last events message of the watched run. */
-  events: LiveEvents | null;
   /** The latest usage entry per run key; a new object on each entry. */
   usage: Record<string, LiveRunUsage>;
   /** The items of Done lately, from the `done` events applied one after another; null until the first one. */

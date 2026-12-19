@@ -5,16 +5,7 @@ import { createElement, useEffect, useState } from 'react';
 import { getRunLogPage } from '../../lib/endpoints/endpoints';
 import { liveSocket } from '../../lib/live';
 import type { LiveBacklog } from '@contract/backlog/chat';
-import type {
-  ListPart,
-  LiveCommand,
-  LiveEvents,
-  LiveFlow,
-  LiveLog,
-  LiveRunUsage,
-  LiveStats,
-  ViewPart,
-} from '@contract/views/live';
+import type { ListPart, LiveCommand, LiveFlow, LiveLog, LiveRunUsage, LiveStats, ViewPart } from '@contract/views/live';
 import { applyFlowPart } from '@contract/views/live-parts';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
@@ -71,7 +62,6 @@ function createStore(): LiveStore {
     lastMessageAt: {},
     flow: null,
     logs: [],
-    events: null,
     usage: {},
     done: null,
     overview: null,
@@ -129,7 +119,7 @@ function createStore(): LiveStore {
         liveSocket().emit('watch', key);
       }
       follower.reset();
-      update({ flow: null, logs: [], events: null });
+      update({ flow: null, logs: [] });
     },
     watchOverview(range, tz) {
       overviewQuery = { range, tz };
@@ -191,11 +181,6 @@ function createStore(): LiveStore {
           follower.take(entry);
         }
       };
-      const onEvents = (entry: LiveEvents): void => {
-        if (entry.key === watched) {
-          update({ events: entry });
-        }
-      };
       const onUsage = (entry: LiveRunUsage): void =>
         update({ runs: applyUsage(snapshot.runs, entry), usage: { ...snapshot.usage, [entry.key]: entry } });
       const onBacklogEvent = (entry: LiveBacklog): void => {
@@ -214,7 +199,6 @@ function createStore(): LiveStore {
       socket.on('run', onRun);
       socket.on('flow', onFlow);
       socket.on('log', onLog);
-      socket.on('events', onEvents);
       socket.on('backlog', onBacklogEvent);
       socket.on('usage', onUsage);
       socket.on('done', onDoneLately);
@@ -237,7 +221,6 @@ function createStore(): LiveStore {
         socket.off('run', onRun);
         socket.off('flow', onFlow);
         socket.off('log', onLog);
-        socket.off('events', onEvents);
         socket.off('backlog', onBacklogEvent);
         socket.off('usage', onUsage);
         socket.off('done', onDoneLately);

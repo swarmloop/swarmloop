@@ -31,6 +31,8 @@ import { ReviewerSteps } from '../run-view/visits/reviewer-steps';
 import { eventPaging, requireRun, stepMeta } from './run';
 import { type LogRead, readCheckLog, readStepLog } from './log';
 import { readRawLog } from './raw-log';
+import { transcriptWatch } from './transcript-watch';
+import { LiveWatches } from '../../live/watch-registry';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import type { RunsPage, RunsQuery } from '../../contract/views/run-list';
 import { RunListRows } from './run-list/rows';
@@ -76,7 +78,12 @@ export class RunQueriesService {
     @Optional() private readonly gate: ContainerGate = new ContainerGate(),
     @Optional() private readonly turns?: PlannerTurns,
     @Optional() private readonly openRounds?: OpenReviewRounds,
+    @Optional() watches?: LiveWatches,
   ) {
+    watches?.define(
+      'transcript',
+      transcriptWatch((key, step, attempt, query) => this.rawLog(key, step, attempt, query)),
+    );
     this.reviewers = new ReviewerSteps({
       runs,
       documents,

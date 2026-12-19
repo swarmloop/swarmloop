@@ -129,12 +129,12 @@ export class HeldList {
 /**
  * The run page a dashboard holds for one run: it watches the run on every connect, as use-live-bridge does, and applies
  * the flow parts the server sends on watch and on every `flow` event, the `log` parts per step (and command), reading the
- * log's tail first when a part does not follow what it holds, and the latest `events`.
+ * log's tail first when a part does not follow what it holds, and the `events` messages, in order.
  */
 export class HeldRunPage {
   flow: FlowView | null = null;
   logs: ShownLog[] = [];
-  events: LiveEvents | null = null;
+  events: LiveEvents[] = [];
   private logging: Promise<void> = Promise.resolve();
 
   constructor(
@@ -233,7 +233,7 @@ export class HeldRunPage {
     });
     socket.on('usage', (entry: LiveRunUsage) => this.onUsage(entry));
     socket.on('events', (entry: LiveEvents) => {
-      if (entry.key === this.key) this.events = entry;
+      if (entry.key === this.key) this.events.push(entry);
     });
     socket.on('connect', () => socket.emit('watch', this.key));
     await connect(socket);

@@ -1,9 +1,16 @@
 import { EventEmitter } from 'events';
 import { Injectable } from '@nestjs/common';
 import type { LiveBacklog } from '../contract/backlog/chat';
-import { LiveCommand, LiveEvents, LiveLog, LiveSample, LiveUsage } from '../contract/views/live';
+import type { StepEvent } from '../contract/steps/step-events';
+import { LiveCommand, LiveLog, LiveSample, LiveUsage } from '../contract/views/live';
 import { isLogPart, mergeSamples } from '../contract/views/live-parts';
 import type { BacklogChange, LiveChange } from './change';
+
+/** The events a step stored, with their `seq`, and the key of the run they belong to. */
+interface AppendedEvents {
+  key: string;
+  events: StepEvent[];
+}
 
 interface LivePeaks {
   cpuPeak: number;
@@ -69,7 +76,7 @@ export class LiveHub {
     }
   }
 
-  appended(entry: LiveEvents): void {
+  appended(entry: AppendedEvents): void {
     this.events.emit('events', entry);
   }
 
@@ -135,7 +142,7 @@ export class LiveHub {
     return () => this.events.off('log', listener);
   }
 
-  onEvents(listener: (entry: LiveEvents) => void): () => void {
+  onEvents(listener: (entry: AppendedEvents) => void): () => void {
     this.events.on('events', listener);
     return () => this.events.off('events', listener);
   }

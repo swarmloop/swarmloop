@@ -154,12 +154,12 @@ describe('LiveHub', () => {
 
   it('passes an appended-events entry to its listeners until they unsubscribe', () => {
     const hub = new LiveHub();
-    const seen: number[] = [];
-    const stop = hub.onEvents((entry) => seen.push(entry.seq));
-    hub.appended({ key: 'run-1', step: 'implement', seq: 4 });
+    const seen: string[] = [];
+    const stop = hub.onEvents((entry) => seen.push(`${entry.key}:${entry.events.length}`));
+    hub.appended({ key: 'run-1', events: [] });
     stop();
-    hub.appended({ key: 'run-1', step: 'implement', seq: 5 });
-    expect(seen).toEqual([4]);
+    hub.appended({ key: 'run-2', events: [] });
+    expect(seen).toEqual(['run-1:0']);
   });
 
   it('hands each kind of change to the listeners of changes, with what it says', () => {

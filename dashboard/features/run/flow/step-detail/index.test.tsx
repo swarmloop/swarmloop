@@ -394,7 +394,7 @@ describe('StepDetail', () => {
     expect(getStepEvents).toHaveBeenCalledWith('run-1', null, 0);
   });
 
-  it('shows the events of a running step as they arrive and never reads the whole list again', async () => {
+  it('shows the events of a running step as their parts arrive, with no further read', async () => {
     vi.mocked(getStep).mockResolvedValue(stepView({ eventsCursor: 2, visits: [visitView({ status: 'running' })] }));
     const all = [
       ...commandEvents(1, 'a', { executable: 'cmd-one' }),
@@ -404,12 +404,10 @@ describe('StepDetail', () => {
     ];
     vi.mocked(getStepEvents).mockImplementation((_key, name, after) =>
       Promise.resolve({
-        events: name === null ? [] : all.filter((event) => event.seq > (after ?? 0) && event.seq <= held),
+        events: name === null ? [] : all.filter((event) => event.seq > (after ?? 0) && event.seq <= 2),
         next: null,
       }),
     );
-    let held = 2;
-
     detail();
     expect(await screen.findByText(/cmd-one/)).toBeInTheDocument();
 
@@ -418,16 +416,13 @@ describe('StepDetail', () => {
       [6, 'cmd-three'],
       [8, 'cmd-four'],
     ] as const) {
-      held = seq;
-      act(() => receive('events', { key: 'run-1', step: 'implement', seq }));
+      const part = { appended: all.filter((event) => event.seq > seq - 2 && event.seq <= seq) };
+      act(() => receive('events', { key: 'run-1', step: 'implement', part }));
       expect(await screen.findByText(new RegExp(name))).toBeInTheDocument();
-      expect(getStepEvents).toHaveBeenLastCalledWith('run-1', 'implement', seq - 2);
     }
     expect(screen.getByText(/cmd-one/)).toBeInTheDocument();
-    // After the first load, no request reads the list from the start.
-    const [, ...later] = vi.mocked(getStepEvents).mock.calls;
-    expect(later).toHaveLength(3);
-    expect(later.every(([, , after]) => (after ?? 0) > 0)).toBe(true);
+    // After the first load, no request reads the list again.
+    expect(getStepEvents).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the log of a step with no events, marked legacy', async () => {

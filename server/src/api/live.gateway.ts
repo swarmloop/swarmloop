@@ -12,6 +12,9 @@ import {
 import Joi from 'joi';
 import { Server, Socket } from 'socket.io';
 import { ClientToServerEvents, LiveEvents, ServerToClientEvents } from '../contract/views/live';
+import { EventWindow } from './live-event-window';
+import { appendPartOf } from '../contract/views/live-parts';
+import type { StepEvent } from '../contract/steps/step-events';
 import { RunQueriesService } from './run-queries/run-queries.service';
 import { LiveFlowRooms, room } from './live-flow-rooms';
 import { DoneLatelyService } from './done-lately/done-lately.service';
@@ -86,7 +89,7 @@ export class LiveGateway
   private readonly spent = new Set<string>();
   private readonly work = new Set<Promise<unknown>>();
   private batchTimer: ReturnType<typeof setTimeout> | undefined;
-  private readonly eventWindows = new Map<string, { timer: ReturnType<typeof setTimeout>; latest: LiveEvents }>();
+  private readonly eventWindow = new EventWindow((key, events) => this.sendEvents(key, events));
 
   constructor(
     private readonly hub: LiveHub,
@@ -151,7 +154,7 @@ export class LiveGateway
         }
       }),
     );
-    this.stop.push(this.hub.onEvents((entry) => this.throttle(entry)));
+    this.stop.push(this.hub.onEvents((entry) => this.eventWindow.add(entry.key, entry.events)));
     this.stop.push(this.hub.onBacklog((entry) => this.server.emit('backlog', entry)));
     this.stop.push(this.hub.onCommandEnded((entry) => this.server.emit('command', entry)));
     this.stop.push(
@@ -172,9 +175,7 @@ export class LiveGateway
     this.backlogBatch = [];
     this.spent.clear();
     this.flows.clear();
-    for (const { timer } of this.eventWindows.values()) {
-      clearTimeout(timer);
-    }
+    this.eventWindow.close();
     await Promise.allSettled([...this.work]);
   }
 
@@ -345,21 +346,29 @@ export class LiveGateway
     return this.watchRead(client, 'runs', queries);
   }
 
-  /** At most one `events` message per run in a 500 ms window; the window ends with the latest entry. */
-  private throttle(entry: LiveEvents): void {
-    const window = this.eventWindows.get(entry.key);
-    if (window) {
-      window.latest = entry;
-      return;
+  /**
+   * The events a run appended in one window: one `events` message per step to the run room, and the transcript watches
+   * of the attempts they belong to take what is new.
+   */
+  private sendEvents(key: string, events: StepEvent[]): void {
+    const bySeq = [...events].sort((left, right) => left.seq - right.seq);
+    const steps = new Map<string, StepEvent[]>();
+    for (const event of bySeq) {
+      steps.set(event.step, [...(steps.get(event.step) ?? []), event]);
     }
-    const opened = {
-      latest: entry,
-      timer: setTimeout(() => {
-        this.eventWindows.delete(entry.key);
-        this.server.to(room(entry.key)).emit('events', opened.latest);
-      }, 500),
-    };
-    this.eventWindows.set(entry.key, opened);
+    for (const [step, own] of steps) {
+      const part = appendPartOf(own);
+      if (part) {
+        this.server.to(room(key)).emit('events', { key, step, part } satisfies LiveEvents);
+      }
+    }
+    const attempts = new Set(bySeq.map((event) => `${event.step}\u0000${event.attemptId}`));
+    this.track(
+      this.watches.refresh('transcript', (query) => {
+        const { key: queryKey, step, attempt } = query as { key: string; step: string; attempt: string };
+        return queryKey === key && attempts.has(`${step}\u0000${attempt}`);
+      }),
+    );
   }
 
   /** The one batch timer; a backlog change starts it too, since it can accept a milestone and move Done lately. */
