@@ -6,12 +6,12 @@ import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableRow from '@mui/material/TableRow';
 import { MarkdownBody } from '../../../../components/ui/markdown-body';
-import { getHistory } from '../../../../lib/endpoints/endpoints';
+import { getDocument } from '../../../../lib/endpoints/endpoints';
 import { CoverageDetail } from './coverage-detail';
 import { MergeRequestDetail } from './merge-request-detail';
 import { RequirementsDetail } from './requirements-detail';
 
-const HISTORY_STALE_MS = 60_000;
+const DOCUMENT_STALE_MS = 60_000;
 
 /** A value as text a person reads: nested lists and objects as `key: value` parts, never as JSON. */
 function cell(value: unknown): string {
@@ -68,21 +68,21 @@ export function DocumentBody({ kind, body }: { kind: string; body: string }): Re
   return jsonTable(body) ?? <MarkdownBody text={body} />;
 }
 
-/** The latest stored document of a kind. One read of the history serves every card of the run. */
+/** The latest stored document of a kind, read on its own. A kind with no stored document says so. */
 export function DocumentDetail({ runKey, kind }: { runKey: string; kind: string }): ReactElement {
-  const history = useQuery({
-    queryKey: ['history', runKey],
-    queryFn: () => getHistory(runKey),
-    staleTime: HISTORY_STALE_MS,
+  const document = useQuery({
+    queryKey: ['document', runKey, kind],
+    queryFn: () => getDocument(runKey, kind),
+    staleTime: DOCUMENT_STALE_MS,
     refetchOnWindowFocus: false,
+    retry: false,
   });
-  if (history.isPending) {
+  if (document.isPending) {
     return <Box component="span">loading document</Box>;
   }
-  const body = history.data?.documents.filter((document) => document.kind === kind).at(-1)?.body;
-  return body === undefined ? (
+  return document.data === undefined ? (
     <Box component="span">document not stored</Box>
   ) : (
-    <DocumentBody kind={kind} body={body} />
+    <DocumentBody kind={kind} body={document.data.body} />
   );
 }

@@ -200,6 +200,11 @@ export async function readRecordedRoutes(
   for (const key of [DONE_RUN, RUNNING_RUN, FAILED_RUN, WAITING_RUN, EPIC, SUBTASK]) {
     await read(`run.${key}`, `/runs/${key}`);
   }
+  for (const key of [DONE_RUN, RUNNING_RUN, FAILED_RUN, EPIC]) {
+    await read(`run.${key}.conversation`, `/runs/${key}/conversation`);
+    await read(`run.${key}.brief`, `/runs/${key}/brief`);
+  }
+  await read(`run.${EPIC}.document`, `/runs/${EPIC}/documents/requirements`);
   for (const key of [DONE_RUN, RUNNING_RUN, FAILED_RUN]) {
     const step = key === DONE_RUN ? 'code-review' : 'implement';
     await read(`run.${key}.step`, `/runs/${key}/steps/${step}`);

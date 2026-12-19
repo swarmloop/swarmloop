@@ -130,9 +130,9 @@ export const PART_SOURCES: Record<FlowPartName, PartSources> = {
   },
   tasks: {
     ...NONE,
-    keys: ['tasks', 'taskLine', 'mergeQueue', 'decisions', 'eta', 'epic'],
+    keys: ['tasks', 'taskLine', 'mergeQueue', 'decisions', 'planRevision', 'eta', 'epic'],
     columns: 'any',
-    latest: ['requirements', SUBTASKS_KIND, 'contract'],
+    latest: ['requirements', SUBTASKS_KIND, 'contract', ARTIFACTS.planChat.kind],
     state: true,
     visits: true,
     agents: true,
@@ -253,4 +253,9 @@ export function documentKinds(parts: ReadonlySet<FlowPartName>): {
     every: [...every],
     prefixes: [...new Set(chosen.flatMap((part) => part.prefixes))],
   };
+}
+
+/** True when a change of a run moves what the part is built from. */
+export function partMoves(name: FlowPartName, change: LiveChange): boolean {
+  return touches(PART_SOURCES[name], change);
 }

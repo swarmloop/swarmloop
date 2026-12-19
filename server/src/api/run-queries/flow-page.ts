@@ -33,7 +33,7 @@ import { openItems } from '../../steps/shared/questions/open-items';
 import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import type { OpenReviewRounds } from '../../steps/shared/review-rounds/open-review-rounds';
 import { deliveryEntriesOf, deliveryViews } from '../run-view/delivery';
-import { briefOf } from '../run-view/flow/brief';
+import { briefOf, latestRevision } from '../run-view/flow/brief';
 import { dependencyChips } from '../run-view/flow/dependencies';
 import { latest, metrics, phases, returns, runName } from '../run-view/flow/flow';
 import { parentOf } from '../run-view/flow/merge-wait';
@@ -181,10 +181,15 @@ async function identity(reads: PageReads): Promise<Partial<FlowView>> {
     ...(await dependencyChips(sources.dependencies, sources.runs, run)),
     ...(run.startedBy ? { startedBy: run.startedBy } : {}),
     ...(run.mainAtStart ? { mainAtStart: run.mainAtStart } : {}),
-    ...(run.ownerSince ? { ownerSince: run.ownerSince } : {}),
+    ...(tookOver(run) ? { ownerSince: run.ownerSince } : {}),
     lastPassFailure: parsePassFailure(run.lastPassFailure),
     workspace: run.workspace === 'removed' ? 'removed' : null,
   };
+}
+
+/** True when a person took the run over from machine: the owner changed after the run was made, as a backlog start does not. */
+function tookOver(run: RunEntity): run is RunEntity & { ownerSince: string } {
+  return run.ownerSince !== null && Date.parse(run.ownerSince) > Date.parse(run.createdAt);
 }
 
 /** The merge requests and the delivery of the run. */
@@ -216,8 +221,10 @@ async function brief(reads: PageReads): Promise<Partial<FlowView>> {
 async function tasks(reads: PageReads): Promise<Partial<FlowView>> {
   const { run, documents, shown, sources } = reads;
   const children = await reads.children();
+  const planRevision = latestRevision(latest(documents, ARTIFACTS.planChat.kind));
   return {
     ...(await tasksAndEta(sources.tasks, run, documents, children)),
+    ...(planRevision ? { planRevision } : {}),
     ...epicTotal(shown, children, (line) => line.spentUsd, sources.clock.now()),
   };
 }

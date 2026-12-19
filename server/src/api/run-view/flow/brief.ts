@@ -1,6 +1,12 @@
 import type { DocumentEntity, RunEntity } from '../../../history/entities';
 import type { BacklogEventRecord } from '../../../history/backlog/writers';
-import type { RunBrief } from '../../../contract/views/run-brief';
+import type { RunBrief, RunBriefView } from '../../../contract/views/run-brief';
+import { requirementsView } from '../../../contract/documents/requirements-view';
+import { readPlanChat, type PlanRevision } from '../../../contract/backlog/plan-chat';
+import { parseSubtasks, SUBTASKS_KIND } from '../../../contract/steps/subtask';
+import { ARTIFACTS } from '../../../steps/contract/artifacts';
+import { latest } from '../status';
+import { decisionsOf } from '../visits/documents';
 import { PLANNER_VIA } from '../../../contract/backlog/backlog';
 import { isPlanned } from '../../../contract/states/planned';
 import { storedState } from '../../../history/run-state';
@@ -57,5 +63,28 @@ export function briefOf({ run, documents, backlog, change }: BriefSources): RunB
     })),
     task: isTask ? { backlog, slug: run.taskId as string, revision: run.taskRevision } : null,
     plannerChange: planned && isTask ? plannerChange(run, change) : null,
+  };
+}
+
+/** The kinds of document, the latest of each, that the plan and the decisions of the brief view are read from. */
+export const BRIEF_VIEW_KINDS: readonly string[] = ['requirements', 'contract', SUBTASKS_KIND, ARTIFACTS.planChat.kind];
+
+/** The newest revision of a plan chat: the one with the highest version. */
+export function latestRevision(planChat: string | null): PlanRevision | null {
+  return readPlanChat(planChat).revisions.reduce<PlanRevision | null>(
+    (newest, revision) => (newest === null || revision.version > newest.version ? revision : newest),
+    null,
+  );
+}
+
+/** The brief with the plan made of it, the plan's latest revision and, for an epic, the contract's decisions. */
+export function briefViewOf(brief: RunBrief, documents: DocumentEntity[]): RunBriefView {
+  const requirements = latest(documents, 'requirements');
+  const tasks = parseSubtasks(latest(documents, SUBTASKS_KIND));
+  return {
+    brief,
+    requirements: requirements === null ? null : requirementsView(requirements),
+    planRevision: latestRevision(latest(documents, ARTIFACTS.planChat.kind)),
+    decisions: tasks.length > 0 ? decisionsOf(latest(documents, 'contract'), tasks) : [],
   };
 }

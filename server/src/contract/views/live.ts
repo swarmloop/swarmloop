@@ -1,3 +1,5 @@
+import type { ConversationView } from '../backlog/plan-chat';
+import type { RunBriefView } from './run-brief';
 import type { FlowView, RemoteListView, RunSummary, StatsView, StepView } from '../api';
 import type { CommandView } from '../commands/command';
 import type { LiveBacklog } from '../backlog/chat';
@@ -102,6 +104,10 @@ export type ServerToClientEvents = {
   step: (entry: { key: string; step: string; part: ViewPart<StepView> }) => void;
   /** A watched attempt's transcript: the whole list first, then the events appended. */
   transcript: (entry: { key: string; step: string; attempt: string; part: ListPart<RawLogEvent> }) => void;
+  /** A watched run's conversation: the whole view first, then its changed parts. */
+  conversation: (entry: { key: string; part: ViewPart<ConversationView> }) => void;
+  /** A watched run's brief and plan: the whole view first, then its changed parts. */
+  brief: (entry: { key: string; part: ViewPart<RunBriefView> }) => void;
   readiness: (entry: { part: ViewPart<ReadinessView> }) => void;
   figures: (entry: { tz: number; part: ViewPart<BacklogFiguresView> }) => void;
   signIn: (entry: { id: string; session: string; part: ViewPart<SignInView> }) => void;
@@ -119,6 +125,10 @@ export type ClientToServerEvents = {
   /** Every step view the client shows; an empty list stops them. */
   step: (queries: { key: string; step: string }[]) => void;
   transcript: (query: { key: string; step: string; attempt: string } | null) => void;
+  /** The key of the run whose conversation the client shows; null when it shows none any more. */
+  conversation: (key: string | null) => void;
+  /** The key of the run whose brief and plan the client shows; null when it shows none any more. */
+  brief: (key: string | null) => void;
   readiness: (query: Record<string, never> | null) => void;
   figures: (query: { tz: number } | null) => void;
   signIn: (query: { id: string; session: string } | null) => void;

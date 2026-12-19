@@ -1,3 +1,6 @@
+import type { PlanRevision } from '../backlog/plan-chat';
+import type { RequirementsView } from '../documents/requirements-view';
+
 /** A run another run depends on, or is needed by, as a chip that links to it. */
 export interface RunDependencyChip {
   /** The run's key. */
@@ -20,4 +23,29 @@ export interface RunBrief {
   task: { backlog: string; slug: string; revision: number } | null;
   /** The planner's last change of the description of a planned run; null when it made none. */
   plannerChange: { before: string; after: string; at: string } | null;
+}
+
+/** One decision of the contract's log, in words. The ids are for a tooltip, never for visible text. */
+export interface DecisionView {
+  /** The task's title, or `Plan` for a line the server wrote with no task. */
+  task: string;
+  /** ISO time; null when none was stored. */
+  at: string | null;
+  /** The decision in words, without the item id prefix. */
+  text: string;
+  /** The task's id; '' when none. */
+  taskId: string;
+  /** The contract item id the decision names; null when none. */
+  item: string | null;
+}
+
+/** What the Brief & plan tab reads: the brief, the plan it was made into, its latest revision and, for an epic, the contract's decisions. */
+export interface RunBriefView {
+  brief: RunBrief;
+  /** The latest requirements document, read for a person; null when the run has none yet. */
+  requirements: RequirementsView | null;
+  /** The latest revision of the plan chat's plan; null when there is none. */
+  planRevision: PlanRevision | null;
+  /** Empty unless the run is an epic. */
+  decisions: DecisionView[];
 }
