@@ -8,6 +8,8 @@ import { DataSource } from 'typeorm';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { FactsRepository } from '../../history/stats/facts.repository';
+import { noWatches, backlogWritten, runChanged } from '../live.gateway.spec-helpers';
+import type { LiveWatches } from '../../live/watch-registry';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { AllTimeFactsService } from '../overview/all-time-facts';
@@ -72,7 +74,7 @@ async function seedBacklogs(app: App): Promise<void> {
   await seedMilestoneOf(app, blog.id as number, 1, 'accepted');
 }
 
-function serviceOn(app: App): BacklogFiguresService {
+function serviceOn(app: App, watches?: LiveWatches): BacklogFiguresService {
   const clock = new FakeClock(NOW);
   const overview = overviewOn(app);
   return new BacklogFiguresService(
@@ -81,6 +83,7 @@ function serviceOn(app: App): BacklogFiguresService {
     overview,
     new AllTimeFactsService(app.get(FactsRepository)),
     backlogFactsOn(app, clock),
+    watches,
   );
 }
 
@@ -143,6 +146,57 @@ describe('BacklogFiguresService', () => {
         expect((await get('?tz=0&range=day')).status).toBe(400);
       } finally {
         await nest.close();
+        rows.onModuleDestroy();
+      }
+    }));
+
+  it('sends a `figures` watcher the whole view, then only the changed keys after a run or backlog change', () =>
+    withApp(async (app) => {
+      await seedBacklogs(app);
+      const rows = app.get(RunListRows);
+      const watches = noWatches();
+      serviceOn(app, watches);
+      const received: Array<{
+        tz: number;
+        part: { view?: { backlogs: unknown[] }; changed?: Record<string, unknown> };
+      }> = [];
+      watches.connect({ id: 'socket-1', login: null, emit: (_event, payload) => received.push(payload as never) });
+      try {
+        await watches.watch('socket-1', 'figures', { tz: 0 });
+        expect(received).toHaveLength(1);
+        expect(received[0].tz).toBe(0);
+        expect(received[0].part.view?.backlogs).toHaveLength(3);
+
+        await watches.onBatch([runChanged('live')], []);
+        await watches.onBatch([], [backlogWritten('shop')]);
+        await watches.onBatch([], []);
+        expect(received).toHaveLength(1);
+
+        await app.get(BacklogRepository).saveBacklog({
+          name: 'news',
+          owner: 'ada',
+          repositories: ['repo'],
+          mergeMode: 'green',
+          paused: false,
+          createdAt: '2026-11-02T00:00:00.000Z',
+        });
+        await watches.onBatch([runChanged('live')], []);
+        expect(received).toHaveLength(2);
+        expect(received[1].part.view).toBeUndefined();
+        expect(Object.keys(received[1].part.changed ?? {})).toContain('backlogs');
+
+        await app.get(BacklogRepository).saveBacklog({
+          name: 'later',
+          owner: 'ada',
+          repositories: ['repo'],
+          mergeMode: 'green',
+          paused: false,
+          createdAt: '2026-11-03T00:00:00.000Z',
+        });
+        await watches.onBatch([], [backlogWritten('later')]);
+        expect(received).toHaveLength(3);
+        expect(Object.keys(received[2].part.changed ?? {})).toContain('backlogs');
+      } finally {
         rows.onModuleDestroy();
       }
     }));

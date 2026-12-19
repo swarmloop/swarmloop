@@ -29,18 +29,34 @@ type Listener = (message: never) => void;
 /** The queries the page watches, by name, and the listeners of each name's messages. */
 export class HeldWatches {
   private readonly queries = new Map<WatchName, unknown>();
+  private readonly holders = new Map<WatchName, number>();
   private readonly listeners = new Map<WatchMessageName, Set<Listener>>();
 
   has(name: WatchName): boolean {
     return this.queries.has(name);
   }
 
-  hold(name: WatchName, query: unknown): void {
+  /** Holds a query for one more page; true when the server has to be told, false when the same query is held already. */
+  hold(name: WatchName, query: unknown): boolean {
+    if (this.queries.has(name) && JSON.stringify(this.queries.get(name)) === JSON.stringify(query)) {
+      this.holders.set(name, (this.holders.get(name) ?? 0) + 1);
+      return false;
+    }
     this.queries.set(name, query);
+    this.holders.set(name, 1);
+    return true;
   }
 
-  release(name: WatchName): void {
+  /** Lets one page go; true when no page holds the watch any more. */
+  release(name: WatchName): boolean {
+    const left = (this.holders.get(name) ?? 1) - 1;
+    if (left > 0) {
+      this.holders.set(name, left);
+      return false;
+    }
     this.queries.delete(name);
+    this.holders.delete(name);
+    return true;
   }
 
   /** The queries to send again on every connect. */

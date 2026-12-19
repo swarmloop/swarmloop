@@ -142,10 +142,9 @@ function createStore(): LiveStore {
       if (query === null && !watches.has(name)) {
         return;
       }
-      if (query === null) {
-        watches.release(name);
-      } else {
-        watches.hold(name, query);
+      // Pages that watch the same read share one watch: it stops when the last of them lets go.
+      if (query === null ? !watches.release(name) : !watches.hold(name, query)) {
+        return;
       }
       // `runs` is stopped with an empty list, every other read with null.
       loose(liveSocket()).emit(name, query ?? (name === 'runs' ? [] : null));
