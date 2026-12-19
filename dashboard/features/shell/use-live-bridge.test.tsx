@@ -757,6 +757,35 @@ describe('useLiveBridge held query', () => {
       expect(emitted).not.toHaveBeenCalledWith('figures', expect.anything());
     });
 
+    it('keeps one watch for two pages with the same query until the last of them goes', () => {
+      const { unmount } = render(
+        <>
+          <Watch query={{ tz: 5 }} />
+          <Watch query={{ tz: 5 }} />
+        </>,
+        { wrapper: LiveBridgeProvider },
+      );
+      expect(emitted).toHaveBeenCalledTimes(1);
+      expect(emitted).toHaveBeenCalledWith('figures', { tz: 5 });
+      unmount();
+      expect(emitted).toHaveBeenLastCalledWith('figures', null);
+    });
+
+    it('keeps the watch of a page that stays when another page with the same query goes', () => {
+      const { rerender } = render(
+        <>
+          <Watch query={{ tz: 5 }} />
+          <Watch query={{ tz: 5 }} />
+        </>,
+        { wrapper: LiveBridgeProvider },
+      );
+      emitted.mockClear();
+      rerender(<Watch query={{ tz: 5 }} />);
+      expect(emitted).not.toHaveBeenCalled();
+      act(() => receive('connect'));
+      expect(emitted).toHaveBeenCalledWith('figures', { tz: 5 });
+    });
+
     it('sends nothing again for an equal query of a new render', () => {
       const { rerender } = render(<Watch query={{ tz: 5 }} />, { wrapper: LiveBridgeProvider });
       emitted.mockClear();

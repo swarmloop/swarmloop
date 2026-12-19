@@ -157,11 +157,15 @@ export function useLiveWatch<N extends WatchName>(name: N, query: WatchQuery<N> 
   const store = useStore();
   const held = JSON.stringify(query);
   useEffect(() => {
+    if (query === null) {
+      return;
+    }
     store.watch(name, query);
+    // The watch of a page lasts while its query does; pages with the same query share one watch.
+    return () => store.watch(name, null);
     // The query is held by its text, so an equal query of a new render sends nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, name, held]);
-  useEffect(() => () => store.watch(name, null), [store, name]);
 }
 
 /** Hears each message of a watched read; the listener may change between renders. */
