@@ -7,8 +7,9 @@ import Typography from '@mui/material/Typography';
 import type { BacklogFigures } from '@contract/backlog/figures';
 import { Segments } from '../../../components/ui/progress/segments';
 import { backlogPath } from '../../../lib/endpoints/backlog-path';
-import { NotStartedIcon } from '../../../components/ui/not-started-icon';
-import { toneColor, WorkingIcon } from '../../run';
+import { NotStartedIcon } from '../../../components/ui/status/not-started-icon';
+import { toneColor } from '../../../components/ui/status/tone-color';
+import { WorkingIcon } from '../../../components/ui/status/working-icon';
 import {
   blockedWords,
   changedWords,

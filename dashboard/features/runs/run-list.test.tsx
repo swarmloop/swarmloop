@@ -274,7 +274,8 @@ describe('RunList', () => {
       const line = screen.getByText('2 h 6 min').parentElement;
       expect(line).toHaveTextContent('$14.88');
       expect(line).toHaveTextContent('3 tasks · 1 merged · 1 blocked');
-      expect(screen.getByRole('img', { name: '1 of 3 tasks merged' })).toHaveStyle({ height: '3px' });
+      const bar = screen.getByRole('img', { name: '1 of 3 tasks merged: done 1, running 1, waiting 0, blocked 1' });
+      expect(within(bar).getByTestId('segments-track')).toHaveStyle({ height: '3px' });
     });
 
     it("takes an epic row's figures from epicFigures, with their parts in the tooltips and no total or this run", async () => {

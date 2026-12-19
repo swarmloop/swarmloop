@@ -15,8 +15,7 @@ import { StateCard } from './head/state-card';
 import { useMilestoneWord } from './head/use-milestone-word';
 import { NewBacklogDialog } from './new-backlog-dialog';
 import { useBacklog } from './data/use-backlog';
-import { useBacklogFigures } from './use-backlog-figures';
-import { usePanelPage, useSidePanel } from '../shell';
+import { useBacklogFigures, usePanelPage, useSidePanel } from '../shell';
 
 /** The page lays the heading and the card side by side by the width of its own area, so the side panel's narrowed area stacks like a phone. */
 const PAGE_SX = {

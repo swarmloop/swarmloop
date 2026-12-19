@@ -14,7 +14,7 @@ const SCHEMES = ['light', 'dark'] as const;
 async function openRuns(page: Page, scheme: (typeof SCHEMES)[number], size: (typeof SIZES)[number]): Promise<void> {
   await page.emulateMedia({ colorScheme: scheme });
   await gotoAtSize(page, '/runs?show=all', { width: size.width, height: size.height });
-  await expect(page.getByText('Title of run-working').first()).toBeVisible();
+  await expect(page.getByText('Parity e2e harness: legacy admin').first()).toBeVisible();
   // The page may first draw for a wider window, until the window's own size reaches it: wait for the layout of its width.
   if (size.name === 'desktop') {
     await expect(page.getByTestId('column-names').first()).toBeVisible();
@@ -61,12 +61,15 @@ for (const size of SIZES) {
         expect(overflow).toBeLessThanOrEqual(0);
 
         // One read for every row of the table: a call per row makes the test slow on a busy machine.
-        const boxes = await page.getByRole('region', { name: 'Runs table' }).locator('[data-nav]').evaluateAll((rows) =>
-          rows.map((row) => {
-            const { x, y, width, height } = row.getBoundingClientRect();
-            return { x, y: y + window.scrollY, width, height };
-          }),
-        );
+        const boxes = await page
+          .getByRole('region', { name: 'Runs table' })
+          .locator('[data-nav]')
+          .evaluateAll((rows) =>
+            rows.map((row) => {
+              const { x, y, width, height } = row.getBoundingClientRect();
+              return { x, y: y + window.scrollY, width, height };
+            }),
+          );
         expect(boxes.length).toBeGreaterThan(10);
         boxes.forEach((box, index) => {
           expect(box.x).toBeGreaterThanOrEqual(0);

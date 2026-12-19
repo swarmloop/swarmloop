@@ -8,7 +8,7 @@ import List from '@mui/material/List';
 import Typography from '@mui/material/Typography';
 import type { BacklogFigures, BacklogGroup } from '@contract/backlog/figures';
 import { NewBacklogDialog } from '../new-backlog-dialog';
-import { useBacklogFigures } from '../use-backlog-figures';
+import { useBacklogFigures } from '../../shell';
 import { BacklogRow } from './backlog-row';
 
 const GROUPS: { group: BacklogGroup; title: string }[] = [

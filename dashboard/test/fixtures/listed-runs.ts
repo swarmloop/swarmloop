@@ -1,7 +1,9 @@
 import type { RunSummary } from '@contract/api';
+import { WAITS_FOR_YOU } from '@contract/views/eta';
 import { REASON } from '@contract/reasons/reason-words';
 import { ACTIVE_RUN_KEYS, LISTED_RUN_KEYS, listedRun } from './run-fixtures';
-import { mergedRun, questionRun, workingRun } from './overview-fixtures';
+import { failedRun, mergedRun, workingRun } from './overview-fixtures';
+import { PICTURE_ACTIVE, PICTURE_BACKLOG } from './overview-picture';
 
 const MINUTE = 60_000;
 const CRM = 'inshop-crm-legacy-rewrite';
@@ -142,15 +144,24 @@ function plannedRun(index: number): RunSummary {
   });
 }
 
+/** One of the four active runs of the picture, in its backlog's first milestone. */
+function pictureRun(index: number): Partial<RunSummary> {
+  return { ...PICTURE_ACTIVE[index], backlog: { name: PICTURE_BACKLOG, milestone: 1 } };
+}
+
 /** Every row the fixture `/runs` answers hold: the drawn Done rows, today's three, the listed Done and active ones, the older Done ones and the planned ones. */
 export function listedRuns(): RunSummary[] {
   return [
     ...DRAWN.map(drawnRun),
-    workingRun('run-working'),
-    questionRun('run-question'),
+    workingRun('run-working', pictureRun(0)),
+    failedRun('run-question', {
+      stateReason: { code: REASON.checkFailed, message: 'Checks failed three times' },
+      eta: WAITS_FOR_YOU,
+      ...pictureRun(1),
+    }),
     mergedRun('run-merged'),
     ...LISTED_RUN_KEYS.map((key, index) => listedRun(key, index)),
-    ...ACTIVE_RUN_KEYS.map((key) => workingRun(key)),
+    ...ACTIVE_RUN_KEYS.map((key, index) => workingRun(key, index < 2 ? pictureRun(index + 2) : {})),
     ...Array.from({ length: OLDER_COUNT }, (_, index) => olderRun(index)),
     ...Array.from({ length: PLANNED_COUNT }, (_, index) => plannedRun(index)),
   ];

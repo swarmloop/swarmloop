@@ -4,7 +4,8 @@ import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BacklogFiguresView } from '@contract/backlog/figures';
 import { getBacklogFigures } from '../../lib/endpoints/backlog-endpoints';
-import { useBacklogEvents, useOnReconnect } from '../shell';
+import { useOnReconnect } from './live/use-on-reconnect';
+import { useBacklogEvents } from './use-live-bridge';
 
 interface BacklogFiguresState {
   figures: BacklogFiguresView | null;

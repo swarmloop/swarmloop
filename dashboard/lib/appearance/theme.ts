@@ -23,6 +23,7 @@ export const theme = createTheme({
         warning: { main: '#a15c12' },
         success: { main: '#1f6b4a' },
         info: { main: '#2f5d73' },
+        surface: { panel: '#efebe3', selected: '#e7e1d5', running: '#f6f3ed' },
       },
     },
     dark: {
@@ -36,6 +37,7 @@ export const theme = createTheme({
         warning: { main: '#e8a15a' },
         success: { main: '#6fbf96' },
         info: { main: '#86b7c9' },
+        surface: { panel: '#221e19', selected: '#2f2a23', running: '#2a251f' },
       },
     },
   },

@@ -13,10 +13,12 @@ import type { StateTone } from '@contract/states/run-state';
 import type { StepProgress } from '@contract/views/run-progress';
 import { epicFigures } from '@contract/steps/epic-figures';
 import { taskGroup } from '@contract/steps/task-order';
-import { ProgressBar } from '../../../components/ui/progress-bar';
+import { Segments } from '../../../components/ui/progress/segments';
+import { stepSegments } from '../../../components/ui/progress/step-segments';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
 import { hoursMinutes, money } from '../../../lib/format/format';
-import { runWord, toneColor } from '../../run';
+import { runWord } from '../../run';
+import { toneColor } from '../../../components/ui/status/tone-color';
 import { orderedTasks, statusOf, taskCountsOf } from './epic-tasks';
 import { useEpicTasks } from './use-epic-tasks';
 import { RunRow } from '../rows/run-row';
@@ -107,7 +109,12 @@ export function EpicGroup({
         />
       </List>
       <Box sx={{ mx: 1, mb: 0.5 }}>
-        <ProgressBar counts={barCounts(counts)} label={`${counts.merged ?? 0} of ${total} tasks merged`} size="thin" />
+        <Segments
+          shape="bar"
+          segments={stepSegments(barCounts(counts))}
+          label={`${counts.merged ?? 0} of ${total} tasks merged`}
+          size="thin"
+        />
       </Box>
       {open ? (
         <Box sx={{ ml: 2.5, pl: 1, position: 'relative' }}>

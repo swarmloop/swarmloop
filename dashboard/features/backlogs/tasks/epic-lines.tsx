@@ -9,7 +9,7 @@ import { taskStateWord } from '@contract/states/state-words';
 import { orderTasks, taskGroup } from '@contract/steps/task-order';
 import { Segments } from '../../../components/ui/progress/segments';
 import { localTime, money } from '../../../lib/format/format';
-import { RunStateIcon } from '../../run';
+import { RunStateIcon } from '../../../components/ui/status/state-icon';
 import { useSubtaskLines } from '../data/use-subtask-lines';
 import type { Task } from '../drag/milestone-groups';
 

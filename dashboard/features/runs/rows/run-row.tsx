@@ -16,8 +16,11 @@ import { etaAt } from '@contract/views/eta';
 import type { RunEta } from '@contract/views/eta';
 import { etaText } from '../../../lib/format/eta-words';
 import { hoursMinutes, money, when } from '../../../lib/format/format';
-import { RunStateIcon, runWord, toneColor } from '../../run';
-import { ProgressBar } from '../../../components/ui/progress-bar';
+import { runWord } from '../../run';
+import { RunStateIcon } from '../../../components/ui/status/state-icon';
+import { toneColor } from '../../../components/ui/status/tone-color';
+import { Segments } from '../../../components/ui/progress/segments';
+import { stepSegments } from '../../../components/ui/progress/step-segments';
 import { RowDelete, useRowReveal } from './row-delete';
 import { rowButtonSx } from './row-style';
 
@@ -166,7 +169,7 @@ export function RunRow({
           ) : null}
           {run.steps ? (
             <Box sx={{ pl: toggle ? 3.5 : 0, ml: 2.75 }}>
-              <ProgressBar counts={run.steps} label={`${run.steps.done} steps done`} size="thin" />
+              <Segments shape="bar" segments={stepSegments(run.steps)} label={`${run.steps.done} steps done`} size="thin" />
             </Box>
           ) : null}
         </Box>

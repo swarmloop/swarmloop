@@ -53,8 +53,10 @@ vi.mock('../shell', async () => {
   const { ConfirmDialog } = await import('../shell/confirm-dialog');
   const panel = await import('../shell/side-panel/use-side-panel');
   const { SidePanelProvider } = await import('../shell/side-panel/side-panel');
+  const { useBacklogFigures } = await import('../shell/use-backlog-figures');
   return {
     ConfirmDialog,
+    useBacklogFigures,
     SidePanelProvider,
     useSidePanel: panel.useSidePanel,
     usePanelPage: panel.usePanelPage,
