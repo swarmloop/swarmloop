@@ -12,6 +12,7 @@ import {
 } from '../lib/endpoints/backlog-endpoints';
 import {
   getFlow,
+  getReadiness,
   getSession,
   getStep,
   getStepEvents,
@@ -31,6 +32,7 @@ import { mediaWidth } from '../test/environment/viewport';
 import { DashboardShell } from './dashboard-shell';
 
 vi.mock('../lib/endpoints/endpoints', () => ({
+  getReadiness: vi.fn(),
   listRuns: vi.fn(),
   removeRun: vi.fn(),
   listProjects: vi.fn(),
@@ -91,6 +93,7 @@ function backlogWith(title: string) {
 }
 
 beforeEach(() => {
+  vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: '2026-01-01T00:00:00.000Z' });
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
   vi.mocked(listProjects).mockResolvedValue({ projects: [] });
   vi.mocked(listRemote).mockResolvedValue({
