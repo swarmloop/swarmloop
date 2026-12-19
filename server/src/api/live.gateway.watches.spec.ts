@@ -122,6 +122,29 @@ describe('the watched reads of LiveGateway', () => {
     expect(watches.watching('remote')).toBe(false);
   });
 
+  it('sends a command of no run that ended to the sockets of its actor only, as a part, until destroy', async () => {
+    const hub = new LiveHub();
+    const gateway = gatewayOf(new LiveWatches(), hub);
+    const ann = socketOf('a', 'ann');
+    const bob = socketOf('b', 'bob');
+    await gateway.handleConnection(ann.client);
+    await gateway.handleConnection(bob.client);
+    gateway.onModuleInit();
+    const view = {
+      commandId: 'one',
+      type: 'remote-refresh' as const,
+      state: 'succeeded' as const,
+      value: null,
+      error: null,
+    };
+    hub.commandEnded({ actor: 'ann', view });
+    expect(ann.told()).toEqual([['command', { commandId: 'one', part: { view } }]]);
+    expect(bob.told()).toEqual([]);
+    await gateway.onModuleDestroy();
+    hub.commandEnded({ actor: 'ann', view });
+    expect(ann.told()).toHaveLength(1);
+  });
+
   it('gives each batch of changes to the registry', async () => {
     jest.useFakeTimers();
     try {

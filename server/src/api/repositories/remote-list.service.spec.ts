@@ -6,6 +6,7 @@ import type { CodeHost } from '../../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import type { CommandService } from '../../pipeline/commands/command.service';
 import { RemoteRepositories } from '../../steps/prepare/remote-repositories.service';
+import { LiveWatches } from '../../live/watch-registry';
 import { FakeRemoteLists } from '../../testing/fakes/fake-remote-lists';
 import { RemoteListService } from './remote-list.service';
 
@@ -26,12 +27,15 @@ function harness(names = ['github']) {
     credentials: () => ({ token: 't', tokenKey: 'GITHUB_TOKEN' }),
   } as unknown as CodeHostRegistry & { forRun(): Promise<CodeHostRegistry> };
   const lists = new FakeRemoteLists();
+  const watches = new LiveWatches();
   const remote = new RemoteRepositories(
     { env: testEnv({ CHECKOUTS_ROOT: '/nonexistent-checkouts', SWARMLOOP_ROOT: '/nonexistent-root' }) },
     clock,
     hosts,
     {} as never,
     lists as never,
+    undefined,
+    watches,
   );
   const accepted: { type: string; scope: string; payload: Record<string, unknown>; options: unknown }[] = [];
   const acceptScoped = jest.fn(
@@ -42,13 +46,14 @@ function harness(names = ['github']) {
   );
   const commands = { acceptScoped } as unknown as CommandService;
   return {
-    service: new RemoteListService(remote, commands),
+    service: new RemoteListService(remote, commands, watches),
     remote,
     accepted,
     acceptScoped,
     listRepositories,
     lists,
     host,
+    watches,
   };
 }
 
@@ -81,6 +86,37 @@ describe('RemoteListService', () => {
       repositories: [{ name: 'one' }, { name: 'one' }],
     });
     expect(listRepositories).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells a watcher the changed keys of its own list after a refresh and after a failed refresh', async () => {
+    const { service, remote, accepted, listRepositories, watches } = harness();
+    const ann: unknown[] = [];
+    const bob: unknown[] = [];
+    watches.connect({ id: 'a', login: 'ann', emit: (_event, payload) => ann.push(payload) });
+    watches.connect({ id: 'b', login: 'bob', emit: (_event, payload) => bob.push(payload) });
+    await watches.watch('a', 'remote', {});
+    await watches.watch('b', 'remote', {});
+    expect(ann).toHaveLength(1);
+    expect(ann[0]).toMatchObject({ part: { view: { loading: false } } });
+    ann.length = 0;
+    bob.length = 0;
+
+    await service.refresh('ann');
+    expect(ann).toEqual([{ part: { changed: { loading: true }, removed: [] } }]);
+    // The pending mark is the person's own: a watcher of another login sees no change.
+    expect(bob).toEqual([]);
+    ann.length = 0;
+    await remote.refresh('ann', accepted[0]?.payload.host as 'github');
+    expect(ann).toHaveLength(2);
+    expect(ann[0]).toMatchObject({ part: { changed: { repositories: [{ name: 'one' }] } } });
+    expect(ann[1]).toEqual({ part: { changed: { loading: false }, removed: [] } });
+    ann.length = 0;
+
+    await service.refresh('ann');
+    listRepositories.mockRejectedValueOnce(new Error('host is down'));
+    ann.length = 0;
+    await expect(remote.refresh('ann', 'github')).rejects.toThrow('host is down');
+    expect(ann.some((part) => JSON.stringify(part).includes('host is down'))).toBe(true);
   });
 
   it('sends no second command for a host whose refresh is still pending', async () => {

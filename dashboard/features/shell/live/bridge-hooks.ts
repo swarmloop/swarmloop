@@ -57,8 +57,6 @@ export interface LiveSnapshot {
   statsFailed: string | null;
   /** True while the server holds new containers for a restart. */
   paused: boolean;
-  /** Moves each time a command of no run ends. */
-  commandEnds: number;
 }
 
 export interface LiveStore {
@@ -142,11 +140,6 @@ export function useActiveList(): { runs: RunSummary[]; counts: PartCounts; loade
   const counts = useLiveBridge((snapshot) => snapshot.activeCounts);
   const loaded = useLiveBridge((snapshot) => snapshot.activeLoaded);
   return { runs, counts, loaded };
-}
-
-/** A number that moves each time a command of no run ends. */
-export function useCommandEnds(): number {
-  return useLiveBridge((snapshot) => snapshot.commandEnds);
 }
 
 /**

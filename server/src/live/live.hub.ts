@@ -2,9 +2,16 @@ import { EventEmitter } from 'events';
 import { Injectable } from '@nestjs/common';
 import type { LiveBacklog } from '../contract/backlog/chat';
 import type { StepEvent } from '../contract/steps/step-events';
-import { LiveCommand, LiveLog, LiveSample, LiveUsage } from '../contract/views/live';
+import type { CommandView } from '../contract/commands/command';
+import { LiveLog, LiveSample, LiveUsage } from '../contract/views/live';
 import { isLogPart, mergeSamples } from '../contract/views/live-parts';
 import type { BacklogChange, LiveChange } from './change';
+
+/** A command of no run that ended, with the login it belongs to. */
+export interface EndedCommand {
+  actor: string | null;
+  view: CommandView;
+}
 
 /** The events a step stored, with their `seq`, and the key of the run they belong to. */
 interface AppendedEvents {
@@ -85,7 +92,7 @@ export class LiveHub {
   }
 
   /** A command of no run has ended. */
-  commandEnded(entry: LiveCommand): void {
+  commandEnded(entry: EndedCommand): void {
     this.events.emit('command', entry);
   }
 
@@ -152,7 +159,7 @@ export class LiveHub {
     return () => this.events.off('backlog', listener);
   }
 
-  onCommandEnded(listener: (entry: LiveCommand) => void): () => void {
+  onCommandEnded(listener: (entry: EndedCommand) => void): () => void {
     this.events.on('command', listener);
     return () => this.events.off('command', listener);
   }
