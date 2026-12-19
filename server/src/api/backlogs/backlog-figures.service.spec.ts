@@ -200,4 +200,31 @@ describe('BacklogFiguresService', () => {
         rows.onModuleDestroy();
       }
     }));
+
+  it('leaves a `figures` watcher alone for an in-flight spend, which moves no stored figure', () =>
+    withApp(async (app) => {
+      await seedBacklogs(app);
+      const rows = app.get(RunListRows);
+      const watches = noWatches();
+      serviceOn(app, watches);
+      const received: unknown[] = [];
+      watches.connect({ id: 'socket-1', login: null, emit: (_event, payload) => received.push(payload) });
+      try {
+        await watches.watch('socket-1', 'figures', { tz: 0 });
+        await app.get(BacklogRepository).saveBacklog({
+          name: 'news',
+          owner: 'ada',
+          repositories: ['repo'],
+          mergeMode: 'green',
+          paused: false,
+          createdAt: '2026-11-02T00:00:00.000Z',
+        });
+        await watches.onBatch([{ kind: 'run', key: 'live', columns: ['spentUsd'] }], []);
+        expect(received).toHaveLength(1);
+        await watches.onBatch([{ kind: 'run', key: 'live', columns: ['spentUsd', 'status'] }], []);
+        expect(received).toHaveLength(2);
+      } finally {
+        rows.onModuleDestroy();
+      }
+    }));
 });

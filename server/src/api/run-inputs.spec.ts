@@ -15,6 +15,7 @@ import {
   commandBody,
   createRunBody,
   eventsQuery,
+  figuresWatchMessage,
   idParam,
   logQuery,
   replayBody,
@@ -22,6 +23,7 @@ import {
   runsQuery,
   skipTaskBody,
   stepPageParam,
+  stepWatchMessage,
   ticketKeysBody,
   transcriptQuery,
 } from './run-inputs';
@@ -144,6 +146,26 @@ describe('run route inputs', () => {
       expect(checkInput(stepPageParam, 'implement')).toBe('implement');
       expect(checkInput(stepPageParam, 'code-review-security')).toBe('code-review-security');
       expect(() => checkInput(stepPageParam, 'nope')).toThrow('must be a step of a run');
+    });
+  });
+
+  describe('the watch messages that repeat a route', () => {
+    it('takes a step watch only for a step the step route takes', () => {
+      expect(checkInput(stepWatchMessage, [{ key: 'PROJ-1', step: 'implement' }])).toEqual([
+        { key: 'PROJ-1', step: 'implement' },
+      ]);
+      expect(() => checkInput(stepWatchMessage, [{ key: 'PROJ-1', step: '__proto__' }])).toThrow(
+        'must be a step of a run',
+      );
+      expect(() => checkInput(stepWatchMessage, [{ key: 'PROJ-1', step: 'constructor' }])).toThrow(
+        'must be a step of a run',
+      );
+    });
+
+    it('takes a figures watch only for a time zone offset the figures route takes', () => {
+      expect(checkInput(figuresWatchMessage, { tz: -120 })).toEqual({ tz: -120 });
+      expect(checkInput(figuresWatchMessage, null)).toBeNull();
+      expect(() => checkInput(figuresWatchMessage, { tz: 1_000_000 })).toThrow('"tz"');
     });
   });
 });

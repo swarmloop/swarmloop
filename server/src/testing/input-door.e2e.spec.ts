@@ -145,7 +145,10 @@ describe('the input door, with the whole application', () => {
       for (const [name, query] of [
         ['step', [{ key: 'run-1' }]],
         ['step', { key: 'run-1', step: 'plan' }],
+        ['step', [{ key: 'run-1', step: '__proto__' }]],
+        ['step', [{ key: 'run-1', step: 'nope' }]],
         ['figures', { tz: 'later' }],
+        ['figures', { tz: 100_000 }],
         ['runs', [{ part: 3 }]],
       ] as const) {
         const refused = new Promise<{ status: number; message: string }>((resolve) =>

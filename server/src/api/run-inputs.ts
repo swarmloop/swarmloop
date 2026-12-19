@@ -3,6 +3,7 @@ import { isRunOutcomeFilter, parseEnded } from '../contract/views/run-list';
 import { isReviewStep } from '../contract/steps/steps';
 import { isStep } from '../core/errors/pipeline-result';
 import { revision } from '../core/input/backlog-inputs';
+import { tzOffset } from './overview/range-query';
 
 const word = Joi.string().allow('');
 const words = Joi.array().items(word);
@@ -39,9 +40,9 @@ export const runsQuery = Joi.object({
   }),
 });
 
-/** The queries of the watched reads; null stops a watch. */
+/** The queries of the watched reads, each checked as its route checks the same words; null stops a watch. */
 export const stepWatchMessage = Joi.array()
-  .items(Joi.object({ key: name.required(), step: name.required() }))
+  .items(Joi.object({ key: keyParam.required(), step: stepPageParam.required() }))
   .required();
 
 export const transcriptWatchMessage = Joi.object({
@@ -54,7 +55,7 @@ export const transcriptWatchMessage = Joi.object({
 
 export const emptyWatchMessage = Joi.object({}).allow(null).required();
 
-export const figuresWatchMessage = Joi.object({ tz: Joi.number().integer().required() }).allow(null).required();
+export const figuresWatchMessage = Joi.object({ tz: tzOffset.required() }).allow(null).required();
 
 export const signInWatchMessage = Joi.object({ id: name.required(), session: name.required() }).allow(null).required();
 

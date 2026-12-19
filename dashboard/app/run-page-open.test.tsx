@@ -119,5 +119,13 @@ describe('Opening a run page', () => {
     await waitFor(() => expect(requests).toContain(`GET /runs/${RUN_KEY}/steps/implement`));
 
     expect(requests.filter((request) => request.includes('/steps/'))).toEqual([`GET /runs/${RUN_KEY}/steps/implement`]);
+
+    const before = [...requests];
+    vi.useFakeTimers();
+    act(() => {
+      window.dispatchEvent(new Event('visibilitychange'));
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(10));
+    expect(requests).toEqual(before);
   });
 });
