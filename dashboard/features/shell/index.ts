@@ -14,6 +14,8 @@ export {
   useLiveActions,
   useLiveBridge,
 } from './use-live-bridge';
+export { useBacklogFigures } from './use-backlog-figures';
+export { backlogHref, useSelectedBacklog } from './use-selected-backlog';
 export { useOnReconnect } from './live/use-on-reconnect';
 export { SIDE_PANEL_WIDTH, SidePanelHost, SidePanelProvider, SidePanelSlot } from './side-panel/side-panel';
 export { usePageHold } from './use-page-hold';

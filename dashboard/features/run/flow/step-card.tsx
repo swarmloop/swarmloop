@@ -13,7 +13,7 @@ import { type StateReason } from '@contract/states/run-state';
 import { stateWord } from '@contract/states/state-words';
 import { stepState } from '@contract/states/step-state';
 import { StepStateIcon } from '../status/step-state-icon';
-import { toneColor } from '../status/state-word';
+import { toneColor } from '../../../components/ui/status/tone-color';
 import { visitsLine } from './return-words';
 
 type Step = FlowView['phases'][number]['steps'][number];

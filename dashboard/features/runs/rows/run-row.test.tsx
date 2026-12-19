@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
@@ -69,7 +69,11 @@ describe('RunRow of a working run', () => {
     row(WORKING);
 
     expect(screen.getByRole('link', { name: 'Open backlog swarmloop' })).toHaveTextContent('swarmloop · M3');
-    expect(screen.getByRole('img', { name: '4 steps done' })).toHaveStyle({ height: '3px' });
+    expect(
+      within(screen.getByRole('img', { name: '4 steps done: done 4, running 1, waiting 3, blocked 0' })).getByTestId(
+        'segments-track',
+      ),
+    ).toHaveStyle({ height: '3px' });
   });
 
   it('shows no bar when the run has no step figures', () => {

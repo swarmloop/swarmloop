@@ -23,7 +23,9 @@ vi.mock('../../shell', async () => {
   const bridge = await import('../../shell/use-live-bridge');
   const { useOnReconnect } = await import('../../shell/live/use-on-reconnect');
   const { useCommandOutcome } = await import('../../shell/live/use-command-outcome');
+  const { useBacklogFigures } = await import('../../shell/use-backlog-figures');
   return {
+    useBacklogFigures,
     LiveBridgeProvider: bridge.LiveBridgeProvider,
     useLiveBridge: bridge.useLiveBridge,
     useBacklogEvents: bridge.useBacklogEvents,

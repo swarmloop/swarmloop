@@ -15,20 +15,11 @@ import SkipNext from '@mui/icons-material/SkipNext';
 import StopCircleOutlined from '@mui/icons-material/StopCircleOutlined';
 import type { SvgIconProps } from '@mui/material/SvgIcon';
 import Tooltip from '@mui/material/Tooltip';
-import type { StateIcon, StateTone } from '@contract/states/run-state';
+import type { StateIcon } from '@contract/states/run-state';
 import type { StateWord } from '@contract/states/state-words';
+import { NotStartedIcon } from './not-started-icon';
+import { toneColor } from './tone-color';
 import { WorkingIcon } from './working-icon';
-
-/** One color rule for every state: who acts next. */
-export function toneColor(tone: StateTone): string {
-  return {
-    working: 'info.main',
-    person: 'warning.main',
-    error: 'error.main',
-    done: 'var(--chart-done)',
-    neutral: 'var(--swarmloop-skipped, #8a847a)',
-  }[tone];
-}
 
 const ICONS: Record<StateIcon, ComponentType<SvgIconProps>> = {
   working: WorkingIcon,
@@ -38,6 +29,7 @@ const ICONS: Record<StateIcon, ComponentType<SvgIconProps>> = {
   subtasks: AccountTree,
   queued: CallMerge,
   pending: HourglassEmpty,
+  'not-started': NotStartedIcon,
   failed: ErrorOutline,
   stopped: StopCircleOutlined,
   ready: CheckCircleOutline,

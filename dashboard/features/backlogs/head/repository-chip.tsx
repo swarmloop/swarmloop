@@ -5,7 +5,7 @@ import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import type { RepositoryMainView } from '@contract/views/repository-main';
 import { getRepositoryMain } from '../../../lib/endpoints/backlog-endpoints';
-import { WorkingIcon } from '../../run';
+import { WorkingIcon } from '../../../components/ui/status/working-icon';
 
 /** Per state of a main: what the chip says for a screen reader, a note after the name and its dot's colour. */
 const STATES: Record<RepositoryMainView['state'], { said: string; note?: string; color: string }> = {

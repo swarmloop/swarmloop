@@ -5,20 +5,11 @@ import { getBacklogFigures } from '../../lib/endpoints/backlog-endpoints';
 import { backlogFiguresView } from '../../test/fixtures/backlog-figures-fixtures';
 import { receive } from '../../test/environment/fake-socket';
 import { QueryWrapper } from '../../test/render/query-wrapper';
-import { LiveBridgeProvider } from '../shell';
+import { LiveBridgeProvider } from './use-live-bridge';
 import { useBacklogFigures } from './use-backlog-figures';
 
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({ getBacklogFigures: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
-vi.mock('../shell', async () => {
-  const bridge = await import('../shell/use-live-bridge');
-  const { useOnReconnect } = await import('../shell/live/use-on-reconnect');
-  return {
-    LiveBridgeProvider: bridge.LiveBridgeProvider,
-    useBacklogEvents: bridge.useBacklogEvents,
-    useOnReconnect,
-  };
-});
 
 function Wrapper({ children }: { children: ReactNode }) {
   return (

@@ -1,4 +1,11 @@
-import type { OverviewBlock, OverviewMilestonePick, OverviewScope, OverviewView, OverviewWorking } from '@contract/api';
+import type {
+  RunSummary,
+  OverviewBlock,
+  OverviewMilestonePick,
+  OverviewScope,
+  OverviewView,
+  OverviewWorking,
+} from '@contract/api';
 import { STEPS } from '@contract/steps/steps';
 import { overviewView } from './overview-fixtures';
 import { overviewScopes } from './overview-scopes';
@@ -6,7 +13,10 @@ import { overviewScopes } from './overview-scopes';
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 
-const GOAL =
+/** The backlog of the approved pictures. */
+export const PICTURE_BACKLOG = 'inshop-crm-legacy-rewrite';
+
+export const PICTURE_GOAL =
   'Every behaviour of the legacy API and admin is recorded as steady, passing tests on the legacy code, ' +
   'and docs/PARITY.md lists every endpoint, entity, screen, command, setting and outside call with its test.';
 
@@ -18,7 +28,7 @@ const RECORDING: OverviewBlock = {
     endAt: '2026-12-16T06:15:00.000Z',
     finished: false,
     elapsedMs: 24 * HOUR + 7 * MINUTE,
-    leftMs: 10 * HOUR + 5 * MINUTE,
+    leftMs: 10 * HOUR + 30 * MINUTE,
     percentOfTime: 70,
     noEstimate: null,
   },
@@ -48,28 +58,44 @@ const QUEUED: OverviewBlock = {
 
 const WORKING: OverviewWorking[] = [
   {
-    key: 'inshop-41',
-    title: 'Browser harness: legacy admin at two widths',
-    usd: 17.71,
-    sentBack: 7,
-    steps: { names: [...STEPS], current: STEPS.indexOf('implement') },
-    subtasks: null,
-  },
-  {
     key: 'inshop-30',
-    title: 'Clients, contacts and addresses: recorded API',
-    usd: 21.51,
+    title: 'Record the legacy API: clients, contacts, contact types, addresses, countries',
+    usd: 22.57,
     sentBack: 0,
     steps: null,
     subtasks: { merged: 5, running: 1, waiting: 1, total: 7 },
   },
+  {
+    key: 'inshop-31',
+    title: 'Record the legacy API: authentication, users, groups, roles, modules, languages',
+    usd: 5.97,
+    sentBack: 0,
+    steps: null,
+    subtasks: { merged: 0, running: 1, waiting: 7, total: 8 },
+  },
+  {
+    key: 'inshop-32',
+    title: 'Record the legacy API access matrix: every role against every endpoint',
+    usd: 6.96,
+    sentBack: 3,
+    steps: { names: [...STEPS], current: STEPS.indexOf('checks') },
+    subtasks: null,
+  },
+  {
+    key: 'inshop-41',
+    title: 'Parity e2e harness: legacy admin, Playwright at two widths, state capture, login and logout',
+    usd: 20.63,
+    sentBack: 7,
+    steps: { names: [...STEPS], current: STEPS.indexOf('implement') },
+    subtasks: null,
+  },
 ];
 
 const MILESTONES: OverviewMilestonePick[] = [
-  { number: 1, title: 'Record what the legacy system does', goal: GOAL, status: 'active', block: RECORDING },
+  { number: 1, title: 'Record what the legacy system does', goal: PICTURE_GOAL, status: 'active', block: RECORDING },
   {
     number: 2,
-    title: 'Rebuild the recorded behaviour',
+    title: 'The rewrite',
     goal: 'Build the new system to the recording.',
     status: 'queued',
     block: QUEUED,
@@ -77,7 +103,7 @@ const MILESTONES: OverviewMilestonePick[] = [
 ];
 
 /** The scopes of the approved Overview picture: the legacy rewrite at 45%, swarmloop at 85% and All backlogs. */
-function pictureScopes(): OverviewScope[] {
+export function pictureScopes(): OverviewScope[] {
   const [rewrite, ...rest] = overviewScopes();
   return [{ ...rewrite, working: { runs: WORKING, count: 4 }, milestones: MILESTONES, all: RECORDING }, ...rest];
 }
@@ -86,3 +112,30 @@ function pictureScopes(): OverviewScope[] {
 export function overviewPictureView(): OverviewView {
   return { ...overviewView(), scopes: pictureScopes() };
 }
+
+/** The four active runs of the picture, all of its backlog: the epic that waits for a person and three that work. */
+export const PICTURE_ACTIVE: Partial<RunSummary>[] = [
+  {
+    title: 'Parity e2e harness: legacy admin, Playwright at two widths, state capture, login and logout',
+    currentStep: 'implement',
+    usd: 28.05,
+    durationMs: 4 * HOUR + 12 * MINUTE,
+  },
+  {
+    title: 'Record the legacy API: clients, contacts, contact types, addresses, countries',
+    taskCounts: { merged: 6, blocked: 1 },
+    epic: { usd: 22.57, durationMs: 6 * HOUR + 13 * MINUTE },
+    tasksNeedLook: true,
+  },
+  {
+    title: 'Record the legacy API access matrix: every role against every endpoint',
+    currentStep: 'checks',
+    usd: 7.2,
+    durationMs: 5 * HOUR + 30 * MINUTE,
+  },
+  {
+    title: 'Record the legacy API: authentication, users, groups, roles, modules, languages',
+    taskCounts: { waiting: 8 },
+    epic: { usd: 5.97, durationMs: 6 * HOUR + 18 * MINUTE },
+  },
+];

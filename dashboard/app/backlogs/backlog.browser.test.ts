@@ -28,7 +28,7 @@ test('the Merged section shows five merged tasks latest first, folds the rest an
   const titles = merged.getByRole('link', { name: /^Task f14\d/ });
   await expect(titles).toHaveText(['Task f140', 'Task f141', 'Task f142', 'Task f143', 'Task f144']);
 
-  await merged.getByRole('button', { name: 'Show 2 more merged' }).click();
+  await merged.getByRole('button', { name: 'Show 5 more merged' }).click();
   await expect(titles).toHaveText([
     'Task f140',
     'Task f141',
@@ -56,7 +56,7 @@ for (const size of SIZES) {
     }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await gotoAtSize(page, '/backlogs/swarmloop', { width: size.width, height: size.height });
-      await expect(page.getByRole('heading', { level: 1, name: 'Sales pipeline' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Record what the legacy system does' })).toBeVisible();
       await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 
       await expect(page.getByRole('group', { name: 'Backlog' })).toBeVisible();

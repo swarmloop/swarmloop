@@ -12,7 +12,8 @@ import { milestoneWork } from '@contract/steps/milestone-work';
 import { Segments } from '../../../components/ui/progress/segments';
 import { acceptMilestone, pauseBacklog, runMilestone, unpauseBacklog } from '../../../lib/endpoints/backlog-endpoints';
 import { hoursMinutes, money } from '../../../lib/format/format';
-import { toneColor, WorkingIcon } from '../../run';
+import { toneColor } from '../../../components/ui/status/tone-color';
+import { WorkingIcon } from '../../../components/ui/status/working-icon';
 import { ConfirmDialog } from '../../shell';
 import { MERGE_MODE_WORDS } from './merge-mode-words';
 

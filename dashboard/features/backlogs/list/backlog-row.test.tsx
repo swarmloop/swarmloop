@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import type { BacklogFigures } from '@contract/backlog/figures';
 import { describe, expect, it } from 'vitest';
-import { RunStateIcon } from '../../run';
+import { RunStateIcon } from '../../../components/ui/status/state-icon';
 import { backlogFiguresView } from '../../../test/fixtures/backlog-figures-fixtures';
 import { BacklogRow } from './backlog-row';
 
