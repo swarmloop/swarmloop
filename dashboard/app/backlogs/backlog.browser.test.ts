@@ -1,7 +1,6 @@
 import { expect } from '@playwright/test';
 import { collectApiAnswers, failedAnswers } from '../../test/api-answers.spec-helpers';
 import { test } from '../../test/renderer.spec-helpers';
-import { scrollOffsets, scrollToEnd } from '../../test/scroll-box.spec-helpers';
 import { gotoAtSize } from '../../test/worker-start.spec-helpers';
 
 const SIZES = [
@@ -104,7 +103,7 @@ for (const size of SIZES) {
   }
 }
 
-test('picking a backlog on the left leaves the page and the list where they were, with the focus on the picked link', async ({
+test('picking a milestone on the left keeps the page and the Planner open, with the focus on the picked link', async ({
   page,
 }) => {
   const responses = collectApiAnswers(page);
@@ -113,19 +112,15 @@ test('picking a backlog on the left leaves the page and the list where they were
   const message = page.getByRole('textbox', { name: 'Message to the planner' });
   await expect(message).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  // The last row of the list: the one that is in view when the list is scrolled to its end, so the click scrolls nothing.
-  const picked = page.getByRole('navigation', { name: 'Backlogs' }).getByRole('link').last();
+  const picked = page.getByRole('navigation', { name: 'Milestones' }).getByRole('link').last();
   const href = await picked.getAttribute('href');
-  const before = await scrollToEnd(picked);
-  expect(before.box).toBeGreaterThan(0);
-  expect(before.window).toBeGreaterThan(0);
 
   await picked.click();
 
-  await expect(page).toHaveURL(`${href}?planner=`);
+  const [path, query] = (href ?? '').split('?');
+  await expect(page).toHaveURL(new RegExp(`${path}\\?.*${query}`));
   await expect(message).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  expect(await scrollOffsets(picked)).toEqual(before);
   await expect(picked).toBeFocused();
   expect(await failedAnswers(responses)).toEqual([]);
 });

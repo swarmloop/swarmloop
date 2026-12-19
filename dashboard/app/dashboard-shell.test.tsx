@@ -9,7 +9,7 @@ import { getBacklogFigures, listBacklogs } from '../lib/endpoints/backlog-endpoi
 import { getSession, listProjects, listRemote, listRuns, removeRun } from '../lib/endpoints/endpoints';
 import { pageScroll, scrollPageDown } from '../test/environment/fake-navigation';
 import { receive } from '../test/environment/fake-socket';
-import { flowView, runSummary } from '../test/fixtures/fixtures';
+import { flowView, runSummary as plainRunSummary } from '../test/fixtures/fixtures';
 import { RunsScreen, useRunsList } from '../features/runs';
 import { useLiveActions } from '../features/shell';
 import { QueryWrapper } from '../test/render/query-wrapper';
@@ -18,6 +18,12 @@ import { listRunsFrom, runsPage } from '../test/fixtures/runs-page';
 import { fakeIntersectionObserver } from '../test/environment/intersection-observer';
 import { mediaWidth } from '../test/environment/viewport';
 import { DashboardShell } from './dashboard-shell';
+
+/** A run of the backlog the shell selects by default, so the panel lists it. */
+const runSummary = (): RunSummary => ({
+  ...plainRunSummary(),
+  backlog: { name: 'inshop-crm-legacy-rewrite', milestone: 2 },
+});
 
 vi.mock('../lib/endpoints/endpoints', () => ({
   listRuns: vi.fn(),
@@ -205,14 +211,22 @@ describe('Shell', () => {
       renderShell();
 
       expect(await screen.findByRole('heading', { name: 'Active runs 3' })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Done 134' })).toHaveAttribute('href', '/runs?show=done');
+      const { tasks } = (await vi.mocked(getBacklogFigures).mock.results[0].value).backlogs[0].scope.all;
+      expect(screen.getByRole('link', { name: `Done ${tasks.merged}` })).toHaveAttribute(
+        'href',
+        '/runs?show=done&backlog=inshop-crm-legacy-rewrite',
+      );
+      expect(screen.getByRole('link', { name: `Planned ${tasks.waiting}` })).toHaveAttribute(
+        'href',
+        '/runs?show=planned&backlog=inshop-crm-legacy-rewrite',
+      );
       expect(screen.getByText('Run one')).toBeInTheDocument();
       expect(screen.getByText('Failed 2')).toBeInTheDocument();
       expect(screen.queryByText('Merged 0')).not.toBeInTheDocument();
       expect(listRuns).toHaveBeenCalledWith({ part: 'active', q: '' });
     });
 
-    it('opens a run at /runs/<key> with no query, without scrolling the page', async () => {
+    it('opens a run at /runs/<key> with the selected backlog in the `in` word, without scrolling the page', async () => {
       const user = userEvent.setup({ delay: null });
       renderShell();
       await screen.findByText('Run one');
@@ -220,8 +234,37 @@ describe('Shell', () => {
 
       await user.click(screen.getByText('Run one'));
 
-      expect(window.location.pathname + window.location.search).toBe('/runs/run-1');
+      expect(window.location.pathname + window.location.search).toBe('/runs/run-1?in=inshop-crm-legacy-rewrite');
       expect(pageScroll()).toBeGreaterThan(0);
+    });
+
+    it('lists only the runs of the selected backlog, with no group heading and no All runs link', async () => {
+      const other = {
+        ...runSummary(),
+        key: 'x-1',
+        name: 'Elsewhere',
+        title: 'Elsewhere',
+        backlog: { name: 'billing', milestone: 1 },
+      };
+      vi.mocked(listRuns).mockImplementation(listRunsFrom([runSummary(), other]));
+      renderShell();
+
+      expect(await screen.findByRole('heading', { name: 'Active runs 1' })).toBeInTheDocument();
+      expect(screen.getByText('Run one')).toBeInTheDocument();
+      expect(screen.queryByText('Elsewhere')).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'All runs →' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    });
+
+    it('opens the one New run dialog from + New and lists no run call beyond the live list', async () => {
+      const user = userEvent.setup({ delay: null });
+      renderShell();
+      await screen.findByText('Run one');
+
+      await user.click(screen.getByRole('button', { name: '+ New' }));
+
+      expect(await screen.findByRole('dialog', { name: 'New run' })).toBeInTheDocument();
+      expect(new Set(vi.mocked(listRuns).mock.calls.map(([query]) => query.part))).toEqual(new Set(['active']));
     });
 
     it('counts an epic with a running task once, in Active', async () => {
@@ -254,7 +297,7 @@ describe('Shell at 375 px', () => {
     await user.click(screen.getByRole('button', { name: 'Open the list of runs' }));
     await user.click(await screen.findByText('Run one'));
 
-    expect(window.location.pathname + window.location.search).toBe('/runs/run-1');
+    expect(window.location.pathname + window.location.search).toBe('/runs/run-1?in=inshop-crm-legacy-rewrite');
     await waitFor(() => expect(screen.queryByText('Run one')).not.toBeInTheDocument());
   });
 
@@ -320,6 +363,7 @@ describe('The Runs page with its left list', () => {
     title: 'Needs one',
     status: 'failed',
     state: 'failed' as const,
+    backlog: swarmloop,
   };
   const rows = [
     working,
@@ -331,7 +375,7 @@ describe('The Runs page with its left list', () => {
 
   it('shows the filtered Done runs in the table and the unfiltered active runs in the left list, live', async () => {
     const user = userEvent.setup({ delay: null });
-    window.history.pushState(null, '', '/runs?show=done&backlog=swarmloop');
+    window.history.pushState(null, '', '/runs?show=done&backlog=swarmloop&in=swarmloop');
     vi.mocked(listRuns).mockImplementation(listRunsFrom(rows));
     renderShell(<RunsScreen backlogs={['blog', 'swarmloop']} />);
 
@@ -345,8 +389,11 @@ describe('The Runs page with its left list', () => {
     act(() => receive('runs', runsPage(rows, { part: 'active' })));
 
     expect(await screen.findByRole('heading', { name: 'Active runs 2' })).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Needs you 1')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Working' })).getByText('Working 1')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /^(Needs you|Working)$/ })).not.toBeInTheDocument();
+    expect(screen.getAllByText(/^(Needs one|Work one)$/).map((row) => row.textContent)).toEqual([
+      'Needs one',
+      'Work one',
+    ]);
     expect(screen.getByText('Finished done-a')).toBeInTheDocument();
 
     const ended = { ...working, status: 'done', state: 'done' as const, outcome: 'merged' as const };
@@ -354,9 +401,9 @@ describe('The Runs page with its left list', () => {
     act(() => receive('run', { rows: [ended], removed: [], counts: runsPage(after, { part: 'active' }).counts }));
 
     expect(await screen.findByRole('heading', { name: 'Active runs 1' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Working' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Work one')).not.toBeInTheDocument();
 
-    await user.click(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Needs one'));
+    await user.click(screen.getByText('Needs one'));
 
     expect(window.location.pathname).toBe('/runs/need-1');
   });
@@ -433,7 +480,7 @@ describe('hands over to the next active run', () => {
     flowOfA('working');
     flowOfA('done');
 
-    await waitFor(() => expect(address()).toBe('/runs/other'));
+    await waitFor(() => expect(address()).toBe('/runs/other?in=inshop-crm-legacy-rewrite'));
     expect(pageScroll()).toBeGreaterThan(0);
   });
 
@@ -443,7 +490,7 @@ describe('hands over to the next active run', () => {
     flowOfA('working');
     flowOfA('failed');
 
-    await waitFor(() => expect(address()).toBe('/runs/other'));
+    await waitFor(() => expect(address()).toBe('/runs/other?in=inshop-crm-legacy-rewrite'));
   });
 
   it('stays on the run when no other run is active', async () => {

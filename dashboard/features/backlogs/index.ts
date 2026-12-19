@@ -1,7 +1,7 @@
 export { useBacklog } from './data/use-backlog';
 export { useBacklogs } from './data/use-backlogs';
 export { useDecisions } from './data/use-decisions';
-export { BacklogList } from './list/backlog-list';
+export { MilestonePanel } from './milestones/milestone-panel';
 export { NewBacklogDialog } from './new-backlog-dialog';
 export { BacklogScreen } from './backlog-screen';
 export { BacklogsHome } from './home';

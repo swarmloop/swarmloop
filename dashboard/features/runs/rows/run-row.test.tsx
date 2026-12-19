@@ -14,7 +14,7 @@ const MIN = 60_000;
 function row(overrides: Partial<RunSummary> = {}) {
   const onOpen = vi.fn();
   const run = { ...runSummary(), ...overrides };
-  render(<RunRow run={run} selected={false} now={NOW} onOpen={onOpen} onRemove={vi.fn()} />);
+  render(<RunRow run={run} selected={false} now={NOW} backlog="main" onOpen={onOpen} onRemove={vi.fn()} />);
   return { onOpen, run };
 }
 
@@ -48,7 +48,7 @@ describe('RunRow of a working run', () => {
     const title = `Record the legacy API: ${'authentication, users, groups, roles, '.repeat(8)}end`;
     row({ ...WORKING, title });
 
-    expect(screen.getByText(title)).toHaveStyle({ fontWeight: '600', overflow: 'hidden' });
+    expect(screen.getByText(title)).toHaveStyle({ fontWeight: '500', overflow: 'hidden' });
     expect(screen.getByText(title)).toHaveStyle('-webkit-line-clamp: 2');
   });
 
@@ -65,10 +65,11 @@ describe('RunRow of a working run', () => {
     expect(screen.queryByText(/^~/)).not.toBeInTheDocument();
   });
 
-  it('shows the backlog with its milestone and a thin step bar', () => {
+  it('links to the run with the selected backlog, names no backlog, and draws a thin step bar', () => {
     row(WORKING);
 
-    expect(screen.getByRole('link', { name: 'Open backlog swarmloop' })).toHaveTextContent('swarmloop · M3');
+    expect(screen.getByRole('link')).toHaveAttribute('href', `/runs/${runSummary().key}?in=main`);
+    expect(screen.queryByText(/swarmloop · M3/)).not.toBeInTheDocument();
     expect(
       within(screen.getByRole('img', { name: '4 steps done: done 4, running 1, waiting 3, blocked 0' })).getByTestId(
         'segments-track',

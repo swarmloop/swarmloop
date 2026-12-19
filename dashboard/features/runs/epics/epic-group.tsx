@@ -13,7 +13,6 @@ import type { StateTone } from '@contract/states/run-state';
 import type { StepProgress } from '@contract/views/run-progress';
 import { epicFigures } from '@contract/steps/epic-figures';
 import { taskGroup } from '@contract/steps/task-order';
-import { Segments } from '../../../components/ui/progress/segments';
 import { stepSegments } from '../../../components/ui/progress/step-segments';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
 import { hoursMinutes, money } from '../../../lib/format/format';
@@ -40,6 +39,7 @@ export function EpicGroup({
   tasks,
   selected,
   now,
+  backlog,
   onOpen,
   onRemove,
 }: {
@@ -47,6 +47,8 @@ export function EpicGroup({
   tasks: RunSummary[];
   selected: string;
   now: number;
+  /** The selected backlog's name, carried by the row's link. */
+  backlog: string | null;
   onOpen: (key: string) => void;
   onRemove: (run: RunSummary) => void;
 }): ReactElement {
@@ -82,7 +84,12 @@ export function EpicGroup({
           run={run}
           selected={!open && run.key === selected}
           now={now}
+          backlog={backlog}
           figures={figures}
+          bar={{
+            segments: stepSegments(barCounts(counts)),
+            label: `${counts.merged ?? 0} of ${total} tasks merged`,
+          }}
           onOpen={onOpen}
           onRemove={onRemove}
           toggle={
@@ -108,14 +115,6 @@ export function EpicGroup({
           }
         />
       </List>
-      <Box sx={{ mx: 1, mb: 0.5 }}>
-        <Segments
-          shape="bar"
-          segments={stepSegments(barCounts(counts))}
-          label={`${counts.merged ?? 0} of ${total} tasks merged`}
-          size="thin"
-        />
-      </Box>
       {open ? (
         <Box sx={{ ml: 2.5, pl: 1, position: 'relative' }}>
           <Box aria-hidden data-testid="guide-line" sx={GUIDE} />

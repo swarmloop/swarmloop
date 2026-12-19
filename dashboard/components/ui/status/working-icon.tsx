@@ -19,7 +19,7 @@ export function WorkingIcon({ dashed = false, ...props }: SvgIconProps & { dashe
       {dashed ? (
         <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2.5" strokeDasharray="3.5 3.5" />
       ) : (
-        <circle cx="12" cy="12" r="5" fill="currentColor" />
+        <circle cx="12" cy="12" r="8" fill="currentColor" />
       )}
     </Icon>
   );

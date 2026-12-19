@@ -24,12 +24,19 @@ import { BacklogScreen } from '../features/backlogs';
 import { RunScreen } from '../features/run';
 import { backlogFiguresFor } from '../test/fixtures/backlog-figures-fixtures';
 import { backlogChatView, backlogView, summaryOf, task } from '../test/fixtures/backlog-fixtures';
-import { flowView, runSummary, stepView, visitView } from '../test/fixtures/fixtures';
+import type { RunSummary } from '@contract/api';
+import { flowView, runSummary as plainRunSummary, stepView, visitView } from '../test/fixtures/fixtures';
 import { fakeIntersectionObserver } from '../test/environment/intersection-observer';
 import { QueryWrapper } from '../test/render/query-wrapper';
 import { listRunsFrom } from '../test/fixtures/runs-page';
 import { mediaWidth } from '../test/environment/viewport';
 import { DashboardShell } from './dashboard-shell';
+
+/** A run of the backlog the shell selects by default, so the panel lists it. */
+const runSummary = (): RunSummary => ({
+  ...plainRunSummary(),
+  backlog: { name: 'inshop-crm-legacy-rewrite', milestone: 2 },
+});
 
 vi.mock('../lib/endpoints/endpoints', () => ({
   listRuns: vi.fn(),
