@@ -5,7 +5,7 @@ import { createElement, useEffect, useState } from 'react';
 import { getRunLogPage } from '../../lib/endpoints/endpoints';
 import { liveSocket } from '../../lib/live';
 import type { LiveBacklog } from '@contract/backlog/chat';
-import type { ListPart, LiveCommand, LiveFlow, LiveLog, LiveRunUsage, LiveStats, ViewPart } from '@contract/views/live';
+import type { ListPart, LiveFlow, LiveLog, LiveRunUsage, LiveStats, ViewPart } from '@contract/views/live';
 import { applyFlowPart } from '@contract/views/live-parts';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
@@ -24,7 +24,6 @@ export {
   useActiveRuns,
   useBacklogEvents,
   useBacklogLastMessage,
-  useCommandEnds,
   useLiveActions,
   useLiveBridge,
   useLiveMessage,
@@ -68,7 +67,6 @@ function createStore(): LiveStore {
     stats: null,
     statsFailed: null,
     paused: false,
-    commandEnds: 0,
   };
   let watched: string | null = null;
   let overviewQuery: { range: OverviewRange; tz: number } | null = null;
@@ -191,7 +189,6 @@ function createStore(): LiveStore {
         update(onOverview(snapshot, entry));
       const onStatsPart = (entry: LiveStats): void => update(onStats(snapshot, entry));
       const onServer = (state: ServerState): void => update({ paused: state.paused });
-      const onCommand = (_entry: LiveCommand): void => update({ commandEnds: snapshot.commandEnds + 1 });
       socket.on('connect', onConnect);
       socket.on('disconnect', onDisconnect);
       socket.on('runs', onRuns);
@@ -204,7 +201,6 @@ function createStore(): LiveStore {
       socket.on('overview', onOverviewPart);
       socket.on('stats', onStatsPart);
       socket.on('server', onServer);
-      socket.on('command', onCommand);
       const watchOffs = WATCH_MESSAGES.map((name) => {
         const onWatched = (message: unknown): void => watches.dispatch(name, message);
         loose(socket).on(name, onWatched);
@@ -226,7 +222,6 @@ function createStore(): LiveStore {
         socket.off('overview', onOverviewPart);
         socket.off('stats', onStatsPart);
         socket.off('server', onServer);
-        socket.off('command', onCommand);
         watchOffs.forEach((off) => off());
       };
     },

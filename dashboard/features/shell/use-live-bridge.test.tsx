@@ -82,17 +82,18 @@ describe('useLiveBridge', () => {
     expect(screen.getByText('connects 2')).toBeInTheDocument();
   });
 
-  it('moves commandEnds on each command event', () => {
-    function Ends() {
-      return <p>ends {useLiveBridge((snapshot) => snapshot.commandEnds)}</p>;
+  it('hands a command message to the listeners of `command`', () => {
+    const heard: unknown[] = [];
+    function Hears() {
+      useLiveMessage('command', (message) => heard.push(message));
+      return null;
     }
-    render(<Ends />, { wrapper: LiveBridgeProvider });
-    expect(screen.getByText('ends 0')).toBeInTheDocument();
+    render(<Hears />, { wrapper: LiveBridgeProvider });
+    const message = { commandId: 'c1', part: { view: { commandId: 'c1' } } };
 
-    act(() => receive('command', { commandId: 'c1', state: 'succeeded' }));
-    act(() => receive('command', { commandId: 'c2', state: 'failed' }));
+    act(() => receive('command', message));
 
-    expect(screen.getByText('ends 2')).toBeInTheDocument();
+    expect(heard).toEqual([message]);
   });
 
   it('sends nothing on connect once no run is watched', () => {

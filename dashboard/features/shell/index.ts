@@ -10,7 +10,6 @@ export {
   useActiveRuns,
   useBacklogEvents,
   useBacklogLastMessage,
-  useCommandEnds,
   useLiveActions,
   useLiveBridge,
   useLiveMessage,

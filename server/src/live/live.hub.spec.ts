@@ -35,13 +35,14 @@ describe('LiveHub', () => {
   it('tells listeners when a command of no run ended, until they stop', () => {
     const hub = new LiveHub();
     const seen: string[] = [];
-    const stop = hub.onCommandEnded((entry) => seen.push(`${entry.commandId}:${entry.state}`));
+    const stop = hub.onCommandEnded((entry) => seen.push(`${entry.actor}:${entry.view.commandId}:${entry.view.state}`));
+    const view = { commandId: 'one', type: 'remote-refresh' as const, value: null, error: null };
 
-    hub.commandEnded({ commandId: 'one', state: 'succeeded' });
+    hub.commandEnded({ actor: 'ann', view: { ...view, state: 'succeeded' } });
     stop();
-    hub.commandEnded({ commandId: 'two', state: 'failed' });
+    hub.commandEnded({ actor: 'ann', view: { ...view, commandId: 'two', state: 'failed' } });
 
-    expect(seen).toEqual(['one:succeeded']);
+    expect(seen).toEqual(['ann:one:succeeded']);
   });
 
   it('sums parallel reviewer spend and drops a finished one', () => {

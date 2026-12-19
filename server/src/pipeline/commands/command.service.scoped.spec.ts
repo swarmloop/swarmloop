@@ -3,7 +3,7 @@ import { UnprocessableEntityException } from '@nestjs/common';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { LiveCommand } from '../../contract/views/live';
+import type { EndedCommand } from '../../live/live.hub';
 import { seededBoot } from '../../api/runs-boot.spec-helpers';
 import { CommandRepository } from '../../history/commands/command.repository';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -22,7 +22,7 @@ describe('CommandService, commands of no run', () => {
     const testApp = await app('ran');
     try {
       const commands = testApp.get(CommandService);
-      const ended: LiveCommand[] = [];
+      const ended: EndedCommand[] = [];
       testApp.get(LiveHub).onCommandEnded((entry) => ended.push(entry));
       const calls: unknown[][] = [];
       commands.register('create-repository', async (...call) => {
@@ -37,7 +37,18 @@ describe('CommandService, commands of no run', () => {
       const stored = await testApp.get(CommandRepository).find(command.id);
       expect(stored).toMatchObject({ runId: null, scope: SCOPE, actor: 'alice', state: 'succeeded' });
       expect(calls).toEqual([[SCOPE, { name: 'shop' }, { commandId: command.id, actor: 'alice' }]]);
-      expect(ended).toEqual([{ commandId: command.id, state: 'succeeded' }]);
+      expect(ended).toEqual([
+        {
+          actor: 'alice',
+          view: {
+            commandId: command.id,
+            type: 'create-repository',
+            state: 'succeeded',
+            value: { name: 'shop' },
+            error: null,
+          },
+        },
+      ]);
       expect((await testApp.get(RunRepository).findRun('proj-1'))?.revision).toBe(run.revision);
     } finally {
       await testApp.close();
@@ -48,7 +59,7 @@ describe('CommandService, commands of no run', () => {
     const testApp = await app('failed');
     try {
       const commands = testApp.get(CommandService);
-      const ended: LiveCommand[] = [];
+      const ended: EndedCommand[] = [];
       testApp.get(LiveHub).onCommandEnded((entry) => ended.push(entry));
       commands.register('remote-refresh', async () => {
         throw new Error('the host refuses');
@@ -57,7 +68,18 @@ describe('CommandService, commands of no run', () => {
       const command = await commands.acceptScoped('remote-refresh', SCOPE, { host: 'gitlab' }, { actor: 'alice' });
       await commands.idle();
 
-      expect(ended).toEqual([{ commandId: command.id, state: 'failed' }]);
+      expect(ended).toEqual([
+        {
+          actor: 'alice',
+          view: {
+            commandId: command.id,
+            type: 'remote-refresh',
+            state: 'failed',
+            value: null,
+            error: { message: 'the host refuses', retryAt: undefined },
+          },
+        },
+      ]);
       expect(await commands.view(command.id, 'alice')).toMatchObject({
         state: 'failed',
         error: { message: 'the host refuses' },
@@ -132,7 +154,7 @@ describe('CommandService, commands of no run', () => {
     const second = await seededBoot(root);
     try {
       const commands = second.get(CommandService);
-      const ended: LiveCommand[] = [];
+      const ended: EndedCommand[] = [];
       second.get(LiveHub).onCommandEnded((entry) => ended.push(entry));
       commands.register('remote-refresh', async () => 'ok');
       commands.register('create-repository', jest.fn());
@@ -145,7 +167,9 @@ describe('CommandService, commands of no run', () => {
       const lost = await repository.find(lostId);
       expect(lost?.state).toBe('failed');
       expect(lost?.result).toContain('server restarted');
-      expect(ended).toContainEqual({ commandId: lostId, state: 'failed' });
+      expect(ended).toContainEqual(
+        expect.objectContaining({ view: expect.objectContaining({ commandId: lostId, state: 'failed' }) }),
+      );
     } finally {
       await second.close();
     }

@@ -60,12 +60,11 @@ vi.mock('../shell', async () => {
     usePanelPage: panel.usePanelPage,
     useOnReconnect,
     useCommandOutcome,
-    useCommandEnds: bridge.useCommandEnds,
+    useLiveMessage: bridge.useLiveMessage,
+    useLiveWatch: bridge.useLiveWatch,
     LiveBridgeProvider: bridge.LiveBridgeProvider,
     useLiveBridge: bridge.useLiveBridge,
     useBacklogEvents: bridge.useBacklogEvents,
-    useLiveWatch: bridge.useLiveWatch,
-    useLiveMessage: bridge.useLiveMessage,
   };
 });
 

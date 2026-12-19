@@ -33,6 +33,7 @@ Its screens:
   A page asks for the parts of a read by sending a client message named after the read with the read's query, or null to stop, and the server answers on the same name with the query words and the part, as `overview` does with its range.
   The watched reads are `step` (key and step, a part of the step view), `transcript` (key, step and attempt, a part of the raw log events), `readiness` (a part of the readiness view), `figures` (the time zone, a part of the backlog figures), `signIn` (id and session, a part of the sign-in view), `remote` (a part of the remote repository list) and `runs` (a list of run queries, one for each view the socket shows, an empty list stops them).
   One socket holds one watch for each name, and for each query of `runs`; a disconnect ends them all.
+  A command of no run that ends reaches the sockets of its actor, and no other, as a `command` message with a part holding its command view, with no watch message and no read; a page that missed it reads the command once after a reconnect.
   A Stats report that cannot be worked out reaches the page as a failure with its reason in plain words, in the place of a part; the page shows it and asks again by watching again.
   A message of a watched run carries only what is new.
   A log message of a shell step or a check holds the text appended since the last one with its offset in the log file (`at`, in bytes) and only the samples added since; the server appends to the log file while the step runs and never rewrites it.

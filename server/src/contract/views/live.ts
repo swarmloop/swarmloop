@@ -1,4 +1,5 @@
 import type { FlowView, RemoteListView, StatsView, StepView } from '../api';
+import type { CommandView } from '../commands/command';
 import type { LiveBacklog } from '../backlog/chat';
 import type { BacklogFiguresView } from '../backlog/figures';
 import type { StepEvent } from '../steps/step-events';
@@ -86,10 +87,10 @@ export interface LiveRunUsage {
   epic?: { usd: number; durationMs: number };
 }
 
-/** A command of no run has ended; its actor reads the outcome with `GET /commands/:id`. */
+/** A command of no run has ended: the command read's answer, sent to its actor. */
 export interface LiveCommand {
   commandId: string;
-  state: 'succeeded' | 'failed';
+  part: ViewPart<CommandView>;
 }
 
 /** Type aliases, not interfaces: socket.io's EventsMap needs an index signature that interfaces lack. */

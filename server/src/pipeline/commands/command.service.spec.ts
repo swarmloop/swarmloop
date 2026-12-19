@@ -10,6 +10,7 @@ import { CommandRepository } from '../../history/commands/command.repository';
 import { refusedAsBusy, runBusy } from '../../history/commands/run-busy';
 import { CommandEntity } from '../../history/entities';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { LiveHub } from '../../live/live.hub';
 import { RunRepository } from '../../history/runs/run.repository';
 import { REASON } from '../../contract/states/run-state';
 import { writeRunState } from '../../history/run-state';
@@ -81,6 +82,24 @@ describe('CommandService', () => {
       expect(again.value).toEqual(started);
       const stored = testApp.get<Repository<CommandEntity>>(getRepositoryToken(CommandEntity));
       expect(await stored.count()).toBe(1);
+    } finally {
+      await closed(testApp);
+    }
+  });
+
+  it('tells the hub nothing when a command of a run ends', async () => {
+    const testApp = await app('run-ended');
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      const ended: unknown[] = [];
+      testApp.get(LiveHub).onCommandEnded((entry) => ended.push(entry));
+      commands.register('resume', async () => started);
+
+      await commands.submit('resume', 'proj-1', {}, { idempotencyKey: 'quiet' });
+      await commands.idle();
+
+      expect(ended).toEqual([]);
     } finally {
       await closed(testApp);
     }
