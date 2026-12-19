@@ -7,7 +7,8 @@ import { failedRun, questionRun, subtaskRun } from '../../../../test/fixtures/ov
 import type { BacklogView } from '@contract/backlog/backlog';
 import { ERROR_CODES } from '@contract/reasons/error-codes';
 import { receive, resetFakeSocket } from '../../../../test/environment/fake-socket';
-import { runsPage } from '../../../../test/fixtures/runs-page';
+import type { runsPage } from '../../../../test/fixtures/runs-page';
+import { runsMessage } from '../../../../test/fixtures/runs-page';
 import { NeedsYou } from './needs-you';
 import { PartsWrapper } from '../test-wrapper.spec-helpers';
 
@@ -22,7 +23,7 @@ let pending: Rows = [];
 
 /** The runs the live list holds: the `runs` message every socket gets when it connects. */
 function listed(runs: Rows): void {
-  act(() => receive('runs', runsPage(runs, { part: 'active' })));
+  act(() => receive('runs', runsMessage(runs)));
 }
 
 /** The backlogs the list answers; the live list gets the runs once the section is on the page. */
@@ -106,13 +107,16 @@ describe('NeedsYou', () => {
     expect(await screen.findByRole('link', { name: 'Answer' })).toBeInTheDocument();
   });
 
-  it('follows a `run` event on the live list and reads no run list', async () => {
+  it('follows a rows part of the live list and reads no run list', async () => {
     load([questionRun('ask-1')]);
     renderNeedsYou();
     await screen.findByRole('link', { name: 'Answer' });
 
     act(() =>
-      receive('run', { rows: [failedRun('ask-1')], removed: [], counts: runsPage([], { part: 'active' }).counts }),
+      receive('runs', {
+        query: { part: 'active', q: '' },
+        rows: { changed: [failedRun('ask-1')], removed: [], order: ['ask-1'] },
+      }),
     );
 
     expect(await screen.findByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/runs/ask-1');

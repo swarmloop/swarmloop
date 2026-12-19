@@ -227,8 +227,9 @@ export class CommandService {
    */
   private async settleLost(command: CommandEntity): Promise<void> {
     if (command.runId === null) {
-      await this.commands.finish(command.id, 'failed', { error: { message: 'server restarted' } });
-      this.ended(command, null, 'failed');
+      const result = { error: { message: 'server restarted' } };
+      await this.commands.finish(command.id, 'failed', result);
+      this.tellEnded(command, 'failed', result);
       return;
     }
     if (command.type === 'stop' || command.type === 'remove' || command.type === 'rebase') {
@@ -242,13 +243,13 @@ export class CommandService {
     } else {
       await this.commands.finish(command.id, 'failed', { error: { message: 'server restarted' } });
     }
-    this.ended(command, key, run?.status === 'done' ? 'succeeded' : 'failed');
+    if (key) this.runs.notify(key);
   }
 
-  /** Tells whoever shows the command that it ended: the run's readers for a run command, the sockets for a command of no run. */
-  private ended(command: CommandEntity, key: string | null, state: 'succeeded' | 'failed'): void {
-    if (command.runId === null) this.live?.commandEnded({ commandId: command.id, state });
-    else if (key) this.runs.notify(key);
+  /** Tells the sockets of a command of no run that it ended, with its view as the finished row stores it. */
+  private tellEnded(command: CommandEntity, state: 'succeeded' | 'failed', result: unknown): void {
+    const view = commandView({ ...command, state, result: JSON.stringify(result) });
+    this.live?.commandEnded({ actor: command.actor, view });
   }
 
   private admit(type: CommandType, key: string, run: RunEntity | null, parkedConflict: boolean): void {
@@ -314,27 +315,25 @@ export class CommandService {
       const payload = JSON.parse(command.payload) as Record<string, unknown>;
       const value = await handler(key, payload, { commandId: command.id, actor: command.actor });
       await this.commands.finish(command.id, 'succeeded', { value });
-      this.ended(command, key, 'succeeded');
+      if (command.runId === null) this.tellEnded(command, 'succeeded', { value });
+      else this.runs.notify(key);
       this.outcomes.settle(command.id, { ok: true, value });
     } catch (error) {
       this.logger.warn(`${command.type} of ${key} failed: ${error instanceof Error ? error.message : String(error)}`);
+      const result = {
+        error: {
+          message: error instanceof Error ? error.message : String(error),
+          // The time of the next automatic try, so a caller that waits for an outage knows when to ask again.
+          ...(isHostOutage(error) ? { code: error.code, retryAt: error.retryAt } : {}),
+          ...(refusedAsBusy(error) ? { code: ERROR_CODES.RUN_BUSY } : {}),
+        },
+      };
+      // A refusal as busy is a wait: its key goes free, so the same event sent again runs.
       await this.commands
-        .finish(
-          command.id,
-          'failed',
-          {
-            error: {
-              message: error instanceof Error ? error.message : String(error),
-              // The time of the next automatic try, so a caller that waits for an outage knows when to ask again.
-              ...(isHostOutage(error) ? { code: error.code, retryAt: error.retryAt } : {}),
-              ...(refusedAsBusy(error) ? { code: ERROR_CODES.RUN_BUSY } : {}),
-            },
-          },
-          // A refusal as busy is a wait: its key goes free, so the same event sent again runs.
-          { releaseKey: refusedAsBusy(error) },
-        )
+        .finish(command.id, 'failed', result, { releaseKey: refusedAsBusy(error) })
         .catch(() => undefined);
-      this.ended(command, key, 'failed');
+      if (command.runId === null) this.tellEnded(command, 'failed', result);
+      else this.runs.notify(key);
       this.outcomes.settle(command.id, { ok: false, error });
     } finally {
       this.scheduled.delete(command.id);

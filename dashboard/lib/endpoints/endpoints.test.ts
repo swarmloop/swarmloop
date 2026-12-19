@@ -18,7 +18,6 @@ import {
   logout,
   getRunLogPage,
   getOverview,
-  getRunFiles,
   getStep,
   getStepEvents,
   getRunTranscript,
@@ -69,14 +68,6 @@ describe('endpoints', () => {
       ['/runs/r%201/steps/implement/transcript?attempt=a-1&before=9&limit=50'],
       ['/runs/r%201/steps/implement/transcript?attempt=a-1&after=12'],
     ]);
-  });
-
-  it('lists the files of a run from its files route', async () => {
-    vi.mocked(api).mockResolvedValue({ images: [], attachments: [] });
-
-    await getRunFiles('r 1');
-
-    expect(vi.mocked(api).mock.calls).toEqual([['/runs/r%201/files']]);
   });
 
   it('uploads a file as a raw body with its encoded name', async () => {

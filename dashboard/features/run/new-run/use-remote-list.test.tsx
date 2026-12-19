@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RemoteListView } from '@contract/api';
 import { listRemote, refreshRemote } from '../../../lib/endpoints/endpoints';
-import { receive, resetFakeSocket } from '../../../test/environment/fake-socket';
+import { emitted, receive, resetFakeSocket } from '../../../test/environment/fake-socket';
 import { LiveBridgeProvider } from '../../shell';
 import { useRemoteList } from './use-remote-list';
 
@@ -36,6 +36,7 @@ const show = () => render(<Probe />, { wrapper: LiveBridgeProvider });
 
 beforeEach(() => {
   resetFakeSocket();
+  emitted.mockClear();
   vi.mocked(listRemote).mockReset();
   vi.mocked(refreshRemote).mockReset();
 });
@@ -54,39 +55,43 @@ describe('useRemoteList', () => {
     expect(screen.getByText('list first')).toBeInTheDocument();
   });
 
-  it('reads again on every command event, also when the list is not loading', async () => {
+  it('watches remote while open, applies each part with no read, and a command end triggers no read', async () => {
     vi.mocked(listRemote).mockResolvedValueOnce(view({ loading: true }));
     show();
     expect(await screen.findByText('loading')).toBeInTheDocument();
+    expect(emitted).toHaveBeenCalledWith('remote', {});
 
-    vi.mocked(listRemote).mockResolvedValueOnce(view({ reason: 'done' }));
-    act(() => receive('command', { commandId: 'c1', state: 'succeeded' }));
-    expect(await screen.findByText('list done')).toBeInTheDocument();
+    act(() => receive('remote', { part: { changed: { loading: false, reason: 'done' }, removed: [] } }));
+    expect(screen.getByText('list done')).toBeInTheDocument();
+    act(() => receive('command', { commandId: 'c1', part: { view: { commandId: 'c1', state: 'succeeded' } } }));
 
-    vi.mocked(listRemote).mockResolvedValueOnce(view({ reason: 'with the new repository' }));
-    act(() => receive('command', { commandId: 'c2', state: 'succeeded' }));
-    expect(await screen.findByText('list with the new repository')).toBeInTheDocument();
-    expect(listRemote).toHaveBeenCalledTimes(3);
+    expect(listRemote).toHaveBeenCalledTimes(1);
   });
 
-  it('reads again when a command ended during a read, and drops that read when it answers loading', async () => {
+  it('applies a part that came during a read to that read answer', async () => {
     let answer: (v: RemoteListView) => void = () => undefined;
     vi.mocked(listRemote).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     show();
-    vi.mocked(listRemote).mockResolvedValueOnce(view({ reason: 'done' }));
-    act(() => receive('command', { commandId: 'c1', state: 'succeeded' }));
+    act(() => receive('remote', { part: { changed: { reason: 'newer' }, removed: [] } }));
+    expect(screen.getByText('no list')).toBeInTheDocument();
 
-    expect(await screen.findByText('list done')).toBeInTheDocument();
     await act(async () => answer(view({ loading: true })));
 
-    expect(screen.getByText('list done')).toBeInTheDocument();
-    expect(listRemote).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('loading')).toBeInTheDocument();
+    act(() => receive('remote', { part: { changed: { loading: false }, removed: [] } }));
+    expect(screen.getByText('list newer')).toBeInTheDocument();
   });
 
-  it('does not read again when a read answers loading and no command ended during it', async () => {
-    vi.mocked(listRemote).mockResolvedValueOnce(view({ loading: true }));
-    show();
-    expect(await screen.findByText('loading')).toBeInTheDocument();
+  it('stops the watch when it closes', () => {
+    function Closing({ open }: { open: boolean }) {
+      useRemoteList(open);
+      return null;
+    }
+    vi.mocked(listRemote).mockResolvedValue(view());
+    const { rerender } = render(<Closing open />, { wrapper: LiveBridgeProvider });
+    rerender(<Closing open={false} />);
+
+    expect(emitted).toHaveBeenLastCalledWith('remote', null);
     expect(listRemote).toHaveBeenCalledTimes(1);
   });
 

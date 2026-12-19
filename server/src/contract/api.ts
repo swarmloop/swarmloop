@@ -11,6 +11,7 @@ import type { ConversationView } from './backlog/plan-chat';
 import type { RelaunchView } from './commands/relaunch';
 import type { DeliveryView } from './documents/delivery';
 import type { AttachmentRef } from './documents/attachments';
+import type { RunFilesView } from './documents/run-files';
 import type { LastPassFailure } from './views/run-summary';
 
 export type { SettingsBody, StoredAgents } from './views/settings';
@@ -237,6 +238,8 @@ export interface FlowView {
   projects: string[];
   /** `removed` after retention took the worktrees of a done run; the next action recreates them. */
   workspace: 'removed' | null;
+  /** The pictures, attachments and check files of the run. */
+  files: RunFilesView;
 }
 
 export interface VisitView {
@@ -316,7 +319,7 @@ export interface StepView {
   /** The report of the run rendered now from its own state. Only the `code-review` step has it, and only for a run with the parts of the new report. */
   report?: string;
   descriptor: StepDescriptor;
-  /** The last event `seq` of the run: it changes when there are new events to read. 0 means none. */
+  /** The last event `seq` of the run when this view was read: 0 means none. Events stored after it arrive as `events` parts, not as a change of this view. */
   eventsCursor: number;
   /** The run's old files were removed: its full transcripts and its CPU and memory samples are gone. */
   filesRemoved: boolean;

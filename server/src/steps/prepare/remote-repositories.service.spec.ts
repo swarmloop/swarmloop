@@ -2,13 +2,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { testEnv } from '../../config/env/env.spec-helpers';
-import type { RemoteRepository, RepositoryOwner } from '../../contract/api';
+import type { RemoteListView, RemoteRepository, RepositoryOwner } from '../../contract/api';
+import { viewRead } from '../../contract/views/live-parts';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { FetchFailed, HostUnavailable } from '../../core/errors/swarmloop-error';
 import * as gitModule from '../../git/git';
 import type { CodeHost } from '../../integrations/code-host/code-host';
 import type { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import type { RunHosts } from '../../integrations/code-host/run-hosts';
+import { LiveWatches } from '../../live/watch-registry';
 import { FakeRemoteLists } from '../../testing/fakes/fake-remote-lists';
 import { git } from '../../testing/git-fixture';
 import { RemoteRepositories } from './remote-repositories.service';
@@ -104,6 +106,7 @@ function harness(options: {
   });
   const originOf = async (name: string) => origins.get(name) ?? null;
   const lists = new FakeRemoteLists();
+  const watches = new LiveWatches();
   const connected = options.connected ?? {};
   const connections = {
     addRepository: async () => undefined,
@@ -119,8 +122,9 @@ function harness(options: {
     { saveCheckout, originOf } as never,
     lists as never,
     connections as never,
+    watches,
   );
-  return { service, checkouts, remotes, clock, github, gitlab, saveCheckout, origins, lists };
+  return { service, checkouts, remotes, clock, github, gitlab, saveCheckout, origins, lists, watches };
 }
 
 const call = (statusCode: number) => ({
@@ -350,6 +354,26 @@ describe('RemoteRepositories', () => {
     expect((await service.cachedList('ana')).repositories.map((listed) => listed.name)).toEqual(['fresh']);
   });
 
+  it('tells a watcher of the remote list about a repository it created', async () => {
+    const { service, watches } = harness({});
+    await service.refreshDue();
+    const told: Array<{ event: string; payload: unknown }> = [];
+    watches.connect({ id: 's', login: 'ana', emit: (event, payload) => told.push({ event, payload }) });
+    const watched = viewRead<unknown, RemoteListView>((_query, login) => service.cachedList(login));
+    watches.define('remote', {
+      first: (query, login) => watched.first(query, login),
+      next: (query, login, state) => watched.next(query, login, state as RemoteListView),
+    });
+    await watches.watch('s', 'remote', {});
+    told.length = 0;
+    await service.create({ host: 'github', owner: 'acme', name: 'fresh' }, 'ana');
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({
+      event: 'remote',
+      payload: { part: { changed: { repositories: [{ name: 'fresh' }] } } },
+    });
+  });
+
   it('creates a public repository only when asked and refuses an owner or a folder it cannot use', async () => {
     const { service, github } = harness({});
     await service.refreshDue();
@@ -472,8 +496,8 @@ describe('RemoteRepositories', () => {
     it('clears the pending mark of one host', async () => {
       const { service } = harness({});
       await service.markPending(null);
-      service.clearPending(null, 'github');
-      service.clearPending(null, 'gitlab');
+      await service.clearPending(null, 'github');
+      await service.clearPending(null, 'gitlab');
       expect((await service.cachedList(null)).loading).toBe(false);
     });
 

@@ -176,6 +176,22 @@ describe('BacklogRepository', () => {
       expect((await backlogs.tasks(second.id as number)).map((entry) => entry.key)).toEqual(['a-3']);
     }));
 
+  it('moves the backlog change time to the run a new task inserts, and not for an update of the task', () =>
+    withBacklogs(async (backlogs, db) => {
+      const backlog = await seedBacklog(backlogs);
+      const id = backlog.id as number;
+      db.clock.advance(Date.parse(NOW) - db.clock.now() + 1000);
+      const saved = await backlogs.saveTask(task(id, 'base', { depends: [] }));
+      const [run] = await db.app.get(DataSource).query(`SELECT updated_at FROM runs WHERE backlog_id = ${id}`);
+      const inserted = (await backlogs.findBacklog('swarmloop'))!.changedAt;
+      expect(inserted).toBe(run.updated_at);
+      expect(inserted).toBe(db.clock.iso());
+
+      db.clock.advance(1000);
+      await backlogs.saveTask({ ...saved, title: 'Renamed' });
+      expect((await backlogs.findBacklog('swarmloop'))!.changedAt).toBe(inserted);
+    }));
+
   it('stores a new task as one planned run with its title, prompt, slug and position, and nothing in backlog_tasks', () =>
     withBacklogs(async (backlogs, db) => {
       const backlog = await seedBacklog(backlogs);

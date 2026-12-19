@@ -5,9 +5,8 @@ import { eventMessages } from '@contract/readable-log/event-messages';
 import type { RawLogEvent } from '@contract/readable-log/raw-page';
 import type { LogMessage } from '@contract/readable-log/readable-log';
 import { getRunTranscript } from '../../../lib/endpoints/endpoints';
-import { useLiveBridge, useOnReconnect } from '../../shell';
+import { useLiveMessage, useLiveWatch, useOnReconnect } from '../../shell';
 
-const POLL_MS = 3000;
 /** The events one read after the last seq asks for: the server's largest page. */
 const NEW_PAGE = 500;
 
@@ -20,8 +19,9 @@ interface Held {
 
 /**
  * The raw log of one attempt of an agent step, built from its stored events: the last page when it opens, earlier pages
- * on request. A running step adds its new blocks on the step-event push, after a reconnect and, while it runs with the socket down, every 3 s: each time with a read after the
- * last seq held, page after page until one is short; pages already held are not read again. `attemptId` null reads nothing. `messages` is null until the first page arrives.
+ * on request. While the attempt `running`, the page watches its transcript and adds the events of each part the socket
+ * sends. After a reconnect it reads after the last seq held, page after page until one is short; pages already held are
+ * not read again. `attemptId` null reads nothing. `messages` is null until the first page arrives.
  */
 export function useRawLog(
   runKey: string,
@@ -45,7 +45,7 @@ export function useRawLog(
       return;
     }
     let stopped = false;
-    // The first read goes into the same line as the later ones, so a push that comes meanwhile reads after it.
+    // The first read goes into the same line as the later ones, so a part that comes meanwhile is added after it.
     reads.current = reads.current.then(() =>
       getRunTranscript(runKey, step, { attempt: attemptId })
         .then((page) => {
@@ -109,24 +109,33 @@ export function useRawLog(
     });
   }, [attemptId, id, runKey, step, keep]);
 
-  const pushed = useLiveBridge((snapshot) => snapshot.events);
-  const connected = useLiveBridge((snapshot) => snapshot.connected);
-  useEffect(() => {
-    if (pushed && pushed.key === runKey && pushed.step === step) {
-      readNew();
-    }
-    // A push is read once: the effect depends on the push, not on what the page holds.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pushed]);
-  // A reconnect may follow missed blocks.
-  useOnReconnect(readNew);
-  useEffect(() => {
-    if (!running || connected) {
+  useLiveWatch('transcript', running && attemptId ? { key: runKey, step, attempt: attemptId } : null);
+  useLiveMessage('transcript', (message) => {
+    if (message.key !== runKey || message.step !== step || message.attempt !== attemptId) {
       return;
     }
-    const timer = setInterval(readNew, POLL_MS);
-    return () => clearInterval(timer);
-  }, [readNew, running, connected]);
+    // A whole part is the attempt's last page: it adds only the events not held yet, so earlier pages stay.
+    const added =
+      'appended' in message.part ? message.part.appended : 'items' in message.part ? message.part.items : [];
+    reads.current = reads.current.then(() => {
+      const own = current.current;
+      const last = own?.events.at(-1)?.event.seq ?? 0;
+      const fresh = added.filter((entry) => entry.event.seq > last);
+      if (own && own.id === id && fresh.length > 0) {
+        keep({ ...own, events: [...own.events, ...fresh] });
+      }
+    });
+  });
+  // A reconnect may follow missed blocks.
+  useOnReconnect(readNew);
+  // The watch ends with the attempt, before the last blocks of its 500 ms window arrive: one read after the last seq takes them.
+  const wasRunning = useRef(running);
+  useEffect(() => {
+    if (wasRunning.current && !running) {
+      readNew();
+    }
+    wasRunning.current = running;
+  }, [running, readNew]);
 
   const messages = useMemo(() => (held ? eventMessages(held.events) : null), [held]);
   return {

@@ -2,19 +2,23 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ReadinessItem } from '@contract/views/readiness';
 import { getReadiness } from '../../lib/endpoints/endpoints';
+import { LiveBridgeProvider } from '../shell';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { ReadinessLine } from './line';
 import { ReadinessProvider } from './use-readiness';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({ getReadiness: vi.fn() }));
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 const CHECKED_AT = '2026-01-01T00:00:00.000Z';
 
 function renderLine(): void {
   render(
-    <ReadinessProvider>
-      <ReadinessLine />
-    </ReadinessProvider>,
+    <LiveBridgeProvider>
+      <ReadinessProvider>
+        <ReadinessLine />
+      </ReadinessProvider>
+    </LiveBridgeProvider>,
     { wrapper: QueryWrapper },
   );
 }
