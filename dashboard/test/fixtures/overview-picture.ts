@@ -56,40 +56,56 @@ const QUEUED: OverviewBlock = {
   sentBack: { review: 0, checks: 0, pipeline: 0, total: 0 },
 };
 
-const WORKING: OverviewWorking[] = [
-  {
-    key: 'inshop-30',
-    title: 'Record the legacy API: clients, contacts, contact types, addresses, countries',
-    usd: 22.57,
-    sentBack: 0,
-    steps: null,
-    subtasks: { merged: 5, running: 1, waiting: 1, total: 7 },
-  },
-  {
-    key: 'inshop-31',
-    title: 'Record the legacy API: authentication, users, groups, roles, modules, languages',
-    usd: 5.97,
-    sentBack: 0,
-    steps: null,
-    subtasks: { merged: 0, running: 1, waiting: 7, total: 8 },
-  },
-  {
-    key: 'inshop-32',
-    title: 'Record the legacy API access matrix: every role against every endpoint',
-    usd: 6.96,
-    sentBack: 3,
-    steps: { names: [...STEPS], current: STEPS.indexOf('checks') },
-    subtasks: null,
-  },
-  {
-    key: 'inshop-41',
-    title: 'Parity e2e harness: legacy admin, Playwright at two widths, state capture, login and logout',
-    usd: 20.63,
-    sentBack: 7,
-    steps: { names: [...STEPS], current: STEPS.indexOf('implement') },
-    subtasks: null,
-  },
-];
+/** An ISO time `ms` before the steady time of a screen check (SWARMLOOP_NOW), or before now without one. */
+function startedAgo(ms: number): string {
+  const now = Date.parse(process.env.SWARMLOOP_NOW ?? '');
+  return new Date((Number.isNaN(now) ? Date.now() : now) - ms).toISOString();
+}
+
+function working(): OverviewWorking[] {
+  return [
+    {
+      key: 'inshop-30',
+      slug: 'api-rec-clients',
+      startedAt: startedAgo(6 * HOUR + 13 * MINUTE),
+      title: 'Record the legacy API: clients, contacts, contact types, addresses, countries',
+      usd: 22.57,
+      sentBack: 0,
+      steps: null,
+      subtasks: { merged: 5, running: 1, waiting: 1, total: 7 },
+    },
+    {
+      key: 'inshop-31',
+      slug: 'api-rec-auth',
+      startedAt: startedAgo(6 * HOUR + 18 * MINUTE),
+      title: 'Record the legacy API: authentication, users, groups, roles, modules, languages',
+      usd: 5.97,
+      sentBack: 0,
+      steps: null,
+      subtasks: { merged: 0, running: 1, waiting: 7, total: 8 },
+    },
+    {
+      key: 'inshop-32',
+      slug: 'api-access-matrix',
+      startedAt: startedAgo(5 * HOUR + 19 * MINUTE),
+      title: 'Record the legacy API access matrix: every role against every endpoint',
+      usd: 6.96,
+      sentBack: 3,
+      steps: { names: [...STEPS], current: STEPS.indexOf('checks') },
+      subtasks: null,
+    },
+    {
+      key: 'inshop-41',
+      slug: 'e2e-harness',
+      startedAt: startedAgo(5 * HOUR + 18 * MINUTE),
+      title: 'Parity e2e harness: legacy admin, Playwright at two widths, state capture, login and logout',
+      usd: 20.63,
+      sentBack: 7,
+      steps: { names: [...STEPS], current: STEPS.indexOf('implement') },
+      subtasks: null,
+    },
+  ];
+}
 
 const MILESTONES: OverviewMilestonePick[] = [
   { number: 1, title: 'Record what the legacy system does', goal: PICTURE_GOAL, status: 'active', block: RECORDING },
@@ -105,7 +121,7 @@ const MILESTONES: OverviewMilestonePick[] = [
 /** The scopes of the approved Overview picture: the legacy rewrite at 45%, swarmloop at 85% and All backlogs. */
 export function pictureScopes(): OverviewScope[] {
   const [rewrite, ...rest] = overviewScopes();
-  return [{ ...rewrite, working: { runs: WORKING, count: 4 }, milestones: MILESTONES, all: RECORDING }, ...rest];
+  return [{ ...rewrite, working: { runs: working(), count: 4 }, milestones: MILESTONES, all: RECORDING }, ...rest];
 }
 
 /** The Overview answer the screen check draws: the Overview fixture with the picture's scopes. */
