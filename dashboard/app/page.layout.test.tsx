@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Shell } from '../features/shell';
-import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
+import { getBacklogFigures, listBacklogs } from '../lib/endpoints/backlog-endpoints';
 import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../lib/endpoints/endpoints';
+import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
 import { overviewView } from '../test/fixtures/overview-fixtures';
 import { overviewScopes } from '../test/fixtures/overview-scopes';
 import { listRunsFrom } from '../test/fixtures/runs-page';
@@ -16,7 +17,7 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   getDoneLately: vi.fn(),
   getOverview: vi.fn(),
 }));
-vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
+vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn(), getBacklogFigures: vi.fn() }));
 vi.mock('../lib/live', async () => (await import('../test/environment/fake-socket')).fakeLive());
 
 const LONG_TITLE = 'A milestone title that is much longer than any column and must wrap instead of being cut '.repeat(
@@ -34,6 +35,7 @@ beforeEach(() => {
   vi.mocked(getFlow).mockReset();
   vi.mocked(getDoneLately).mockResolvedValue([]);
   vi.mocked(listBacklogs).mockResolvedValue([]);
+  vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());
   vi.mocked(getOverview).mockResolvedValue({ ...overviewView(), range: 'all', scopes });
 });
 

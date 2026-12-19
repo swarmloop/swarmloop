@@ -1,6 +1,7 @@
 export { ConfirmDialog } from './confirm-dialog';
 export { Account } from './account/index';
 export { PauseBanner } from './pause-banner';
+export { BacklogPicker } from './backlog-picker';
 export { MainNav } from './main-nav';
 export { Shell, useNewRun } from './shell';
 export { useCommandOutcome } from './live/use-command-outcome';

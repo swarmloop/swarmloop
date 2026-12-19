@@ -112,20 +112,41 @@ describe('Shell', () => {
     expect(listRuns).not.toHaveBeenCalled();
   });
 
-  it('links the logo and the name to the overview', async () => {
+  it('links the logo and the name to the overview, with the selected backlog in the `in` word', async () => {
     renderShell();
 
-    expect(await screen.findByRole('link', { name: 'swarmloop, overview' })).toHaveAttribute('href', '/');
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'swarmloop, overview' })).toHaveAttribute(
+        'href',
+        '/?in=inshop-crm-legacy-rewrite',
+      ),
+    );
   });
 
-  it('opens the new run dialog from the New run button', async () => {
+  it('puts the backlog switch after the logo and has no New run button', async () => {
+    renderShell();
+
+    const logo = await screen.findByRole('link', { name: 'swarmloop, overview' });
+    const picker = await screen.findByRole('button', { name: 'inshop-crm-legacy-rewrite' });
+    expect(logo.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'New run' })).not.toBeInTheDocument();
+  });
+
+  it('opens the new backlog dialog from + New backlog in the switch', async () => {
     const user = userEvent.setup({ delay: null });
     renderShell();
 
-    await user.click(screen.getByRole('button', { name: 'New run' }));
+    await user.click(await screen.findByRole('button', { name: 'inshop-crm-legacy-rewrite' }));
+    await user.click(screen.getByRole('menuitem', { name: '+ New backlog' }));
 
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('heading', { name: 'New run' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('draws the header without a fill of its own: the page background', async () => {
+    renderShell();
+
+    const header = (await screen.findByRole('link', { name: 'swarmloop, overview' })).closest('header');
+    expect(getComputedStyle(header as Element).backgroundColor).toContain('background-default');
   });
 
   it('removes a run with DELETE, and goes to / when the open run is the one removed', async () => {
@@ -251,11 +272,13 @@ describe('Shell at 375 px', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/runs/run-2'));
   });
 
-  it('has the logo, the live dot and a New run icon button in the header, and the nav in the drawer', async () => {
+  it('has the logo, the backlog switch, the live dot and no New run button in the header, and the nav in the drawer', async () => {
     const user = userEvent.setup({ delay: null });
     renderShell();
 
     expect(screen.getByRole('link', { name: 'swarmloop, overview' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'inshop-crm-legacy-rewrite' })).toHaveStyle({ minHeight: '40px' });
+    expect(screen.queryByRole('button', { name: 'New run' })).not.toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'offline' })).toBeInTheDocument();
     expect(screen.queryByText('offline')).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
@@ -263,14 +286,6 @@ describe('Shell at 375 px', () => {
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Runs' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Backlogs' })).toBeInTheDocument();
-  });
-
-  it('opens New run from the icon button', async () => {
-    renderShell();
-
-    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'New run' }));
-
-    expect(within(await screen.findByRole('dialog')).getByRole('heading', { name: 'New run' })).toBeInTheDocument();
   });
 
   it('has the Planner icon button in the header, and it opens the planner as a sheet', async () => {
@@ -365,13 +380,12 @@ describe('Shell on /runs at 375 px', () => {
 describe('Shell at 1280 px', () => {
   mediaWidth(1280);
 
-  it('keeps the list permanent, the New run button contained and the nav in the header', async () => {
+  it('keeps the list permanent and the nav in the header', async () => {
     window.history.pushState(null, '', '/runs/run-1');
     renderShell();
 
     expect(await screen.findByText('Run one')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open the list of runs' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'New run' })).toHaveClass('MuiButton-contained');
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
   });
 

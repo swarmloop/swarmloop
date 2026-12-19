@@ -23,8 +23,8 @@ import {
   Shell,
   SidePanelHost,
   SidePanelProvider,
-  useNewRun,
   useLiveActions,
+  useNewRun,
   usePageHold,
   useSidePanel,
 } from '../features/shell';
@@ -108,14 +108,12 @@ function DashboardFrame({
   }
 
   return (
-    <RunsListProvider value={{ ...list, showList, askRemove: setPendingRemove, openRun }}>
+    <RunsListProvider value={{ ...list, showList, askRemove: setPendingRemove, openRun, openNewRun }}>
       <Suspense fallback={null}>
         <RunHandover selected={selected} onOpen={openRun} />
       </Suspense>
       <DashboardHeader
         connected={connected}
-        blocker={blocker}
-        onNewRun={openNewRun}
         onMenu={() => setListOpen(true)}
         phone={phone}
         showMenu={phone}

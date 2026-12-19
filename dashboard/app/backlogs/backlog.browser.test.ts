@@ -59,7 +59,8 @@ for (const size of SIZES) {
       await expect(page.getByRole('heading', { level: 1, name: 'Record what the legacy system does' })).toBeVisible();
       await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 
-      await expect(page.getByRole('group', { name: 'Backlog' })).toBeVisible();
+      await expect(page.getByRole('banner').getByRole('button', { name: 'swarmloop', exact: true })).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Backlog' })).toHaveCount(0);
       await expect(page.getByRole('group', { name: 'Milestone' })).toBeVisible();
       await expect(page.getByRole('tab', { name: /^Tasks/ })).toBeVisible();
       await expect(page.getByRole('tab', { name: 'Planner chat' })).toBeVisible();

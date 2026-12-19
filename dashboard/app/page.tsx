@@ -18,7 +18,6 @@ import {
   useScope,
   WorkingNow,
 } from '../features/overview';
-import { BacklogSwitch } from '../components/ui/progress/backlog-switch';
 import { MilestoneSwitch } from '../components/ui/progress/milestone-switch';
 import { useLiveBridge } from '../features/shell';
 import { plural } from '../lib/format/format';
@@ -61,7 +60,7 @@ export default function HomePage(): ReactElement {
   // The same counts as the run list's switch, so a subtask is never counted on its own.
   const all = useLiveBridge((snapshot) => snapshot.counts.all);
   const view = useOverview('all');
-  const { scope, milestone, setBacklog, setMilestone } = useScope(view?.scopes ?? []);
+  const { scope, milestone, setMilestone } = useScope(view?.scopes ?? []);
   const block = milestone?.block ?? scope?.all ?? null;
   const ready = view !== undefined;
 
@@ -71,7 +70,6 @@ export default function HomePage(): ReactElement {
         {ready ? null : <Placeholders count={4} height={96} testId="overview-placeholder" grid={false} />}
         {ready && view && scope && block ? (
           <>
-            <BacklogSwitch scopes={view.scopes} selected={scope} onSelect={setBacklog} />
             <MilestoneSwitch scope={scope} selected={milestone} onSelect={setMilestone} />
             <Box className="overview-heading">
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>

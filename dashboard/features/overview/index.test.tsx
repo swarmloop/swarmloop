@@ -13,7 +13,6 @@ import {
   useScope,
   WorkingNow,
 } from './index';
-import { BacklogSwitch } from '../../components/ui/progress/backlog-switch';
 import { MilestoneSwitch } from '../../components/ui/progress/milestone-switch';
 
 vi.mock('next/navigation', () => ({
@@ -21,15 +20,18 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams('backlog=swarmloop'),
 }));
 
+vi.mock('../shell/use-selected-backlog', () => ({
+  useSelectedBacklog: () => ({ name: 'swarmloop', backlogs: [], select: vi.fn() }),
+}));
+
 const scopes = overviewScopes();
 
 function Overview() {
-  const { scope, milestone, setBacklog, setMilestone } = useScope(scopes);
+  const { scope, milestone, setMilestone } = useScope(scopes);
   if (scope === null) return null;
   const block = milestone?.block ?? scope.all;
   return (
     <>
-      <BacklogSwitch scopes={scopes} selected={scope} onSelect={setBacklog} />
       <MilestoneSwitch scope={scope} selected={milestone} onSelect={setMilestone} />
       <MilestoneHeading scope={scope} milestone={milestone} />
       <StateChips scope={scope} />
@@ -46,7 +48,7 @@ describe('the Overview parts together', () => {
   it('show the backlog and milestone the URL selects, from one scope', () => {
     render(<Overview />);
     expect(screen.getByRole('heading', { level: 1, name: 'One look' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'swarmloop 85%' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: /^swarmloop 85%/ })).toBeNull();
     expect(screen.getByText('17 of 20 merged')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Sent back before main' })).toBeInTheDocument();
     expect(screen.getByText('Sync the deal stages')).toBeInTheDocument();
