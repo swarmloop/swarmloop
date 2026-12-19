@@ -167,6 +167,19 @@ describe('BriefPanel', () => {
     await waitFor(() => expect(screen.getByTestId('panel')).toHaveTextContent('planner shop about b04'));
   });
 
+  it('saves Edit with nothing changed and opens the Planner on the task', async () => {
+    vi.mocked(getFlow).mockResolvedValue(plannedFlow());
+    vi.mocked(changeBacklogTask).mockResolvedValue(shop);
+    show();
+    const user = await open();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await screen.findByLabelText('Description');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(changeBacklogTask).toHaveBeenCalledWith('shop', 'b04', { expectedRevision: 3 }));
+    await waitFor(() => expect(screen.getByTestId('panel')).toHaveTextContent('planner shop about b04'));
+  });
+
   it('keeps the editor open with the refusal when the task changed meanwhile', async () => {
     vi.mocked(getFlow).mockResolvedValue(plannedFlow());
     vi.mocked(changeBacklogTask).mockRejectedValue(new Error('The task changed since you opened it.'));

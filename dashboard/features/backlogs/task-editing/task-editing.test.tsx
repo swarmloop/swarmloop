@@ -10,6 +10,7 @@ import {
   runBacklogTaskNow,
   skipBacklogTask,
 } from '../../../lib/endpoints/backlog-endpoints';
+import { uploadFile } from '../../../lib/endpoints/endpoints';
 import { backlogView, milestone, task, taskDetail } from '../../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
 import { TaskSections } from '../tasks/task-sections';
@@ -27,6 +28,8 @@ vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   runBacklog: vi.fn(),
   runMilestone: vi.fn(),
 }));
+
+vi.mock('../../../lib/endpoints/endpoints', () => ({ uploadFile: vi.fn() }));
 
 let user: UserEvent;
 
@@ -86,6 +89,9 @@ beforeEach(() => {
   vi.mocked(skipBacklogTask).mockReset().mockResolvedValue(answer);
   vi.mocked(runBacklogTaskNow).mockReset().mockResolvedValue(answer);
   vi.mocked(mergeBacklogTask).mockReset();
+  vi.mocked(uploadFile)
+    .mockReset()
+    .mockImplementation((_file, name) => Promise.resolve({ id: `id-${name}`, name, size: 3 }));
   vi.mocked(getBacklogTask)
     .mockReset()
     .mockResolvedValue(taskDetail({ slug: 'pay', revision: 4, description: 'Old text' }));
@@ -241,13 +247,14 @@ describe('task editing', () => {
       slug: 'pay',
       title: 'Pay by card',
       note: 'Waits for the design',
+      revision: 4,
       attachments: [{ id: 'f1', name: 'card.png', size: 3 }],
     });
     const props = { view, task: attached, milestone: null, onView: vi.fn(), onClose: vi.fn() };
     const { unmount } = render(<TaskEditorDialog {...props} owner />, { wrapper: QueryWrapper });
     expect(await screen.findByText('Waits for the design')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove card.png' }));
-    expect(changeBacklogTask).toHaveBeenCalledWith('swarmloop', 'pay', { attachments: [] });
+    expect(changeBacklogTask).toHaveBeenCalledWith('swarmloop', 'pay', { attachments: [], expectedRevision: 4 });
     unmount();
 
     render(<TaskEditorDialog {...props} />, { wrapper: QueryWrapper });
@@ -356,5 +363,88 @@ describe('task editing', () => {
     await user.click(screen.getByRole('menuitem', { name: 'M4 · Search' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Task already started');
+  });
+
+  describe('the files of the task dialog', () => {
+    const attached = task({
+      key: 'run-pay',
+      slug: 'pay',
+      title: 'Pay by card',
+      revision: 4,
+      attachments: [{ id: 'f1', name: 'card.png', size: 3 }],
+    });
+    const plain = task({ key: 'run-pay', slug: 'pay', title: 'Pay by card', revision: 4 });
+
+    function dialog(opened = plain, onClose = vi.fn()): void {
+      render(<TaskEditorDialog view={view} task={opened} milestone={null} owner onView={vi.fn()} onClose={onClose} />, {
+        wrapper: QueryWrapper,
+      });
+    }
+
+    it('saves an upload at once with the opened revision, and Save after it with the next one', async () => {
+      const onClose = vi.fn();
+      dialog(plain, onClose);
+      const input = (await screen.findByText('Add files')).querySelector('input') as HTMLInputElement;
+      await user.upload(input, new File(['png'], 'card.png', { type: 'image/png' }));
+      await waitFor(() =>
+        expect(changeBacklogTask).toHaveBeenCalledWith('swarmloop', 'pay', {
+          attachments: ['id-card.png'],
+          expectedRevision: 4,
+        }),
+      );
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Add files' })).not.toBeDisabled());
+      await user.click(screen.getByLabelText('Title'));
+      await user.paste(' now');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(changeBacklogTask).toHaveBeenLastCalledWith('swarmloop', 'pay', {
+        title: 'Pay by card now',
+        expectedRevision: 5,
+      });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('writes nothing and closes when Save finds no field changed', async () => {
+      const onClose = vi.fn();
+      dialog(plain, onClose);
+      await user.click(await screen.findByRole('button', { name: 'Save' }));
+
+      expect(changeBacklogTask).not.toHaveBeenCalled();
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the refusal of a file save and of Save after someone else changed the task, and stays open', async () => {
+      vi.mocked(changeBacklogTask).mockRejectedValue(new Error('pay changed since it was read'));
+      const onClose = vi.fn();
+      dialog(attached, onClose);
+      await user.click(await screen.findByRole('button', { name: 'Remove card.png' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('pay changed since it was read');
+
+      await user.click(screen.getByLabelText('Title'));
+      await user.paste(' now');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() =>
+        expect(changeBacklogTask).toHaveBeenLastCalledWith('swarmloop', 'pay', {
+          title: 'Pay by card now',
+          expectedRevision: 4,
+        }),
+      );
+      expect(await screen.findAllByRole('alert')).toHaveLength(2);
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('disables Save while a file save runs and sends the next revision after it', async () => {
+      let finish: (value: typeof answer) => void = () => undefined;
+      vi.mocked(changeBacklogTask).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+      dialog(attached);
+      await user.click(await screen.findByRole('button', { name: 'Remove card.png' }));
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      finish(answer);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).not.toBeDisabled());
+      await user.click(screen.getByRole('button', { name: 'Remove card.png' }));
+
+      expect(changeBacklogTask).toHaveBeenLastCalledWith('swarmloop', 'pay', { attachments: [], expectedRevision: 5 });
+    });
   });
 });
