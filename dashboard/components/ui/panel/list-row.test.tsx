@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ThemeProvider } from '@mui/material/styles';
 import { describe, expect, it, vi } from 'vitest';
@@ -29,9 +29,11 @@ describe('ListRow', () => {
   it('fills a selected row with surface.selected and edges it with a 3 px primary bar, and a row not selected has neither', () => {
     const { rerender } = row({ selected: true, href: '/runs/a' });
     const link = screen.getByRole('link');
+    const fill = link.closest('[data-nav]');
 
     expect(link).toHaveAttribute('aria-current', 'page');
-    expect(getComputedStyle(link).backgroundColor).toBe('var(--mui-palette-surface-selected)');
+    expect(fill).not.toBeNull();
+    expect(getComputedStyle(fill as Element).backgroundColor).toBe('var(--mui-palette-surface-selected)');
     const edge = [...document.styleSheets]
       .flatMap((sheet) => [...sheet.cssRules])
       .map((rule) => rule.cssText)
@@ -46,7 +48,8 @@ describe('ListRow', () => {
       </ThemeProvider>,
     );
     expect(screen.getByRole('link')).not.toHaveAttribute('aria-current');
-    expect(getComputedStyle(screen.getByRole('link')).backgroundColor).not.toBe('var(--mui-palette-surface-selected)');
+    const idle = screen.getByRole('link').closest('[data-nav]') as Element;
+    expect(getComputedStyle(idle).backgroundColor).not.toBe('var(--mui-palette-surface-selected)');
   });
 
   it('is a link with an href and a button without one, and calls onClick', async () => {
@@ -61,6 +64,54 @@ describe('ListRow', () => {
 
     row({ onClick });
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('keeps a link in its caption beside the row link, never inside it', () => {
+    row({ href: '/runs/a', caption: <a href="/elsewhere">Elsewhere</a> });
+
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link.parentElement?.closest('a')).toBeNull();
+    }
+  });
+
+  it('opens on Enter on the focused row and leaves a modified click on the title to the browser', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onClick = vi.fn();
+    const { container } = row({ href: '/runs/a', onClick });
+
+    const rowButton = container.querySelector<HTMLElement>('[data-nav]');
+    rowButton?.focus();
+    await user.keyboard('{Enter}');
+    expect(onClick).toHaveBeenCalledTimes(1);
+
+    let cancelled = true;
+    const watch = (event: Event): void => {
+      cancelled = event.defaultPrevented;
+      event.preventDefault();
+    };
+    container.addEventListener('click', watch);
+    fireEvent.click(screen.getByRole('link'), { ctrlKey: true });
+    container.removeEventListener('click', watch);
+
+    expect(cancelled).toBe(false);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('focuses the row when its body is clicked and the title link when the title is clicked, and opens either way', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onClick = vi.fn();
+    const { container } = row({ href: '/runs/a', onClick, caption: 'code review · 5 min' });
+    const rowButton = container.querySelector('[data-nav]');
+
+    await user.click(screen.getByText('code review · 5 min'));
+    expect(rowButton).toHaveFocus();
+
+    await user.click(screen.getByRole('link'));
+    expect(screen.getByRole('link')).toHaveFocus();
+    expect(rowButton).not.toHaveFocus();
+    expect(onClick).toHaveBeenCalledTimes(2);
   });
 
   it('draws the thin bar only when it has one', () => {
