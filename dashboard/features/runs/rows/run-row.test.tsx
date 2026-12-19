@@ -84,6 +84,24 @@ describe('RunRow of a working run', () => {
     expect(screen.getByText('swarmloop · M3')).toBeInTheDocument();
   });
 
+  it('opens the backlog from its label and the run from the row, as two links side by side', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { onOpen, run } = row(WORKING, null);
+    const label = screen.getByRole('link', { name: 'Open backlog swarmloop' });
+    const title = screen.getByText('Add the thing');
+
+    expect(label).toHaveAttribute('href', '/backlogs/swarmloop');
+    expect(label.parentElement?.closest('a')).toBeNull();
+    expect(title).toHaveAttribute('href', `/runs/${run.key}`);
+    expect(title.querySelector('a')).toBeNull();
+
+    await user.click(label);
+    expect(onOpen).not.toHaveBeenCalled();
+
+    await user.click(title);
+    expect(onOpen).toHaveBeenCalledWith(run.key);
+  });
+
   it('shows no bar when the run has no step figures', () => {
     row({ ...WORKING, steps: undefined });
 
