@@ -23,7 +23,7 @@ describe('assertDataMoved', () => {
     withDatabase('host-data');
     expect(() => assertDataMoved(root)).toThrow(SwarmloopError);
     expect(() => assertDataMoved(root)).toThrow(/scripts\/move-to-volumes\.sh/);
-    expect(() => assertDataMoved(root)).toThrow(/Move an existing install into the volumes/);
+    expect(() => assertDataMoved(root)).toThrow(/Update section of docs\/getting-started\.md/);
   });
 
   it('passes when the data folder has a database, whatever the old folder holds', () => {

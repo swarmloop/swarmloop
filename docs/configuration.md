@@ -11,7 +11,7 @@ How long a finished run keeps its files, logs and transcripts, and an ended comm
 An admin chooses 3 days, 7 days, 30 days or Never in Settings → Server; the default is 7 days.
 An installation that set the old `RETAIN_DONE_DAYS` to 3, 7, 30 or 0 (never) has it taken over once, at the first start of this version.
 
-A project's own settings (its image, setup, checks, screens and design) are not here: they live in the project's `.swarmloop.json`, described in [Getting started](getting-started.md#a-projects-environment-and-swarmloopjson).
+A project's own settings (its image, setup, checks, screens and design) are not here: they live in the project's `.swarmloop.json`, described in [Project environment](project-environment.md).
 
 Times are in milliseconds unless the name says otherwise.
 An agent entry is `runtime:model[:effort]`, with `runtime` one of `cursor`, `claude` or `codex` and `effort` one of `low`, `medium`, `high`, `xhigh` or `max`; a list is comma-separated, the first entry is used and the rest are the fallback order when a provider's limit stops the first.

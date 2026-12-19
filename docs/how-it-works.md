@@ -122,7 +122,7 @@ A change to a screen is judged by looking at it. swarmloop ships one renderer, a
 A project names its `screens`, how to serve them and how to sign in, and its `design` in `.swarmloop.json`: its design rules (`DESIGN.md`), the folder of its mockups and who approves one.
 A plan can carry a mockup; the mockup is approved by a person (the default), by the planner or by an agent before the work builds on it; the reviewers then look at the drawn screens instead of reading code alone.
 A project's browser checks run in the same renderer.
-See [Getting started](getting-started.md#screens-and-design).
+See [Project environment](project-environment.md#screens-and-design).
 
 ## How a question travels
 

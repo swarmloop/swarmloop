@@ -93,7 +93,7 @@ Which runtimes count comes from your own choice in Settings when you made one, e
 The item says which runtime is missing and links to its card on the **Connections** page.
 Open **Settings → Connections** and connect it: sign in, or paste an API key.
 The server starts without a key; only runs that use the runtime wait for it.
-Without a browser, set the runtime's key in `.env` as described under "Runtimes" in [Getting started](getting-started.md#runtimes).
+Without a browser, set the runtime's key in `.env` as described under "Runtimes" in [Connections](connections.md#runtimes).
 
 ## Git token
 
