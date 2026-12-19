@@ -24,8 +24,6 @@ function header(view: StepView, attempt: number) {
       label="running"
       shownDuration={0}
       shownAttempt={attempt + 1}
-      problemId={null}
-      problemCount={0}
     />
   );
 }
@@ -92,8 +90,6 @@ describe('AttemptSelector in the step header', () => {
         label="returned"
         shownDuration={0}
         shownAttempt={1}
-        problemId={null}
-        problemCount={0}
       />,
     );
 
@@ -103,7 +99,16 @@ describe('AttemptSelector in the step header', () => {
     expect(screen.getByRole('button', { name: '2' })).toHaveClass('MuiButton-text');
   });
 
-  it('reads `Attempt 3 of 3` with a gap before the buttons and no trailing space, and still selects one', async () => {
+  it('reads `Attempt 3 of 3` before the buttons when it has a caption', () => {
+    const items = [1, 2, 3].map((n) => ({ key: `k${n}`, label: String(n), color: 'primary.main', menuText: `#${n}` }));
+    render(<AttemptSelector items={items} selected="k3" onSelect={vi.fn()} />);
+
+    const caption = screen.getByText('Attempt 3 of 3');
+    expect(caption.textContent).toBe('Attempt 3 of 3');
+    expect(caption.parentElement).toHaveStyle({ display: 'flex', gap: '4px' });
+  });
+
+  it('shows the attempts of the step header as buttons with no `Attempt N of N`, and still selects one', async () => {
     const user = userEvent.setup({ delay: null });
     const view = stepView({ visits: visits(3) });
     render(
@@ -117,14 +122,10 @@ describe('AttemptSelector in the step header', () => {
         label="done"
         shownDuration={0}
         shownAttempt={3}
-        problemId={null}
-        problemCount={0}
       />,
     );
 
-    const caption = screen.getByText('Attempt 3 of 3');
-    expect(caption.textContent).toBe('Attempt 3 of 3');
-    expect(caption.parentElement).toHaveStyle({ display: 'flex', gap: '4px' });
+    expect(screen.queryByText(/Attempt \d+ of \d+/)).toBeNull();
     for (const name of ['1', '2', '3']) {
       expect(screen.getByRole('button', { name }).querySelector('svg')).toBeNull();
     }

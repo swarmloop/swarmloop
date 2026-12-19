@@ -91,6 +91,9 @@ export function AttemptSelector({
             onClick={() => onSelect(item.key)}
             sx={{
               flexShrink: 0,
+              minWidth: 28,
+              height: 28,
+              p: 0,
               color: item.color,
               ...(active ? { fontWeight: 700, borderColor: item.color, '&:hover': { borderColor: item.color } } : {}),
             }}

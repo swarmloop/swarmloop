@@ -1,36 +1,18 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { type ReactNode, useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { LiveBridgeProvider, useLiveActions } from '../../../shell';
-import { QueryWrapper } from '../../../../test/render/query-wrapper';
-import { getStep, getStepEvents, getRunLogPage } from '../../../../lib/endpoints/endpoints';
-import { stepView, visitView } from '../../../../test/fixtures/fixtures';
-import { StepDetail } from './index';
+import { getRunLogPage, getStep, getStepEvents } from '../../../../../lib/endpoints/endpoints';
+import { stepView, visitView } from '../../../../../test/fixtures/fixtures';
+import { renderPanel } from '../../../../../test/render/panel-render';
 
-vi.mock('../../../../lib/endpoints/endpoints', () => ({
+vi.mock('../../../../../lib/endpoints/endpoints', () => ({
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
   getRunLogPage: vi.fn(),
 }));
-vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
-
-function Watch() {
-  const { watchRun } = useLiveActions();
-  useEffect(() => watchRun('run-1'), [watchRun]);
-  return null;
-}
-
-function Wrapper({ children }: { children: ReactNode }) {
-  return (
-    <QueryWrapper>
-      <LiveBridgeProvider>
-        <Watch />
-        {children}
-      </LiveBridgeProvider>
-    </QueryWrapper>
-  );
-}
+vi.mock('../../../../../lib/live', async () =>
+  (await import('../../../../../test/environment/fake-socket')).fakeLive(),
+);
 
 const checks = [
   { name: 'requirements', decision: 'decision: ok', body: 'all met' },
@@ -39,23 +21,10 @@ const checks = [
 
 function open(path: string) {
   window.history.pushState(null, '', path);
-  render(
-    <StepDetail
-      runKey="run-1"
-      step="code-review"
-      live={false}
-      revision="r1"
-      files={{ images: [], attachments: [], checkFiles: [] }}
-      now={0}
-      attempts={2}
-    />,
-    {
-      wrapper: Wrapper,
-    },
-  );
+  renderPanel({ step: 'code-review', tab: 'output', attempts: 2, runStatus: 'done' });
 }
 
-describe('StepDetail and the run path', () => {
+describe('the step panel and the run path', () => {
   beforeEach(() => {
     vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
     vi.mocked(getRunLogPage).mockResolvedValue(null);

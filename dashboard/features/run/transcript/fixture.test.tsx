@@ -424,7 +424,6 @@ describe('a running agent step with events', () => {
     return (
       <StepDocuments
         runKey="run-1"
-        files={{ images: [], attachments: [], checkFiles: [] }}
         events={events}
         issues={new Map()}
         shownChecks={[]}

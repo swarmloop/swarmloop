@@ -8,6 +8,8 @@ import {
   runViewOf,
   settingsPath,
   settingsSectionOf,
+  tabOf,
+  tabWords,
 } from './view-paths';
 
 const none = { step: null, attempt: null, check: null };
@@ -95,5 +97,23 @@ describe('settings paths', () => {
   it('gives null without a section', () => {
     expect(settingsSectionOf('/settings')).toBeNull();
     expect(settingsSectionOf('/runs/k')).toBeNull();
+  });
+});
+
+describe('run tab word', () => {
+  it('reads each tab from the tab word and writes it back', () => {
+    for (const tab of ['subtasks', 'status', 'output', 'planner', 'brief'] as const) {
+      expect(tabOf(new URLSearchParams(tabWords(tab)))).toBe(tab);
+    }
+  });
+
+  it('reads no tab for a missing or an unknown word', () => {
+    expect(tabOf(new URLSearchParams())).toBeNull();
+    expect(tabOf(new URLSearchParams('tab=history'))).toBeNull();
+  });
+
+  it('is kept apart from the step, attempt and check path words', () => {
+    expect(runViewOf('/runs/k/implement/2/Tests')).toEqual({ step: 'implement', attempt: 2, check: 'Tests' });
+    expect(tabOf(new URLSearchParams('tab=output&other=1'))).toBe('output');
   });
 });

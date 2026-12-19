@@ -11,7 +11,9 @@ test('the run page shows its steps and the events of a step', async ({ page }) =
     await expect(page.getByText(step, { exact: true }).first()).toBeVisible();
   }
   await page.getByText('implement', { exact: true }).first().click();
+  await page.getByRole('tab', { name: /^Output/ }).click();
   await expect(page.getByText('npm').first()).toBeVisible();
+  await page.getByRole('tab', { name: /^Planner/ }).click();
   await expect(page.getByText('The plan is ready and implement is working on it.')).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   expect(await failedAnswers(responses)).toEqual([]);
@@ -73,6 +75,7 @@ test('picking a run on the left leaves the page and the list where they were, wi
 }) => {
   const responses = collectApiAnswers(page);
   await gotoAtSize(page, '/runs/run-active-01?in=swarmloop', { width: 1440, height: 900 });
+  await page.getByRole('tab', { name: /^Planner/ }).click();
   await expect(page.getByRole('textbox', { name: 'Message to the planner' })).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   const picked = page.locator('[data-nav]').filter({ hasText: 'Title of run-active-18' });

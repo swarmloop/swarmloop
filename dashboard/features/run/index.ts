@@ -1,4 +1,4 @@
-export { HistoryScreen } from './history/screen';
+export { HistoryScreen } from './history-screen';
 export { RunScreen } from './flow/run-screen';
 export { PassFailureNote } from './status/pass-failure-note';
 export { StepStateIcon } from './status/step-state-icon';
