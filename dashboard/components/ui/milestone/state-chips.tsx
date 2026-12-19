@@ -3,7 +3,7 @@ import type { OverviewScope } from '@contract/api';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import { alpha } from '@mui/material/styles';
-import { mainWords, stateWords } from '../../../components/ui/progress/scope-words';
+import { mainWords, stateWords } from '../progress/scope-words';
 import { spanWords } from '../../../lib/format/format';
 
 const CHIP_SX = {

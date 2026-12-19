@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import type { OverviewTaskCounts } from '@contract/api';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { plural } from '../../../lib/format/format';
+import { plural } from '../../lib/format/format';
 
 function Figure({ children }: { children: ReactNode }): ReactElement {
   return (

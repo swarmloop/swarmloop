@@ -45,6 +45,11 @@ for (const size of SIZES) {
 
         if (size.name === 'desktop') {
           await expect(list).toBeVisible();
+          const panel = page.locator('.MuiDrawer-paper', { has: list });
+          await expect(panel.getByRole('button', { name: '+ New' })).toBeVisible();
+          await expect(panel.getByRole('link', { name: 'All runs →' })).toHaveCount(0);
+          // The selected backlog's active runs only: its first active run is in the panel.
+          await expect(panel.getByText('Parity e2e harness: legacy admin').first()).toBeVisible();
           const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
           expect(overflow).toBeLessThanOrEqual(0);
         } else {

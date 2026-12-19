@@ -5,19 +5,20 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import Link from 'next/link';
+import type { OverviewBlock, OverviewMilestonePick } from '@contract/api';
 import {
   Links,
-  MilestoneHeading,
   MoneyTiles,
   ScopeCounts,
   SentBack,
-  StateChips,
-  TaskRing,
   TimeBlock,
+  useOverviewBacklog,
   useScope,
   WorkingNow,
 } from '../features/overview';
-import { MilestoneSwitch } from '../components/ui/progress/milestone-switch';
+import { MilestoneHeading } from '../components/ui/milestone/heading';
+import { MilestoneProgress } from '../components/ui/milestone/progress';
+import { MilestoneActions } from '../features/backlogs';
 import { useLiveBridge } from '../features/shell';
 import { Placeholders, useOverview } from '../features/stats';
 import { HOSTS } from './login/hosts';
@@ -33,7 +34,7 @@ const PAGE_SX = {
     alignItems: 'start',
   },
   '@container (min-width: 900px)': {
-    '& .overview-heading': { gridTemplateColumns: 'minmax(0, 1fr) auto' },
+    '& .overview-heading': { gridTemplateColumns: 'minmax(0, 1fr) 360px' },
   },
   '& *': { overflowWrap: 'anywhere' },
 } as const;
@@ -42,7 +43,7 @@ function EmptyState(): ReactElement {
   return (
     <Box>
       <Typography variant="body2" color="text.secondary">
-        No runs yet. New run, top right, starts one.
+        No runs yet. + New, at the top of the runs panel, starts one.
       </Typography>
       <Button component={Link} href="/connections" variant="outlined" size="small" sx={{ mt: 1 }}>
         {`Connect ${Object.values(HOSTS)
@@ -50,6 +51,28 @@ function EmptyState(): ReactElement {
           .join(' or ')}`}
       </Button>
     </Box>
+  );
+}
+
+/** The progress card of the selected backlog's milestone, with the actions its owner and signed-in people have; it is drawn when the backlog's view is read. */
+function BacklogProgress({
+  backlog,
+  pick,
+  block,
+}: {
+  backlog: string;
+  pick: OverviewMilestonePick | null;
+  block: OverviewBlock;
+}): ReactElement | null {
+  const { view, owner, login, onView } = useOverviewBacklog(backlog);
+  if (view === null) return null;
+  return (
+    <MilestoneProgress
+      block={block}
+      mergeMode={view.mergeMode}
+      paused={view.paused}
+      actions={<MilestoneActions view={view} block={block} pick={pick} owner={owner} login={login} onView={onView} />}
+    />
   );
 }
 
@@ -68,21 +91,22 @@ export default function HomePage(): ReactElement {
         {ready ? null : <Placeholders count={4} height={96} testId="overview-placeholder" grid={false} />}
         {ready && view && scope && block ? (
           <>
-            <MilestoneSwitch scope={scope} selected={milestone} onSelect={setMilestone} />
             <Box className="overview-heading">
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                <MilestoneHeading scope={scope} milestone={milestone} />
-                <StateChips scope={scope} />
+              <MilestoneHeading scope={scope} pick={milestone} onSelect={setMilestone} />
+              {scope.backlog === null ? null : (
+                <BacklogProgress backlog={scope.backlog} pick={milestone} block={block} />
+              )}
+              <Box sx={{ gridColumn: '1 / -1' }}>
                 <ScopeCounts tasks={block.tasks} />
-              </Box>
-              <Box sx={{ width: 210, maxWidth: '100%' }}>
-                <TaskRing tasks={block.tasks} />
               </Box>
             </Box>
             <TimeBlock time={block.time} />
             <MoneyTiles money={block.money} />
             <SentBack sentBack={block.sentBack} />
-            <WorkingNow runs={scope.working.runs} count={scope.working.count} />
+            <WorkingNow
+              runs={scope.working.runs.map((run) => ({ ...run, backlog: scope.backlog ?? undefined }))}
+              count={scope.working.count}
+            />
           </>
         ) : null}
         {loaded && all === 0 ? <EmptyState /> : null}

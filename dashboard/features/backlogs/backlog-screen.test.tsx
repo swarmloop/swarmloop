@@ -113,7 +113,9 @@ describe('BacklogScreen', () => {
     expect(await screen.findByRole('heading', { name: 'One look' })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Backlog' })).toBeNull();
     expect(screen.getByRole('group', { name: 'Milestone' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Milestone state' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Milestone heading' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Milestone progress' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Repositories' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /^Tasks/, selected: true })).toBeInTheDocument();
     for (const section of ['RUNNING', 'UP NEXT', 'MERGED']) {
       expect(screen.getByRole('region', { name: section })).toBeInTheDocument();
@@ -210,7 +212,7 @@ describe('BacklogScreen scenario', () => {
     expect(window.location.search).toBe('?milestone=2');
     expect(await screen.findByRole('heading', { name: 'Reports' })).toBeInTheDocument();
     expect(screen.getByText('Rebuild the monthly reports.')).toBeInTheDocument();
-    expect(screen.getByText('Not started')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Not started' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Tasks 9' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'All milestones' }));

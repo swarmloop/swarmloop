@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Shell } from '../features/shell';
-import { getBacklogFigures, listBacklogs } from '../lib/endpoints/backlog-endpoints';
-import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../lib/endpoints/endpoints';
+import { getBacklog, getBacklogChat, getBacklogFigures, listBacklogs } from '../lib/endpoints/backlog-endpoints';
+import { getDoneLately, getFlow, getOverview, getReadiness, getSession, listRuns } from '../lib/endpoints/endpoints';
+import { backlogChatView, backlogView } from '../test/fixtures/backlog-fixtures';
 import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
 import { overviewView } from '../test/fixtures/overview-fixtures';
 import { overviewScopes } from '../test/fixtures/overview-scopes';
@@ -16,8 +17,14 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   getFlow: vi.fn(),
   getDoneLately: vi.fn(),
   getOverview: vi.fn(),
+  getSession: vi.fn(),
 }));
-vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn(), getBacklogFigures: vi.fn() }));
+vi.mock('../lib/endpoints/backlog-endpoints', () => ({
+  listBacklogs: vi.fn(),
+  getBacklogFigures: vi.fn(),
+  getBacklog: vi.fn(),
+  getBacklogChat: vi.fn(),
+}));
 vi.mock('../lib/live', async () => (await import('../test/environment/fake-socket')).fakeLive());
 
 const LONG_TITLE = 'A milestone title that is much longer than any column and must wrap instead of being cut '.repeat(
@@ -36,6 +43,9 @@ beforeEach(() => {
   vi.mocked(getDoneLately).mockResolvedValue([]);
   vi.mocked(listBacklogs).mockResolvedValue([]);
   vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());
+  vi.mocked(getBacklog).mockImplementation(async (name) => backlogView({ name, owner: 'ada' }));
+  vi.mocked(getBacklogChat).mockResolvedValue(backlogChatView());
+  vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
   vi.mocked(getOverview).mockResolvedValue({ ...overviewView(), range: 'all', scopes });
 });
 
@@ -62,19 +72,19 @@ function pageCss(): string {
 }
 
 describe('Overview layout', () => {
-  it('sets the ring beside the heading from the md width of its own area, one column below it', async () => {
+  it('sets the progress card beside the heading from the md width of its own area, one column below it', async () => {
     renderPage();
     const page = await pageRoot();
     const heading = await screen.findByRole('heading', { level: 1 });
     const row = heading.closest('.overview-heading') as HTMLElement;
     expect(row).not.toBeNull();
-    expect(row.querySelector('[role="img"]')).not.toBeNull();
+    expect(await within(row).findByRole('region', { name: 'Milestone progress' })).toBeInTheDocument();
     expect(getComputedStyle(row).gridTemplateColumns).toBe('minmax(0, 1fr)');
     expect(getComputedStyle(page).containerType).toBe('inline-size');
     const css = pageCss();
     expect(css).toContain('@container (min-width: 900px)');
     expect(css).toMatch(
-      /@container \(min-width: 900px\)\{[^}]*\.overview-heading\{grid-template-columns:minmax\(0, 1fr\) auto/,
+      /@container \(min-width: 900px\)\{[^}]*\.overview-heading\{grid-template-columns:minmax\(0, 1fr\) 360px/,
     );
     expect(css).not.toMatch(/@media[^{]*\{[^}]*overview-heading/);
   });
