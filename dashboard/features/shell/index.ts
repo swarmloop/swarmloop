@@ -1,5 +1,6 @@
 export { ConfirmDialog } from './confirm-dialog';
 export { Account } from './account/index';
+/** @public Read by features/backlogs/data, a folder knip does not scan because .gitignore lists `data/`. */
 export { useSession } from './account/use-session';
 export { PauseBanner } from './pause-banner';
 export { BacklogPicker } from './backlog-picker';

@@ -5,7 +5,7 @@ import type { RunSummary, TaskEntry } from '@contract/api';
 import type { RunState } from '@contract/states/run-state';
 import type { SubtaskStatus } from '@contract/steps/subtask';
 import { nested } from '@contract/views/run-list';
-import { localTime, when } from '../../../../../lib/format/format';
+import { localTime } from '../../../../../lib/format/format';
 import { RunList } from '../../../../runs';
 import { LiveBridgeProvider } from '../../../../shell';
 import { runSummary } from '../../../../../test/fixtures/fixtures';
@@ -317,55 +317,16 @@ describe('TaskLayers', () => {
     expect(onSkip).toHaveBeenCalledWith('t5');
   });
 
-  it('shows the merge queue and the decisions, and hides them when empty', () => {
+  it('shows the merge queue, and hides it when empty', () => {
     const { rerender } = render(
-      <TaskLayers
-        now={0}
-        tasks={tasks}
-        mergeQueue={[{ id: 't3', title: 'Send it' }]}
-        decisions={[
-          {
-            task: 'Store times',
-            at: '2026-11-21T08:18:04.107Z',
-            text: 'use `UTC`',
-            taskId: 'a',
-            item: 'r1',
-          },
-        ]}
-        onSkip={vi.fn()}
-      />,
+      <TaskLayers now={0} tasks={tasks} mergeQueue={[{ id: 't3', title: 'Send it' }]} onSkip={vi.fn()} />,
     );
 
     expect(within(screen.getByRole('region', { name: 'Merge queue' })).getByText('Send it')).toBeInTheDocument();
-    const decisions = screen.getByRole('region', { name: 'Decisions' });
-    expect(decisions).toHaveTextContent('Decisions');
-    expect(within(decisions).getByText('UTC').tagName).toBe('CODE');
-    expect(decisions).toHaveTextContent(`Store times · ${when('2026-11-21T08:18:04.107Z')} · use UTC`);
-    expect(decisions).not.toHaveTextContent('2026-11-21T08');
-    expect(decisions).not.toHaveTextContent('r1');
-    expect(within(decisions).getByLabelText('task a · decision r1 · 2026-11-21T08:18:04.107Z')).toBeInTheDocument();
 
     rerender(<TaskLayers now={0} tasks={tasks} onSkip={vi.fn()} />);
 
     expect(screen.queryByRole('region', { name: 'Merge queue' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Decisions' })).not.toBeInTheDocument();
-  });
-
-  it('leaves the time out of a decision with none, and folds more than six decisions', async () => {
-    const decisions = Array.from({ length: 7 }, (_, index) => ({
-      task: 'Plan',
-      at: null,
-      text: `choice ${index}`,
-      taskId: '',
-      item: null,
-    }));
-    render(<TaskLayers now={0} tasks={tasks} decisions={decisions} onSkip={vi.fn()} />);
-    const region = screen.getByRole('region', { name: 'Decisions' });
-
-    expect(region).toHaveTextContent('Plan · choice 0');
-    expect(region).not.toHaveTextContent('choice 6');
-    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'Show all' }));
-    expect(region).toHaveTextContent('choice 6');
   });
 
   it('gives the same task order in the run list and in the Tasks section', async () => {

@@ -14,6 +14,7 @@ const WAITED_MS = 30_000;
 interface StepEvidence {
   events: StepEvent[] | null;
   eventsError: string | null;
+  retryEvents: () => void;
   run: { events: StepEvent[] | null };
   waited: boolean;
   problems: { firstId: string | null; count: number } | null;
@@ -22,14 +23,14 @@ interface StepEvidence {
 
 /** The events of the step, and the events of the whole run when the step needs them: problems and issue links come from them. */
 export function useStepEvidence(runKey: string, step: string, view: StepView | null, attempt: number): StepEvidence {
-  const { events, error: eventsError } = useStepEvents(runKey, step, view?.eventsCursor ?? null);
+  const { events, error: eventsError, retry: retryEvents } = useStepEvents(runKey, step, view?.eventsCursor ?? null);
   // The source of a returned issue is another step, so its events are read only when this step took a handoff.
   const received = events?.some((event) => event.kind === 'handoff.received') ?? false;
   const waited = (view?.visits[attempt]?.preparedMs ?? 0) > WAITED_MS;
   const run = useStepEvents(runKey, null, received || waited ? (view?.eventsCursor ?? null) : null);
   const problems = useMemo(() => (events ? problemSummary(events) : null), [events]);
   const issues = useMemo(() => issueLinks(run.events ?? []), [run.events]);
-  return { events, eventsError, run, waited, problems, issues };
+  return { events, eventsError, retryEvents, run, waited, problems, issues };
 }
 
 /** The slowest server command before the visit, when the wait before it was long enough to be read. */

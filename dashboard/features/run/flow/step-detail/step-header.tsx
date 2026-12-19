@@ -5,7 +5,8 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { commandSummary } from '../../check-commands';
 import type { StepView } from '@contract/api';
-import { Description, ProblemLink, StepActions, VisitMetrics, VisitSelector } from './step-header-parts';
+import { checksStatusWord } from '../../check-commands';
+import { Description, StepActions, VisitMetrics, VisitSelector } from './step-header-parts';
 
 export function StepHeader({
   runKey,
@@ -22,11 +23,8 @@ export function StepHeader({
   label,
   shownDuration,
   shownAttempt,
-  problemId: problem,
-  problemCount,
   commands,
   preparing = false,
-  slowestPrepared = null,
 }: {
   runKey: string;
   step: string;
@@ -42,16 +40,10 @@ export function StepHeader({
   label: string;
   shownDuration: number;
   shownAttempt: number;
-  /** The `eventId` of the first problem the step recorded. */
-  problemId: string | null;
-  /** How many problems the step recorded: the number the transcript chip shows. */
-  problemCount: number;
   /** The checks step: how many of the commands that run passed, how many were skipped, and which one took longest. */
   commands?: ReturnType<typeof commandSummary>;
   /** This step is the one the run works on, and it has not recorded a visit yet. */
   preparing?: boolean;
-  /** The slowest server command between the previous visit's end and this visit's first event. */
-  slowestPrepared?: { command: string; ms: number } | null;
 }): ReactElement {
   const server = view.descriptor.kind === 'server';
   const replay = Boolean(onReplay) && step !== 'done' && label !== 'returned';
@@ -62,6 +54,7 @@ export function StepHeader({
         <StepActions
           step={step}
           runStatus={runStatus}
+          state={visit ? checksStatusWord(label, commands) : null}
           replay={replay}
           both={both}
           label={label}
@@ -74,12 +67,6 @@ export function StepHeader({
           <VisitSelector view={view} attempt={attempt} runKey={runKey} runStatus={runStatus} step={step} />
         ) : null}
       </Box>
-      {server ? null : (
-        <Typography sx={{ mt: 0.5, fontSize: 12, color: 'text.secondary' }}>
-          <Description descriptor={view.descriptor} visit={visit} />
-        </Typography>
-      )}
-      {problem ? <ProblemLink problem={problem} count={problemCount} /> : null}
       {visit ? (
         <VisitMetrics
           visit={visit}
@@ -88,12 +75,25 @@ export function StepHeader({
           commands={commands}
           shownAttempt={shownAttempt}
           shownDuration={shownDuration}
-          slowestPrepared={slowestPrepared}
+          lead={
+            server || !(view.descriptor.agent || view.descriptor.reviewers) ? null : (
+              <Box component="span">
+                <Description descriptor={view.descriptor} visit={visit} />
+              </Box>
+            )
+          }
         />
       ) : (
-        <Typography color="text.secondary" sx={{ mt: 1 }}>
-          {preparing ? 'preparing' : 'This step has not run.'}
-        </Typography>
+        <>
+          {server ? null : (
+            <Typography sx={{ mt: 0.5, fontSize: 12, color: 'text.secondary' }}>
+              <Description descriptor={view.descriptor} visit={undefined} />
+            </Typography>
+          )}
+          <Typography color="text.secondary" sx={{ mt: 1 }}>
+            {preparing ? 'preparing' : 'This step has not run.'}
+          </Typography>
+        </>
       )}
     </>
   );

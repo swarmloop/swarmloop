@@ -1,25 +1,18 @@
-import type { ReactElement } from 'react';
-import DataUsage from '@mui/icons-material/DataUsage';
-import ErrorOutline from '@mui/icons-material/ErrorOutline';
-import Memory from '@mui/icons-material/Memory';
-import Paid from '@mui/icons-material/Paid';
-import Schedule from '@mui/icons-material/Schedule';
+import type { ReactElement, ReactNode } from 'react';
 import Undo from '@mui/icons-material/Undo';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Link from '@mui/material/Link';
+import Chip from '@mui/material/Chip';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { duration } from '../../../../lib/format/format';
 import { runPath } from '../../../../lib/view-paths';
 import { useViewUrl } from '../../../../lib/view-url';
 import { statusColor } from '../../../../lib/appearance/theme';
-import { AttemptSelector } from '../../history/attempt-selector';
+import { AttemptSelector } from '../../logs/attempt-selector';
 import { stepState } from '@contract/states/step-state';
 import { toneColor } from '../../../../components/ui/status/tone-color';
 import { stepLabel } from '../../status/phases';
-import { problemId } from '../../transcript/cards/problem-card';
-import { problemsLabel } from '../../transcript/feed';
 import type { StepMetricKind } from '../../status/step-metrics';
 import { stepMetrics } from '../../status/step-metrics';
 import type { commandSummary } from '../../check-commands';
@@ -30,12 +23,12 @@ import type { StepDescriptor, StepView } from '@contract/api';
 /** A wait between two steps is shown from this long on. */
 const PREPARED_SHOWN_MS = 30_000;
 
-const stepMetricIcon: Partial<Record<StepMetricKind, typeof Schedule>> = {
-  duration: Schedule,
-  memory: Memory,
-  spend: Paid,
-  'tokens-in': DataUsage,
-  'tokens-out': DataUsage,
+/** The word before a figure, as the figures line of the panel reads it; the token counts carry their own `in` and `out`. */
+const stepMetricWord: Partial<Record<StepMetricKind, string>> = {
+  duration: 'time',
+  memory: 'memory',
+  spend: 'cost',
+  'tokens-in': 'tokens',
 };
 
 /** `<runtime> · <model> · <effort>` for an agent step, and the reviewers of code review. The model id is code. */
@@ -76,10 +69,24 @@ function CommandsLine({ summary }: { summary: ReturnType<typeof commandSummary> 
   );
 }
 
-/** The step name, the failed word of the run, and the Retry / Run again and Resume buttons. */
+const stateColor = (state: string): string =>
+  state === 'returned' ? toneColor(stepState(state, null).tone) : statusColor(state);
+
+/** The dot before the state word of the chip. */
+function StateDot(): ReactElement {
+  return (
+    <Box
+      component="span"
+      sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'currentcolor', ml: '8px !important' }}
+    />
+  );
+}
+
+/** The step name with its state chip, the failed word of the run, and the Retry / Run again and Resume buttons. */
 export function StepActions({
   step,
   runStatus,
+  state,
   replay,
   both,
   label,
@@ -90,6 +97,8 @@ export function StepActions({
 }: {
   step: string;
   runStatus?: string;
+  /** The state word of the shown visit; none while the step has not run. */
+  state: string | null;
   replay: boolean;
   both: boolean;
   label: string;
@@ -101,6 +110,18 @@ export function StepActions({
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
       <Typography>{stepLabel(step)}</Typography>
+      {state ? (
+        <Chip
+          size="small"
+          icon={state === 'returned' ? <Undo /> : <StateDot />}
+          label={state}
+          sx={{
+            color: stateColor(state),
+            bgcolor: 'color-mix(in srgb, currentcolor 14%, transparent)',
+            '& .MuiChip-icon': { color: 'inherit' },
+          }}
+        />
+      ) : null}
       {!step.startsWith('code-review-') && runStatus === 'failed' ? (
         <Typography sx={{ fontSize: 12, color: statusColor(runStatus) }}>{runStatus}</Typography>
       ) : null}
@@ -140,6 +161,7 @@ export function VisitSelector({
   return (
     <Box sx={{ flex: '1 1 auto', minWidth: 0, display: 'flex', justifyContent: 'flex-end' }}>
       <AttemptSelector
+        caption=""
         items={view.visits.map((item, index) => {
           const status = shownStatus(
             item.status,
@@ -168,24 +190,7 @@ export function VisitSelector({
   );
 }
 
-/** The link that scrolls to the first problem card of the step. */
-export function ProblemLink({ problem, count }: { problem: string; count: number }): ReactElement {
-  return (
-    <Link
-      href={`#${problemId(problem)}`}
-      onClick={(event) => {
-        event.preventDefault();
-        document.getElementById(problemId(problem))?.scrollIntoView({ block: 'center' });
-      }}
-      sx={{ fontSize: 13, color: 'error.main', display: 'inline-flex', alignItems: 'center', gap: 0.5 }}
-    >
-      <ErrorOutline sx={{ fontSize: 16 }} />
-      {problemsLabel(count)}
-    </Link>
-  );
-}
-
-/** The metrics of a visit: the wait before it, the checks line and the status, time and cost chips. */
+/** The figures of a visit on one line: the model, the wait before it, the checks line, the time, cost and tokens. */
 export function VisitMetrics({
   visit,
   server,
@@ -193,7 +198,7 @@ export function VisitMetrics({
   commands,
   shownAttempt,
   shownDuration,
-  slowestPrepared,
+  lead,
 }: {
   visit: StepView['visits'][number];
   server: boolean;
@@ -201,7 +206,8 @@ export function VisitMetrics({
   commands?: ReturnType<typeof commandSummary>;
   shownAttempt: number;
   shownDuration: number;
-  slowestPrepared: { command: string; ms: number } | null;
+  /** What the line starts with: the model of an agent step. */
+  lead?: ReactNode;
 }): ReactElement {
   return (
     <Box
@@ -216,11 +222,9 @@ export function VisitMetrics({
         color: 'text.secondary',
       }}
     >
+      {lead}
       {visit.preparedMs && visit.preparedMs > PREPARED_SHOWN_MS ? (
-        <Box component="span">
-          prepared in {duration(visit.preparedMs)}
-          {slowestPrepared ? ` · slowest: ${slowestPrepared.command} ${duration(slowestPrepared.ms)}` : ''}
-        </Box>
+        <Box component="span">prepared in {duration(visit.preparedMs)}</Box>
       ) : null}
       {commands ? <CommandsLine summary={commands} /> : null}
       {stepMetrics({
@@ -232,30 +236,21 @@ export function VisitMetrics({
         tokensOut: visit.tokensOut,
         usd: visit.usd,
         memPeak: visit.memPeak,
-      }).map((item) => {
-        const Icon = item.kind === 'status' && label === 'returned' ? Undo : stepMetricIcon[item.kind];
-        return (
-          <Tooltip key={item.tip} title={item.tip}>
-            <Box
-              component="span"
-              sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 0.5,
-                color:
-                  item.kind === 'status'
-                    ? label === 'returned'
-                      ? toneColor(stepState(label, null).tone)
-                      : statusColor(label)
-                    : undefined,
-              }}
-            >
-              {Icon ? <Icon sx={{ fontSize: 16 }} /> : null}
-              {item.text}
-            </Box>
-          </Tooltip>
-        );
-      })}
+      })
+        .filter((item) => item.kind !== 'status' && item.kind !== 'attempt')
+        .map((item) => {
+          const word = stepMetricWord[item.kind];
+          return (
+            <Tooltip key={item.tip} title={item.tip}>
+              <Box component="span" sx={{ display: 'inline-flex', gap: 0.75 }}>
+                {word ? <span>{word}</span> : null}
+                <Box component="span" sx={{ fontFamily: 'var(--font-mono)', color: 'text.primary' }}>
+                  {item.text}
+                </Box>
+              </Box>
+            </Tooltip>
+          );
+        })}
     </Box>
   );
 }

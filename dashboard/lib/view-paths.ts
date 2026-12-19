@@ -55,6 +55,23 @@ export const runViewOf = (pathname: string): RunView => {
   return { step, attempt: number, check: number === null ? null : (check ?? null) };
 };
 
+const RUN_TABS = ['subtasks', 'status', 'output', 'planner', 'brief'] as const;
+
+/** A tab of the step panel on the run page. */
+export type RunTab = (typeof RUN_TABS)[number];
+
+/** The query word that names the open tab. */
+const TAB_WORD = 'tab';
+
+/** The open tab a run's query words name; null when there is none or the word is not a tab. */
+export const tabOf = (words: URLSearchParams): RunTab | null => {
+  const word = words.get(TAB_WORD);
+  return RUN_TABS.find((tab) => tab === word) ?? null;
+};
+
+/** The change of the query words that opens a tab, to hand to `useViewUrl().go`. */
+export const tabWords = (tab: RunTab): Record<string, string> => ({ [TAB_WORD]: tab });
+
 /** The path of a run's history, with the visit open in it. */
 export const historyPath = (key: string, visit?: HistoryVisit): Route =>
   visit === undefined ? build('runs', key, HISTORY) : build('runs', key, HISTORY, visit.step, String(visit.attempt));

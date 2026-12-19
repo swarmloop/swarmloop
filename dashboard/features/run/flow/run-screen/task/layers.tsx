@@ -4,7 +4,7 @@ import Button from '@mui/material/Button';
 import LinearProgress from '@mui/material/LinearProgress';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import type { DecisionView, TaskEntry } from '@contract/api';
+import type { TaskEntry } from '@contract/api';
 import { epicFigures } from '@contract/steps/epic-figures';
 import { needsPerson } from '@contract/states/state-words';
 import { unmetDepends } from '@contract/steps/subtask';
@@ -12,7 +12,6 @@ import { orderTasks, taskGroup } from '@contract/steps/task-order';
 import type { PlanRevision } from '@contract/backlog/plan-chat';
 import { markOf } from '../../../conversation/entries/revision-marks';
 import { duration, money } from '../../../../../lib/format/format';
-import { TaskDecisions } from './decisions';
 import { TaskRow } from './row';
 
 /** The titles of the tasks that depend on `task`. */
@@ -26,14 +25,13 @@ function tasksLine(total: number, merged: number, skipped: number): string {
   return `${total} tasks, ${done}${skipped > 0 ? `, ${skipped} skipped` : ''}`;
 }
 
-/** The tasks of a split plan: the open ones in the shared task order, the merged and skipped ones folded into one line, then the merge queue and the decisions. `epic` is set once a task has started, with the parent's own cost in `ownUsd`. */
+/** The tasks of a split plan: the open ones in the shared task order, the merged and skipped ones folded into one line, then the merge queue. `epic` is set once a task has started, with the parent's own cost in `ownUsd`. */
 export function TaskLayers({
   tasks: planned,
   now,
   epic,
   ownUsd = 0,
   mergeQueue,
-  decisions,
   onSkip,
   revision = null,
 }: {
@@ -42,7 +40,6 @@ export function TaskLayers({
   epic?: { usd: number; durationMs: number };
   ownUsd?: number;
   mergeQueue?: { id: string; title: string }[];
-  decisions?: DecisionView[];
   onSkip: (taskId: string) => Promise<unknown>;
   /** The latest plan change: the tasks it added or changed are marked. */
   revision?: PlanRevision | null;
@@ -125,7 +122,6 @@ export function TaskLayers({
           ))}
         </Box>
       ) : null}
-      {decisions ? <TaskDecisions decisions={decisions} /> : null}
     </Box>
   );
 }
