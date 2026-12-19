@@ -3,11 +3,15 @@ import type { ClientToServerEvents, ServerToClientEvents } from '@contract/views
 /** The reads a page watches: the server answers each with the parts of its own answer, on the message of the same name. */
 export type WatchName = 'step' | 'transcript' | 'readiness' | 'figures' | 'signIn' | 'remote' | 'runs';
 
-/** The watched reads whose parts arrive on a message of their own; the parts of `runs` come with the run list's messages. */
-export type WatchMessageName = Exclude<WatchName, 'runs'>;
+/**
+ * The messages the bridge hands to listeners by name: the watched reads whose parts arrive on a message of their own
+ * (the parts of `runs` come with the run list's messages), and the step events a run page gets in its room.
+ */
+export type WatchMessageName = Exclude<WatchName, 'runs'> | 'events';
 
 /** The names the bridge listens to, one `socket.on` each. */
 export const WATCH_MESSAGES: readonly WatchMessageName[] = [
+  'events',
   'step',
   'transcript',
   'readiness',

@@ -1,6 +1,7 @@
 import type { FlowView, RemoteListView, StatsView, StepView } from '../api';
 import type { LiveBacklog } from '../backlog/chat';
 import type { BacklogFiguresView } from '../backlog/figures';
+import type { StepEvent } from '../steps/step-events';
 import type { SignInView } from '../people/connections';
 import type { RawLogEvent } from '../readable-log/raw-page';
 import type { ListChanges } from './list-changes';
@@ -67,11 +68,11 @@ export type LiveFlow = { key: string } & ViewPart<FlowView>;
 /** What a Stats watcher is sent: a part of the report for its days, or why the report could not be worked out. */
 export type LiveStats = { days: number; part: ViewPart<StatsView> } | { days: number; failed: string };
 
-/** The last event a step appended; the client reads what is new with `after`. */
+/** The events a step appended, as the part of its step events read that adds them. */
 export interface LiveEvents {
   key: string;
   step: string;
-  seq: number;
+  part: ListPart<StepEvent>;
 }
 
 /** A run's spend, tokens and peaks as totals (stored plus open), sent apart from the run page. The client replaces numbers, never adds. */

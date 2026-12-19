@@ -23,7 +23,7 @@ afterEach(cleanup);
 const done = (seq: number) => stepEvent(seq, { kind: 'attempt.finished', route: 'next', summary: `done ${seq}` });
 
 function Probe() {
-  const { events } = useStepEvents('run-1', 'implement', 3, false);
+  const { events } = useStepEvents('run-1', 'implement', 3);
   return events ? <p>{events.map((event) => event.seq).join(',')}</p> : <p>loading</p>;
 }
 
