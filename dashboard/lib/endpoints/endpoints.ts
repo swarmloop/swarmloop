@@ -4,6 +4,7 @@ import type {
   CreateRepositoryBody,
   ConnectionsView,
   CreateRunBody,
+  DocumentView,
   FlowView,
   HistoryView,
   MeView,
@@ -21,6 +22,8 @@ import type {
   TicketKeysBody,
   TicketKeysView,
 } from '@contract/api';
+import type { ConversationView } from '@contract/backlog/plan-chat';
+import type { RunBriefView } from '@contract/views/run-brief';
 import type { CommandAccepted, CommandView } from '@contract/commands/command';
 import type { UploadView } from '@contract/documents/attachments';
 import type { ConnectionCard, IntegrationCardsView, SignInView } from '@contract/people/connections';
@@ -117,6 +120,14 @@ export const getOverview = (range: OverviewRange, tz: number): Promise<OverviewV
 /** The latest finished items of the Overview's Done lately, newest first. */
 export const getDoneLately = (): Promise<DoneLatelyItem[]> => api<DoneLatelyItem[]>('/overview/done');
 export const getFlow = (key: string): Promise<FlowView> => api<FlowView>(run(key));
+/** The conversation of a run: its plan chat with the questions and answers. */
+export const getConversation = (key: string): Promise<ConversationView> =>
+  api<ConversationView>(`${run(key)}/conversation`);
+/** The brief of a run with its plan, the plan's latest revision and, for an epic, the contract's decisions. */
+export const getBrief = (key: string): Promise<RunBriefView> => api<RunBriefView>(`${run(key)}/brief`);
+/** The latest stored document of one kind of a run; the server answers 404 when there is none. */
+export const getDocument = (key: string, kind: string): Promise<DocumentView> =>
+  api<DocumentView>(`${run(key)}/documents/${encodeURIComponent(kind)}`);
 export const getStep = (key: string, name: string): Promise<StepView> => api<StepView>(step(key, name));
 /** The events asked for in one page: the server's MAX_LIMIT. */
 const EVENT_PAGE = 500;

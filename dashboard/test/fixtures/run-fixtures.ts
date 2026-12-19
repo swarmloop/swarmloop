@@ -1,4 +1,7 @@
 import type { CheckCommandView, FlowView, HistoryView, RunSummary, StepView } from '@contract/api';
+import type { ConversationView, PlanRevision } from '@contract/backlog/plan-chat';
+import { requirementsView } from '@contract/documents/requirements-view';
+import type { RunBriefView } from '@contract/views/run-brief';
 import type { RunFilesView } from '@contract/documents/run-files';
 import type { StepEvent, StepEventPage } from '@contract/steps/step-events';
 import { PHASE_STEPS, PHASES, STEPS } from '@contract/steps/steps';
@@ -28,6 +31,33 @@ export const ACTIVE_RUN_KEYS = Array.from(
   (_, index) => `run-active-${String(index + 1).padStart(2, '0')}`,
 );
 
+/** The conversation of the run: the plan chat the page and the conversation read both answer. */
+export function runConversation(): ConversationView {
+  return {
+    composer: 'plan',
+    replying: false,
+    entries: [
+      {
+        key: 'message-1',
+        role: 'person',
+        author: 'fixture',
+        text: 'Please check the run page after the change.',
+        at: '2026-01-01T11:00:00.000Z',
+        state: 'taken',
+      },
+      {
+        key: 'reply-1',
+        role: 'planner',
+        text: 'The plan is ready and implement is working on it.',
+        at: '2026-01-01T11:01:00.000Z',
+        state: 'taken',
+      },
+    ],
+    revisions: [],
+    questions: [],
+  };
+}
+
 /** The run of the Overview's working row, with every step of the flow: those before implement are done. */
 export function runFlow(key: string = RUN_KEY): FlowView {
   const { eta, ...summary } = workingRun(key);
@@ -41,29 +71,7 @@ export function runFlow(key: string = RUN_KEY): FlowView {
     eta,
     files: runFiles(),
     sentence: `Title of ${key} is running.`,
-    conversation: {
-      composer: 'plan',
-      replying: false,
-      entries: [
-        {
-          key: 'message-1',
-          role: 'person',
-          author: 'fixture',
-          text: 'Please check the run page after the change.',
-          at: '2026-01-01T11:00:00.000Z',
-          state: 'taken',
-        },
-        {
-          key: 'reply-1',
-          role: 'planner',
-          text: 'The plan is ready and implement is working on it.',
-          at: '2026-01-01T11:01:00.000Z',
-          state: 'taken',
-        },
-      ],
-      revisions: [],
-      questions: [],
-    },
+    conversation: runConversation(),
     phases: PHASES.map((phase) => ({
       phase,
       steps: PHASE_STEPS[phase].map((name) => ({
@@ -167,4 +175,36 @@ export function runHistory(): HistoryView {
   return historyView({
     launches: [{ phases: [...PHASES], fromStep: null, createdAt: '2026-01-01T00:00:00.000Z' }],
   });
+}
+
+/** The requirements document the run stored, as the server keeps it. */
+const REQUIREMENTS = JSON.stringify({
+  prompt: 'Show the run page the way the pictures draw it.',
+  tickets: [{ key: 'PROJ-30', summary: 'Ship the field', url: 'https://jira.example/browse/PROJ-30' }],
+  plan: { name: 'Run page', overview: 'One panel with tabs.', items: ['Header: one card of figures'], approved: true },
+});
+
+const PLAN_REVISION: PlanRevision = {
+  version: 1,
+  reason: 'The person asked for a change',
+  summary: 'The header item was made smaller.',
+  added: [],
+  changed: ['Header: one card of figures'],
+  dropped: [],
+  at: '2026-01-01T11:02:00.000Z',
+};
+
+/** What the Brief & plan tab reads for the run: its brief, its plan, the plan's latest revision and no decisions, as the run is no epic. */
+export function runBrief(key: string = RUN_KEY): RunBriefView {
+  return {
+    brief: runFlow(key).brief,
+    requirements: requirementsView(REQUIREMENTS),
+    planRevision: PLAN_REVISION,
+    decisions: [],
+  };
+}
+
+/** The latest stored document of a kind of the run; undefined for a kind the run stored none of. */
+export function runDocument(kind: string): { kind: string; body: string; createdAt: string } | undefined {
+  return kind === 'requirements' ? { kind, body: REQUIREMENTS, createdAt: '2026-01-01T10:00:00.000Z' } : undefined;
 }

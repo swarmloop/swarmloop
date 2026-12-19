@@ -2,7 +2,8 @@ import type { ClientToServerEvents, ServerToClientEvents } from '@contract/views
 import type { RunsQuery } from '@contract/views/run-list';
 
 /** The reads a page watches: the server answers each with the parts of its own answer, on the message of the same name. */
-export type WatchName = 'step' | 'transcript' | 'readiness' | 'figures' | 'signIn' | 'remote' | 'runs';
+export type WatchName =
+  'step' | 'transcript' | 'conversation' | 'brief' | 'readiness' | 'figures' | 'signIn' | 'remote' | 'runs';
 
 /**
  * The messages the bridge hands to listeners by name: the watched reads whose parts arrive on a message of their own
@@ -17,6 +18,8 @@ export const WATCH_MESSAGES: readonly WatchMessageName[] = [
   'command',
   'step',
   'transcript',
+  'conversation',
+  'brief',
   'readiness',
   'figures',
   'signIn',

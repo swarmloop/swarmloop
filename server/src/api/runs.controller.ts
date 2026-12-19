@@ -1,9 +1,12 @@
 import { PERSON_RESUME } from '../pipeline/commands/resume-sender';
+import type { ConversationView } from '../contract/backlog/plan-chat';
+import type { RunBriefView } from '../contract/views/run-brief';
 import { Body, Controller, Delete, Get, Header, Headers, Param, Post, Query, Res } from '@nestjs/common';
 import {
   AddProjectBody,
   AnswersBody,
   CreateRunBody,
+  DocumentView,
   FlowView,
   HistoryView,
   ProjectsView,
@@ -26,6 +29,7 @@ import {
   eventsQuery,
   idParam,
   keyParam,
+  kindParam,
   logQuery,
   replayBody,
   resumeBody,
@@ -130,6 +134,24 @@ export class RunsController {
     @Param('step', input(stepPageParam)) step: string,
   ): Promise<StepView> {
     return this.queries.step(key, step);
+  }
+
+  @Get('runs/:key/conversation')
+  conversation(@Param('key', input(keyParam)) key: string): Promise<ConversationView> {
+    return this.queries.conversation(key);
+  }
+
+  @Get('runs/:key/brief')
+  brief(@Param('key', input(keyParam)) key: string): Promise<RunBriefView> {
+    return this.queries.brief(key);
+  }
+
+  @Get('runs/:key/documents/:kind')
+  document(
+    @Param('key', input(keyParam)) key: string,
+    @Param('kind', input(kindParam)) kind: string,
+  ): Promise<DocumentView> {
+    return this.queries.document(key, kind);
   }
 
   @Get('runs/:key')
