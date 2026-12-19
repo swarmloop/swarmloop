@@ -1,11 +1,11 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import type { BacklogView } from '@contract/backlog/backlog';
 import type { BacklogChatView } from '@contract/backlog/chat';
 import { getBacklog, getBacklogChat } from '../../../lib/endpoints/backlog-endpoints';
-import { getSession } from '../../../lib/endpoints/endpoints';
 import { applyToPage, type BacklogPage } from './apply-backlog-part';
+import { useSession } from '../../shell';
 import { useAppliedQuery } from '../use-applied-query';
 
 interface BacklogState {
@@ -33,7 +33,7 @@ export function useBacklog(name: string): BacklogState {
     heeds: (entry) => entry.backlog === name,
   });
   // The signed-in person does not change with the backlog, so it is read once.
-  const session = useQuery({ queryKey: ['session'], queryFn: getSession, staleTime: Infinity });
+  const session = useSession();
   const keep = (change: Partial<BacklogPage>): void => {
     client.setQueryData<BacklogPage>(key, (current) => (current ? { ...current, ...change } : current));
   };

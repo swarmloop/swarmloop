@@ -12,7 +12,7 @@ import {
 } from '../lib/endpoints/backlog-endpoints';
 import {
   getFlow,
-  getRunFiles,
+  getReadiness,
   getSession,
   getStep,
   getStepEvents,
@@ -32,6 +32,7 @@ import { mediaWidth } from '../test/environment/viewport';
 import { DashboardShell } from './dashboard-shell';
 
 vi.mock('../lib/endpoints/endpoints', () => ({
+  getReadiness: vi.fn(),
   listRuns: vi.fn(),
   removeRun: vi.fn(),
   listProjects: vi.fn(),
@@ -43,7 +44,6 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   getFlow: vi.fn(),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
-  getRunFiles: vi.fn(),
 }));
 vi.mock('../lib/endpoints/backlog-endpoints', () => ({
   listBacklogs: vi.fn(),
@@ -93,6 +93,7 @@ function backlogWith(title: string) {
 }
 
 beforeEach(() => {
+  vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: '2026-01-01T00:00:00.000Z' });
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
   vi.mocked(listProjects).mockResolvedValue({ projects: [] });
   vi.mocked(listRemote).mockResolvedValue({
@@ -106,7 +107,6 @@ beforeEach(() => {
   vi.mocked(listRuns).mockImplementation(listRunsFrom([{ ...runSummary(), status: 'done', state: 'waiting' }]));
   vi.mocked(getFlow).mockResolvedValue(runFlow('Add the **card** form.'));
   vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
-  vi.mocked(getRunFiles).mockResolvedValue({ images: [], attachments: [], checkFiles: [] });
   vi.mocked(getStep).mockImplementation((_key, step) =>
     Promise.resolve(
       step === 'plan'

@@ -38,7 +38,7 @@ function documents(overrides: Partial<ComponentProps<typeof StepDocuments>> = {}
     logs: '',
     document: '',
     runKey: 'run-1',
-    revision: 'r1',
+    files: { images: [], attachments: [], checkFiles: [] },
     events: [],
     issues: new Map(),
     ...overrides,

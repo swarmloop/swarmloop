@@ -1,9 +1,15 @@
-import type { FlowView, StatsView } from '../api';
+import type { FlowView, RemoteListView, RunSummary, StatsView, StepView } from '../api';
+import type { CommandView } from '../commands/command';
 import type { LiveBacklog } from '../backlog/chat';
+import type { BacklogFiguresView } from '../backlog/figures';
+import type { StepEvent } from '../steps/step-events';
+import type { SignInView } from '../people/connections';
+import type { RawLogEvent } from '../readable-log/raw-page';
 import type { ListChanges } from './list-changes';
 import type { DoneLatelyItem } from './overview/done';
 import type { OverviewRange, OverviewView } from './overview/period';
-import type { RunChange, RunsPage } from './run-list';
+import type { ReadinessView } from './readiness';
+import type { RunsPage, RunsQuery } from './run-list';
 import type { ServerState } from '../states/server-pause';
 
 export interface LiveUsage {
@@ -54,8 +60,8 @@ export type LiveLog = LiveLogPart | LiveLogNote;
 /** A view as a whole, or only the top-level keys whose value changed and the keys that are gone. */
 export type ViewPart<T> = { view: T } | { changed: Partial<T>; removed: (keyof T)[] };
 
-/** A list as a whole, or only its changes. */
-export type ListPart<T> = { items: T[] } | ListChanges<T>;
+/** A list as a whole, only its changes, or the items added at the end of a list that only grows. */
+export type ListPart<T> = { items: T[] } | ListChanges<T> | { appended: T[] };
 
 /** The whole page of a run, or only the top-level parts of it that changed since the last one sent to the room. */
 export type LiveFlow = { key: string } & ViewPart<FlowView>;
@@ -63,40 +69,28 @@ export type LiveFlow = { key: string } & ViewPart<FlowView>;
 /** What a Stats watcher is sent: a part of the report for its days, or why the report could not be worked out. */
 export type LiveStats = { days: number; part: ViewPart<StatsView> } | { days: number; failed: string };
 
-/** The last event a step appended; the client reads what is new with `after`. */
+/** The events a step appended, as the part of its step events read that adds them. */
 export interface LiveEvents {
   key: string;
   step: string;
-  seq: number;
+  part: ListPart<StepEvent>;
 }
 
-/** A run's spend, tokens and peaks as totals (stored plus open), sent apart from the run page. The client replaces numbers, never adds. */
-export interface LiveRunUsage {
-  key: string;
-  tokens: number;
-  usd: number;
-  cpuPeak: number;
-  memPeak: number;
-  /** Set only on a run with subtask runs. */
-  epic?: { usd: number; durationMs: number };
-}
-
-/** A command of no run has ended; its actor reads the outcome with `GET /commands/:id`. */
+/** A command of no run has ended: the command read's answer, sent to its actor. */
 export interface LiveCommand {
   commandId: string;
-  state: 'succeeded' | 'failed';
+  part: ViewPart<CommandView>;
 }
 
 /** Type aliases, not interfaces: socket.io's EventsMap needs an index signature that interfaces lack. */
 export type ServerToClientEvents = {
-  runs: (page: RunsPage) => void;
-  run: (change: RunChange) => void;
+  /** A watched run list view: the whole page first, then only the rows and the rest of the page that changed. */
+  runs: (entry: { query: RunsQuery; rows?: ListPart<RunSummary>; page?: ViewPart<Omit<RunsPage, 'runs'>> }) => void;
   flow: (entry: LiveFlow) => void;
   log: (entry: LiveLog) => void;
   events: (entry: LiveEvents) => void;
-  server: (state: ServerState) => void;
+  server: (entry: { part: ViewPart<ServerState> }) => void;
   backlog: (entry: LiveBacklog) => void;
-  usage: (entry: LiveRunUsage) => void;
   /** Done lately: the whole list on connect, then only the items that changed. */
   done: (part: ListPart<DoneLatelyItem>) => void;
   /** The Overview for the range the socket asked for; sent when it differs from the last one sent. */
@@ -104,6 +98,14 @@ export type ServerToClientEvents = {
   /** The Stats report for the days the socket asked for: the whole report first, then its changed parts; or why it could not be worked out. */
   stats: (entry: LiveStats) => void;
   command: (entry: LiveCommand) => void;
+  /** A watched step view: the whole view first, then its changed parts. */
+  step: (entry: { key: string; step: string; part: ViewPart<StepView> }) => void;
+  /** A watched attempt's transcript: the whole list first, then the events appended. */
+  transcript: (entry: { key: string; step: string; attempt: string; part: ListPart<RawLogEvent> }) => void;
+  readiness: (entry: { part: ViewPart<ReadinessView> }) => void;
+  figures: (entry: { tz: number; part: ViewPart<BacklogFiguresView> }) => void;
+  signIn: (entry: { id: string; session: string; part: ViewPart<SignInView> }) => void;
+  remote: (entry: { part: ViewPart<RemoteListView> }) => void;
   /** A message the input door refused, answered to its sender only. */
   exception: (refusal: { status: 400; message: string }) => void;
 };
@@ -114,4 +116,13 @@ export type ClientToServerEvents = {
   overview: (query: { range: OverviewRange; tz: number } | null) => void;
   /** The days and time zone offset of the Stats the client shows; null when it shows none any more. */
   stats: (query: { days: number; tz: number } | null) => void;
+  /** Every step view the client shows; an empty list stops them. */
+  step: (queries: { key: string; step: string }[]) => void;
+  transcript: (query: { key: string; step: string; attempt: string } | null) => void;
+  readiness: (query: Record<string, never> | null) => void;
+  figures: (query: { tz: number } | null) => void;
+  signIn: (query: { id: string; session: string } | null) => void;
+  remote: (query: Record<string, never> | null) => void;
+  /** Every runs view the client shows; an empty list stops them. */
+  runs: (queries: RunsQuery[]) => void;
 };

@@ -8,6 +8,8 @@ import { enteredBefore } from '../core/output/entered-marks';
 import { allowHandshake, LiveGateway } from './live.gateway';
 import type { AuthService } from '../auth/sessions/auth.service';
 import { LiveHub } from '../live/live.hub';
+import { LiveWatches } from '../live/watch-registry';
+import type { LiveChange } from '../live/change';
 import { ContainerGate } from '../sandbox/containers/container-gate';
 import {
   clientOf,
@@ -15,6 +17,7 @@ import {
   noDone,
   noPush,
   noBacklogLive,
+  noWatches,
   noStats,
   statsPushOf,
   pushOf,
@@ -52,6 +55,7 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        noWatches(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -80,6 +84,7 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        noWatches(),
       );
       const sent: Array<{ room: string; entry: unknown }> = [];
       gateway.server = serverOf(1, watched, sent);
@@ -126,6 +131,7 @@ describe('LiveGateway', () => {
           noPush(),
           noStats(),
           noBacklogLive(),
+          noWatches(),
         );
         const sent: Array<{ room: string; entry: unknown }> = [];
         gateway.server = serverOf(1, watchedRooms, sent);
@@ -205,6 +211,7 @@ describe('LiveGateway', () => {
           noPush(),
           noStats(),
           noBacklogLive(),
+          noWatches(),
         );
         const sent: Array<{ room: string; entry: unknown }> = [];
         const server = serverOf(options.connected, options.watched, sent);
@@ -245,11 +252,7 @@ describe('LiveGateway', () => {
 
     it('sends a flow only to a watched room', async () => {
       const unwatched = await publishOf({ connected: 1, watched: ['run:other'] });
-      expect(unwatched.emit).toHaveBeenCalledWith('run', {
-        rows: [summaryOf({ key: 'run-1' })],
-        removed: [],
-        counts: { active: 1, 'needs-you': 0, working: 1, done: 0, planned: 0, all: 1 },
-      });
+      expect(unwatched.emit).not.toHaveBeenCalledWith('run', expect.anything());
       expect(unwatched.sent).toEqual([]);
       const watched = await publishOf({ connected: 1, watched: ['run:run-1'] });
       expect(watched.sent).toEqual([{ room: 'run:run-1', entry: { key: 'run-1', view: { key: 'run-1' } } }]);
@@ -262,7 +265,7 @@ describe('LiveGateway', () => {
         expect(warn).not.toHaveBeenCalled();
         await publishOf({ connected: 1, watched: [], read: (clock) => clock.advance(1500) });
         expect(warn).toHaveBeenCalledWith(
-          'live update of run-1 took 1500 ms: diff 0 ms, send 0 ms, backlogs 0 ms, overview 0 ms; read runs run-1',
+          'live update of run-1 took 1500 ms: send 0 ms, watches 0 ms, backlogs 0 ms, overview 0 ms; read runs run-1',
         );
       } finally {
         warn.mockRestore();
@@ -274,7 +277,7 @@ describe('LiveGateway', () => {
       try {
         await publishOf({ connected: 1, watched: ['run:run-1'], flow: (clock) => clock.advance(1500) });
         expect(warn).toHaveBeenCalledWith(
-          'live update of run-1 took 1500 ms: diff 0 ms, send 1500 ms, backlogs 0 ms, overview 0 ms; read runs run-1',
+          'live update of run-1 took 1500 ms: send 1500 ms, watches 0 ms, backlogs 0 ms, overview 0 ms; read runs run-1',
         );
       } finally {
         warn.mockRestore();
@@ -312,6 +315,7 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        noWatches(),
       );
       const joined: string[] = [];
       const told: Array<[string, unknown]> = [];
@@ -344,6 +348,7 @@ describe('LiveGateway', () => {
       noPush(),
       noStats(),
       noBacklogLive(),
+      noWatches(),
     );
     const sent: unknown[] = [];
     gateway.server = {
@@ -377,6 +382,7 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         backlogLive as unknown as BacklogLive,
+        noWatches(),
       );
       const server = serverOf(1, []);
       gateway.server = server;
@@ -398,33 +404,6 @@ describe('LiveGateway', () => {
     }
   });
 
-  it('sends a command that ended to every socket, and stops after destroy', () => {
-    const hub = new LiveHub();
-    const gateway = new LiveGateway(
-      hub,
-      {} as unknown as RunQueriesService,
-      auth,
-      new ContainerGate(),
-      {} as RunListRows,
-      new FakeClock(),
-      noUsage(),
-      noDone(),
-      noPush(),
-      noStats(),
-      noBacklogLive(),
-    );
-    const sent: unknown[] = [];
-    gateway.server = {
-      emit: (name: string, entry: unknown) => sent.push([name, entry]),
-    } as unknown as LiveGateway['server'];
-    gateway.onModuleInit();
-    const entry = { commandId: 'one', state: 'succeeded' as const };
-    hub.commandEnded(entry);
-    gateway.onModuleDestroy();
-    hub.commandEnded(entry);
-    expect(sent).toEqual([['command', entry]]);
-  });
-
   describe('server pause', () => {
     function gatewayOn(gate: ContainerGate) {
       const gateway = new LiveGateway(
@@ -439,6 +418,7 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        noWatches(),
       );
       const sent: unknown[] = [];
       gateway.server = {
@@ -456,8 +436,8 @@ describe('LiveGateway', () => {
       gate.pause();
       await gateway.handleConnection(client as never);
       expect(told.filter((entry) => (entry as string[])[0] === 'server')).toEqual([
-        ['server', { paused: false }],
-        ['server', { paused: true }],
+        ['server', { part: { view: { paused: false } } }],
+        ['server', { part: { view: { paused: true } } }],
       ]);
     });
 
@@ -470,8 +450,8 @@ describe('LiveGateway', () => {
       gateway.onModuleDestroy();
       gate.pause();
       expect(sent).toEqual([
-        ['server', { paused: true }],
-        ['server', { paused: false }],
+        ['server', { part: { view: { paused: true } } }],
+        ['server', { part: { view: { paused: false } } }],
       ]);
     });
   });
@@ -480,6 +460,18 @@ describe('LiveGateway', () => {
     function gatewayWith(runsList: Parameters<typeof rowsOf>[0], connected: number) {
       const hub = new LiveHub();
       const rows = rowsOf(runsList);
+      /** The changes each batch handed to the watched reads. */
+      const batches: LiveChange[][] = [];
+      const watches = new LiveWatches();
+      watches.connect({ id: 'probe-socket', login: null, emit: () => undefined });
+      watches.define('probe', {
+        first: async () => null,
+        next: async () => null,
+        heeds: (changes) => {
+          batches.push(changes);
+          return false;
+        },
+      });
       const gateway = new LiveGateway(
         hub,
         { flow: jest.fn() } as unknown as RunQueriesService,
@@ -492,53 +484,56 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        watches,
       );
       const server = serverOf(connected, []);
       gateway.server = server;
       gateway.onModuleInit();
-      return { hub, gateway, emit: (server as unknown as { emit: jest.Mock }).emit };
+      void watches.watch('probe-socket', 'probe', {});
+      return { hub, gateway, rows, batches, emit: (server as unknown as { emit: jest.Mock }).emit };
     }
 
-    it('a connecting socket gets the active runs and the counts once', async () => {
-      const { gateway } = gatewayWith(
-        [{ key: 'run-1' }, { key: 'run-2', state: 'done' }, { key: 'run-3', parentKey: 'run-1' }],
-        1,
-      );
+    it('a connecting socket gets the pause state and no run list, which a watch of `runs` answers', async () => {
+      const { gateway } = gatewayWith([{ key: 'run-1' }], 1);
       const told: Array<[string, unknown]> = [];
       await gateway.handleConnection({ emit: (name: string, entry: unknown) => told.push([name, entry]) } as never);
       gateway.onModuleDestroy();
-      const runs = told.filter(([name]) => name === 'runs');
-      expect(runs).toHaveLength(1);
-      expect(runs[0][1]).toEqual({
-        runs: [summaryOf({ key: 'run-1' })],
-        counts: { active: 1, 'needs-you': 0, working: 1, done: 1, planned: 0, all: 2 },
-        otherMatches: 1,
-        next: null,
-        previous: null,
-      });
+      expect(told.map(([name]) => name)).not.toContain('runs');
+      expect(told.find(([name]) => name === 'server')?.[1]).toEqual({ part: { view: { paused: false } } });
     });
 
-    it('twenty changed and spend events for five runs within 100 ms give one run event with those five rows and no runs', async () => {
+    it('twenty changed and spend events for five runs within 100 ms give the watched reads one batch of run changes for those five runs', async () => {
       jest.useFakeTimers();
       try {
         const keys = ['run-1', 'run-2', 'run-3', 'run-4', 'run-5'];
-        const { hub, gateway, emit } = gatewayWith(
+        const { hub, gateway, rows, batches } = gatewayWith(
           [...keys, 'run-6'].map((key) => ({ key })),
           1,
         );
         await gateway.handleConnection({ emit: () => undefined } as never);
-        // The connect read is the baseline; a later read that differs only in these five rows.
         for (let n = 0; n < 10; n += 1) {
           hub.changed(runChanged(keys[n % 5]));
           hub.log({ key: keys[n % 5], step: 'implement', body: '', usage: { tokensIn: n + 1, tokensOut: 0, usd: 0 } });
         }
         await jest.advanceTimersByTimeAsync(100);
         gateway.onModuleDestroy();
-        const runEvents = emit.mock.calls.filter(([name]) => name === 'run');
-        expect(runEvents).toHaveLength(1);
-        expect(runEvents[0][1].rows.map((row: { key: string }) => row.key)).toEqual(keys);
-        expect(runEvents[0][1].removed).toEqual([]);
-        expect(emit.mock.calls.some(([name]) => name === 'runs')).toBe(false);
+        expect(batches).toHaveLength(1);
+        expect([...new Set(batches[0].map((change) => change.key))]).toEqual(keys);
+        expect(rows.update).toHaveBeenCalledTimes(1);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('a spend with no other change of the run is a run change in the batch the watched reads hear', async () => {
+      jest.useFakeTimers();
+      try {
+        const { hub, gateway, batches } = gatewayWith([{ key: 'run-1' }, { key: 'run-2' }], 1);
+        await gateway.handleConnection({ emit: () => undefined } as never);
+        hub.log({ key: 'run-2', step: 'implement', body: '', usage: { tokensIn: 5, tokensOut: 0, usd: 1 } });
+        await jest.advanceTimersByTimeAsync(100);
+        gateway.onModuleDestroy();
+        expect(batches).toEqual([[{ kind: 'run', key: 'run-2', columns: ['spentUsd'] }]]);
       } finally {
         jest.useRealTimers();
       }
@@ -562,6 +557,7 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        noWatches(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -572,68 +568,6 @@ describe('LiveGateway', () => {
     } finally {
       jest.useRealTimers();
     }
-  });
-
-  describe('events', () => {
-    function setup() {
-      const hub = new LiveHub();
-      const gateway = new LiveGateway(
-        hub,
-        { list: jest.fn(), flow: jest.fn() } as unknown as RunQueriesService,
-        auth,
-        new ContainerGate(),
-        {} as RunListRows,
-        new FakeClock(),
-        noUsage(),
-        noDone(),
-        noPush(),
-        noStats(),
-        noBacklogLive(),
-      );
-      const sent: Array<{ room: string; entry: unknown }> = [];
-      gateway.server = {
-        to: (room: string) => ({ emit: (_name: string, entry: unknown) => sent.push({ room, entry }) }),
-      } as unknown as LiveGateway['server'];
-      gateway.onModuleInit();
-      return { hub, gateway, sent };
-    }
-
-    it('sends one message per 500 ms window with the last seq, then another for a later window', () => {
-      jest.useFakeTimers();
-      try {
-        const { hub, gateway, sent } = setup();
-        hub.appended({ key: 'run-1', step: 'implement', seq: 1 });
-        jest.advanceTimersByTime(200);
-        hub.appended({ key: 'run-1', step: 'implement', seq: 5 });
-        expect(sent).toEqual([]);
-        jest.advanceTimersByTime(300);
-        expect(sent).toEqual([{ room: 'run:run-1', entry: { key: 'run-1', step: 'implement', seq: 5 } }]);
-        hub.appended({ key: 'run-1', step: 'implement', seq: 6 });
-        jest.advanceTimersByTime(500);
-        expect(sent).toHaveLength(2);
-        expect(sent[1].entry).toEqual({ key: 'run-1', step: 'implement', seq: 6 });
-        gateway.onModuleDestroy();
-      } finally {
-        jest.useRealTimers();
-      }
-    });
-
-    it('keeps two runs apart', () => {
-      jest.useFakeTimers();
-      try {
-        const { hub, gateway, sent } = setup();
-        hub.appended({ key: 'run-a', step: 'implement', seq: 3 });
-        hub.appended({ key: 'run-b', step: 'commit', seq: 9 });
-        jest.advanceTimersByTime(500);
-        expect(sent).toEqual([
-          { room: 'run:run-a', entry: { key: 'run-a', step: 'implement', seq: 3 } },
-          { room: 'run:run-b', entry: { key: 'run-b', step: 'commit', seq: 9 } },
-        ]);
-        gateway.onModuleDestroy();
-      } finally {
-        jest.useRealTimers();
-      }
-    });
   });
 
   describe('handshake host', () => {
@@ -676,10 +610,11 @@ describe('LiveGateway', () => {
         noPush(),
         noStats(),
         noBacklogLive(),
+        noWatches(),
       );
       let middleware!: (socket: unknown, next: (error?: Error) => void) => void;
       gateway.afterInit({ use: (fn: typeof middleware) => (middleware = fn) } as never);
-      return new Promise<Error | undefined>((resolve) => middleware({ handshake: { headers } }, resolve));
+      return new Promise<Error | undefined>((resolve) => middleware({ handshake: { headers }, data: {} }, resolve));
     }
 
     it('refuses a socket without a session or token and takes one with', async () => {
@@ -711,6 +646,7 @@ describe('LiveGateway', () => {
         push,
         stats,
         noBacklogLive(),
+        noWatches(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -838,6 +774,22 @@ describe('LiveGateway', () => {
           gateway.onModuleDestroy();
 
           expect(refreshed).toEqual([{ changes: [runChanged('run-1')], backlogChanges: [backlogWritten()] }]);
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      it('hands a spend to no Stats refresh: no stored figure moved', async () => {
+        jest.useFakeTimers();
+        try {
+          const { hub, gateway, refreshed } = statsSetup();
+          await gateway.handleConnection({ emit: jest.fn() } as never);
+
+          hub.log({ key: 'run-1', step: 'implement', body: '', usage: { tokensIn: 1, tokensOut: 0, usd: 0.1 } });
+          await jest.advanceTimersByTimeAsync(100);
+          gateway.onModuleDestroy();
+
+          expect(refreshed).toEqual([]);
         } finally {
           jest.useRealTimers();
         }

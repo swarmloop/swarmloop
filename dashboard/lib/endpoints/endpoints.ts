@@ -23,7 +23,6 @@ import type {
 } from '@contract/api';
 import type { CommandAccepted, CommandView } from '@contract/commands/command';
 import type { UploadView } from '@contract/documents/attachments';
-import type { RunFilesView } from '@contract/documents/run-files';
 import type { ConnectionCard, IntegrationCardsView, SignInView } from '@contract/people/connections';
 import type { CreateTokenBody, CreatedTokenView, TokensView, UseTokenBody } from '@contract/people/people';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
@@ -142,7 +141,6 @@ export const getRunTranscript = (
   return api<RawLogPage>(`${step(key, name)}/transcript${query ? `?${query}` : ''}`);
 };
 /** Every picture and attachment of a run, each with the route that serves it. */
-export const getRunFiles = (key: string): Promise<RunFilesView> => api<RunFilesView>(`${run(key)}/files`);
 /** The prompt and answer of one launch of a run, read when a person opens it; `id` is the id its step view lists. */
 export const getCallTexts = (key: string, id: number): Promise<AgentCallTextsView> =>
   api<AgentCallTextsView>(`${run(key)}/calls/${id}/texts`);

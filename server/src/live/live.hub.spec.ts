@@ -35,13 +35,14 @@ describe('LiveHub', () => {
   it('tells listeners when a command of no run ended, until they stop', () => {
     const hub = new LiveHub();
     const seen: string[] = [];
-    const stop = hub.onCommandEnded((entry) => seen.push(`${entry.commandId}:${entry.state}`));
+    const stop = hub.onCommandEnded((entry) => seen.push(`${entry.actor}:${entry.view.commandId}:${entry.view.state}`));
+    const view = { commandId: 'one', type: 'remote-refresh' as const, value: null, error: null };
 
-    hub.commandEnded({ commandId: 'one', state: 'succeeded' });
+    hub.commandEnded({ actor: 'ann', view: { ...view, state: 'succeeded' } });
     stop();
-    hub.commandEnded({ commandId: 'two', state: 'failed' });
+    hub.commandEnded({ actor: 'ann', view: { ...view, commandId: 'two', state: 'failed' } });
 
-    expect(seen).toEqual(['one:succeeded']);
+    expect(seen).toEqual(['ann:one:succeeded']);
   });
 
   it('sums parallel reviewer spend and drops a finished one', () => {
@@ -154,12 +155,12 @@ describe('LiveHub', () => {
 
   it('passes an appended-events entry to its listeners until they unsubscribe', () => {
     const hub = new LiveHub();
-    const seen: number[] = [];
-    const stop = hub.onEvents((entry) => seen.push(entry.seq));
-    hub.appended({ key: 'run-1', step: 'implement', seq: 4 });
+    const seen: string[] = [];
+    const stop = hub.onEvents((entry) => seen.push(`${entry.key}:${entry.events.length}`));
+    hub.appended({ key: 'run-1', events: [] });
     stop();
-    hub.appended({ key: 'run-1', step: 'implement', seq: 5 });
-    expect(seen).toEqual([4]);
+    hub.appended({ key: 'run-2', events: [] });
+    expect(seen).toEqual(['run-1:0']);
   });
 
   it('hands each kind of change to the listeners of changes, with what it says', () => {

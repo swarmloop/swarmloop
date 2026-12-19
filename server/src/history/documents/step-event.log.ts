@@ -41,7 +41,9 @@ function redactStrings(value: unknown): unknown {
   return value;
 }
 
-function toEvent(row: StepEventEntity): StepEvent {
+function toEvent(
+  row: Pick<StepEventEntity, 'payload' | 'runId' | 'attemptId' | 'step' | 'seq' | 'kind' | 'occurredAt'>,
+): StepEvent {
   return {
     ...(JSON.parse(row.payload) as object),
     runId: row.runId,
@@ -74,15 +76,15 @@ export class StepEventLog {
    * one atomic statement, and an output is one insert keyed by the id that statement returns. A batch holds the
    * events of one run.
    * An output names its event by its position in `events`; it is kept in its own table, never in the payload.
-   * The push goes out after the write.
+   * The stored events go out through the live hub after the write, with their `seq`.
    */
   async append(events: StepEventDraft[], outputs: StepEventOutput[] = []): Promise<void> {
     if (events.length === 0) {
       return;
     }
     const outputOf = new Map(outputs.map(({ index, text }) => [index, text]));
-    const seq = await this.writes.run(events[0].runId, () => this.store(this.events.manager, events, outputOf));
-    await this.notify(events[events.length - 1], seq);
+    const stored = await this.writes.run(events[0].runId, () => this.store(this.events.manager, events, outputOf));
+    await this.notify(events[0].runId, stored);
   }
 
   /**
@@ -109,17 +111,17 @@ export class StepEventLog {
     );
   }
 
-  /** Inserts the events one after another with their outputs; gives the `seq` of the last. */
+  /** Inserts the events one after another with their outputs; gives the events as stored, each with its `seq`. */
   private async store(
     manager: EntityManager,
     events: StepEventDraft[],
     outputOf: Map<number, string>,
-  ): Promise<number> {
+  ): Promise<StepEvent[]> {
     const recordedAt = this.clock.iso();
-    let last = 0;
+    const stored: StepEvent[] = [];
     for (const [index, { runId, attemptId, step, kind, occurredAt, ...rest }] of events.entries()) {
       const payload = JSON.stringify(redactStrings(rest));
-      const stored = await rows<{ id: number; seq: number }>(
+      const [inserted] = await rows<{ id: number; seq: number }>(
         manager,
         `INSERT INTO step_events (run_id, attempt_id, step, seq, kind, payload, occurred_at, recorded_at)
          SELECT CAST(:runId AS bigint), CAST(:attemptId AS varchar), CAST(:step AS varchar), COALESCE(MAX(seq), 0) + 1,
@@ -127,24 +129,24 @@ export class StepEventLog {
          FROM step_events WHERE run_id = :runId RETURNING id, seq`,
         { runId, attemptId, step, kind, payload, occurredAt, recordedAt },
       );
-      last = stored[0].seq;
+      stored.push(toEvent({ runId, attemptId, step, seq: inserted.seq, kind, payload, occurredAt }));
       const output = outputOf.get(index);
       if (output !== undefined) {
-        await manager.insert(StepEventOutputEntity, { eventId: stored[0].id, text: redact(output) });
+        await manager.insert(StepEventOutputEntity, { eventId: inserted.id, text: redact(output) });
       }
     }
-    return last;
+    return stored;
   }
 
-  /** Tells the live hub which event came last, with the `seq` it was stored under. The run key is found from the run id; a run without a row is not announced. */
-  private async notify(last: StepEventDraft, seq: number): Promise<void> {
+  /** Tells the live hub which events were stored, with the `seq` each was stored under. The run key is found from the run id; a run without a row is not announced. */
+  private async notify(runId: number, events: StepEvent[]): Promise<void> {
     if (!this.live) {
       return;
     }
     try {
-      const run = await this.runs.findOne({ where: { id: last.runId } });
+      const run = await this.runs.findOne({ where: { id: runId } });
       if (run) {
-        this.live.appended({ key: run.key, step: last.step, seq });
+        this.live.appended({ key: run.key, events });
       }
     } catch {
       // The events are stored; a failed lookup only skips the push.

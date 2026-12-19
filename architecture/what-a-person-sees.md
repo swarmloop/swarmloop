@@ -14,7 +14,7 @@ Its screens:
   A page or route read builds fresh, and a live update over a second logs one line with each phase's time;
 - **Runs:** the run column shows only the active runs, Needs you then Working, epics grouped with their tasks, with the Planned and Done counts that open the Runs page.
   It shows on every page but the Backlogs pages, the Runs page included, and is 360 px wide.
-  It reads the active rows and counts the live bridge keeps from the socket's `runs` page and from the plain active page, never the view the Runs page holds, so a filtered or paged view beside it changes nothing in the column.
+  Its active rows and counts come from the parts of its own watched view, the plain active part with no text, no filter and no cursor, which holds every active run of every backlog with its backlog; the view the Runs page holds never narrows it, and a panel that narrows it to one backlog does so over the rows it holds, with no read.
   Picking a run opens it without scrolling the list or the page, and the page keeps its height while the picked run loads.
   When the open run finishes (done, failed, stopped or ready to merge) while it is open, the page opens the top run of the Active part as a click would; with no other active run it stays, and a run opened after it had finished never hands over;
 - **Runs page:** `/runs` holds every run, and `Runs` in the top bar opens it and is marked there and on a run's page; the logo opens the Overview.
@@ -22,23 +22,34 @@ Its screens:
   The runs of the part are a table grouped by the day each ended, with the state, title and key, backlog and milestone, outcome (the step while a run is active), time, cost and when it ended; an epic opens to its subtasks; below 900 px the table is the run column's rows. `Newer` and `Older` follow the cursors the server gives, with the part's count in words.
   Every word of the view is in the URL (`show`, `filter`, `backlog`, `outcome`, `ended`, `from`), each change is a history entry, and a word the page cannot read is ignored.
   Every figure is the server's.
+  The page reads its view when it opens, when its view changes and after a reconnect, and the parts of that view keep its rows, counts and cursors current; an open epic watches its own subtask view the same way.
   A pick goes through the shell's one `openRun`, so it starts the page hold as in the run column; the title stays a link for a new tab;
 - **Run page:** `Brief` in its header, and the flow board by phase (above the board, a line for each return from the section that sent work back to implement, tagged with the step and how many times, with why on hover), the conversation with the planner, the history of visits, documents and logs; the reference images, the plan's mockups and each round's screenshots as thumbnails next to the step that made them, and the run's attachments, each opening full size;
-- **Live messages of every page:** each page gets only its changed parts, by the rules of `live-parts.ts`.
-  The run page, the run list, the Overview, Stats, Done lately, the backlog page and the backlogs list follow this one rule.
+- **Live messages of every page:** one rule holds for every page.
+  A page reads over HTTP only when it opens, when a person opens a folded part (that part's own read), and after a reconnect.
+  The socket keeps what a read gave current only with parts of that read's own answer: a `ViewPart` or `ListPart` of the same type, made by `live-parts.ts`.
+  No message is a signal to read again, and no message has a shape of its own; no poll and no read on a message.
   The first message after `watch` or after a reconnect is the whole view.
+  The run page, the run list, the Overview, Stats, Done lately, the backlog page and the backlogs list follow this one rule.
+  A page asks for the parts of a read by sending a client message named after the read with the read's query, or null to stop, and the server answers on the same name with the query words and the part, as `overview` does with its range.
+  The watched reads are `step` (key and step, a part of the step view), `transcript` (key, step and attempt, a part of the raw log events), `readiness` (a part of the readiness view), `figures` (the time zone, a part of the backlog figures), `signIn` (id and session, a part of the sign-in view), `remote` (a part of the remote repository list) and `runs` (a list of run queries, one for each view the socket shows: the run column's active view, the Runs page's view and an open epic's subtask view; an empty list stops them).
+  A `runs` message names its query and carries the rows of that query as a list part by run key and the rest of its page (counts, other matches and cursors) as a view part; the whole page comes first, then only the rows that changed, left or moved and the parts of the rest that changed.
+  A spend of a run is a change of that run in the same 100 ms batch as any other change, so it reaches the lists as a changed row and the run's room as a part of its `metrics`; no message of its own carries it.
+  The `server` message carries a view part of the pause state, whole on connect and again when the pause changes; a socket gets no run list on connect.
+  One socket holds one watch for each name, and for each query of `runs` and `step`; a disconnect ends them all.
+  A command of no run that ends reaches the sockets of its actor, and no other, as a `command` message with a part holding its command view, with no watch message and no read; a page that missed it reads the command once after a reconnect.
   A Stats report that cannot be worked out reaches the page as a failure with its reason in plain words, in the place of a part; the page shows it and asks again by watching again.
   A message of a watched run carries only what is new.
   A log message of a shell step or a check holds the text appended since the last one with its offset in the log file (`at`, in bytes) and only the samples added since; the server appends to the log file while the step runs and never rewrites it.
   A check's log message is the same, with its command index.
   An agent attempt's push is a note with no body: it carries only the samples added since and the usage so far, never output text, since the raw stream is stored nowhere.
-  The blocks of a running agent step reach the page through the push the step events already have (the last `seq`) and one read of the events after the last `seq` the page holds.
+  The blocks of a running agent step reach the page as step events carried in appended parts, a list that only grows at its end, with no read after them.
   A client that joins mid-step, or whose next part starts past the end it holds, reads the log's last bytes once from the log route and applies the appended text after it; both clients then show the same window of the log (its last 128 KiB, 16 KiB for a check command, cut at a line start), with one line saying how many bytes are left out.
   The log route pages a file log by byte offset: it takes `before` (a byte offset) and `size` (bytes), serves the last `size` bytes, or the `size` bytes that end at `before`, starting at a line start, with one positioned read and never the whole file; `X-Log-Length` is the file size from stat and `X-Log-From` the offset of the first byte served.
   A client reads the last bytes first and earlier parts as the person scrolls up, and a visit has a log when its `logBytes` is above 0.
   No code counts the lines of a log.
   The flow is sent to a room as the top-level parts that changed since the last one that room got, with removed keys named; the first message after `watch` is the whole view.
-  The step view is read again when a visit of the step starts or ends (the step chip's attempts or status), not on every revision of the run.
+  The step view is the watched step view: its parts reach the page when a visit of the step starts or ends, not on every revision of the run.
   One shared file, `server/src/contract/views/live-parts.ts`, holds the rules of a part for the server, the dashboard and the whole-flow spec helper.
 - **Backlogs:** the page of one backlog shows its milestone at a glance:
   a backlog switch with one pill per backlog and its active milestone's percent, `All backlogs` (the Overview) and `+ New backlog`;
@@ -68,7 +79,8 @@ Below 900 px these screens use the layout of the shell: the board shows a task a
 **Files.**
 One route serves every picture and attachment: `GET /files/<owner>/<folder>/<name>`, behind the same login as every route, from the owner's `attachments` or `images` folder in its folder `data/runs/<owner>/`, beside its agent state, and nothing outside that folder.
 A run's owner is its own key, and a backlog task's is its own file owner.
-Raster images are shown in the page; every other file is a download. `GET /runs/<key>/files` lists a run's pictures and attachments.
+Raster images are shown in the page; every other file is a download.
+The run view carries the run's pictures and attachments, and the route `GET /runs/<key>/files` stays.
 The files of a message in the plan and backlog chats open through the same route, and the merge request links the run's pictures in a short Screens section.
 A run's files stay until retention removes its run folder, a merge freeing only its agent state, and a task's files stay as long as the task.
 

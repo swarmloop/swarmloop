@@ -1,5 +1,6 @@
 export { ConfirmDialog } from './confirm-dialog';
 export { Account } from './account/index';
+export { useSession } from './account/use-session';
 export { PauseBanner } from './pause-banner';
 export { MainNav } from './main-nav';
 export { Shell, useNewRun } from './shell';
@@ -10,9 +11,10 @@ export {
   useActiveRuns,
   useBacklogEvents,
   useBacklogLastMessage,
-  useCommandEnds,
   useLiveActions,
   useLiveBridge,
+  useLiveMessage,
+  useLiveWatch,
 } from './use-live-bridge';
 export { useOnReconnect } from './live/use-on-reconnect';
 export { SIDE_PANEL_WIDTH, SidePanelHost, SidePanelProvider, SidePanelSlot } from './side-panel/side-panel';

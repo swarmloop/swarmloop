@@ -21,6 +21,7 @@ import { refreshDue } from '../../history/catalogs/refresh-due';
 import { codeHostAdapter, codeHostAdapters } from '../../integrations/code-host/adapters';
 import { CodeHostRegistry, type CodeHostName } from '../../integrations/code-host/code-host.registry';
 import type { RunHosts } from '../../integrations/code-host/run-hosts';
+import { LiveWatches } from '../../live/watch-registry';
 import { CheckoutPlacement } from './checkout-placement';
 import { entryOf, type HostList, named, readHost } from './remote-entries';
 import { RemoteWrites } from './remote-writes';
@@ -44,6 +45,7 @@ export class RemoteRepositories {
     private readonly checkouts: CheckoutRepository,
     private readonly lists: RemoteListsRepository,
     @Optional() private readonly connections?: ConnectionsService,
+    @Optional() private readonly watches?: LiveWatches,
   ) {
     this.placement = new CheckoutPlacement(config, hosts, checkouts);
   }
@@ -81,11 +83,13 @@ export class RemoteRepositories {
     for (const name of names) {
       this.writes.mark(actor ?? '', name);
     }
+    await this.watches?.refresh('remote');
     return names;
   }
 
-  clearPending(actor: string | null, host: CodeHostName): void {
+  async clearPending(actor: string | null, host: CodeHostName): Promise<void> {
     this.writes.clear(actor ?? '', host);
+    await this.watches?.refresh('remote');
   }
 
   /** Reads one host again and stores the list in the person's row, or the failure, which is thrown on. */
@@ -93,7 +97,7 @@ export class RemoteRepositories {
     try {
       await this.refreshRow(actor, host, await this.rowLogin(actor, host));
     } finally {
-      this.clearPending(actor, host);
+      await this.clearPending(actor, host);
     }
   }
 
@@ -195,6 +199,7 @@ export class RemoteRepositories {
       .byName(body.host)
       .createRepository({ owner, name, isPublic: body.public === true });
     await this.writes.serial(login, body.host, () => this.lists.addRepository(login, body.host, repository));
+    await this.watches?.refresh('remote');
     if (actor && codeHostAdapter(repository.host)?.ownerFromActor === true) {
       await this.connections?.addRepository(actor, `${repository.owner}/${repository.name}`);
     }
@@ -266,10 +271,12 @@ export class RemoteRepositories {
       const read = await readHost(hosts.byName(host));
       const list = { repositories: JSON.stringify(read.repositories), owners: JSON.stringify(read.owners) };
       await this.writes.serial(login, host, () => this.lists.saveList(login, host, list, this.clock.iso()));
+      await this.watches?.refresh('remote');
     } catch (error) {
       await this.writes.serial(login, host, () =>
         this.lists.saveFailure(login, host, errorMessage(error), this.clock.iso()),
       );
+      await this.watches?.refresh('remote');
       throw error;
     }
   }

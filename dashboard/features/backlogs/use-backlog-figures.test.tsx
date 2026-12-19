@@ -15,7 +15,8 @@ vi.mock('../shell', async () => {
   const { useOnReconnect } = await import('../shell/live/use-on-reconnect');
   return {
     LiveBridgeProvider: bridge.LiveBridgeProvider,
-    useBacklogEvents: bridge.useBacklogEvents,
+    useLiveWatch: bridge.useLiveWatch,
+    useLiveMessage: bridge.useLiveMessage,
     useOnReconnect,
   };
 });
@@ -41,14 +42,39 @@ describe('useBacklogFigures', () => {
     expect(getBacklogFigures).toHaveBeenCalledWith(new Date().getTimezoneOffset());
   });
 
-  it('reads again when a backlog event arrives', async () => {
+  it('applies the parts of the figures watch: a whole view replaces, changed keys merge', async () => {
+    const { result } = renderHook(() => useBacklogFigures(), { wrapper: Wrapper });
+    await waitFor(() => expect(result.current.figures).not.toBeNull());
+    const tz = new Date().getTimezoneOffset();
+
+    act(() => receive('figures', { tz, part: { view: { ...backlogFiguresView(), backlogs: [] } } }));
+    await waitFor(() => expect(result.current.figures?.backlogs).toHaveLength(0));
+
+    const whole = backlogFiguresView();
+    act(() => receive('figures', { tz, part: { changed: { backlogs: whole.backlogs }, removed: [] } }));
+    await waitFor(() => expect(result.current.figures?.backlogs).toHaveLength(3));
+    expect(getBacklogFigures).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a part for another time zone', async () => {
+    const { result } = renderHook(() => useBacklogFigures(), { wrapper: Wrapper });
+    await waitFor(() => expect(result.current.figures).not.toBeNull());
+    const tz = new Date().getTimezoneOffset();
+
+    act(() => receive('figures', { tz: tz + 60, part: { view: { ...backlogFiguresView(), backlogs: [] } } }));
+    await act(async () => {});
+
+    expect(result.current.figures?.backlogs).toHaveLength(3);
+  });
+
+  it('does not read again when a backlog event arrives', async () => {
     const { result } = renderHook(() => useBacklogFigures(), { wrapper: Wrapper });
     await waitFor(() => expect(result.current.figures).not.toBeNull());
 
-    vi.mocked(getBacklogFigures).mockResolvedValue({ ...backlogFiguresView(), backlogs: [] });
     act(() => receive('backlog', { backlog: 'billing', message: null }));
+    await act(async () => {});
 
-    await waitFor(() => expect(result.current.figures?.backlogs).toHaveLength(0));
+    expect(getBacklogFigures).toHaveBeenCalledTimes(1);
   });
 
   it('reads again after a reconnect, and nothing extra on the first connect', async () => {

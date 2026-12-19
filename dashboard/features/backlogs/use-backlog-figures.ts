@@ -3,27 +3,36 @@
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BacklogFiguresView } from '@contract/backlog/figures';
+import { applyViewPart } from '@contract/views/live-parts';
 import { getBacklogFigures } from '../../lib/endpoints/backlog-endpoints';
-import { useBacklogEvents, useOnReconnect } from '../shell';
+import { useLiveMessage, useLiveWatch, useOnReconnect } from '../shell';
 
 interface BacklogFiguresState {
   figures: BacklogFiguresView | null;
   error: string | null;
 }
 
-/** The figures of every backlog, read again when any backlog event arrives and after a reconnect. */
+const queryKey = ['backlog-figures'];
+
+/** The figures of every backlog: read on open, kept current by the parts of the watched `figures` read, read again after a reconnect. */
 export function useBacklogFigures(): BacklogFiguresState {
   const client = useQueryClient();
-  const query = useQuery({
-    queryKey: ['backlog-figures'],
-    queryFn: () => getBacklogFigures(new Date().getTimezoneOffset()),
-  });
-  useBacklogEvents(() => {
-    void client.invalidateQueries({ queryKey: ['backlog-figures'] });
+  const tz = new Date().getTimezoneOffset();
+  const query = useQuery({ queryKey, queryFn: () => getBacklogFigures(tz) });
+  useLiveWatch('figures', { tz });
+  // A read still on its way is older than the part: drop it before the part is applied.
+  useLiveMessage('figures', (message) => {
+    if (message.tz !== tz) return;
+    void client.cancelQueries({ queryKey }).then(() => {
+      client.setQueryData<BacklogFiguresView | null>(
+        queryKey,
+        (held) => applyViewPart(held ?? null, message.part) ?? held,
+      );
+    });
   });
   useOnReconnect(
     useCallback(() => {
-      void client.invalidateQueries({ queryKey: ['backlog-figures'] });
+      void client.invalidateQueries({ queryKey });
     }, [client]),
   );
   return { figures: query.data ?? null, error: query.error ? query.error.message : null };

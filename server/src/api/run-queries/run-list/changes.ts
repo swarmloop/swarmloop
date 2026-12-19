@@ -1,17 +1,15 @@
 import type { RunsView, RunSummary } from '../../../contract/api';
-import { isListedDone, type RunChange } from '../../../contract/views/run-list';
-import { RunListCounts } from './counts';
+import { isListedDone } from '../../../contract/views/run-list';
 
 /** Newest first, then by key. */
-function newestFirst(a: RunSummary, b: RunSummary): number {
+export function newestFirst(a: RunSummary, b: RunSummary): number {
   if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
   return a.key < b.key ? 1 : -1;
 }
 
-/** The run rows last sent to the sockets, by key, and the tab counts moved by each change. */
+/** The run rows last sent to the sockets, by key. */
 export class RunListChanges {
   private readonly sent = new Map<string, RunSummary>();
-  private counts = new RunListCounts();
   private based = false;
 
   hasBaseline(): boolean {
@@ -22,18 +20,14 @@ export class RunListChanges {
   reset(view: RunsView): void {
     this.sent.clear();
     for (const row of view.runs) this.sent.set(row.key, row);
-    this.counts = new RunListCounts();
-    this.counts.move(view.runs, []);
     this.based = true;
   }
 
   /** Keeps the changed rows and drops the removed keys; nothing before a baseline. */
-  apply(rows: RunSummary[], removed: string[]): RunChange | undefined {
-    if (!this.based) return undefined;
+  apply(rows: RunSummary[], removed: string[]): void {
+    if (!this.based) return;
     for (const key of removed) this.sent.delete(key);
     for (const row of rows) this.sent.set(row.key, row);
-    this.counts.move(rows, removed);
-    return { rows, removed, counts: this.counts.counts() };
   }
 
   /**

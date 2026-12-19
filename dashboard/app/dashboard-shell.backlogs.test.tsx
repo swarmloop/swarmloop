@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBacklogFigures, listBacklogs } from '../lib/endpoints/backlog-endpoints';
-import { getSession, listProjects, listRemote, listRuns } from '../lib/endpoints/endpoints';
+import { getReadiness, getSession, listProjects, listRemote, listRuns } from '../lib/endpoints/endpoints';
 import { backlogView, summaryOf } from '../test/fixtures/backlog-fixtures';
 import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
 import { fakeIntersectionObserver } from '../test/environment/intersection-observer';
@@ -13,6 +13,7 @@ import { mediaWidth } from '../test/environment/viewport';
 import { DashboardShell } from './dashboard-shell';
 
 vi.mock('../lib/endpoints/endpoints', () => ({
+  getReadiness: vi.fn(),
   listRuns: vi.fn(),
   removeRun: vi.fn(),
   listProjects: vi.fn(),
@@ -44,6 +45,7 @@ function renderShell(): void {
 }
 
 beforeEach(() => {
+  vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: '2026-01-01T00:00:00.000Z' });
   vi.mocked(getSession).mockResolvedValue({ user: null });
   window.history.pushState(null, '', '/backlogs/swarmloop');
   vi.mocked(listRuns).mockImplementation(listRunsFrom([]));

@@ -1,35 +1,39 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { CommandView } from '@contract/commands/command';
 import { getCommand } from '../../../lib/endpoints/endpoints';
+import { useLiveMessage } from './bridge-hooks';
 import { useOnReconnect } from './use-on-reconnect';
-import { useCommandEnds } from '../use-live-bridge';
+
+const isEnded = (view: CommandView): boolean => view.state === 'succeeded' || view.state === 'failed';
 
 /**
- * The command once it has ended, read from its own stored state; null while it runs or when no command is watched.
- * It reads when the id is set, when a command ends and after a reconnect; a failed read waits for the next of these.
+ * The command once it has ended, from the part the server sends its actor; null while it runs or when no command is watched.
+ * The part of any command is kept by its id, so an end that comes before the page knows the id still shows.
+ * The one read is after a reconnect, which covers an end that came while the socket was down; a failed read waits for the next reconnect.
  */
 export function useCommandOutcome(commandId: string | null): CommandView | null {
-  const ends = useCommandEnds();
-  const [outcome, setOutcome] = useState<{ id: string; view: CommandView } | null>(null);
-  const [reconnects, setReconnects] = useState(0);
-  useOnReconnect(useCallback(() => setReconnects((count) => count + 1), []));
+  const [ended, setEnded] = useState<Record<string, CommandView>>({});
+  const keep = useCallback((view: CommandView) => setEnded((held) => ({ ...held, [view.commandId]: view })), []);
 
-  useEffect(() => {
-    if (commandId === null) {
-      return;
+  useLiveMessage('command', (message) => {
+    if ('view' in message.part && isEnded(message.part.view)) {
+      keep(message.part.view);
     }
-    let current = true;
-    getCommand(commandId)
-      .then((view) => {
-        if (current && (view.state === 'succeeded' || view.state === 'failed')) {
-          setOutcome({ id: commandId, view });
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
-  }, [commandId, ends, reconnects]);
+  });
+  useOnReconnect(
+    useCallback(() => {
+      if (commandId === null) {
+        return;
+      }
+      getCommand(commandId)
+        .then((view) => {
+          if (isEnded(view)) {
+            keep(view);
+          }
+        })
+        .catch(() => undefined);
+    }, [commandId, keep]),
+  );
 
-  return outcome !== null && outcome.id === commandId ? outcome.view : null;
+  return commandId === null ? null : (ended[commandId] ?? null);
 }

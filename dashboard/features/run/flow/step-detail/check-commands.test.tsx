@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createTheme } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckCommandView } from '@contract/api';
-import { getRunFiles, getRunLogPage } from '../../../../lib/endpoints/endpoints';
+import { getRunLogPage } from '../../../../lib/endpoints/endpoints';
 import { receive } from '../../../../test/environment/fake-socket';
 import { runFilesView, visitView } from '../../../../test/fixtures/fixtures';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
@@ -13,7 +13,7 @@ import { NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
 import { statusColor } from '../../../../lib/appearance/theme';
 import { CheckCommands } from './check-commands';
 
-vi.mock('../../../../lib/endpoints/endpoints', () => ({ getRunLogPage: vi.fn(), getRunFiles: vi.fn() }));
+vi.mock('../../../../lib/endpoints/endpoints', () => ({ getRunLogPage: vi.fn() }));
 vi.mock('../../../../lib/live', async () => (await import('../../../../test/environment/fake-socket')).fakeLive());
 
 const row = (overrides: Partial<CheckCommandView>): CheckCommandView => ({
@@ -44,11 +44,11 @@ function Watching(): null {
   return null;
 }
 
-function list(commands: CheckCommandView[]) {
+function list(commands: CheckCommandView[], files = runFilesView()) {
   render(
     <LiveBridgeProvider>
       <Watching />
-      <CheckCommands runKey="run-1" revision="r1" commands={commands} visit={visit} now={0} />
+      <CheckCommands runKey="run-1" files={files} commands={commands} visit={visit} now={0} />
     </LiveBridgeProvider>,
     { wrapper: QueryWrapper },
   );
@@ -56,18 +56,17 @@ function list(commands: CheckCommandView[]) {
 
 beforeEach(() => {
   vi.mocked(getRunLogPage).mockResolvedValue({ text: 'all green\n', from: 0, length: 0 });
-  vi.mocked(getRunFiles).mockResolvedValue(runFilesView());
 });
 
 describe('CheckCommands', () => {
   it('shows the files of an open command under it, and none for a command without files', async () => {
     const files = { attempt: 1, repo: 'api', command: 'npm run e2e', kind: 'image' as const, name: 'home.png' };
-    vi.mocked(getRunFiles).mockResolvedValue(
+    list(
+      [row({ index: 0, command: 'npm run e2e', name: 'e2e', status: 'failed', exitCode: 1 }), row({ index: 1 })],
       runFilesView({ checkFiles: [{ ...files, path: '/files/run-1/images/check-files/1/api/0/home.png' }] }),
     );
-    list([row({ index: 0, command: 'npm run e2e', name: 'e2e', status: 'failed', exitCode: 1 }), row({ index: 1 })]);
 
-    expect(await screen.findByRole('button', { name: 'Screenshot: home.png' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Screenshot: home.png' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Show unit tests/ }));
     expect(screen.getAllByRole('region', { name: 'Check files' })).toHaveLength(1);
   });
@@ -175,7 +174,7 @@ describe('CheckCommands', () => {
           <Watching />
           <CheckCommands
             runKey="run-1"
-            revision="r1"
+            files={runFilesView()}
             commands={[
               skipped(0, 'lint'),
               row({ index: 1, name: 'tests', status: 'waiting', startedAt: null, endedAt: null }),
@@ -228,11 +227,17 @@ describe('CheckCommands', () => {
 
   it('says a finished visit has no commands, and says nothing while it runs', () => {
     const { rerender } = render(
-      <CheckCommands runKey="run-1" revision="r1" commands={[]} visit={visitView({ status: 'done' })} now={0} />,
+      <CheckCommands
+        runKey="run-1"
+        files={runFilesView()}
+        commands={[]}
+        visit={visitView({ status: 'done' })}
+        now={0}
+      />,
     );
     expect(screen.getByText('This visit has no check commands.')).toBeInTheDocument();
 
-    rerender(<CheckCommands runKey="run-1" revision="r1" commands={[]} visit={visit} now={0} />);
+    rerender(<CheckCommands runKey="run-1" files={runFilesView()} commands={[]} visit={visit} now={0} />);
     expect(screen.queryByText(/no check commands/)).toBeNull();
   });
 });

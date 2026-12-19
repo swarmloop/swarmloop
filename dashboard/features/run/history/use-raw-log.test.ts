@@ -2,7 +2,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getRunTranscript } from '../../../lib/endpoints/endpoints';
-import { receive } from '../../../test/environment/fake-socket';
+import { emitted, receive } from '../../../test/environment/fake-socket';
 import { transcriptMessage, transcriptPage } from '../../../test/fixtures/fixtures';
 import { LiveBridgeProvider, useLiveActions } from '../../shell';
 import { useRawLog } from './use-raw-log';
@@ -20,7 +20,13 @@ const wrapper = ({ children }: { children: ReactNode }) =>
 
 const texts = (messages: { text: string }[] | null) => messages?.map((message) => message.text);
 
-beforeEach(() => vi.mocked(getRunTranscript).mockReset());
+beforeEach(() => {
+  vi.mocked(getRunTranscript).mockReset();
+  emitted.mockClear();
+});
+
+const ATTEMPT = { key: 'run-1', step: 'implement', attempt: 'a-1' };
+
 afterEach(cleanup);
 
 describe('useRawLog', () => {
@@ -43,34 +49,82 @@ describe('useRawLog', () => {
     expect(getRunTranscript).toHaveBeenCalledTimes(2);
   });
 
-  it('adds a pushed block with one read after the last seq, and reads no earlier page', async () => {
-    vi.mocked(getRunTranscript)
-      .mockResolvedValueOnce(transcriptPage([transcriptMessage(3, 'three')], 3))
-      .mockResolvedValueOnce(transcriptPage([transcriptMessage(4, 'four')]));
-    const { result } = renderHook(() => useRawLog('run-1', 'implement', 'a-1'), { wrapper });
-    await waitFor(() => expect(texts(result.current.messages)).toEqual(['three']));
+  it('watches the transcript of its attempt while it runs, and stops when it does not', async () => {
+    vi.mocked(getRunTranscript).mockResolvedValue(transcriptPage([transcriptMessage(1, 'one')]));
+    const view = renderHook(({ running }) => useRawLog('run-1', 'implement', 'a-1', running), {
+      wrapper,
+      initialProps: { running: true },
+    });
+    await waitFor(() => expect(texts(view.result.current.messages)).toEqual(['one']));
+    expect(emitted).toHaveBeenCalledWith('transcript', ATTEMPT);
 
-    act(() => receive('events', { key: 'run-1', step: 'implement', seq: 4 }));
-
-    await waitFor(() => expect(texts(result.current.messages)).toEqual(['three', 'four']));
-    expect(vi.mocked(getRunTranscript).mock.calls.slice(1)).toEqual([
-      ['run-1', 'implement', { attempt: 'a-1', after: 3, limit: 500 }],
-    ]);
-    expect(result.current.hasEarlier).toBe(true);
+    view.rerender({ running: false });
+    expect(emitted).toHaveBeenLastCalledWith('transcript', null);
   });
 
-  it('ignores a push of another step, and reads nothing without an attempt', async () => {
+  it('reads once after the last seq when the attempt stops running, for the blocks that come after the watch ended', async () => {
+    vi.mocked(getRunTranscript)
+      .mockResolvedValueOnce(transcriptPage([transcriptMessage(1, 'one')]))
+      .mockResolvedValueOnce(transcriptPage([transcriptMessage(2, 'two')]));
+    const view = renderHook(({ running }) => useRawLog('run-1', 'implement', 'a-1', running), {
+      wrapper,
+      initialProps: { running: true },
+    });
+    await waitFor(() => expect(texts(view.result.current.messages)).toEqual(['one']));
+
+    view.rerender({ running: false });
+
+    await waitFor(() => expect(texts(view.result.current.messages)).toEqual(['one', 'two']));
+    expect(getRunTranscript).toHaveBeenLastCalledWith('run-1', 'implement', { attempt: 'a-1', after: 1, limit: 500 });
+    expect(getRunTranscript).toHaveBeenCalledTimes(2);
+  });
+
+  it('watches nothing for an attempt that is not running', async () => {
     vi.mocked(getRunTranscript).mockResolvedValue(transcriptPage([transcriptMessage(1, 'one')]));
     const { result } = renderHook(() => useRawLog('run-1', 'implement', 'a-1'), { wrapper });
     await waitFor(() => expect(texts(result.current.messages)).toEqual(['one']));
+    expect(emitted).not.toHaveBeenCalledWith('transcript', expect.objectContaining({ attempt: 'a-1' }));
+  });
 
-    act(() => receive('events', { key: 'run-1', step: 'commit', seq: 2 }));
+  it('adds the blocks of an appended part with no request, and keeps earlier pages when a whole part comes', async () => {
+    vi.mocked(getRunTranscript).mockResolvedValueOnce(transcriptPage([transcriptMessage(3, 'three')], 3));
+    const { result } = renderHook(() => useRawLog('run-1', 'implement', 'a-1', true), { wrapper });
+    await waitFor(() => expect(texts(result.current.messages)).toEqual(['three']));
+
+    act(() => receive('transcript', { ...ATTEMPT, part: { appended: [transcriptMessage(4, 'four')] } }));
+    await waitFor(() => expect(texts(result.current.messages)).toEqual(['three', 'four']));
+
+    act(() =>
+      receive('transcript', {
+        ...ATTEMPT,
+        part: { items: [transcriptMessage(3, 'three'), transcriptMessage(4, 'four'), transcriptMessage(5, 'five')] },
+      }),
+    );
+    await waitFor(() => expect(texts(result.current.messages)).toEqual(['three', 'four', 'five']));
+    expect(getRunTranscript).toHaveBeenCalledTimes(1);
+    expect(result.current.hasEarlier).toBe(true);
+  });
+
+  it('ignores a part of another attempt, step or run', async () => {
+    vi.mocked(getRunTranscript).mockResolvedValue(transcriptPage([transcriptMessage(1, 'one')]));
+    const { result } = renderHook(() => useRawLog('run-1', 'implement', 'a-1', true), { wrapper });
+    await waitFor(() => expect(texts(result.current.messages)).toEqual(['one']));
+
+    const appended = { appended: [transcriptMessage(2, 'two')] };
+    act(() => receive('transcript', { ...ATTEMPT, attempt: 'a-2', part: appended }));
+    act(() => receive('transcript', { ...ATTEMPT, step: 'commit', part: appended }));
+    act(() => receive('transcript', { ...ATTEMPT, key: 'run-2', part: appended }));
     await act(async () => {});
-    expect(getRunTranscript).toHaveBeenCalledTimes(1);
 
-    const idle = renderHook(() => useRawLog('run-1', 'implement', null), { wrapper });
-    expect(idle.result.current.messages).toBeNull();
+    expect(texts(result.current.messages)).toEqual(['one']);
     expect(getRunTranscript).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads nothing without an attempt', () => {
+    const idle = renderHook(() => useRawLog('run-1', 'implement', null, true), { wrapper });
+    expect(idle.result.current.messages).toBeNull();
+    expect(getRunTranscript).not.toHaveBeenCalled();
+    expect(emitted).not.toHaveBeenCalledWith('transcript', expect.anything());
   });
 
   it('reads after the last seq again after a reconnect, and nothing extra on the first connect', async () => {
@@ -90,7 +144,7 @@ describe('useRawLog', () => {
     expect(getRunTranscript).toHaveBeenLastCalledWith('run-1', 'implement', { attempt: 'a-1', after: 1, limit: 500 });
   });
 
-  it('keeps reading after the last seq while a read comes back full', async () => {
+  it('keeps reading after the last seq after a reconnect while a read comes back full', async () => {
     const full = Array.from({ length: 500 }, (_, index) => transcriptMessage(index + 2, `m${index + 2}`));
     vi.mocked(getRunTranscript)
       .mockResolvedValueOnce(transcriptPage([transcriptMessage(1, 'one')]))
@@ -99,7 +153,9 @@ describe('useRawLog', () => {
     const { result } = renderHook(() => useRawLog('run-1', 'implement', 'a-1'), { wrapper });
     await waitFor(() => expect(texts(result.current.messages)).toEqual(['one']));
 
-    act(() => receive('events', { key: 'run-1', step: 'implement', seq: 502 }));
+    act(() => receive('connect'));
+    act(() => receive('disconnect'));
+    act(() => receive('connect'));
 
     await waitFor(() => expect(texts(result.current.messages)?.at(-1)).toBe('last'));
     expect(texts(result.current.messages)).toHaveLength(502);
@@ -111,20 +167,19 @@ describe('useRawLog', () => {
     ).toEqual([1, 501]);
   });
 
-  it('polls every 3 s while the step runs with the socket down', async () => {
+  it('makes no read while the socket is down', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      vi.mocked(getRunTranscript)
-        .mockResolvedValueOnce(transcriptPage([transcriptMessage(1, 'one')]))
-        .mockResolvedValueOnce(transcriptPage([transcriptMessage(2, 'two')]));
+      vi.mocked(getRunTranscript).mockResolvedValue(transcriptPage([transcriptMessage(1, 'one')]));
       const { result } = renderHook(() => useRawLog('run-1', 'implement', 'a-1', true), { wrapper });
       await waitFor(() => expect(texts(result.current.messages)).toEqual(['one']));
 
+      act(() => receive('disconnect'));
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(3000);
+        await vi.advanceTimersByTimeAsync(9000);
       });
 
-      await waitFor(() => expect(texts(result.current.messages)).toEqual(['one', 'two']));
+      expect(getRunTranscript).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }

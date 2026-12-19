@@ -16,6 +16,7 @@ import { RunOpenItems } from './run-open-items';
 import { RunRecords } from './run-records';
 import { RunRemoval } from './run-removal';
 import { transaction } from '../database/transaction';
+import { touchBacklog } from '../backlog/rows/change-times';
 import { pidAlive } from '../database/pid-alive';
 import { childLines, children } from './subtasks/children';
 import type { SubtaskLine } from './subtasks/line';
@@ -186,12 +187,12 @@ export class RunRepository {
       stampEndedAt(run, this.clock.iso());
       const changed = changedColumns(run);
       seen.columns = Object.keys(changed);
-      const extra = quiet ? {} : { updatedAt: this.clock.iso() };
-      if (
-        seen.columns.length > 0 &&
-        !(await conditionalUpdate(runs, run.id, changed, (column) => readValue(run, column), extra))
-      )
-        return LOST;
+      const updatedAt = this.clock.iso();
+      const extra = quiet ? {} : { updatedAt };
+      if (seen.columns.length > 0) {
+        if (!(await conditionalUpdate(runs, run.id, changed, (column) => readValue(run, column), extra))) return LOST;
+        if (!quiet) await touchBacklog(manager, run.backlogId, updatedAt);
+      }
       const held = await this.openItems.hold(manager, { id: run.id });
       if (seen.columns.length === 0 && !held) return { run, changed: false };
       // The state the open items give is written in the same transaction: it is part of what changed.
@@ -277,12 +278,17 @@ export class RunRepository {
         updatedAt: now,
         revision: () => 'revision + 1',
       };
-      const claimed = await this.runs
-        .createQueryBuilder()
-        .update(RunEntity)
-        .set(columns)
-        .where('key = :key AND revision = :revision', { key, revision: existing.revision })
-        .execute();
+      const claimed = await transaction(this.dataSource, async (manager) => {
+        const result = await manager
+          .getRepository(RunEntity)
+          .createQueryBuilder()
+          .update()
+          .set(columns)
+          .where('key = :key AND revision = :revision', { key, revision: existing.revision })
+          .execute();
+        if (result.affected) await touchBacklog(manager, existing.backlogId, now);
+        return result;
+      });
       if (claimed.affected) {
         // Only the winner touches the live spend; a loser must not disturb the run it lost to.
         this.live?.clearSpend(key);
@@ -306,15 +312,17 @@ export class RunRepository {
       stateColumns(run, { ...state, activeAttempt: null, at: this.clock.iso() }),
       stepStartedAt === undefined ? {} : { stepStartedAt },
     );
-    const columns = { ...changedColumns(run), updatedAt: this.clock.iso(), revision: () => 'revision + 1' };
+    const at = this.clock.iso();
+    const columns = { ...changedColumns(run), updatedAt: at, revision: () => 'revision + 1' };
     await transaction(this.dataSource, async (manager) => {
-      await manager
+      const released = await manager
         .getRepository(RunEntity)
         .createQueryBuilder()
         .update()
         .set(columns)
         .where('id = :id AND active_attempt IS NOT DISTINCT FROM :attempt', { id: run.id, attempt })
         .execute();
+      if (released.affected) await touchBacklog(manager, run.backlogId, at);
       await this.openItems.hold(manager, { id: run.id });
     });
     adoptRow(run, await this.runs.findOneByOrFail({ id: run.id }));
@@ -336,7 +344,10 @@ export class RunRepository {
 
   /** Stores a run copy that is not stored yet, makes it the stored row and tells the dashboard. A run row is created only here and in `CommandRepository.accept`, which creates the row of a command for a run that does not exist yet, inside its own transaction. */
   async insertRun(run: RunEntity): Promise<RunEntity> {
-    await this.runs.save(run);
+    await transaction(this.dataSource, async (manager) => {
+      await manager.getRepository(RunEntity).save(run);
+      await touchBacklog(manager, run.backlogId, run.updatedAt);
+    });
     adoptRow(run, await this.runs.findOneByOrFail({ id: run.id }));
     this.live?.changed({ kind: 'run', key: run.key, columns: Object.keys(run) });
     return run;
