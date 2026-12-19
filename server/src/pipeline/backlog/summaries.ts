@@ -28,9 +28,7 @@ export class BacklogSummaries {
 
   /** The summaries of `backlogs`; `only` is the id of the one backlog that narrows each read to it. */
   private async summarize(backlogs: BacklogRecord[], phases?: PhaseTimes, only?: number): Promise<BacklogSummary[]> {
-    const [milestones, changedAt, lastMessageAt] = await timed(phases, 'backlogs', () =>
-      Promise.all([this.reads.milestones(only), this.reads.changedAt(only), this.reads.lastMessageAt(only)]),
-    );
+    const milestones = await timed(phases, 'backlogs', () => this.reads.milestones(only));
     return backlogs.map((backlog) => {
       const own = milestones.filter((milestone) => milestone.backlogId === backlog.id);
       return {
@@ -39,8 +37,8 @@ export class BacklogSummaries {
         mergeMode: backlog.mergeMode,
         paused: backlog.paused,
         milestones: own.map(({ number, title, status }) => ({ number, title, status })),
-        changedAt: changedAt.get(backlog.id as number) ?? backlog.createdAt,
-        lastMessageAt: lastMessageAt.get(backlog.id as number) ?? null,
+        changedAt: backlog.changedAt,
+        lastMessageAt: backlog.lastMessageAt,
       };
     });
   }
