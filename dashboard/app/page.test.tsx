@@ -33,11 +33,11 @@ beforeEach(() => {
 
 function renderPage(): void {
   render(
-    <ReadinessProvider>
-      <Shell onNewRun={vi.fn()}>
+    <Shell onNewRun={vi.fn()}>
+      <ReadinessProvider>
         <HomePage />
-      </Shell>
-    </ReadinessProvider>,
+      </ReadinessProvider>
+    </Shell>,
     { wrapper: QueryWrapper },
   );
 }

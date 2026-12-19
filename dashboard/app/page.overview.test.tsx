@@ -28,11 +28,11 @@ const answer = () => ({ ...overviewView(), range: 'all' as const, scopes: overvi
 function open(query: string): void {
   window.history.pushState(null, '', `/${query}`);
   render(
-    <ReadinessProvider>
-      <Shell onNewRun={vi.fn()}>
+    <Shell onNewRun={vi.fn()}>
+      <ReadinessProvider>
         <HomePage />
-      </Shell>
-    </ReadinessProvider>,
+      </ReadinessProvider>
+    </Shell>,
     { wrapper: QueryWrapper },
   );
 }
