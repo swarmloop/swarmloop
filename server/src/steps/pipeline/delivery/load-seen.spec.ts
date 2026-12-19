@@ -1,6 +1,7 @@
 import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import type { CodeHost, PipelineRef } from '../../../integrations/code-host/code-host';
-import { finishedRuns, rerunJobs } from '../ci/host';
+import { rerunJobs } from '../../shared/ci-outage/rerun-jobs';
+import { finishedRuns } from '../ci/host';
 import { loadSeen } from './load-seen';
 
 const quiet: PipelineRef = { project: 'group/quiet', ref: 'feature/x', sha: 'a1' };

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Clock } from '../../../core/clock';
-import { isHostOutage } from '../../../core/errors/swarmloop-error';
 import type { CodeHost, PipelineSnapshot } from '../../../integrations/code-host/code-host';
+import { rerunJobs } from './rerun-jobs';
 import { RERUN_PAUSES_MS } from './rerun-pauses';
 
 /** A main whose CI did not run the project's own steps: what the reading of its head is. */
@@ -77,16 +77,19 @@ export class MainReruns {
       };
     }
     reruns.taken.add(key);
+    let refused: string[];
     try {
-      for (const run of runs) {
-        await host.rerunFailedJobs(main.project, run.id);
-      }
+      refused = await rerunJobs(
+        host,
+        runs.map((run) => ({ project: main.project, id: run.id })),
+        [],
+      );
     } catch (error) {
-      if (isHostOutage(error)) {
-        reruns.taken.delete(key);
-        throw error;
-      }
-      reruns.refusal = error instanceof Error ? error.message : 're-run failed';
+      reruns.taken.delete(key);
+      throw error;
+    }
+    if (refused.length > 0) {
+      reruns.refusal = refused.join('; ');
       return this.spent(main, reruns);
     }
     reruns.done += 1;
