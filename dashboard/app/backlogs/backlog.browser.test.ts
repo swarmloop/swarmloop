@@ -105,7 +105,7 @@ for (const size of SIZES) {
   }
 }
 
-test('picking a milestone on the left keeps the page and the Planner open, with the focus on the picked link', async ({
+test('the Planner is a drawer over the page, and a click on the backdrop closes it and keeps the page', async ({
   page,
 }) => {
   const responses = collectApiAnswers(page);
@@ -114,15 +114,11 @@ test('picking a milestone on the left keeps the page and the Planner open, with 
   const message = page.getByRole('textbox', { name: 'Message to the planner' });
   await expect(message).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  const picked = page.getByRole('navigation', { name: 'Milestones' }).getByRole('link').last();
-  const href = await picked.getAttribute('href');
 
-  await picked.click();
+  await page.locator('.MuiBackdrop-root').click({ position: { x: 100, y: 450 } });
 
-  const [path, query] = (href ?? '').split('?');
-  await expect(page).toHaveURL(new RegExp(`${path}\\?.*${query}`));
-  await expect(message).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(picked).toBeFocused();
+  await expect(message).toBeHidden();
+  await expect(page).toHaveURL(/\/backlogs\/backlog-02(\?(?!.*planner).*)?$/);
+  await expect(page.getByRole('navigation', { name: 'Milestones' })).toBeVisible();
   expect(await failedAnswers(responses)).toEqual([]);
 });
