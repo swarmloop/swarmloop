@@ -7,7 +7,7 @@
 
 ### Coding agents that work through a whole milestone for days, and check every change before it merges.
 
-<img src="docs/images/pillars.svg" width="100%" alt="Long runs: milestones, epics and legacy rewrites run for hours and days without you; quality at every step: numbered requirements, your checks, three reviewers, screenshots against approved designs and your CI gate every change; no babysitting: rebase with conflict resolution, CI re-runs, red-main fixes, the next agent on a usage limit and recovery after a restart are built in">
+<img src="docs/images/pillars.svg" width="100%" alt="Long runs: milestones and epics run for hours and days without you, and legacy rewrites are coming soon; quality at every step: numbered requirements, your checks, three reviewers, screenshots against approved designs and your CI gate every change; no babysitting: rebase with conflict resolution, CI re-runs, red-main fixes, the next agent on a usage limit and recovery after a restart are built in">
 
 [![CI](https://github.com/swarmloop/swarmloop/actions/workflows/ci.yml/badge.svg)](https://github.com/swarmloop/swarmloop/actions/workflows/ci.yml)
 <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue.svg"></a>
@@ -55,7 +55,7 @@ A pull request reaches you, or merges by itself in a backlog, only after your ch
   When a part's result differs from its plan, the epic's planner looks at what is left, and the final review turns every requirement not fully met into a gap task.
 - **A file chain:** Tasks whose files overlap run one after another, and the rest run side by side.
 - **Estimates** come from the history of finished runs of the same kind, count the time already spent and say plainly when a run takes longer than usual.
-- **Legacy rewrites:** Add the legacy repositories and an empty new one and say "rewrite".
+- **Legacy rewrites** *(coming soon)*: Add the legacy repositories and an empty new one and say "rewrite".
   The legacy system runs as services, its behaviour is recorded as golden tests, the new code is built until they pass, and a parity report (a page, its offline archive and a PDF) shows both systems side by side.
 
 ### Quality at every step
@@ -68,10 +68,11 @@ A pull request reaches you, or merges by itself in a backlog, only after your ch
   A finding the agent refuses goes back to the reviewer with its reason, and a disagreement goes to the planner, then to you.
   Their report becomes the merge request's description.
 - **Screens judged by looking:** Pages are drawn in swarmloop's own browser in every colour scheme your app has.
-  A mockup is approved before the work builds on it, and every approved picture of a page, a piece of it or a state of it is held against a real screenshot, region by region.
+  A mockup is approved before the work builds on it, and every approved picture of a page is held against a real screenshot, region by region.
+  Pictures of a page's states, such as an open menu or a dialog, are coming soon.
   Your browser tests run in that same browser.
 - **Your CI** runs on the exact head commit, and a red job's log goes back to the agent.
-- **Checks that pay their way:** Every check and CI job is measured: what it catches, how often, and what a late catch costs.
+- **Checks that pay their way** *(coming soon)*: Every check and CI job is measured: what it catches, how often, and what a late catch costs.
   A local check that does not pay for its minutes runs in CI only, and the backlog planner keeps one task per repository that tunes them.
 
 ### No babysitting
@@ -111,7 +112,7 @@ A pull request reaches you, or merges by itself in a backlog, only after your ch
 - **Claude, Codex or Cursor** for each role, as `runtime:model:effort`, and each person can pick their own.
 - **GitHub or GitLab**, with Jira, Confluence and Google Drive for tickets.
 - **Your project's rules:** Each step is a Markdown skill, and your `.swarmloop.json` and `AGENTS.md` shape the work.
-  Databases and other services your tests need run beside the checks, from your project's own container files.
+  Databases and other services your tests need will run beside the checks, from your project's own container files *(coming soon)*.
 
 ## Screens
 
