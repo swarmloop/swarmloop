@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FilterBar } from './filter-bar';
@@ -48,6 +48,13 @@ describe('FilterBar filters', () => {
     expect(screen.getByRole('combobox', { name: 'Outcome' })).toHaveTextContent('Outcome Any');
     expect(screen.getByRole('combobox', { name: 'Ended' })).toHaveTextContent('Ended Any time');
     expect(screen.getByPlaceholderText('Title, key or task')).toBeInTheDocument();
+  });
+
+  it('sets a gap between the label and the chosen value of a closed filter', () => {
+    bar();
+    expect(getComputedStyle(within(screen.getByRole('combobox', { name: 'Backlog' })).getByTestId('filter-face')).columnGap).toBe(
+      '8px',
+    );
   });
 
   it('reads a chosen backlog and outcome after their labels', () => {

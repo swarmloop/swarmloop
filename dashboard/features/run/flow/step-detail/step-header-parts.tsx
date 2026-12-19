@@ -16,7 +16,7 @@ import { useViewUrl } from '../../../../lib/view-url';
 import { statusColor } from '../../../../lib/appearance/theme';
 import { AttemptSelector } from '../../history/attempt-selector';
 import { stepState } from '@contract/states/step-state';
-import { toneColor } from '../../status/state-word';
+import { toneColor } from '../../../../components/ui/status/tone-color';
 import { stepLabel } from '../../status/phases';
 import { problemId } from '../../transcript/cards/problem-card';
 import { problemsLabel } from '../../transcript/feed';

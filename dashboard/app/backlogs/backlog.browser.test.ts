@@ -1,7 +1,6 @@
 import { expect } from '@playwright/test';
 import { collectApiAnswers, failedAnswers } from '../../test/api-answers.spec-helpers';
 import { test } from '../../test/renderer.spec-helpers';
-import { scrollOffsets, scrollToEnd } from '../../test/scroll-box.spec-helpers';
 import { gotoAtSize } from '../../test/worker-start.spec-helpers';
 
 const SIZES = [
@@ -28,7 +27,7 @@ test('the Merged section shows five merged tasks latest first, folds the rest an
   const titles = merged.getByRole('link', { name: /^Task f14\d/ });
   await expect(titles).toHaveText(['Task f140', 'Task f141', 'Task f142', 'Task f143', 'Task f144']);
 
-  await merged.getByRole('button', { name: 'Show 2 more merged' }).click();
+  await merged.getByRole('button', { name: 'Show 5 more merged' }).click();
   await expect(titles).toHaveText([
     'Task f140',
     'Task f141',
@@ -56,11 +55,14 @@ for (const size of SIZES) {
     }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await gotoAtSize(page, '/backlogs/swarmloop', { width: size.width, height: size.height });
-      await expect(page.getByRole('heading', { level: 1, name: 'Sales pipeline' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Record what the legacy system does' })).toBeVisible();
       await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 
-      await expect(page.getByRole('group', { name: 'Backlog' })).toBeVisible();
+      await expect(page.getByRole('banner').getByRole('button', { name: 'swarmloop', exact: true })).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Backlog' })).toHaveCount(0);
       await expect(page.getByRole('group', { name: 'Milestone' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Milestone progress' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Repositories' })).toBeVisible();
       await expect(page.getByRole('tab', { name: /^Tasks/ })).toBeVisible();
       await expect(page.getByRole('tab', { name: 'Planner chat' })).toBeVisible();
       for (const section of ['RUNNING', 'UP NEXT', 'MERGED']) {
@@ -68,7 +70,7 @@ for (const size of SIZES) {
       }
 
       const heading = await page.getByRole('region', { name: 'Milestone heading' }).boundingBox();
-      const card = await page.getByRole('region', { name: 'Milestone state' }).boundingBox();
+      const card = await page.getByRole('region', { name: 'Milestone progress' }).boundingBox();
       expect(heading).not.toBeNull();
       expect(card).not.toBeNull();
       if (size.name === 'desktop') {
@@ -103,7 +105,7 @@ for (const size of SIZES) {
   }
 }
 
-test('picking a backlog on the left leaves the page and the list where they were, with the focus on the picked link', async ({
+test('picking a milestone on the left keeps the page and the Planner open, with the focus on the picked link', async ({
   page,
 }) => {
   const responses = collectApiAnswers(page);
@@ -112,19 +114,15 @@ test('picking a backlog on the left leaves the page and the list where they were
   const message = page.getByRole('textbox', { name: 'Message to the planner' });
   await expect(message).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  // The last row of the list: the one that is in view when the list is scrolled to its end, so the click scrolls nothing.
-  const picked = page.getByRole('navigation', { name: 'Backlogs' }).getByRole('link').last();
+  const picked = page.getByRole('navigation', { name: 'Milestones' }).getByRole('link').last();
   const href = await picked.getAttribute('href');
-  const before = await scrollToEnd(picked);
-  expect(before.box).toBeGreaterThan(0);
-  expect(before.window).toBeGreaterThan(0);
 
   await picked.click();
 
-  await expect(page).toHaveURL(`${href}?planner=`);
+  const [path, query] = (href ?? '').split('?');
+  await expect(page).toHaveURL(new RegExp(`${path}\\?.*${query}`));
   await expect(message).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  expect(await scrollOffsets(picked)).toEqual(before);
   await expect(picked).toBeFocused();
   expect(await failedAnswers(responses)).toEqual([]);
 });

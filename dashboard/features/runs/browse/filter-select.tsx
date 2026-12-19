@@ -9,7 +9,11 @@ const SX = {
   minWidth: { xs: '100%', sm: 'auto' },
   flex: { xs: '1 1 100%', sm: '0 0 auto' },
   fontSize: 14,
-  '& .MuiSelect-select': { minHeight: { xs: '40px !important', md: 'auto' }, display: 'flex', alignItems: 'center' },
+  '& .MuiSelect-select': {
+    minHeight: { xs: '40px !important', md: 'auto' },
+    display: 'flex',
+    alignItems: 'center',
+  },
   '& .MuiSelect-icon': { fontSize: 18, color: 'text.secondary' },
 } as const;
 
@@ -37,14 +41,15 @@ export function FilterSelect({
       inputProps={{ 'aria-label': label }}
       IconComponent={KeyboardArrowDown}
       renderValue={() => (
-        <>
+        // The select's face is a flex box, which drops the plain space: the gap keeps the two words apart.
+        <Box component="span" data-testid="filter-face" sx={{ display: 'inline-flex', columnGap: 1 }}>
           <Box component="span" sx={{ color: 'text.secondary' }}>
             {label}
           </Box>{' '}
           <Box component="span" sx={{ color: 'text.primary' }}>
             {chosen}
           </Box>
-        </>
+        </Box>
       )}
       sx={SX}
     >

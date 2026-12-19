@@ -58,7 +58,7 @@ test('picking a run on the left leaves the page and the list where they were, wi
   page,
 }) => {
   const responses = collectApiAnswers(page);
-  await gotoAtSize(page, '/runs/run-active-01', { width: 1440, height: 900 });
+  await gotoAtSize(page, '/runs/run-active-01?in=swarmloop', { width: 1440, height: 900 });
   await expect(page.getByRole('textbox', { name: 'Message to the planner' })).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   const picked = page.locator('[data-nav]').filter({ hasText: 'Title of run-active-18' });
@@ -68,7 +68,7 @@ test('picking a run on the left leaves the page and the list where they were, wi
 
   await picked.click();
 
-  await expect(page).toHaveURL(/\/runs\/run-active-18$/);
+  await expect(page).toHaveURL(/\/runs\/run-active-18\?in=swarmloop$/);
   await expect(page.getByRole('main').getByText('Title of run-active-18', { exact: true }).first()).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   expect(await scrollOffsets(picked)).toEqual(before);
