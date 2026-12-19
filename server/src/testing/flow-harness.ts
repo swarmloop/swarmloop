@@ -25,6 +25,7 @@ import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { BacklogActions } from '../pipeline/backlog/actions/actions';
 import { BacklogScheduler } from '../pipeline/backlog/scheduling/scheduler';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
+import { RepositoryHost } from '../steps/shared/git-work/repository-host';
 import { BacklogStartPort } from '../pipeline/backlog/scheduling/start-port';
 import type { RunEntity } from '../history/entities';
 import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
@@ -353,6 +354,7 @@ function wireBacklog(harness: FlowHarness): void {
     app.get(UserSettingRepository),
     app.get(AttachmentStore),
     app.get(Clock),
+    app.get(RepositoryHost),
   ).onModuleInit();
   const registry = app.get(CodeHostRegistry);
   jest.spyOn(registry, 'forRun').mockReturnValue(registry.forRun(null));

@@ -119,9 +119,9 @@ function setup(options: {
       ...(options.gate ? { live } : {}),
     }),
   });
-  const inputOf = (key: string, createdAt = '2026-01-01T00:00:00.000Z') =>
+  const inputOf = (key: string, createdAt = '2026-01-01T00:00:00.000Z', fixesMain: string | null = null) =>
     ({
-      run: { key, createdAt } as RunEntity,
+      run: { key, createdAt, fixesMain } as RunEntity,
       key,
       step: 'checks',
       mounts: [],
@@ -341,6 +341,23 @@ describe('CheckPool', () => {
     release();
     await Promise.all([second, replay]);
     expect(spawned.map((launch) => launch.project?.shell)).toEqual(['a1', 'b1', 'x', 'b2', 'b3']);
+  });
+
+  it('starts the command of a run that fixes main before an older run’s waiting command', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { pool, inputOf, repoOf, spawned } = setup({
+      exits: () => 0,
+      limit: { value: 1 },
+      holdClose: (launch) => (launch.project?.shell === 'a1' ? held : undefined),
+    });
+    const [older, younger] = ['2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z'];
+    const first = pool.runAll(inputOf('r0', older), 'a0', [repoOf(['a1'])]);
+    const waiting = pool.runAll(inputOf('r1', older), 'a2', [repoOf(['b1'])]);
+    const fix = pool.runAll(inputOf('r2', younger, 'web'), 'a3', [repoOf(['fix'])]);
+    release();
+    await Promise.all([first, waiting, fix]);
+    expect(spawned.map((launch) => launch.project?.shell)).toEqual(['a1', 'fix', 'b1']);
   });
 
   it('reads CHECKS_PARALLEL when a command asks for a place', async () => {

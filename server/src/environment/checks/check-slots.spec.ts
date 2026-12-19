@@ -169,7 +169,7 @@ describe('CheckSlots', () => {
       order: string[],
       name: string,
       key: string,
-      age: { age: string; ready?: Promise<unknown> },
+      age: { age: string; fixesMain?: boolean; ready?: Promise<unknown> },
       onAhead: (ahead: number) => void = noop,
     ) =>
       slots.take(key, 1, onAhead, age).then((taken) => {
@@ -194,6 +194,23 @@ describe('CheckSlots', () => {
       held?.release();
       await Promise.all(waiting);
       expect(order).toEqual(['a1', 'b1', 'b2']);
+    });
+
+    it('serves a command of a run that fixes main before the waiting commands of an older run', async () => {
+      const slots = new CheckSlots(
+        () => 1,
+        () => undefined,
+      );
+      const held = await slots.take('z', 1, noop, older);
+      const order: string[] = [];
+      const waiting = [
+        takeIn(slots, order, 'old1', 'a', older),
+        takeIn(slots, order, 'old2', 'a', older),
+        takeIn(slots, order, 'fix', 'f', { ...younger, fixesMain: true }),
+      ];
+      held?.release();
+      await Promise.all(waiting);
+      expect(order).toEqual(['fix', 'old1', 'old2']);
     });
 
     it('serves runs of one age by key and the commands of one run by arrival', async () => {
