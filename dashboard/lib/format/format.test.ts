@@ -12,7 +12,6 @@ import {
   spanWords,
   tokens,
   weekdayTime,
-  wholeDollars,
 } from './format.ts';
 
 describe('hoursMinutes', () => {
@@ -110,14 +109,6 @@ describe('memory', () => {
     assert.equal(memory(1536 * mb), '1.5 GB');
     assert.equal(memory(1023.96 * mb), '1 GB');
     assert.equal(memory(1023.9 * mb), '1023.9 MB');
-  });
-});
-
-describe('wholeDollars', () => {
-  it('writes dollars without cents', () => {
-    assert.equal(wholeDollars(141.6), '$142');
-    assert.equal(wholeDollars(0), '$0');
-    assert.equal(wholeDollars(1240), '$1,240');
   });
 });
 

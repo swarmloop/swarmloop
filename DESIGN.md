@@ -32,6 +32,9 @@ Colors are theme tokens (`primary.main`, `divider`, …) or the chart variables 
 | warning               | `#a15c12` | `#e8a15a` |
 | success               | `#1f6b4a` | `#6fbf96` |
 | info                  | `#2f5d73` | `#86b7c9` |
+| surface.panel         | `#efebe3` | `#221e19` |
+| surface.selected      | `#e7e1d5` | `#2f2a23` |
+| surface.running       | `#f6f3ed` | `#2a251f` |
 
 Chart colors, checked for colour-blind separation and contrast against each mode's paper:
 
@@ -49,7 +52,7 @@ Chart colors, checked for colour-blind separation and contrast against each mode
 ### One meaning per color
 
 - Money is secondary (`--chart-money` in a chart).
-- Running and preparing are info (`--chart-active` in a chart).
+- Running and preparing are the active blue, `--chart-active`: the word, the icon and the chart of running work use it.
 - Merged and done are success (`--chart-done` in a chart).
 - Errors and failed are error (`--chart-failed` in a chart).
 - Code review is `--chart-active` (blue); checks are info.
@@ -77,13 +80,22 @@ No shadow and no other border value: the theme holds none, and a card takes the 
 - A figure never stands alone: a number in a tile always has words that say what it counts and over which period.
 - A chart is preceded by one sentence that says what it shows and what to read from it.
 - An empty state says what is empty and what to do next, in plain words: "Nothing running" and "No runs yet.
-  New run, top right, starts one." are the Overview's own.
+  + New, at the top of the runs panel, starts one." are the Overview's own.
   A blank area is never an empty state.
 - Text is plain words for a person: no raw JSON, no internal ids or class names.
 
 ## Links
 
 One link style, from the theme: the primary color, no underline until hover, a 2 px primary outline on keyboard focus.
+
+## Shared components
+
+- A part drawn in more than one place is one component in `dashboard/components/ui`.
+  Pages and features compose those components, never a copy or a look-alike.
+- These parts are such components: the header, the milestone heading and progress, the left panel and its row, the task row, the Runs table's run row, the figure card, the status icon and the progress bar.
+- `Segments` is the one progress bar and ring.
+- The header has no fill of its own.
+- The left panel is `surface.panel`, its selected row `surface.selected` and a running task row `surface.running`.
 
 ## Checking a layout
 

@@ -8,7 +8,9 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { RunSummary } from '@contract/api';
 import { money } from '../../../lib/format/format';
-import { RunStateIcon, runWord, toneColor } from '../../run';
+import { runWord } from '../../run';
+import { RunStateIcon } from '../../../components/ui/status/state-icon';
+import { toneColor } from '../../../components/ui/status/tone-color';
 import { RowDelete, useRowReveal } from '../rows/row-delete';
 import { rowButtonSx } from '../rows/row-style';
 

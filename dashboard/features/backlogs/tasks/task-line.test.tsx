@@ -130,7 +130,7 @@ describe('TaskLine', () => {
     expect(screen.queryByRole('button', { name: 'Merge' })).not.toBeInTheDocument();
   });
 
-  it("shows an epic's count on the title's line and its time and money at the right, with its subtask bar under that line", () => {
+  it("shows an epic's count under the title and its time and money at the right, with its subtask bar under the count", () => {
     const row = within(
       line({
         runKey: 'run-1',
@@ -144,7 +144,8 @@ describe('TaskLine', () => {
 
     expect(row.getByText('6 h 13 min')).toBeInTheDocument();
     expect(row.getByText('$1.50')).toBeInTheDocument();
-    expect(within(titleLine).getByText('3 subtasks · 1 merged')).toBeInTheDocument();
+    expect(row.getByText('3 subtasks · 1 merged')).toBeInTheDocument();
+    expect(within(titleLine).queryByText('3 subtasks · 1 merged')).not.toBeInTheDocument();
     expect(within(titleLine).queryByRole('img', { name: /Subtasks/ })).not.toBeInTheDocument();
     expect(row.getByRole('img', { name: /Subtasks/ })).toBeInTheDocument();
   });
