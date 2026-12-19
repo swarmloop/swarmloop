@@ -229,6 +229,10 @@ jobs:
           docker build -t swarmloop-renderer docker/renderer
           docker run -d --name renderer -e RENDERER_PROXY=direct:// -p 9222:9222 --add-host=host.docker.internal:host-gateway swarmloop-renderer
           curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:9222/json/version
+      - name: Check the renderer's windows take the sizes of the browser tests
+        run: node --test docker/renderer/serve.test.mjs
+        env:
+          SWARMLOOP_CDP_URL: http://127.0.0.1:9222
       - run: npm ci
         working-directory: dashboard
       - run: bash scripts/ci-tools.sh dashboard-test
