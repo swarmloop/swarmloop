@@ -298,7 +298,7 @@ describe('the run page follows its run', () => {
     expect(page.flow?.files).toEqual((await page.read()).files);
 
     const socket = sockets[0];
-    const first = (await watch(socket, 'step', { key: KEY, step: 'implement' })) as { part: { view: StepView } };
+    const first = (await watch(socket, 'step', [{ key: KEY, step: 'implement' }])) as { part: { view: StepView } };
     expect(first.part.view.visits).toHaveLength(0);
     const next = new Promise<{ part: unknown }>((resolve) => socket.once('step', resolve));
     const run = (await runs().findRun(KEY))!;

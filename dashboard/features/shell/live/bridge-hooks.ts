@@ -79,7 +79,7 @@ export interface LiveStore {
   watchStats: (days: number, tz: number) => void;
   /** Tells the server this client shows no Stats any more: nothing is asked on connect. */
   unwatchStats: () => void;
-  /** Asks the server for the parts of a read now, and again on every connect; `runs` sends every view held. */
+  /** Asks the server for the parts of a read now, and again on every connect; `runs` and `step` send every query held. */
   watch: <N extends WatchName>(name: N, query: WatchQuery<N>) => void;
   /** Lets one holder of a watch go; the server is told to stop when no page holds the query any more. */
   unwatch: <N extends WatchName>(name: N, query: WatchQuery<N>) => void;

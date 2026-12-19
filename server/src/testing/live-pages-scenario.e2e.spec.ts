@@ -1,4 +1,21 @@
 import 'reflect-metadata';
+import { mkdir, writeFile } from 'fs/promises';
+import { join } from 'path';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import type { Repository } from 'typeorm';
+import { AppConfig } from '../config/env/env';
+import type { StepEventDraft } from '../contract/steps/step-events';
+import { BacklogRepository } from '../history/backlog/backlog.repository';
+import { RunEntity } from '../history/entities';
+import { StepEventLog } from '../history/documents/step-event.log';
+import { AttachmentStore } from '../history/files/attachment-store';
+import { imagesDir } from '../history/files/run-paths';
+import { RunRepository } from '../history/runs/run.repository';
+import { writeRunState } from '../history/run-state';
+import { TaskAttachments } from '../pipeline/backlog/actions/task-attachments';
+import { PlanChatService } from '../api/backlogs/plan-chat.service';
+import { WatchedPages } from './live-pages-scenario.files.spec-helpers';
+import { storeRun } from './store-run.spec-helpers';
 import type { LiveBacklog } from '../contract/backlog/chat';
 import type { ListPart, ViewPart } from '../contract/views/live';
 import type { StatsView } from '../contract/views/stats';
@@ -10,6 +27,7 @@ import {
   finishLooseRun,
   finishRun,
   LOOSE_RUN,
+  RUNNING_RUN,
   pauseBacklog,
   plannerTurn,
   stepSubtask,
@@ -207,6 +225,101 @@ describe('every page open at once follows what is written', () => {
     expect(stats.part).toHaveProperty('view');
     expect(done).toHaveProperty('items');
     await expectReloaded();
+  });
+
+  /** The files and events a run gains while a client watches it, as the steps and the people write them. */
+  describe('a client that watches a run, its step and transcript, the lists, the figures and the readiness', () => {
+    const ATTEMPT = 'attempt-1';
+    const event = (runId: number, text: string): StepEventDraft => ({
+      payloadVersion: 1,
+      eventId: `event-${text}`,
+      runId,
+      attemptId: ATTEMPT,
+      step: 'implement',
+      occurredAt: '2026-01-01T00:00:00.000Z',
+      parentSpanId: null,
+      kind: 'agent.message',
+      text,
+      chars: text.length,
+    });
+
+    /** The write is made, the 500 ms window of the events ends and every view has what it receives. */
+    async function settled(write: () => Promise<unknown>): Promise<void> {
+      await write();
+      await jest.advanceTimersByTimeAsync(500);
+      await pass();
+    }
+
+    it('holds, after every part, what a fresh read of each route shows', async () => {
+      const runs = app.app.get(RunRepository);
+      const run = (await runs.findRun(RUNNING_RUN))!;
+      await app.app
+        .get<Repository<RunEntity>>(getRepositoryToken(RunEntity))
+        .update({ id: run.id }, { activeAttempt: ATTEMPT });
+      const log = app.app.get(StepEventLog);
+      await log.append([event(run.id, 'one')]);
+      const watched = new WatchedPages(app, RUNNING_RUN, 'implement', ATTEMPT, { part: 'all', q: 'PROJ-80' });
+      await watched.open(pages.sockets);
+      const check = async () => expect(watched.held()).toEqual(await watched.shown());
+      await check();
+
+      // The run advances and the agent adds events.
+      await settled(async () => {
+        const current = (await runs.findRun(RUNNING_RUN))!;
+        writeRunState(current, { status: 'running', currentStep: 'checks' });
+        await storeRun(runs, current);
+        await log.append([event(run.id, 'two'), event(run.id, 'three')]);
+      });
+      await check();
+
+      // A screenshot is written by the step; the step ends and the run changes.
+      const config = app.app.get(AppConfig);
+      await mkdir(imagesDir(config, RUNNING_RUN), { recursive: true });
+      await writeFile(join(imagesDir(config, RUNNING_RUN), 'shot.png'), 'png');
+      await settled(async () => {
+        const current = (await runs.findRun(RUNNING_RUN))!;
+        writeRunState(current, { status: 'running', currentStep: 'commit' });
+        await storeRun(runs, current);
+      });
+      await check();
+
+      // An attachment is claimed through a run command.
+      const chat = await app.app.get(AttachmentStore).stage('notes.txt', Buffer.from('the notes'));
+      await settled(() =>
+        app.app.get(PlanChatService).send(RUNNING_RUN, 'see the notes', 'person', undefined, [chat.id]),
+      );
+      await check();
+      expect(watched.held().flow?.files.attachments.map((file) => file.name)).toContain('notes.txt');
+
+      // An attachment is added to the backlog task of the run, whose files sit under its own key, and one to a task
+      // whose files sit in the shared task folder.
+      const task = (await app.app.get(BacklogRepository).findTaskByRunKey(RUNNING_RUN))!;
+      const own = await app.app.get(AttachmentStore).stage('own.txt', Buffer.from('own'));
+      await settled(() => app.app.get(TaskAttachments).claim({ ...task, attachmentsOwner: RUNNING_RUN }, [own.id]));
+      await check();
+      expect(watched.held().flow?.files.attachments.map((file) => file.name)).toContain('own.txt');
+      const shared = await app.app.get(AttachmentStore).stage('shared.txt', Buffer.from('shared'));
+      await settled(() => app.app.get(TaskAttachments).claim(task, [shared.id]));
+      await check();
+      expect(watched.held().flow?.files.attachments.map((file) => file.name)).not.toContain('shared.txt');
+
+      // A backlog changes.
+      await settled(() => plannerTurn(app, scenario));
+      await check();
+
+      // A command of no run ends: its outcome reaches the client as a part, and equals the command route.
+      let commandId = '';
+      await settled(async () => {
+        const response = await fetch(`${app.url}/repositories`, {
+          method: 'POST',
+          headers: { ...app.auth, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ owner: 'acme', name: 'fresh' }),
+        });
+        commandId = ((await response.json()) as { commandId: string }).commandId;
+      });
+      expect(Object.keys(watched.held().commands)).toEqual([commandId]);
+      await check();
+    });
   });
 
   it('leaves no listener on a socket after a pass has settled', async () => {

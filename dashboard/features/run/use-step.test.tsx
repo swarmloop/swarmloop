@@ -114,7 +114,7 @@ describe('useStep', () => {
     let finish: (value: ReturnType<typeof stepView>) => void = () => undefined;
     vi.mocked(getStep).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
     render(<Choosing chosen={null} />, { wrapper: Wrapper });
-    expect(emitted).toHaveBeenCalledWith('step', { key: 'run-1', step: 'implement' });
+    expect(emitted).toHaveBeenCalledWith('step', [{ key: 'run-1', step: 'implement' }]);
 
     const visits = [visitView({ id: 1, attempt: 1 }), visitView({ id: 2, attempt: 2 })];
     act(() => receive('step', { key: 'run-1', step: 'plan', part: { view: stepView({ visits: [] }) } }));
@@ -122,6 +122,33 @@ describe('useStep', () => {
     await act(async () => finish(stepView({ visits: [visitView({ id: 1, attempt: 1 })] })));
 
     expect(await screen.findByText('index 1 of 2')).toBeInTheDocument();
+  });
+
+  it('keeps a watch of its own for each step, so each hook applies only the parts of its step', async () => {
+    function Two() {
+      const review = useStep('run-1', 'code-review', null).view;
+      const implement = useStep('run-1', 'implement', null).view;
+      return (
+        <p>
+          review {review?.visits.length ?? 'none'} implement {implement?.visits.length ?? 'none'}
+        </p>
+      );
+    }
+    vi.mocked(getStep).mockResolvedValue(stepView({ visits: [visitView({ id: 1, attempt: 1 })] }));
+    render(<Two />, { wrapper: Wrapper });
+    await screen.findByText('review 1 implement 1');
+    expect(emitted.mock.calls.filter(([name]) => name === 'step').at(-1)).toEqual([
+      'step',
+      [
+        { key: 'run-1', step: 'code-review' },
+        { key: 'run-1', step: 'implement' },
+      ],
+    ]);
+
+    const visits = [visitView({ id: 1, attempt: 1 }), visitView({ id: 2, attempt: 2 })];
+    act(() => receive('step', { key: 'run-1', step: 'implement', part: { changed: { visits }, removed: [] } }));
+
+    expect(await screen.findByText('review 1 implement 2')).toBeInTheDocument();
   });
 
   it('reads once on open, and again only after a reconnect', async () => {

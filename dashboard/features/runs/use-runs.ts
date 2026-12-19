@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listRuns, removeRun as deleteRun } from '../../lib/endpoints/endpoints';
-import { useLiveActions, useLiveBridge, useLiveWatch } from '../shell';
+import { useLiveActions, useLiveBridge, useLiveWatch, useOnReconnect } from '../shell';
 import type { RunSummary } from '@contract/api';
 import type { PartCounts } from '@contract/views/run-list';
 
@@ -29,7 +29,6 @@ export function useRuns(): {
 } {
   const runs = useLiveBridge((snapshot) => snapshot.runs);
   const connected = useLiveBridge((snapshot) => snapshot.connected);
-  const connects = useLiveBridge((snapshot) => snapshot.connects);
   const loaded = useLiveBridge((snapshot) => snapshot.loaded);
   const counts = useLiveBridge((snapshot) => snapshot.counts);
   const view = useLiveBridge((snapshot) => snapshot.view);
@@ -74,14 +73,8 @@ export function useRuns(): {
     };
   }, [reload]);
 
-  // Every connect, the first included, may follow missed changes: the shown part and filter are read again.
-  const seenConnects = useRef(connects);
-  useEffect(() => {
-    if (connects > seenConnects.current) {
-      reload();
-    }
-    seenConnects.current = connects;
-  }, [connects, reload]);
+  // A reconnect may follow missed changes: the shown part and filter are read again. The first connect reads nothing extra.
+  useOnReconnect(reload);
 
   useEffect(() => {
     setError(null);

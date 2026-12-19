@@ -142,7 +142,7 @@ function createStore(): LiveStore {
       }
     },
     unwatch(name, query) {
-      // The watch stops when the last page that holds the query lets go; `runs` sends the views that are left.
+      // The watch stops when the last page that holds the query lets go; `runs` and `step` send the queries that are left.
       if (watches.release(name, query)) {
         if (name === 'runs') {
           rows.forget(query as RunsQuery);

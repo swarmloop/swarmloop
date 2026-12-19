@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,6 +37,26 @@ function Wrapper({ children }: { children: ReactNode }) {
     <QueryWrapper>
       <LiveBridgeProvider>{children}</LiveBridgeProvider>
     </QueryWrapper>
+  );
+}
+
+/** The person as the shell has read it before a run page opens: the session is in the cache when the column renders. */
+function WithSession({ children }: { children: ReactNode }) {
+  const client = useQueryClient();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    void client
+      .prefetchQuery({ queryKey: ['session'], queryFn: getSession, staleTime: Infinity })
+      .then(() => setReady(true));
+  }, [client]);
+  return ready ? <>{children}</> : null;
+}
+
+function SessionWrapper({ children }: { children: ReactNode }) {
+  return (
+    <Wrapper>
+      <WithSession>{children}</WithSession>
+    </Wrapper>
   );
 }
 
@@ -131,9 +152,9 @@ describe('ConversationColumn on a wide window', () => {
   it('collapses to a rail, shows a mark when something new came, and remembers the state per login', async () => {
     const user = userEvent.setup({ delay: null });
     const first = flowWith({ entries: [entry('m1', 'person', 'hello')] });
-    const { rerender, unmount } = render(column(first), { wrapper: Wrapper });
+    const { rerender, unmount } = render(column(first), { wrapper: SessionWrapper });
 
-    await user.click(screen.getByRole('button', { name: 'Collapse the conversation' }));
+    await user.click(await screen.findByRole('button', { name: 'Collapse the conversation' }));
     expect(screen.getByRole('complementary', { name: 'Conversation rail' })).toBeInTheDocument();
     expect(screen.queryByTestId('new-mark')).toBeNull();
 
@@ -143,7 +164,7 @@ describe('ConversationColumn on a wide window', () => {
     expect(localStorage.getItem('swarmloop.conversation.alice')).toBe('closed');
 
     unmount();
-    render(column(first), { wrapper: Wrapper });
+    render(column(first), { wrapper: SessionWrapper });
     expect(await screen.findByRole('complementary', { name: 'Conversation rail' })).toBeInTheDocument();
   });
 
@@ -151,10 +172,10 @@ describe('ConversationColumn on a wide window', () => {
     const user = userEvent.setup({ delay: null });
     localStorage.setItem('swarmloop.conversation.alice', 'closed');
     vi.mocked(getSession).mockResolvedValue({ user: 'bob' });
-    render(column(flowWith()), { wrapper: Wrapper });
+    render(column(flowWith()), { wrapper: SessionWrapper });
 
     expect(await screen.findByRole('complementary', { name: 'Conversation' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Collapse the conversation' }));
+    await user.click(await screen.findByRole('button', { name: 'Collapse the conversation' }));
     await user.click(screen.getByRole('button', { name: 'Open the conversation' }));
     expect(screen.getByRole('complementary', { name: 'Conversation' })).toBeInTheDocument();
     expect(localStorage.getItem('swarmloop.conversation.bob')).toBe('open');
@@ -162,8 +183,8 @@ describe('ConversationColumn on a wide window', () => {
 
   it('marks the rail when a question for the person comes', async () => {
     const user = userEvent.setup({ delay: null });
-    const { rerender } = render(column(flowWith()), { wrapper: Wrapper });
-    await user.click(screen.getByRole('button', { name: 'Collapse the conversation' }));
+    const { rerender } = render(column(flowWith()), { wrapper: SessionWrapper });
+    await user.click(await screen.findByRole('button', { name: 'Collapse the conversation' }));
 
     rerender(
       column(
