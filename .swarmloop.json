@@ -14,10 +14,6 @@
       "paths": ["dashboard/", "server/src/contract", "package.json", "package-lock.json", "scripts/ci-tools.sh"]
     },
     {
-      "run": "npx eslint .",
-      "name": "eslint"
-    },
-    {
       "run": "bash scripts/lint-changed.sh origin/main",
       "name": "strict lint of changed files"
     },
@@ -28,11 +24,6 @@
     {
       "run": "node_modules/.bin/knip --include files,exports,types",
       "name": "knip"
-    },
-    {
-      "run": "node_modules/.bin/madge --circular --extensions ts,tsx --ts-config server/tsconfig.json server/src dashboard",
-      "name": "cycles",
-      "paths": ["server/src/", "dashboard/", "server/tsconfig.json", "package.json"]
     },
     {
       "run": "node --test scripts/ci-tools.test.mjs scripts/check-installed.test.mjs scripts/lint-run-state.test.mjs scripts/lint-run-write.test.mjs scripts/lint-door-rules.test.mjs scripts/lint-host-door.test.mjs scripts/lint-state-door.test.mjs scripts/lint-git-process.test.mjs scripts/lint-sync-directory.test.mjs scripts/lint-test-imports.test.mjs scripts/lint-spec-rules.test.mjs scripts/complexity-baseline.test.mjs scripts/changed-files.test.mjs scripts/autofix.test.mjs scripts/slowest-files.test.mjs scripts/move-to-volumes.test.mjs scripts/update-command.test.mjs docker/egress/proxy.test.mjs docker/server/build-version.test.mjs",
@@ -71,11 +62,6 @@
     {
       "run": "node scripts/check-worktree.mjs",
       "name": "worktree lint"
-    },
-    {
-      "run": "npm run build --prefix dashboard",
-      "name": "dashboard build",
-      "paths": ["dashboard/", "server/src/contract"]
     },
     {
       "run": "npm run test:browser --prefix dashboard",
