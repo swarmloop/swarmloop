@@ -1,14 +1,16 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import type { OverviewBlock, OverviewMilestonePick, OverviewScope } from '../../contract/api';
 import type { BacklogFigures, BacklogFiguresView } from '../../contract/backlog/figures';
+import { viewRead } from '../../contract/views/live-parts';
 import { Clock } from '../../core/clock';
+import { LiveWatches } from '../../live/watch-registry';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { AllTimeFactsService } from '../overview/all-time-facts';
 import { OverviewService } from '../overview/overview.service';
 import { BacklogFacts, type BacklogFactsRead } from '../overview/scopes/backlog-facts';
 import { groupOf } from './backlog-groups';
 
-/** Each backlog's figures, counted on each read by the Overview's own computation. */
+/** Each backlog's figures, counted on each read by the Overview's own computation, and kept current as a watched `figures` read. */
 @Injectable()
 export class BacklogFiguresService {
   constructor(
@@ -17,7 +19,15 @@ export class BacklogFiguresService {
     private readonly overview: OverviewService,
     private readonly allTime: AllTimeFactsService,
     private readonly backlogs: BacklogFacts,
-  ) {}
+    @Optional() watches?: LiveWatches,
+  ) {
+    const watched = viewRead<unknown, BacklogFiguresView>((query) => this.read((query as { tz: number }).tz));
+    watches?.define('figures', {
+      first: (query, login) => watched.first(query, login),
+      next: (query, login, state) => watched.next(query, login, state as BacklogFiguresView),
+      heeds: (changes, backlogChanges) => changes.length > 0 || backlogChanges.length > 0,
+    });
+  }
 
   async read(tzOffset: number): Promise<BacklogFiguresView> {
     const { view } = await this.rows.read();

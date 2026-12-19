@@ -64,6 +64,8 @@ vi.mock('../shell', async () => {
     LiveBridgeProvider: bridge.LiveBridgeProvider,
     useLiveBridge: bridge.useLiveBridge,
     useBacklogEvents: bridge.useBacklogEvents,
+    useLiveWatch: bridge.useLiveWatch,
+    useLiveMessage: bridge.useLiveMessage,
   };
 });
 
