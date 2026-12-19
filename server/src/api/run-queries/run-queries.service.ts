@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { RunEntity } from '../../history/entities';
@@ -25,15 +25,20 @@ import { StepRegistry } from '../../steps/step.registry';
 import type { AgentCallTextsView } from '../../contract/steps/agent-call';
 import type { RawLogPage } from '../../contract/readable-log/raw-page';
 import type { StepEventPage } from '../../contract/steps/step-events';
-import { FlowView, HistoryView, StepView } from '../../contract/api';
+import { DocumentView, FlowView, HistoryView, StepView } from '../../contract/api';
+import type { ConversationView } from '../../contract/backlog/plan-chat';
+import type { RunBrief, RunBriefView } from '../../contract/views/run-brief';
+import { BRIEF_VIEW_KINDS, briefViewOf } from '../run-view/flow/brief';
+import { conversationWatch } from './watches/conversation-watch';
+import { briefWatch } from './watches/brief-watch';
 import type { TaskNotes } from '../run-view/visits/documents';
 import { ReviewerSteps } from '../run-view/visits/reviewer-steps';
 import { eventPaging, requireRun, stepMeta } from './run';
 import { type LogRead, readCheckLog, readStepLog } from './log';
 import { readRawLog } from './raw-log';
-import { transcriptWatch } from './transcript-watch';
+import { transcriptWatch } from './watches/transcript-watch';
 import { RunFiles } from '../files/run-files';
-import { stepWatch } from './step-watch';
+import { stepWatch } from './watches/step-watch';
 import { LiveWatches } from '../../live/watch-registry';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import type { RunsPage, RunsQuery } from '../../contract/views/run-list';
@@ -89,6 +94,14 @@ export class RunQueriesService {
       stepWatch((key, step) => this.step(key, step)),
     );
     watches?.define(
+      'conversation',
+      conversationWatch((key) => this.conversation(key)),
+    );
+    watches?.define(
+      'brief',
+      briefWatch((key) => this.brief(key)),
+    );
+    watches?.define(
       'runs',
       runsWatch(async () => this.rows.latest() ?? (await this.rows.read()).view.runs),
     );
@@ -129,6 +142,29 @@ export class RunQueriesService {
   /** Only the parts of the run page that a change touches, to lay over the page a room has. */
   flowParts(key: string, parts: ReadonlySet<FlowPartName>): Promise<BuiltFlowParts> {
     return buildFlowParts(this.flowSources(), key, parts);
+  }
+
+  /** The conversation of a run, built as the run page builds its conversation part. */
+  async conversation(key: string): Promise<ConversationView> {
+    const { values } = await this.flowParts(key, new Set<FlowPartName>(['conversation']));
+    return values.conversation as ConversationView;
+  }
+
+  /** The brief of a run with its plan, the plan's latest revision and, for an epic, the contract's decisions. */
+  async brief(key: string): Promise<RunBriefView> {
+    const run = await requireRun(this.runs, key);
+    const { values } = await this.flowParts(key, new Set<FlowPartName>(['brief']));
+    const documents = await this.documents.latestDocuments([run.id], [...BRIEF_VIEW_KINDS]);
+    return briefViewOf(values.brief as RunBrief, documents);
+  }
+
+  /** The latest stored document of one kind of a run; a missing run or kind is not found. */
+  async document(key: string, kind: string): Promise<DocumentView> {
+    const found = await this.documents.latestDocument(key, kind);
+    if (!found) {
+      throw new NotFoundException(`${key} has no ${kind} document`);
+    }
+    return { kind, body: found.body, createdAt: found.createdAt };
   }
 
   /** The task section of the run page: its tasks, ETA and epic total, built as `flow` builds them, with the plan's notes. */

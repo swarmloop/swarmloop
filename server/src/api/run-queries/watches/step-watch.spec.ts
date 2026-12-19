@@ -1,6 +1,6 @@
-import type { StepView } from '../../contract/api';
-import type { LiveChange } from '../../live/change';
-import { LiveWatches } from '../../live/watch-registry';
+import type { StepView } from '../../../contract/api';
+import type { LiveChange } from '../../../live/change';
+import { LiveWatches } from '../../../live/watch-registry';
 import { stepWatch } from './step-watch';
 
 const QUERY = { key: 'proj-1', step: 'implement' };

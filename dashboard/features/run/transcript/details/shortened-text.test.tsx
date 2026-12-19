@@ -7,7 +7,7 @@ import { TaskRow } from '../../flow/run-screen/task/row';
 import { Bubble } from '../bubble';
 import { TranscriptFeed } from '../feed';
 
-vi.mock('../../../../lib/endpoints/endpoints', () => ({ getHistory: vi.fn() }));
+vi.mock('../../../../lib/endpoints/endpoints', () => ({ getDocument: vi.fn() }));
 
 const launch = { runtime: 'claude', model: 'opus', tools: 'write' as const, chatId: null, resumed: false };
 const numbered = (from: number, to: number): string =>

@@ -1,7 +1,7 @@
-import type { StepView } from '../../contract/api';
-import { viewRead } from '../../contract/views/live-parts';
-import { isSpendOnly, type LiveChange } from '../../live/change';
-import type { WatchDefinition } from '../../live/watch-registry';
+import type { StepView } from '../../../contract/api';
+import { viewRead } from '../../../contract/views/live-parts';
+import { isSpendOnly, type LiveChange } from '../../../live/change';
+import type { WatchDefinition } from '../../../live/watch-registry';
 
 /** What the step watch needs: the step route's own read. */
 type StepRead = (key: string, step: string) => Promise<StepView>;

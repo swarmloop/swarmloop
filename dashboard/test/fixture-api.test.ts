@@ -238,6 +238,21 @@ describe('the fixture API', () => {
     expect((await answer('/settings')).body).toMatchObject({ runtimes: expect.any(Array) });
   });
 
+  it('answers the conversation, the brief and the stored documents of the run', async () => {
+    expect((await answer('/runs/run-working/conversation')).body).toMatchObject({ composer: 'plan', questions: [] });
+    expect((await answer('/runs/run-working/brief')).body).toMatchObject({
+      brief: { planned: false },
+      requirements: { title: 'PROJ-30 Ship the field' },
+      planRevision: { version: 1 },
+      decisions: [],
+    });
+    expect((await answer('/runs/run-working/documents/requirements')).body).toMatchObject({
+      kind: 'requirements',
+      createdAt: expect.any(String),
+    });
+    expect((await answer('/runs/run-working/documents/coverage')).status).toBe(404);
+  });
+
   it('answers 404 to another run and to a step that is none', async () => {
     expect((await answer('/runs/other-run')).status).toBe(404);
     expect((await answer('/runs/run-working/steps/nope')).status).toBe(404);

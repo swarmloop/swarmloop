@@ -1,6 +1,6 @@
-import type { RawLogEvent, RawLogPage } from '../../contract/readable-log/raw-page';
-import { appendRead } from '../../contract/views/live-parts';
-import type { WatchDefinition } from '../../live/watch-registry';
+import type { RawLogEvent, RawLogPage } from '../../../contract/readable-log/raw-page';
+import { appendRead } from '../../../contract/views/live-parts';
+import type { WatchDefinition } from '../../../live/watch-registry';
 
 /** The events one read gives at most; a longer wait for new events is read in several pages. */
 const PAGE = 500;

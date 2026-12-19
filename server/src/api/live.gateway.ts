@@ -1,4 +1,5 @@
 import { Logger, OnModuleDestroy, OnModuleInit, UseFilters } from '@nestjs/common';
+import Joi from 'joi';
 import {
   OnGatewayConnection,
   OnGatewayDisconnect,
@@ -9,7 +10,6 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import Joi from 'joi';
 import { Server, Socket } from 'socket.io';
 import { ClientToServerEvents, LiveCommand, LiveEvents, ServerToClientEvents } from '../contract/views/live';
 import { EventWindow } from './live-event-window';
@@ -32,14 +32,6 @@ import { Clock } from '../core/clock';
 import { markEntered } from '../core/output/entered-marks';
 import { LiveHub } from '../live/live.hub';
 import { LiveWatches } from '../live/watch-registry';
-import {
-  emptyWatchMessage,
-  figuresWatchMessage,
-  runsWatchMessage,
-  signInWatchMessage,
-  stepWatchMessage,
-  transcriptWatchMessage,
-} from './run-inputs';
 import type { BacklogChange, LiveChange } from '../live/change';
 import { readDefaultSettings } from '../config/env/load-env';
 import { rawEnv } from '../config/env/process-env';
@@ -48,6 +40,7 @@ import { AuthService } from '../auth/sessions/auth.service';
 import { ContainerGate } from '../sandbox/containers/container-gate';
 import { isAllowedHost } from './request/allowed-hosts';
 import { RunUsageReader } from './run-usage';
+import { LiveWatchHandlers } from './live-watch-handlers';
 
 /** The message form of the Stats query: null says the socket shows no Stats any more. */
 const statsMessage = statsQuery.allow(null).required();
@@ -73,6 +66,7 @@ export function allowHandshake(
   allowRequest: allowHandshake,
 })
 export class LiveGateway
+  extends LiveWatchHandlers
   implements OnModuleInit, OnModuleDestroy, OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit
 {
   @WebSocketServer()
@@ -102,8 +96,9 @@ export class LiveGateway
     private readonly overviewPush: LivePush,
     private readonly stats: StatsPush,
     backlogLive: BacklogLive,
-    private readonly watches: LiveWatches,
+    protected readonly watches: LiveWatches,
   ) {
+    super();
     this.flows = new LiveFlowRooms(runs, () => this.server);
     this.publisher = new LivePublisher(
       rows,
@@ -184,7 +179,7 @@ export class LiveGateway
   }
 
   /** Work the gateway started on its own, which the module waits for when it closes, so none reads the database after it. */
-  private track(work: Promise<unknown>): void {
+  protected track(work: Promise<unknown>): void {
     this.work.add(work);
     void work.then(
       () => this.work.delete(work),
@@ -275,78 +270,6 @@ export class LiveGateway
       return;
     }
     await this.stats.watch(client, query);
-  }
-
-  /**
-   * A socket's watch of a read: it is answered at once with the whole view, and again with the parts that change. A null
-   * query, or an empty list for `runs` and `step`, says the socket shows the read no more.
-   */
-  private watchRead(
-    client: Socket<ClientToServerEvents, ServerToClientEvents>,
-    name: string,
-    query: unknown,
-  ): Promise<void> {
-    this.watches.forget(client.id, name);
-    const queries = Array.isArray(query) ? query : query === null ? [] : [query];
-    const work = Promise.all(queries.map((each) => this.watches.watch(client.id, name, each))).then(() => undefined);
-    this.track(work);
-    return work;
-  }
-
-  @SubscribeMessage('step')
-  watchStep(
-    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
-    @MessageBody(input(stepWatchMessage)) queries: { key: string; step: string }[],
-  ): Promise<void> {
-    return this.watchRead(client, 'step', queries);
-  }
-
-  @SubscribeMessage('transcript')
-  watchTranscript(
-    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
-    @MessageBody(input(transcriptWatchMessage)) query: { key: string; step: string; attempt: string } | null,
-  ): Promise<void> {
-    return this.watchRead(client, 'transcript', query);
-  }
-
-  @SubscribeMessage('readiness')
-  watchReadiness(
-    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
-    @MessageBody(input(emptyWatchMessage)) query: Record<string, never> | null,
-  ): Promise<void> {
-    return this.watchRead(client, 'readiness', query);
-  }
-
-  @SubscribeMessage('figures')
-  watchFigures(
-    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
-    @MessageBody(input(figuresWatchMessage)) query: { tz: number } | null,
-  ): Promise<void> {
-    return this.watchRead(client, 'figures', query);
-  }
-
-  @SubscribeMessage('signIn')
-  watchSignIn(
-    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
-    @MessageBody(input(signInWatchMessage)) query: { id: string; session: string } | null,
-  ): Promise<void> {
-    return this.watchRead(client, 'signIn', query);
-  }
-
-  @SubscribeMessage('remote')
-  watchRemote(
-    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
-    @MessageBody(input(emptyWatchMessage)) query: Record<string, never> | null,
-  ): Promise<void> {
-    return this.watchRead(client, 'remote', query);
-  }
-
-  @SubscribeMessage('runs')
-  watchRuns(
-    @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
-    @MessageBody(input(runsWatchMessage)) queries: unknown[],
-  ): Promise<void> {
-    return this.watchRead(client, 'runs', queries);
   }
 
   /**

@@ -5,17 +5,17 @@ import { createTheme } from '@mui/material/styles';
 import { describe, expect, it, vi } from 'vitest';
 import type { StepEvent } from '@contract/steps/step-events';
 import { StepDocuments } from '../flow/step-detail/step-documents';
-import { getHistory, getRunTranscript } from '../../../lib/endpoints/endpoints';
+import { getDocument, getRunTranscript } from '../../../lib/endpoints/endpoints';
 import { receive } from '../../../test/environment/fake-socket';
 import { LiveBridgeProvider, useLiveActions } from '../../shell';
-import { historyView, transcriptMessage, transcriptPage, visitView } from '../../../test/fixtures/fixtures';
+import { transcriptMessage, transcriptPage, visitView } from '../../../test/fixtures/fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
 import { commandEvents, stepEvent } from '../../../test/fixtures/step-events';
 import type { AgentRole } from './cards/agent-card';
 import { TranscriptFeed } from './feed';
 import { issueLinks } from './model/model';
 
-vi.mock('../../../lib/endpoints/endpoints', () => ({ getHistory: vi.fn(), getRunTranscript: vi.fn() }));
+vi.mock('../../../lib/endpoints/endpoints', () => ({ getDocument: vi.fn(), getRunTranscript: vi.fn() }));
 vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 function Watching({ children }: { children: ReactNode }) {
@@ -368,13 +368,11 @@ describe('the step window for a fixture run', () => {
 });
 
 describe('the requirements input card', () => {
-  const history = historyView({
-    documents: [{ kind: 'requirements', attempt: 1, body: requirements, createdAt: '2026-01-01T00:00:00.000Z' }],
-  });
+  const stored = { kind: 'requirements', body: requirements, createdAt: '2026-01-01T00:00:00.000Z' };
 
   it('shows the ticket as its title, one meta line, and the structured document on request', async () => {
     const user = userEvent.setup({ delay: null });
-    vi.mocked(getHistory).mockResolvedValue(history);
+    vi.mocked(getDocument).mockResolvedValue(stored);
     feed(fixtureRun().slice(0, 3));
 
     expect(screen.getAllByText('Requirements').length).toBeGreaterThan(0);

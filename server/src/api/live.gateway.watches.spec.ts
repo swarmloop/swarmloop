@@ -137,6 +137,24 @@ describe('the watched reads of LiveGateway', () => {
     expect(watches.watching('runs')).toBe(false);
   });
 
+  it('starts the conversation and the brief watch of a run key and stops each on null', async () => {
+    const watches = new LiveWatches();
+    define(watches, 'conversation');
+    define(watches, 'brief');
+    const gateway = gatewayOf(watches);
+    const { client, told } = socketOf('a');
+    await gateway.handleConnection(client);
+    await gateway.watchConversation(client, 'run-1');
+    await gateway.watchBrief(client, 'run-1');
+    expect(told().map(([name]) => name)).toEqual(['conversation', 'brief']);
+    expect(watches.watching('conversation')).toBe(true);
+    expect(watches.watching('brief')).toBe(true);
+    await gateway.watchConversation(client, null);
+    await gateway.watchBrief(client, null);
+    expect(watches.watching('conversation')).toBe(false);
+    expect(watches.watching('brief')).toBe(false);
+  });
+
   it('forgets the watches of a socket that disconnects', async () => {
     const watches = new LiveWatches();
     define(watches, 'remote');

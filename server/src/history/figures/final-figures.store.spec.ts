@@ -125,6 +125,8 @@ describe('FinalFiguresStore', () => {
   it('gives a done run whose wait is still open its figures and stores none, and stores them with the closed wait once it is closed', async () => {
     await withDatabase(async (db) => {
       const run = await seedFinishedRun(db, 'done-1', 3);
+      // The wait log closes the open stretch of a run it sees change; let it see the seeding first, so it cannot close the wait below.
+      await db.app.get(RunWaitLog).idle();
       const store = db.app.get(FinalFiguresStore);
       const waits = db.app.get(DataSource).getRepository(RunWaitEntity);
       const open = await waits.save({

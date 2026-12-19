@@ -1,11 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { getHistory } from '../../../lib/endpoints/endpoints';
+import { getDocument } from '../../../lib/endpoints/endpoints';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { theme } from '../../../lib/appearance/theme';
 import { stripeColor } from '../../../test/render/card-stripe';
-import { historyView } from '../../../test/fixtures/fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
 import { commandEvents, stepEvent } from '../../../test/fixtures/step-events';
 import { overflowing, narrowViewport } from '../../../test/environment/viewport';
@@ -14,7 +13,7 @@ import { localTime } from '../../../lib/format/format';
 import { TranscriptFeed } from './feed';
 import { issueLinks } from './model/model';
 
-vi.mock('../../../lib/endpoints/endpoints', () => ({ getHistory: vi.fn() }));
+vi.mock('../../../lib/endpoints/endpoints', () => ({ getDocument: vi.fn() }));
 
 narrowViewport();
 
@@ -262,9 +261,13 @@ describe('TranscriptFeed', () => {
     expect(screen.queryByRole('button', { name: /^Show output/ })).not.toBeInTheDocument();
   });
 
-  it('reads the history once for every card that opens its document', async () => {
+  it('reads each document by its kind when its card opens', async () => {
     const user = userEvent.setup({ delay: null });
-    vi.mocked(getHistory).mockResolvedValue(historyView());
+    vi.mocked(getDocument).mockImplementation(async (_key, kind) => ({
+      kind,
+      body: `the ${kind}`,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }));
     feed([
       stepEvent(1, { kind: 'artifact.produced', artifactKind: 'plan', documentId: 3, summary: 'a plan' }),
       stepEvent(2, { kind: 'artifact.produced', artifactKind: 'diff', documentId: 4, summary: 'a diff' }),
@@ -275,7 +278,10 @@ describe('TranscriptFeed', () => {
     }
     await act(async () => {});
 
-    expect(vi.mocked(getHistory).mock.calls).toEqual([['run-1']]);
+    expect(vi.mocked(getDocument).mock.calls).toEqual([
+      ['run-1', 'plan'],
+      ['run-1', 'diff'],
+    ]);
   });
 
   it('links the input card of a returned issue to the source card and marks it resolved', () => {

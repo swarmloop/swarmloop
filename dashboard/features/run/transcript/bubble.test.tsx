@@ -13,7 +13,7 @@ import { BUBBLE_WIDTH } from './tokens';
 import { TranscriptFeed } from './feed';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({
-  getHistory: vi.fn(),
+  getDocument: vi.fn(),
   getStepEvents: vi.fn(),
   resumeRun: vi.fn(),
   uploadFile: vi.fn(),
