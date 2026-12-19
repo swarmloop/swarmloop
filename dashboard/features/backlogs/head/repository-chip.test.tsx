@@ -16,6 +16,14 @@ describe('RepositoryChip', () => {
     reading.read = null;
   });
 
+  it('sets the repository name in the mono font', () => {
+    reading.read = () => new Promise(() => undefined);
+    render(<RepositoryChip repository="api" />);
+
+    const chip = screen.getByText('api').closest('.MuiChip-root');
+    expect(chip && getComputedStyle(chip).fontFamily).toBe('var(--font-mono)');
+  });
+
   it('shows only the name while the read is pending', () => {
     reading.read = () => new Promise(() => undefined);
     const { container } = render(<RepositoryChip repository="api" />);

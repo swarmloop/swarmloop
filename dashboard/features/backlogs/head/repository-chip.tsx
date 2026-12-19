@@ -62,6 +62,7 @@ export function RepositoryChip({ repository }: { repository: string }): ReactEle
       label={state?.note ? `${repository} · ${state.note}` : repository}
       aria-label={state ? `${repository}: ${state.said}` : repository}
       icon={main ? <MainDot state={main.state} /> : undefined}
+      sx={{ fontFamily: 'var(--font-mono)' }}
       {...link}
     />
   );
