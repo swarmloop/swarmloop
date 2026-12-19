@@ -5,7 +5,8 @@ import type { WorkerTargets } from './worker-targets.spec-helpers';
 // Pages of one context open as tabs of one window, and only the tab in front is visible: a tab behind another is hidden, and
 // a hidden tab runs no animation frames, so a click that waits for its element to stand still can wait on a frame that
 // never comes. So every test works in a window of its own, a popup its first page opens, where its page is the one in front
-// whatever the other workers' pages do.
+// whatever the other workers' pages do. A window that is not in front draws no animation frames either, and Playwright's
+// waits poll on those frames, so the popup is brought to the front once its opener is gone.
 export async function openInWindowOfItsOwn(context: BrowserContext): Promise<Page> {
   const opener = await context.newPage();
   const [page] = await Promise.all([
@@ -15,6 +16,7 @@ export async function openInWindowOfItsOwn(context: BrowserContext): Promise<Pag
     }),
   ]);
   await opener.close();
+  await page.bringToFront();
   return page;
 }
 
