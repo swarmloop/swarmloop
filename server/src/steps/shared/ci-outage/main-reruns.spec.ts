@@ -15,13 +15,26 @@ function failed(...jobIds: number[]): PipelineSnapshot {
   return { id: 9, status: 'failed', url: '', jobs, runs: [{ id: 9, status: 'failed', url: '', jobs }], checks: [] };
 }
 
-function setup() {
+function failedRuns(...runIds: number[]): PipelineSnapshot {
+  const runs = runIds.map((id) => ({
+    id,
+    status: 'failed',
+    url: '',
+    jobs: [
+      { id: id * 10, name: `job ${id}`, stage: '', status: 'failed', allowFailure: false, failedBeforeSteps: true },
+    ],
+  }));
+  return { id: runIds[0] ?? 0, status: 'failed', url: '', jobs: runs.flatMap((run) => run.jobs), runs, checks: [] };
+}
+
+function setup(refusedIds: number[] = []) {
   const clock = new FakeClock();
   const calls: { project: string; id: number }[] = [];
   const behaviour = { error: null as Error | null };
   const host = {
     rerunFailedJobs: async (project: string, id: number) => {
       if (behaviour.error) throw behaviour.error;
+      if (refusedIds.includes(id)) throw new Error(`run ${id} is too old`);
       calls.push({ project, id });
       return { httpCalls: [] };
     },
@@ -103,10 +116,25 @@ describe('MainReruns', () => {
     expect(refused.state).toBe('red');
     expect(refused.note).toContain('0 of 2 re-runs were tried');
     expect(refused.note).toContain('the run is too old to re-run');
+    expect(refused.note).toContain('the code host refused a re-run: acme/web: the run is too old to re-run');
 
     behaviour.error = null;
     expect((await read(failed(4))).state).toBe('red');
     expect(calls).toEqual([]);
+  });
+
+  it('re-runs every failed run of the head and names each refusal with its project', async () => {
+    const { calls, read, clock } = setup([9, 11]);
+    await read(failedRuns(9, 10, 11));
+    clock.advance(60_000);
+
+    const refused = await read(failedRuns(9, 10, 11));
+
+    expect(refused.state).toBe('red');
+    expect(calls).toEqual([{ project: 'acme/web', id: 10 }]);
+    expect(refused.note).toContain(
+      'the code host refused a re-run: acme/web: run 9 is too old; acme/web: run 11 is too old',
+    );
   });
 
   it('releases the re-run when the host is down, so the next read tries it again', async () => {

@@ -1,33 +1,11 @@
 import type { CodeHost } from '../../../integrations/code-host/code-host';
 import { FetchFailed, isHostOutage, type HttpCallDraft } from '../../../core/errors/swarmloop-error';
+import { noteCalls } from '../../shared/ci-outage/rerun-jobs';
 import { checkTrace, appChecks, runRows, type Failure, type RunRow, type Seen } from '../report/report';
 
 /** The runs of a red pipeline that the host can still act on. */
 export function finishedRuns(seen: Seen[]): RunRow[] {
   return runRows(seen, (status) => status === 'failed' || status === 'canceled');
-}
-
-function noteCalls(error: unknown, calls: HttpCallDraft[]): void {
-  if (error instanceof FetchFailed) {
-    calls.push(...error.httpCalls);
-  }
-}
-
-/** Asks the host to re-run the failed and never-started jobs of each run. Returns one error text per run it refused. */
-export async function rerunJobs(host: CodeHost, runs: RunRow[], calls: HttpCallDraft[]): Promise<string[]> {
-  const errors: string[] = [];
-  for (const item of runs) {
-    try {
-      calls.push(...(await host.rerunFailedJobs(item.project, item.id)).httpCalls);
-    } catch (error) {
-      if (isHostOutage(error)) {
-        throw error;
-      }
-      noteCalls(error, calls);
-      errors.push(`${item.project}: ${error instanceof Error ? error.message : 're-run failed'}`);
-    }
-  }
-  return errors;
 }
 
 /** What the host says about runs that did not run, as one text. A read that fails adds nothing. */
