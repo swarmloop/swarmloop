@@ -5,13 +5,15 @@ export type WatchName = 'step' | 'transcript' | 'readiness' | 'figures' | 'signI
 
 /**
  * The messages the bridge hands to listeners by name: the watched reads whose parts arrive on a message of their own
- * (the parts of `runs` come with the run list's messages), and the step events a run page gets in its room.
+ * (the parts of `runs` come with the run list's messages), and the step events a run page gets in its room
+ * and the end of a command, which its actor gets with no watch message.
  */
-export type WatchMessageName = Exclude<WatchName, 'runs'> | 'events';
+export type WatchMessageName = Exclude<WatchName, 'runs'> | 'events' | 'command';
 
 /** The names the bridge listens to, one `socket.on` each. */
 export const WATCH_MESSAGES: readonly WatchMessageName[] = [
   'events',
+  'command',
   'step',
   'transcript',
   'readiness',

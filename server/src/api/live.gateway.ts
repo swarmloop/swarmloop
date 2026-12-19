@@ -11,7 +11,7 @@ import {
 } from '@nestjs/websockets';
 import Joi from 'joi';
 import { Server, Socket } from 'socket.io';
-import { ClientToServerEvents, LiveEvents, ServerToClientEvents } from '../contract/views/live';
+import { ClientToServerEvents, LiveCommand, LiveEvents, ServerToClientEvents } from '../contract/views/live';
 import { EventWindow } from './live-event-window';
 import { appendPartOf } from '../contract/views/live-parts';
 import type { StepEvent } from '../contract/steps/step-events';
@@ -156,7 +156,12 @@ export class LiveGateway
     );
     this.stop.push(this.hub.onEvents((entry) => this.eventWindow.add(entry.key, entry.events)));
     this.stop.push(this.hub.onBacklog((entry) => this.server.emit('backlog', entry)));
-    this.stop.push(this.hub.onCommandEnded((entry) => this.server.emit('command', entry)));
+    this.stop.push(
+      this.hub.onCommandEnded(({ actor, view }) => {
+        const entry: LiveCommand = { commandId: view.commandId, part: { view } };
+        this.watches.toPerson(actor, 'command', entry);
+      }),
+    );
     this.stop.push(
       this.hub.onBacklogChanged((change) => {
         this.backlogBatch.push(change);

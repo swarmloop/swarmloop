@@ -35,38 +35,44 @@ describe('useCommandOutcome', () => {
     expect(getCommand).not.toHaveBeenCalled();
   });
 
-  it('gives null while the command runs and its view once it has ended, read again on a command event', async () => {
-    vi.mocked(getCommand).mockResolvedValue(view('executing'));
+  it('gives null while the command runs and its view once its part says it ended, with no read', () => {
     render(<Probe id="c1" />, { wrapper: LiveBridgeProvider });
-    await waitFor(() => expect(getCommand).toHaveBeenCalledWith('c1'));
+    act(() => receive('command', { commandId: 'c1', part: { view: view('executing') } }));
     expect(screen.getByText('waiting')).toBeInTheDocument();
 
-    vi.mocked(getCommand).mockResolvedValue(view('succeeded'));
-    act(() => receive('command', { commandId: 'c1', state: 'succeeded' }));
+    act(() => receive('command', { commandId: 'c1', part: { view: view('succeeded') } }));
 
-    expect(await screen.findByText('succeeded {"name":"demo"}')).toBeInTheDocument();
+    expect(screen.getByText('succeeded {"name":"demo"}')).toBeInTheDocument();
+    expect(getCommand).not.toHaveBeenCalled();
   });
 
-  it('reads again after a reconnect', async () => {
-    vi.mocked(getCommand).mockResolvedValue(view('executing'));
+  it('ignores the part of another command, and shows an end that came before the id was known', () => {
+    const { rerender } = render(<Probe id={null} />, { wrapper: LiveBridgeProvider });
+    act(() => receive('command', { commandId: 'c1', part: { view: view('failed') } }));
+    act(() => receive('command', { commandId: 'c2', part: { view: { ...view('succeeded'), commandId: 'c2' } } }));
+    expect(screen.getByText('waiting')).toBeInTheDocument();
+
+    rerender(<Probe id="c1" />);
+
+    expect(screen.getByText(/^failed/)).toBeInTheDocument();
+    rerender(<Probe id="c3" />);
+    expect(screen.getByText('waiting')).toBeInTheDocument();
+  });
+
+  it('reads once after a reconnect, and a failed read waits for the next one', async () => {
+    vi.mocked(getCommand).mockRejectedValueOnce(new Error('offline'));
     render(<Probe id="c1" />, { wrapper: LiveBridgeProvider });
     act(() => receive('connect'));
+    expect(getCommand).not.toHaveBeenCalled();
+
+    act(() => receive('connect'));
     await waitFor(() => expect(getCommand).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('waiting')).toBeInTheDocument();
 
     vi.mocked(getCommand).mockResolvedValue(view('failed'));
     act(() => receive('connect'));
 
     expect(await screen.findByText(/^failed/)).toBeInTheDocument();
-  });
-
-  it('retries a failed read on the next event', async () => {
-    vi.mocked(getCommand).mockRejectedValue(new Error('offline'));
-    render(<Probe id="c1" />, { wrapper: LiveBridgeProvider });
-    await waitFor(() => expect(getCommand).toHaveBeenCalledTimes(1));
-
-    vi.mocked(getCommand).mockResolvedValue(view('succeeded'));
-    act(() => receive('command', { commandId: 'c1', state: 'succeeded' }));
-
-    expect(await screen.findByText(/^succeeded/)).toBeInTheDocument();
+    expect(getCommand).toHaveBeenCalledTimes(2);
   });
 });
