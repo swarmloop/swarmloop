@@ -34,9 +34,9 @@ interface ListRowProps {
   /** The segments of the thin bar under the caption, with the words of the whole. */
   bar?: { segments: Segment[]; label: string };
   selected: boolean;
-  /** A link when set; a button otherwise. */
+  /** The title is a link to this when set, beside the row and never around it; plain text otherwise. */
   href?: Route;
-  /** A plain click on a link runs this instead of the browser's navigation; the href stays for a new tab. */
+  /** A plain click or Enter on the row runs this; on the title link it replaces the browser's navigation, and the href stays for a new tab. */
   onClick?: () => void;
   /** At the start of the title line: a disclosure toggle. */
   toggle?: ReactNode;
@@ -46,9 +46,10 @@ interface ListRowProps {
   itemProps?: HTMLAttributes<HTMLLIElement>;
 }
 
-/** A click the browser handles itself: another button, or a modifier key (a new tab). */
+/** A click the browser handles itself: another button, or a modifier key (a new tab). Enter on the row arrives as a keyboard event with no `button`, and counts as plain. */
 function isPlainClick(event: MouseEvent<HTMLElement>): boolean {
-  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+  const { button = 0 } = event;
+  return button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
 /** One row of a left panel: icon, title, figure, caption and an optional thin bar; a selected row has the selected fill and a 3 px edge. */
@@ -68,17 +69,33 @@ export function ListRow({
   itemProps,
 }: ListRowProps): ReactElement {
   const indent = { pl: toggle ? 3.5 : 0, ml: 2.75 };
-  const link = href === undefined ? { component: 'div' } : { component: Link, href, scroll: false, prefetch: false };
+  const titleLink =
+    href === undefined
+      ? {}
+      : {
+          component: Link,
+          href,
+          scroll: false,
+          prefetch: false,
+          // With an onClick the row is the keyboard stop and opens on Enter; the link is for the pointer and a new tab.
+          tabIndex: onClick ? -1 : undefined,
+          'aria-current': selected ? ('page' as const) : undefined,
+          onClick: (event: MouseEvent<HTMLElement>) => {
+            if (!isPlainClick(event)) {
+              event.stopPropagation();
+            } else if (onClick) {
+              event.preventDefault();
+            }
+          },
+        };
   return (
     <ListItem disablePadding disableGutters sx={{ mb: 0.5 }} {...itemProps}>
       <ListItemButton
-        {...link}
+        component="div"
         data-nav
         selected={selected}
-        aria-current={selected && href !== undefined ? 'page' : undefined}
         onClick={(event: MouseEvent<HTMLElement>) => {
           if (onClick && isPlainClick(event)) {
-            event.preventDefault();
             onClick();
           }
         }}
@@ -106,10 +123,20 @@ export function ListRow({
           <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75, minWidth: 0 }}>
             {toggle}
             <Box sx={{ pt: 0.25, display: 'flex' }}>{icon}</Box>
-            <Tooltip title={titleTip ?? ''}>
+            <Tooltip title={titleTip ?? ''} describeChild>
               <Typography
                 variant="body2"
-                sx={{ fontSize: '0.875rem', fontWeight: 500, flex: 1, minWidth: 0, ...TITLE_CLAMP }}
+                {...titleLink}
+                sx={{
+                  fontSize: '0.875rem',
+                  fontWeight: 500,
+                  flex: 1,
+                  minWidth: 0,
+                  color: 'inherit',
+                  textDecoration: 'none',
+                  '&:hover': { textDecoration: 'none' },
+                  ...TITLE_CLAMP,
+                }}
               >
                 {title}
               </Typography>

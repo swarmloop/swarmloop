@@ -27,7 +27,7 @@ const MONO = 'var(--font-mono)';
 type Part = { text: string; tip?: string; sx?: SxProps<Theme> };
 
 /** The parts of a line joined by a dot, each with its tip when it has one. */
-function Joined({ parts, after = null }: { parts: Part[]; after?: ReactNode }): ReactElement {
+function Joined({ parts }: { parts: Part[] }): ReactElement {
   return (
     <>
       {parts.map((part, index) => {
@@ -43,7 +43,6 @@ function Joined({ parts, after = null }: { parts: Part[]; after?: ReactNode }): 
           </Fragment>
         );
       })}
-      {after}
     </>
   );
 }

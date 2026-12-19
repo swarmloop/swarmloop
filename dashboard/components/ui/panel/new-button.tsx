@@ -4,11 +4,9 @@ import Button from '@mui/material/Button';
 
 /** The small outlined pill at the top of a left panel that starts a new thing; with `blockedBy` it is off and the words say what to fix. */
 export function NewButton({
-  label = '+ New',
   onClick,
   blockedBy,
 }: {
-  label?: string;
   onClick: () => void;
   /** What a person must fix before it works; the button is disabled and shows this as its hover text. */
   blockedBy?: string;
@@ -22,7 +20,7 @@ export function NewButton({
         onClick={onClick}
         disabled={blockedBy !== undefined}
       >
-        {label}
+        + New
       </Button>
     </Box>
   );
