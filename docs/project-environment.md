@@ -1,0 +1,176 @@
+# Project environment
+
+Without any file the agent works as it would anywhere: it writes code and CI is the judge.
+Describe the project's environment, and the implementation agent works inside it with your toolchain and checks its own work before the reviewers see it.
+Give one of these; swarmloop reads the first it finds on the committed branch:
+
+1. `.swarmloop.json` in the repository root:
+
+   ```json
+   {
+     "version": 1,
+     "image": "node:22-bookworm-slim",
+     "setup": "npm ci",
+     "checks": ["npm run lint", "npm test"],
+     "cache": ["/home/sandbox/.npm"]
+   }
+   ```
+
+   | Key | Meaning |
+   | --- | --- |
+   | `image` | The image to work in. Give this or `dockerfile`, not both. |
+   | `dockerfile` | A file under `.swarmloop/` that builds the image, with `.swarmloop/` as its build context. |
+   | `setup` | One command that installs dependencies. Optional. |
+   | `checks` | Commands the agent must run and see pass before it finishes. Optional. Each entry is a command string, or `{ "run", "name"?, "paths"?, "browser"?, "artifacts"?, "cores"?, "browserCores"? }`: `name` is the short name the dashboard shows, `paths` are git pathspecs relative to the repository, and a command with `paths` runs only when the run's change touches them. A command that passed earlier in the run on the same files under its `paths` is skipped with `passed on these files at <time>`; so is a command without `paths` that passed earlier in the run on the very same tree. `"browser": true` makes it a browser check (see below); `artifacts` is the folder it writes screenshots, videos and traces to, `test-results/` by default. `cores` is the cores the command uses, four when absent, and all of Docker's CPUs when it is more than Docker has. `browserCores` is the cores a browser check's browser uses on the renderer while it runs, two when absent, and only for a check with `"browser": true`. |
+   | `docs` | Git pathspecs of files that no check reads unless its own `paths` name them, such as documentation. Optional. A change only there no longer runs the commands with `paths`; a command whose `paths` name the file still runs, and commands without `paths` still run on every change. |
+   | `cache` | Absolute paths below `/home/sandbox/` that survive between runs, such as a package-manager cache. |
+   | `network` | `registries` (default): the agent may install and upgrade packages itself. `setup`: only the setup reaches the registries, and the agent gets the model API alone. Choose `setup` when dependencies should change only by hand. Optional. |
+   | `hosts` | Extra host names the project's steps may reach, within the ceiling `PROJECT_HOSTS_ALLOW` sets. Optional. |
+   | `git` | The project's rules for branch names, commit messages and merge request titles. Optional. |
+   | `screens` | The screens of the project, how to serve them and how to sign in. See [Screens and design](#screens-and-design). Optional. |
+   | `design` | Where the project's design rules and mockups are and who approves a mockup. See [Screens and design](#screens-and-design). Optional. |
+
+2. `.devcontainer/devcontainer.json`, if the project already has one: `image`, or `build.dockerfile` with `build.context`, and `onCreateCommand`, `updateContentCommand` and `postCreateCommand` as the setup.
+   Add the checks as `"customizations": { "swarmloop": { "checks": ["npm test"] } }`, and `"network": "setup"` there too if you want it. `features` and Docker Compose are not supported yet: put those tools in the Dockerfile.
+
+How it runs:
+
+- The image is pulled once, or built from the committed Dockerfile and reused until a file in its build context changes.
+  It must be Debian or Ubuntu based and have `bash`, because the Claude and Cursor CLIs need glibc; Alpine images do not work for them, and Codex is one static binary that starts anywhere.
+  From a clone, `scripts/agent-env-probe.sh <image>` tells you whether an image works.
+  If it does not, the step stops and says so.
+- `setup` runs before implementation, in the project image, with the package registries and no model key.
+  A successful setup is reused.
+  A failure stops the step with its exit code and last lines; Resume retries setup.
+- `implement` and `implement-improve` run in the image, with the agent CLI mounted read-only from its own image.
+  The agent may run any command in its worktree: tests, lint, type checks and the package manager, so it can add or upgrade a dependency.
+  The lockfile it writes is committed with the code.
+  The sandbox's limits are in [Sandbox and network](../architecture/sandbox-and-network.md).
+- After `implement-improve`, the `checks` step runs every declared check in each repository's project image, without network or model credentials.
+  It has no agent.
+  Up to `CHECKS_PARALLEL` commands run at once on the whole server, each on the cores it names, and the rest wait in line (`waiting for a free check slot (<n> ahead)`).
+  All of them run: a failure does not stop the others.
+  When any failed, one return lists every failed command with its repository, exit code and the last lines of its output, and the run goes back to `implement`.
+  The full output of every command is kept in the data volume under `data/`, and its CPU and memory are sampled like the agent's.
+- A command without a `name` is shown by a short label made from it (at most 24 characters), unique within the repository.
+  A command with `paths` runs only when the run's diff against its base touches one of them; otherwise it is skipped with `no change under <paths>`, except when the last return named it.
+  A change outside every `paths` list runs every command with `paths`, unless it lies under `docs`.
+  A command that passed earlier in the run on the same files under its `paths` is skipped with `passed on these files at <time>`, and so is a command without `paths` that passed earlier in the run on the very same tree.
+  When CI fails in a job named like a command that its paths skipped on the same commit, the return says `<name> was skipped by its paths`.
+  Checks must be executable shell commands, without placeholders.
+  Without declared checks there is no local completion gate; CI remains the final judge.
+  The rules of checks are in [Checks and the project environment](../architecture/checks-and-the-project-environment.md).
+- The reviewers and CI come after it.
+  CI stays the final judge.
+  The environment is frozen during a run: an explicit Rebase refreshes it from the new base commit, including its Dockerfile, and reruns setup.
+  Uncommitted or feature-branch manifest edits do not replace these trusted checks.
+- A change to the environment files is proven before it can merge.
+  The checks build the image from the changed files and run the setup in it, also in a repository whose base has no environment yet (there the changed files' setup runs with no extra hosts and no checks).
+  Only the image comes from the changed files: the base's setup, hosts and network stay.
+  A build or a setup that fails returns the run to `implement` with its output, as a failed check does.
+- When the environment on the base does not build, a run whose plan changes the environment files works without the image, in the agent image with the base's hosts and network, and its checks build the changed image.
+  Any other run waits (`waits for the environment of <repository> to build`) until main's environment builds again, and then goes on by itself after a rebase.
+  A backlog's planner is told once which file broke the build and adds the fix task first; nobody has to change main by hand.
+- Keep it the same as CI: the same image or version, and one command, such as `npm run check`, that both CI and `checks` call.
+- Project containers receive their own small Git metadata files (HEAD, refs, index and config) over the checkout's objects, mounted read-only, so tools can read tracked files and diffs even in linked worktrees.
+  Host configuration, remotes, credentials and hooks are not mounted.
+- Planning and read-only review limits belong to those stages; they are not implementation requirements.
+  Implementation and Resume receive the current environment's execution rules.
+  Without a project environment, the agent keeps the local test restriction.
+  Explicit task restrictions are preserved, and a conflict with a required check is reported.
+
+## The sandbox and its network
+
+Every model step and every check runs in a fresh container that the server starts for the step and removes when it ends.
+[Sandbox and network](../architecture/sandbox-and-network.md) holds the rules; this is what it means for a project.
+
+- **Disk.**
+  Only this run's worktrees are mounted, and reviewers get them read-only.
+  Home, `~/.ssh` and other repositories are not there.
+  A worktree holds only what is in git and what the run wrote; secrets never enter it, they live in Connections and reach an agent as its environment.
+- **Process.**
+  Never root: a launch as root is refused.
+  All Linux capabilities are dropped, `no-new-privileges` is set, the root filesystem is read-only and the container gets at most 256 processes.
+  There is no Docker socket, so it cannot start another container.
+  The sandboxes share the host kernel: with gVisor installed on the Docker host, `SANDBOX_DOCKER_RUNTIME=runsc` gives each one a kernel of its own, so a kernel bug does not reach the host.
+- **Network.**
+  A step that names no hosts runs with `--network none`.
+  Every other step runs on `swarmloop-sandbox`, an internal Docker network with no route out.
+  Its only exit is the `swarmloop-egress` proxy container, which the server starts by itself.
+  Before a container starts, the server writes a policy for that container's address: which hosts it may reach.
+  The proxy refuses everything else.
+  - A model step reaches only its vendor's API.
+    Implementation and setup may also reach package registries: npm, Yarn, PyPI, Go, RubyGems, crates.io, Packagist, Maven and Gradle.
+    Setup also reaches GitHub release downloads and `nodejs.org`, where packages with native code fetch their prebuilt binaries; the agent does not, because `github.com` also takes pushes.
+    With `"network": "setup"` in `.swarmloop.json` only the setup reaches the registries.
+  - Only HTTPS on port 443 passes, plus plain HTTP to those same hosts.
+    The container gets `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `NODE_USE_ENV_PROXY` and `JAVA_TOOL_OPTIONS`, so npm, pip, Go, Composer, cargo, Node and Gradle go through the proxy.
+    Maven ignores these: give it a `<proxy>` for `198.18.0.2:3128` in `settings.xml`.
+    A tool that ignores them is not let out at all, because there is no other route.
+    DNS inside the sandbox answers nothing: the proxy resolves names, so DNS cannot carry data out either.
+  - A refused request is logged: `docker logs swarmloop-egress` shows the address and host.
+    If a project needs another host, name it in `hosts` (within `PROJECT_HOSTS_ALLOW`), or set `SANDBOX_EGRESS=open` for a while to check.
+    That brings back per-host networks without the proxy, which do not filter by host, so use it for debugging only.
+- **Model key.**
+  Claude (API key or `CLAUDE_CODE_OAUTH_TOKEN`) and Codex with `CODEX_API_KEY` get a placeholder key, and their API address points at the proxy.
+  The proxy replaces the placeholder with the real key, so the agent cannot print it, send it anywhere or leave it in a file.
+  A Cursor key and a Codex ChatGPT login (`CODEX_AUTH`) cannot be replaced this way, so those stay in the container, but they can only reach their own vendor.
+- **What the proxy can't stop.**
+  The proxy only sees host names, not what is sent to them.
+  An agent that wants to leak code could publish it to a package registry under an account of its own. `"network": "setup"` closes that for the agent, though the setup can still reach the registries.
+  Keep secrets out of the worktree.
+- **Lifetime.**
+  The step time limit, silence longer than `IDLE_TIMEOUT_MS` or a token ceiling kills the container.
+  It never outlives its step.
+  The Jira, GitLab and GitHub tokens stay in the server process.
+
+CI configuration is committed like other project files when the task requires it; explicit deny paths still apply.
+CI can execute changed workflows and scripts on push or when a pull request or merge request is created, before human review.
+Keep privileged secrets and deployment credentials behind protected branches or environments and required approvals, restrict job-token permissions and isolate runners used for unreviewed code.
+Human review before merge does not by itself protect earlier CI execution.
+
+A project also puts its own rules in an `AGENTS.md` at the repository root; every step of every runtime gets that file, for every repository of a run.
+The instructions for every step are Markdown files in `skills/` of swarmloop, and a project may tailor them.
+
+## Screens and design
+
+A project that has a user interface names its screens in `.swarmloop.json` under `screens`, with how to serve the app and how to sign in. `screens.build` names an optional build that runs before `serve` starts the app, so a slow build never counts against the time the app has to start answering. swarmloop ships one renderer, a browser in its own container, and every step that needs a picture draws it there: a plan can carry a mockup, and the reviewers look at the pages the brief asks to check instead of judging them from code alone.
+A run captures nothing unless its brief names pages by their names in `screens.pages`; a page in the config has a name, a path and sizes.
+The screens may name `schemes`, `light` and `dark`, and every page and mockup is drawn at each size in each of them; without it they are drawn in light only.
+
+- `design` names the project's design rules (`DESIGN.md` by default), the folder of its mockups (`design/mockups/` by default) and who approves a mockup: `person` (the default), `planner` or `agent`.
+- A mockup must be approved before the work that builds on it goes on.
+  With `person`, the question reaches a person; with `planner`, the planner above the run decides (in a backlog's run, the backlog planner), and with `agent` the implementing agent does.
+- Only a plan writes the mockups folder, and a page the run builds from a mockup its plan drew is judged against that mockup by look.
+- How this fits the flow is in [How it works](how-it-works.md#screens-judged-by-looking).
+
+## Browser checks
+
+A check with `"browser": true` needs `screens`.
+It runs with the app served by `screens` and with swarmloop's browser attached, and gets two variables: `SWARMLOOP_CDP_URL`, the CDP endpoint of a browser context of its own, and `SWARMLOOP_APP_URL`, the address of the app.
+It needs no browser of its own.
+After each check, its `artifacts` folder is moved into the run, so the screenshots, videos and traces become files of the run.
+
+- Playwright Test: a fixture attaches to the browser, and `baseURL` comes from the app address.
+
+  ```ts
+  // playwright.config.ts
+  export default defineConfig({ use: { baseURL: process.env.SWARMLOOP_APP_URL } });
+
+  // in the test file
+  const test = base.extend<object, { browser: Browser }>({
+    browser: [
+      async ({ playwright }, use) => {
+        const browser = await playwright.chromium.connectOverCDP(process.env.SWARMLOOP_CDP_URL ?? '');
+        await use(browser);
+        await browser.close();
+      },
+      { scope: 'worker' },
+    ],
+  });
+  ```
+
+- TesterArmy e2e: connect with `web({ connect: { cdpEndpoint: () => process.env.SWARMLOOP_CDP_URL } })` and run `npx e2e run --strict-cache` with `E2E_TELEMETRY_DISABLED=1`.
+  Commit the cache folder; the check runs no model.
+
+A browser check that passes on one run and fails on another is named flaky in the run.

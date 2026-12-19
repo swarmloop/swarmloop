@@ -16,7 +16,7 @@ export function assertDataMoved(root: string): void {
   throw new SwarmloopError(
     'The data volume is empty, but the data folder of the host still holds the swarmloop database. ' +
       'Stop swarmloop and move it once: run scripts/move-to-volumes.sh in a clone, or the release-folder command in the ' +
-      "'Move an existing install into the volumes' section of docs/getting-started.md. The server starts after the move.",
+      'Update section of docs/getting-started.md, which runs the move. The server starts after the move.',
     { category: 'environment' },
   );
 }
