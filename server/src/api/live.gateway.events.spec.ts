@@ -132,4 +132,25 @@ describe('LiveGateway events', () => {
       jest.useRealTimers();
     }
   });
+
+  it('reads no step view again for the events of a window', async () => {
+    jest.useFakeTimers();
+    try {
+      const { hub, gateway, watches } = setup();
+      let reads = 0;
+      const read = () => {
+        reads += 1;
+        return Promise.resolve({ part: { view: {} }, state: {} });
+      };
+      watches.define('step', { first: read, next: read });
+      watches.connect({ id: 'socket-1', login: null, emit: () => undefined });
+      await watches.watch('socket-1', 'step', { key: 'run-1', step: 'implement' });
+      hub.appended({ key: 'run-1', events: [stored(1, 'implement')] });
+      await jest.advanceTimersByTimeAsync(500);
+      expect(reads).toBe(1);
+      await gateway.onModuleDestroy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

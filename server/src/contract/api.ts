@@ -319,7 +319,7 @@ export interface StepView {
   /** The report of the run rendered now from its own state. Only the `code-review` step has it, and only for a run with the parts of the new report. */
   report?: string;
   descriptor: StepDescriptor;
-  /** The last event `seq` of the run: it changes when there are new events to read. 0 means none. */
+  /** The last event `seq` of the run when this view was read: 0 means none. Events stored after it arrive as `events` parts, not as a change of this view. */
   eventsCursor: number;
   /** The run's old files were removed: its full transcripts and its CPU and memory samples are gone. */
   filesRemoved: boolean;

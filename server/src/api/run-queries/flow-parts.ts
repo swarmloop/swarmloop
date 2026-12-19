@@ -2,7 +2,7 @@ import type { FlowView } from '../../contract/api';
 import { STORED_REVIEWERS } from '../../contract/steps/steps';
 import { SUBTASKS_KIND } from '../../contract/steps/subtask';
 import { reviewKinds } from '../../agent-result/stored-review';
-import type { LiveChange } from '../../live/change';
+import { isSpendOnly, type LiveChange } from '../../live/change';
 import { PARKED_CONFLICT_KINDS } from '../../pipeline/commands/parked-conflict';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { OPEN_ITEM_KINDS } from '../../steps/shared/questions/open-items';
@@ -194,16 +194,12 @@ function kindsOf(part: PartSources): { latest: string[]; every: string[] } {
 /** The page keys that show what a run spent: its figures, and the epic total that sums them. */
 const SPEND_KEYS: ReadonlyArray<keyof FlowView> = ['metrics', 'epic'];
 
-/** True for a write of the cost alone, as an in-flight spend makes: it moves only the keys that show the spend. */
-function isSpendOnly(columns: readonly string[]): boolean {
-  return columns.length > 0 && columns.every((column) => column === 'spentUsd');
-}
-
 /** True when a change of the run moves what the part is built from. */
 function touches(part: PartSources, change: LiveChange): boolean {
   switch (change.kind) {
     case 'run':
-      if (isSpendOnly(change.columns)) {
+      // A write of the cost alone, as an in-flight spend makes, moves only the keys that show the spend.
+      if (isSpendOnly(change)) {
         return part.keys.some((key) => SPEND_KEYS.includes(key));
       }
       return part.columns === 'any' || change.columns.some((column) => part.columns.includes(column));

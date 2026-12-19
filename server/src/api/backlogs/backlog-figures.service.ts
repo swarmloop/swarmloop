@@ -3,6 +3,7 @@ import type { OverviewBlock, OverviewMilestonePick, OverviewScope } from '../../
 import type { BacklogFigures, BacklogFiguresView } from '../../contract/backlog/figures';
 import { viewRead } from '../../contract/views/live-parts';
 import { Clock } from '../../core/clock';
+import { isSpendOnly } from '../../live/change';
 import { LiveWatches } from '../../live/watch-registry';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { AllTimeFactsService } from '../overview/all-time-facts';
@@ -25,7 +26,8 @@ export class BacklogFiguresService {
     watches?.define('figures', {
       first: (query, login) => watched.first(query, login),
       next: (query, login, state) => watched.next(query, login, state as BacklogFiguresView),
-      heeds: (changes, backlogChanges) => changes.length > 0 || backlogChanges.length > 0,
+      // An in-flight spend moves no stored figure.
+      heeds: (changes, backlogChanges) => changes.some((change) => !isSpendOnly(change)) || backlogChanges.length > 0,
     });
   }
 

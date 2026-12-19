@@ -1,6 +1,6 @@
 import type { StepView } from '../../contract/api';
 import { viewRead } from '../../contract/views/live-parts';
-import type { LiveChange } from '../../live/change';
+import { isSpendOnly, type LiveChange } from '../../live/change';
 import type { WatchDefinition } from '../../live/watch-registry';
 
 /** What the step watch needs: the step route's own read. */
@@ -21,7 +21,7 @@ function moves(change: LiveChange, query: { key: string; step: string }): boolea
       return true;
     case 'run':
       // An in-flight spend writes the cost alone, which the step view does not show.
-      return !(change.columns.length > 0 && change.columns.every((column) => column === 'spentUsd'));
+      return !isSpendOnly(change);
     case 'agent':
     case 'label':
     case 'loop':
