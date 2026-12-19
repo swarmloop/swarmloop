@@ -1,7 +1,6 @@
 'use client';
 
 import { type ReactElement, useState } from 'react';
-import type { Route } from 'next';
 import Link from 'next/link';
 import MenuIcon from '@mui/icons-material/Menu';
 import AppBar from '@mui/material/AppBar';
@@ -46,7 +45,7 @@ export function DashboardHeader({ connected, onMenu, phone, showMenu, menuLabel 
         <Box>
           <Box
             component={Link}
-            href={backlogHref('/', name) as Route}
+            href={backlogHref('/', name)}
             aria-label="swarmloop, overview"
             sx={{
               display: 'inline-flex',

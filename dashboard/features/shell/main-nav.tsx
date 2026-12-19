@@ -12,7 +12,7 @@ import { backlogHref, useSelectedBacklog } from './use-selected-backlog';
 const Items = [
   {
     label: 'Runs',
-    href: (name: string | null): Route => backlogHref('/runs', name) as Route,
+    href: (name: string | null): Route => backlogHref('/runs', name),
     current: /^\/runs(\/|$)/,
   },
   {

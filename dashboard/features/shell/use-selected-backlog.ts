@@ -1,5 +1,6 @@
 'use client';
 
+import type { Route } from 'next';
 import type { BacklogFigures } from '@contract/backlog/figures';
 import { backlogPath } from '../../lib/endpoints/backlog-path';
 import { useViewUrl } from '../../lib/view-url';
@@ -49,6 +50,7 @@ export function useSelectedBacklog(): SelectedBacklog {
 }
 
 /** A path with the selected backlog's `in` word; a path alone when no backlog is selected. */
-export function backlogHref(path: string, name: string | null): string {
-  return name === null ? path : `${path}?${new URLSearchParams({ [IN]: name }).toString()}`;
+export function backlogHref(path: string, name: string | null): Route {
+  const query = name === null ? '' : `?${new URLSearchParams({ [IN]: name }).toString()}`;
+  return `${path}${query}` as Route;
 }
