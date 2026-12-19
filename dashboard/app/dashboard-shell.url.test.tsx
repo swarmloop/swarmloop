@@ -141,8 +141,8 @@ describe('The shell around the run page, with several view states in one URL', (
 
   async function shown(): Promise<void> {
     expect(await screen.findByText('card', { selector: 'strong' })).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: '1' })).toHaveClass('MuiButton-outlined');
-    expect(screen.getByRole('button', { name: '2' })).not.toHaveClass('MuiButton-outlined');
+    expect(await screen.findByRole('button', { name: '1', hidden: true })).toHaveClass('MuiButton-outlined');
+    expect(screen.getByRole('button', { name: '2', hidden: true })).not.toHaveClass('MuiButton-outlined');
   }
 
   it('shows the step with its attempt, the brief together, and keeps them through a step pick, Back and Forward', async () => {
@@ -151,11 +151,11 @@ describe('The shell around the run page, with several view states in one URL', (
     renderShell(<RunScreen runKey="run-1" />);
     await shown();
 
-    await user.click(screen.getByRole('button', { name: /^implement/ }));
+    await user.click(screen.getByRole('button', { name: /^implement/, hidden: true }));
 
     expect(window.location.pathname).toBe('/runs/run-1/implement');
     expect(window.location.search).toBe('?brief=run-1');
-    await waitFor(() => expect(screen.queryByRole('button', { name: '2' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('button', { name: '2', hidden: true })).not.toBeInTheDocument());
     expect(screen.getByText('card', { selector: 'strong' })).toBeInTheDocument();
 
     window.history.back();
@@ -164,7 +164,7 @@ describe('The shell around the run page, with several view states in one URL', (
 
     window.history.forward();
     await waitFor(() => expect(window.location.pathname).toBe('/runs/run-1/implement'));
-    await waitFor(() => expect(screen.queryByRole('button', { name: '2' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('button', { name: '2', hidden: true })).not.toBeInTheDocument());
     expect(window.location.search).toBe('?brief=run-1');
   });
 
@@ -179,7 +179,7 @@ describe('The shell around the run page, with several view states in one URL', (
 
     expect(await screen.findByText('wallet', { selector: 'strong' })).toBeInTheDocument();
     expect(screen.queryByText('card', { selector: 'strong' })).not.toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: '1' })).toHaveClass('MuiButton-outlined');
+    expect(await screen.findByRole('button', { name: '1', hidden: true })).toHaveClass('MuiButton-outlined');
     expect(window.location.pathname + window.location.search).toBe(url);
   });
 });
@@ -190,8 +190,8 @@ describe('The shell around the backlog page, with several view states in one URL
   const url = '/backlogs/b/chat?milestone=2&planner=b';
 
   async function shown(milestone: string): Promise<void> {
-    expect(await screen.findByRole('heading', { name: milestone })).toBeInTheDocument();
-    expect(await screen.findByRole('tab', { name: 'Planner chat', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: milestone, hidden: true })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Planner chat', selected: true, hidden: true })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Close panel' })).toBeInTheDocument();
   }
 
@@ -201,20 +201,20 @@ describe('The shell around the backlog page, with several view states in one URL
     renderShell(<BacklogScreen name="b" />);
     await shown('Reports');
 
-    await user.click(screen.getByRole('tab', { name: /^Tasks/ }));
+    await user.click(screen.getByRole('tab', { name: /^Tasks/, hidden: true }));
 
     expect(window.location.pathname).toBe('/backlogs/b');
     expect(window.location.search).toBe('?milestone=2&planner=b');
-    expect(await screen.findByRole('tab', { name: /^Tasks/, selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: /^Tasks/, selected: true, hidden: true })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /^M1 · / }));
+    await user.click(screen.getByRole('button', { name: /^M1 · /, hidden: true }));
 
     expect(window.location.search).toBe('?milestone=1&planner=b');
-    expect(await screen.findByRole('heading', { name: 'Sales pipeline' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Sales pipeline', hidden: true })).toBeInTheDocument();
 
     window.history.back();
     await waitFor(() => expect(window.location.search).toBe('?milestone=2&planner=b'));
-    expect(await screen.findByRole('heading', { name: 'Reports' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Reports', hidden: true })).toBeInTheDocument();
     window.history.back();
     await waitFor(() => expect(window.location.pathname).toBe('/backlogs/b/chat'));
     await shown('Reports');
@@ -232,7 +232,7 @@ describe('The shell around the backlog page, with several view states in one URL
     renderShell(<BacklogScreen name="b" />);
 
     await shown('Reports renamed');
-    expect(screen.queryByRole('heading', { name: 'Reports' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Reports', hidden: true })).not.toBeInTheDocument();
     expect(window.location.pathname + window.location.search).toBe(url);
   });
 });

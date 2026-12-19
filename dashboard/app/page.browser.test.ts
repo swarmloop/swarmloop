@@ -22,8 +22,8 @@ async function openOverview(page: Page, path: string, size: { width: number; hei
 
 /** The heading and the progress card: side by side when the page's own area is wide, stacked and apart when it is narrow. */
 async function expectHeadingAndProgress(page: Page, size: { width: number; beside: boolean }): Promise<void> {
-  const heading = page.getByRole('region', { name: 'Milestone heading' });
-  const progress = page.getByRole('region', { name: 'Milestone progress' });
+  const heading = page.getByRole('region', { name: 'Milestone heading', includeHidden: true });
+  const progress = page.getByRole('region', { name: 'Milestone progress', includeHidden: true });
   await expect(heading).toBeVisible();
   await expect(progress).toBeVisible();
   const [headingBox, progressBox] = [await heading.boundingBox(), await progress.boundingBox()];
@@ -38,14 +38,14 @@ async function expectHeadingAndProgress(page: Page, size: { width: number; besid
 }
 
 async function expectOverviewFits(page: Page, size: { width: number; beside: boolean }): Promise<void> {
-  const title = page.getByRole('heading', { level: 1 });
+  const title = page.getByRole('heading', { level: 1, includeHidden: true });
   await expect(title).toBeVisible();
   // The rest of the page draws from its other API answers, so it is judged once they have all arrived.
   await page.waitForLoadState('networkidle');
   // The fixture API's active milestone of its first backlog.
   await expect(title).toHaveText('Record what the legacy system does');
   await expectHeadingAndProgress(page, size);
-  await expect(page.getByRole('heading', { name: /^Working now/ })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: /^Working now/, includeHidden: true })).toHaveCount(1);
   expect(await clippedBlocks(page)).toEqual([]);
 }
 
@@ -54,8 +54,8 @@ test('the overview heading is the milestone title and nothing is clipped at 1440
 }) => {
   const responses = collectApiAnswers(page);
   await openOverview(page, '/?planner=', { width: 1440, height: 900 });
-  // The open planner narrows the page's own area, so the card stacks under the heading as at phone width.
-  await expectOverviewFits(page, { width: 1440, beside: false });
+  // The open planner is a drawer over the page: the page does not move, so the card stays beside the heading.
+  await expectOverviewFits(page, { width: 1440, beside: true });
   expect(await failedAnswers(responses)).toEqual([]);
 });
 

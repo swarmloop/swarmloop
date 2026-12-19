@@ -83,6 +83,29 @@ describe('SidePanel on a desktop', () => {
     expect(window.location.search).toBe('');
   });
 
+  it('is a temporary drawer 75% wide with a backdrop, over the app bar, closed by the backdrop', async () => {
+    const user = userEvent.setup();
+    app();
+    await user.click(screen.getByText('open planner'));
+    const dialog = screen.getByRole('dialog', { name: 'Planner' });
+    const paper = dialog.closest('.MuiDrawer-paper') ?? dialog;
+    expect(getComputedStyle(paper).width).toBe('75vw');
+    expect(Number(getComputedStyle(dialog.closest('.MuiDrawer-root') as Element).zIndex)).toBeGreaterThan(1201);
+    expect(screen.getByText('swarmloop')).toBeInTheDocument();
+    expect(screen.getByText(/the backlog planner: milestones/)).toBeInTheDocument();
+    await user.click(document.querySelector('.MuiBackdrop-root') as Element);
+
+    await waitFor(() => expect(screen.getByText('open: none')).toBeInTheDocument());
+    expect(window.location.search).toBe('');
+  });
+
+  it('draws nothing of its content while closed', () => {
+    app();
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^planner of/)).not.toBeInTheDocument();
+  });
+
   it('closes when Back leaves the entry the open wrote', async () => {
     const user = userEvent.setup();
     app();
@@ -143,7 +166,8 @@ describe('SidePanel on a phone', () => {
     const user = userEvent.setup();
     app();
     await user.click(screen.getByText('open planner'));
-    expect(screen.getByRole('dialog', { name: 'Planner' })).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Planner' });
+    expect(getComputedStyle(dialog.closest('.MuiDrawer-paper') ?? dialog).width).toBe('100%');
 
     act(() => window.history.back());
 

@@ -3,26 +3,28 @@
 import { createPortal } from 'react-dom';
 import type { ReactElement, ReactNode } from 'react';
 import Box from '@mui/material/Box';
+import Chip from '@mui/material/Chip';
 import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
-import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import CloseIcon from '@mui/icons-material/Close';
+import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import { usePhone } from '../../../lib/appearance/use-phone';
 import type { Panel } from './panel-url';
 import { SidePanelContext, usePanelContainer, useSidePanel, useSidePanelState } from './use-side-panel';
 
-/** The width of the panel's column beside the page. */
-export const SIDE_PANEL_WIDTH = 400;
-
 const TITLES: Record<Panel['kind'], string> = { planner: 'Planner', brief: 'Brief' };
+const ABOUT: Record<Panel['kind'], string> = {
+  planner: 'the backlog planner: milestones, tasks and what waits for you',
+  brief: 'what the run was given',
+};
 
 export function SidePanelProvider({ children }: { children: ReactNode }): ReactElement {
   const state = useSidePanelState();
   return <SidePanelContext.Provider value={state}>{children}</SidePanelContext.Provider>;
 }
 
-/** The panel itself: a column on the right of the page, a full-screen sheet on a phone. */
+/** The panel itself: a temporary drawer over the page and its header, 75% of the window wide, full width on a phone. */
 export function SidePanelHost(): ReactElement | null {
   const phone = usePhone();
   const { panel, close } = useSidePanel();
@@ -30,44 +32,50 @@ export function SidePanelHost(): ReactElement | null {
   if (panel === null) {
     return null;
   }
-  const body = (
-    <>
-      {phone ? null : <Toolbar />}
+  const backlog = panel.kind === 'planner' ? panel.backlog : null;
+  return (
+    <Drawer
+      anchor="right"
+      open
+      onClose={close}
+      sx={{ zIndex: (theme) => theme.zIndex.drawer + 2 }}
+      slotProps={{
+        paper: {
+          sx: {
+            bgcolor: 'background.paper',
+            display: 'flex',
+            flexDirection: 'column',
+            width: phone ? '100%' : '75vw',
+            maxWidth: '100%',
+          },
+          'aria-label': TITLES[panel.kind],
+        },
+      }}
+    >
       <Box
         sx={{
           display: 'flex',
           alignItems: 'center',
-          gap: 1,
-          px: 2,
-          minHeight: 56,
+          gap: 1.5,
+          px: 3,
+          minHeight: 64,
           borderBottom: 1,
           borderColor: 'divider',
         }}
       >
-        <Typography variant="subtitle1" component="h2" sx={{ flex: 1, fontWeight: 600 }}>
+        {panel.kind === 'planner' ? <ForumOutlinedIcon color="primary" /> : null}
+        <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>
           {TITLES[panel.kind]}
+        </Typography>
+        {backlog === null ? null : <Chip size="small" variant="outlined" label={backlog} />}
+        <Typography variant="body2" color="text.secondary" noWrap sx={{ flex: 1, minWidth: 0 }}>
+          {ABOUT[panel.kind]}
         </Typography>
         <IconButton aria-label="Close panel" onClick={close} sx={{ width: 40, height: 40 }}>
           <CloseIcon />
         </IconButton>
       </Box>
       <Box ref={setContainer} sx={{ flex: 1, minHeight: 0, overflow: 'auto' }} />
-    </>
-  );
-  const paper = {
-    bgcolor: 'background.paper',
-    display: 'flex',
-    flexDirection: 'column',
-    width: phone ? '100%' : SIDE_PANEL_WIDTH,
-    maxWidth: '100%',
-  } as const;
-  return phone ? (
-    <Drawer anchor="right" open onClose={close} slotProps={{ paper: { sx: paper, 'aria-label': TITLES[panel.kind] } }}>
-      {body}
-    </Drawer>
-  ) : (
-    <Drawer variant="permanent" anchor="right" slotProps={{ paper: { sx: paper, 'aria-label': TITLES[panel.kind] } }}>
-      {body}
     </Drawer>
   );
 }

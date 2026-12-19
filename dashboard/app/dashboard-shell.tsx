@@ -19,7 +19,6 @@ import {
   Account,
   MainNav,
   PauseBanner,
-  SIDE_PANEL_WIDTH,
   Shell,
   SidePanelHost,
   SidePanelProvider,
@@ -28,7 +27,6 @@ import {
   useNewRun,
   usePageHold,
   useSelectedBacklog,
-  useSidePanel,
 } from '../features/shell';
 import { DashboardHeader } from './dashboard-header';
 import { hostOf } from './login/hosts';
@@ -89,7 +87,6 @@ function DashboardFrame({
 
   const onBacklogs = /^\/backlogs(\/|$)/.test(pathname);
   const phone = usePhone();
-  const { panel } = useSidePanel();
   const [listOpen, setListOpen] = useState(false);
   // A link in the drawer (the main nav, the account menu) opens another page: the list must not cover it.
   useEffect(() => setListOpen(false), [pathname]);
@@ -180,7 +177,6 @@ function DashboardFrame({
         component="main"
         sx={{
           ml: phone ? 0 : `${DrawerWidth}px`,
-          mr: phone || panel === null ? 0 : `${SIDE_PANEL_WIDTH}px`,
           minHeight,
           minWidth: 0,
         }}
