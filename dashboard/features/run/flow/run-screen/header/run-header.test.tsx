@@ -7,29 +7,13 @@ import type { StateReason } from '@contract/states/run-state';
 import { flowView, READY_TO_MERGE, runSummary } from '../../../../../test/fixtures/fixtures';
 import { mediaWidth } from '../../../../../test/environment/viewport';
 import { passFailure } from '../../../../../test/fixtures/pass-failure';
-import { SidePanelProvider, useSidePanel } from '../../../../shell';
 import { runWord } from '../../../status/word';
 import { RunHeader } from './run-header';
 
 const NOT_STARTED: StateReason = { code: 'NOT_STARTED', message: 'It has not started.' };
 
-/** Shows which panel is open, so a test sees what the Brief button asked for. */
-function OpenPanel(): ReactElement {
-  const { panel } = useSidePanel();
-  return (
-    <p data-testid="panel">{panel === null ? 'none' : panel.kind === 'brief' ? `brief ${panel.runKey}` : panel.kind}</p>
-  );
-}
-
 function render(ui: ReactElement): ReturnType<typeof renderPlain> {
-  return renderPlain(ui, {
-    wrapper: ({ children }) => (
-      <SidePanelProvider>
-        {children}
-        <OpenPanel />
-      </SidePanelProvider>
-    ),
-  });
+  return renderPlain(ui);
 }
 
 function headerProps(status = 'done', overrides: Partial<ComponentProps<typeof RunHeader>> = {}) {
@@ -200,16 +184,18 @@ describe('RunHeader', () => {
     expect(props.onOpenRequirements).toHaveBeenCalledOnce();
   });
 
-  it('shows time, cost and tokens only, with no percent and no memory value', () => {
+  it('shows time, cost and tokens with no percent and no memory value, and no row of metrics', () => {
     const flow = flowView({ metrics: { ...flowView().metrics, cpuPeak: 679, memPeak: 4107.3 * 1024 * 1024 } });
     const { container } = render(<RunHeader {...headerProps('running', { flow })} />);
 
     expect(container).not.toHaveTextContent('%');
     expect(container).not.toHaveTextContent(/MB|cpu|mem/);
-    expect(container).toHaveTextContent('tok');
+    expect(container).toHaveTextContent('0 tokens');
+    expect(screen.queryByTestId('ScheduleIcon')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('PaidIcon')).not.toBeInTheDocument();
   });
 
-  it('shows an epic as two figures whose tooltips say what they add up', async () => {
+  it('shows an epic with the time and the money of the whole epic, whose tooltips say what they add up', async () => {
     const user = userEvent.setup({ delay: null });
     const tasks = Array.from({ length: 12 }, (_, index) => ({
       id: `t${index}`,
@@ -229,11 +215,11 @@ describe('RunHeader', () => {
     const { container } = render(<RunHeader {...headerProps('running', { flow })} />);
 
     expect(container).toHaveTextContent('$33.52');
-    expect(container).toHaveTextContent('4h 47m');
+    expect(container).toHaveTextContent('4 h 47 min');
     expect(container).not.toHaveTextContent(/total|this run/);
     await user.hover(screen.getByText('$33.52'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('epic $11.12 + 12 tasks $22.40');
-    await user.hover(screen.getByText('4h 47m'));
+    await user.hover(screen.getByText('4 h 47 min'));
     expect(await screen.findByText('since the epic started')).toBeInTheDocument();
   });
 
@@ -259,35 +245,6 @@ describe('RunHeader', () => {
     expect(screen.queryByText(/Last pass failed/)).not.toBeInTheDocument();
   });
 
-  it('shows who started the run only when it is known', () => {
-    const { unmount } = render(
-      <RunHeader {...headerProps()} flow={flowView({ status: 'done', startedBy: 'octocat' })} />,
-    );
-    expect(screen.getByText('Started by octocat')).toBeInTheDocument();
-    unmount();
-    header('done');
-    expect(screen.queryByText(/Started by/)).not.toBeInTheDocument();
-  });
-
-  it('names a run from before personal tokens and its owner after a takeover', () => {
-    const { unmount } = render(
-      <RunHeader {...headerProps()} flow={flowView({ status: 'done', startedBy: 'machine' })} />,
-    );
-    expect(screen.getByText('Started by machine (before personal tokens)')).toBeInTheDocument();
-    expect(screen.queryByText(/Owned by/)).not.toBeInTheDocument();
-    unmount();
-    render(
-      <RunHeader
-        {...headerProps()}
-        flow={flowView({ status: 'done', startedBy: 'octocat', ownerSince: '2026-11-12T10:30:00.000Z' })}
-      />,
-    );
-    expect(screen.getByText('Started by octocat')).toBeInTheDocument();
-    expect(
-      screen.getByText(/^Owned by octocat since Nov 12, .+, before personal tokens it ran as machine$/),
-    ).toBeInTheDocument();
-  });
-
   it('does not mention the workspace of a run that still has it', () => {
     header('done');
 
@@ -310,10 +267,12 @@ describe('RunHeader', () => {
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
   });
 
-  it('links All history to the run history page', () => {
+  it('has no Brief button, no All history link and no row of metrics', () => {
     header('running');
 
-    expect(screen.getByRole('link', { name: 'All history' })).toHaveAttribute('href', '/runs/run-1/history');
+    expect(screen.queryByRole('button', { name: 'Brief' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'All history' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/ tok$/)).not.toBeInTheDocument();
   });
 
   it('cuts a very long title with an ellipsis and keeps the full text in a tooltip', async () => {
@@ -323,19 +282,20 @@ describe('RunHeader', () => {
 
     const title = screen.getByRole('heading', { name });
     expect(title).toHaveStyle({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
-    expect(title.parentElement?.parentElement).toHaveStyle({ minWidth: '0' });
+    expect(title.closest('button')).toHaveStyle({ minWidth: '0', maxWidth: '100%' });
     await user.hover(title);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(name);
   });
 
-  it('shows the time left next to time and cost, with a rough-estimate tooltip', async () => {
+  it('shows the time left in the card with the time it ends and a rough-estimate tooltip', async () => {
     const user = userEvent.setup({ delay: null });
     const now = Date.parse('2026-11-12T12:00:00.000Z');
     const doneAt = new Date(now + 25 * 60_000).toISOString();
     header('running', { now, flow: flowView({ status: 'running', eta: { leftMs: 25 * 60_000, doneAt } }) });
 
-    const text = screen.getByText('~25m left');
-    expect(text.parentElement).toContainElement(screen.getByText(/tok$/));
+    const text = screen.getByText('~25 min');
+    expect(screen.getByText('Left')).toBeInTheDocument();
+    expect(screen.getByText(/^done about \d\d:\d\d$/)).toBeInTheDocument();
     await user.hover(text);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('rough estimate');
   });
@@ -363,23 +323,57 @@ describe('RunHeader', () => {
   });
 });
 
-describe('RunHeader brief and dependencies', () => {
-  it.each(['planned', 'running', 'done'])('opens the brief of a %s run from the Brief button', async (kind) => {
-    const user = userEvent.setup({ delay: null });
-    const planned = kind === 'planned';
-    header(kind === 'done' ? 'done' : 'running', {
+describe('RunHeader line of chips and state line', () => {
+  it('puts backlog and milestone, what the task fixes, repositories, key and links in one line', () => {
+    const flow = flowView({
+      key: 'run-9',
+      status: 'running',
+      backlog: { name: 'swarmloop', milestone: 6, task: 'main-red', fixesMain: 'web' },
+      projects: ['web', 'api'],
+      workspace: 'removed',
+      mergeRequests: [{ repo: 'web', url: 'https://host/web/pull/1', state: 'open' }],
+    });
+    header('running', { flow });
+
+    expect(screen.getByRole('link', { name: 'Open backlog swarmloop' })).toHaveTextContent('swarmloop · M6');
+    expect(screen.getByText('fixes the red main')).toBeInTheDocument();
+    expect(screen.getByText('web', { selector: '.MuiChip-label' })).toBeInTheDocument();
+    expect(screen.getByText('api', { selector: '.MuiChip-label' })).toBeInTheDocument();
+    expect(screen.getByText('run-9')).toHaveStyle({ fontFamily: 'var(--font-mono)' });
+    expect(screen.getByText('workspace removed')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'web · open' })).toBeInTheDocument();
+  });
+
+  it('says nothing about fixing main for a task that does not', () => {
+    header('running', { flow: flowView({ backlog: { name: 'swarmloop', milestone: 6, task: 'x' } }) });
+
+    expect(screen.queryByText('fixes the red main')).not.toBeInTheDocument();
+  });
+
+  it('shows the step with its attempt after the state word', () => {
+    header('running', {
       flow: flowView({
-        key: 'run-7',
-        status: kind === 'done' ? 'done' : 'running',
-        brief: { text: 'Do it', planned, instructions: [], task: null, plannerChange: null },
+        currentStep: 'implement',
+        phases: [
+          { phase: 'implementation', steps: [{ name: 'implement', status: 'running', current: true, attempts: 6 }] },
+        ],
       }),
     });
 
-    await user.click(screen.getByRole('button', { name: 'Brief' }));
-
-    expect(screen.getByTestId('panel')).toHaveTextContent('brief run-7');
+    expect(screen.getByText('· implement, attempt 6')).toBeInTheDocument();
   });
 
+  it('shows the five figures in one card', () => {
+    header('running');
+
+    const card = screen.getByLabelText('Figures of the run');
+    for (const caption of ['Time', 'Cost', 'Returns', 'Started']) {
+      expect(within(card).getByText(caption)).toBeInTheDocument();
+    }
+  });
+});
+
+describe('RunHeader dependencies', () => {
   it('shows a planned run as waiting to start after the runs it waits for, with links and chips', () => {
     const merged = { key: 'run-2', slug: 'f90', merged: true };
     const open = { key: 'run-3', slug: 'f95', merged: false };
@@ -430,22 +424,14 @@ describe('RunHeader brief and dependencies', () => {
 describe('RunHeader at 375 px', () => {
   mediaWidth(375);
 
-  it('stacks the title and the meta, and keeps the meta items and chips whole', () => {
+  it('stacks the title and its buttons, and keeps the chips whole', () => {
     header('done', { flow: flowView({ status: 'done', workspace: 'removed', projects: ['acme/demo'] }) });
 
     const title = screen.getByRole('heading', { level: 5 });
-    expect(title.closest('button')?.parentElement?.parentElement).toHaveStyle({ flexDirection: 'column' });
-    const item = screen.getByTestId('ScheduleIcon').parentElement;
-    expect(item).toHaveStyle({ whiteSpace: 'nowrap' });
+    expect(title.closest('button')?.parentElement).toHaveStyle({ flexDirection: 'column' });
     const chip = screen.getByText('workspace removed');
     expect(chip).toHaveStyle({ overflow: 'visible', textOverflow: 'clip' });
     expect(chip.parentElement).toHaveStyle({ flexShrink: '0' });
-  });
-
-  it('gives the Brief button a 40 px touch target', () => {
-    header('done');
-
-    expect(screen.getByRole('button', { name: 'Brief' })).toHaveStyle({ minHeight: '40px' });
   });
 });
 
@@ -456,6 +442,6 @@ describe('RunHeader at 1280 px', () => {
     header('done');
 
     const title = screen.getByRole('heading', { level: 5 });
-    expect(title.closest('button')?.parentElement?.parentElement).toHaveStyle({ flexDirection: 'row' });
+    expect(title.closest('button')?.parentElement).toHaveStyle({ flexDirection: 'row' });
   });
 });

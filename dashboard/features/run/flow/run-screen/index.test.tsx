@@ -438,7 +438,7 @@ describe('RunScreen conversation column', () => {
 
     expect(await screen.findByRole('heading', { name: 'Run one' })).toBeInTheDocument();
     expect(screen.getByText(/Waiting to start · after/, { selector: 'p' })).toHaveTextContent('after f95');
-    expect(screen.getByRole('button', { name: 'Brief' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Brief' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^requirements/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^implement/ })).toBeInTheDocument();
     const column = screen.getByRole('complementary', { name: 'Conversation' });
