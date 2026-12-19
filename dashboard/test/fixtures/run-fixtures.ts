@@ -39,6 +39,7 @@ export function runFlow(key: string = RUN_KEY): FlowView {
   return flowView({
     ...summary,
     eta,
+    files: runFiles(),
     sentence: `Title of ${key} is running.`,
     conversation: {
       composer: 'plan',

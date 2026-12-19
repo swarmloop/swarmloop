@@ -34,6 +34,11 @@
     "doneAt": "2026-12-01T00:40:00.000Z",
     "leftMs": 2400000
   },
+  "files": {
+    "attachments": [],
+    "checkFiles": [],
+    "images": []
+  },
   "items": [],
   "key": "PROJ-810",
   "lastPassFailure": null,

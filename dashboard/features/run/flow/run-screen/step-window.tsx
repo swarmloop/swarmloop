@@ -3,7 +3,6 @@ import type { FlowView } from '@contract/api';
 import type { PlanRevision } from '@contract/backlog/plan-chat';
 import { isReviewStep, pipelineStepOf } from '@contract/steps/steps';
 import { resumeLabel, resumeTip } from '../../../../lib/ci-infra';
-import { visitMarkOf } from '../../status/phases';
 import { StepDetail } from '../step-detail';
 
 /**
@@ -55,7 +54,7 @@ export function StepWindow({
       step={step}
       live={flow.status === 'running' && current}
       revision={flow.updatedAt}
-      visitMark={visitMarkOf(flow, step)}
+      files={flow.files}
       planRevision={planRevision}
       attempts={attempts}
       boardStatus={boardStatus}

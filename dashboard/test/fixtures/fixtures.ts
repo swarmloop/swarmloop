@@ -92,6 +92,7 @@ export function flowView(overrides: Partial<FlowView> = {}): FlowView {
     launches: [],
     projects: [],
     workspace: null,
+    files: { images: [], attachments: [], checkFiles: [] },
     ...overrides,
   };
 }

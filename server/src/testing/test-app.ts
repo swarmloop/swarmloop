@@ -44,6 +44,7 @@ import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { RunSubtaskCommandsService } from '../api/run-commands/run-subtask-commands.service';
 import { QuestionHolds } from '../steps/shared/questions/question-holds';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
+import { RunFiles } from '../api/files/run-files';
 import { RunListRows } from '../api/run-queries/run-list/rows';
 import { RunUsageReader } from '../api/run-usage';
 import { EtaSummary } from '../pipeline/eta-summary';
@@ -302,6 +303,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     ],
     providers: [
       RunQueriesService,
+      RunFiles,
       QuestionHolds,
       RunListRows,
       RunUsageReader,

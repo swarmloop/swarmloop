@@ -1,15 +1,15 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getStep, getStepEvents } from '../../../../lib/endpoints/endpoints';
+import { receive } from '../../../../test/environment/fake-socket';
 import { LiveBridgeProvider } from '../../../shell';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
 import { flowView, stepView, visitView } from '../../../../test/fixtures/fixtures';
 import { StepWindow } from './step-window';
 
 vi.mock('../../../../lib/endpoints/endpoints', () => ({
-  getRunFiles: vi.fn(() => Promise.resolve({ images: [], attachments: [] })),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
 }));
@@ -158,28 +158,19 @@ describe('StepWindow', () => {
         }),
       );
 
-    it('keeps the view it read while the run page changes but the step chip does not, and shows the new one when a visit starts', async () => {
+    it('keeps the view it read while the run page changes, and shows a new visit when a step part brings it', async () => {
       answer(1);
       const { rerender } = render(open('2026-01-01T00:00:00.000Z', 1, 'running'), { wrapper: Wrapper });
       expect(await screen.findByText('Attempt 1 of 1')).toBeInTheDocument();
 
-      answer(2);
-      rerender(open('2026-01-01T00:05:00.000Z', 1, 'running'));
+      rerender(open('2026-01-01T00:05:00.000Z', 2, 'done'));
       expect(await screen.findByText('Attempt 1 of 1')).toBeInTheDocument();
-      expect(screen.queryByText('Attempt 2 of 2')).toBeNull();
+      expect(getStep).toHaveBeenCalledTimes(1);
 
-      rerender(open('2026-01-01T00:06:00.000Z', 2, 'running'));
+      const visits = [visitView({ id: 1, attempt: 1, status: 'done' }), visitView({ id: 2, attempt: 2 })];
+      act(() => receive('step', { key: 'run-1', step: 'implement', part: { changed: { visits }, removed: [] } }));
       expect(await screen.findByText('Attempt 2 of 2')).toBeInTheDocument();
-    });
-
-    it('shows the new view when the visit ends, though the attempts are the same', async () => {
-      answer(1);
-      const { rerender } = render(open('2026-01-01T00:00:00.000Z', 1, 'running'), { wrapper: Wrapper });
-      expect(await screen.findByText('Attempt 1 of 1')).toBeInTheDocument();
-
-      answer(2);
-      rerender(open('2026-01-01T00:05:00.000Z', 1, 'done'));
-      expect(await screen.findByText('Attempt 2 of 2')).toBeInTheDocument();
+      expect(getStep).toHaveBeenCalledTimes(1);
     });
   });
 });
