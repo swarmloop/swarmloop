@@ -13,7 +13,7 @@ type ReturnEdge = FlowView['returns'][number];
 
 const QUIET = 0.25;
 
-/** One note of a return: the step and how many times, with the whole return in words on hover, focus or tap. */
+/** The label of a return bracket: the section that sent it back and how many times, with the whole return in words on hover, focus or tap. */
 function ReturnTag({
   edge,
   route,
@@ -29,7 +29,7 @@ function ReturnTag({
 }): ReactElement {
   const { step, times } = returnTag(edge);
   const line = returnLine(edge);
-  const placed = !phone && route?.tag ? route.tag : null;
+  const placed = !phone && route?.tag ? { x: (route.start.x + route.end.x) / 2, y: route.tag.y } : null;
   return (
     <Tooltip
       describeChild
@@ -53,14 +53,14 @@ function ReturnTag({
           px: 0.75,
           fontSize: placed ? '0.6875rem' : '0.75rem',
           lineHeight: 1.3,
-          color: 'text.secondary',
+          color: 'var(--chart-returns)',
           ...(placed
-            ? { position: 'absolute', left: placed.right, top: placed.y, transform: 'translate(-100%, -50%)' }
+            ? { position: 'absolute', left: placed.x, top: placed.y, transform: 'translate(-50%, -50%)' }
             : { minHeight: phone ? 40 : undefined }),
         }}
       >
         {step}
-        <Box component="span" sx={{ fontFamily: 'var(--font-mono)', fontWeight: 500, color: 'text.primary' }}>
+        <Box component="span" sx={{ fontFamily: 'var(--font-mono)', fontWeight: 500 }}>
           {times}
         </Box>
       </Box>
