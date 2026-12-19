@@ -110,7 +110,18 @@ describe('Overview page', () => {
     const next = answer();
     next.scopes[1].working = {
       count: 1,
-      runs: [{ key: 'swarm-1', title: 'Tune the ring', usd: 1.25, sentBack: 0, steps: null, subtasks: null }],
+      runs: [
+        {
+          key: 'swarm-1',
+          title: 'Tune the ring',
+          slug: null,
+          startedAt: '2026-12-01T08:00:00.000Z',
+          usd: 1.25,
+          sentBack: 0,
+          steps: null,
+          subtasks: null,
+        },
+      ],
     };
     vi.mocked(getOverview).mockResolvedValue(next);
     open('?in=swarmloop');

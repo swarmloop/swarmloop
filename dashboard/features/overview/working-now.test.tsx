@@ -78,10 +78,24 @@ describe('WorkingNow', () => {
   });
 
   it('offers no unfold for an epic without a slug or without a backlog name', () => {
-    const { rerender } = render(<WorkingNow runs={[{ ...epic, backlog: 'inshop' }]} />);
+    const { rerender } = render(<WorkingNow runs={[{ ...epic, slug: null, backlog: 'inshop' }]} />);
     expect(screen.queryByRole('button', { name: /subtasks of/ })).not.toBeInTheDocument();
     rerender(<WorkingNow runs={[{ ...epic, slug: 'move-history' }]} />);
     expect(screen.queryByRole('button', { name: /subtasks of/ })).not.toBeInTheDocument();
+  });
+
+  it('shows each row its slug in mono and the time since it started, none for a run without a slug', () => {
+    const now = Date.parse('2026-12-01T14:13:00.000Z');
+    const runs = [
+      { ...task, startedAt: '2026-12-01T08:00:00.000Z' },
+      { ...epic, slug: null, startedAt: '2026-12-01T13:50:00.000Z' },
+    ];
+    render(<WorkingNow runs={runs} now={now} />);
+    const [first, second] = within(screen.getByRole('list')).getAllByRole('listitem');
+    expect(within(first).getByText('sync-deal-stages')).toHaveStyle({ fontFamily: 'var(--font-mono)' });
+    expect(within(first).getByText('6 h 13 min')).toBeInTheDocument();
+    expect(within(second).getByText('23 min')).toBeInTheDocument();
+    expect(within(second).queryByText('move-contact-history')).not.toBeInTheDocument();
   });
 
   it('says sent back once for one return', () => {
