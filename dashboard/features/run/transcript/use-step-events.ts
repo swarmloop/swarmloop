@@ -18,7 +18,7 @@ export function useStepEvents(
   runKey: string,
   step: string | null,
   cursor: number | null,
-): { events: StepEvent[] | null; error: string | null } {
+): { events: StepEvent[] | null; error: string | null; retry: () => void } {
   const client = useQueryClient();
   const queryKey = [runKey, step];
   /** The events that parts brought while the read runs, or null while none runs. */
@@ -68,7 +68,7 @@ export function useStepEvents(
   });
 
   if (query.error) {
-    return { events: null, error: query.error.message };
+    return { events: null, error: query.error.message, retry: () => void refetch() };
   }
-  return { events: query.data ?? null, error: null };
+  return { events: query.data ?? null, error: null, retry: () => void refetch() };
 }

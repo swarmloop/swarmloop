@@ -124,6 +124,38 @@ describe('useRunFlow', () => {
     expect(await screen.findByText('selected: requirements')).toBeInTheDocument();
   });
 
+  describe('the tab word', () => {
+    function TabProbe() {
+      const { flow, tab, selectTab, selectStep } = useRunFlow('run-1');
+      return (
+        <div>
+          <p>{flow ? `tab: ${tab ?? 'none'}` : 'Loading'}</p>
+          <button onClick={() => selectTab('output')}>output</button>
+          <button onClick={() => selectStep('checks')}>pick checks</button>
+        </div>
+      );
+    }
+
+    it('reads the tab from the URL and writes a picked tab as a new history entry that keeps the step', async () => {
+      vi.mocked(getFlow).mockResolvedValue(flowView());
+      window.history.pushState(null, '', '/runs/run-1/implement');
+      render(<TabProbe />, { wrapper: LiveBridgeProvider });
+      expect(await screen.findByText('tab: none')).toBeInTheDocument();
+
+      act(() => screen.getByRole('button', { name: 'output' }).click());
+
+      expect(await screen.findByText('tab: output')).toBeInTheDocument();
+      expect(window.location.pathname + window.location.search).toBe('/runs/run-1/implement?tab=output');
+
+      act(() => screen.getByRole('button', { name: 'pick checks' }).click());
+
+      expect(window.location.pathname + window.location.search).toBe('/runs/run-1/checks?tab=output');
+      act(() => window.history.back());
+      await vi.waitFor(() => expect(window.location.pathname).toBe('/runs/run-1/implement'));
+      expect(window.location.search).toBe('?tab=output');
+    });
+  });
+
   describe('the open step in the path', () => {
     function PathProbe() {
       const { flow, selected, selectStep, startReplay, resumeRun: resume } = useRunFlow('run-1');

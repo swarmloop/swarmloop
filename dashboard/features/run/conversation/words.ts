@@ -89,14 +89,3 @@ export function waitsForPerson(flow: FlowView): boolean {
     (reason.code === ERROR_CODES.RUNTIME_LIMIT && !reason.limit)
   );
 }
-
-/** True when the run needs the person: an open question, or a run that waits for a person. */
-export const needsPerson = (flow: FlowView): boolean =>
-  (flow.conversation?.questions.length ?? 0) > 0 || waitsForPerson(flow);
-
-/** Changes when the conversation gets something new: its last entry, a question or a problem. */
-export function newestOf(flow: FlowView, entries: FeedEntry[]): string {
-  const questions = (flow.conversation?.questions ?? []).map((item) => item.id).join(',');
-  const problem = waitsForPerson(flow) ? `${flow.currentStep}:${flow.updatedAt}` : '';
-  return `${entries.at(-1)?.key ?? ''}|${questions}|${problem}`;
-}

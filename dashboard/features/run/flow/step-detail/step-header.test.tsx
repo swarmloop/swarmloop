@@ -19,8 +19,6 @@ function header(overrides: Partial<ComponentProps<typeof StepHeader>> = {}, them
     label: 'done',
     shownDuration: 1000,
     shownAttempt: 2,
-    problemId: null,
-    problemCount: 0,
     ...overrides,
   };
   const body = <StepHeader {...props} />;
@@ -30,7 +28,7 @@ function header(overrides: Partial<ComponentProps<typeof StepHeader>> = {}, them
 
 /** Matches the line of a step's runtime, model and effort, whose model id sits in its own element. */
 const modelLine = (text: string) => (_: string, element: Element | null) =>
-  element?.tagName === 'P' && element.textContent === text;
+  element?.tagName === 'SPAN' && element.textContent === text;
 
 describe('StepHeader', () => {
   it('shows the step label', () => {
@@ -45,7 +43,7 @@ describe('StepHeader', () => {
     const button = screen.getByRole('button', { name: 'Run again' });
     expect(button).toHaveStyle({ whiteSpace: 'nowrap' });
     expect(button.parentElement).toHaveStyle({ flexShrink: '0' });
-    const scroller = screen.getByText('Attempt 2 of 2').parentElement!;
+    const scroller = screen.getByRole('button', { name: '2' }).parentElement!;
     expect(scroller).toHaveStyle({ overflowX: 'auto' });
     expect(scroller.parentElement).toHaveStyle({ flex: '1 1 auto' });
   });
@@ -104,17 +102,11 @@ describe('StepHeader', () => {
     expect(screen.getByText('This step has not run.')).toBeInTheDocument();
   });
 
-  it('shows how long the run waited before a visit, with the slowest command, over 30 seconds', () => {
+  it('shows how long the run waited before a visit over 30 seconds', () => {
     const view = stepView({ visits: [visitView({ preparedMs: 338_000 })] });
-    header({
-      view,
-      visit: view.visits[0],
-      attempt: 0,
-      attempts: 1,
-      slowestPrepared: { command: 'git add -A', ms: 330_000 },
-    });
+    header({ view, visit: view.visits[0], attempt: 0, attempts: 1 });
 
-    expect(screen.getByText(/prepared in 5m 38s · slowest: git add -A 5m 30s/)).toBeInTheDocument();
+    expect(screen.getByText('prepared in 5m 38s')).toBeInTheDocument();
   });
 
   it('shows no wait for a visit that waited 30 seconds or less', () => {
@@ -245,23 +237,6 @@ describe('StepHeader', () => {
     expect(screen.getByText('reviewers: quality, security')).toBeInTheDocument();
   });
 
-  it('links to the first problem of the step in the error color, with the words of the chip', async () => {
-    header({ problemId: 'event-7', problemCount: 2 });
-    const target = document.createElement('div');
-    target.id = 'problem-event-7';
-    const scroll = vi.fn();
-    target.scrollIntoView = scroll;
-    document.body.append(target);
-
-    const link = screen.getByRole('link', { name: '2 problems' });
-    await userEvent.setup({ delay: null }).click(link);
-
-    expect(link).toHaveAttribute('href', '#problem-event-7');
-    expect(link).toHaveStyle({ color: createTheme().palette.error.main });
-    expect(scroll).toHaveBeenCalledWith({ block: 'center' });
-    target.remove();
-  });
-
   it('says server for a server step and names no mode next to the kind', () => {
     header({ view: stepView({ descriptor: { name: 'commit', kind: 'server' } }) });
 
@@ -274,12 +249,6 @@ describe('StepHeader', () => {
     header({ step: 'checks', view, visit: view.visits[0], attempt: 0, attempts: 1, label: 'returned' });
 
     expect(screen.getByText(/returned/)).toBeInTheDocument();
-  });
-
-  it('has no problem link when the step recorded none', () => {
-    header();
-
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('offers Retry on a failed step and no button on a returned one', () => {

@@ -41,7 +41,8 @@ function briefAfter(flow: FlowView, entry: LiveBacklog): FlowView {
   return row ? { ...flow, brief: { ...flow.brief, task: { ...task, revision: row.revision } } } : flow;
 }
 
-function BriefContent({ runKey }: { runKey: string }): ReactElement {
+/** The body of the brief: the run's brief read afresh, with its Edit, Keep and Undo. */
+export function BriefContent({ runKey }: { runKey: string }): ReactElement {
   const client = useQueryClient();
   const query = useAppliedQuery<FlowView>({
     key: ['brief-flow', runKey],
