@@ -2,10 +2,11 @@ import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../features/readiness';
 import { Shell } from '../features/shell';
-import { getBacklogFigures, listBacklogs } from '../lib/endpoints/backlog-endpoints';
-import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../lib/endpoints/endpoints';
+import { getBacklog, getBacklogChat, getBacklogFigures, listBacklogs } from '../lib/endpoints/backlog-endpoints';
+import { getDoneLately, getFlow, getOverview, getReadiness, getSession, listRuns } from '../lib/endpoints/endpoints';
 import { receive } from '../test/environment/fake-socket';
 import { runSummary } from '../test/fixtures/fixtures';
+import { backlogChatView, backlogView } from '../test/fixtures/backlog-fixtures';
 import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
 import { listRunsFrom, runsPage } from '../test/fixtures/runs-page';
 import { doneItemsOf, overviewView } from '../test/fixtures/overview-fixtures';
@@ -18,8 +19,14 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   getFlow: vi.fn(),
   getDoneLately: vi.fn(),
   getOverview: vi.fn(),
+  getSession: vi.fn(),
 }));
-vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn(), getBacklogFigures: vi.fn() }));
+vi.mock('../lib/endpoints/backlog-endpoints', () => ({
+  listBacklogs: vi.fn(),
+  getBacklogFigures: vi.fn(),
+  getBacklog: vi.fn(),
+  getBacklogChat: vi.fn(),
+}));
 vi.mock('../lib/live', async () => (await import('../test/environment/fake-socket')).fakeLive());
 
 beforeEach(() => {
@@ -29,6 +36,9 @@ beforeEach(() => {
   vi.mocked(getOverview).mockResolvedValue(overviewView());
   vi.mocked(listBacklogs).mockResolvedValue([]);
   vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());
+  vi.mocked(getBacklog).mockImplementation(async (name) => backlogView({ name, owner: 'ada' }));
+  vi.mocked(getBacklogChat).mockResolvedValue(backlogChatView());
+  vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
 });
 
 function renderPage(): void {

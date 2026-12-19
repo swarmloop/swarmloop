@@ -3,11 +3,12 @@
 import { type ReactElement, useEffect, useRef } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import { MilestoneSwitch } from '../../components/ui/progress/milestone-switch';
+import { MilestoneHeading } from '../../components/ui/milestone/heading';
+import { MilestoneProgress } from '../../components/ui/milestone/progress';
 import { BacklogTabs } from './backlog-tabs';
 import { BoardPlaceholder } from './first-paint';
 import { BacklogHeading } from './head/backlog-heading';
-import { StateCard } from './head/state-card';
+import { MilestoneActions } from './head/milestone-actions';
 import { useMilestoneWord } from './head/use-milestone-word';
 import { milestonesByNumber } from './milestones/milestone-words';
 import { useBacklog } from './data/use-backlog';
@@ -22,7 +23,7 @@ const PAGE_SX = {
   minWidth: 0,
   '& .backlog-heading': { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2, alignItems: 'start' },
   '@container (min-width: 900px)': {
-    '& .backlog-heading': { gridTemplateColumns: 'minmax(0, 1fr) 345px' },
+    '& .backlog-heading': { gridTemplateColumns: 'minmax(0, 1fr) 360px' },
   },
   '& *': { overflowWrap: 'anywhere' },
 } as const;
@@ -59,13 +60,21 @@ export function BacklogScreen({ name }: { name: string }): ReactElement {
   }
   const scope = { ...entry.scope, milestones };
   const owner = login !== null && login === view.owner;
+  const block = pick?.block ?? scope.all;
   return (
     <Box sx={PAGE_SX}>
-      <MilestoneSwitch scope={scope} selected={pick} onSelect={setMilestone} />
       <Box className="backlog-heading">
-        <BacklogHeading pick={pick} scope={scope} view={view} owner={owner} onView={onView} />
-        <StateCard name={name} pick={pick} scope={scope} view={view} login={login} owner={owner} onView={onView} />
+        <MilestoneHeading scope={scope} pick={pick} onSelect={setMilestone} />
+        <MilestoneProgress
+          block={block}
+          mergeMode={view.mergeMode}
+          paused={view.paused}
+          actions={
+            <MilestoneActions view={view} block={block} pick={pick} owner={owner} login={login} onView={onView} />
+          }
+        />
       </Box>
+      <BacklogHeading view={view} owner={owner} onView={onView} />
       <BacklogTabs
         view={view}
         chat={chat}

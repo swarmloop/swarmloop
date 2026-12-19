@@ -61,6 +61,8 @@ for (const size of SIZES) {
       await expect(page.getByRole('banner').getByRole('button', { name: 'swarmloop', exact: true })).toBeVisible();
       await expect(page.getByRole('group', { name: 'Backlog' })).toHaveCount(0);
       await expect(page.getByRole('group', { name: 'Milestone' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Milestone progress' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Repositories' })).toBeVisible();
       await expect(page.getByRole('tab', { name: /^Tasks/ })).toBeVisible();
       await expect(page.getByRole('tab', { name: 'Planner chat' })).toBeVisible();
       for (const section of ['RUNNING', 'UP NEXT', 'MERGED']) {
@@ -68,7 +70,7 @@ for (const size of SIZES) {
       }
 
       const heading = await page.getByRole('region', { name: 'Milestone heading' }).boundingBox();
-      const card = await page.getByRole('region', { name: 'Milestone state' }).boundingBox();
+      const card = await page.getByRole('region', { name: 'Milestone progress' }).boundingBox();
       expect(heading).not.toBeNull();
       expect(card).not.toBeNull();
       if (size.name === 'desktop') {

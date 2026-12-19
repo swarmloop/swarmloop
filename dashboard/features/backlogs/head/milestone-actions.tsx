@@ -1,0 +1,116 @@
+'use client';
+
+import { type ReactElement, useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
+import PauseIcon from '@mui/icons-material/Pause';
+import type { OverviewBlock, OverviewMilestonePick } from '@contract/api';
+import type { BacklogView } from '@contract/backlog/backlog';
+import { milestoneWork } from '@contract/steps/milestone-work';
+import { milestoneStatusWords } from '../../../components/ui/milestone/status';
+import { acceptMilestone, pauseBacklog, runMilestone, unpauseBacklog } from '../../../lib/endpoints/backlog-endpoints';
+import { ConfirmDialog } from '../../shell';
+
+interface MilestoneActionsProps {
+  view: BacklogView;
+  /** The figures the progress card shows: Pause is offered only while its status line says In progress. */
+  block: OverviewBlock;
+  /** The picked milestone; null is All milestones, which has no Start and no Accept. */
+  pick: OverviewMilestonePick | null;
+  owner: boolean;
+  login: string | null;
+  onView: (view: BacklogView) => void;
+}
+
+/** Pause or Resume for a signed-in person, Start for the owner of a proposed milestone, Accept for the owner of an active one. */
+export function MilestoneActions({ view, block, pick, owner, login, onView }: MilestoneActionsProps): ReactElement {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [accepting, setAccepting] = useState(false);
+
+  const send = (call: () => Promise<BacklogView>, failure: string): void => {
+    setBusy(true);
+    setError(null);
+    call()
+      .then(onView)
+      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : failure))
+      .finally(() => setBusy(false));
+  };
+
+  const toggle = (): ReactElement | null => {
+    if (login === null) return null;
+    if (view.paused) {
+      return (
+        <Button
+          size="small"
+          variant="outlined"
+          color="inherit"
+          sx={{ borderColor: 'divider' }}
+          disabled={busy}
+          onClick={() => send(() => unpauseBacklog(view.name), 'resume failed')}
+        >
+          Resume
+        </Button>
+      );
+    }
+    if (milestoneStatusWords(view.paused, block) !== 'In progress') return null;
+    return (
+      <Button
+        size="small"
+        variant="outlined"
+        color="inherit"
+        sx={{ borderColor: 'divider' }}
+        startIcon={<PauseIcon />}
+        disabled={busy}
+        onClick={() => send(() => pauseBacklog(view.name), 'pause failed')}
+      >
+        Pause
+      </Button>
+    );
+  };
+
+  return (
+    <>
+      {toggle()}
+      {owner && !view.paused && pick?.status === 'proposed' ? (
+        <Button
+          size="small"
+          variant="contained"
+          disabled={busy}
+          onClick={() => send(() => runMilestone(view.name, pick.number), 'The start was refused.')}
+        >
+          Start
+        </Button>
+      ) : null}
+      {owner && pick?.status === 'active' ? (
+        <Button
+          size="small"
+          variant="outlined"
+          color="inherit"
+          sx={{ borderColor: 'divider' }}
+          aria-label={`Accept M${pick.number}`}
+          disabled={!milestoneWork(view, pick.number).done}
+          onClick={() => setAccepting(true)}
+        >
+          Accept
+        </Button>
+      ) : null}
+      {error ? (
+        <Alert severity="error" role="alert" sx={{ flexBasis: '100%' }}>
+          {error}
+        </Alert>
+      ) : null}
+      {owner && pick?.status === 'active' ? (
+        <ConfirmDialog
+          open={accepting}
+          title={`Accept M${pick.number}?`}
+          body="The milestone closes and the next queued one starts. This cannot be undone."
+          verb="Accept milestone"
+          tone="primary"
+          onConfirm={async () => onView(await acceptMilestone(view.name, pick.number))}
+          onClose={() => setAccepting(false)}
+        />
+      ) : null}
+    </>
+  );
+}
