@@ -36,7 +36,7 @@ Its screens:
   A `runs` message names its query and carries the rows of that query as a list part by run key and the rest of its page (counts, other matches and cursors) as a view part; the whole page comes first, then only the rows that changed, left or moved and the parts of the rest that changed.
   A spend of a run is a change of that run in the same 100 ms batch as any other change, so it reaches the lists as a changed row and the run's room as a part of its `metrics`; no message of its own carries it.
   The `server` message carries a view part of the pause state, whole on connect and again when the pause changes; a socket gets no run list on connect.
-  One socket holds one watch for each name, and for each query of `runs`; a disconnect ends them all.
+  One socket holds one watch for each name, and for each query of `runs` and `step`; a disconnect ends them all.
   A command of no run that ends reaches the sockets of its actor, and no other, as a `command` message with a part holding its command view, with no watch message and no read; a page that missed it reads the command once after a reconnect.
   A Stats report that cannot be worked out reaches the page as a failure with its reason in plain words, in the place of a part; the page shows it and asks again by watching again.
   A message of a watched run carries only what is new.

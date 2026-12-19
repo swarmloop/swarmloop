@@ -259,10 +259,8 @@ describe('useRuns on a reconnect', () => {
     vi.mocked(listRuns).mockResolvedValue(runsPage([], { part: 'done' }));
     render(<ShownProbe />, { wrapper: LiveBridgeProvider });
     await waitFor(() => expect(listRuns).toHaveBeenCalledWith({ part: 'done', q: 'nine' }));
-    vi.mocked(listRuns).mockClear();
-    act(() => receive('connect'));
-    await waitFor(() => expect(listRuns).toHaveBeenCalledWith({ part: 'done', q: 'nine' }));
     await act(async () => {});
+    act(() => receive('connect'));
     vi.mocked(listRuns).mockClear();
   }
 
@@ -288,19 +286,18 @@ describe('useRuns on a reconnect', () => {
     await waitFor(() => expect(listRuns).toHaveBeenCalledWith({ part: 'done', q: 'nine' }));
   });
 
-  it('reads the shown part and filter again on the first connect', async () => {
+  it('reads nothing on the first connect', async () => {
     vi.mocked(listRuns).mockReset();
     vi.mocked(listRuns).mockResolvedValue(runsPage([], { part: 'done' }));
     render(<ShownProbe />, { wrapper: LiveBridgeProvider });
     await waitFor(() => expect(listRuns).toHaveBeenCalledWith({ part: 'done', q: 'nine' }));
     await act(async () => {});
     vi.mocked(listRuns).mockClear();
-    vi.mocked(listRuns).mockResolvedValue(runsPage([finished], { part: 'done' }));
 
     act(() => receive('connect'));
+    await act(async () => {});
 
-    expect(await screen.findByText('Run nine')).toBeInTheDocument();
-    expect(listRuns).toHaveBeenCalledWith({ part: 'done', q: 'nine' });
+    expect(listRuns).not.toHaveBeenCalled();
   });
 });
 
@@ -354,6 +351,7 @@ describe('useRuns on a held query with filters', () => {
   it('asks for the whole held query and exposes both cursors', async () => {
     await shown();
     act(() => receive('connect'));
+    act(() => receive('connect'));
 
     await waitFor(() => expect(listRuns).toHaveBeenCalledWith(query));
     expect(screen.getByText('done 7 previous newer next older')).toBeInTheDocument();
@@ -366,7 +364,10 @@ describe('useRuns on a held query with filters', () => {
       receive('runs', {
         query,
         rows: { changed: [], removed: [row.key], order: [] },
-        page: { changed: { counts: { ...runsPage([], { part: 'done' }).counts, done: 6 }, next: 'later' }, removed: [] },
+        page: {
+          changed: { counts: { ...runsPage([], { part: 'done' }).counts, done: 6 }, next: 'later' },
+          removed: [],
+        },
       }),
     );
 

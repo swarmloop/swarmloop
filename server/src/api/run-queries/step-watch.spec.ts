@@ -36,6 +36,7 @@ describe('the step watch', () => {
     ['a check', { kind: 'check', key: QUERY.key, step: 'implement' }],
     ['a review round', { kind: 'review-round', key: QUERY.key, step: 'implement' }],
     ['a document', { kind: 'document', key: QUERY.key, document: 'handoff' }],
+    ['a run change', { kind: 'run', key: QUERY.key, columns: ['title'] }],
   ])('sends only the changed keys after %s of the step', async (_name, change) => {
     const { watches, sent, change: move } = setup();
     await watches.watch('s', 'step', QUERY);
@@ -48,7 +49,7 @@ describe('the step watch', () => {
   it.each<[string, LiveChange]>([
     ['a visit of another step', visit('plan')],
     ['a visit of another run', { kind: 'visit', key: 'proj-2', step: 'implement' }],
-    ['a plain run change', { kind: 'run', key: QUERY.key, columns: ['title'] }],
+    ['a spend of the run', { kind: 'run', key: QUERY.key, columns: ['spentUsd'] }],
     ['an agent change', { kind: 'agent', key: QUERY.key, step: 'implement' }],
   ])('sends nothing after %s', async (_name, change) => {
     const { watches, sent, change: move } = setup();

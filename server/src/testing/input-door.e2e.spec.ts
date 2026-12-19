@@ -143,7 +143,8 @@ describe('the input door, with the whole application', () => {
         socket.connect();
       });
       for (const [name, query] of [
-        ['step', { key: 'run-1' }],
+        ['step', [{ key: 'run-1' }]],
+        ['step', { key: 'run-1', step: 'plan' }],
         ['figures', { tz: 'later' }],
         ['runs', [{ part: 3 }]],
       ] as const) {

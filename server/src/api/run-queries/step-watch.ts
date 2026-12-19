@@ -6,7 +6,7 @@ import type { WatchDefinition } from '../../live/watch-registry';
 /** What the step watch needs: the step route's own read. */
 type StepRead = (key: string, step: string) => Promise<StepView>;
 
-/** True when a change of the run moves the step view: a visit, check or review round of the step, any document, or the run's removal. */
+/** True when a change of the run moves the step view: a visit, check or review round of the step, any document, a change of the run row (its state shows in the open visit), or the run's removal. */
 function moves(change: LiveChange, query: { key: string; step: string }): boolean {
   if (change.key !== query.key) {
     return false;
@@ -19,10 +19,12 @@ function moves(change: LiveChange, query: { key: string; step: string }): boolea
     case 'document':
     case 'removed':
       return true;
+    case 'run':
+      // An in-flight spend writes the cost alone, which the step view does not show.
+      return !(change.columns.length > 0 && change.columns.every((column) => column === 'spentUsd'));
     case 'agent':
     case 'label':
     case 'loop':
-    case 'run':
       return false;
   }
 }

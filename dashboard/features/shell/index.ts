@@ -1,5 +1,6 @@
 export { ConfirmDialog } from './confirm-dialog';
 export { Account } from './account/index';
+export { useSession } from './account/use-session';
 export { PauseBanner } from './pause-banner';
 export { MainNav } from './main-nav';
 export { Shell, useNewRun } from './shell';

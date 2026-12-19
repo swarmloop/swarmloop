@@ -279,7 +279,7 @@ export class LiveGateway
 
   /**
    * A socket's watch of a read: it is answered at once with the whole view, and again with the parts that change. A null
-   * query, or an empty list for `runs`, says the socket shows the read no more.
+   * query, or an empty list for `runs` and `step`, says the socket shows the read no more.
    */
   private watchRead(
     client: Socket<ClientToServerEvents, ServerToClientEvents>,
@@ -296,9 +296,9 @@ export class LiveGateway
   @SubscribeMessage('step')
   watchStep(
     @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
-    @MessageBody(input(stepWatchMessage)) query: { key: string; step: string } | null,
+    @MessageBody(input(stepWatchMessage)) queries: { key: string; step: string }[],
   ): Promise<void> {
-    return this.watchRead(client, 'step', query);
+    return this.watchRead(client, 'step', queries);
   }
 
   @SubscribeMessage('transcript')
@@ -351,7 +351,7 @@ export class LiveGateway
 
   /**
    * The events a run appended in one window: one `events` message per step to the run room, and the transcript watches
-   * of the attempts they belong to take what is new.
+   * of the attempts they belong to take what is new, and the step watches of their steps follow the last seq.
    */
   private sendEvents(key: string, events: StepEvent[]): void {
     const bySeq = [...events].sort((left, right) => left.seq - right.seq);
@@ -370,6 +370,13 @@ export class LiveGateway
       this.watches.refresh('transcript', (query) => {
         const { key: queryKey, step, attempt } = query as { key: string; step: string; attempt: string };
         return queryKey === key && attempts.has(`${step}\u0000${attempt}`);
+      }),
+    );
+    // The step view carries the last seq of its events.
+    this.track(
+      this.watches.refresh('step', (query) => {
+        const { key: queryKey, step } = query as { key: string; step: string };
+        return queryKey === key && steps.has(step);
       }),
     );
   }

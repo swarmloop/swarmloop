@@ -66,10 +66,37 @@ describe('the watched reads of LiveGateway', () => {
     const gateway = gatewayOf(watches);
     const { client, told } = socketOf('a', 'ann');
     await gateway.handleConnection(client);
-    await gateway.watchStep(client, { key: 'run-1', step: 'plan' });
+    await gateway.watchStep(client, [{ key: 'run-1', step: 'plan' }]);
     expect(told()).toEqual([
       ['step', { key: 'run-1', step: 'plan', part: { view: { query: { key: 'run-1', step: 'plan' }, login: 'ann' } } }],
     ]);
+  });
+
+  it('answers each of the step queries of a socket with a whole view, stops them on [] and replaces them by a later list', async () => {
+    const watches = new LiveWatches();
+    define(watches, 'step');
+    const gateway = gatewayOf(watches);
+    const { client, told } = socketOf('a');
+    await gateway.handleConnection(client);
+    const plan = { key: 'run-1', step: 'plan' };
+    const code = { key: 'run-1', step: 'code-review' };
+
+    await gateway.watchStep(client, [plan, code]);
+    expect(told().map(([, entry]) => (entry as typeof plan).step)).toEqual(['plan', 'code-review']);
+
+    await gateway.watchStep(client, []);
+    expect(watches.watching('step')).toBe(false);
+
+    await gateway.watchStep(client, [plan]);
+    await gateway.watchStep(client, [code]);
+    expect(told().map(([, entry]) => (entry as typeof plan).step)).toEqual([
+      'plan',
+      'code-review',
+      'plan',
+      'code-review',
+    ]);
+    await watches.refresh('step', (query) => (query as typeof plan).step === 'plan');
+    expect(told()).toHaveLength(4);
   });
 
   it('has no login for a socket that signed in with none', async () => {

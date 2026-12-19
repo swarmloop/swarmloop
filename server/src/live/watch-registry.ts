@@ -38,9 +38,11 @@ interface Held {
   tail: Promise<void>;
 }
 
-/** The watches of `runs` are held for each query; every other name holds one watch for each socket. */
+/** The names whose watches are held for each query; every other name holds one watch for each socket. */
+const PER_QUERY = new Set(['runs', 'step']);
+
 function watchKey(name: string, query: unknown): string {
-  return name === 'runs' ? `${name}\u0000${JSON.stringify(query)}` : name;
+  return PER_QUERY.has(name) ? `${name}\u0000${JSON.stringify(query)}` : name;
 }
 
 /** The one registry of watched reads: what each socket watches, its state, and the parts sent to it. */
@@ -55,7 +57,7 @@ export class LiveWatches {
     this.sockets.set(socket.id, socket);
   }
 
-  /** Ends the watches of a socket by name (every query of `runs`), or all of them and the socket itself when no name is given. */
+  /** Ends the watches of a socket by name (every query of `runs` and `step`), or all of them and the socket itself when no name is given. */
   forget(socketId: string, name?: string): void {
     const watches = this.held.get(socketId);
     for (const [key, watch] of watches ?? []) {
@@ -74,7 +76,7 @@ export class LiveWatches {
     this.definitions.set(name, definition);
   }
 
-  /** Starts a watch, replacing the socket's watch of the same name (and query for `runs`), and sends the whole view. */
+  /** Starts a watch, replacing the socket's watch of the same name (and query for `runs` and `step`), and sends the whole view. */
   watch(socketId: string, name: string, query: unknown): Promise<void> {
     const socket = this.sockets.get(socketId);
     if (!socket || !this.definitions.has(name)) {
