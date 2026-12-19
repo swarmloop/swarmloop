@@ -9,7 +9,7 @@ import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../
 import { receive } from '../test/environment/fake-socket';
 import { overviewView } from '../test/fixtures/overview-fixtures';
 import { overviewScopes } from '../test/fixtures/overview-scopes';
-import { listRunsFrom, runsPage } from '../test/fixtures/runs-page';
+import { listRunsFrom, runsMessage } from '../test/fixtures/runs-page';
 import { QueryWrapper } from '../test/render/query-wrapper';
 import HomePage from './page';
 
@@ -185,7 +185,7 @@ describe('Overview page', () => {
   it('shows only the links when the answer holds no scope', async () => {
     vi.mocked(getOverview).mockResolvedValue({ ...answer(), scopes: [] });
     open('');
-    act(() => receive('runs', runsPage([], { part: 'active' })));
+    act(() => receive('runs', runsMessage([])));
     expect(await screen.findByRole('link', { name: 'All statistics' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
   });

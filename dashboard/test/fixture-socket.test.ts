@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { RunsPage } from '@contract/views/run-list';
 import { OPEN_PACKET, OPCODE, acceptKey, answerPackets, decodeFrames, encodeFrame } from './fixture-socket';
 
 /** A client frame: masked, as RFC 6455 requires of a client. */
@@ -39,15 +38,24 @@ describe('the fixture socket', () => {
     expect(answerPackets('40')[0]).toMatch(/^40\{"sid":"[^"]+"\}$/);
   });
 
-  it('sends the active runs page right after the connect, as the server does on every connect', () => {
-    const packets = answerPackets('40');
+  it('sends no run list on connect, as the server does', () => {
+    expect(answerPackets('40')).toHaveLength(1);
+  });
+
+  it('answers a runs query list with the whole page of each query: its rows and the rest of the page', () => {
+    const packets = answerPackets('42["runs",[{"part":"active","q":""},{"part":"done","q":""}]]');
     expect(packets).toHaveLength(2);
-    expect(packets[1].startsWith('42["runs",')).toBe(true);
-    const [event, page] = JSON.parse(packets[1].slice(2)) as [string, RunsPage];
+    const [event, active] = JSON.parse(packets[0].slice(2)) as [
+      string,
+      { query: unknown; rows: { items: Array<{ state: string }> }; page: { view: { counts: object } } },
+    ];
     expect(event).toBe('runs');
-    expect(page.runs.length).toBeGreaterThan(0);
-    expect(page.runs.every((run) => run.state !== 'done')).toBe(true);
-    expect(page.counts).toMatchObject({ done: 463, planned: 22 });
+    expect(active.query).toEqual({ part: 'active', q: '' });
+    expect(active.rows.items.length).toBeGreaterThan(0);
+    expect(active.rows.items.every((run) => run.state !== 'done')).toBe(true);
+    expect(active.page.view.counts).toMatchObject({ done: 463, planned: 22 });
+    const [, done] = JSON.parse(packets[1].slice(2)) as [string, { rows: { items: Array<{ state: string }> } }];
+    expect(done.rows.items.every((run) => run.state === 'done')).toBe(true);
   });
 
   it('answers an overview query with the fixture view of its range', () => {
@@ -67,6 +75,5 @@ describe('the fixture socket', () => {
     expect(answerPackets('2')).toEqual(['3']);
     expect(answerPackets('42["watch","run-1"]')).toEqual([]);
     expect(answerPackets('42["step",{"key":"run-1","step":"plan"}]')).toEqual([]);
-    expect(answerPackets('42["runs",[{"part":"active","q":""}]]')).toEqual([]);
   });
 });

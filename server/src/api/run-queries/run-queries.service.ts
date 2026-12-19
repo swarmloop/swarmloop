@@ -44,6 +44,7 @@ import { sectionOf, type TaskSection, type TaskSources } from './tasks';
 import { buildFlowPage, buildFlowParts, type BuiltFlowParts, type FlowSources } from './flow-page';
 import type { FlowPartName } from './flow-parts';
 import { pageOf } from './run-list/page';
+import { runsWatch } from './run-list/runs-watch';
 import { readHistory } from './visit-reads/history';
 import { readCallTexts } from './visit-reads/call-texts';
 import { PlannerTurns } from '../../pipeline/planner/turns';
@@ -86,6 +87,10 @@ export class RunQueriesService {
     watches?.define(
       'step',
       stepWatch((key, step) => this.step(key, step)),
+    );
+    watches?.define(
+      'runs',
+      runsWatch(async () => this.rows.latest() ?? (await this.rows.read()).view.runs),
     );
     watches?.define(
       'transcript',
