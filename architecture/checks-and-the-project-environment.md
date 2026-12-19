@@ -91,7 +91,7 @@ A command starts when its cores are free among Docker's CPUs and fewer than `CHE
 The checks never hold more cores than Docker has.
 A browser check's place also holds `browserCores` (two when it names none) for its browser on the renderer, for as long as the check runs, so no other check takes them and no agent or setup that starts meanwhile is given them; one that already runs keeps its cores at its lower weight.
 Agents and setup otherwise take a share of the cores in turns, and use cores only after the checks by their lower weight.
-Commands that wait for a check place are served by the age of their run, the oldest first (its createdAt, then its key), then by arrival.
+Commands that wait for a check place are served first for a run that fixes main (its `fixes_main` is set), then by the age of their run, the oldest first (its createdAt, then its key), then by arrival.
 Every checks step of a run keeps that place: a relaunch, a return from implement and a step after a server restart.
 A checks step puts its browser checks in the line when it starts, right behind its repository's other checks.
 Such a command starts once those have ended and its artifacts folder's turn is its own, and it keeps its place while it waits.

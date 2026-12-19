@@ -1,3 +1,9 @@
+import {
+  RECORDED_ERROR_LINE,
+  RECORDED_FAILING_TEST,
+  RECORDED_SERVICE_LINE,
+  recordedGithubFailedJob,
+} from '../../../../testing/github-failed-job.spec-helpers';
 import { storeRun } from '../../../../testing/store-run.spec-helpers';
 import { readFileSync, statSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -207,9 +213,29 @@ describe('EventFacts', () => {
 
       expect(given.job).toBe('unit tests');
       const lines = (given.log ?? '').split('\n');
-      expect(lines[0]).toBe('40 earlier lines are left out; the whole text is at https://backlog.example/acme/jobs/9.');
+      expect(lines[0]).toBe(
+        "40 of the log's 100 lines are left out; the whole log is in /work/brief/attachments/web-main-failed-job.txt and at https://backlog.example/acme/jobs/9.",
+      );
       expect(lines).toHaveLength(61);
       expect(lines.at(-1)).toBe('line 100');
+    }));
+
+  it("gives a red main the end of its failed step on the recorded log, writes the whole log into the turn's files and names it", () =>
+    withFacts(async (h, facts) => {
+      const id = await h.addBacklog();
+      const recorded = recordedGithubFailedJob();
+      h.redMain('web', recorded);
+      const event = await eventOf(h, id, 'main-red', { repository: 'web', head: 'h1' });
+
+      const given = await facts.of('owner', event, 'turn-1');
+
+      const lines = (given.log ?? '').split('\n');
+      expect(lines.at(-1)).toBe(RECORDED_ERROR_LINE);
+      expect(given.log).toContain(RECORDED_FAILING_TEST);
+      expect(given.log).not.toContain(RECORDED_SERVICE_LINE);
+      expect(readFileSync(join(attachmentsDir(h.config, 'turn-1'), 'web-main-failed-job.txt'), 'utf8')).toBe(recorded);
+      expect(lines[0]).toContain('the whole log is in /work/brief/attachments/web-main-failed-job.txt');
+      expect(given.fixTask).toContain('/work/brief/attachments/main-failed-job.txt');
     }));
 
   it('gives a broken environment the output of its build, and says how much is left out and where the whole is', () =>
