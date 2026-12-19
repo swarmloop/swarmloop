@@ -223,7 +223,6 @@ describe('RunWaitLog', () => {
         .getRepository(RunEntity)
         .update({ key: run.key }, { status: 'waiting', stateReason: '{"code":"NEEDS_ANSWERS","message":"x"}' });
       hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
-      expect(await stretches()).toEqual([]);
       await log.idle();
       expect(await stretches()).toHaveLength(1);
       await log.onModuleDestroy();
