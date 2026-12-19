@@ -1,6 +1,6 @@
 import type { RunState } from '../contract/states/run-state';
 import type { PhaseTimes } from '../core/output/phase-times';
-import type { LiveRunUsage } from '../contract/views/live';
+import type { LiveRunUsage } from './run-usage';
 import type { BacklogChange, LiveChange } from '../live/change';
 import { LiveWatches } from '../live/watch-registry';
 import type { DoneLatelyItem } from '../contract/views/overview/done';

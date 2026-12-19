@@ -5,18 +5,17 @@ import { createElement, useEffect, useState } from 'react';
 import { getRunLogPage } from '../../lib/endpoints/endpoints';
 import { liveSocket } from '../../lib/live';
 import type { LiveBacklog } from '@contract/backlog/chat';
-import type { ListPart, LiveFlow, LiveLog, LiveRunUsage, LiveStats, ViewPart } from '@contract/views/live';
-import { applyFlowPart } from '@contract/views/live-parts';
+import type { ListPart, LiveFlow, LiveLog, LiveStats, ViewPart } from '@contract/views/live';
+import { applyFlowPart, applyViewPart } from '@contract/views/live-parts';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
-import type { RunChange, RunsPage, RunsQuery } from '@contract/views/run-list';
+import type { RunsQuery } from '@contract/views/run-list';
 import type { ServerState } from '@contract/states/server-pause';
 import { LiveContext, type LiveSnapshot, type LiveStore } from './live/bridge-hooks';
-import { applyUsage } from './live/apply-usage';
 import { onBacklog } from './live/backlog-live';
-import { HeldWatches, WATCH_MESSAGES } from './live/held-watches';
+import { HeldWatches, runsQueryKey, WATCH_MESSAGES } from './live/held-watches';
 import { LogFollower } from './live/log-follower';
-import { RunRowsLive, sameQuery } from './live/run-rows-live';
+import { ACTIVE_VIEW, RunRowsLive, type RunsParts } from './live/run-rows-live';
 import { onDone, onOverview, onStats } from './live/views-live';
 
 export {
@@ -56,12 +55,9 @@ function createStore(): LiveStore {
     previous: null,
     otherMatches: 0,
     listing: false,
-    statusStamp: 0,
-    listStamp: 0,
     lastMessageAt: {},
     flow: null,
     logs: [],
-    usage: {},
     done: null,
     overview: null,
     stats: null,
@@ -71,8 +67,10 @@ function createStore(): LiveStore {
   let watched: string | null = null;
   let overviewQuery: { range: OverviewRange; tz: number } | null = null;
   let statsQuery: { days: number; tz: number } | null = null;
-  const rows = new RunRowsLive();
   const watches = new HeldWatches();
+  const rows = new RunRowsLive((query) => watches.holds('runs', query));
+  // The left list always watches the plain active view, whatever page is open.
+  watches.hold('runs', ACTIVE_VIEW);
   const listeners = new Set<() => void>();
   const backlogListeners = new Set<(entry: LiveBacklog) => void>();
   const update = (patch: Partial<LiveSnapshot>): void => {
@@ -97,16 +95,17 @@ function createStore(): LiveStore {
         backlogListeners.delete(listener);
       };
     },
-    setRuns: (next) => update({ runs: typeof next === 'function' ? next(snapshot.runs) : next, loaded: true }),
+    dropRun: (key) => update(rows.drop(snapshot, key)),
     showList(part, q, filters = {}, cursor) {
       const view: RunsQuery = { part, q, ...(cursor === undefined ? {} : { cursor }), ...filters };
-      if (sameQuery(view, snapshot.view)) {
+      if (runsQueryKey(view) === runsQueryKey(snapshot.view)) {
         return;
       }
-      update({ view, runs: [], next: null, previous: null, listing: true });
+      update(rows.show(view));
     },
-    setPage(page, query) {
-      update(rows.onPage(snapshot, page, query));
+    readMark: (query) => rows.stamp(query),
+    setPage(page, query, mark) {
+      update(rows.onPage(snapshot, page, query, mark));
     },
     watchRun(key) {
       if (key === watched) {
@@ -137,15 +136,19 @@ function createStore(): LiveStore {
       liveSocket().emit('stats', null);
     },
     watch(name, query) {
-      if (query === null && !watches.has(name)) {
-        return;
+      // Pages that watch the same read share one watch.
+      if (watches.hold(name, query)) {
+        loose(liveSocket()).emit(name, watches.message(name));
       }
-      // Pages that watch the same read share one watch: it stops when the last of them lets go.
-      if (query === null ? !watches.release(name) : !watches.hold(name, query)) {
-        return;
+    },
+    unwatch(name, query) {
+      // The watch stops when the last page that holds the query lets go; `runs` sends the views that are left.
+      if (watches.release(name, query)) {
+        if (name === 'runs') {
+          rows.forget(query as RunsQuery);
+        }
+        loose(liveSocket()).emit(name, watches.message(name));
       }
-      // `runs` is stopped with an empty list, every other read with null.
-      loose(liveSocket()).emit(name, query ?? (name === 'runs' ? [] : null));
     },
     listen: (name, listener) => watches.listen(name, listener),
     attach() {
@@ -161,13 +164,13 @@ function createStore(): LiveStore {
         if (statsQuery !== null) {
           socket.emit('stats', statsQuery);
         }
-        for (const [name, query] of watches.held()) {
-          loose(socket).emit(name, query);
+        for (const [name, message] of watches.held()) {
+          loose(socket).emit(name, message);
         }
       };
       const onDisconnect = (): void => update({ connected: false });
-      const onRuns = (page: RunsPage): void => update(rows.onRuns(snapshot, page));
-      const onRun = (change: RunChange): void => update(rows.onRun(snapshot, change));
+      const onRuns = (entry: { query: RunsQuery } & RunsParts): void =>
+        update(rows.onParts(snapshot, entry.query, entry));
       const onFlow = (part: LiveFlow): void => {
         if (part.key === watched) {
           update({ flow: applyFlowPart(snapshot.flow, part) });
@@ -178,8 +181,6 @@ function createStore(): LiveStore {
           follower.take(entry);
         }
       };
-      const onUsage = (entry: LiveRunUsage): void =>
-        update({ runs: applyUsage(snapshot.runs, entry), usage: { ...snapshot.usage, [entry.key]: entry } });
       const onBacklogEvent = (entry: LiveBacklog): void => {
         update(onBacklog(snapshot, entry));
         backlogListeners.forEach((listener) => listener(entry));
@@ -188,15 +189,16 @@ function createStore(): LiveStore {
       const onOverviewPart = (entry: { range: OverviewRange; part: ViewPart<OverviewView> }): void =>
         update(onOverview(snapshot, entry));
       const onStatsPart = (entry: LiveStats): void => update(onStats(snapshot, entry));
-      const onServer = (state: ServerState): void => update({ paused: state.paused });
+      const onServer = (entry: { part: ViewPart<ServerState> }): void => {
+        const state = applyViewPart<ServerState>({ paused: snapshot.paused }, entry.part);
+        update({ paused: state?.paused ?? snapshot.paused });
+      };
       socket.on('connect', onConnect);
       socket.on('disconnect', onDisconnect);
       socket.on('runs', onRuns);
-      socket.on('run', onRun);
       socket.on('flow', onFlow);
       socket.on('log', onLog);
       socket.on('backlog', onBacklogEvent);
-      socket.on('usage', onUsage);
       socket.on('done', onDoneLately);
       socket.on('overview', onOverviewPart);
       socket.on('stats', onStatsPart);
@@ -208,16 +210,15 @@ function createStore(): LiveStore {
       });
       if (socket.connected) {
         update({ connected: true, connects: snapshot.connects + 1 });
+        loose(socket).emit('runs', watches.message('runs'));
       }
       return () => {
         socket.off('connect', onConnect);
         socket.off('disconnect', onDisconnect);
         socket.off('runs', onRuns);
-        socket.off('run', onRun);
         socket.off('flow', onFlow);
         socket.off('log', onLog);
         socket.off('backlog', onBacklogEvent);
-        socket.off('usage', onUsage);
         socket.off('done', onDoneLately);
         socket.off('overview', onOverviewPart);
         socket.off('stats', onStatsPart);

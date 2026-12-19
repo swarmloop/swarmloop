@@ -5,11 +5,21 @@ import { RunRepository } from '../history/runs/run.repository';
 import { LiveHub } from '../live/live.hub';
 import { PipelineService } from '../pipeline/pipeline.service';
 import { epicTotal } from '../steps/shared/epics/epic-total';
-import type { LiveRunUsage } from '../contract/views/live';
 import { usageFigures } from './run-view/flow/flow';
 import { shownRun } from './run-view/own-state';
 
-/** The spend, tokens and peaks of a run as the usage event carries them, read without building the run page. */
+/** A run's spend, tokens and peaks as totals (stored plus open), read without building the run page. */
+export interface LiveRunUsage {
+  key: string;
+  tokens: number;
+  usd: number;
+  cpuPeak: number;
+  memPeak: number;
+  /** Set only on a run with subtask runs. */
+  epic?: { usd: number; durationMs: number };
+}
+
+/** The spend, tokens and peaks of a run and of its parent, read without building the run page. */
 @Injectable()
 export class RunUsageReader {
   constructor(

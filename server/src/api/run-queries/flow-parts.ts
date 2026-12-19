@@ -191,10 +191,21 @@ function kindsOf(part: PartSources): { latest: string[]; every: string[] } {
   };
 }
 
+/** The page keys that show what a run spent: its figures, and the epic total that sums them. */
+const SPEND_KEYS: ReadonlyArray<keyof FlowView> = ['metrics', 'epic'];
+
+/** True for a write of the cost alone, as an in-flight spend makes: it moves only the keys that show the spend. */
+function isSpendOnly(columns: readonly string[]): boolean {
+  return columns.length > 0 && columns.every((column) => column === 'spentUsd');
+}
+
 /** True when a change of the run moves what the part is built from. */
 function touches(part: PartSources, change: LiveChange): boolean {
   switch (change.kind) {
     case 'run':
+      if (isSpendOnly(change.columns)) {
+        return part.keys.some((key) => SPEND_KEYS.includes(key));
+      }
       return part.columns === 'any' || change.columns.some((column) => part.columns.includes(column));
     case 'document': {
       const { latest, every } = kindsOf(part);

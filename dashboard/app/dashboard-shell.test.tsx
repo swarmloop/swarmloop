@@ -14,7 +14,7 @@ import { RunsScreen, useRunsList } from '../features/runs';
 import { useLiveActions } from '../features/shell';
 import { QueryWrapper } from '../test/render/query-wrapper';
 import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
-import { listRunsFrom, runsPage } from '../test/fixtures/runs-page';
+import { listRunsFrom, runsMessage, runsPage } from '../test/fixtures/runs-page';
 import { fakeIntersectionObserver } from '../test/environment/intersection-observer';
 import { mediaWidth } from '../test/environment/viewport';
 import { DashboardShell } from './dashboard-shell';
@@ -79,10 +79,10 @@ describe('Shell', () => {
     const sentence = 'The server is about to restart; this step starts right after it.';
     expect(screen.queryByText(sentence)).not.toBeInTheDocument();
 
-    act(() => receive('server', { paused: true }));
+    act(() => receive('server', { part: { view: { paused: true } } }));
     expect(await screen.findAllByText(sentence)).toHaveLength(1);
 
-    act(() => receive('server', { paused: false }));
+    act(() => receive('server', { part: { view: { paused: false } } }));
     expect(screen.queryByText(sentence)).not.toBeInTheDocument();
   });
 
@@ -246,6 +246,7 @@ describe('Shell at 375 px', () => {
     );
     renderShell(<OpenRunPage />);
     expect(screen.queryByText('Run two')).not.toBeInTheDocument();
+    act(() => receive('runs', runsMessage([runSummary(), other])));
 
     act(() => receive('flow', { key: 'run-1', view: flowView({ key: 'run-1', state: 'working' }) }));
     act(() => receive('flow', { key: 'run-1', view: flowView({ key: 'run-1', state: 'done' }) }));
@@ -329,7 +330,7 @@ describe('The Runs page with its left list', () => {
       within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Runs' }),
     ).toHaveAttribute('aria-current', 'page');
 
-    act(() => receive('runs', runsPage(rows, { part: 'active' })));
+    act(() => receive('runs', runsMessage(rows)));
 
     expect(await screen.findByRole('heading', { name: 'Active runs 2' })).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Needs you 1')).toBeInTheDocument();
@@ -338,7 +339,14 @@ describe('The Runs page with its left list', () => {
 
     const ended = { ...working, status: 'done', state: 'done' as const, outcome: 'merged' as const };
     const after = rows.map((run) => (run.key === working.key ? ended : run));
-    act(() => receive('run', { rows: [ended], removed: [], counts: runsPage(after, { part: 'active' }).counts }));
+    const left = runsPage(after, { part: 'active' });
+    act(() =>
+      receive('runs', {
+        query: { part: 'active', q: '' },
+        rows: { changed: [], removed: [ended.key], order: left.runs.map((run) => run.key) },
+        page: { changed: { counts: left.counts }, removed: [] },
+      }),
+    );
 
     expect(await screen.findByRole('heading', { name: 'Active runs 1' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Working' })).not.toBeInTheDocument();
@@ -531,7 +539,7 @@ describe('Shell on /runs at 1280 px', () => {
     expect(screen.getByRole('heading', { name: 'Active runs' })).toBeInTheDocument();
     expect(screen.queryByText(/^Nothing running/)).not.toBeInTheDocument();
 
-    act(() => receive('runs', runsPage([runSummary()], { part: 'active' })));
+    act(() => receive('runs', runsMessage([runSummary()])));
 
     expect(await screen.findByRole('heading', { name: 'Active runs 1' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Loading runs')).not.toBeInTheDocument();

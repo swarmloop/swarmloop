@@ -26,7 +26,6 @@ import { overviewMessage } from './overview/range-query';
 import { StatsPush } from './stats/push';
 import { statsQuery } from './stats/stats.controller';
 import { InputRefusal } from './request/input-refusal';
-import { pageOf } from './run-queries/run-list/page';
 import { RunListRows } from './run-queries/run-list/rows';
 import type { OverviewRange, RunsView } from '../contract/api';
 import { Clock } from '../core/clock';
@@ -53,7 +52,7 @@ import { RunUsageReader } from './run-usage';
 /** The message form of the Stats query: null says the socket shows no Stats any more. */
 const statsMessage = statsQuery.allow(null).required();
 
-/** Changes within this window go out as one `run` event. */
+/** Changes and spends within this window are published as one batch. */
 const BATCH_MS = 100;
 
 const PUBLIC_URL = () => rawEnv().SWARMLOOP_PUBLIC_URL ?? readDefaultSettings().SWARMLOOP_PUBLIC_URL;
@@ -84,9 +83,9 @@ export class LiveGateway
   private readonly flows: LiveFlowRooms;
   private readonly publisher: LivePublisher;
   private batch: LiveChange[] = [];
-  private backlogBatch: BacklogChange[] = [];
-  /** Keys whose spend, tokens or peaks moved in this batch; they send a `usage` event, not a page. */
+  /** Keys whose in-flight spend moved in this batch. */
   private readonly spent = new Set<string>();
+  private backlogBatch: BacklogChange[] = [];
   private readonly work = new Set<Promise<unknown>>();
   private batchTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly eventWindow = new EventWindow((key, events) => this.sendEvents(key, events));
@@ -168,7 +167,7 @@ export class LiveGateway
         this.startBatch();
       }),
     );
-    this.stop.push(this.gate.onChange((paused) => this.server.emit('server', { paused })));
+    this.stop.push(this.gate.onChange((paused) => this.server.emit('server', { part: { view: { paused } } })));
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -204,10 +203,9 @@ export class LiveGateway
   }
 
   private async sendFirst(client: Socket<ClientToServerEvents, ServerToClientEvents>): Promise<void> {
-    client.emit('server', { paused: this.gate.paused() });
+    client.emit('server', { part: { view: { paused: this.gate.paused() } } });
     const { view } = await this.rows.read();
     this.publisher.setBaseline(view);
-    client.emit('runs', pageOf(view.runs, { part: 'active', q: '' }));
     await this.sendDone(client, view);
   }
 
@@ -387,7 +385,7 @@ export class LiveGateway
       this.spent.clear();
       this.batchTimer = undefined;
       markEntered(`live update ${[...new Set([...changes.map((change) => change.key), ...spent])].join(', ')}`);
-      this.track(this.publisher.publish({ changes, backlogChanges }, spent));
+      this.track(this.publisher.publish({ changes, spent, backlogChanges }));
     }, BATCH_MS);
   }
 }

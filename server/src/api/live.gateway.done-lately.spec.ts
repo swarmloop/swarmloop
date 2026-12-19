@@ -67,11 +67,11 @@ describe('LiveGateway Done lately', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
-  it('gives a new socket the items after the runs page', async () => {
+  it('gives a new socket the pause state and the items, and no run list', async () => {
     const { connect, gateway } = gatewayOf([item('run-1')]);
     const told = await connect();
-    expect(told.map(([name]) => name)).toEqual(['server', 'runs', 'done']);
-    expect(told[2][1]).toEqual({ items: [item('run-1')] });
+    expect(told.map(([name]) => name)).toEqual(['server', 'done']);
+    expect(told[1][1]).toEqual({ items: [item('run-1')] });
     gateway.onModuleDestroy();
   });
 

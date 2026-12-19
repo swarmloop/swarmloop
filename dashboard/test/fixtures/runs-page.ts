@@ -42,3 +42,12 @@ export function runsPage(rows: RunSummary[], query: Omit<RunsQuery, 'q'> & { q?:
 export function listRunsFrom(rows: RunSummary[]): (query: RunsQuery) => Promise<RunsPage> {
   return (query) => Promise.resolve(runsPage(rows, query));
 }
+
+/** The whole `runs` message the server sends for a query: its rows as a list part and the rest of its page as a view part. */
+export function runsMessage(
+  rows: RunSummary[],
+  query: Omit<RunsQuery, 'q'> & { q?: string } = { part: 'active' },
+): { query: RunsQuery; rows: { items: RunSummary[] }; page: { view: Omit<RunsPage, 'runs'> } } {
+  const { runs, ...page } = runsPage(rows, query);
+  return { query: { ...query, q: query.q ?? '' }, rows: { items: runs }, page: { view: page } };
+}

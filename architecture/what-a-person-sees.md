@@ -14,7 +14,7 @@ Its screens:
   A page or route read builds fresh, and a live update over a second logs one line with each phase's time;
 - **Runs:** the run column shows only the active runs, Needs you then Working, epics grouped with their tasks, with the Planned and Done counts that open the Runs page.
   It shows on every page but the Backlogs pages, the Runs page included, and is 360 px wide.
-  Its active rows and counts come from the parts of its own active read, never from the view the Runs page holds, so a filtered or paged view beside it changes nothing in the column.
+  Its active rows and counts come from the parts of its own watched view, the plain active part with no text, no filter and no cursor, which holds every active run of every backlog with its backlog; the view the Runs page holds never narrows it, and a panel that narrows it to one backlog does so over the rows it holds, with no read.
   Picking a run opens it without scrolling the list or the page, and the page keeps its height while the picked run loads.
   When the open run finishes (done, failed, stopped or ready to merge) while it is open, the page opens the top run of the Active part as a click would; with no other active run it stays, and a run opened after it had finished never hands over;
 - **Runs page:** `/runs` holds every run, and `Runs` in the top bar opens it and is marked there and on a run's page; the logo opens the Overview.
@@ -22,6 +22,7 @@ Its screens:
   The runs of the part are a table grouped by the day each ended, with the state, title and key, backlog and milestone, outcome (the step while a run is active), time, cost and when it ended; an epic opens to its subtasks; below 900 px the table is the run column's rows. `Newer` and `Older` follow the cursors the server gives, with the part's count in words.
   Every word of the view is in the URL (`show`, `filter`, `backlog`, `outcome`, `ended`, `from`), each change is a history entry, and a word the page cannot read is ignored.
   Every figure is the server's.
+  The page reads its view when it opens, when its view changes and after a reconnect, and the parts of that view keep its rows, counts and cursors current; an open epic watches its own subtask view the same way.
   A pick goes through the shell's one `openRun`, so it starts the page hold as in the run column; the title stays a link for a new tab;
 - **Run page:** `Brief` in its header, and the flow board by phase (above the board, a line for each return from the section that sent work back to implement, tagged with the step and how many times, with why on hover), the conversation with the planner, the history of visits, documents and logs; the reference images, the plan's mockups and each round's screenshots as thumbnails next to the step that made them, and the run's attachments, each opening full size;
 - **Live messages of every page:** one rule holds for every page.
@@ -31,7 +32,10 @@ Its screens:
   The first message after `watch` or after a reconnect is the whole view.
   The run page, the run list, the Overview, Stats, Done lately, the backlog page and the backlogs list follow this one rule.
   A page asks for the parts of a read by sending a client message named after the read with the read's query, or null to stop, and the server answers on the same name with the query words and the part, as `overview` does with its range.
-  The watched reads are `step` (key and step, a part of the step view), `transcript` (key, step and attempt, a part of the raw log events), `readiness` (a part of the readiness view), `figures` (the time zone, a part of the backlog figures), `signIn` (id and session, a part of the sign-in view), `remote` (a part of the remote repository list) and `runs` (a list of run queries, one for each view the socket shows, an empty list stops them).
+  The watched reads are `step` (key and step, a part of the step view), `transcript` (key, step and attempt, a part of the raw log events), `readiness` (a part of the readiness view), `figures` (the time zone, a part of the backlog figures), `signIn` (id and session, a part of the sign-in view), `remote` (a part of the remote repository list) and `runs` (a list of run queries, one for each view the socket shows: the run column's active view, the Runs page's view and an open epic's subtask view; an empty list stops them).
+  A `runs` message names its query and carries the rows of that query as a list part by run key and the rest of its page (counts, other matches and cursors) as a view part; the whole page comes first, then only the rows that changed, left or moved and the parts of the rest that changed.
+  A spend of a run is a change of that run in the same 100 ms batch as any other change, so it reaches the lists as a changed row and the run's room as a part of its `metrics`; no message of its own carries it.
+  The `server` message carries a view part of the pause state, whole on connect and again when the pause changes; a socket gets no run list on connect.
   One socket holds one watch for each name, and for each query of `runs`; a disconnect ends them all.
   A command of no run that ends reaches the sockets of its actor, and no other, as a `command` message with a part holding its command view, with no watch message and no read; a page that missed it reads the command once after a reconnect.
   A Stats report that cannot be worked out reaches the page as a failure with its reason in plain words, in the place of a part; the page shows it and asks again by watching again.
