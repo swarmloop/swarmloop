@@ -52,7 +52,7 @@ Chart colors, checked for colour-blind separation and contrast against each mode
 ### One meaning per color
 
 - Money is secondary (`--chart-money` in a chart).
-- Running and preparing are info (`--chart-active` in a chart).
+- Running and preparing are the active blue, `--chart-active`: the word, the icon and the chart of running work use it.
 - Merged and done are success (`--chart-done` in a chart).
 - Errors and failed are error (`--chart-failed` in a chart).
 - Code review is `--chart-active` (blue); checks are info.

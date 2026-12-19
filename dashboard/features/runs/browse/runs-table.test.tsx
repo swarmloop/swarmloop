@@ -212,4 +212,11 @@ describe('RunsTable on a phone', () => {
     expect(onOpen).toHaveBeenLastCalledWith('e-1');
     expect(screen.getByRole('button', { name: 'Expand subtasks of Epic run' })).toBeInTheDocument();
   });
+
+  it("names each run's backlog and milestone as a link to that backlog, as the desktop Backlog column does", () => {
+    table([merged]);
+
+    expect(screen.getByRole('link', { name: 'Open backlog shop' })).toHaveAttribute('href', '/backlogs/shop');
+    expect(screen.getByText('shop · M2')).toBeInTheDocument();
+  });
 });
