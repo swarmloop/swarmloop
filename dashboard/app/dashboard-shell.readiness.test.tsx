@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../features/readiness';
+import { getBacklogFigures } from '../lib/endpoints/backlog-endpoints';
 import { getReadiness, getSession, listProjects, listRuns } from '../lib/endpoints/endpoints';
+import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
 import { listRunsFrom } from '../test/fixtures/runs-page';
 import { mediaWidth } from '../test/environment/viewport';
 import { QueryWrapper } from '../test/render/query-wrapper';
@@ -19,6 +21,7 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   getSession: vi.fn(),
   logout: vi.fn(),
 }));
+vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn(), getBacklogFigures: vi.fn() }));
 vi.mock('../lib/live', async () => (await import('../test/environment/fake-socket')).fakeLive());
 
 const theme = createTheme({ cssVariables: true, colorSchemes: { light: true, dark: true } });
@@ -38,12 +41,13 @@ function renderShell(): void {
 
 beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: null });
+  vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());
   vi.mocked(listRuns).mockImplementation(listRunsFrom([]));
   vi.mocked(listProjects).mockResolvedValue({ projects: [] });
 });
 
 describe('DashboardShell readiness', () => {
-  it('disables the header New run with the action while an item fails, and keeps the page usable', async () => {
+  it('shows the failing item in the header and keeps the page usable', async () => {
     vi.mocked(getReadiness).mockResolvedValue({
       items: [
         { id: 'docker', status: 'fail', line: 'docker is not running', short: 'not running', action: 'start Docker' },
@@ -51,16 +55,9 @@ describe('DashboardShell readiness', () => {
       checkedAt: null,
     });
     renderShell();
-    expect(await screen.findByTitle('start Docker')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'New run' })).toBeDisabled();
+    expect(await screen.findByRole('link', { name: '1 setup problem' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New run' })).not.toBeInTheDocument();
     expect(screen.getByText('page content')).toBeInTheDocument();
-  });
-
-  it('keeps the header New run enabled when the report cannot be read', async () => {
-    vi.mocked(getReadiness).mockRejectedValue(new Error('boom'));
-    renderShell();
-    await screen.findByText('page content');
-    expect(screen.getByRole('button', { name: 'New run' })).toBeEnabled();
   });
 
   it('shows Needs attention on Connections in the open account menu when a readiness item fails', async () => {
@@ -87,15 +84,13 @@ describe('DashboardShell readiness', () => {
     });
     renderShell();
     expect(await screen.findByRole('link', { name: '1 setup problem' })).toHaveAttribute('href', '/#readiness');
-    expect(await screen.findAllByTitle('start Docker')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'New run' })).toBeDisabled();
   });
 });
 
 describe('DashboardShell readiness at 375 px', () => {
   mediaWidth(375);
 
-  it('disables the New run icon button with the action as its title and shows the status in the drawer', async () => {
+  it('has no New run button in the header and shows the status in the drawer', async () => {
     vi.mocked(getReadiness).mockResolvedValue({
       items: [
         { id: 'docker', status: 'fail', line: 'docker is not running', short: 'not running', action: 'start Docker' },
@@ -104,8 +99,8 @@ describe('DashboardShell readiness at 375 px', () => {
     });
     renderShell();
 
-    expect(await screen.findByTitle('start Docker')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'New run' })).toBeDisabled();
+    await screen.findByRole('button', { name: 'Open the list of runs' });
+    expect(screen.queryByRole('button', { name: 'New run' })).not.toBeInTheDocument();
     expect(screen.queryByText('1 setup problem')).not.toBeInTheDocument();
     await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'Open the list of runs' }));
     expect(await screen.findByText('1 setup problem')).toBeInTheDocument();

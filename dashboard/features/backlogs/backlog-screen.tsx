@@ -1,19 +1,14 @@
 'use client';
 
-import { type ReactElement, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { type ReactElement, useEffect, useRef } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
-import { BacklogSwitch } from '../../components/ui/progress/backlog-switch';
 import { MilestoneSwitch } from '../../components/ui/progress/milestone-switch';
-import { backlogPath } from '../../lib/endpoints/backlog-path';
 import { BacklogTabs } from './backlog-tabs';
 import { BoardPlaceholder } from './first-paint';
 import { BacklogHeading } from './head/backlog-heading';
 import { StateCard } from './head/state-card';
 import { useMilestoneWord } from './head/use-milestone-word';
-import { NewBacklogDialog } from './new-backlog-dialog';
 import { useBacklog } from './data/use-backlog';
 import { useBacklogFigures, usePanelPage, useSidePanel } from '../shell';
 
@@ -34,8 +29,6 @@ const PAGE_SX = {
 export function BacklogScreen({ name }: { name: string }): ReactElement {
   const { view, chat, login, error, onView, onChat } = useBacklog(name);
   const { figures, error: figuresError } = useBacklogFigures();
-  const router = useRouter();
-  const [creating, setCreating] = useState(false);
   const { openPlanner } = useSidePanel();
   usePanelPage({ backlog: name, task: null });
   const entry = figures?.backlogs.find((item) => item.backlog === name) ?? null;
@@ -69,27 +62,6 @@ export function BacklogScreen({ name }: { name: string }): ReactElement {
   const owner = login !== null && login === view.owner;
   return (
     <Box sx={PAGE_SX}>
-      <BacklogSwitch
-        scopes={[...figures.backlogs.map((item) => item.scope), figures.all]}
-        selected={entry.scope}
-        onSelect={(next) => router.push(next === 'all' ? '/?backlog=all' : backlogPath(next))}
-      >
-        <Button
-          size="small"
-          variant="outlined"
-          onClick={() => setCreating(true)}
-          sx={{
-            borderRadius: 4,
-            borderStyle: 'dashed',
-            minHeight: { xs: 40, md: 'auto' },
-            overflowWrap: 'anywhere',
-            textTransform: 'none',
-          }}
-        >
-          + New backlog
-        </Button>
-      </BacklogSwitch>
-      <NewBacklogDialog open={creating} onClose={() => setCreating(false)} />
       <MilestoneSwitch scope={scope} selected={pick} onSelect={setMilestone} />
       <Box className="backlog-heading">
         <BacklogHeading pick={pick} scope={scope} view={view} owner={owner} onView={onView} />
