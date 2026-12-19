@@ -51,6 +51,7 @@ function fakeBrowser(log: Log): Browser {
         log.events.push(`closed page of ${name}`);
         return Promise.resolve();
       },
+      bringToFront: () => Promise.resolve(),
       setViewportSize: () => Promise.resolve(),
       waitForFunction: () => (log.sizeNeverReported ? new Promise<void>(() => undefined) : Promise.resolve()),
       goto: () => {

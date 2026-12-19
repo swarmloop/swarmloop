@@ -8,6 +8,10 @@ import { connect, createServer } from 'node:net';
 const [chromium] = process.argv.slice(2);
 const inner = 9223;
 const outer = 9222;
+// Headless Chromium starts with a small default screen, and a window cannot grow past its screen.
+// A client that sizes a page to a desktop size then sees the window's smaller size win over the size it set.
+// One fixed screen, larger than any size a client asks for, lets every window take the size it is given.
+const screen = '--screen-info={3840x2160}';
 
 const browser = spawn(
   chromium,
@@ -15,6 +19,7 @@ const browser = spawn(
     '--headless=new',
     '--no-sandbox',
     '--disable-dev-shm-usage',
+    screen,
     `--remote-debugging-port=${inner}`,
     `--proxy-server=${process.env.RENDERER_PROXY}`,
     '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',

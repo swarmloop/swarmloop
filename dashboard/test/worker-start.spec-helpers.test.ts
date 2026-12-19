@@ -33,11 +33,13 @@ function fakeTargets(): {
   targets: Pick<WorkerTargets, 'newContext'>;
   options: unknown[];
   closed: string[];
+  order: string[];
   limits: unknown[];
   document: Deferred<Response>;
   api: Deferred<Response>;
 } {
   const closed: string[] = [];
+  const order: string[] = [];
   const options: unknown[] = [];
   const limits: unknown[] = [];
   const document = deferred<Response>();
@@ -55,6 +57,10 @@ function fakeTargets(): {
       limits.push(given);
       return document.promise;
     },
+    bringToFront: () => {
+      order.push('window brought to front');
+      return Promise.resolve();
+    },
     close: () => {
       closed.push('window');
       return Promise.resolve();
@@ -65,6 +71,7 @@ function fakeTargets(): {
     evaluate: () => Promise.resolve(),
     close: () => {
       closed.push('opener');
+      order.push('opener closed');
       return Promise.resolve();
     },
   } as unknown as Page;
@@ -81,7 +88,7 @@ function fakeTargets(): {
       return Promise.resolve(context);
     },
   } as unknown as Pick<WorkerTargets, 'newContext'>;
-  return { targets, options, closed, limits, document, api };
+  return { targets, options, closed, order, limits, document, api };
 }
 
 const TIMER_MS = 30_000;
@@ -115,6 +122,14 @@ describe('startWorker', () => {
     fake.api.resolve(answerOf(2));
     await startWorker(fake.targets, undefined, TIMER_MS);
     expect(fake.closed).toEqual(['opener', 'window to a blank page', 'window']);
+  });
+
+  it('brings its window to the front once its opener is gone', async () => {
+    const fake = fakeTargets();
+    fake.document.resolve(answerOf(1));
+    fake.api.resolve(answerOf(2));
+    await startWorker(fake.targets, undefined, TIMER_MS);
+    expect(fake.order).toEqual(['opener closed', 'window brought to front']);
   });
 
   it("fails with the error of an app that does not load, and leaves its context to the worker's owner", async () => {
