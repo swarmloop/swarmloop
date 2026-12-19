@@ -19,7 +19,7 @@ export interface TaskRowProps {
   icon: ReactNode;
   time?: string;
   money?: string;
-  /** Plain words after the slug on the title's line, such as the counts of an epic's subtasks. */
+  /** Plain words on their own line under the title, such as the counts of an epic's subtasks. */
   caption?: ReactNode;
   /** The bar under the title. */
   bar?: ReactNode;

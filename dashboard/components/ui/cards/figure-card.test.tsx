@@ -1,5 +1,7 @@
 import { render, screen } from '@testing-library/react';
+import { ThemeProvider } from '@mui/material/styles';
 import { describe, expect, it } from 'vitest';
+import { theme } from '../../../lib/appearance/theme';
 import { CardLabel } from './card-label';
 import { FigureCard } from './figure-card';
 import { FigureText } from './figure-text';
@@ -7,15 +9,20 @@ import { FigureText } from './figure-text';
 describe('FigureCard', () => {
   it('holds its label and content in a paper card with a 1 px divider border and the theme radius', () => {
     render(
-      <FigureCard aria-label="Time" component="section">
-        <CardLabel component="h2">Time</CardLabel>
-        <p>content</p>
-      </FigureCard>,
+      <ThemeProvider theme={theme}>
+        <FigureCard aria-label="Time" component="section">
+          <CardLabel component="h2">Time</CardLabel>
+          <p>content</p>
+        </FigureCard>
+      </ThemeProvider>,
     );
     const card = screen.getByRole('region', { name: 'Time' });
     const style = getComputedStyle(card);
-    expect(style.borderTopWidth).toBe('1px');
-    expect(style.borderTopStyle).toBe('solid');
+    expect(style.backgroundColor).toBe('var(--mui-palette-background-paper)');
+    const rules = [...document.querySelectorAll('style')].map((sheet) => sheet.textContent).join('');
+    expect(rules).toContain('border:1px solid');
+    expect(rules).toContain('border-color:var(--mui-palette-divider)');
+    expect(style.borderRadius).toBe(`${theme.shape.borderRadius}px`);
     expect(card).toContainElement(screen.getByRole('heading', { name: 'Time' }));
     expect(card).toHaveTextContent('content');
   });

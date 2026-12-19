@@ -1,8 +1,12 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { overviewScopes } from '../../test/fixtures/overview-scopes';
 import { WorkingNow } from './working-now';
+
+vi.mock('../backlogs', () => ({
+  EpicSubtasks: ({ name, slug }: { name: string; slug: string }) => <p>{`lines of ${name}/${slug}`}</p>,
+}));
 
 const [inshop] = overviewScopes();
 const [task, epic] = inshop.working.runs;
@@ -67,16 +71,14 @@ describe('WorkingNow', () => {
   });
 
   it('unfolds an epic that has a slug into the lines the page draws for it', async () => {
-    render(
-      <WorkingNow runs={[task, { ...epic, slug: 'move-history' }]} subtasks={(slug) => <p>{`lines of ${slug}`}</p>} />,
-    );
+    render(<WorkingNow runs={[task, { ...epic, slug: 'move-history', backlog: 'inshop' }]} />);
     expect(screen.getAllByRole('button', { name: /subtasks of/ })).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: `Show subtasks of ${epic.title}` }));
-    expect(screen.getByText('lines of move-history')).toBeInTheDocument();
+    expect(screen.getByText('lines of inshop/move-history')).toBeInTheDocument();
   });
 
-  it('offers no unfold for an epic without a slug, or when no subtask lines are given', () => {
-    const { rerender } = render(<WorkingNow runs={[epic]} subtasks={() => <p>lines</p>} />);
+  it('offers no unfold for an epic without a slug or without a backlog name', () => {
+    const { rerender } = render(<WorkingNow runs={[{ ...epic, backlog: 'inshop' }]} />);
     expect(screen.queryByRole('button', { name: /subtasks of/ })).not.toBeInTheDocument();
     rerender(<WorkingNow runs={[{ ...epic, slug: 'move-history' }]} />);
     expect(screen.queryByRole('button', { name: /subtasks of/ })).not.toBeInTheDocument();

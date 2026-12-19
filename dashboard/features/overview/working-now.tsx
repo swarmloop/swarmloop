@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactElement } from 'react';
 import type { OverviewWorking } from '@contract/api';
 import { taskStateWord } from '@contract/states/state-words';
 import Box from '@mui/material/Box';
@@ -10,18 +10,17 @@ import { StepBar } from '../../components/ui/progress/step-bar';
 import { TaskRow } from '../../components/ui/rows/task-row';
 import { RunStateIcon } from '../../components/ui/status/state-icon';
 import { localTime, money, plural } from '../../lib/format/format';
+import { EpicSubtasks } from '../backlogs';
 import { phaseOf } from '../run';
 import { SeeAllLink } from './links';
 
-/** A running task of the Overview; an epic with its own slug can be unfolded into its subtasks. */
-type WorkingRun = OverviewWorking & { slug?: string };
+/** A running task of the Overview; an epic with its own slug and backlog name can be unfolded into its subtasks. */
+type WorkingRun = OverviewWorking & { slug?: string; backlog?: string };
 
 interface WorkingNowProps {
   runs: WorkingRun[];
   /** How many tasks are running in all; the number of runs given when left out. */
   count?: number;
-  /** Draws the subtask lines of the epic with this slug; without it no epic unfolds. */
-  subtasks?: (slug: string) => ReactNode;
 }
 
 const RUNNING = taskStateWord({ status: 'running', run: { state: 'working' } }, localTime);
@@ -84,8 +83,11 @@ function barOf(run: OverviewWorking): ReactElement | undefined {
   return <StepBar phase={phaseOf(step)}>{run.sentBack > 0 ? <SentBackWords count={run.sentBack} /> : null}</StepBar>;
 }
 
-function WorkingRow({ run, subtasks }: { run: WorkingRun; subtasks?: WorkingNowProps['subtasks'] }): ReactElement {
-  const lines = run.subtasks !== null && run.slug !== undefined ? subtasks?.(run.slug) : undefined;
+function WorkingRow({ run }: { run: WorkingRun }): ReactElement {
+  const lines =
+    run.subtasks !== null && run.slug !== undefined && run.backlog !== undefined ? (
+      <EpicSubtasks name={run.backlog} slug={run.slug} />
+    ) : undefined;
   return (
     <Box component="li" sx={{ listStyle: 'none', borderTop: 1, borderColor: 'divider', minWidth: 0 }}>
       <TaskRow
@@ -106,13 +108,22 @@ function WorkingRow({ run, subtasks }: { run: WorkingRun; subtasks?: WorkingNowP
 }
 
 /** Every running task as one card of rows, each with its money and its step or subtask bar. */
-export function WorkingNow({ runs, count = runs.length, subtasks }: WorkingNowProps): ReactElement {
+export function WorkingNow({ runs, count = runs.length }: WorkingNowProps): ReactElement {
   return (
     <FigureCard component="section" aria-label="Working now" flush>
       <Box sx={{ px: 2, py: 1.5 }}>
         <CardLabel component="h2" aside={<SeeAllLink />}>
           {'Working now '}
-          <Box component="span" sx={{ ml: 1, fontSize: '0.875rem', color: 'text.primary', letterSpacing: 0 }}>
+          <Box
+            component="span"
+            sx={{
+              ml: 1,
+              fontFamily: 'var(--font-mono)',
+              fontSize: '0.875rem',
+              color: 'text.primary',
+              letterSpacing: 0,
+            }}
+          >
             {count}
           </Box>
         </CardLabel>
@@ -124,7 +135,7 @@ export function WorkingNow({ runs, count = runs.length, subtasks }: WorkingNowPr
       ) : (
         <Box component="ul" sx={{ m: 0, p: 0 }}>
           {runs.map((run) => (
-            <WorkingRow key={run.key} run={run} subtasks={subtasks} />
+            <WorkingRow key={run.key} run={run} />
           ))}
         </Box>
       )}

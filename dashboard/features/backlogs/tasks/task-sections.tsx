@@ -29,7 +29,16 @@ function Section({ title, count, empty, aside, children }: SectionProps): ReactE
       <Box sx={{ px: 2, py: 1 }}>
         <CardLabel component="h3" aside={aside}>
           {`${title} `}
-          <Box component="span" sx={{ ml: 1, fontSize: '0.875rem', color: 'text.primary', letterSpacing: 0 }}>
+          <Box
+            component="span"
+            sx={{
+              ml: 1,
+              fontFamily: 'var(--font-mono)',
+              fontSize: '0.875rem',
+              color: 'text.primary',
+              letterSpacing: 0,
+            }}
+          >
             {count}
           </Box>
         </CardLabel>
@@ -96,7 +105,7 @@ export function TaskSections({ view, owner, milestone, onView }: TaskSectionsPro
         empty="No task waits. + Task adds one."
         aside={
           <>
-            <Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1 }}>
+            <Typography variant="caption" color="text.secondary">
               drag to change the order
             </Typography>
             <AddTaskButton view={view} milestone={milestone === 'all' ? null : milestone} onView={onView} />
