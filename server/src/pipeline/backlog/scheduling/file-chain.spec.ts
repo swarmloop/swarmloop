@@ -140,6 +140,42 @@ describe('chainBacklog', () => {
     expect(chained.decisions).toEqual(['later depends on earlier: both change x.ts']);
   });
 
+  it('gives a task that fixes main no chain edge while a started task shares its files', () => {
+    const chained = chainBacklog(
+      [
+        record('fix', 2, { files: ['x.ts'], fixesMain: 'web' }),
+        record('running', 1, { files: ['x.ts'], runKey: 'running-1', status: 'running', runState: 'working' }),
+      ],
+      MILESTONES,
+      [],
+    );
+    expect(dependsOf(chained)).toEqual({ fix: [], running: [] });
+    expect(chained.touched).toEqual([]);
+    expect(chained.decisions).toEqual([]);
+  });
+
+  it('drops the chain edges a task that fixes main had and keeps a dependency a person wrote', () => {
+    const chained = chainBacklog(
+      [
+        record('running', 1, { files: ['x.ts'], runKey: 'running-1', status: 'running', runState: 'working' }),
+        record('fix', 2, {
+          files: ['x.ts'],
+          fixesMain: 'web',
+          depends: ['running', 'asked'],
+          chained: ['running'],
+          runKey: 'fix-1',
+          status: 'running',
+          runState: 'working',
+        }),
+        record('asked', 3, { files: ['y.ts'] }),
+      ],
+      MILESTONES,
+      [],
+    );
+    expect(dependsOf(chained).fix).toEqual(['asked']);
+    expect(chained.touched).toEqual(['fix']);
+  });
+
   it('gives and gains no edge for a settled task, and returns it as it is', () => {
     const merged = record('done', 1, { files: ['x.ts'], status: 'merged', runKey: 'done-1' });
     const skipped = record('gone', 2, { files: ['x.ts'], status: 'skipped' });

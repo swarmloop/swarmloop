@@ -26,9 +26,14 @@ function chainEdges(record: BacklogTaskRecord): string[] {
   return (record.chained ?? []).filter((slug) => record.depends.includes(slug));
 }
 
-/** The record as the chain reads it: a task that has not started loses its chain edges, which the chain makes again. */
+/** A task that fixes main goes first, as a started task does: it starts on its red main and waits for no task through shared files. */
+function fixesMain(record: BacklogTaskRecord): boolean {
+  return record.fixesMain !== null;
+}
+
+/** The record as the chain reads it: a task that has not started, or that fixes main, loses its chain edges, which the chain makes again. */
 function copyOf(record: BacklogTaskRecord, slugs: ReadonlySet<string>): Subtask {
-  const held = isStarted(record) ? [] : chainEdges(record);
+  const held = isStarted(record) && !fixesMain(record) ? [] : chainEdges(record);
   return {
     id: record.slug,
     title: record.title,
@@ -50,14 +55,15 @@ function remade(record: BacklogTaskRecord, edges: SharedFileEdge[]): BacklogTask
 
 /**
  * Chains every task of the backlog that is not settled by the epic's `sharedFileEdges`: a started task whose run is
- * working or waiting counts as earlier than every task that has not started, the others go in plan order: by the order their milestones start in
+ * working or waiting counts as earlier than every task that has not started, as does a task that fixes main, which
+ * gains no chain edge, so it starts on its red main beside the started tasks it shares files with; the others go in plan order: by the order their milestones start in
  * (the active one, the chain queued behind it, the rest by number; an item with no milestone last), then by position.
  * A task that may start now (the owner asked to run it, or its milestone is active) ranks first, also when no milestone is
  * active, ahead of every milestone that has not started.
  * So a task never waits for one that cannot start before it, and no edge is added to a started task.
  * A file that the docs list of the backlog's repositories names ties nothing, while every other file counts, and a
  * folder entry covers the files under it; a task still keeps its doc files in its files. The chain edges of every task that has not
- * started are dropped and made again from this order, so an edge never outlives the order it was made in; what a person
+ * started, and of a task that fixes main, are dropped and made again from this order, so an edge never outlives the order it was made in; what a person
  * or a planner wrote stays. A settled task holds nothing up: it gains no edge and gives none; nor does a started task
  * whose run failed or stopped, which moves onto main as after any merge when it goes on again. Requirement refs among
  * the depends are left out of the chaining, as the dependency check reads them on the chained result.
@@ -80,9 +86,11 @@ export function chainBacklog(
   const edges = sharedFileEdges(
     open.map((record) => copyOf(record, slugs)),
     docs,
-    new Set(open.filter(isStarted).map((record) => record.slug)),
+    new Set(open.filter((record) => isStarted(record) || fixesMain(record)).map((record) => record.slug)),
   );
-  const tasks = records.map((record) => (open.includes(record) && !isStarted(record) ? remade(record, edges) : record));
+  const tasks = records.map((record) =>
+    open.includes(record) && (!isStarted(record) || fixesMain(record)) ? remade(record, edges) : record,
+  );
   const touched = tasks.filter((task, index) => task !== records[index]).map((task) => task.slug);
   const decisions = edges
     .filter((edge) => !chainEdges(records.find((record) => record.slug === edge.later)!).includes(edge.earlier))
