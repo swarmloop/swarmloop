@@ -6,6 +6,9 @@ export const BRIEF_MOUNT = '/work/brief';
 /** The folders of a run's files that a launch may mount under the brief, read only. No other path under the brief is mounted. */
 export const BRIEF_FOLDERS = ['attachments', 'images'] as const;
 
+/** The file in a run's attachments that holds the whole log of main's failed job, for the run of a task that fixes main. */
+export const MAIN_FAILED_JOB_FILE = 'main-failed-job.txt';
+
 type BriefFolder = (typeof BRIEF_FOLDERS)[number];
 
 export function briefFolderPath(folder: BriefFolder): string {

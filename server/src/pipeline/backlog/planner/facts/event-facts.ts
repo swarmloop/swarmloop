@@ -1,4 +1,4 @@
-import { briefFolderPath } from '../../../../core/files/brief-folders';
+import { briefFolderPath, MAIN_FAILED_JOB_FILE } from '../../../../core/files/brief-folders';
 import { Injectable } from '@nestjs/common';
 import { AttachmentStore } from '../../../../history/files/attachment-store';
 import { BacklogRepository } from '../../../../history/backlog/backlog.repository';
@@ -9,6 +9,8 @@ import { ARTIFACTS } from '../../../../steps/contract/artifacts';
 import { MergeMarks } from '../../../../steps/shared/publishing/merge-marks';
 import type { QuestionParts } from '../../../../contract/api';
 import { readStoredQuestions } from '../../../../steps/shared/questions/question-parts';
+import { redact } from '../../../../config/env/redact';
+import { wholeJobTrace } from '../../../../steps/pipeline/report/job-trace';
 import { RepositoryHost } from '../../../../steps/shared/git-work/repository-host';
 import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../../../contract/states/environment-build';
 import { RunFacts, type LabelledText } from './run-facts';
@@ -75,7 +77,7 @@ export class EventFacts {
       }
       if (event.kind === 'task-merged') return { ...event.facts, ...(await this.merged(event)) };
       if (event.kind === 'main-red')
-        return { ...event.facts, ...(await this.failedJob(owner, event.facts.repository)) };
+        return { ...event.facts, ...(await this.failedJob(owner, event.facts.repository, turnKey)) };
       if (event.kind === 'environment-broken') {
         return { ...event.facts, ...(await this.buildOutput(turnKey, event.facts.runKey)) };
       }
@@ -180,11 +182,22 @@ export class EventFacts {
     };
   }
 
-  private async failedJob(owner: string, repository: string | undefined): Promise<Facts> {
+  /** The end of the failed step of main's failed job, with how many lines are left out; the whole log goes into the turn's folder and, for the fix task's run, into its own files. */
+  private async failedJob(owner: string, repository: string | undefined, turnKey: string): Promise<Facts> {
     if (!repository) return {};
     const job = await this.host.failedMainJob(repository, owner);
     if (!job) return { note: 'no failed job of a workflow is listed for this main' };
-    const whole = job.url ? `at ${job.url}` : `in the job log on the code host`;
-    return { job: job.name, log: tail(job.trace, LOG_LINES, whole) };
+    const whole = redact(job.trace);
+    const file = `${repository}-${MAIN_FAILED_JOB_FILE}`;
+    await this.files.write(turnKey, file, whole);
+    const kept = wholeJobTrace(whole).slice(-LOG_LINES);
+    const total = whole.trimEnd().split('\n').length;
+    const left = total - kept.length;
+    const where = `the whole log is in ${TURN_FILES}/${file}${job.url ? ` and at ${job.url}` : ''}.`;
+    return {
+      job: job.name,
+      log: (left > 0 ? [`${left} of the log's ${total} lines are left out; ${where}`, ...kept] : kept).join('\n'),
+      fixTask: `the run of the task that fixes this main gets this whole log as ${TURN_FILES}/${MAIN_FAILED_JOB_FILE}`,
+    };
   }
 }

@@ -1,5 +1,11 @@
 import 'reflect-metadata';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { REASON } from '../contract/reasons/reason-words';
+import { BacklogActions } from '../pipeline/backlog/actions/actions';
+import { AppConfig } from '../config/env/env';
+import { MAIN_FAILED_JOB_FILE } from '../core/files/brief-folders';
+import { attachmentsDir } from '../history/files/run-paths';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { writeRunState } from '../history/run-state';
 import { PlannerRunPort } from '../pipeline/backlog/planner/run-port';
@@ -89,6 +95,51 @@ describe('a run that waits for the fix of main is rebased and resumed once the f
     expect(isIn(flow.tree, head)).toBe(true);
     expect((await stateOf(KEY)).reason?.code).not.toBe(REASON.waitsForMain);
     expect(sent.every((command) => ['rebase', 'resume'].includes(command.type))).toBe(true);
+  });
+
+  it("starts the task that fixes a red main beside a started task that shares its files, with main's failed job log in its run's files", async () => {
+    await boot();
+    // The fake CI lists no job of a workflow: its failed job of main is one, as the code host lists it.
+    const readPipeline = flow.host.readBranchPipeline.bind(flow.host);
+    const failedJob = { id: 1, name: 'test', status: 'failed', url: '', workflow: true } as never;
+    jest.spyOn(flow.host, 'readBranchPipeline').mockImplementation(async (ref) => {
+      const read = await readPipeline(ref);
+      return { ...read, snapshot: read.snapshot && { ...read.snapshot, checks: [failedJob] } };
+    });
+    const run = await save(runs(), KEY, 'implement', 'waiting');
+    run.projects = 'demo\n';
+    run.codeHost = 'gitlab';
+    writeRunState(run, { status: 'waiting', currentStep: 'implement', reason: HELD });
+    await storeRun(runs(), run);
+    await documents().putDocument(run, 'requirements', requirements);
+    await documents().putDocument(run, 'repos', 'demo\n');
+    await kit.seedBacklog();
+    const backlogs = flow.app.app.get(BacklogRepository);
+    const [backlog] = await backlogs.listBacklogs();
+    const [started] = await backlogs.tasks(backlog.id as number);
+    await backlogs.saveTask({ ...started, files: ['src/'] });
+
+    // The planner adds the fix through the actions, which chain every task by its files.
+    await flow.app.app.get(BacklogActions).addTasks('ada', 'shop', [
+      {
+        id: 'fix',
+        title: 'Fix main',
+        description: 'Main is red: fix it.',
+        repositories: ['demo'],
+        milestone: 1,
+        files: ['src/'],
+        fixesMain: 'demo',
+      },
+    ]);
+    const fix = (await backlogs.tasks(backlog.id as number)).find((task) => task.slug === 'fix')!;
+    await backlogPass();
+
+    expect(fix.depends).not.toContain('epic');
+    expect(sent).toContainEqual({ type: 'start', key: fix.key });
+    expect(readFileSync(join(attachmentsDir(flow.app.app.get(AppConfig), fix.key), MAIN_FAILED_JOB_FILE), 'utf8')).toBe(
+      'main is red',
+    );
+    await flow.app.pipeline.whenIdle(fix.key);
   });
 
   it('wakes an epic whose part waits for the fix of main once the fix merged while main still reads red, and moves the part and resumes it', async () => {

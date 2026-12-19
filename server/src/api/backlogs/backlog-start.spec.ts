@@ -1,7 +1,10 @@
 import 'reflect-metadata';
-import { mkdtempSync } from 'fs';
+import { mkdtempSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { MAIN_FAILED_JOB_FILE } from '../../core/files/brief-folders';
+import { attachmentsDir } from '../../history/files/run-paths';
+import type { RepositoryHost } from '../../steps/shared/git-work/repository-host';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
@@ -45,7 +48,8 @@ function doubles(row: Partial<RunEntity> = { title: null }) {
     }),
   };
   const backlogs = { noting: jest.fn(<T>(_key: string, change: () => Promise<T>) => change()) };
-  return { runs, commands, settings, files, clock, runRows, backlogs, stored, backlog };
+  const host = { failedMainJob: jest.fn().mockResolvedValue(null) };
+  return { runs, commands, settings, files, clock, runRows, backlogs, stored, backlog, host, root };
 }
 
 /** The start of the doubles, registered on a port, as the API registers it. */
@@ -60,6 +64,7 @@ function started(test: ReturnType<typeof doubles>): BacklogStartPort {
     test.settings as unknown as UserSettingRepository,
     test.files,
     test.clock,
+    test.host as unknown as RepositoryHost,
   ).onModuleInit();
   return port;
 }
@@ -245,6 +250,56 @@ describe('BacklogStart files', () => {
     await started(test).start(request({ from: 'task-1', files: ['mockup.png'] }));
 
     expect(test.files.names('task-1')).toEqual(['mockup.png']);
+  });
+
+  describe('of a run that fixes main', () => {
+    const failed = { name: 'unit tests', trace: 'line 1\nline 2\nline 3', url: 'https://host.example/jobs/9' };
+    const mainFile = (test: ReturnType<typeof doubles>) =>
+      join(attachmentsDir(new AppConfig(testEnv({ SWARMLOOP_ROOT: test.root })), 'task-1'), MAIN_FAILED_JOB_FILE);
+
+    it("writes the whole log of main's failed job into the files of a run that fixes main, beside the task's files, before the start is submitted", async () => {
+      const test = doubles({ title: null, fixesMain: 'web' });
+      test.host.failedMainJob.mockResolvedValue(failed);
+      const staged = await test.files.stage('mockup.png', Buffer.from('png'));
+      await test.files.claim('backlog-task-7', [staged.id]);
+      let seen: string[] = [];
+      test.commands.submit.mockImplementation(() => {
+        seen = test.files.names('task-1');
+        return Promise.resolve({ value: { key: 'task-1', status: 'started' }, receipt: { commandId: 'c-1' } });
+      });
+
+      await started(test).start(request({ from: 'backlog-task-7', files: ['mockup.png'] }));
+
+      expect(seen).toEqual([MAIN_FAILED_JOB_FILE, 'mockup.png']);
+      expect(readFileSync(mainFile(test), 'utf8')).toBe(failed.trace);
+    });
+
+    it('writes no main log when main has no failed job', async () => {
+      const test = doubles({ title: null, fixesMain: 'web' });
+
+      await started(test).start(request());
+
+      expect(test.files.names('task-1')).toEqual([]);
+    });
+
+    it('writes no main log for a task that fixes nothing', async () => {
+      const test = doubles({ title: null, fixesMain: null });
+      test.host.failedMainJob.mockResolvedValue(failed);
+
+      await started(test).start(request());
+
+      expect(test.files.names('task-1')).toEqual([]);
+    });
+
+    it("starts the run without a main log when main's failed job cannot be read", async () => {
+      const test = doubles({ title: null, fixesMain: 'web' });
+      test.host.failedMainJob.mockRejectedValue(new Error('code host is down'));
+
+      await expect(started(test).start(request())).resolves.toBe('started');
+
+      expect(test.files.names('task-1')).toEqual([]);
+      expect(isPlannedRun(test.stored)).toBe(false);
+    });
   });
 });
 

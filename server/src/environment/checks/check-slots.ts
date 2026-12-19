@@ -6,6 +6,8 @@ interface Waiting {
   count: number;
   /** The createdAt of the command's run. */
   age: string;
+  /** Whether the command's run fixes main: its commands go before every other run's. */
+  fixesMain: boolean;
   arrival: number;
   /** False while the command waits for `ready`; it keeps its place in the line but cannot start. */
   ready: boolean;
@@ -39,15 +41,16 @@ interface Spare {
   cores: number;
 }
 
-/** The older run first (its createdAt, then its key), and one run's commands by arrival. */
+/** A run that fixes main first, then the older run (its createdAt, then its key), and one run's commands by arrival. */
 function inLineOrder(a: Waiting, b: Waiting): number {
+  if (a.fixesMain !== b.fixesMain) return a.fixesMain ? -1 : 1;
   if (a.age !== b.age) return a.age < b.age ? -1 : 1;
   return a.key.localeCompare(b.key) || a.arrival - b.arrival;
 }
 
 /**
  * One line of places for the check commands of the whole server. A place is the cores a command takes among Docker's
- * cores, and at most `limit()` places are held. The line is ordered by the age of a command's run, the oldest first, then by the
+ * cores, and at most `limit()` places are held. The line serves the commands of a run that fixes main first, then orders by the age of a command's run, the oldest first, then by the
  * run's key and then by arrival, so every checks step of a run keeps its place. A command that cannot start keeps the places and cores it
  * lacks, counting as its own those its run's running commands will give back, and a later command starts only on what is left.
  * The places are numbered from 0, and a number that is given back is given again.
@@ -65,7 +68,7 @@ export class CheckSlots {
   ) {}
 
   /**
-   * Waits for a place of `count` cores (all of Docker's when it has fewer). `order.age` is the createdAt of the command's run.
+   * Waits for a place of `count` cores (all of Docker's when it has fewer). `order.age` is the createdAt of the command's run; `order.fixesMain` tells that the run fixes main, which goes before every other run.
    * A command with `order.ready` keeps its place in the line but starts only once that promise has settled.
    * `onAhead` gets the number of commands before this one in the line, each time it changes.
    * Resolves with the place and the function that gives it back, or with null when the run is halted or `drop` took the command out of the line.
@@ -74,7 +77,7 @@ export class CheckSlots {
     key: string,
     count: number,
     onAhead: (ahead: number) => void,
-    order: { age: string; ready?: Promise<unknown> },
+    order: { age: string; fixesMain?: boolean; ready?: Promise<unknown> },
   ): Promise<TakenPlace | null> {
     if (this.halted(key)) {
       return Promise.resolve(null);
@@ -84,6 +87,7 @@ export class CheckSlots {
         key,
         count,
         age: order.age,
+        fixesMain: order.fixesMain ?? false,
         arrival: (this.arrivals += 1),
         ready: order.ready === undefined,
         onAhead,
