@@ -16,8 +16,8 @@ export interface WatchResult {
 
 /** How one watched read is answered: its owner gives it with `define`. */
 export interface WatchDefinition {
-  /** The whole view for a new watch. */
-  first: (query: unknown, login: string | null) => Promise<WatchResult>;
+  /** The whole view for a new watch; null when this login has none, and the watch then sends nothing. */
+  first: (query: unknown, login: string | null) => Promise<WatchResult | null>;
   /** What changed since the state; null when nothing did. */
   next: (query: unknown, login: string | null, state: unknown) => Promise<WatchResult | null>;
   /** True when a batch of changes can move the answer of the watch with this query. */

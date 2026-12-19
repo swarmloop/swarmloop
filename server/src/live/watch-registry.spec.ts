@@ -52,6 +52,18 @@ describe('LiveWatches', () => {
     expect(logins).toEqual(['ann', null]);
   });
 
+  it('sends nothing when the first call gives none, and holds the watch', async () => {
+    const { watches, sent, join } = setup();
+    watches.define('signIn', {
+      first: () => Promise.resolve(null),
+      next: () => Promise.resolve(null),
+    });
+    join('a', 'ann');
+    await watches.watch('a', 'signIn', {});
+    expect(sent).toEqual([]);
+    expect(watches.watching('signIn')).toBe(true);
+  });
+
   it('refreshes with only a non-null part', async () => {
     const { watches, sent, join } = setup();
     const answer = { value: 1 };

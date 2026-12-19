@@ -6,7 +6,7 @@ import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RunSummary } from '@contract/api';
 import { getBacklogFigures, listBacklogs } from '../lib/endpoints/backlog-endpoints';
-import { getSession, listProjects, listRemote, listRuns, removeRun } from '../lib/endpoints/endpoints';
+import { getReadiness, getSession, listProjects, listRemote, listRuns, removeRun } from '../lib/endpoints/endpoints';
 import { pageScroll, scrollPageDown } from '../test/environment/fake-navigation';
 import { receive } from '../test/environment/fake-socket';
 import { flowView, runSummary } from '../test/fixtures/fixtures';
@@ -20,6 +20,7 @@ import { mediaWidth } from '../test/environment/viewport';
 import { DashboardShell } from './dashboard-shell';
 
 vi.mock('../lib/endpoints/endpoints', () => ({
+  getReadiness: vi.fn(),
   listRuns: vi.fn(),
   removeRun: vi.fn(),
   listProjects: vi.fn(),
@@ -45,6 +46,7 @@ function renderShell(page: React.ReactNode = <p>page content</p>): void {
 }
 
 beforeEach(() => {
+  vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: '2026-01-01T00:00:00.000Z' });
   vi.mocked(getSession).mockResolvedValue({ user: null });
   vi.mocked(listBacklogs).mockResolvedValue([]);
   vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());

@@ -2,7 +2,6 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ReadinessProvider } from '../features/readiness';
 import { getReadiness, getSession, listProjects, listRuns } from '../lib/endpoints/endpoints';
 import { listRunsFrom } from '../test/fixtures/runs-page';
 import { mediaWidth } from '../test/environment/viewport';
@@ -26,11 +25,9 @@ const theme = createTheme({ cssVariables: true, colorSchemes: { light: true, dar
 function renderShell(): void {
   render(
     <ThemeProvider theme={theme}>
-      <ReadinessProvider>
-        <DashboardShell>
-          <p>page content</p>
-        </DashboardShell>
-      </ReadinessProvider>
+      <DashboardShell>
+        <p>page content</p>
+      </DashboardShell>
     </ThemeProvider>,
     { wrapper: QueryWrapper },
   );

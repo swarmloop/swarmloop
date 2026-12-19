@@ -3,18 +3,23 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
 import { getReadiness } from '../../lib/endpoints/endpoints';
+import { LiveBridgeProvider } from '../shell';
+import { receive } from '../../test/environment/fake-socket';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth } from '../../test/environment/viewport';
 import { ReadinessPanel } from './panel';
 import { ReadinessProvider } from './use-readiness';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({ getReadiness: vi.fn() }));
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 function renderPanel(): void {
   render(
-    <ReadinessProvider>
-      <ReadinessPanel />
-    </ReadinessProvider>,
+    <LiveBridgeProvider>
+      <ReadinessProvider>
+        <ReadinessPanel />
+      </ReadinessProvider>
+    </LiveBridgeProvider>,
     { wrapper: QueryWrapper },
   );
 }
@@ -256,7 +261,7 @@ describe('ReadinessPanel refresh', () => {
     expect(screen.getByText(/^checked 1 min ago/)).toBeInTheDocument();
   });
 
-  it('keeps the tiles and says quietly that a refresh failed', async () => {
+  it('keeps the tiles and says quietly that the read after a reconnect failed', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:30.000Z'));
     vi.mocked(getReadiness).mockResolvedValueOnce({
@@ -266,7 +271,10 @@ describe('ReadinessPanel refresh', () => {
     renderPanel();
     await act(() => vi.advanceTimersByTimeAsync(0));
     vi.mocked(getReadiness).mockRejectedValue(new Error('boom'));
-    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    act(() => receive('connect'));
+    act(() => receive('disconnect'));
+    act(() => receive('connect'));
+    await act(() => vi.advanceTimersByTimeAsync(0));
     expect(screen.getByText('could not refresh, retrying')).toBeInTheDocument();
     expect(screen.getByLabelText('Docker: ready, docker answers')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

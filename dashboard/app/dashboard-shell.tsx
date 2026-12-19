@@ -10,7 +10,7 @@ import Toolbar from '@mui/material/Toolbar';
 import type { RunSummary } from '@contract/api';
 import { BacklogList } from '../features/backlogs';
 import { usePhone } from '../lib/appearance/use-phone';
-import { ReadinessStatus, useReadiness } from '../features/readiness';
+import { ReadinessProvider, ReadinessStatus, useReadiness } from '../features/readiness';
 import { PlannerPanel } from '../features/planner';
 import { BriefPanel } from '../features/brief';
 import { NewRunDialog } from '../features/run';
@@ -41,11 +41,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }): Rea
   }
   return (
     <Shell onNewRun={() => setOpen(true)}>
-      <SidePanelProvider>
-        <DashboardFrame open={open} setOpen={setOpen}>
-          {children}
-        </DashboardFrame>
-      </SidePanelProvider>
+      <ReadinessProvider>
+        <SidePanelProvider>
+          <DashboardFrame open={open} setOpen={setOpen}>
+            {children}
+          </DashboardFrame>
+        </SidePanelProvider>
+      </ReadinessProvider>
     </Shell>
   );
 }

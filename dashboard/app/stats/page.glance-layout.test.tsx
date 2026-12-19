@@ -103,11 +103,11 @@ const cellOf = (name: string): HTMLElement =>
 
 function renderInShell(): void {
   render(
-    <ReadinessProvider>
-      <Shell onNewRun={vi.fn()}>
+    <Shell onNewRun={vi.fn()}>
+      <ReadinessProvider>
         <StatsPage />
-      </Shell>
-    </ReadinessProvider>,
+      </ReadinessProvider>
+    </Shell>,
     { wrapper: QueryWrapper },
   );
   act(() => receive('runs', runsPage(listed, { part: 'active' })));
