@@ -46,8 +46,22 @@ for (const size of SIZES) {
         expect(box!.y + box!.height).toBeLessThanOrEqual(firstCard!.y);
       }
     }
-    await expect(page.getByLabel(CHECKS_LINE)).toBeVisible();
-    await expect(page.getByLabel(REVIEW_LINE)).toBeVisible();
+    await expect(page.getByLabel(CHECKS_LINE)).toHaveText('checks sent it back×1');
+    await expect(page.getByLabel(REVIEW_LINE)).toHaveText('code review sent it back×2');
+    if (size.name === 'desktop') {
+      const label = await page.getByLabel(REVIEW_LINE).boundingBox();
+      const bracket = await page.locator('path[data-return="review"]').boundingBox();
+      expect(label).not.toBeNull();
+      expect(bracket).not.toBeNull();
+      const middle = label!.x + label!.width / 2;
+      expect(middle).toBeGreaterThanOrEqual(bracket!.x);
+      expect(middle).toBeLessThanOrEqual(bracket!.x + bracket!.width);
+      expect(label!.y + label!.height / 2).toBeCloseTo(bracket!.y, -1);
+    } else {
+      const label = await page.getByLabel(REVIEW_LINE).boundingBox();
+      const grid = await page.locator('[data-phase-grid]').boundingBox();
+      expect(label!.y + label!.height).toBeLessThanOrEqual(grid!.y);
+    }
     await page.getByLabel(REVIEW_LINE).hover();
     await expect(page.getByRole('tooltip')).toHaveText(REVIEW_LINE);
     expect(await failedAnswers(responses)).toEqual([]);

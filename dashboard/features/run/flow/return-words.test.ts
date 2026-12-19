@@ -12,7 +12,7 @@ const edge: FlowView['returns'][number] = {
 
 describe('returnTag', () => {
   it('gives the step that sent the work back and how many times, and no target', () => {
-    expect(returnTag(edge)).toEqual({ step: 'code review', times: '×2' });
+    expect(returnTag(edge)).toEqual({ step: 'code review sent it back', times: '×2' });
   });
 });
 
