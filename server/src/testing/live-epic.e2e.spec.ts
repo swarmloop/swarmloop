@@ -9,7 +9,7 @@ import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
-import { writeRunState } from '../history/run-state';
+import { markEpic, writeRunState } from '../history/run-state';
 import { LiveHub } from '../live/live.hub';
 import { connect, fakeBatchTimer, HeldRunPage, pass } from './live-clients.spec-helpers';
 import { remember, visit } from './runs.spec-helpers';
@@ -40,6 +40,9 @@ describe('the epic page follows its subtasks', () => {
   /** A parent with a split plan (b waits for a) and a run for each task: a works at implement, b has not started. */
   async function seedEpic(): Promise<{ page: HeldRunPage; socket: Socket }> {
     const parent = await remember(runs(), documents(), PARENT, 'implement', 'running');
+    // The plan of tasks makes the parent an epic: the approved plan marks it, as the flow does.
+    markEpic(parent, '2026-01-01T00:00:00.000Z');
+    await storeRun(runs(), parent);
     await documents().putDocument(
       parent,
       'requirements',

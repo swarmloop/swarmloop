@@ -87,10 +87,11 @@ describe('RunEtaStore', () => {
         const eta = { leftMs: 60_000, doneAt: T(31) };
         notices.length = 0;
 
-        await store.keep(run, eta);
+        const wrote = await store.keep(run, eta);
         const first = (await store.factsOf(run.id))!;
-        await store.keep(first.run, eta);
+        const again = await store.keep(first.run, eta);
 
+        expect([wrote, again]).toEqual([true, false]);
         expect(first.run.eta).toBe(JSON.stringify(eta));
         expect(notices).toEqual([{ key: 'run-1', columns: ['eta'] }]);
       } finally {
@@ -109,6 +110,29 @@ describe('RunEtaStore', () => {
         await db.close();
       }
     });
+  });
+});
+
+describe('tasksOf', () => {
+  it('gives the subtask runs of an epic with what their task is worked out from, and no other run', async () => {
+    const { db, run, store } = await setup();
+    try {
+      const subtasks = db.app.get(RunRepository);
+      const task = await subtasks.openSubtask('run-1-a', run.id, 'a');
+      await store.keep(task, { leftMs: 60_000, doneAt: T(31) });
+      await subtasks.openSubtask('run-1-b', run.id, 'b');
+      await subtasks.openWaiting('plain-1', '/t');
+
+      const rows = await store.tasksOf(run.id);
+
+      expect(rows.map(({ key, taskId, eta }) => [key, taskId, eta])).toEqual([
+        ['run-1-a', 'a', JSON.stringify({ leftMs: 60_000, doneAt: T(31) })],
+        ['run-1-b', 'b', null],
+      ]);
+      expect(rows[0]).toMatchObject({ state: 'waiting', currentStep: 'requirements', mergeOutcome: null });
+    } finally {
+      await db.close();
+    }
   });
 });
 

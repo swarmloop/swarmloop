@@ -1,5 +1,4 @@
 import type { TestingModule } from '@nestjs/testing';
-import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
@@ -18,7 +17,6 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { DoneFigures } from './done-figures';
 import { DoneLatelyService } from './done-lately.service';
-import { EtaSummary } from '../../pipeline/eta-summary';
 import { RunListRows } from '../run-queries/run-list/rows';
 
 /** What a seeded finished run holds. `usd` lands as one row of the log under the run's key. */
@@ -134,8 +132,6 @@ export function doneLately(app: TestingModule): { service: DoneLatelyService; ro
     app.get(BacklogRepository),
     app.get(PipelineService),
     app.get(Clock),
-    app.get(EtaSummary),
-    app.get(AppConfig),
     app.get(AgentCallRepository),
     app.get(FinalFiguresStore),
     app.get(LiveHub),

@@ -1,4 +1,3 @@
-import type { AppConfig } from '../../config/env/env';
 import type { Clock } from '../../core/clock';
 import type { FlowView, RunSummary, TaskEntry } from '../../contract/api';
 import type { LiveChange } from '../../live/change';
@@ -13,7 +12,7 @@ import { mergeQueueOf, shownNote, taskView, withWaits, type TaskNotes } from '..
 import { latest } from '../run-view/flow/flow';
 import { storedEta } from '../../history/kept-figures/run-eta.store';
 import type { RunEta } from '../../contract/views/eta';
-import { runViewEta, taskEtas } from '../run-view/run-eta';
+import { taskEtas } from '../run-view/run-eta';
 import { proofMet, TASK_LINE_DOCUMENT_KINDS, taskRuns, type StoredLine } from '../run-view/flow/task-runs';
 
 export interface TaskSources {
@@ -21,7 +20,6 @@ export interface TaskSources {
   documents: DocumentRepository;
   commands: CommandRepository;
   pipeline: PipelineService;
-  config: AppConfig;
   clock: Clock;
   etaSummary: EtaSummary;
 }
@@ -50,16 +48,7 @@ export async function tasksAndEta(
     const eta = storedEta(child.eta, now);
     if (child.taskId && eta) etas.set(child.taskId, eta);
   }
-  const eta = runViewEta(
-    storedEta(run.eta, now),
-    run.currentStep,
-    plan,
-    runs,
-    etas,
-    table,
-    sources.config.env.SUBTASKS_PARALLEL,
-    now,
-  );
+  const eta = storedEta(run.eta, now);
   return {
     ...taskView(documents, run.currentStep, runs, taskEtas(plan, runs, etas, table, now)),
     ...(eta ? { eta } : {}),
