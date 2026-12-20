@@ -228,11 +228,11 @@ describe('useRunFlow', () => {
       await screen.findByText('selected: requirements');
 
       act(() => screen.getByRole('button', { name: 'resume' }).click());
-      act(() => window.history.pushState(null, '', '/runs/run-1/requirements?brief=run-1'));
+      act(() => window.history.pushState(null, '', '/runs/run-1/requirements?tab=output'));
       await act(async () => finish?.());
 
       expect(window.location.pathname).toBe('/runs/run-1');
-      expect(window.location.search).toBe('?brief=run-1');
+      expect(window.location.search).toBe('?tab=output');
     });
   });
 

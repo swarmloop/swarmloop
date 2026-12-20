@@ -32,8 +32,8 @@ interface PanelProps {
   onReplay: (step: string) => void;
   onResume: () => void;
   onChange: (flow: FlowView) => void;
-  /** The body of the run's brief, drawn by the page. */
-  brief?: ReactNode;
+  /** The body of the Brief & plan tab, drawn by the page. */
+  brief?: (flow: FlowView) => ReactNode;
 }
 
 interface Frame extends PanelProps {

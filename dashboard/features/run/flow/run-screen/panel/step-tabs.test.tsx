@@ -235,7 +235,7 @@ describe('the tab bodies', () => {
   });
 });
 
-describe('the Subtasks and Brief bodies', () => {
+describe('the Subtasks and Brief & plan bodies', () => {
   const decisions = [{ task: 'Plan', at: null, text: 'use UTC', taskId: '', item: null }];
   const tasks = [task('t1', 'merged'), task('t2', 'running')];
 
@@ -248,11 +248,11 @@ describe('the Subtasks and Brief bodies', () => {
     expect(subtasks.queryByText('Decisions')).toBeNull();
   });
 
-  it('show the brief the page draws and, for an epic, the decisions under it', async () => {
-    renderPanel({ tab: 'brief', brief: <p>Build the thing.</p>, flow: { tasks, decisions } });
+  it('show what the page draws for the run in the Brief & plan body, and nothing of the decisions of its own', async () => {
+    renderPanel({ tab: 'brief', brief: (flow) => <p>Build {flow.title}.</p>, flow: { tasks, decisions, title: 'it' } });
 
     const brief = within(bodies()[4]);
-    expect(await brief.findByText('Build the thing.')).toBeInTheDocument();
-    expect(brief.getByRole('region', { name: 'Decisions' })).toHaveTextContent('use UTC');
+    expect(await brief.findByText('Build it.')).toBeInTheDocument();
+    expect(brief.queryByRole('region', { name: 'Decisions' })).toBeNull();
   });
 });

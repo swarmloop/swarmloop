@@ -13,10 +13,9 @@ import { usePhone } from '../../../lib/appearance/use-phone';
 import type { Panel } from './panel-url';
 import { SidePanelContext, usePanelContainer, useSidePanel, useSidePanelState } from './use-side-panel';
 
-const TITLES: Record<Panel['kind'], string> = { planner: 'Planner', brief: 'Brief' };
+const TITLES: Record<Panel['kind'], string> = { planner: 'Planner' };
 const ABOUT: Record<Panel['kind'], string> = {
   planner: 'the backlog planner: milestones, tasks and what waits for you',
-  brief: 'what the run was given',
 };
 
 export function SidePanelProvider({ children }: { children: ReactNode }): ReactElement {
@@ -32,7 +31,6 @@ export function SidePanelHost(): ReactElement | null {
   if (panel === null) {
     return null;
   }
-  const backlog = panel.kind === 'planner' ? panel.backlog : null;
   return (
     <Drawer
       anchor="right"
@@ -63,11 +61,11 @@ export function SidePanelHost(): ReactElement | null {
           borderColor: 'divider',
         }}
       >
-        {panel.kind === 'planner' ? <ForumOutlinedIcon color="primary" /> : null}
+        <ForumOutlinedIcon color="primary" />
         <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>
           {TITLES[panel.kind]}
         </Typography>
-        {backlog === null ? null : <Chip size="small" variant="outlined" label={backlog} />}
+        {panel.backlog === null ? null : <Chip size="small" variant="outlined" label={panel.backlog} />}
         <Typography variant="body2" color="text.secondary" noWrap sx={{ flex: 1, minWidth: 0 }}>
           {ABOUT[panel.kind]}
         </Typography>
