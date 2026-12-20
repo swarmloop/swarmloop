@@ -246,6 +246,10 @@ export interface VisitView {
   durationMs: number;
   /** What the run waited for between the end of the visit before and this visit's first event. */
   preparedMs?: number | null;
+  /** The command a live visit runs now and when it started. Absent for a stored visit or when no command is open. */
+  now?: { command: string; since: string };
+  /** The server command that took longest in a wait before the visit of over 30 s. Absent when there was no such wait. */
+  slowestPrepared?: { command: string; ms: number };
   tokensIn: number;
   tokensOut: number;
   usd: number;

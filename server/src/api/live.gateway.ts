@@ -274,8 +274,8 @@ export class LiveGateway
 
   /**
    * The events a run appended in one window: one `events` message per step to the run room, and the transcript watches
-   * of the attempts they belong to take what is new. The step watches stay as they are: the cursor of a step view is
-   * where its events read starts, and the events after it arrive as these parts.
+   * of the attempts they belong to take what is new. The step watches of the steps they belong to read their view
+   * again, so a live visit shows the command it runs now: the events after the view's cursor still arrive as these parts.
    */
   private sendEvents(key: string, events: StepEvent[]): void {
     const bySeq = [...events].sort((left, right) => left.seq - right.seq);
@@ -290,6 +290,12 @@ export class LiveGateway
       }
     }
     const attempts = new Set(bySeq.map((event) => `${event.step}\u0000${event.attemptId}`));
+    this.track(
+      this.watches.refresh('step', (query) => {
+        const { key: queryKey, step } = query as { key: string; step: string };
+        return queryKey === key && steps.has(step);
+      }),
+    );
     this.track(
       this.watches.refresh('transcript', (query) => {
         const { key: queryKey, step, attempt } = query as { key: string; step: string; attempt: string };

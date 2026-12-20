@@ -290,7 +290,13 @@ export class RunQueriesService {
   }
 
   private visitDeps(): StepVisitDeps {
-    return { events: this.stepEventLog, clock: this.clock, pipeline: this.pipeline, live: this.live };
+    return {
+      events: this.stepEventLog,
+      clock: this.clock,
+      pipeline: this.pipeline,
+      visits: this.visits,
+      live: this.live,
+    };
   }
 
   private meta(run: RunEntity, name: string): ReturnType<typeof stepMeta> {

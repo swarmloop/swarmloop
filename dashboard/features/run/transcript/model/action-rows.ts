@@ -1,5 +1,5 @@
 import type { StepEvent } from '@contract/steps/step-events';
-import { commandLine } from './problems';
+import { commandLine } from '@contract/steps/command-line';
 import { httpAction } from './http-action';
 import type { AgentWork, TranscriptItem } from './model';
 

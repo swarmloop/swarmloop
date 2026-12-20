@@ -59,6 +59,12 @@ beforeEach(() => {
 });
 
 describe('CheckCommands', () => {
+  it('heads the rows with the attempt they belong to and how many there are', () => {
+    list([row({ index: 0 }), row({ index: 1, name: 'lint' })]);
+
+    expect(screen.getByText('Checks of attempt 1 · 2')).toBeInTheDocument();
+  });
+
   it('shows the files of an open command under it, and none for a command without files', async () => {
     const files = { attempt: 1, repo: 'api', command: 'npm run e2e', kind: 'image' as const, name: 'home.png' };
     list(

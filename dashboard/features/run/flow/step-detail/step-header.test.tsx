@@ -48,50 +48,62 @@ describe('StepHeader', () => {
     expect(scroller.parentElement).toHaveStyle({ flex: '1 1 auto' });
   });
 
-  it('shows a server step with status, time, passed and slowest only: no cost, tokens, cpu or model line', () => {
+  it('shows a checks step with the time in line, the time they ran and the counts: no cost, tokens, cpu or model line', () => {
     const view = stepView({
       descriptor: { name: 'checks', kind: 'server' },
-      visits: [visitView({ usd: 1.5, tokensIn: 9, tokensOut: 8, cpuPeak: 70 })],
+      visits: [visitView({ usd: 1.5, tokensIn: 9, tokensOut: 8, cpuPeak: 70, preparedMs: 10_260_000 })],
     });
     header({
       view,
       visit: view.visits[0],
       attempt: 0,
       attempts: 1,
-      commands: {
-        passed: 8,
-        total: 12,
-        skipped: 0,
-        waitsForSlot: false,
-        slowest: { command: 'unit tests', ms: 65_000 },
-      },
+      commands: { passed: 6, total: 6, skipped: 6, waitsForSlot: false, ranMs: 144_000 },
     });
 
-    expect(screen.getByText('8/12 passed · slowest: unit tests 1m 5s')).toBeInTheDocument();
+    expect(screen.getByText('in line').parentElement).toHaveTextContent('in line2h 51m');
+    expect(screen.getByText('ran').parentElement).toHaveTextContent('ran2m 24s');
+    expect(screen.getByText('passed').parentElement).toHaveTextContent('passed6');
+    expect(screen.getByText('skipped').parentElement).toHaveTextContent('skipped6');
+    expect(screen.queryByText(/slowest/)).toBeNull();
+    expect(screen.queryByText('time')).toBeNull();
+    expect(screen.queryByText(/prepared in/)).toBeNull();
     expect(screen.queryByText(/\$/)).toBeNull();
     expect(screen.queryByText(/ in$| out$/)).toBeNull();
     expect(screen.queryByText(/cpu|mem /)).toBeNull();
     expect(screen.queryByText('server')).toBeNull();
   });
 
-  it('reads skipped commands apart from the passed ones, over the commands that run', () => {
+  it('leaves out the skipped count when no command was skipped and the time they ran before one started', () => {
     header({
       label: 'running',
-      commands: { passed: 0, total: 8, skipped: 4, waitsForSlot: false, slowest: null },
+      commands: { passed: 0, total: 8, skipped: 0, waitsForSlot: true, ranMs: null },
     });
 
-    expect(screen.getByText('0/8 passed · 4 skipped')).toBeInTheDocument();
+    expect(screen.queryByText('skipped')).toBeNull();
+    expect(screen.queryByText('ran')).toBeNull();
+    expect(screen.getByText('passed').parentElement).toHaveTextContent('passed0');
+  });
+
+  it('shows the slowest server command of a long wait beside it, and nothing when the visit carries none', () => {
+    const view = stepView({
+      visits: [visitView({ preparedMs: 338_000, slowestPrepared: { command: 'git add -A', ms: 330_000 } })],
+    });
+    header({ view, visit: view.visits[0], attempt: 0, attempts: 1 });
+
+    expect(screen.getByText('prepared in 5m 38s')).toBeInTheDocument();
+    expect(screen.getByText('slowest before the attempt: git add -A 5m 30s')).toBeInTheDocument();
   });
 
   it('reads waits for a free check slot in place of running, and running when a command runs', () => {
-    header({ label: 'running', commands: { passed: 0, total: 8, skipped: 4, waitsForSlot: true, slowest: null } });
+    header({ label: 'running', commands: { passed: 0, total: 8, skipped: 4, waitsForSlot: true, ranMs: null } });
 
     expect(screen.getByText('waits for a free check slot')).toBeInTheDocument();
     expect(screen.queryByText('running')).toBeNull();
   });
 
   it('keeps running when a command runs', () => {
-    header({ label: 'running', commands: { passed: 0, total: 8, skipped: 0, waitsForSlot: false, slowest: null } });
+    header({ label: 'running', commands: { passed: 0, total: 8, skipped: 0, waitsForSlot: false, ranMs: null } });
 
     expect(screen.getByText('running')).toBeInTheDocument();
   });
