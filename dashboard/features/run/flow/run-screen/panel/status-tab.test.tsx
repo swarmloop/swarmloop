@@ -29,6 +29,10 @@ function detail(options: PanelOptions = {}) {
 
 const Wrapper = PanelWrapper;
 
+/** The word and figure of the figures line, as one element. */
+const figure = (text: string) =>
+  screen.getByText((_, element) => element?.tagName === 'SPAN' && element.textContent === text);
+
 beforeEach(() => {
   vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
   vi.mocked(getStep).mockResolvedValue(stepView());
@@ -38,7 +42,7 @@ describe('StatusTab', () => {
   it('says in plain words why the step sent work back', async () => {
     detail({ step: 'checks', returnWords: 'Checks sent it back: dashboard tests' });
 
-    expect(await screen.findByText('Checks sent it back: dashboard tests')).toBeInTheDocument();
+    expect(await screen.findByText('Checks sent it back')).toBeInTheDocument();
   });
 
   it('keeps the interruption sentence beside the words of a return', async () => {
@@ -52,7 +56,7 @@ describe('StatusTab', () => {
     );
     detail({ step: 'checks', returnWords: 'Checks sent it back: lint' });
 
-    expect(await screen.findByText('Checks sent it back: lint')).toBeInTheDocument();
+    expect(await screen.findByText('Checks sent it back')).toBeInTheDocument();
     expect(await screen.findByText(/Interrupted at .* by a server restart/)).toBeInTheDocument();
   });
 
@@ -62,7 +66,7 @@ describe('StatusTab', () => {
     detail({ step: 'checks', runStatus: 'running', restartedAt, returnWords: 'Checks sent it back: lint' });
 
     expect(await screen.findByText(restartWaitSentence(restartedAt, localTime))).toBeInTheDocument();
-    expect(screen.getByText('Checks sent it back: lint')).toBeInTheDocument();
+    expect(screen.getByText('Checks sent it back')).toBeInTheDocument();
   });
 
   it('says nothing about a return for a step that sent none', async () => {
@@ -237,7 +241,7 @@ describe('StatusTab', () => {
       );
     });
 
-    it('draws one total chart before the command rows', async () => {
+    it('draws one total chart after the command rows', async () => {
       vi.mocked(getStep).mockResolvedValue(
         stepView({
           step: 'checks',
@@ -260,7 +264,7 @@ describe('StatusTab', () => {
       const chart = await screen.findByRole('button', { name: /^Resources:/ });
       const list = await screen.findByRole('button', { name: /npm run lint/ });
       expect(screen.getAllByRole('button', { name: /^Resources:/ })).toHaveLength(1);
-      expect(chart.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(list.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it('lists the commands of the visit with their status, duration and exit code', async () => {
@@ -275,7 +279,7 @@ describe('StatusTab', () => {
         'running',
         'queued',
       ]);
-      expect(screen.getByText('skipped')).toBeInTheDocument();
+      expect(screen.getAllByText('skipped')).toHaveLength(2);
       expect(lines[1]).toHaveTextContent('2m 3s');
       expect(lines[1]).toHaveTextContent('exit 2');
     });
@@ -301,10 +305,27 @@ describe('StatusTab', () => {
       expect(screen.getByText('npm test')).toBeInTheDocument();
     });
 
-    it('shows passed/run, the skipped count and the slowest command in the header', async () => {
+    it('shows the counts and the summary card of the attempt, with the time in line and the time they ran', async () => {
+      vi.mocked(getStep).mockResolvedValue(
+        stepView({
+          step: 'checks',
+          visits: [visitView({ attemptId: 'att-1', status: 'running', preparedMs: 10_260_000 })],
+          descriptor: { name: 'checks', kind: 'server' },
+          commands: commands.map((command) => ({ ...command })),
+        }),
+      );
       detail({ step: 'checks' });
 
-      expect(await screen.findByText(/^1\/4 passed · 1 skipped · slowest: npm run lint 2m 3s$/)).toBeInTheDocument();
+      const card = within(await screen.findByLabelText('Checks summary'));
+      expect(card.getByText('1 of 4 checks failed')).toBeInTheDocument();
+      expect(card.getByText('Passed').nextSibling).toHaveTextContent('1');
+      expect(card.getByText('Failed').nextSibling).toHaveTextContent('1');
+      expect(card.getByText('Skipped').nextSibling).toHaveTextContent('1');
+      expect(card.getByText('no change in their paths')).toBeInTheDocument();
+      expect(card.getByText('2h 51m')).toBeInTheDocument();
+      expect(figure('passed1')).toBeInTheDocument();
+      expect(figure('in line2h 51m')).toBeInTheDocument();
+      expect(screen.queryByText(/slowest/)).toBeNull();
     });
 
     it('opens the full output of a finished command from its stored file', async () => {
@@ -357,7 +378,7 @@ describe('StatusTab', () => {
       const props = panelProps({ step: 'checks', runStatus: 'running', attempts: 1 });
       const { rerender } = render(<StepPanel {...props} />, { wrapper: Wrapper });
 
-      expect(await screen.findByText('0/0 passed')).toBeInTheDocument();
+      await waitFor(() => expect(figure('passed0')).toBeInTheDocument());
       expect(screen.queryByText(/no check commands/)).toBeNull();
 
       const live = [0, 1].map((index) => ({
@@ -368,9 +389,108 @@ describe('StatusTab', () => {
       }));
       rerender(<StepPanel {...props} flow={{ ...props.flow, checkCommands: live as unknown as CheckCommandView[] }} />);
 
-      expect(await screen.findByText(/^1\/2 passed/)).toBeInTheDocument();
+      await waitFor(() => expect(figure('passed1')).toBeInTheDocument());
       expect(screen.getAllByRole('button', { name: /^Show / })).toHaveLength(2);
       expect(screen.queryByText(/no check commands/)).toBeNull();
+    });
+  });
+
+  describe('what the step runs now and who sent work back', () => {
+    const since = '2026-01-01T00:00:00.000Z';
+    const at = Date.parse('2026-01-01T00:01:13.000Z');
+    const runningView = (now?: { command: string; since: string }) =>
+      stepView({ visits: [visitView({ status: 'running', samples: [], ...(now ? { now } : {}) })] });
+
+    function renderLive() {
+      const props = panelProps({ runStatus: 'running' });
+      return render(<StepPanel {...props} now={at} />, { wrapper: Wrapper });
+    }
+
+    it('shows the command a live step runs now with its running time and a link to Output', async () => {
+      vi.mocked(getStep).mockResolvedValue(runningView({ command: 'npx jest --seed=1', since }));
+      renderLive();
+
+      expect(await screen.findByText('npx jest --seed=1')).toBeInTheDocument();
+      expect(screen.getByText('Now')).toBeInTheDocument();
+      expect(screen.getByText('Now').parentElement).toHaveTextContent('1m 13s');
+      await userEvent.click(screen.getByRole('button', { name: 'Output →' }));
+      expect(window.location.search).toBe('?tab=output');
+    });
+
+    it('shows no Now line for a step with no command open', async () => {
+      vi.mocked(getStep).mockResolvedValue(runningView());
+      renderLive();
+
+      await screen.findByText('running');
+      expect(screen.queryByText('Now')).toBeNull();
+    });
+
+    it('moves the Now line and shows the slowest wait when a later view of the step arrives', async () => {
+      vi.mocked(getStep).mockResolvedValue(runningView({ command: 'npm ci', since }));
+      renderLive();
+      expect(await screen.findByText('npm ci')).toBeInTheDocument();
+
+      const next = { command: 'npm test', since: '2026-01-01T00:01:00.000Z' };
+      const slowestPrepared = { command: 'git add -A', ms: 330_000 };
+      act(() =>
+        receive('step', {
+          key: 'run-1',
+          step: 'implement',
+          part: {
+            changed: {
+              visits: runningView(next).visits.map((visit) => ({ ...visit, preparedMs: 338_000, slowestPrepared })),
+            },
+            removed: [],
+          },
+        }),
+      );
+
+      expect(await screen.findByText('npm test')).toBeInTheDocument();
+      expect(screen.queryByText('npm ci')).toBeNull();
+      expect(screen.getByText('slowest before the attempt: git add -A 5m 30s')).toBeInTheDocument();
+    });
+
+    it('tells why the work came back to implement and links to the step that sent it', async () => {
+      vi.mocked(getStep).mockResolvedValue(runningView());
+      detail({
+        runStatus: 'running',
+        flow: {
+          returns: [
+            {
+              counter: 'review',
+              count: 4,
+              from: 'code-review',
+              to: 'implement',
+              at: '2026-01-01T09:06:00.000Z',
+              words: 'Code review sent it back: requirements, code',
+              why: 'The task stays unmet while implement changes nothing.',
+            },
+            {
+              counter: 'checks',
+              count: 1,
+              from: 'checks',
+              to: 'implement',
+              at: '2026-01-01T08:00:00.000Z',
+              words: 'Checks sent it back: lint',
+            },
+          ],
+        },
+      });
+
+      expect(await screen.findByText('Code review sent it back')).toBeInTheDocument();
+      expect(screen.queryByText('Checks sent it back')).toBeNull();
+      expect(screen.getByText(`${localTime('2026-01-01T09:06:00.000Z')}`)).toBeInTheDocument();
+      expect(screen.getByText('· requirements, code')).toBeInTheDocument();
+      expect(screen.getByText('The task stays unmet while implement changes nothing.')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Open the review →' }));
+      expect(window.location.pathname).toBe('/runs/run-1/code-review');
+    });
+
+    it('offers no link on the step that sent the work back itself', async () => {
+      detail({ step: 'checks', returnWords: 'Checks sent it back: lint' });
+
+      expect(await screen.findByText('Checks sent it back')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Open / })).toBeNull();
     });
   });
 });

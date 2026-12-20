@@ -16,11 +16,24 @@ function boardStatusOf(flow: FlowView, step: string): string | undefined {
   return relaunched ? status : undefined;
 }
 
-/** Why the step sent work back, only while its chip reads `returned`: a step that went on is not shown as returned. */
-function returnWordsOf(flow: FlowView, step: string, boardStatus: string | undefined): string | undefined {
-  return boardStatus === 'returned'
-    ? flow.returns.find((edge) => edge.from === pipelineStepOf(step))?.words
-    : undefined;
+type ReturnEdge = FlowView['returns'][number];
+
+/** The return the step sent, only while its chip reads `returned`: a step that went on is not shown as returned. */
+function sentReturnOf(flow: FlowView, step: string, boardStatus: string | undefined): ReturnEdge | undefined {
+  return boardStatus === 'returned' ? flow.returns.find((edge) => edge.from === pipelineStepOf(step)) : undefined;
+}
+
+/**
+ * The run's latest return to implement, the step it goes back to.
+ * Only while the run works on implement, so a return that implement already answered is not told again.
+ */
+function incomingReturnOf(flow: FlowView, step: string): ReturnEdge | undefined {
+  if (step !== 'implement' || flow.currentStep !== step) {
+    return undefined;
+  }
+  return flow.returns
+    .filter((edge) => edge.words)
+    .sort((left, right) => (right.at ?? '').localeCompare(left.at ?? ''))[0];
 }
 
 /** The step view the panel read, with what its tabs show of the shown visit. */
@@ -38,8 +51,10 @@ export interface LoadedStep {
 export interface RunFacts {
   /** The step is the one the run works on. */
   current: boolean;
-  /** Why this step sent work back, from the server. */
-  returnWords?: string;
+  /** The return this step sent, or the latest one that came back to it: its words, reason and time, from the server. */
+  sentBack?: ReturnEdge;
+  /** True when `sentBack` came back to this step, so the card links to the step that sent it. */
+  cameBack?: boolean;
   /** The status of the step's chip on the board. */
   boardStatus?: string;
 }
@@ -91,9 +106,12 @@ export function loadedStepOf({
 /** The facts of a step that come from the run and not from the step's own read. */
 export function runFactsOf(flow: FlowView, step: string): RunFacts {
   const boardStatus = boardStatusOf(flow, step);
+  const sent = sentReturnOf(flow, step, boardStatus);
+  const incoming = sent ? undefined : incomingReturnOf(flow, step);
   return {
     current: pipelineStepOf(step) === flow.currentStep,
-    returnWords: returnWordsOf(flow, step, boardStatus),
+    sentBack: sent ?? incoming,
+    cameBack: incoming !== undefined,
     boardStatus,
   };
 }

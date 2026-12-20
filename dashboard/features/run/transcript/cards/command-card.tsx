@@ -4,7 +4,7 @@ import Button from '@mui/material/Button';
 import type { StepEvent } from '@contract/steps/step-events';
 import { duration } from '../../../../lib/format/format';
 import { Bubble, Code, Detail } from '../bubble';
-import { commandLine } from '../model/problems';
+import { commandLine } from '@contract/steps/command-line';
 
 type Started = Extract<StepEvent, { kind: 'command.started' }>;
 type Finished = Extract<StepEvent, { kind: 'command.finished' }>;

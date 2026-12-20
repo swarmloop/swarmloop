@@ -133,21 +133,30 @@ describe('LiveGateway events', () => {
     }
   });
 
-  it('reads no step view again for the events of a window', async () => {
+  it('reads the step view again only for the run and steps that appended', async () => {
     jest.useFakeTimers();
     try {
       const { hub, gateway, watches } = setup();
-      let reads = 0;
-      const read = () => {
-        reads += 1;
-        return Promise.resolve({ part: { view: {} }, state: {} });
-      };
-      watches.define('step', { first: read, next: read });
-      watches.connect({ id: 'socket-1', login: null, emit: () => undefined });
-      await watches.watch('socket-1', 'step', { key: 'run-1', step: 'implement' });
+      const asked: string[] = [];
+      watches.define('step', {
+        first: () => Promise.resolve({ part: { view: {} }, state: 0 }),
+        next: (query) => {
+          asked.push(JSON.stringify(query));
+          return Promise.resolve(null);
+        },
+      });
+      const queries = [
+        { key: 'run-1', step: 'implement' },
+        { key: 'run-1', step: 'commit' },
+        { key: 'run-2', step: 'implement' },
+      ];
+      queries.forEach((_query, index) => {
+        watches.connect({ id: `socket-${index}`, login: null, emit: () => undefined });
+      });
+      await Promise.all(queries.map((query, index) => watches.watch(`socket-${index}`, 'step', query)));
       hub.appended({ key: 'run-1', events: [stored(1, 'implement')] });
       await jest.advanceTimersByTimeAsync(500);
-      expect(reads).toBe(1);
+      expect(asked).toEqual([JSON.stringify(queries[0])]);
       await gateway.onModuleDestroy();
     } finally {
       jest.useRealTimers();

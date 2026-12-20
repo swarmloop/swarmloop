@@ -1,6 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, FindOptionsWhere, In, LessThan, MoreThan, Repository } from 'typeorm';
+import { Between, EntityManager, FindOptionsWhere, In, LessThan, MoreThan, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import type { RawLogEvent, RawLogPage } from '../../contract/readable-log/raw-page';
 import type { StepEvent, StepEventDraft, StepEventKind, StepEventPage } from '../../contract/steps/step-events';
@@ -12,6 +12,7 @@ import { RunEntity, StepEventEntity } from '../entities';
 import { rows, write } from '../database/raw-query';
 import { jsonText } from '../database/sql-dialect';
 import { transaction } from '../database/transaction';
+import { openCommand, slowestCommand } from './command-spans';
 import { StepEventOutputEntity } from './step-event-output.entity';
 
 /** The output of the tool call that is the event at `index` of a batch. */
@@ -292,5 +293,59 @@ export class StepEventLog {
       return 'none';
     }
     return row.ended !== null && row.ended > row.launched ? 'ended' : 'launched';
+  }
+
+  /** The command an attempt runs now: its latest `command.started` with no `command.finished`, and when it started. */
+  async openCommand(
+    runId: number,
+    step: string,
+    attemptId: string,
+  ): Promise<{ command: string; since: string } | null> {
+    const [open] = await rows<Pick<StepEventEntity, 'payload' | 'occurredAt'> & { occurred_at: string }>(
+      this.events.manager,
+      `SELECT s.payload AS payload, s.occurred_at AS occurred_at FROM step_events s
+       WHERE s.run_id = :runId AND s.step = :step AND s.attempt_id = :attemptId AND s.kind = 'command.started'
+       AND NOT EXISTS (
+         SELECT 1 FROM step_events f WHERE f.run_id = s.run_id AND f.attempt_id = s.attempt_id AND f.kind = 'command.finished'
+         AND ${jsonText('f.payload', 'spanId')} = ${jsonText('s.payload', 'spanId')})
+       ORDER BY s.seq DESC LIMIT 1`,
+      { runId, step, attemptId },
+    );
+    return open ? openCommand({ payload: open.payload, occurredAt: open.occurred_at }) : null;
+  }
+
+  /** When an attempt's first event, `attempt.started`, was stored; null before it. */
+  async startedAt(runId: number, attemptId: string): Promise<string | null> {
+    const first = await this.events.findOne({
+      where: { runId, attemptId, kind: 'attempt.started' },
+      order: { seq: 'ASC' },
+    });
+    return first?.occurredAt ?? null;
+  }
+
+  /**
+   * The server command that took longest in the `waitedMs` before an attempt's first event: what the run waited for
+   * between two steps. Null when the attempt has no first event or no command ended in that window.
+   */
+  async slowestBefore(
+    runId: number,
+    attemptId: string,
+    waitedMs: number,
+  ): Promise<{ command: string; ms: number } | null> {
+    const started = await this.startedAt(runId, attemptId);
+    if (!started) {
+      return null;
+    }
+    const to = Date.parse(started);
+    const from = to - waitedMs;
+    const found = await this.events.find({
+      where: {
+        runId,
+        kind: In(['command.started', 'command.finished']),
+        occurredAt: Between(new Date(from).toISOString(), new Date(to).toISOString()),
+      },
+      order: { seq: 'ASC' },
+    });
+    return slowestCommand(found.map(toEvent), from, to);
   }
 }

@@ -57,15 +57,34 @@ export function Description({
   );
 }
 
-/** `passed/run passed · n skipped · slowest: <command> <time>`, over the commands that run. */
-function CommandsLine({ summary }: { summary: ReturnType<typeof commandSummary> }): ReactElement {
-  const { passed, total, skipped, slowest } = summary;
+/** A word and its figure in the mono font. */
+function Figure({ word, text }: { word?: string; text: string }): ReactElement {
   return (
-    <Box component="span">
-      {passed}/{total} passed
-      {skipped > 0 ? ` · ${skipped} skipped` : ''}
-      {slowest ? ` · slowest: ${slowest.command} ${duration(slowest.ms)}` : ''}
+    <Box component="span" sx={{ display: 'inline-flex', gap: 0.75 }}>
+      {word ? <span>{word}</span> : null}
+      <Box component="span" sx={{ fontFamily: 'var(--font-mono)', color: 'text.primary' }}>
+        {text}
+      </Box>
     </Box>
+  );
+}
+
+/** `in line <time> · ran <time> · passed <n> · skipped <n>` of a checks visit: the wait for a check place, the time they ran and the counts. */
+function CommandsLine({
+  summary,
+  preparedMs,
+}: {
+  summary: ReturnType<typeof commandSummary>;
+  preparedMs: number | null | undefined;
+}): ReactElement {
+  const { passed, skipped, ranMs } = summary;
+  return (
+    <>
+      {preparedMs !== null && preparedMs !== undefined ? <Figure word="in line" text={duration(preparedMs)} /> : null}
+      {ranMs !== null ? <Figure word="ran" text={duration(ranMs)} /> : null}
+      <Figure word="passed" text={String(passed)} />
+      {skipped > 0 ? <Figure word="skipped" text={String(skipped)} /> : null}
+    </>
   );
 }
 
@@ -190,7 +209,7 @@ export function VisitSelector({
   );
 }
 
-/** The figures of a visit on one line: the model, the wait before it, the checks line, the time, cost and tokens. */
+/** The figures of a visit on one line: the model, the wait before it, its slowest command, the checks line, the time, cost and tokens. */
 export function VisitMetrics({
   visit,
   server,
@@ -223,10 +242,13 @@ export function VisitMetrics({
       }}
     >
       {lead}
-      {visit.preparedMs && visit.preparedMs > PREPARED_SHOWN_MS ? (
+      {!commands && visit.preparedMs && visit.preparedMs > PREPARED_SHOWN_MS ? (
         <Box component="span">prepared in {duration(visit.preparedMs)}</Box>
       ) : null}
-      {commands ? <CommandsLine summary={commands} /> : null}
+      {visit.slowestPrepared ? (
+        <Box component="span">{`slowest before the attempt: ${visit.slowestPrepared.command} ${duration(visit.slowestPrepared.ms)}`}</Box>
+      ) : null}
+      {commands ? <CommandsLine summary={commands} preparedMs={visit.preparedMs} /> : null}
       {stepMetrics({
         server,
         status: checksStatusWord(label, commands),
@@ -237,17 +259,11 @@ export function VisitMetrics({
         usd: visit.usd,
         memPeak: visit.memPeak,
       })
-        .filter((item) => item.kind !== 'status' && item.kind !== 'attempt')
+        .filter((item) => item.kind !== 'status' && item.kind !== 'attempt' && !(commands && item.kind === 'duration'))
         .map((item) => {
-          const word = stepMetricWord[item.kind];
           return (
             <Tooltip key={item.tip} title={item.tip}>
-              <Box component="span" sx={{ display: 'inline-flex', gap: 0.75 }}>
-                {word ? <span>{word}</span> : null}
-                <Box component="span" sx={{ fontFamily: 'var(--font-mono)', color: 'text.primary' }}>
-                  {item.text}
-                </Box>
-              </Box>
+              <Figure word={stepMetricWord[item.kind]} text={item.text} />
             </Tooltip>
           );
         })}
