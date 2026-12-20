@@ -322,36 +322,6 @@ export interface DocumentView {
   createdAt: string;
 }
 
-export interface HistoryView {
-  /** The run's old files were removed: its full transcripts and its CPU and memory samples are gone. */
-  filesRemoved: boolean;
-  /** Relaunches after a rebase, oldest first. */
-  relaunches?: RelaunchView[];
-  launches: LaunchView[];
-  documents: { kind: string; attempt: number; body: string; createdAt: string }[];
-  files: { name: string; path: string; body: string | null }[];
-  exchanges: (AgentCallView & { stepStatId: number })[];
-  /** `ciOnly`: a pipeline return where CI failed and the checks of the same content had passed. */
-  loops: { counter: string; attempt: number; reason: string; ciOnly?: true; createdAt: string }[];
-  calls: { method: string; url: string; statusCode: number | null; durationMs: number; error: string | null }[];
-  samples: { stepStatId: number; at: string; cpu: number; memory: number; source: string }[];
-  stats: {
-    /** What `VisitView` says of a visit's log. A stored visit's attempt is where to read it. */
-    attemptId: string | null;
-    logBytes: number;
-    id: number;
-    step: string;
-    attempt: number;
-    model: string | null;
-    durationMs: number;
-    usd: number;
-    tokensIn: number;
-    tokensOut: number;
-    cpuPeak: number;
-    memPeak: number;
-  }[];
-}
-
 /** The projects a new run can use. */
 export interface ProjectListView {
   projects: string[];

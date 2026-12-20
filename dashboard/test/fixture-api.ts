@@ -207,7 +207,6 @@ async function runAnswer(pathname: string, search: URLSearchParams): Promise<Ans
   if (pathname === `${prefix}/events`) return ok(run.runEvents(search.get('step')));
   if (pathname === `${prefix}/files`) return ok(run.runFiles());
   if (pathname.startsWith(`/files/${key}/`) && pathname.endsWith('.png')) return ok(run.RUN_IMAGE);
-  if (pathname === `${prefix}/history`) return ok(run.runHistory());
   if (pathname === `${prefix}/conversation`) return ok(run.runConversation());
   if (pathname === `${prefix}/brief`) return ok(run.runBrief(key));
   const stored = new RegExp(`^/runs/${key}/documents/([^/]+)$`).exec(pathname);

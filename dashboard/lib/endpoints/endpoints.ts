@@ -6,7 +6,6 @@ import type {
   CreateRunBody,
   DocumentView,
   FlowView,
-  HistoryView,
   MeView,
   ProvidersView,
   ProjectsView,
@@ -155,7 +154,6 @@ export const getRunTranscript = (
 /** The prompt and answer of one launch of a run, read when a person opens it; `id` is the id its step view lists. */
 export const getCallTexts = (key: string, id: number): Promise<AgentCallTextsView> =>
   api<AgentCallTextsView>(`${run(key)}/calls/${id}/texts`);
-export const getHistory = (key: string): Promise<HistoryView> => api<HistoryView>(`${run(key)}/history`);
 export const listProjects = (): Promise<ProjectListView> => api<ProjectListView>('/checkouts/projects');
 /** The repositories of the connected code hosts that the server's tokens can push to. */
 export const listRemote = (): Promise<RemoteListView> => api<RemoteListView>('/checkouts/remote');

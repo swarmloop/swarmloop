@@ -1,11 +1,11 @@
 import { NotFoundException } from '@nestjs/common';
-import type { AgentCallTextsView } from '../../../contract/steps/agent-call';
-import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
-import type { AgentCallTextRepository } from '../../../history/agent-calls/agent-call-text.repository';
-import type { RunRepository } from '../../../history/runs/run.repository';
-import type { VisitRepository } from '../../../history/visits/visit.repository';
-import { launchesOf } from '../../run-view/visits/visit-parts';
-import { requireRun } from '../run';
+import type { AgentCallTextsView } from '../../contract/steps/agent-call';
+import type { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import type { AgentCallTextRepository } from '../../history/agent-calls/agent-call-text.repository';
+import type { RunRepository } from '../../history/runs/run.repository';
+import type { VisitRepository } from '../../history/visits/visit.repository';
+import { launchesOf } from '../run-view/visits/visit-parts';
+import { requireRun } from './run';
 
 /** What a person reads for a call whose texts the retention pass removed with the run's files. */
 const REMOVED_TEXT = 'The text of this call was removed after the retention days.';
@@ -19,7 +19,7 @@ interface CallTextSources {
 
 /**
  * What one launch of a run asked and answered: the prompt of its first call and the answer of its last follow-up.
- * `id` is the id the step view and the history list for the launch. A call of another run, a follow-up and an
+ * `id` is the id the step view lists for the launch. A call of another run, a follow-up and an
  * unknown id are not found.
  */
 export async function readCallTexts(sources: CallTextSources, key: string, id: number): Promise<AgentCallTextsView> {

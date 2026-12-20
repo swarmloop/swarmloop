@@ -15,7 +15,6 @@ import {
   getCallTexts,
   getConversation,
   getDocument,
-  getHistory,
   getProviders,
   getSession,
   logout,
@@ -144,7 +143,6 @@ describe('endpoints', () => {
     await listRuns({ part: 'active', q: '' });
     await getFlow('a/b');
     await getStep('run-1', 'code review');
-    await getHistory('run-1');
     await getConversation('run-1');
     await getBrief('run 1');
     await getDocument('run-1', 'requirements');
@@ -157,7 +155,6 @@ describe('endpoints', () => {
       ['/runs?part=active'],
       ['/runs/a%2Fb'],
       ['/runs/run-1/steps/code%20review'],
-      ['/runs/run-1/history'],
       ['/runs/run-1/conversation'],
       ['/runs/run%201/brief'],
       ['/runs/run-1/documents/requirements'],

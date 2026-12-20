@@ -8,7 +8,6 @@ import {
   CreateRunBody,
   DocumentView,
   FlowView,
-  HistoryView,
   ProjectsView,
   RemovedRunView,
   ReplayBody,
@@ -82,11 +81,6 @@ export class RunsController {
     if (outcome) query.outcome = outcome as RunOutcomeFilter;
     if (ended) query.ended = parseEnded(ended) ?? undefined;
     return this.queries.list(query);
-  }
-
-  @Get('runs/:key/history')
-  history(@Param('key', input(keyParam)) key: string): Promise<HistoryView> {
-    return this.queries.readHistory(key);
   }
 
   @Get('runs/:key/events')

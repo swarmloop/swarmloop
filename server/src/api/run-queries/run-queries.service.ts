@@ -16,7 +16,7 @@ import { FlowRepository } from '../../history/documents/flow.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepEventLog } from '../../history/documents/step-event.log';
-import { reviewRunning, runningVisit, type StepVisitDeps } from './visit-reads/step-visits';
+import { reviewRunning, runningVisit, type StepVisitDeps } from './step-visits';
 import { readStepDetail } from './step-detail';
 import { LiveHub } from '../../live/live.hub';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
@@ -25,7 +25,7 @@ import { StepRegistry } from '../../steps/step.registry';
 import type { AgentCallTextsView } from '../../contract/steps/agent-call';
 import type { RawLogPage } from '../../contract/readable-log/raw-page';
 import type { StepEventPage } from '../../contract/steps/step-events';
-import { DocumentView, FlowView, HistoryView, StepView } from '../../contract/api';
+import { DocumentView, FlowView, StepView } from '../../contract/api';
 import type { ConversationView } from '../../contract/backlog/plan-chat';
 import type { RunBrief, RunBriefView } from '../../contract/views/run-brief';
 import { BRIEF_VIEW_KINDS, briefViewOf } from '../run-view/flow/brief';
@@ -50,8 +50,7 @@ import { buildFlowPage, buildFlowParts, type BuiltFlowParts, type FlowSources } 
 import type { FlowPartName } from './flow-parts';
 import { pageOf } from './run-list/page';
 import { runsWatch } from './run-list/runs-watch';
-import { readHistory } from './visit-reads/history';
-import { readCallTexts } from './visit-reads/call-texts';
+import { readCallTexts } from './call-texts';
 import { PlannerTurns } from '../../pipeline/planner/turns';
 import { RunReport } from '../../steps/shared/reports/run-report';
 import { OpenReviewRounds } from '../../steps/shared/review-rounds/open-review-rounds';
@@ -278,20 +277,6 @@ export class RunQueriesService {
       },
       key,
       name,
-    );
-  }
-
-  async readHistory(key: string): Promise<HistoryView> {
-    return readHistory(
-      {
-        runs: this.runs,
-        documents: this.documents,
-        visits: this.visits,
-        events: this.events,
-        flows: this.flows,
-        config: this.config,
-      },
-      key,
     );
   }
 

@@ -107,11 +107,6 @@ async function finishedRun(flow: FlowHarness): Promise<void> {
   await flow.app.app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = $1`, [KEY]);
 }
 
-/** The part of the figures this spec reads: the history's resource samples and HTTP calls. */
-interface Figures {
-  history: { samples: number; calls: number };
-}
-
 async function rows(flow: FlowHarness, table: string): Promise<number> {
   const found: Array<{ n: number }> = await flow.app.app.get(DataSource).query(`SELECT COUNT(*) AS n FROM ${table}`);
   return found[0].n;
@@ -167,8 +162,7 @@ describe('retention of a finished run', () => {
       mkdirSync(join(folder, 'logs'), { recursive: true });
       writeFileSync(join(folder, 'logs', 'checks-a-command-0-log.txt'), 'out\n');
       const runs = flow.app.app.get(RunRepository);
-      const recorded = (await figuresOf(flow.app, KEY)) as Figures;
-      expectGolden('run-figures', recorded, RECORDED);
+      expectGolden('run-figures', await figuresOf(flow.app, KEY), RECORDED);
       const heavy = ['step_events', 'resource_samples', 'http_calls', 'agent_exchange_texts'];
       const counts = async () => Promise.all(heavy.map((table) => rows(flow, table)));
       const kept = await counts();
@@ -193,14 +187,8 @@ describe('retention of a finished run', () => {
       expect(existsSync(folder)).toBe(false);
       expect((await runs.findRun(KEY))?.filesRemovedAt).toBe(passed);
       expect(await counts()).toEqual([0, 0, 0, 0]);
-      // The resource chart and the HTTP call log are the two things the pass removes from the history; every other figure is as recorded.
-      const after = (await figuresOf(flow.app, KEY)) as Figures;
-      expect(after.history).toMatchObject({ samples: 0, calls: 0 });
-      expectGolden(
-        'run-figures',
-        { ...after, history: { ...after.history, samples: recorded.history.samples, calls: recorded.history.calls } },
-        RECORDED,
-      );
+      // The pass removes the heavy rows only: every figure is as recorded.
+      expectGolden('run-figures', await figuresOf(flow.app, KEY), RECORDED);
     } finally {
       jest.restoreAllMocks();
       await flow.close();
