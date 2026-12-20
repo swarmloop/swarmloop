@@ -83,3 +83,24 @@ test('no .swarmloop.json or no docs list gives nothing', () => {
   assert.deepEqual(docSentenceViolations(makeRoot({ 'a.md': 'One. Two.\n' }), ['a.md']), []);
   assert.deepEqual(docSentenceViolations(makeRoot({ '.swarmloop.json': '{}', 'a.md': 'One. Two.\n' }), ['a.md']), []);
 });
+
+test('an image under a docs entry is not read as prose', () => {
+  const root = makeRoot({
+    '.swarmloop.json': docsConfig(['docs/']),
+    'docs/images/x.svg': '<svg><text>One. Two.</text></svg>\n',
+  });
+
+  assert.deepEqual(docSentenceViolations(root, ['docs/images/x.svg']), []);
+});
+
+test('a markdown line with two sentences under a docs entry still fails beside an image', () => {
+  const root = makeRoot({
+    '.swarmloop.json': docsConfig(['docs/']),
+    'docs/images/x.svg': '<svg><text>One. Two.</text></svg>\n',
+    'docs/a.md': 'One. Two.\n',
+  });
+
+  assert.deepEqual(docSentenceViolations(root, ['docs/images/x.svg', 'docs/a.md']), [
+    'docs/a.md:1: two sentences on one line',
+  ]);
+});
