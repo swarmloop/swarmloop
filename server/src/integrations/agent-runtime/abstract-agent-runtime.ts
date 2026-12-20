@@ -107,6 +107,10 @@ export abstract class AbstractAgentRuntime implements AgentRuntime {
     return true;
   }
 
+  modelId(priced: string): string {
+    return priced;
+  }
+
   /** The launch with `items` put right after the value of `flag`, which puts them before the prompt. Unchanged when the flag is absent. */
   protected insertAfterModel(launch: EffortLaunch, flag: string, items: string[]): EffortLaunch {
     const at = launch.args.indexOf(flag);

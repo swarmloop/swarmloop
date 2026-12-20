@@ -190,6 +190,11 @@ export class ClaudeRuntime extends AbstractAgentRuntime {
     return EFFORTS;
   }
 
+  /** The price page names `claude-haiku-5.5`, and the CLI and the API take `claude-haiku-5-5`. */
+  override modelId(priced: string): string {
+    return priced.replace(/(\d)\.(\d)/g, '$1-$2');
+  }
+
   /** `CLAUDE_CODE_EFFORT_LEVEL` beats `--effort` without a warning, so it is cleared and the flag is what counts. */
   override withEffort(launch: EffortLaunch, level: Effort): EffortLaunch {
     const set = this.insertAfterModel(launch, '--model', ['--effort', level]);

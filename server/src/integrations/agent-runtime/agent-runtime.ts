@@ -125,6 +125,8 @@ export interface AgentRuntime {
   useModelList(output: string): void;
   /** False while the levels need a model list that has not been read yet. True for a runtime that needs none. */
   listLoaded(): boolean;
+  /** The id the CLI takes for a model its price page names: the page and the CLI can spell one model differently. */
+  modelId(priced: string): string;
   /** The credential for a container behind the egress proxy. */
   egressCredential(credential: { name: string; value: string }, api: string): EgressCredential;
 }

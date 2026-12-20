@@ -191,7 +191,9 @@ export class SettingsService {
     let limited = false;
     const runtimes = await Promise.all(
       (await this.connected(login)).map(async (runtime) => {
-        const priced = Object.keys(await this.storedModels.prices(runtime));
+        const priced = Object.keys(await this.storedModels.prices(runtime)).map((name) =>
+          runtimeFor(runtime).modelId(name),
+        );
         limited ||= priced.length === 0;
         const models = [...new Set([...(named[runtime] ?? []), ...priced])];
         const levels = models.map((model): [string, string[]] => [model, [...runtimeFor(runtime).efforts(model)]]);
