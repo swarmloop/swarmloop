@@ -37,13 +37,9 @@ export function milestoneState(status: MilestoneStatus): StateWord {
   return STATUS_WORDS[status];
 }
 
-const ORDER: MilestoneStatus[] = ['active', 'queued', 'proposed', 'accepted'];
-
-/** The milestones of a backlog in the panel's order: active, queued, proposed, then the accepted; by number within each. */
+/** The milestones of a backlog in the panel's order: the newest first, by number highest first, whatever their status. */
 export function panelMilestones(picks: OverviewMilestonePick[]): OverviewMilestonePick[] {
-  return [...picks].sort(
-    (left, right) => ORDER.indexOf(left.status) - ORDER.indexOf(right.status) || left.number - right.number,
-  );
+  return [...picks].sort((left, right) => right.number - left.number);
 }
 
 /** Every milestone of a backlog, the proposed ones too, by number; none while its figures are not known. */

@@ -28,12 +28,12 @@ beforeEach(() => {
 });
 
 describe('MilestonePanel', () => {
-  it('lists the milestones of the selected backlog only, active first, with their count', async () => {
+  it('lists the milestones of the selected backlog only, newest first, with their count', async () => {
     renderPanel();
 
     const rows = await screen.findAllByRole('link');
     expect(await screen.findByRole('heading', { name: /^Milestones 4$/ })).toBeInTheDocument();
-    expect(rows.map((row) => row.getAttribute('href')?.split('=')[1])).toEqual(['1', '2', '3', '0']);
+    expect(rows.map((row) => row.getAttribute('href')?.split('=')[1])).toEqual(['3', '2', '1', '0']);
     expect(screen.queryByText(/billing/)).not.toBeInTheDocument();
   });
 
