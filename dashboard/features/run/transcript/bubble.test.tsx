@@ -60,7 +60,12 @@ describe('Bubble', () => {
     [400, BUBBLE_WIDTH.phone],
   ])('gives every bubble of a lane the same width at %ipx', (width, expected) => {
     windowOf(width);
-    feed([input(1, 'plan'), input(2, 'diff'), artifact, ...commandEvents(10, 's', { executable: 'make' })]);
+    feed([
+      input(1, 'plan'),
+      input(2, 'diff'),
+      artifact,
+      ...commandEvents(10, 's', { executable: 'make', exitCode: 1, actor: 'server' }),
+    ]);
 
     const bubbles = screen.getAllByRole('article');
     expect(bubbles).toHaveLength(4);
@@ -105,10 +110,10 @@ describe('Bubble', () => {
 
   it('does not change the width of a bubble for a 300-character command', () => {
     windowOf(1280);
-    feed([...commandEvents(1, 's', { executable: 'curl', args: ['x'.repeat(300)] })]);
+    feed(commandEvents(1, 's', { executable: 'curl', args: ['x'.repeat(300)], exitCode: 1, actor: 'server' }));
     const long = widthOf(screen.getByRole('article'));
     document.body.replaceChildren();
-    feed([...commandEvents(1, 's', { executable: 'ls' })]);
+    feed(commandEvents(1, 's', { executable: 'ls', exitCode: 1, actor: 'server' }));
 
     expect(widthOf(screen.getByRole('article'))).toBe(long);
     expect(long).toBe(BUBBLE_WIDTH.wide);
@@ -139,7 +144,7 @@ describe('Bubble', () => {
 
   it('is a polite log, and every detail toggle says whether it is open', async () => {
     const user = userEvent.setup({ delay: null });
-    feed([...commandEvents(1, 's', { executable: 'ls', output: 'a\nb' }), artifact]);
+    feed([...commandEvents(1, 's', { executable: 'ls', output: 'a\nb', exitCode: 1, actor: 'server' }), artifact]);
 
     const log = screen.getByRole('log');
     expect(log).toHaveAttribute('aria-live', 'polite');

@@ -16,9 +16,10 @@ interface FollowBottom {
 /**
  * Keeps a scroll box at its bottom while the reader is there. `total` is how many entries it holds; `extra` is text that
  * can grow without a new entry (a reply being written). When the reader is scrolled up, a bigger total or a changed
- * extra sets `unseen` and the view stays where it is.
+ * extra sets `unseen` and the view stays where it is. With `follow` off the view always stays where it is: Follow is a
+ * switch the reader sets, and turning it on goes to the bottom.
  */
-export function useFollowBottom(total: number, extra = ''): FollowBottom {
+export function useFollowBottom(total: number, extra = '', follow = true): FollowBottom {
   const [unseen, setUnseen] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
   const stick = useRef(true);
@@ -30,14 +31,23 @@ export function useFollowBottom(total: number, extra = ''): FollowBottom {
     if (!node) {
       return;
     }
-    if (stick.current) {
+    if (follow && stick.current) {
       node.scrollTop = node.scrollHeight;
     } else if (total > seen.current || extra !== seenExtra.current) {
       setUnseen(true);
     }
     seen.current = total;
     seenExtra.current = extra;
-  }, [total, extra]);
+  }, [total, extra, follow]);
+
+  useEffect(() => {
+    const node = box.current;
+    if (follow && node) {
+      node.scrollTop = node.scrollHeight;
+      stick.current = true;
+      setUnseen(false);
+    }
+  }, [follow]);
 
   const onScroll = (event: UIEvent<HTMLElement>): void => {
     const node = event.currentTarget;

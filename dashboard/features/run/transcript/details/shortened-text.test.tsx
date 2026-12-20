@@ -44,8 +44,10 @@ describe('shortened text', () => {
     const target = 'x'.repeat(399) + 'Y';
     feed(agentWork({ kind: 'agent.tool', tool: 'Read', target, status: 'ok', durationMs: 5, resultLine: '' }));
 
+    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: /^Read x+Y/ }));
     const button = screen.getByRole('button', { name: `${'x'.repeat(300)}…` });
     expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText("The whole output is in the step's log.")).toBeInTheDocument();
     await userEvent.setup({ delay: null }).click(button);
     expect(screen.getByRole('button', { name: target })).toHaveAttribute('aria-expanded', 'true');
   });
@@ -53,7 +55,7 @@ describe('shortened text', () => {
   it('shows the last 40 of 100 lines under a mark and all of them after Show whole output', async () => {
     feed(commandEvents(1, 's', { executable: 'make', output: numbered(1, 100) }));
 
-    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: /Show output/ }));
+    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: /^Run make/ }));
     expect(screen.getByText(/… 60 earlier lines not shown/)).toBeInTheDocument();
     expect(screen.getByText(/line 100/)).toBeInTheDocument();
     expect(screen.getByText(/line 61 /)).toBeInTheDocument();
@@ -69,7 +71,7 @@ describe('shortened text', () => {
   it('says the omitted lines are in the step log when the server dropped them', async () => {
     feed(commandEvents(1, 's', { executable: 'make', output: numbered(1, 30), omittedLines: 500 }));
 
-    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: /Show output/ }));
+    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: /^Run make/ }));
     expect(screen.getByText(/^… 500 earlier lines not shown /)).toBeInTheDocument();
     await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'Show whole output' }));
     expect(
