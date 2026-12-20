@@ -22,16 +22,20 @@ function Figure({
   figure,
   color,
   tip,
+  detail,
   children,
 }: {
   caption: string;
   figure: string;
   color?: string;
   tip?: string;
+  /** Facts that belong to the figure but not to its caption: the whole figure is the tooltip's trigger, so hover, focus and a tap show them. */
+  detail?: ReactNode;
   children?: ReactNode;
 }): ReactElement {
-  return (
+  const box = (
     <Box
+      tabIndex={detail ? 0 : undefined}
       sx={{
         minWidth: 0,
         px: 2,
@@ -52,6 +56,13 @@ function Figure({
         {children}
       </Typography>
     </Box>
+  );
+  return detail ? (
+    <Tooltip title={detail} enterTouchDelay={0} leaveTouchDelay={5000}>
+      {box}
+    </Tooltip>
+  ) : (
+    box
   );
 }
 
@@ -133,10 +144,19 @@ function Returns({ returns }: { returns: FlowView['returns'] }): ReactElement {
 function Started({ flow, startedAt }: { flow: FlowView; startedAt: string | null }): ReactElement {
   const red = redMain(flow.mainAtStart);
   const by = flow.startedBy ? `by ${personLabel(flow.startedBy)}` : null;
+  const takeover =
+    flow.startedBy && flow.ownerSince
+      ? `Owned by ${flow.startedBy} since ${when(flow.ownerSince)}, before personal tokens it ran as machine`
+      : null;
+  const lines = [...(takeover ? [takeover] : []), ...mainAtStartDetail(flow.mainAtStart)];
   return (
-    <Figure caption="Started" figure={startedAt ? localTime(startedAt) : 'not started'}>
+    <Figure
+      caption="Started"
+      figure={startedAt ? localTime(startedAt) : 'not started'}
+      detail={lines.length > 0 ? lines.map((line) => <div key={line}>{line}</div>) : undefined}
+    >
       {by || red ? (
-        <div>
+        <Box>
           {by}
           {by && red ? ' · ' : null}
           {red ? (
@@ -144,16 +164,8 @@ function Started({ flow, startedAt }: { flow: FlowView; startedAt: string | null
               main was red
             </Box>
           ) : null}
-        </div>
+        </Box>
       ) : null}
-      {flow.startedBy && flow.ownerSince ? (
-        <div>
-          Owned by {flow.startedBy} since {when(flow.ownerSince)}, before personal tokens it ran as machine
-        </div>
-      ) : null}
-      {mainAtStartDetail(flow.mainAtStart).map((line) => (
-        <div key={line}>{line}</div>
-      ))}
     </Figure>
   );
 }

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { receive } from '../../../../../test/environment/fake-socket';
 import { getRunLogPage, getStep, getStepEvents } from '../../../../../lib/endpoints/endpoints';
 import type { CheckCommandView } from '@contract/api';
-import { stepView, visitView } from '../../../../../test/fixtures/fixtures';
+import { runFilesView, stepView, visitView } from '../../../../../test/fixtures/fixtures';
 import { statusColor } from '../../../../../lib/appearance/theme';
 import { localTime } from '../../../../../lib/format/format';
 import { restartWaitSentence, NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
@@ -141,7 +141,7 @@ describe('StatusTab', () => {
       );
       detail();
 
-      expect(await screen.findByRole('button', { name: /^Resources:/ })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Resources' })).toBeInTheDocument();
     });
 
     it('says so when the step started no container', async () => {
@@ -155,7 +155,7 @@ describe('StatusTab', () => {
       detail({ step: 'branch' });
 
       expect(await screen.findByText('This step started no container.')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /^Resources:/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Resources' })).not.toBeInTheDocument();
     });
   });
 
@@ -261,9 +261,9 @@ describe('StatusTab', () => {
       );
       detail({ step: 'checks' });
 
-      const chart = await screen.findByRole('button', { name: /^Resources:/ });
+      const chart = await screen.findByRole('button', { name: 'Resources' });
       const list = await screen.findByRole('button', { name: /npm run lint/ });
-      expect(screen.getAllByRole('button', { name: /^Resources:/ })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'Resources' })).toHaveLength(1);
       expect(list.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
@@ -415,6 +415,31 @@ describe('StatusTab', () => {
       expect(screen.getByText('Now').parentElement).toHaveTextContent('1m 13s');
       await userEvent.click(screen.getByRole('button', { name: 'Output →' }));
       expect(window.location.search).toBe('?tab=output');
+    });
+
+    it('keeps the step’s images as one strip after the Now line and before Resources, and none when it has none', async () => {
+      vi.mocked(getStep).mockResolvedValue(
+        stepView({
+          visits: [
+            visitView({
+              status: 'running',
+              now: { command: 'npx jest', since },
+              samples: [{ at: since, cpu: 10, memory: 100, source: 'agent' }],
+            }),
+          ],
+        }),
+      );
+      const { unmount } = detail({ runStatus: 'running', flow: { files: runFilesView() } });
+
+      const strip = await screen.findByRole('region', { name: 'Images' });
+      const resources = screen.getByRole('region', { name: 'Resources' });
+      expect(screen.getByText('Now').compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(strip.compareDocumentPosition(resources) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      unmount();
+
+      detail({ runStatus: 'running', flow: { files: runFilesView({ images: [] }) } });
+      await screen.findByRole('region', { name: 'Resources' });
+      expect(screen.queryByRole('region', { name: 'Images' })).toBeNull();
     });
 
     it('shows no Now line for a step with no command open', async () => {

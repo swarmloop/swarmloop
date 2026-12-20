@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StepPanel } from './step-panel';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -86,6 +86,32 @@ describe('StepPanel', () => {
 
     expect(screen.getByText('implement')).toBeInTheDocument();
     expect(await screen.findByText('done')).toBeInTheDocument();
+  });
+
+  it('counts the Output tab in a chip with the held cursor before the first read, and reads nothing for it', async () => {
+    vi.mocked(getStep).mockResolvedValue(stepView({ eventsCursor: 7 }));
+    detail();
+
+    const tab = screen.getByRole('tab', { name: /^Output/ });
+    await waitFor(() => expect(tab.querySelector('[data-count-chip]')).toHaveTextContent('7'));
+    expect(getStepEvents).not.toHaveBeenCalled();
+  });
+
+  it('counts the Output tab with the rows Output shows once it is read', async () => {
+    vi.mocked(getStep).mockResolvedValue(stepView({ eventsCursor: 7 }));
+    vi.mocked(getStepEvents).mockResolvedValue({ events: [input], next: null });
+    detail({ tab: 'output' });
+
+    const tab = screen.getByRole('tab', { name: /^Output/ });
+    await waitFor(() => expect(tab.querySelector('[data-count-chip]')).toHaveTextContent('1'));
+  });
+
+  it('shows no chip on Output for a step with no events', async () => {
+    vi.mocked(getStep).mockResolvedValue(stepView({ eventsCursor: 0 }));
+    detail();
+
+    await screen.findByText('done');
+    expect(screen.getByRole('tab', { name: /^Output/ }).querySelector('[data-count-chip]')).toBeNull();
   });
 
   it('shows the load error text', async () => {

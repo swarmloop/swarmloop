@@ -4,7 +4,7 @@ import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
 import { DisclosureIcon } from '../../../../components/ui/disclosure-icon';
-import { SamplesRemoved, SeriesChart, type SeriesLine } from '../../logs/series';
+import { SamplesRemoved, SeriesChart, SeriesLegend, type SeriesLine } from '../../logs/series';
 import { cores, memory } from '../../../../lib/format/format';
 import type { CheckCommandView, StepView } from '@contract/api';
 import { NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
@@ -58,20 +58,56 @@ function NoSamplesLine(): ReactElement {
 /** The sentence of a step that started no container. */
 export const NO_CONTAINER = 'This step started no container.';
 
-/** The `Resources` line of a visit with its one CPU and memory chart under it; a click on the line folds the chart. */
-function Resources({ visit, lines }: { visit: StepView['visits'][number]; lines: SeriesLine[] }): ReactElement {
+/** The sentence under the chart: what the agent took when the step sampled it, else how to read the two axes. */
+function chartSentence(samples: Sample[]): string {
+  const agent = samples.filter((sample) => sample.source === 'agent');
+  if (agent.length === 0) {
+    return 'CPU in cores on the left, memory on the right, dashed.';
+  }
+  const mean = (pick: (sample: Sample) => number): number =>
+    agent.reduce((sum, item) => sum + pick(item), 0) / agent.length;
+  return `The agent took ${cores(mean((item) => item.cpu))} cores and ${memory(mean((item) => item.memory))} on average; the rest is the commands it ran.`;
+}
+
+/** The `Resources` card of a visit: its title with the averages and peaks and the legend on one row, the CPU and memory chart and one sentence under it; a click on the title folds the chart. */
+function Resources({
+  visit,
+  samples,
+  lines,
+}: {
+  visit: StepView['visits'][number];
+  samples: Sample[];
+  lines: SeriesLine[];
+}): ReactElement {
   const [open, setOpen] = useState(true);
   return (
-    <Box sx={{ mt: 2 }}>
-      <ButtonBase
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        sx={{ gap: 0.5, fontSize: 13, color: 'text.secondary' }}
-      >
-        <DisclosureIcon open={open} />
-        {`Resources: ${cores(visit.cpuAvg)} cores avg · ${cores(visit.cpuPeak)} peak · ${memory(visit.memPeak)} peak`}
-      </ButtonBase>
-      {open ? <SeriesChart samples={[]} lines={lines} /> : null}
+    <Box
+      component="section"
+      aria-label="Resources"
+      sx={{ mt: 2, p: 2, border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}
+    >
+      <Box sx={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 2, rowGap: 0.5 }}>
+        <ButtonBase
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          sx={{ gap: 0.5, fontSize: 14, fontWeight: 600 }}
+        >
+          <DisclosureIcon open={open} />
+          Resources
+        </ButtonBase>
+        <Typography color="text.secondary" sx={{ fontSize: 13 }}>
+          {`${cores(visit.cpuAvg)} cores avg · ${cores(visit.cpuPeak)} peak · ${memory(visit.memPeak)} peak`}
+        </Typography>
+        <SeriesLegend samples={[]} lines={lines} sx={{ ml: 'auto' }} />
+      </Box>
+      {open ? (
+        <>
+          <SeriesChart samples={[]} lines={lines} legend={false} />
+          <Typography color="text.secondary" sx={{ mt: 1, fontSize: 13 }}>
+            {chartSentence(samples)}
+          </Typography>
+        </>
+      ) : null}
     </Box>
   );
 }
@@ -123,7 +159,7 @@ export function StepChart({
   if (samples.length === 0) {
     return null;
   }
-  return <Resources visit={visit} lines={total ? [totalLine(samples)] : sourceLines(samples)} />;
+  return <Resources visit={visit} samples={samples} lines={total ? [totalLine(samples)] : sourceLines(samples)} />;
 }
 
 /** The chart of one check command: the samples of its container. */
