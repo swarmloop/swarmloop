@@ -222,8 +222,19 @@ for (const size of SIZES) {
       await page.goto('/runs/run-working?planner=');
       await expect(page.getByText('Plan the checkout')).toBeVisible();
       await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+      // The drawer slides in: measure it once its box has stopped moving between two reads.
+      const dialog = page.getByRole('dialog', { name: 'Planner' });
+      let previous = '';
+      await expect
+        .poll(async () => {
+          const box = JSON.stringify(await dialog.boundingBox());
+          const still = box === previous;
+          previous = box;
+          return still;
+        })
+        .toBe(true);
 
-      const drawer = await page.getByRole('dialog', { name: 'Planner' }).boundingBox();
+      const drawer = await dialog.boundingBox();
       expect(drawer).not.toBeNull();
       expect(drawer!.x + drawer!.width).toBeLessThanOrEqual(size.width + 1);
       expect(drawer!.y).toBeLessThanOrEqual(1);
