@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getFlow } from '../../lib/endpoints/endpoints';
 import { openElapsed, visitStored } from '../../lib/format/elapsed';
 import { type ShownLog, useLiveActions, useLiveBridge } from '../shell';
-import { runPath, runViewOf } from '../../lib/view-paths';
+import { runPath, runViewOf, tabOf, tabWords, type RunTab } from '../../lib/view-paths';
 import { useViewUrl } from '../../lib/view-url';
 import { useRunCommands } from './use-run-commands';
 import { followedStep } from './status/followed-step';
@@ -27,6 +27,10 @@ export function useRunFlow(runKey: string): {
   now: number;
   openMs: number;
   selectStep: (name: string) => void;
+  /** The tab the URL names; null when it names none. */
+  tab: RunTab | null;
+  /** Open a tab as a new history entry, keeping the chosen step. */
+  selectTab: (tab: RunTab) => void;
   /** Fetch the run again, for the Retry of a failed load. */
   reload: () => void;
   applyWaiting: (next: FlowView) => void;
@@ -42,7 +46,7 @@ export function useRunFlow(runKey: string): {
   const [pending, setPending] = useState<{ prompt: string; phases: PhaseName[]; attachments?: string[] } | null>(null);
   const [loads, setLoads] = useState(0);
   const memory = useRef<FlowMemory>({ pinnedAt: null, heldMs: 0, heldStart: null, openReviews: [] });
-  const { pathname, go } = useViewUrl();
+  const { pathname, words, go } = useViewUrl();
   const [now, setNow] = useState(() => Date.now());
   const liveFlow = useLiveBridge((snapshot) => snapshot.flow);
   const logs = useLiveBridge((snapshot) => snapshot.logs);
@@ -136,6 +140,8 @@ export function useRunFlow(runKey: string): {
     go({ path: runPath(runKey, name === followedStep(flow) ? {} : { step: name }) });
   };
 
+  const selectTab = (next: RunTab): void => go({ words: tabWords(next) });
+
   const follow = (): void => go({ path: runPath(runKey) });
 
   const applyWaiting = (next: FlowView): void => {
@@ -177,6 +183,8 @@ export function useRunFlow(runKey: string): {
     now,
     openMs,
     selectStep,
+    tab: tabOf(words),
+    selectTab,
     reload,
     applyWaiting,
   };

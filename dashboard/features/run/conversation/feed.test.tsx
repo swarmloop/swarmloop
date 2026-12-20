@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { FlowView } from '@contract/api';
-import type { PlanChatEntry } from '@contract/backlog/plan-chat';
+import type { ConversationView, PlanChatEntry } from '@contract/backlog/plan-chat';
 import { getStepEvents } from '../../../lib/endpoints/endpoints';
 import { LiveBridgeProvider } from '../../shell';
 import { expectNoRawJson } from '../../../test/render/raw-json';
@@ -28,11 +28,13 @@ function Wrapper({ children }: { children: ReactNode }) {
 const entry = (key: string, role: PlanChatEntry['role'], text: string, state: PlanChatEntry['state'] = 'taken') =>
   ({ key, role, text, state, at: '2026-11-15T07:11:43.444Z' }) satisfies PlanChatEntry;
 
-function feed(flow: FlowView, entries: FeedEntry[] = [], onResume = vi.fn()) {
-  return render(<ConversationFeed flow={flow} entries={entries} onResume={onResume} />, { wrapper: Wrapper });
+function feed(flow: FlowView, entries: FeedEntry[] = [], view: ConversationView = conversation(), onResume = vi.fn()) {
+  return render(<ConversationFeed flow={flow} view={view} entries={entries} onResume={onResume} />, {
+    wrapper: Wrapper,
+  });
 }
 
-const conversation = (overrides: Partial<NonNullable<FlowView['conversation']>> = {}) => ({
+const conversation = (overrides: Partial<ConversationView> = {}): ConversationView => ({
   composer: 'plan' as const,
   replying: false,
   entries: [],
@@ -49,7 +51,7 @@ describe('ConversationFeed', () => {
         attachments: [{ id: 'shot.png', name: 'shot.png', size: 3, path: '/files/run-1/attachments/shot.png' }],
       },
     ];
-    feed(flowView({ conversation: conversation({ entries }) }), entries);
+    feed(flowView(), entries, conversation({ entries }));
 
     await userEvent.click(screen.getByRole('button', { name: 'shot.png' }));
 
@@ -65,7 +67,7 @@ describe('ConversationFeed', () => {
       entry('reply-1', 'planner', 'Done:\n\n- first\n- second'),
       entry('message-2', 'person', 'Also add logging', 'pending'),
     ];
-    feed(flowView({ conversation: conversation({ entries }) }), entries);
+    feed(flowView(), entries, conversation({ entries }));
 
     const articles = screen.getAllByRole('article');
     expect(articles.map((item) => item.textContent)).toEqual([
@@ -88,7 +90,7 @@ describe('ConversationFeed', () => {
         retryAt: '2026-11-15T07:20:00.000Z',
       },
     };
-    feed(flowView({ conversation: conversation({ entries: [waiting] }) }), [waiting]);
+    feed(flowView(), [waiting], conversation({ entries: [waiting] }));
 
     const [article] = screen.getAllByRole('article');
     const time = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeStyle: 'short' }).format(new Date(iso));
@@ -112,7 +114,7 @@ describe('ConversationFeed', () => {
       ],
       next: null,
     });
-    feed(flowView({ revision: 3, conversation: conversation({ replying: true }) }));
+    feed(flowView({ revision: 3 }), [], conversation({ replying: true }));
 
     expect(await screen.findByText('now')).toBeInTheDocument();
     expect(screen.queryByText(/Old words/)).toBeNull();
@@ -330,7 +332,7 @@ describe('ConversationFeed', () => {
       asked: 'Which pagination should I keep?',
       answered: 'Cursor, as in the brief.',
     };
-    feed(flowView({ conversation: conversation({ entries: [] }) }), [talk]);
+    feed(flowView(), [talk]);
 
     const line = screen.getByRole('button', {
       name: /Implement asked the planner: Which pagination should I keep; the answer was: Cursor, as in the brief\./,
@@ -350,7 +352,7 @@ describe('ConversationFeed', () => {
       reply: 'Done, the page uses a cursor.',
       link: 'epic-1-git-retry',
     };
-    feed(flowView({ conversation: conversation({ entries: [info] }) }), [info]);
+    feed(flowView(), [info], conversation({ entries: [info] }));
 
     expect(
       screen.getByText('Maksym → git-retry: use a cursor Reply: Done, the page uses a cursor.'),
@@ -390,6 +392,7 @@ describe('ConversationFeed', () => {
         stateReason: { code: 'STEP_FAILED', message: 'the agent stopped' },
       }),
       [],
+      conversation(),
       onResume,
     );
 
@@ -442,6 +445,7 @@ describe('ConversationFeed', () => {
         stateReason: { code: 'CI_NOT_RUN', message: line, on: 'person' },
       }),
       [],
+      conversation(),
       onResume,
     );
 
@@ -513,10 +517,10 @@ describe('ConversationFeed', () => {
       feed(
         flowView({
           updatedAt: at('13:00'),
-          conversation: conversation({ entries, questions: [asked('q1', '12:25')] }),
           items: [{ kind: 'question', id: 'q1', label: 'Which database?', answer: 'Use Postgres' }],
         }),
         entries,
+        conversation({ entries, questions: [asked('q1', '12:25')] }),
       );
       const articles = screen.getAllByRole('article');
       expect(articles[0].textContent).toContain('Answered');
@@ -530,10 +534,10 @@ describe('ConversationFeed', () => {
       const entries = [{ ...entry('message-1', 'person', 'Later words'), at: at('12:44') }];
       feed(
         flowView({
-          conversation: conversation({ entries, questions: [asked('q1', '12:25')] }),
           items: [{ kind: 'question', id: 'q1', label: 'Which database?', answer: '' }],
         }),
         entries,
+        conversation({ entries, questions: [asked('q1', '12:25')] }),
       );
       const articles = screen.getAllByRole('article');
       expect(articles[0].textContent).toContain('Question for you');
@@ -542,16 +546,17 @@ describe('ConversationFeed', () => {
 
     it('opens at the newest entry, follows a new one at the bottom, and keeps the view when scrolled up', () => {
       const entries = [entry('m1', 'person', 'One')];
-      const flow = flowView({ conversation: conversation({ entries }) });
+      const flow = flowView();
+      const idleView = conversation({ entries });
       const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(1000);
-      const view = feed(flow, entries);
+      const view = feed(flow, entries, idleView);
       height.mockRestore();
       const log = screen.getByRole('log', { name: 'Conversation' });
       expect(log.scrollTop).toBe(1000);
 
       const more = [...entries, entry('m2', 'person', 'Two')];
       sized(log, 1200, 1000);
-      view.rerender(<ConversationFeed flow={flow} entries={more} onResume={vi.fn()} />);
+      view.rerender(<ConversationFeed flow={flow} view={idleView} entries={more} onResume={vi.fn()} />);
       expect(log.scrollTop).toBe(1200);
       expect(screen.queryByRole('button', { name: 'New messages ↓' })).toBeNull();
 
@@ -559,7 +564,7 @@ describe('ConversationFeed', () => {
       fireEvent.scroll(log);
       const most = [...more, entry('m3', 'person', 'Three')];
       sized(log, 1400, 100);
-      view.rerender(<ConversationFeed flow={flow} entries={most} onResume={vi.fn()} />);
+      view.rerender(<ConversationFeed flow={flow} view={idleView} entries={most} onResume={vi.fn()} />);
       expect(log.scrollTop).toBe(100);
       fireEvent.click(screen.getByRole('button', { name: 'New messages ↓' }));
       expect(log.scrollTop).toBe(1400);
@@ -569,19 +574,20 @@ describe('ConversationFeed', () => {
     it('keeps the view and the New messages button when a reply starts or ends', () => {
       vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
       const entries = [entry('m1', 'person', 'One')];
-      const idle = flowView({ conversation: conversation({ entries }) });
-      const view = feed(idle, entries);
+      const idle = conversation({ entries });
+      const flow = flowView();
+      const view = feed(flow, entries, idle);
       const log = screen.getByRole('log', { name: 'Conversation' });
       sized(log, 1200, 100);
       fireEvent.scroll(log);
       const more = [...entries, entry('m2', 'person', 'Two')];
       sized(log, 1400, 100);
-      view.rerender(<ConversationFeed flow={idle} entries={more} onResume={vi.fn()} />);
+      view.rerender(<ConversationFeed flow={flow} view={idle} entries={more} onResume={vi.fn()} />);
       expect(screen.getByRole('button', { name: 'New messages ↓' })).toBeInTheDocument();
 
-      const replying = flowView({ conversation: conversation({ entries, replying: true }) });
-      view.rerender(<ConversationFeed flow={replying} entries={more} onResume={vi.fn()} />);
-      view.rerender(<ConversationFeed flow={idle} entries={more} onResume={vi.fn()} />);
+      const replying = conversation({ entries, replying: true });
+      view.rerender(<ConversationFeed flow={flow} view={replying} entries={more} onResume={vi.fn()} />);
+      view.rerender(<ConversationFeed flow={flow} view={idle} entries={more} onResume={vi.fn()} />);
       expect(screen.getByRole('log', { name: 'Conversation' })).toBe(log);
       expect(log.scrollTop).toBe(100);
       expect(screen.getByRole('button', { name: 'New messages ↓' })).toBeInTheDocument();
@@ -593,10 +599,10 @@ describe('ConversationFeed', () => {
       feed(
         flowView({
           updatedAt: at('12:30'),
-          conversation: conversation({ replying: true, entries, questions: [asked('q1', '12:25')] }),
           items: [{ kind: 'question', id: 'q1', label: 'Which database?', answer: '' }],
         }),
         entries,
+        conversation({ replying: true, entries, questions: [asked('q1', '12:25')] }),
       );
       const articles = screen.getAllByRole('article');
       expect(articles[0].textContent).toContain('Question for you');

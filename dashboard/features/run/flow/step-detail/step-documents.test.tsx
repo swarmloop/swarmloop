@@ -38,7 +38,6 @@ function documents(overrides: Partial<ComponentProps<typeof StepDocuments>> = {}
     logs: '',
     document: '',
     runKey: 'run-1',
-    files: { images: [], attachments: [], checkFiles: [] },
     events: [],
     issues: new Map(),
     ...overrides,
@@ -204,16 +203,12 @@ describe('StepDocuments', () => {
       { step: 'checks' },
     );
 
-    it('draws one total chart, then the commands, then the transcript', () => {
+    it('draws the transcript only: the chart and the command rows belong to the Status tab', () => {
       documents({ shownChecks: [], visit: finished, commands: rows, events: [serverChecks] });
 
-      const chart = screen.getByRole('button', { name: /^Resources:/ });
-      const list = screen.getByRole('list', { name: 'Check commands' });
-      const transcript = screen.getByTestId('transcript-feed');
-      expect(screen.getAllByRole('button', { name: /^Resources:/ })).toHaveLength(1);
-      expect(screen.queryByText(/^command 0/)).toBeNull();
-      expect(chart.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(list.compareDocumentPosition(transcript) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByTestId('transcript-feed')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Resources' })).toBeNull();
+      expect(screen.queryByRole('list', { name: 'Check commands' })).toBeNull();
     });
 
     it('keeps no raw result document and no Server checks card in a finished visit', () => {

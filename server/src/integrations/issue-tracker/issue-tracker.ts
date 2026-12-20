@@ -1,5 +1,4 @@
 import type { Connection } from '../connection';
-import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 import type { IssueBundle } from './issue-bundle';
 
 export interface IssueTracker {
@@ -9,11 +8,7 @@ export interface IssueTracker {
   secrets?(): string[];
   /** The ticket keys this tracker recognizes in plain text. Without a configured tracker, none. */
   ticketKeys(text: string, login?: string | null): Promise<string[]>;
-  fetch(
-    key: string,
-    runDir: string,
-    login?: string | null,
-  ): Promise<{ bundle: IssueBundle; httpCalls: HttpCallDraft[] }>;
+  fetch(key: string, runDir: string, login?: string | null): Promise<{ bundle: IssueBundle }>;
 }
 
 /** A run id typed as a Jira key keeps that meaning, whatever the text says. */

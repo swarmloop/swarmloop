@@ -17,7 +17,7 @@ export function RunDelivery({ delivery }: { delivery: DeliveryView[] }): ReactEl
     return null;
   }
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mb: 0.5 }}>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
       {delivery.map((entry) => (
         <Typography key={entry.repo} variant="body2" color="text.secondary">
           {`${entry.repo} · ${WORDS[entry.state]}`}

@@ -92,7 +92,6 @@ function visit(step: string, status: string, callIds: number[], documents: Visit
     usd: 0.42,
     samples: [{ sampledAt: AT, cpuPercent: 12.5, rssBytes: 2048, source: 'agent' }],
     callIds,
-    httpCalls: [],
     document: null,
     documents,
     resumed: false,
@@ -200,11 +199,15 @@ export async function readRecordedRoutes(
   for (const key of [DONE_RUN, RUNNING_RUN, FAILED_RUN, WAITING_RUN, EPIC, SUBTASK]) {
     await read(`run.${key}`, `/runs/${key}`);
   }
+  for (const key of [DONE_RUN, RUNNING_RUN, FAILED_RUN, EPIC]) {
+    await read(`run.${key}.conversation`, `/runs/${key}/conversation`);
+    await read(`run.${key}.brief`, `/runs/${key}/brief`);
+  }
+  await read(`run.${EPIC}.document`, `/runs/${EPIC}/documents/requirements`);
   for (const key of [DONE_RUN, RUNNING_RUN, FAILED_RUN]) {
     const step = key === DONE_RUN ? 'code-review' : 'implement';
     await read(`run.${key}.step`, `/runs/${key}/steps/${step}`);
     await read(`run.${key}.events`, `/runs/${key}/events`);
-    await read(`run.${key}.history`, `/runs/${key}/history`);
     for (const id of callsOf[key]) await read(`run.${key}.call-${id}`, `/runs/${key}/calls/${id}/texts`);
   }
   await read('stats', `/stats?days=0&tz=${TZ}`);

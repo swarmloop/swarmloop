@@ -1,6 +1,6 @@
-import { RunScreen } from '../../../../features/run';
+import { RunWithBrief } from './run-with-brief';
 
 export default async function RunPage({ params }: { params: Promise<{ key: string }> }): Promise<React.ReactElement> {
   const { key } = await params;
-  return <RunScreen runKey={decodeURIComponent(key)} />;
+  return <RunWithBrief runKey={decodeURIComponent(key)} />;
 }

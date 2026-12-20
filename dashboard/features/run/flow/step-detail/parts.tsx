@@ -20,14 +20,6 @@ export function StepLoading(): ReactElement {
   return <Skeleton variant="rounded" height={240} aria-label="Loading the step" sx={{ mt: 3 }} />;
 }
 
-export function EventsError({ text }: { text: string }): ReactElement {
-  return (
-    <Typography color="error" sx={{ mt: 2 }}>
-      {text}
-    </Typography>
-  );
-}
-
 /** Calls `onTop` when something inside is scrolled to its top: the stored log then reads the part before it. */
 export function LoadEarlier({ onTop, children }: { onTop: () => void; children: ReactNode }): ReactElement {
   return (

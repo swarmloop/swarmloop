@@ -5,13 +5,16 @@ import type { RunsPage } from '@contract/views/run-list';
 import type { ReadinessView } from '@contract/views/readiness';
 import type { BacklogSubtaskView, BacklogView } from '@contract/backlog/backlog';
 import type { BacklogFiguresView } from '@contract/backlog/figures';
-import type { FlowView, HistoryView, StepView } from '@contract/api';
+import type { FlowView, StepView } from '@contract/api';
+import type { ConversationView } from '@contract/backlog/plan-chat';
+import type { RunBriefView } from '@contract/views/run-brief';
 import type { StepEventPage } from '@contract/steps/step-events';
 import { STEPS } from '@contract/steps/steps';
 import { answer } from './fixture-api';
 import { LISTED_BACKLOG_NAMES, MERGED_EPIC_SLUG } from './fixtures/backlog-fixtures';
 import { reviewLog } from './fixtures/review-log';
 import { DRAWN_RUN_KEYS } from './fixtures/listed-runs';
+import { EPIC_KEY } from './fixtures/epic-fixtures';
 import { ACTIVE_RUN_KEYS, LISTED_RUN_KEYS } from './fixtures/run-fixtures';
 
 describe('the fixture API', () => {
@@ -56,7 +59,7 @@ describe('the fixture API', () => {
   it('answers the page and the chat of a listed run and of a listed backlog', async () => {
     const flow = (await answer(`/runs/${LISTED_RUN_KEYS[17]}`)).body as FlowView;
     expect(flow).toMatchObject({ key: 'run-listed-18', sentence: 'Title of run-listed-18 is running.' });
-    for (const path of ['events', 'files', 'history', 'steps/implement', 'steps/implement/log']) {
+    for (const path of ['events', 'files', 'steps/implement', 'steps/implement/log']) {
       expect((await answer(`/runs/${LISTED_RUN_KEYS[0]}/${path}`)).status).toBe(200);
     }
     const backlog = (await answer(`/backlogs/${LISTED_BACKLOG_NAMES[14]}`)).body as BacklogView;
@@ -194,12 +197,59 @@ describe('the fixture API', () => {
   it('answers the run with every step of the flow and one view for each', async () => {
     const flow = (await answer('/runs/run-working')).body as FlowView;
     expect(flow.phases.flatMap((phase) => phase.steps.map((step) => step.name))).toEqual([...STEPS]);
-    expect(flow.conversation?.entries.map((entry) => entry.role)).toEqual(['person', 'planner']);
+    expect(flow).not.toHaveProperty('conversation');
+    expect(flow.brief).toEqual({ planned: false });
+    const conversation = (await answer('/runs/run-working/conversation')).body as ConversationView;
+    expect(conversation.entries.map((entry) => entry.role)).toEqual(['person', 'planner']);
     for (const name of STEPS) {
       const { status, body } = await answer(`/runs/run-working/steps/${name}`);
       expect(status).toBe(200);
       expect((body as StepView).step).toBe(name);
     }
+  });
+
+  it('shapes the working run as the picture draws it: attempt 6 running a command, four returns, five figures and samples', async () => {
+    const flow = (await answer('/runs/run-working')).body as FlowView;
+    expect(flow.phases.flatMap((phase) => phase.steps).find((step) => step.name === 'implement')?.attempts).toBe(6);
+    expect(flow.returns.map((entry) => [entry.from, entry.count])).toEqual([['code-review', 4]]);
+    expect(flow).toMatchObject({ startedBy: 'inshop', metrics: { tokens: 14_200_000, usd: 10.32 } });
+    expect(flow.mainAtStart).toEqual([{ repository: 'swarmloop', state: 'red' }]);
+    const implement = (await answer('/runs/run-working/steps/implement')).body as StepView;
+    const running = implement.visits.at(-1);
+    expect(implement.visits).toHaveLength(6);
+    expect(running).toMatchObject({ attempt: 6, status: 'running', now: { command: expect.any(String) } });
+    expect(running?.samples.length).toBeGreaterThan(10);
+    expect(implement.descriptor.agent?.model).toBe('claude-sonnet-5-5');
+    expect(flow.updatedAt).toBe('2026-01-01T11:31:00.000Z');
+    const board = Object.fromEntries(flow.phases.flatMap((phase) => phase.steps).map((step) => [step.name, step]));
+    expect([board.plan.attempts, board.checks.attempts, board['implement-improve'].attempts]).toEqual([9, 4, 4]);
+    expect(board['code-review']).toMatchObject({ status: 'returned', attempts: 4 });
+    const checks = (await answer('/runs/run-working/steps/checks')).body as StepView;
+    expect(checks.visits[0].preparedMs).toBeGreaterThan(0);
+    expect(checks.commands?.length).toBeGreaterThan(0);
+  });
+
+  it('answers the epic with its subtasks in several states, a merge queue and, in its brief, decisions and a plan', async () => {
+    const flow = (await answer(`/runs/${EPIC_KEY}`)).body as FlowView;
+    expect(flow.tasks?.map((task) => task.status)).toEqual([
+      'merged',
+      'blocked',
+      'running',
+      'green',
+      'waiting',
+      'merged',
+    ]);
+    expect(flow.tasks?.[1].run?.stateReason?.code).toBe('NEEDS_ANSWERS');
+    expect(flow.mergeQueue).toEqual([{ id: 'd', title: 'Add the time zone setting' }]);
+    expect(flow).toMatchObject({ taskLine: expect.any(String), epic: { usd: 12.5 }, planRevision: { version: 1 } });
+    expect(flow).not.toHaveProperty('decisions');
+    const brief = (await answer(`/runs/${EPIC_KEY}/brief`)).body as RunBriefView;
+    expect(brief.decisions.map((decision) => decision.task)).toEqual([
+      'Store times in UTC',
+      'Show the times in the list',
+    ]);
+    expect(brief.requirements?.plan?.items).toHaveLength(2);
+    expect((await answer(`/runs/${EPIC_KEY}/steps/implement`)).status).toBe(200);
   });
 
   it('answers the events of one step, or of every step without a step query', async () => {
@@ -231,11 +281,24 @@ describe('the fixture API', () => {
     expect((await answer('/runs/run-working/steps/nonsense/transcript')).status).toBe(404);
   });
 
-  it('answers the files, the history and the settings of the pages', async () => {
-    const history = (await answer('/runs/run-working/history')).body as HistoryView;
-    expect(history.launches.length).toBeGreaterThan(0);
+  it('answers the files and the settings of the pages', async () => {
     expect((await answer('/runs/run-working/files')).body).toMatchObject({ images: expect.any(Array) });
     expect((await answer('/settings')).body).toMatchObject({ runtimes: expect.any(Array) });
+  });
+
+  it('answers the conversation, the brief and the stored documents of the run', async () => {
+    expect((await answer('/runs/run-working/conversation')).body).toMatchObject({ composer: 'plan', questions: [] });
+    expect((await answer('/runs/run-working/brief')).body).toMatchObject({
+      brief: { planned: false },
+      requirements: { title: 'PROJ-30 Ship the field' },
+      planRevision: { version: 1 },
+      decisions: [],
+    });
+    expect((await answer('/runs/run-working/documents/requirements')).body).toMatchObject({
+      kind: 'requirements',
+      createdAt: expect.any(String),
+    });
+    expect((await answer('/runs/run-working/documents/coverage')).status).toBe(404);
   });
 
   it('answers 404 to another run and to a step that is none', async () => {

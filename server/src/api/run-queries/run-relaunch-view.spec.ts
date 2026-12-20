@@ -25,7 +25,7 @@ async function relaunchedSubtask(app: Awaited<ReturnType<typeof seededBoot>>, ke
 }
 
 describe('the run view of a rebased run', () => {
-  it('shows one relaunch in the run page and the history, with its steps waiting to run', async () => {
+  it('shows one relaunch in the run page, with its steps waiting to run', async () => {
     const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-relaunch-view-')));
     try {
       await relaunchedSubtask(app, 'proj-r1');
@@ -41,9 +41,6 @@ describe('the run view of a rebased run', () => {
       const statuses = Object.fromEntries(flow.phases.flatMap((phase) => phase.steps).map((s) => [s.name, s.status]));
       expect(statuses).toMatchObject({ commit: 'idle', 'merge-request': 'idle', pipeline: 'idle' });
       expect(flow.returns).toEqual([]);
-      const history = await queries.readHistory('proj-r1');
-      expect(history.relaunches).toEqual([expect.objectContaining(expected)]);
-      expect(history.launches).toHaveLength(2);
     } finally {
       await app.close();
     }

@@ -13,7 +13,7 @@ import type { ReviewerSteps } from '../run-view/visits/reviewer-steps';
 import { commandViewsOf, reviewChecks } from '../run-view/visits/visit-parts';
 import { STEP_KINDS } from '../run-view/run-view.types';
 import { requireRun, type stepMeta } from './run';
-import { stepVisits, type StepVisitDeps } from './visit-reads/step-visits';
+import { stepVisits, type StepVisitDeps } from './step-visits';
 
 /** What the page of a step reads from. */
 interface StepDetailSources {

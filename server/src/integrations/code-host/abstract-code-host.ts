@@ -1,6 +1,6 @@
 import type { RemoteRepository, RepositoryOwner } from '../../contract/api';
 import type { Clock } from '../../core/clock';
-import { FetchFailed, type HttpCallDraft } from '../../core/errors/swarmloop-error';
+import { FetchFailed } from '../../core/errors/swarmloop-error';
 import { AbstractMergeRequests } from './abstract-merge-requests';
 import type { CodeHostEnv, HostCall } from './calls/host-calls';
 import { providerMessage } from './calls/provider-message';
@@ -27,88 +27,75 @@ export abstract class AbstractCodeHost extends AbstractMergeRequests implements 
 
   abstract diagnoseMissingPipeline(ref: PipelineRef): Promise<PipelineDiagnosis>;
 
-  abstract startPipeline(ref: PipelineRef, reason: string): Promise<{ httpCalls: HttpCallDraft[] }>;
+  abstract startPipeline(ref: PipelineRef, reason: string): Promise<void>;
 
-  abstract setDraft(project: string, iid: number, draft: boolean): Promise<{ httpCalls: HttpCallDraft[] }>;
+  abstract setDraft(project: string, iid: number, draft: boolean): Promise<void>;
 
-  abstract readDefaultHead(project: string): Promise<{ branch: string; sha: string; httpCalls: HttpCallDraft[] }>;
+  abstract readDefaultHead(project: string): Promise<{ branch: string; sha: string }>;
 
-  abstract readBranchHead(ref: PipelineRef): Promise<{ sha: string; httpCalls: HttpCallDraft[] }>;
+  abstract readBranchHead(ref: PipelineRef): Promise<{ sha: string }>;
 
-  abstract readMergeMethods(project: string): Promise<{ methods: MergeMethod[]; httpCalls: HttpCallDraft[] }>;
+  abstract readMergeMethods(project: string): Promise<{ methods: MergeMethod[] }>;
 
-  abstract readAuthor(
-    login: string,
-  ): Promise<{ name: string | null; email: string | null; httpCalls: HttpCallDraft[] }>;
+  abstract readAuthor(login: string): Promise<{ name: string | null; email: string | null }>;
 
-  async deleteBranch(project: string, branch: string): Promise<{ httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async deleteBranch(project: string, branch: string): Promise<void> {
     try {
       const { root, headers } = this.credentials();
-      const response = await this.send(this.deleteCall(root, project, branch), headers, calls);
+      const response = await this.send(this.deleteCall(root, project, branch), headers);
       if (response.status !== 404 && response.status !== 422) {
-        this.assertStatus(response, calls, this.failure);
+        this.assertStatus(response, this.failure);
       }
-      return { httpCalls: calls };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readCurrentUser(): Promise<{ httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readCurrentUser(): Promise<void> {
     try {
       const { root, headers } = this.credentials();
-      await this.readJson(this.userUrl(root), headers, calls);
-      return { httpCalls: calls };
+      await this.readJson(this.userUrl(root), headers);
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async listRepositories(
-    page: number,
-  ): Promise<{ repositories: RemoteRepository[]; more: boolean; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async listRepositories(page: number): Promise<{ repositories: RemoteRepository[]; more: boolean }> {
     try {
       const { root, headers } = this.credentials();
-      const rows = await this.hostJson(this.repositories.listUrl(root, page, PAGE_SIZE), headers, calls);
+      const rows = await this.hostJson(this.repositories.listUrl(root, page, PAGE_SIZE), headers);
       if (!Array.isArray(rows)) {
-        throw new FetchFailed('repository list failed', calls);
+        throw new FetchFailed('repository list failed');
       }
       const repositories = (rows as unknown[]).flatMap((row) => this.repositories.repositoryOf(row) ?? []);
-      return { repositories, more: rows.length >= PAGE_SIZE, httpCalls: calls };
+      return { repositories, more: rows.length >= PAGE_SIZE };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async listOwners(): Promise<{ owners: RepositoryOwner[]; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async listOwners(): Promise<{ owners: RepositoryOwner[] }> {
     try {
       const { root, headers } = this.credentials();
-      const owners = await this.repositories.readOwners(root, (url) => this.hostJson(url, headers, calls));
-      return { owners, httpCalls: calls };
+      const owners = await this.repositories.readOwners(root, (url) => this.hostJson(url, headers));
+      return { owners };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async createRepository(
-    draft: CreateRepositoryDraft,
-  ): Promise<{ repository: RemoteRepository; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async createRepository(draft: CreateRepositoryDraft): Promise<{ repository: RemoteRepository }> {
     try {
       const { root, headers } = this.credentials();
       const { url, payload } = this.repositories.createRequest(root, draft);
-      const body = await this.hostJson(url, { ...headers, 'Content-Type': 'application/json' }, calls, payload);
+      const body = await this.hostJson(url, { ...headers, 'Content-Type': 'application/json' }, payload);
       const repository = this.repositories.repositoryOf(body);
       if (!repository) {
-        throw new FetchFailed('repository create failed', calls);
+        throw new FetchFailed('repository create failed');
       }
-      return { repository, httpCalls: calls };
+      return { repository };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
@@ -124,22 +111,19 @@ export abstract class AbstractCodeHost extends AbstractMergeRequests implements 
 
   abstract cloneUrl(project: string): string;
 
-  abstract readBranchPipeline(
-    ref: PipelineRef,
-    jobs?: boolean,
-  ): Promise<{ snapshot: PipelineSnapshot | null; httpCalls: HttpCallDraft[] }>;
+  abstract readBranchPipeline(ref: PipelineRef, jobs?: boolean): Promise<{ snapshot: PipelineSnapshot | null }>;
 
   abstract ciEnabled(project: string): Promise<boolean>;
 
-  abstract readBranchHasPipeline(ref: PipelineRef): Promise<{ found: boolean; httpCalls: HttpCallDraft[] }>;
+  abstract readBranchHasPipeline(ref: PipelineRef): Promise<{ found: boolean }>;
 
-  abstract readJobTrace(project: string, jobId: number): Promise<{ trace: string; httpCalls: HttpCallDraft[] }>;
+  abstract readJobTrace(project: string, jobId: number): Promise<{ trace: string }>;
 
-  abstract cancelPipeline(project: string, id: number): Promise<{ httpCalls: HttpCallDraft[] }>;
+  abstract cancelPipeline(project: string, id: number): Promise<void>;
 
-  abstract rerunFailedJobs(project: string, id: number): Promise<{ httpCalls: HttpCallDraft[] }>;
+  abstract rerunFailedJobs(project: string, id: number): Promise<void>;
 
-  abstract readRunNotes(project: string, id: number): Promise<{ notes: string; httpCalls: HttpCallDraft[] }>;
+  abstract readRunNotes(project: string, id: number): Promise<{ notes: string }>;
 
   abstract matchesOrigin(origin: string): boolean;
 
@@ -164,18 +148,13 @@ export abstract class AbstractCodeHost extends AbstractMergeRequests implements 
   protected abstract deleteCall(root: string, project: string, branch: string): HostCall;
 
   /** A JSON read or POST whose refusal carries the host's message, and the permission needed when the token is rejected. */
-  private async hostJson(
-    url: string,
-    headers: Record<string, string>,
-    calls: HttpCallDraft[],
-    body?: string,
-  ): Promise<unknown> {
-    const response = await this.hostRequest(url, headers, calls, body === undefined ? {} : { method: 'POST', body });
+  private async hostJson(url: string, headers: Record<string, string>, body?: string): Promise<unknown> {
+    const response = await this.hostRequest(url, headers, body === undefined ? {} : { method: 'POST', body });
     if (response.status < 200 || response.status >= 300) {
       const message = providerMessage(response.body) || `repository request failed: HTTP ${response.status}`;
       const rejected = response.status === 401 || response.status === 403;
-      throw new FetchFailed(rejected ? `${message} (needs ${this.repositories.needs})` : message, calls);
+      throw new FetchFailed(rejected ? `${message} (needs ${this.repositories.needs})` : message, response.status);
     }
-    return this.parse(response.body, calls);
+    return this.parse(response.body);
   }
 }

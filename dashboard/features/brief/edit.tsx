@@ -32,6 +32,7 @@ export function BriefEdit({
         saved.current = true;
         onView(next);
       }}
+      onUnchanged={() => onDone(false)}
       onDone={() => onDone(saved.current)}
     />
   );

@@ -1,6 +1,8 @@
+import type { StepEventDraft } from '../contract/steps/step-events';
+import { runInStepScope } from '../core/output/step-event-scope';
 import { nextTryAt } from '../contract/states/waits';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
-import { HostUnavailable, type HttpCallDraft } from '../core/errors/swarmloop-error';
+import { HostUnavailable } from '../core/errors/swarmloop-error';
 import { HOST_RETRY_MS, request } from './http';
 
 type Answer = number | Error | { status: number; retryAfter?: string; body?: string };
@@ -40,7 +42,7 @@ describe('request retry policy', () => {
     },
     random: () => 1,
   };
-  const call = (calls: HttpCallDraft[] = []) => request(clock, URL_, {}, calls, {}, timing);
+  const call = () => request(clock, URL_, {}, {}, timing);
   beforeEach(() => {
     sleeps.length = 0;
   });
@@ -81,8 +83,7 @@ describe('request retry policy', () => {
 
   it('gives up after 5 tries with HostUnavailable and a next try 5 minutes after the last', async () => {
     const fetched = scriptedFetch([503]);
-    const calls: HttpCallDraft[] = [];
-    const error = await call(calls).catch((caught: unknown) => caught);
+    const error = await call().catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(HostUnavailable);
     expect(error).toMatchObject({
       host: 'api.example.com',
@@ -95,7 +96,7 @@ describe('request retry policy', () => {
 
   describe('a 2xx answer that the host hook names as its own error', () => {
     const hostError = (body: Buffer): string | null => (body.toString() === 'broken' ? 'host broke' : null);
-    const callHooked = () => request(clock, URL_, {}, [], { hostError }, timing);
+    const callHooked = () => request(clock, URL_, {}, { hostError }, timing);
 
     it('retries it and returns the answer that follows', async () => {
       const fetched = scriptedFetch([
@@ -136,11 +137,43 @@ describe('request retry policy', () => {
     await expect(call()).rejects.toMatchObject({ detail: 'fetch failed' });
   });
 
-  it('records one call without the secret, whatever the number of tries', async () => {
-    scriptedFetch([502, 502, 200]);
-    const calls: HttpCallDraft[] = [];
-    await call(calls);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({ statusCode: 200, url: 'https://api.example.com/x' });
+  describe('the http.call step event', () => {
+    const recorded = async (run: () => Promise<unknown>): Promise<StepEventDraft[]> => {
+      const events: StepEventDraft[] = [];
+      await runInStepScope(
+        {
+          runId: 1,
+          attemptId: 'attempt-1',
+          step: 'commit',
+          root: '/srv/root',
+          clock,
+          sink: (event) => {
+            events.push(event);
+            return Promise.resolve();
+          },
+        },
+        () => run().catch(() => undefined),
+      );
+      return events;
+    };
+
+    it('records one call without the secret, whatever the number of tries', async () => {
+      scriptedFetch([502, 502, 200]);
+      const events = await recorded(call);
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        kind: 'http.call',
+        method: 'GET',
+        statusCode: 200,
+        url: 'https://api.example.com/x',
+      });
+    });
+
+    it('records the status of the last try when the tries run out', async () => {
+      scriptedFetch([503]);
+      const events = await recorded(call);
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({ kind: 'http.call', statusCode: 503, url: 'https://api.example.com/x' });
+    });
   });
 });

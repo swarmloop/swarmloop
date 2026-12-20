@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   backlogChatPath,
   backlogTabOf,
-  historyPath,
-  historyVisitOf,
   runPath,
   runViewOf,
   settingsPath,
   settingsSectionOf,
+  tabOf,
+  tabWords,
 } from './view-paths';
 
 const none = { step: null, attempt: null, check: null };
@@ -39,35 +39,11 @@ describe('run paths', () => {
     expect(runViewOf('/runs/k/plan/x/check')).toEqual({ step: 'plan', attempt: null, check: null });
     expect(runViewOf('/backlogs/k/plan')).toEqual(none);
   });
-
-  it('does not read history as a step', () => {
-    expect(runViewOf('/runs/k/history')).toEqual(none);
-    expect(runViewOf('/runs/k/history/implement/2')).toEqual(none);
-  });
 });
 
 describe('malformed paths', () => {
   it('keeps a segment with a bare % as written', () => {
     expect(runViewOf('/runs/k/100%')).toEqual({ step: '100%', attempt: null, check: null });
-  });
-});
-
-describe('history paths', () => {
-  it('round-trips a visit', () => {
-    const path = historyPath('k', { step: 'code-review-a b', attempt: 2 });
-    expect(path).toBe('/runs/k/history/code-review-a%20b/2');
-    expect(historyVisitOf(path)).toEqual({ step: 'code-review-a b', attempt: 2 });
-  });
-
-  it('writes the bare history and reads no visit from it', () => {
-    expect(historyPath('k')).toBe('/runs/k/history');
-    expect(historyVisitOf('/runs/k/history')).toBeNull();
-  });
-
-  it('needs a step and a numeric attempt', () => {
-    expect(historyVisitOf('/runs/k/history/implement')).toBeNull();
-    expect(historyVisitOf('/runs/k/history/implement/x')).toBeNull();
-    expect(historyVisitOf('/runs/k/implement/2')).toBeNull();
   });
 });
 
@@ -95,5 +71,23 @@ describe('settings paths', () => {
   it('gives null without a section', () => {
     expect(settingsSectionOf('/settings')).toBeNull();
     expect(settingsSectionOf('/runs/k')).toBeNull();
+  });
+});
+
+describe('run tab word', () => {
+  it('reads each tab from the tab word and writes it back', () => {
+    for (const tab of ['subtasks', 'status', 'output', 'planner', 'brief'] as const) {
+      expect(tabOf(new URLSearchParams(tabWords(tab)))).toBe(tab);
+    }
+  });
+
+  it('reads no tab for a missing or an unknown word', () => {
+    expect(tabOf(new URLSearchParams())).toBeNull();
+    expect(tabOf(new URLSearchParams('tab=history'))).toBeNull();
+  });
+
+  it('is kept apart from the step, attempt and check path words', () => {
+    expect(runViewOf('/runs/k/implement/2/Tests')).toEqual({ step: 'implement', attempt: 2, check: 'Tests' });
+    expect(tabOf(new URLSearchParams('tab=output&other=1'))).toBe('output');
   });
 });

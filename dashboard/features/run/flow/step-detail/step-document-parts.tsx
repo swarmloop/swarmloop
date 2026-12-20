@@ -7,7 +7,7 @@ import type { CheckCommandView, StepView } from '@contract/api';
 import type { InterruptionNote } from '@contract/states/interruption';
 import type { StepEvent } from '@contract/steps/step-events';
 import { logMessages } from '@contract/readable-log/readable-log';
-import { LogTranscript } from '../../history/log-transcript';
+import { LogTranscript } from '../../logs/log-transcript';
 import type { AgentRole } from '../../transcript/cards/agent-card';
 import { AgentLogPanel, Exchanges, type AgentLog } from '../../transcript/agent-log';
 import { DocumentBody } from '../../transcript/details/document-detail';

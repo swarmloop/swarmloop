@@ -1,1 +1,1 @@
-export { BriefPanel } from './panel';
+export { PartsTab } from './parts-tab';

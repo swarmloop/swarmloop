@@ -1,13 +1,13 @@
 import type { AgentCallView } from './steps/agent-call';
 import type { Effort } from './steps/effort';
 import type { RunEta } from './views/eta';
-import type { RunBrief, RunDependencyChip } from './views/run-brief';
+import type { RunDependencyChip } from './views/run-brief';
 import type { MergeOutcome, RunAction, RunOutcome, RunState, StateReason } from './states/run-state';
 import type { InterruptionNote } from './states/interruption';
 import type { TaskEntry } from './steps/task-entry';
 import type { RunBacklog } from './backlog/backlog';
 import type { Role } from './people/people';
-import type { ConversationView } from './backlog/plan-chat';
+import type { PlanRevision } from './backlog/plan-chat';
 import type { RelaunchView } from './commands/relaunch';
 import type { DeliveryView } from './documents/delivery';
 import type { AttachmentRef } from './documents/attachments';
@@ -110,20 +110,6 @@ export interface LaunchView {
   createdAt: string;
 }
 
-/** One decision of the contract's log, in words. The ids are for a tooltip, never for visible text. */
-export interface DecisionView {
-  /** The task's title, or `Plan` for a line the server wrote with no task. */
-  task: string;
-  /** ISO time; null when none was stored. */
-  at: string | null;
-  /** The decision in words, without the item id prefix. */
-  text: string;
-  /** The task's id; '' when none. */
-  taskId: string;
-  /** The contract item id the decision names; null when none. */
-  item: string | null;
-}
-
 /** What one repository's main was at a run's start. */
 export interface MainAtStart {
   repository: string;
@@ -165,18 +151,16 @@ export interface FlowView {
   taskLine?: string;
   /** The tasks that are done with green CI and wait for their merge, in plan order. */
   mergeQueue?: { id: string; title: string }[];
-  /** The `decisions:` the planner gave in the contract, one entry each. Missing when there are none. */
-  decisions?: DecisionView[];
-  /** The plan chat, always filled by the server. */
-  conversation?: ConversationView;
+  /** The latest revision of the plan chat's plan, beside the tasks it marks. Missing when the plan has none. */
+  planRevision?: PlanRevision;
   /** The runs this run waits for. */
   dependsOn: RunDependencyChip[];
   /** The runs that wait for this run. */
   neededBy: RunDependencyChip[];
   /** Set while the run's last pass failed; null or absent when it did not. */
   lastPassFailure?: LastPassFailure | null;
-  /** What the run was asked to do, always filled. */
-  brief: RunBrief;
+  /** Of what the run was asked to do, only whether it is planned; the brief and plan have their own read. */
+  brief: { planned: boolean };
   resume: 'ready' | 'need-answers' | 'running' | 'blocked' | 'done';
   state: RunState;
   stateReason: StateReason | null;
@@ -257,6 +241,10 @@ export interface VisitView {
   durationMs: number;
   /** What the run waited for between the end of the visit before and this visit's first event. */
   preparedMs?: number | null;
+  /** The command a live visit runs now and when it started. Absent for a stored visit or when no command is open. */
+  now?: { command: string; since: string };
+  /** The server command that took longest in a wait before the visit of over 30 s. Absent when there was no such wait. */
+  slowestPrepared?: { command: string; ms: number };
   tokensIn: number;
   tokensOut: number;
   usd: number;
@@ -325,34 +313,12 @@ export interface StepView {
   filesRemoved: boolean;
 }
 
-export interface HistoryView {
-  /** The run's old files were removed: its full transcripts and its CPU and memory samples are gone. */
-  filesRemoved: boolean;
-  /** Relaunches after a rebase, oldest first. */
-  relaunches?: RelaunchView[];
-  launches: LaunchView[];
-  documents: { kind: string; attempt: number; body: string; createdAt: string }[];
-  files: { name: string; path: string; body: string | null }[];
-  exchanges: (AgentCallView & { stepStatId: number })[];
-  /** `ciOnly`: a pipeline return where CI failed and the checks of the same content had passed. */
-  loops: { counter: string; attempt: number; reason: string; ciOnly?: true; createdAt: string }[];
-  calls: { method: string; url: string; statusCode: number | null; durationMs: number; error: string | null }[];
-  samples: { stepStatId: number; at: string; cpu: number; memory: number; source: string }[];
-  stats: {
-    /** What `VisitView` says of a visit's log. A stored visit's attempt is where to read it. */
-    attemptId: string | null;
-    logBytes: number;
-    id: number;
-    step: string;
-    attempt: number;
-    model: string | null;
-    durationMs: number;
-    usd: number;
-    tokensIn: number;
-    tokensOut: number;
-    cpuPeak: number;
-    memPeak: number;
-  }[];
+/** The latest stored document of one kind of a run. */
+export interface DocumentView {
+  kind: string;
+  body: string;
+  /** ISO time the document was stored. */
+  createdAt: string;
 }
 
 /** The projects a new run can use. */

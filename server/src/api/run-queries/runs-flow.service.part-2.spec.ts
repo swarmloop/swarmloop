@@ -13,6 +13,7 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 
+import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunQueriesService } from './run-queries.service';
 
 import { loggedCall, save, visit } from '../../testing/runs.spec-helpers';
@@ -27,6 +28,38 @@ function reviewLog(decision: 'ok' | 'return'): string {
 const decided = (decision: 'ok' | 'return') => ({ launched: true, ended: true, said: [reviewLog(decision)] });
 
 describe('runs api', () => {
+  it('gives the page of a planned run only whether it is planned, and the page of an epic no decisions', async () => {
+    const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-runs-trim-')));
+    try {
+      const runs = app.get(RunRepository);
+      const queries = app.get(RunQueriesService);
+      const planned = await save(runs, 'proj-t1', 'plan', 'waiting');
+      planned.state = 'waiting';
+      planned.stateReason = JSON.stringify({ code: 'NOT_STARTED', message: 'Waits', on: 'backlog' });
+      await storeRun(runs, planned);
+      const epic = await save(runs, 'proj-t2', 'implement', 'running');
+      const documents = app.get(DocumentRepository);
+      await documents.putDocument(
+        epic,
+        'requirements',
+        JSON.stringify({ prompt: 'x', plan: { items: ['x'], decision: 'approve' } }),
+      );
+      const task = { id: 'a', title: 'A', description: '', depends: [], files: [], proof: '', status: 'running' };
+      await documents.putDocument(epic, 'subtasks', JSON.stringify([task]));
+      await documents.putDocument(epic, 'contract', 'decisions:\n- subtask a: store UTC\n');
+
+      const page = await queries.flow('proj-t1');
+      expect(page.brief).toEqual({ planned: true });
+      expect(page).not.toHaveProperty('conversation');
+      const split = await queries.flow('proj-t2');
+      expect(split.tasks).toHaveLength(1);
+      expect(split).not.toHaveProperty('decisions');
+      expect((await queries.brief('proj-t2')).decisions).toHaveLength(1);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('numbers a reviewer by its own visits, not the shared code-review round', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-review-numbers-'));
     const app = await seededBoot(root);

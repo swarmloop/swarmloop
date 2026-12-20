@@ -12,14 +12,12 @@ import { MilestonePanel } from '../features/backlogs';
 import { usePhone } from '../lib/appearance/use-phone';
 import { ReadinessProvider, ReadinessStatus, useReadiness } from '../features/readiness';
 import { PlannerPanel } from '../features/planner';
-import { BriefPanel } from '../features/brief';
 import { NewRunDialog } from '../features/run';
 import { RemoveRunDialog, RunColumn, RunHandover, RunsListProvider, useRuns } from '../features/runs';
 import {
   Account,
   MainNav,
   PauseBanner,
-  SIDE_PANEL_WIDTH,
   Shell,
   SidePanelHost,
   SidePanelProvider,
@@ -28,7 +26,6 @@ import {
   useNewRun,
   usePageHold,
   useSelectedBacklog,
-  useSidePanel,
 } from '../features/shell';
 import { DashboardHeader } from './dashboard-header';
 import { hostOf } from './login/hosts';
@@ -89,7 +86,6 @@ function DashboardFrame({
 
   const onBacklogs = /^\/backlogs(\/|$)/.test(pathname);
   const phone = usePhone();
-  const { panel } = useSidePanel();
   const [listOpen, setListOpen] = useState(false);
   // A link in the drawer (the main nav, the account menu) opens another page: the list must not cover it.
   useEffect(() => setListOpen(false), [pathname]);
@@ -180,7 +176,6 @@ function DashboardFrame({
         component="main"
         sx={{
           ml: phone ? 0 : `${DrawerWidth}px`,
-          mr: phone || panel === null ? 0 : `${SIDE_PANEL_WIDTH}px`,
           minHeight,
           minWidth: 0,
         }}
@@ -193,7 +188,6 @@ function DashboardFrame({
       </Box>
       <SidePanelHost />
       <PlannerPanel />
-      <BriefPanel />
       <RemoveRunDialog run={pendingRemove} onClose={() => setPendingRemove(null)} onConfirm={confirmRemove} />
       <NewRunDialog
         open={open}

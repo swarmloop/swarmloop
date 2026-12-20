@@ -9,10 +9,7 @@ import type { StepEvent } from '@contract/steps/step-events';
 import { PlanRevisionContext } from '../../conversation/entries/revision-marks';
 import type { AgentRole } from '../../transcript/cards/agent-card';
 import type { IssueLinks } from '../../transcript/model/model';
-import { CheckCommands } from './check-commands';
 import { CheckButtons, LegacyDocuments, LegacyLog, VisitFeed } from './step-document-parts';
-import { StepChart } from './step-chart';
-import type { RunFilesView } from '@contract/documents/run-files';
 
 /** The note of each interrupted attempt. The map keeps its identity while the notes are the same, as the visits are copied on every live update. */
 function useStableNotes(visits: StepView['visits'] | undefined): ReadonlyMap<string, InterruptionNote> {
@@ -34,7 +31,6 @@ function useStableNotes(visits: StepView['visits'] | undefined): ReadonlyMap<str
 
 export function StepDocuments({
   runKey,
-  files,
   events,
   issues,
   shownChecks,
@@ -53,7 +49,6 @@ export function StepDocuments({
   planRevision = null,
 }: {
   runKey: string;
-  files: RunFilesView;
   /** What the step recorded: null while it is read, empty for a visit from before events were kept. */
   events: StepEvent[] | null;
   /** The issues of the whole run, for the link from a card to the window the issue came from. */
@@ -81,19 +76,10 @@ export function StepDocuments({
   planRevision?: PlanRevision | null;
 }): ReactElement {
   const interruptions = useStableNotes(visits);
-  const recorded = events !== null && events.length > 0;
   const legacy = events?.length === 0;
   return (
     <PlanRevisionContext.Provider value={planRevision}>
       <CheckButtons shownChecks={shownChecks} check={check} setCheck={setCheck} />
-      <StepChart
-        visit={visit}
-        total={commands !== undefined}
-        restarted={restarted}
-        feed={events === null || recorded}
-        filesRemoved={filesRemoved}
-      />
-      {commands ? <CheckCommands runKey={runKey} files={files} commands={commands} visit={visit} now={now} /> : null}
       <VisitFeed
         runKey={runKey}
         events={events}

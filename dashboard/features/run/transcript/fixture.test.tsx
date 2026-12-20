@@ -1,21 +1,20 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useEffect } from 'react';
-import { createTheme } from '@mui/material/styles';
 import { describe, expect, it, vi } from 'vitest';
 import type { StepEvent } from '@contract/steps/step-events';
 import { StepDocuments } from '../flow/step-detail/step-documents';
-import { getHistory, getRunTranscript } from '../../../lib/endpoints/endpoints';
+import { getDocument, getRunTranscript } from '../../../lib/endpoints/endpoints';
 import { receive } from '../../../test/environment/fake-socket';
 import { LiveBridgeProvider, useLiveActions } from '../../shell';
-import { historyView, transcriptMessage, transcriptPage, visitView } from '../../../test/fixtures/fixtures';
+import { transcriptMessage, transcriptPage, visitView } from '../../../test/fixtures/fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
 import { commandEvents, stepEvent } from '../../../test/fixtures/step-events';
 import type { AgentRole } from './cards/agent-card';
 import { TranscriptFeed } from './feed';
 import { issueLinks } from './model/model';
 
-vi.mock('../../../lib/endpoints/endpoints', () => ({ getHistory: vi.fn(), getRunTranscript: vi.fn() }));
+vi.mock('../../../lib/endpoints/endpoints', () => ({ getDocument: vi.fn(), getRunTranscript: vi.fn() }));
 vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 function Watching({ children }: { children: ReactNode }) {
@@ -255,14 +254,28 @@ describe('the step window for a fixture run', () => {
     expect(screen.getByText('Watched branch is not available')).toBeInTheDocument();
   });
 
-  it('folds the session and the context into the agent card, and shows the cost in its footer', async () => {
-    const user = userEvent.setup({ delay: null });
+  it('folds the session into the agent card, and shows the cost in its footer', () => {
     feed(fixtureRun());
 
     expect(screen.getByText('claude · opus · new chat: no stored chat')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Show context' }));
-    expect(screen.getByText('Context: prompt 2.3k chars, requirements 0.4k, workspace: swarmloop')).toBeInTheDocument();
     expect(screen.getByText(/3k in · 900 out · \$0\.40/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show context' })).not.toBeInTheDocument();
+  });
+
+  it('opens the launch context of the agent from Prompt and context, and has no button without one', async () => {
+    const user = userEvent.setup({ delay: null });
+    feed(fixtureRun());
+
+    await user.click(screen.getByRole('button', { name: 'Prompt and context' }));
+    const dialog = screen.getByRole('dialog', { name: 'Prompt and context' });
+    expect(
+      within(dialog).getByText('Context: prompt 2.3k chars, requirements 0.4k, workspace: swarmloop'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText('claude · opus · new chat: no stored chat')).toBeInTheDocument();
+
+    cleanup();
+    feed([stepEvent(1, { kind: 'agent.launched', ...launch })]);
+    expect(screen.queryByRole('button', { name: 'Prompt and context' })).not.toBeInTheDocument();
   });
 
   it('names the role, runtime and model of the agent, and the subtask tier', () => {
@@ -284,7 +297,7 @@ describe('the step window for a fixture run', () => {
     expect(screen.getByText('tools: all')).toBeInTheDocument();
   });
 
-  it('shows the exit of a failed agent tool as muted text on its row, and no problem', () => {
+  it('shows a failed agent tool as a row with a failed mark and its result when opened, and no problem', async () => {
     feed([
       stepEvent(1, { kind: 'agent.launched', ...launch }),
       stepEvent(2, {
@@ -297,23 +310,34 @@ describe('the step window for a fixture run', () => {
       }),
     ]);
 
-    const row = screen.getByText(/^shell npm test/);
-    expect(row).toHaveTextContent('exit 1');
-    expect(row).toHaveStyle({ color: createTheme().palette.text.secondary });
+    const row = screen.getByRole('button', { name: /npm test/ });
+    expect(within(row).getByRole('img', { name: 'failed' })).toBeInTheDocument();
+    expect(row).toHaveTextContent('1s');
+    await userEvent.setup({ delay: null }).click(row);
+    expect(screen.getByText('exit 1')).toBeInTheDocument();
     expect(screen.queryByRole('article', { name: /Error/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /problem/ })).not.toBeInTheDocument();
   });
 
-  it('lists the tool calls in order, eight first, and the rest on `show all`', async () => {
-    const user = userEvent.setup({ delay: null });
+  it('lists every tool call in order as a row, with the message of the agent as a line of its own', () => {
     feed(fixtureRun());
 
-    const listed = screen.getAllByText(/^shell npm run step-/).map((node) => node.textContent ?? '');
-    expect(listed).toHaveLength(8);
-    expect(listed.map((text) => /step-(\d)/.exec(text)?.[1])).toEqual(['0', '1', '2', '3', '4', '5', '6', '7']);
-    await user.click(screen.getByRole('button', { name: 'show all 11' }));
-    expect(screen.getAllByText(/^shell npm run step-/)).toHaveLength(10);
+    const listed = screen.getAllByRole('button', { name: /npm run step-/ }).map((node) => node.textContent ?? '');
+    expect(listed).toHaveLength(10);
+    expect(listed.map((text) => /step-(\d)/.exec(text)?.[1])).toEqual([
+      '0',
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+      '8',
+      '9',
+    ]);
     expect(screen.getByText('All steps ran.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /show all/ })).not.toBeInTheDocument();
   });
 
   it('says that tool details are not available when a runtime recorded only messages', () => {
@@ -368,13 +392,11 @@ describe('the step window for a fixture run', () => {
 });
 
 describe('the requirements input card', () => {
-  const history = historyView({
-    documents: [{ kind: 'requirements', attempt: 1, body: requirements, createdAt: '2026-01-01T00:00:00.000Z' }],
-  });
+  const stored = { kind: 'requirements', body: requirements, createdAt: '2026-01-01T00:00:00.000Z' };
 
   it('shows the ticket as its title, one meta line, and the structured document on request', async () => {
     const user = userEvent.setup({ delay: null });
-    vi.mocked(getHistory).mockResolvedValue(history);
+    vi.mocked(getDocument).mockResolvedValue(stored);
     feed(fixtureRun().slice(0, 3));
 
     expect(screen.getAllByText('Requirements').length).toBeGreaterThan(0);
@@ -426,7 +448,6 @@ describe('a running agent step with events', () => {
     return (
       <StepDocuments
         runKey="run-1"
-        files={{ images: [], attachments: [], checkFiles: [] }}
         events={events}
         issues={new Map()}
         shownChecks={[]}

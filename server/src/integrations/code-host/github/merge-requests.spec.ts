@@ -30,8 +30,6 @@ describe('github merge requests', () => {
       'https://api.github.com/repos/acme/demo/pulls?state=open&head=acme%3Afeature%2FPROJ-1-ship&per_page=20',
     );
     expect(seen[0]?.headers.Authorization).toBe(`Bearer ${TOKEN}`);
-    expect(JSON.stringify(result.httpCalls)).not.toContain(TOKEN);
-    expect(result.httpCalls[0]?.provider).toBe('github');
   });
 
   it('uses the enterprise api root', async () => {
@@ -146,9 +144,8 @@ describe('github merge requests', () => {
 
     it('makes no call to change a pull request when none is open', async () => {
       const seen = mockFetch([[]]);
-      const result = await service().startPipeline(ref, 'why');
+      await service().startPipeline(ref, 'why');
       expect(seen.map((call) => call.method)).toEqual(['GET']);
-      expect(result.httpCalls).toHaveLength(1);
     });
   });
 
@@ -263,7 +260,7 @@ describe('github merge requests', () => {
       expect(seen[0]?.method).toBe('DELETE');
       expect(seen[0]?.url).toBe('https://api.github.com/repos/acme/demo/git/refs/heads/feature/PROJ-1-ship');
       mockFetch([{ message: 'Reference does not exist' }], 422);
-      await expect(service().deleteBranch('acme/demo', 'feature/PROJ-1-ship')).resolves.toBeDefined();
+      await expect(service().deleteBranch('acme/demo', 'feature/PROJ-1-ship')).resolves.toBeUndefined();
     });
   });
 });

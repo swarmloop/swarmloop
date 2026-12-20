@@ -81,35 +81,12 @@ async function finishedRun(flow: FlowHarness): Promise<void> {
     tokensOut: 0,
     usd: 0,
     samples: [{ sampledAt: at, cpuPercent: 80, rssBytes: 500 * MB, source: '0' }],
-    httpCalls: [
-      {
-        provider: 'gitlab',
-        method: 'GET',
-        url: 'https://gitlab.example/api/v4/projects',
-        statusCode: 200,
-        durationMs: 40,
-        error: null,
-      },
-      {
-        provider: 'gitlab',
-        method: 'POST',
-        url: 'https://gitlab.example/api/v4/pipelines',
-        statusCode: 500,
-        durationMs: 90,
-        error: 'server error',
-      },
-    ],
     document: null,
     resumed: false,
     callIds: [checkCall],
   });
   // The visit and its call come after the run is done: its figures are worked out again, not read from those stored at done.
   await flow.app.app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = $1`, [KEY]);
-}
-
-/** The part of the figures this spec reads: the history's resource samples and HTTP calls. */
-interface Figures {
-  history: { samples: number; calls: number };
 }
 
 async function rows(flow: FlowHarness, table: string): Promise<number> {
@@ -167,9 +144,8 @@ describe('retention of a finished run', () => {
       mkdirSync(join(folder, 'logs'), { recursive: true });
       writeFileSync(join(folder, 'logs', 'checks-a-command-0-log.txt'), 'out\n');
       const runs = flow.app.app.get(RunRepository);
-      const recorded = (await figuresOf(flow.app, KEY)) as Figures;
-      expectGolden('run-figures', recorded, RECORDED);
-      const heavy = ['step_events', 'resource_samples', 'http_calls', 'agent_exchange_texts'];
+      expectGolden('run-figures', await figuresOf(flow.app, KEY), RECORDED);
+      const heavy = ['step_events', 'resource_samples', 'agent_exchange_texts'];
       const counts = async () => Promise.all(heavy.map((table) => rows(flow, table)));
       const kept = await counts();
       expect(kept.every((count) => count > 0)).toBe(true);
@@ -192,15 +168,9 @@ describe('retention of a finished run', () => {
       const passed = await dailyPass(flow, 41);
       expect(existsSync(folder)).toBe(false);
       expect((await runs.findRun(KEY))?.filesRemovedAt).toBe(passed);
-      expect(await counts()).toEqual([0, 0, 0, 0]);
-      // The resource chart and the HTTP call log are the two things the pass removes from the history; every other figure is as recorded.
-      const after = (await figuresOf(flow.app, KEY)) as Figures;
-      expect(after.history).toMatchObject({ samples: 0, calls: 0 });
-      expectGolden(
-        'run-figures',
-        { ...after, history: { ...after.history, samples: recorded.history.samples, calls: recorded.history.calls } },
-        RECORDED,
-      );
+      expect(await counts()).toEqual([0, 0, 0]);
+      // The pass removes the heavy rows only: every figure is as recorded.
+      expectGolden('run-figures', await figuresOf(flow.app, KEY), RECORDED);
     } finally {
       jest.restoreAllMocks();
       await flow.close();

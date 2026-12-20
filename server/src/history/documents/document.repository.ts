@@ -79,7 +79,7 @@ export class DocumentRepository {
     return (await this.latestDocument(key, kind))?.body ?? null;
   }
 
-  async latestDocument(key: string, kind: string): Promise<{ id: number; body: string } | null> {
+  async latestDocument(key: string, kind: string): Promise<{ id: number; body: string; createdAt: string } | null> {
     const runId = await this.runIdOf(key);
     if (runId === null) {
       return null;
@@ -88,7 +88,7 @@ export class DocumentRepository {
       where: { runId, kind },
       order: { id: 'DESC' },
     });
-    return found ? { id: found.id, body: found.body } : null;
+    return found ? { id: found.id, body: found.body, createdAt: found.createdAt } : null;
   }
 
   /** The body of the latest document of `kind` that was stored before the document `beforeId`. Null when there is none. */

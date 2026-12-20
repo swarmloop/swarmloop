@@ -257,27 +257,19 @@ describe.each([
     name: 'github',
     make: github,
     label: 'GitHub',
-    api: 'https://github.example/api/v3/repos/acme/demo',
     rejection: ['! [remote rejected] main -> main (protected branch hook declined)'],
   },
   {
     name: 'gitlab',
     make: gitlab,
     label: 'GitLab',
-    api: 'https://gitlab.example/api/v4/projects/1',
     rejection: ['remote: GitLab: You are not allowed to push code to protected branches'],
   },
-])('code host identity: $name', ({ name, make, label, api, rejection }) => {
+])('code host identity: $name', ({ name, make, label, rejection }) => {
   it('declares its name and label', () => {
     const { host } = make(false);
     expect(host.name).toBe(name);
     expect(host.label).toBe(label);
-  });
-
-  it('labels a call of its API with its name and leaves a redirect to another host unlabeled', () => {
-    const { host } = make(false);
-    expect(host.classifyCall(api)).toBe(name);
-    expect(host.classifyCall('https://objects.example/log.zip')).toBeNull();
   });
 
   it('picks the line that explains a refused push', () => {

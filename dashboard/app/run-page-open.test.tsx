@@ -7,7 +7,8 @@ import { answer } from '../test/fixture-api';
 import { emitted, receive, resetFakeSocket } from '../test/environment/fake-socket';
 import { fakeIntersectionObserver } from '../test/environment/intersection-observer';
 import { mediaWidth } from '../test/environment/viewport';
-import { RUN_KEY, runFlow, runStep } from '../test/fixtures/run-fixtures';
+import { RUN_KEY, runFlow } from '../test/fixtures/run-fixtures';
+import { runStep } from '../test/fixtures/run-steps';
 import { QueryWrapper } from '../test/render/query-wrapper';
 import { DashboardShell } from './dashboard-shell';
 

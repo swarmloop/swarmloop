@@ -2,14 +2,12 @@ import type { SampleDraft, VisitDraft } from '../../history/visits/visit';
 import type { ErrorCode } from '../../contract/reasons/error-codes';
 import type { KillReason } from '../../core/errors/kill-reason';
 import type { RequirementsWrite } from '../../integrations/requirements-source/requirements-source';
-import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 import type { Artifact } from '../contract/artifact';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { ArtifactValue } from '../contract/step-contract';
 
 export interface RequirementsFinish {
   written: RequirementsWrite;
-  calls: HttpCallDraft[];
   outcome: 'ok' | 'failed' | 'waiting';
   exitCode: number;
   message: string;
@@ -33,7 +31,6 @@ export function requirementsVisit(samples: SampleDraft[], input: RequirementsFin
     usd: input.written.usd,
     samples,
     callIds: input.written.callIds,
-    httpCalls: input.calls,
     resumed: input.written.resumed,
   };
 }

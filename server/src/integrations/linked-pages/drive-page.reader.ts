@@ -10,10 +10,13 @@ export class DrivePageReader implements PageReader {
   }
 
   async read(url: string, context: PageReadContext): Promise<IssuePage> {
+    let status: number | null = null;
     try {
-      const loaded = await loadDrive(url, (exportUrl) =>
-        request(context.clock, exportUrl, { Accept: '*/*' }, context.calls),
-      );
+      const loaded = await loadDrive(url, async (exportUrl) => {
+        const response = await request(context.clock, exportUrl, { Accept: '*/*' });
+        status = response.status;
+        return response;
+      });
       return {
         source: 'drive',
         id: loaded.id,
@@ -28,7 +31,7 @@ export class DrivePageReader implements PageReader {
         throw error;
       }
       const message = error instanceof Error ? error.message : `drive is not readable: ${url}`;
-      throw new FetchFailed(message, context.calls);
+      throw new FetchFailed(message, status);
     }
   }
 }

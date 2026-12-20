@@ -11,8 +11,10 @@ import {
   sendSignInCode,
   startSignIn,
   testIntegration,
+  getBrief,
   getCallTexts,
-  getHistory,
+  getConversation,
+  getDocument,
   getProviders,
   getSession,
   logout,
@@ -141,7 +143,9 @@ describe('endpoints', () => {
     await listRuns({ part: 'active', q: '' });
     await getFlow('a/b');
     await getStep('run-1', 'code review');
-    await getHistory('run-1');
+    await getConversation('run-1');
+    await getBrief('run 1');
+    await getDocument('run-1', 'requirements');
     await getCallTexts('run 1', 7);
     await listProjects();
     await getOverview('week', -60);
@@ -151,7 +155,9 @@ describe('endpoints', () => {
       ['/runs?part=active'],
       ['/runs/a%2Fb'],
       ['/runs/run-1/steps/code%20review'],
-      ['/runs/run-1/history'],
+      ['/runs/run-1/conversation'],
+      ['/runs/run%201/brief'],
+      ['/runs/run-1/documents/requirements'],
       ['/runs/run%201/calls/7/texts'],
       ['/checkouts/projects'],
       ['/overview?range=week&tz=-60'],

@@ -13,7 +13,7 @@ import { BUBBLE_WIDTH } from './tokens';
 import { TranscriptFeed } from './feed';
 
 vi.mock('../../../lib/endpoints/endpoints', () => ({
-  getHistory: vi.fn(),
+  getDocument: vi.fn(),
   getStepEvents: vi.fn(),
   resumeRun: vi.fn(),
   uploadFile: vi.fn(),
@@ -60,7 +60,12 @@ describe('Bubble', () => {
     [400, BUBBLE_WIDTH.phone],
   ])('gives every bubble of a lane the same width at %ipx', (width, expected) => {
     windowOf(width);
-    feed([input(1, 'plan'), input(2, 'diff'), artifact, ...commandEvents(10, 's', { executable: 'make' })]);
+    feed([
+      input(1, 'plan'),
+      input(2, 'diff'),
+      artifact,
+      ...commandEvents(10, 's', { executable: 'make', exitCode: 1, actor: 'server' }),
+    ]);
 
     const bubbles = screen.getAllByRole('article');
     expect(bubbles).toHaveLength(4);
@@ -76,13 +81,21 @@ describe('Bubble', () => {
       at: '2026-11-15T07:11:43.444Z',
       state: 'taken' as const,
     };
-    render(<ConversationFeed flow={flowView()} entries={[person]} onResume={vi.fn()} />, {
-      wrapper: ({ children }) => (
-        <QueryWrapper>
-          <LiveBridgeProvider>{children}</LiveBridgeProvider>
-        </QueryWrapper>
-      ),
-    });
+    render(
+      <ConversationFeed
+        flow={flowView()}
+        view={{ composer: 'plan', replying: false, entries: [person], revisions: [], questions: [] }}
+        entries={[person]}
+        onResume={vi.fn()}
+      />,
+      {
+        wrapper: ({ children }) => (
+          <QueryWrapper>
+            <LiveBridgeProvider>{children}</LiveBridgeProvider>
+          </QueryWrapper>
+        ),
+      },
+    );
     expect(shrink()).toBe('0');
     cleanup();
 
@@ -97,10 +110,10 @@ describe('Bubble', () => {
 
   it('does not change the width of a bubble for a 300-character command', () => {
     windowOf(1280);
-    feed([...commandEvents(1, 's', { executable: 'curl', args: ['x'.repeat(300)] })]);
+    feed(commandEvents(1, 's', { executable: 'curl', args: ['x'.repeat(300)], exitCode: 1, actor: 'server' }));
     const long = widthOf(screen.getByRole('article'));
     document.body.replaceChildren();
-    feed([...commandEvents(1, 's', { executable: 'ls' })]);
+    feed(commandEvents(1, 's', { executable: 'ls', exitCode: 1, actor: 'server' }));
 
     expect(widthOf(screen.getByRole('article'))).toBe(long);
     expect(long).toBe(BUBBLE_WIDTH.wide);
@@ -131,7 +144,7 @@ describe('Bubble', () => {
 
   it('is a polite log, and every detail toggle says whether it is open', async () => {
     const user = userEvent.setup({ delay: null });
-    feed([...commandEvents(1, 's', { executable: 'ls', output: 'a\nb' }), artifact]);
+    feed([...commandEvents(1, 's', { executable: 'ls', output: 'a\nb', exitCode: 1, actor: 'server' }), artifact]);
 
     const log = screen.getByRole('log');
     expect(log).toHaveAttribute('aria-live', 'polite');

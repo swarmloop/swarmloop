@@ -85,7 +85,6 @@ export class RunLifecycle implements OnApplicationBootstrap {
                 tokensOut: 0,
                 usd: 0,
                 samples: [],
-                httpCalls: [],
                 document: null,
                 documents: [{ kind: 'error', fileName: '', body: `${failure.message}\n` }],
                 resumed: false,

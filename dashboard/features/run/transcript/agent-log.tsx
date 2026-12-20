@@ -2,8 +2,8 @@ import { type ReactElement, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import type { AgentCallView } from '@contract/steps/agent-call';
-import { LogTranscript } from '../history/log-transcript';
-import { useRawLog } from '../history/use-raw-log';
+import { LogTranscript } from '../logs/log-transcript';
+import { useRawLog } from '../logs/use-raw-log';
 import { CallAccordion } from './call-accordion';
 import { DETAIL } from './tokens';
 

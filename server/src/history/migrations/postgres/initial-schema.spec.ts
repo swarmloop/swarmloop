@@ -94,11 +94,13 @@ async function sqliteIndexes(dataSource: DataSource, table: string): Promise<str
 
 async function readSqlite(file: string, booleans: Set<string>): Promise<Schema> {
   const dataSource = await new DataSource(sqliteMigrationOptions(file)).initialize();
+  // The SQLite list is frozen and still creates http_calls, which the PostgreSQL migration 1800900000000 drops.
+  const dropped = ['http_calls'];
   const schema: Schema = { columns: new Map(), primaryKeys: [], indexes: [], foreignKeys: [] };
   const tables = await dataSource.query<{ name: string }[]>(
     `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'migrations'`,
   );
-  for (const { name: table } of tables) {
+  for (const { name: table } of tables.filter(({ name }) => !dropped.includes(name))) {
     const rows = await dataSource.query<Row[]>(`PRAGMA table_info("${table}")`);
     const primaryCount = rows.filter((row) => Number(row.pk) > 0).length;
     for (const row of rows) {

@@ -101,7 +101,6 @@ export async function flakyOnPass(
       continue;
     }
     const passed = await host.readJobTrace(item.project, passing.id);
-    ctx.calls.push(...passed.httpCalls);
     found.push({
       project: item.project,
       test: item.job,

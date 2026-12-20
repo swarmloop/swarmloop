@@ -16,14 +16,7 @@ import type { VisitDraft } from './visit';
 import { touchBacklog } from '../backlog/rows/change-times';
 import { isUniqueViolation } from '../database/driver-errors';
 import { insertVisit, nextAttempt, tablesOf } from './visit-insert';
-import {
-  StepStatEntity,
-  ResourceSampleEntity,
-  AgentExchangeEntity,
-  HttpCallEntity,
-  DocumentEntity,
-  RunEntity,
-} from '../entities';
+import { StepStatEntity, ResourceSampleEntity, AgentExchangeEntity, DocumentEntity, RunEntity } from '../entities';
 
 export { LIMIT_VISIT } from './visit-insert';
 
@@ -57,7 +50,6 @@ export class VisitRepository {
     @InjectRepository(StepStatEntity) private readonly stepStats: Repository<StepStatEntity>,
     @InjectRepository(ResourceSampleEntity) private readonly samples: Repository<ResourceSampleEntity>,
     @InjectRepository(AgentExchangeEntity) private readonly exchanges: Repository<AgentExchangeEntity>,
-    @InjectRepository(HttpCallEntity) private readonly httpCalls: Repository<HttpCallEntity>,
     @InjectRepository(DocumentEntity) private readonly documents: Repository<DocumentEntity>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly calls: AgentCallRepository,

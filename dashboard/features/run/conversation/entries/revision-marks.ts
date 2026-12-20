@@ -1,3 +1,5 @@
+'use client';
+
 import { createContext } from 'react';
 import type { PlanRevision } from '@contract/backlog/plan-chat';
 
@@ -6,14 +8,6 @@ export const PlanRevisionContext = createContext<PlanRevision | null>(null);
 
 /** What the latest revision did to an item. */
 export type RevisionMark = 'added' | 'changed';
-
-/** The revision with the highest version, or null for a run whose plan never changed. */
-export function latestRevision(revisions: PlanRevision[] | undefined): PlanRevision | null {
-  return (revisions ?? []).reduce<PlanRevision | null>(
-    (latest, item) => (latest === null || item.version > latest.version ? item : latest),
-    null,
-  );
-}
 
 const MARKER = /^\s*(?:[-*+]|\d+[.)]|#+)?\s*/;
 

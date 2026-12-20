@@ -79,7 +79,7 @@ describe('commit step on a clean tree', () => {
   /** A pushed head with a ci_rerun pending, on a host whose last pipeline of the branch is red. */
   async function rerunWorld(
     key: string,
-    rerun: (project: string, id: number) => Promise<{ httpCalls: never[] }>,
+    rerun: (project: string, id: number) => Promise<void>,
   ): Promise<{ app: Awaited<ReturnType<typeof boot>>; tree: string; head: string; restore: () => void }> {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-commit-rerun-'));
     const tree = featureTree(root, key);
@@ -95,10 +95,9 @@ describe('commit step on a clean tree', () => {
     await seed(app, key, 'gitlab');
     const red = { id: 5, status: 'failed', url: '', jobs: [] };
     const host = {
-      readBranchHead: async () => ({ sha: head, httpCalls: [] }),
+      readBranchHead: async () => ({ sha: head }),
       readBranchPipeline: async () => ({
         snapshot: { ...red, runs: [red], checks: [] },
-        httpCalls: [],
       }),
       rerunFailedJobs: rerun,
     };
@@ -114,7 +113,6 @@ describe('commit step on a clean tree', () => {
     const asked: string[] = [];
     const { app, tree, head, restore } = await rerunWorld('PROJ-130', async (project, id) => {
       asked.push(`${project} ${id}`);
-      return { httpCalls: [] };
     });
     try {
       const done = await app.get(PipelineService).step('commit', 'PROJ-130');

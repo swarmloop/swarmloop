@@ -59,7 +59,7 @@ export class GithubAppService implements AppFlow {
   /** Trades the code GitHub redirected with for the app, and stores it encrypted. Returns the slug, which is not secret. */
   async convert(code: string, madeBy: string): Promise<string> {
     const url = `${githubEndpoints(this.config.env).api}/app-manifests/${encodeURIComponent(code)}/conversions`;
-    const response = await request(this.clock, url, GITHUB_HEADERS, [], {
+    const response = await request(this.clock, url, GITHUB_HEADERS, {
       method: 'POST',
       body: '',
     });
@@ -98,12 +98,10 @@ export class GithubAppService implements AppFlow {
     }
     try {
       const url = `${githubEndpoints(this.config.env).api}/app/installations/${encodeURIComponent(installationId)}`;
-      const response = await request(
-        this.clock,
-        url,
-        { ...GITHUB_HEADERS, Authorization: `Bearer ${this.appJwt(app)}` },
-        [],
-      );
+      const response = await request(this.clock, url, {
+        ...GITHUB_HEADERS,
+        Authorization: `Bearer ${this.appJwt(app)}`,
+      });
       const body = JSON.parse(response.body.toString('utf8')) as { account?: { login?: string } };
       return response.status < 400 ? (body.account?.login ?? null) : null;
     } catch {
@@ -120,7 +118,6 @@ export class GithubAppService implements AppFlow {
         this.clock,
         `${githubEndpoints(this.config.env).api}/users/${encodeURIComponent(owner)}`,
         GITHUB_HEADERS,
-        [],
       );
       return (
         response.status < 400 &&

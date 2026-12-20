@@ -34,7 +34,6 @@ import type { PipelineCheck, PipelineRef, PipelineJob, PipelineSnapshot } from '
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { RunHosts } from '../../integrations/code-host/run-hosts';
 
-import { type HttpCallDraft } from '../../core/errors/swarmloop-error';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
 export const TOKEN = 'super-secret-token';
@@ -93,17 +92,6 @@ export function job(id: number, name: string, allowFailure: boolean, status = 'f
   return { id, name, stage: 'test', status, allowFailure };
 }
 
-export function call(method: string): HttpCallDraft {
-  return {
-    provider: 'gitlab',
-    method,
-    url: 'https://gitlab.example/api/v4/projects/group%2Fdemo/pipelines',
-    statusCode: 200,
-    durationMs: 1,
-    error: null,
-  };
-}
-
 export function restore(key: string, value: string | undefined): void {
   if (value === undefined) {
     delete process.env[key];
@@ -127,7 +115,7 @@ export async function boot(
   read: jest.Mock,
   trace: jest.Mock,
   extra = 'PIPELINE_TIMEOUT_MS=0\n',
-  cancel: jest.Mock = jest.fn(() => Promise.resolve({ httpCalls: [] as HttpCallDraft[] })),
+  cancel: jest.Mock = jest.fn(() => Promise.resolve()),
   clock?: Clock,
   infra: {
     readBranchHead?: jest.Mock;
@@ -168,16 +156,14 @@ export async function boot(
         jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue({
           findMergeRequest: jest.fn(),
           openMergeRequest: jest.fn(),
-          readBranchHead: jest.fn((ref: PipelineRef) => Promise.resolve({ sha: ref.sha ?? '', httpCalls: [] })),
+          readBranchHead: jest.fn((ref: PipelineRef) => Promise.resolve({ sha: ref.sha ?? '' })),
           readBranchPipeline: read,
-          readDefaultHead: jest.fn((project: string) =>
-            Promise.resolve({ branch: 'main', sha: `${project}-main`, httpCalls: [] }),
-          ),
+          readDefaultHead: jest.fn((project: string) => Promise.resolve({ branch: 'main', sha: `${project}-main` })),
           ciEnabled: jest.fn(() => Promise.resolve(true)),
-          readBranchHasPipeline: jest.fn(() => Promise.resolve({ found: true, httpCalls: [] })),
+          readBranchHasPipeline: jest.fn(() => Promise.resolve({ found: true })),
           readJobTrace: trace,
           cancelPipeline: cancel,
-          diagnoseMissingPipeline: () => Promise.resolve({ reason: null, httpCalls: [] }),
+          diagnoseMissingPipeline: () => Promise.resolve({ reason: null }),
           ...infra,
         } as never);
         return registry;

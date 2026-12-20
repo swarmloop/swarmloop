@@ -1,5 +1,4 @@
 import { CODE_HOST_ENV_KEYS } from '../../../config/env/env.schema';
-import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { AbstractCodeHost, type CodeHostEnv, type HostCall } from '../abstract-code-host';
 import type { CodeHostAdapter } from '../adapter';
@@ -24,7 +23,6 @@ const rules: CodeHostRules = {
   label: LABEL,
   mergeRequestTemplates: ['.forge/merge_request_template.md'],
   pushRejection: remotePushRejection,
-  classifyCall: (url) => (new URL(url).pathname.startsWith('/api/v1/') ? NAME : null),
 };
 
 function endpointsOf(base: string): Endpoints {
@@ -68,10 +66,6 @@ class FakeThirdCodeHost extends AbstractCodeHost {
     super(env, clock, 'forge request failed', 'forge rejected the token');
   }
 
-  classifyCall(url: string): string | null {
-    return rules.classifyCall(url);
-  }
-
   pushRejection(lines: string[]): string | undefined {
     return rules.pushRejection(lines);
   }
@@ -95,30 +89,28 @@ class FakeThirdCodeHost extends AbstractCodeHost {
   }
 
   /** The forge lists the methods a repository allows in its own words. */
-  async readMergeMethods(project: string): Promise<{ methods: MergeMethod[]; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readMergeMethods(project: string): Promise<{ methods: MergeMethod[] }> {
     try {
       const { root, headers } = this.credentials();
-      const body = (await this.readJson(`${root}/repos/${project}`, headers, calls)) as {
+      const body = (await this.readJson(`${root}/repos/${project}`, headers)) as {
         merge_methods?: MergeMethod[];
       };
-      return { methods: body.merge_methods ?? [], httpCalls: calls };
+      return { methods: body.merge_methods ?? [] };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readAuthor(login: string): Promise<{ name: string | null; email: string | null; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readAuthor(login: string): Promise<{ name: string | null; email: string | null }> {
     try {
       const { root, headers } = this.credentials();
-      const user = (await this.readJson(`${root}/users/${login}`, headers, calls)) as {
+      const user = (await this.readJson(`${root}/users/${login}`, headers)) as {
         name?: string;
         noreply?: string;
       };
-      return { name: user.name ?? null, email: user.noreply ?? null, httpCalls: calls };
+      return { name: user.name ?? null, email: user.noreply ?? null };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 

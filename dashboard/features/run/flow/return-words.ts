@@ -11,9 +11,9 @@ export function returnLine(edge: ReturnEdge): string {
   return edge.words ? `${line} · ${edge.words}` : line;
 }
 
-/** The short note on a return line: the step that sent the work back and how many times. It names no target, because work only returns to implement. */
+/** The label of a return bracket: the step that sent the work back (`code review sent it back`) and how many times (`×2`). It names no target, because work only returns to implement. */
 export function returnTag(edge: ReturnEdge): { step: string; times: string } {
-  return { step: phaseLabel(edge.from), times: `×${edge.count}` };
+  return { step: `${phaseLabel(edge.from)} sent it back`, times: `×${edge.count}` };
 }
 
 /** Which returns made the visits of a step: `3 visits: code review sent it back once, checks sent it back 2 times`. */

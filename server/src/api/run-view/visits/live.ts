@@ -1,17 +1,27 @@
 import type { StepEventLog } from '../../../history/documents/step-event.log';
-import type { HistoryView, LaunchView, VisitView } from '../../../contract/api';
-import type { LoopEventEntity } from '../../../history/entities';
-import { readLoopDetail } from '../../../history/visits/loop-detail';
+import type { LaunchView, VisitView } from '../../../contract/api';
 import type { LiveSample } from '../../../contract/views/live';
 import { liveVisitKey } from '../../../contract/steps/visit-key';
 import { textSize } from '../../run-queries/log';
+import { slowestPrepared } from './prepared-wait';
+
+/** What the run waited between the end of the visit before and this attempt's first event, as the stored visit records it. Null when either is not known yet. */
+async function waitBefore(
+  events: Pick<StepEventLog, 'startedAt'>,
+  runId: number,
+  attemptId: string | null,
+  previousFinishedAt: string | null,
+): Promise<number | null> {
+  const first = attemptId && previousFinishedAt ? await events.startedAt(runId, attemptId) : null;
+  return first && previousFinishedAt ? Math.max(0, Date.parse(first) - Date.parse(previousFinishedAt)) : null;
+}
 
 /**
  * The visit of a step that runs now. Its log holds only the note that nothing is stored yet: what the agent has
  * stored is read by the paged transcript, never here, so this answer does not grow with the attempt.
  */
 export async function liveVisit(
-  events: Pick<StepEventLog, 'launchState'>,
+  events: Pick<StepEventLog, 'launchState' | 'openCommand' | 'slowestBefore' | 'startedAt'>,
   runId: number,
   step: string,
   attemptId: string | null,
@@ -19,10 +29,13 @@ export async function liveVisit(
   startedAt: string,
   now: number,
   samples: LiveSample[] = [],
+  previousFinishedAt: string | null = null,
 ): Promise<VisitView> {
   const stored = attemptId !== null && (await events.launchState(runId, step, attemptId)) !== 'none';
   const body = stored ? '' : 'waiting for output\n';
+  const open = attemptId === null ? null : await events.openCommand(runId, step, attemptId);
   const started = Date.parse(startedAt);
+  const preparedMs = await waitBefore(events, runId, attemptId, previousFinishedAt);
   return {
     id: -1,
     key: liveVisitKey(step, previousAttempt + 1),
@@ -31,6 +44,9 @@ export async function liveVisit(
     model: null,
     mode: null,
     durationMs: Number.isFinite(started) ? Math.max(0, now - started) : 0,
+    ...(preparedMs === null ? {} : { preparedMs }),
+    ...(open ? { now: open } : {}),
+    ...(await slowestPrepared(events, runId, attemptId, preparedMs)),
     tokensIn: 0,
     tokensOut: 0,
     usd: 0,
@@ -72,16 +88,4 @@ export function launchView(row: { phases: string; fromStep: string | null; creat
     phases = [];
   }
   return { phases, fromStep: row.fromStep, createdAt: row.createdAt };
-}
-
-/** A return of the history; `ciOnly` only when CI failed where the checks had passed. */
-export function loopView(loop: LoopEventEntity): HistoryView['loops'][number] {
-  const { counter, attempt, reason, createdAt } = loop;
-  return {
-    counter,
-    attempt,
-    reason,
-    ...(readLoopDetail(loop.detail).ciOnly ? { ciOnly: true as const } : {}),
-    createdAt,
-  };
 }

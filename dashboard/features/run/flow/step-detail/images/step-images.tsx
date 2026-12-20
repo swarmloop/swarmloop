@@ -15,10 +15,14 @@ export function StepImages({ files, step }: { files: RunFilesView; step: string 
     return null;
   }
   return (
-    <Box component="section" aria-label="Images" sx={{ mt: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+    <Box
+      component="section"
+      aria-label="Images"
+      sx={{ mt: 2, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 3, rowGap: 1 }}
+    >
       {groups.map((group) => (
         <Box key={group.heading}>
-          <Typography variant="subtitle2" component="h4" sx={{ mb: 0.5 }}>
+          <Typography variant="caption" color="text.secondary" component="h4" sx={{ display: 'block', mb: 0.5 }}>
             {group.heading}
           </Typography>
           <ImageThumbs images={group.images} />
@@ -26,7 +30,7 @@ export function StepImages({ files, step }: { files: RunFilesView; step: string 
       ))}
       {downloads.length > 0 ? (
         <Box>
-          <Typography variant="subtitle2" component="h4">
+          <Typography variant="caption" color="text.secondary" component="h4" sx={{ display: 'block', mb: 0.5 }}>
             Files sent with the task
           </Typography>
           <AttachedFiles files={downloads} />

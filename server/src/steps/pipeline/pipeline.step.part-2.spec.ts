@@ -21,18 +21,7 @@ import * as delays from '../../core/runtime/delay';
 import { clearGitFaults, failGit } from '../../testing/git-fault.spec-helpers';
 import { FetchFailed } from '../../core/errors/swarmloop-error';
 
-import {
-  gitRepo,
-  two,
-  shot,
-  job,
-  call,
-  restore,
-  boot,
-  fakeWait,
-  seed,
-  stampSettled,
-} from './pipeline.step.spec-helpers';
+import { gitRepo, two, shot, job, restore, boot, fakeWait, seed, stampSettled } from './pipeline.step.spec-helpers';
 
 /** `fakeWait` where the host also sleeps through the first wait. */
 function fakeWaitWithSleep(sleepMs: number) {
@@ -60,10 +49,10 @@ describe('pipeline step', () => {
     const previousTick = process.env.TICK_MS;
     const previousTimeout = process.env.PIPELINE_TIMEOUT_MS;
     const previousStart = process.env.PIPELINE_START_TIMEOUT_MS;
-    const trace = jest.fn(() => Promise.reject(new FetchFailed('gitlab pipeline failed', [call('GET')])));
+    const trace = jest.fn(() => Promise.reject(new FetchFailed('gitlab pipeline failed')));
     const app = await boot(
       root,
-      jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]), httpCalls: [call('GET')] })),
+      jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]) })),
       trace,
     );
     try {
@@ -97,8 +86,8 @@ describe('pipeline step', () => {
     let log = 'log A\n';
     const app = await boot(
       root,
-      jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]), httpCalls: [call('GET')] })),
-      jest.fn(() => Promise.resolve({ trace: log, httpCalls: [call('GET')] })),
+      jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]) })),
+      jest.fn(() => Promise.resolve({ trace: log })),
     );
     try {
       const ids: string[] = [];
@@ -133,11 +122,7 @@ describe('pipeline step', () => {
     let reads = 0;
     const read = jest.fn(() => {
       reads += 1;
-      return Promise.resolve(
-        reads === 1
-          ? { snapshot: null, httpCalls: [call('GET')] }
-          : { snapshot: shot('success', []), httpCalls: [call('GET')] },
-      );
+      return Promise.resolve(reads === 1 ? { snapshot: null } : { snapshot: shot('success', []) });
     });
     const app = await boot(root, read, jest.fn(), 'TICK_MS=1\nPIPELINE_TIMEOUT_MS=5000\n', undefined, clock);
     try {
@@ -158,7 +143,7 @@ describe('pipeline step', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-none-'));
     const clock = fakeWait();
     const started = clock.now();
-    const read = jest.fn(() => Promise.resolve({ snapshot: null, httpCalls: [call('GET')] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: null }));
     const previousTick = process.env.TICK_MS;
     const previousTimeout = process.env.PIPELINE_TIMEOUT_MS;
     const app = await boot(root, read, jest.fn(), 'TICK_MS=1\nPIPELINE_TIMEOUT_MS=30\n', undefined, clock);
@@ -187,7 +172,7 @@ describe('pipeline step', () => {
 
   it('waits for CI when the host reports CI and no run starts, whatever the host says of the request', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-configured-'));
-    const read = jest.fn(() => Promise.resolve({ snapshot: null, httpCalls: [call('GET')] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: null }));
     const previousTick = process.env.TICK_MS;
     const previousTimeout = process.env.PIPELINE_TIMEOUT_MS;
     const previousStart = process.env.PIPELINE_START_TIMEOUT_MS;
@@ -206,7 +191,6 @@ describe('pipeline step', () => {
       const host = (await app.get(CodeHostRegistry).forRun(null)).byName('gitlab');
       const diagnose = jest.fn(async () => ({
         reason: 'PR has merge conflicts; rebase onto the latest base.',
-        httpCalls: [call('GET')],
       }));
       host.diagnoseMissingPipeline = diagnose;
       await app.get(DocumentRepository).putDocument(run!, 'pipeline_log', 'result: fail\njob: old-test\n');
@@ -237,7 +221,7 @@ describe('pipeline step', () => {
     'routes back to code-review when the %s of the stamped gates is stale',
     async (stale) => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-stale-'));
-      const read = jest.fn(() => Promise.resolve({ snapshot: shot('success', []), httpCalls: [call('GET')] }));
+      const read = jest.fn(() => Promise.resolve({ snapshot: shot('success', []) }));
       const app = await boot(root, read, jest.fn(), 'TICK_MS=1\nPIPELINE_TIMEOUT_MS=30\n');
       try {
         const key = 'PROJ-330';
@@ -269,7 +253,7 @@ describe('pipeline step', () => {
 
   it("fails with git's text and stamps nothing when the probe of a stamped worktree fails", async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-probe-'));
-    const read = jest.fn(() => Promise.resolve({ snapshot: shot('success', []), httpCalls: [call('GET')] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('success', []) }));
     const app = await boot(root, read, jest.fn(), 'TICK_MS=1\nPIPELINE_TIMEOUT_MS=30\n');
     jest.spyOn(delays, 'delay').mockResolvedValue(undefined);
     try {
@@ -300,11 +284,7 @@ describe('pipeline step', () => {
     let reads = 0;
     const read = jest.fn(() => {
       reads += 1;
-      return Promise.resolve(
-        reads === 1
-          ? { snapshot: null, httpCalls: [call('GET')] }
-          : { snapshot: shot('success', []), httpCalls: [call('GET')] },
-      );
+      return Promise.resolve(reads === 1 ? { snapshot: null } : { snapshot: shot('success', []) });
     });
     const app = await boot(
       root,
@@ -335,7 +315,7 @@ describe('pipeline step', () => {
     let reads = 0;
     const read = jest.fn((_ref: { project: string }, _jobs?: boolean) => {
       reads += 1;
-      return Promise.resolve({ snapshot: shot(reads < 4 ? 'running' : 'success', []), httpCalls: [call('GET')] });
+      return Promise.resolve({ snapshot: shot(reads < 4 ? 'running' : 'success', []) });
     });
     const clock = fakeWait();
     const app = await boot(
@@ -363,9 +343,9 @@ describe('pipeline step', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-partial-'));
     const read = jest.fn((ref: { project: string }) => {
       if (ref.project === 'group/web') {
-        return Promise.resolve({ snapshot: null, httpCalls: [call('GET')] });
+        return Promise.resolve({ snapshot: null });
       }
-      return Promise.resolve({ snapshot: shot('success', []), httpCalls: [call('GET')] });
+      return Promise.resolve({ snapshot: shot('success', []) });
     });
     const previousTick = process.env.TICK_MS;
     const previousTimeout = process.env.PIPELINE_TIMEOUT_MS;
@@ -412,9 +392,9 @@ describe('pipeline step', () => {
       let reads = 0;
       const read = jest.fn(() => {
         reads += 1;
-        return Promise.resolve({ snapshot: shot(reads < 4 ? 'running' : 'success', []), httpCalls: [call('GET')] });
+        return Promise.resolve({ snapshot: shot(reads < 4 ? 'running' : 'success', []) });
       });
-      const cancel = jest.fn(() => Promise.resolve({ httpCalls: [] }));
+      const cancel = jest.fn(() => Promise.resolve());
       const app = await boot(
         root,
         read,
@@ -439,7 +419,7 @@ describe('pipeline step', () => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-sleep-start-'));
       const clock = fakeWaitWithSleep(SLEEP_MS);
       const started = clock.now();
-      const read = jest.fn(async () => ({ snapshot: null, httpCalls: [call('GET')] }));
+      const read = jest.fn(async () => ({ snapshot: null }));
       const app = await boot(
         root,
         read,
@@ -477,17 +457,16 @@ describe('pipeline step', () => {
           snapshot: shot(canceled ? 'canceled' : reads > 20 ? 'success' : 'running', [
             job(7, 'unit', false, done ? 'failed' : 'in_progress'),
           ]),
-          httpCalls: [call('GET')],
         });
       });
       const cancel = jest.fn(() => {
         canceled = true;
-        return Promise.resolve({ httpCalls: [] });
+        return Promise.resolve();
       });
       const app = await boot(
         root,
         read,
-        jest.fn(() => Promise.resolve({ trace: 'log 7\n', httpCalls: [] })),
+        jest.fn(() => Promise.resolve({ trace: 'log 7\n' })),
         'TICK_MS=30000\nPIPELINE_START_TIMEOUT_MS=300000\nPIPELINE_TIMEOUT_MS=300000\n',
         cancel,
         clock,
