@@ -5,7 +5,7 @@ import type { Route } from 'next';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { FlowView } from '@contract/api';
-import type { PlanChatEntry } from '@contract/backlog/plan-chat';
+import type { ConversationView, PlanChatEntry } from '@contract/backlog/plan-chat';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
 import { Bubble, BubbleProvider } from '../transcript/bubble';
 import { useStepEvents } from '../transcript/use-step-events';
@@ -105,6 +105,7 @@ function Exchange({ entry }: { entry: PlanChatEntry }): ReactElement {
 
 interface FeedProps {
   flow: FlowView;
+  view: ConversationView;
   entries: FeedEntry[];
   onResume: () => void;
 }
@@ -114,11 +115,11 @@ interface FeedProps {
  * between agents as muted lines, what needs the person (questions, a failed or blocked step, a wait only a person ends), and one line for a wait
  * the run ends by itself.
  */
-export function ConversationFeed({ flow, entries, onResume }: FeedProps): ReactElement {
-  const replying = flow.conversation?.replying ?? false;
+export function ConversationFeed({ flow, view, entries, onResume }: FeedProps): ReactElement {
+  const { replying } = view;
   const [written, setWritten] = useState('');
   const streaming = replying ? written : '';
-  const rows = feedTimeline(flow, entries);
+  const rows = feedTimeline(flow, view, entries);
   const cards = new Set(flow.items.flatMap((item) => item.parts?.entry ?? []));
   return (
     <>

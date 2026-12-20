@@ -238,4 +238,35 @@ describe('OutputTab', () => {
       expect(getRunLogPage).toHaveBeenLastCalledWith('run-1', 'implement', 'att-1', { size: LOG_CHUNK });
     });
   });
+
+  it("marks the plan step's checklist items by the latest revision of the page read", async () => {
+    const body = JSON.stringify({
+      prompt: 'Do it',
+      plan: { name: 'P', overview: '', items: ['Create the table', 'Add request logging'] },
+    });
+    vi.mocked(getStep).mockResolvedValue(
+      stepView({
+        visits: [
+          visitView({ documents: [{ kind: 'requirements', attempt: 1, body, createdAt: '2026-01-01T00:00:00.000Z' }] }),
+        ],
+      }),
+    );
+
+    detail({
+      step: 'plan',
+      flow: {
+        planRevision: {
+          version: 2,
+          reason: 'You asked for logging',
+          summary: 'Logging added',
+          added: ['Add request logging'],
+          changed: [],
+          dropped: [],
+          at: '2026-01-01T00:00:00.000Z',
+        },
+      },
+    });
+
+    expect(await screen.findByText('New in this plan')).toBeInTheDocument();
+  });
 });

@@ -7,7 +7,6 @@ import { isReviewStep, pipelineStepOf } from '@contract/steps/steps';
 import { resumeLabel, resumeTip } from '../../../../../lib/ci-infra';
 import { runViewOf, type RunTab } from '../../../../../lib/view-paths';
 import { useViewUrl } from '../../../../../lib/view-url';
-import { latestRevision } from '../../../conversation/entries/revision-marks';
 import { stepLabel } from '../../../status/phases';
 import { useStep } from '../../../use-step';
 import { StepHeader } from '../../step-detail/step-header';
@@ -85,11 +84,7 @@ function bodyOf(tab: RunTab, frame: Frame): ReactNode {
   switch (tab) {
     case 'subtasks':
       return (
-        <SubtasksTab
-          flow={flow}
-          now={now}
-          revision={scope?.step === 'plan' ? latestRevision(flow.conversation?.revisions) : null}
-        />
+        <SubtasksTab flow={flow} now={now} revision={scope?.step === 'plan' ? (flow.planRevision ?? null) : null} />
       );
     case 'status':
       return <StatusTab flow={flow} scope={scope} now={now} restartedAt={frame.chip?.restartedAt} />;

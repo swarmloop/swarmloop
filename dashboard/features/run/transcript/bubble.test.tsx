@@ -76,13 +76,21 @@ describe('Bubble', () => {
       at: '2026-11-15T07:11:43.444Z',
       state: 'taken' as const,
     };
-    render(<ConversationFeed flow={flowView()} entries={[person]} onResume={vi.fn()} />, {
-      wrapper: ({ children }) => (
-        <QueryWrapper>
-          <LiveBridgeProvider>{children}</LiveBridgeProvider>
-        </QueryWrapper>
-      ),
-    });
+    render(
+      <ConversationFeed
+        flow={flowView()}
+        view={{ composer: 'plan', replying: false, entries: [person], revisions: [], questions: [] }}
+        entries={[person]}
+        onResume={vi.fn()}
+      />,
+      {
+        wrapper: ({ children }) => (
+          <QueryWrapper>
+            <LiveBridgeProvider>{children}</LiveBridgeProvider>
+          </QueryWrapper>
+        ),
+      },
+    );
     expect(shrink()).toBe('0');
     cleanup();
 

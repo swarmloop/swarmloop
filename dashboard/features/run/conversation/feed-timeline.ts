@@ -1,5 +1,5 @@
 import type { FlowItem, FlowView } from '@contract/api';
-import type { PlanChatEntry, PlanRevision } from '@contract/backlog/plan-chat';
+import type { ConversationView, PlanChatEntry, PlanRevision } from '@contract/backlog/plan-chat';
 import { type AgentTalk, type FeedEntry, isTalk, limitWaitSentence, plainText, waitsForPerson } from './words';
 import { relaunchLine } from '../status/relaunch-words';
 
@@ -27,15 +27,15 @@ const RANK: Record<FeedRow['type'], number> = {
 };
 
 /** The conversation of a run as one list ordered by time, the newest last. A reply that streams is always the last. */
-export function feedTimeline(flow: FlowView, entries: FeedEntry[]): FeedRow[] {
-  const asked = new Map((flow.conversation?.questions ?? []).map((question) => [question.id, question.askedAt]));
+export function feedTimeline(flow: FlowView, view: ConversationView, entries: FeedEntry[]): FeedRow[] {
+  const asked = new Map(view.questions.map((question) => [question.id, question.askedAt]));
   const rows: FeedRow[] = [
     ...entries.map((entry): FeedRow => {
       return isTalk(entry)
         ? { type: 'talk', key: entry.key, at: entry.at, talk: entry }
         : { type: 'message', key: entry.key, at: entry.at, entry };
     }),
-    ...(flow.conversation?.revisions ?? []).map((revision): FeedRow => ({
+    ...view.revisions.map((revision): FeedRow => ({
       type: 'revision',
       key: `revision:${revision.version}`,
       at: revision.at,
@@ -72,5 +72,5 @@ export function feedTimeline(flow: FlowView, entries: FeedEntry[]): FeedRow[] {
       a.row.at < b.row.at ? -1 : a.row.at > b.row.at ? 1 : RANK[a.row.type] - RANK[b.row.type] || a.index - b.index,
     )
     .map(({ row }) => row);
-  return flow.conversation?.replying ? [...order, { type: 'streaming', key: 'streaming', at: flow.updatedAt }] : order;
+  return view.replying ? [...order, { type: 'streaming', key: 'streaming', at: flow.updatedAt }] : order;
 }
