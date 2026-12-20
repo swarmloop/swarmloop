@@ -11,16 +11,16 @@ const [accepted, active, queued] = working.scope.milestones as [
 ];
 
 describe('panelMilestones', () => {
-  it('puts the active milestone first, then the queued, the proposed and the accepted ones, by number within a status', () => {
+  it('lists the newest milestone first, by number highest first, whatever its status', () => {
+    const done = { ...accepted, number: 4, status: 'accepted' as const };
+    const running = { ...active, number: 6, status: 'active' as const };
     const proposed = { ...queued, number: 7, status: 'proposed' as const };
     const later = { ...queued, number: 9, status: 'queued' as const };
     const earlier = { ...queued, number: 5, status: 'queued' as const };
 
-    const order = panelMilestones([accepted, proposed, later, active, earlier]).map(
-      (pick) => pick.status + pick.number,
-    );
+    const order = panelMilestones([done, proposed, later, running, earlier]).map((pick) => pick.status + pick.number);
 
-    expect(order).toEqual([`active${active.number}`, 'queued5', 'queued9', 'proposed7', `accepted${accepted.number}`]);
+    expect(order).toEqual(['queued9', 'proposed7', 'active6', 'queued5', 'accepted4']);
   });
 
   it('leaves the list it is given as it was', () => {
