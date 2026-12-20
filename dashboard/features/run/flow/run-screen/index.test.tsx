@@ -167,7 +167,6 @@ describe('RunScreen', () => {
     render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
 
     const region = await screen.findByRole('region', { name: 'Tasks' });
-    await userEvent.setup({ delay: null }).click(within(region).getByRole('button', { name: /^\d+ tasks, .*merged/ }));
     expect(region).toHaveTextContent('Add the column');
     expect(region).not.toHaveTextContent('b.spec.ts');
     expect(within(region).getAllByRole('button', { name: 'Plan' })).toHaveLength(2);
@@ -204,7 +203,7 @@ describe('RunScreen', () => {
     render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
 
     const region = await screen.findByRole('region', { name: 'Tasks' });
-    expect(region).toHaveTextContent('3 tasks, 1 merged');
+    expect(region).toHaveTextContent('3 tasks1 merged · 0 running · 2 waiting');
     expect(region).not.toHaveTextContent('✓');
     expect(region).toHaveTextContent('Show it');
     expect(region).toHaveTextContent('waiting for b');
@@ -264,7 +263,7 @@ describe('RunScreen', () => {
     render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
 
     const region = await screen.findByRole('region', { name: 'Tasks' });
-    expect(region).toHaveTextContent('1 tasks, 0 merged');
+    expect(region).toHaveTextContent('1 tasks0 merged · 1 running · 0 waiting');
     expect(region).toHaveTextContent('Working · implement');
     expect(within(region).getByRole('region', { name: 'Merge queue' })).toBeInTheDocument();
     expect(within(region).queryByRole('region', { name: 'Decisions' })).toBeNull();

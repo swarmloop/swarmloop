@@ -24,6 +24,7 @@ export function SubtasksTab({
         revision={revision}
         epic={flow.epic}
         ownUsd={flow.metrics.usd}
+        eta={flow.eta}
         mergeQueue={flow.mergeQueue}
         onSkip={(taskId) => skipTask(flow.key, taskId)}
       />

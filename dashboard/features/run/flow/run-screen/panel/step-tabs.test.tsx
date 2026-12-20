@@ -243,7 +243,7 @@ describe('the Subtasks and Brief & plan bodies', () => {
     renderPanel({ tab: 'subtasks', flow: { tasks, decisions } });
 
     const subtasks = within(bodies()[0]);
-    expect(subtasks.getByText('2 tasks, 1 merged')).toBeInTheDocument();
+    expect(subtasks.getByText('1 merged · 1 running · 0 waiting')).toBeInTheDocument();
     expect(subtasks.getByText('Title t2')).toBeInTheDocument();
     expect(subtasks.queryByText('Decisions')).toBeNull();
   });

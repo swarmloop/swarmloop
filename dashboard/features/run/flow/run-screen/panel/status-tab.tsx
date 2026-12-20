@@ -6,7 +6,6 @@ import { StepNotice } from '../../step-detail/step-notice';
 import { StepImages } from '../../step-detail/images/step-images';
 import { StepLoading } from '../../step-detail/parts';
 import { FinishedSummary } from '../header/finished-summary';
-import { SubtasksTab } from './subtasks-tab';
 import { TabBody } from './tab-body';
 import type { StepScope } from './step-scope';
 
@@ -25,9 +24,7 @@ export function StatusTab({
   restartedAt?: string;
 }): ReactElement | null {
   if (!scope) {
-    return flow.status === 'done' ? (
-      <FinishedSummary flow={flow} tasks={<SubtasksTab flow={flow} now={now} revision={null} />} />
-    ) : null;
+    return flow.status === 'done' ? <FinishedSummary flow={flow} /> : null;
   }
   const { loaded } = scope;
   return (
