@@ -72,6 +72,12 @@ export const tabOf = (words: URLSearchParams): RunTab | null => {
 /** The change of the query words that opens a tab, to hand to `useViewUrl().go`. */
 export const tabWords = (tab: RunTab): Record<string, string> => ({ [TAB_WORD]: tab });
 
+/** The query word that names the open part of the Brief & plan tab; the Brief part has none. */
+export const PART_WORD = 'part';
+
+/** The change of the query words that opens the Brief & plan tab on its Brief part. */
+export const briefTabWords = (): Record<string, string | null> => ({ ...tabWords('brief'), [PART_WORD]: null });
+
 /** The path of a run's history, with the visit open in it. */
 export const historyPath = (key: string, visit?: HistoryVisit): Route =>
   visit === undefined ? build('runs', key, HISTORY) : build('runs', key, HISTORY, visit.step, String(visit.attempt));

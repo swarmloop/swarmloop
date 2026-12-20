@@ -6,13 +6,12 @@ import { mediaWidth } from '../../../test/environment/viewport';
 import { SidePanelHost, SidePanelProvider, SidePanelSlot, usePanelPage, useSidePanel } from '..';
 
 function Controls(): React.ReactElement {
-  const { panel, openPlanner, openBrief, close } = useSidePanel();
+  const { panel, openPlanner, close } = useSidePanel();
   const router = useRouter();
   usePanelPage({ backlog: 'swarmloop', task: 'b04' });
   return (
     <>
       <button onClick={() => openPlanner()}>open planner</button>
-      <button onClick={() => openBrief('f95-x')}>open brief</button>
       <button onClick={close}>close it</button>
       <button onClick={() => router.push('/elsewhere')}>elsewhere</button>
       <p>open: {panel?.kind ?? 'none'}</p>
@@ -33,7 +32,6 @@ function app(): void {
           </p>
         )}
       />
-      <SidePanelSlot kind="brief" render={(panel) => <p>brief of {panel.runKey}</p>} />
     </SidePanelProvider>,
   );
 }
@@ -41,16 +39,15 @@ function app(): void {
 describe('SidePanel on a desktop', () => {
   mediaWidth(1280);
 
-  it('shows the brief that the URL names', async () => {
-    window.history.pushState(null, '', '/?brief=run-1');
+  it('shows the planner that the URL names', async () => {
+    window.history.pushState(null, '', '/?planner=main&about=t-1');
     app();
 
-    expect(await screen.findByText('brief of run-1')).toBeInTheDocument();
+    expect(await screen.findByText('planner of main about t-1')).toBeInTheDocument();
   });
 
-  it('writes the planner with the page defaults and removes the brief', async () => {
+  it('writes the planner with the page defaults', async () => {
     const user = userEvent.setup();
-    window.history.pushState(null, '', '/?brief=f95-x');
     app();
     await user.click(screen.getByText('open planner'));
 
@@ -59,22 +56,10 @@ describe('SidePanel on a desktop', () => {
     expect(new URLSearchParams(window.location.search).toString()).toBe('planner=swarmloop&about=b04');
   });
 
-  it('shows one panel at a time: a brief removes the planner words', async () => {
-    const user = userEvent.setup();
-    app();
-    await user.click(screen.getByText('open planner'));
-    await user.click(screen.getByText('open brief'));
-
-    expect(screen.getByText('brief of f95-x')).toBeInTheDocument();
-    expect(screen.queryByText(/^planner of/)).not.toBeInTheDocument();
-    expect(window.location.search).toBe('?brief=f95-x');
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
-  });
-
   it('closes by its button with a 40 px target and removes the words', async () => {
     const user = userEvent.setup();
     app();
-    await user.click(screen.getByText('open brief'));
+    await user.click(screen.getByText('open planner'));
     const close = screen.getByRole('button', { name: 'Close panel' });
     expect(getComputedStyle(close).width).toBe('40px');
     await user.click(close);
@@ -109,7 +94,7 @@ describe('SidePanel on a desktop', () => {
   it('closes when Back leaves the entry the open wrote', async () => {
     const user = userEvent.setup();
     app();
-    await user.click(screen.getByText('open brief'));
+    await user.click(screen.getByText('open planner'));
     act(() => window.history.back());
 
     await waitFor(() => expect(screen.getByText('open: none')).toBeInTheDocument());
@@ -118,22 +103,22 @@ describe('SidePanel on a desktop', () => {
   it('keeps the open panel across a page change by a link, and Back shows the page as it was', async () => {
     const user = userEvent.setup();
     app();
-    await user.click(screen.getByText('open brief'));
+    await user.click(screen.getByText('open planner'));
     await user.click(screen.getByText('elsewhere'));
 
     await waitFor(() => expect(window.location.pathname).toBe('/elsewhere'));
-    expect(window.location.search).toBe('?brief=f95-x');
-    expect(screen.getByText('brief of f95-x')).toBeInTheDocument();
+    expect(window.location.search).toBe('?planner=swarmloop&about=b04');
+    expect(screen.getByText('planner of swarmloop about b04')).toBeInTheDocument();
 
     act(() => window.history.back());
     await waitFor(() => expect(window.location.pathname).toBe('/'));
-    expect(screen.getByText('brief of f95-x')).toBeInTheDocument();
+    expect(screen.getByText('planner of swarmloop about b04')).toBeInTheDocument();
   });
 
   it('carries no panel to a page after the panel was closed', async () => {
     const user = userEvent.setup();
     app();
-    await user.click(screen.getByText('open brief'));
+    await user.click(screen.getByText('open planner'));
     await user.click(screen.getByText('close it'));
     await user.click(screen.getByText('elsewhere'));
     await waitFor(() => expect(window.location.pathname).toBe('/elsewhere'));
@@ -148,8 +133,8 @@ describe('SidePanel on Back', () => {
 
   it('shows a page closed when Back returns to the page where the panel was closed', async () => {
     app();
-    act(() => window.history.pushState(null, '', '/elsewhere?brief=f95-x'));
-    expect(await screen.findByText('brief of f95-x')).toBeInTheDocument();
+    act(() => window.history.pushState(null, '', '/elsewhere?planner=main&about=t-1'));
+    expect(await screen.findByText('planner of main about t-1')).toBeInTheDocument();
 
     act(() => window.history.back());
 

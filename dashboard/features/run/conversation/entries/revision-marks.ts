@@ -1,3 +1,5 @@
+'use client';
+
 import { createContext } from 'react';
 import type { PlanRevision } from '@contract/backlog/plan-chat';
 

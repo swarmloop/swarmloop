@@ -40,8 +40,8 @@ export interface PanelOptions {
   onResume?: () => void;
   liveCommands?: CheckCommandView[];
   flow?: Partial<FlowView>;
-  /** The body of the brief tab, which the page draws. */
-  brief?: ReactNode;
+  /** The body of the Brief & plan tab, which the page draws. */
+  brief?: (flow: FlowView) => ReactNode;
 }
 
 /** The panel's props for a chosen step: the run it belongs to, with the board chip and the return the options name. */
