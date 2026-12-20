@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlowView } from '@contract/api';
-import type { PlanChatEntry } from '@contract/backlog/plan-chat';
+import type { ConversationView, PlanChatEntry } from '@contract/backlog/plan-chat';
 import {
+  getConversation,
   getSession,
   getStepEvents,
   listProjects,
@@ -19,6 +20,7 @@ import { QueryWrapper } from '../../../../../test/render/query-wrapper';
 import { PlannerTab } from './planner-tab';
 
 vi.mock('../../../../../lib/endpoints/endpoints', () => ({
+  getConversation: vi.fn(),
   getSession: vi.fn(),
   getStepEvents: vi.fn(),
   sendPlanChat: vi.fn(),
@@ -49,14 +51,17 @@ const entry = (key: string, role: PlanChatEntry['role'], text: string): PlanChat
   at: '2026-11-15T07:11:43.444Z',
 });
 
-function flowWith(
-  conversation: Partial<NonNullable<FlowView['conversation']>> = {},
-  overrides: Partial<FlowView> = {},
-): FlowView {
-  return flowView({
-    conversation: { composer: 'plan', replying: false, entries: [], revisions: [], questions: [], ...conversation },
-    ...overrides,
+/** The run's flow; its conversation is what GET /runs/:key/conversation answers. */
+function flowWith(conversation: Partial<ConversationView> = {}, overrides: Partial<FlowView> = {}): FlowView {
+  vi.mocked(getConversation).mockResolvedValue({
+    composer: 'plan',
+    replying: false,
+    entries: [],
+    revisions: [],
+    questions: [],
+    ...conversation,
   });
+  return flowView(overrides);
 }
 
 function planner(flow: FlowView, onChange = vi.fn(), onResume = vi.fn()) {
@@ -86,7 +91,7 @@ async function pasteMessage(user: UserEvent, box: HTMLElement, text: string): Pr
 }
 
 describe('PlannerTab', () => {
-  it('shows a step question and its answer as one info line and not as replies of the planner', () => {
+  it('shows a step question and its answer as one info line and not as replies of the planner', async () => {
     const at = '2026-11-15T07:11:43.444Z';
     const entries: PlanChatEntry[] = [
       {
@@ -112,7 +117,7 @@ describe('PlannerTab', () => {
     render(planner(flowWith({ entries })), { wrapper: Wrapper });
 
     expect(
-      screen.getByText('Implement asked the planner: Which pagination; the answer was: Cursor.'),
+      await screen.findByText('Implement asked the planner: Which pagination; the answer was: Cursor.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('Reply')).not.toBeInTheDocument();
   });
@@ -123,7 +128,7 @@ describe('PlannerTab', () => {
     vi.mocked(sendPlanChat).mockResolvedValue(next);
     const onChange = vi.fn();
     render(planner(flowWith(), onChange), { wrapper: Wrapper });
-    const box = screen.getByRole('textbox', { name: 'Message to the planner' });
+    const box = await screen.findByRole('textbox', { name: 'Message to the planner' });
 
     expect(screen.getByText('goes into the plan')).toBeInTheDocument();
     await pasteMessage(user, box, 'split it');
@@ -139,7 +144,7 @@ describe('PlannerTab', () => {
     vi.mocked(sendPlanChat).mockRejectedValue(new Error('the run is busy'));
     render(planner(flowWith()), { wrapper: Wrapper });
 
-    await pasteMessage(user, screen.getByRole('textbox', { name: 'Message to the planner' }), 'hi');
+    await pasteMessage(user, await screen.findByRole('textbox', { name: 'Message to the planner' }), 'hi');
     await user.click(screen.getByRole('button', { name: 'Send' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('the run is busy');
@@ -149,7 +154,7 @@ describe('PlannerTab', () => {
     const user = userEvent.setup({ delay: null });
     vi.mocked(sendPlanChat).mockResolvedValue(flowWith());
     render(planner(flowWith()), { wrapper: Wrapper });
-    const box = screen.getByRole('textbox', { name: 'Message to the planner' });
+    const box = await screen.findByRole('textbox', { name: 'Message to the planner' });
     await pasteMessage(user, box, 'see');
 
     fireEvent.paste(box, { clipboardData: { files: [new File(['a'], 'shot.png', { type: 'image/png' })] } });
@@ -172,32 +177,32 @@ describe('PlannerTab', () => {
     expect(live.closest('[aria-live]')).toHaveStyle({ minHeight: '160px' });
   });
 
-  it("gives a subtask the message box, which goes to the task's planner", () => {
+  it("gives a subtask the message box, which goes to the task's planner", async () => {
     const flow = flowWith(
       { composer: 'subtask', parentKey: 'epic-1', entries: [entry('r1', 'planner', 'Use cursors')] },
       { parentKey: 'epic-1', status: 'failed', resume: 'ready', reason: 'the check failed' },
     );
     render(planner(flow), { wrapper: Wrapper });
 
-    expect(screen.getByRole('textbox', { name: 'Message to the planner' })).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', { name: 'Message to the planner' })).toBeInTheDocument();
     expect(screen.getByText("goes to this task's planner")).toBeInTheDocument();
     expect(screen.queryByText(/is where the planner of this subtask is asked/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled();
     expect(screen.getByText('Use cursors')).toBeInTheDocument();
   });
 
-  it("says a merged subtask's message goes to the epic's planner", () => {
+  it("says a merged subtask's message goes to the epic's planner", async () => {
     render(planner(flowWith({ composer: 'epic', parentKey: 'epic-1' }, { parentKey: 'epic-1', status: 'done' })), {
       wrapper: Wrapper,
     });
-    expect(screen.getByText("goes to the epic's planner")).toBeInTheDocument();
+    expect(await screen.findByText("goes to the epic's planner")).toBeInTheDocument();
   });
 
   it('starts a follow-up run from a merged run, with the message and a link to this run', async () => {
     const user = userEvent.setup({ delay: null });
     render(planner(flowWith({ composer: 'follow-up' }, { status: 'done' })), { wrapper: Wrapper });
 
-    expect(screen.getByText('starts a follow-up run')).toBeInTheDocument();
+    expect(await screen.findByText('starts a follow-up run')).toBeInTheDocument();
     await pasteMessage(user, screen.getByRole('textbox', { name: 'Message to the planner' }), 'also add logging');
     await user.click(screen.getByRole('button', { name: 'Start a follow-up run' }));
 
@@ -205,5 +210,51 @@ describe('PlannerTab', () => {
     const prompt = within(dialog).getByRole('textbox', { name: /message|prompt/i });
     expect(prompt).toHaveValue(`also add logging\n\nFollow-up of run run-1: ${window.location.origin}/runs/run-1`);
     expect(sendPlanChat).not.toHaveBeenCalled();
+  });
+
+  it('shows the shape of the feed and the message box while the conversation is read, then the conversation', async () => {
+    let finish: (value: ConversationView) => void = () => undefined;
+    vi.mocked(getConversation).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    render(planner(flowView()), { wrapper: Wrapper });
+
+    expect(screen.getByLabelText('Loading the planner')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Message to the planner' })).not.toBeInTheDocument();
+
+    await act(async () =>
+      finish({
+        composer: 'plan',
+        replying: false,
+        entries: [entry('m1', 'person', 'split it')],
+        revisions: [],
+        questions: [],
+      }),
+    );
+
+    expect(await screen.findByText('split it')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Loading the planner')).not.toBeInTheDocument();
+  });
+
+  it('shows why the read failed and reads again on Retry', async () => {
+    const user = userEvent.setup({ delay: null });
+    const flow = flowWith();
+    vi.mocked(getConversation).mockRejectedValueOnce(new Error('the server is down'));
+    render(planner(flow), { wrapper: Wrapper });
+
+    expect(await screen.findByText(/the server is down/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByRole('textbox', { name: 'Message to the planner' })).toBeInTheDocument();
+    expect(getConversation).toHaveBeenCalledTimes(2);
+  });
+
+  it('draws the conversation of the view and reads it only once while it stays mounted', async () => {
+    const flow = flowWith({ entries: [entry('m1', 'person', 'split it')] });
+    const { rerender } = render(planner(flow), { wrapper: Wrapper });
+    await screen.findByText('split it');
+
+    rerender(planner({ ...flow, revision: flow.revision + 1 }));
+
+    expect(screen.getByText('split it')).toBeInTheDocument();
+    expect(getConversation).toHaveBeenCalledTimes(1);
   });
 });

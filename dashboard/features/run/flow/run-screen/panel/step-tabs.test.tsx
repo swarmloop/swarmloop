@@ -2,13 +2,14 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlowItem, TaskEntry } from '@contract/api';
-import { getStep, getStepEvents } from '../../../../../lib/endpoints/endpoints';
+import { getConversation, getStep, getStepEvents } from '../../../../../lib/endpoints/endpoints';
 import { stepView, visitView } from '../../../../../test/fixtures/fixtures';
 import { commandEvents } from '../../../../../test/fixtures/step-events';
 import { PanelWrapper, panelProps, renderPanel } from '../../../../../test/render/panel-render';
 import { StepPanel } from './step-panel';
 
 vi.mock('../../../../../lib/endpoints/endpoints', () => ({
+  getConversation: vi.fn(),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
   getRunLogPage: vi.fn(),
@@ -34,6 +35,13 @@ const task = (id: string, status: TaskEntry['status']): TaskEntry => ({
 const bodies = (): HTMLElement[] => screen.getAllByRole('tabpanel', { hidden: true });
 
 beforeEach(() => {
+  vi.mocked(getConversation).mockResolvedValue({
+    composer: 'plan',
+    replying: false,
+    entries: [],
+    revisions: [],
+    questions: [],
+  });
   vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
   vi.mocked(getStep).mockResolvedValue(
     stepView({
@@ -154,6 +162,23 @@ describe('the tab bodies', () => {
     rerender(<StepPanel {...props} urlTab="output" />);
     expect(screen.getByRole('article', { name: 'Error: exit code 2' })).toBeInTheDocument();
     expect(getStepEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it('read no conversation on the Status tab, read it once when Planner opens, and keep it for a switch back', async () => {
+    const props = panelProps();
+    const { rerender } = render(<StepPanel {...props} />, { wrapper: PanelWrapper });
+    await screen.findByText('done');
+    expect(getConversation).not.toHaveBeenCalled();
+
+    rerender(<StepPanel {...props} urlTab="planner" />);
+    expect(await screen.findByRole('textbox', { name: 'Message to the planner' })).toBeInTheDocument();
+    expect(getConversation).toHaveBeenCalledTimes(1);
+    expect(getConversation).toHaveBeenCalledWith('run-1');
+
+    rerender(<StepPanel {...props} urlTab="status" />);
+    rerender(<StepPanel {...props} urlTab="planner" />);
+    expect(screen.getByRole('textbox', { name: 'Message to the planner' })).toBeInTheDocument();
+    expect(getConversation).toHaveBeenCalledTimes(1);
   });
 
   it('draw a body when its tab first opens and keep it, hidden, on a switch', async () => {

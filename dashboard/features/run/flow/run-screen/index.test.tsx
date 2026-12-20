@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { mediaWidth } from '../../../../test/environment/viewport';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  getConversation,
   getFlow,
   getStep,
   getStepEvents,
@@ -18,6 +19,7 @@ import { flowView, stepView, visitView } from '../../../../test/fixtures/fixture
 import { RunScreen } from './index';
 
 vi.mock('../../../../lib/endpoints/endpoints', () => ({
+  getConversation: vi.fn(),
   getFlow: vi.fn(),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
@@ -46,6 +48,13 @@ function Wrapper({ children }: { children: ReactNode }) {
 
 beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: 'alice' });
+  vi.mocked(getConversation).mockResolvedValue({
+    composer: 'plan',
+    replying: false,
+    entries: [],
+    revisions: [],
+    questions: [],
+  });
   vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
   vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'done' }));
   vi.mocked(getStep).mockResolvedValue(stepView());
