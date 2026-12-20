@@ -219,6 +219,22 @@ describe('settings', () => {
     }
   });
 
+  it('offers a priced model under the id its CLI takes, once, and accepts that id only', async () => {
+    const { app, controller } = await world({ AGENTS_PLAN: 'claude:claude-opus-5-5,cursor:grok' });
+    try {
+      await storePrices(app, 'claude', ['claude-opus-5.5', 'claude-haiku-5.5']);
+      const view = await controller.read('alice');
+      const claude = view.runtimes.find((entry) => entry.runtime === 'claude')?.models ?? [];
+      expect(claude).toEqual(['claude-opus-5-5', 'claude-haiku-5-5']);
+      const body = { agents: { main: { plan: [{ runtime: 'claude', model: 'claude-haiku-5-5' }] } } };
+      expect((await controller.save('alice', body)).settings).toEqual(body);
+      const dotted = { agents: { main: { plan: [{ runtime: 'claude', model: 'claude-haiku-5.5' }] } } };
+      await expect(controller.save('alice', dotted)).rejects.toThrow(/claude:claude-haiku-5\.5.*unknown model/);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("lists and accepts env's models only, and says so, when no price table can be read", async () => {
     const { app, controller } = await world();
     try {
