@@ -236,11 +236,10 @@ describe('the tab bodies', () => {
 });
 
 describe('the Subtasks and Brief & plan bodies', () => {
-  const decisions = [{ task: 'Plan', at: null, text: 'use UTC', taskId: '', item: null }];
   const tasks = [task('t1', 'merged'), task('t2', 'running')];
 
   it('list the subtasks without the decisions', () => {
-    renderPanel({ tab: 'subtasks', flow: { tasks, decisions } });
+    renderPanel({ tab: 'subtasks', flow: { tasks } });
 
     const subtasks = within(bodies()[0]);
     expect(subtasks.getByText('1 merged · 1 running · 0 waiting')).toBeInTheDocument();
@@ -249,7 +248,7 @@ describe('the Subtasks and Brief & plan bodies', () => {
   });
 
   it('show what the page draws for the run in the Brief & plan body, and nothing of the decisions of its own', async () => {
-    renderPanel({ tab: 'brief', brief: (flow) => <p>Build {flow.title}.</p>, flow: { tasks, decisions, title: 'it' } });
+    renderPanel({ tab: 'brief', brief: (flow) => <p>Build {flow.title}.</p>, flow: { tasks, title: 'it' } });
 
     const brief = within(bodies()[4]);
     expect(await brief.findByText('Build it.')).toBeInTheDocument();

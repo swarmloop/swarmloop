@@ -1,5 +1,6 @@
 import type { DocumentEntity } from '../../../history/entities';
-import type { DecisionView, FlowView, TaskEntry } from '../../../contract/api';
+import type { FlowView, TaskEntry } from '../../../contract/api';
+import type { DecisionView } from '../../../contract/views/run-brief';
 import type { RunEta } from '../../../contract/views/eta';
 import { readInterruption, type InterruptionNote } from '../../../contract/states/interruption';
 import {
@@ -181,21 +182,19 @@ export function decisionsOf(contract: string | null, tasks: Subtask[]): Decision
 /** The own run of each task, by task id. */
 export type TaskRuns = Map<string, NonNullable<TaskEntry['run']>>;
 
-/** The `tasks`, `taskLine`, `mergeQueue` and `decisions` of a flow view. Empty for a run that does not split. */
+/** The `tasks`, `taskLine` and `mergeQueue` of a flow view. Empty for a run that does not split. */
 export function taskView(
   documents: DocumentEntity[],
   currentStep: string,
   children: TaskRuns = new Map(),
   etas: ReadonlyMap<string, RunEta> = new Map(),
-): Pick<FlowView, 'tasks' | 'taskLine' | 'mergeQueue' | 'decisions'> {
+): Pick<FlowView, 'tasks' | 'taskLine' | 'mergeQueue'> {
   const tasks = taskEntries(documents, children, etas);
   const line = taskLine(documents, currentStep);
   const queue = mergeQueueOf(tasks);
-  const decisions = decisionsOf(latest(documents, 'contract'), parseSubtasks(latest(documents, 'subtasks')));
   return {
     ...(tasks.length > 0 ? { tasks } : {}),
     ...(line ? { taskLine: line } : {}),
     ...(tasks.length > 0 && queue.length > 0 ? { mergeQueue: queue } : {}),
-    ...(tasks.length > 0 && decisions.length > 0 ? { decisions } : {}),
   };
 }

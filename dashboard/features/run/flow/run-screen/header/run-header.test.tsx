@@ -382,7 +382,7 @@ describe('RunHeader dependencies', () => {
         state: 'waiting',
         stateReason: NOT_STARTED,
         actions: [],
-        brief: { text: 'Do it', planned: true, instructions: [], task: null, plannerChange: null },
+        brief: { planned: true },
         dependsOn: [merged, open],
         neededBy: [{ key: 'run-4', slug: 'f121', merged: false }],
       }),
@@ -408,7 +408,7 @@ describe('RunHeader dependencies', () => {
       flow: flowView({
         state: 'waiting',
         stateReason: NOT_STARTED,
-        brief: { text: '', planned: true, instructions: [], task: null, plannerChange: null },
+        brief: { planned: true },
         dependsOn: [{ key: 'run-2', slug: 'f90', merged: true }],
       }),
     });

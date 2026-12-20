@@ -32,6 +32,7 @@ describe('the conversation watch', () => {
   it.each([
     ['a plan chat', document('run-1', 'plan_chat')],
     ['a question', document('run-1', 'questions')],
+    ['a question of a subtask', document('run-1', 'subtask_questions')],
     ['a change of the run state', runChange('run-1', ['state'])],
   ])('sends only the changed keys after %s', async (_name, change) => {
     const { answer, watches, told } = setup();
@@ -46,6 +47,14 @@ describe('the conversation watch', () => {
     await watches.watch('a', 'conversation', 'run-1');
     answer.current = conversation({ replying: true });
     await watches.onBatch([document('run-2', 'plan_chat'), document('run-1', 'requirements')], []);
+    expect(told).toHaveLength(1);
+  });
+
+  it('reads nothing for a spend-only write of the run, which moves no part of the conversation', async () => {
+    const { answer, watches, told } = setup();
+    await watches.watch('a', 'conversation', 'run-1');
+    answer.current = conversation({ replying: true });
+    await watches.onBatch([runChange('run-1', ['spentUsd'])], []);
     expect(told).toHaveLength(1);
   });
 });

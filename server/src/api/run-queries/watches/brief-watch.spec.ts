@@ -38,6 +38,8 @@ function setup() {
 }
 
 const document = (key: string, kind: string): LiveChange => ({ kind: 'document', key, document: kind });
+const label = (key: string): LiveChange => ({ kind: 'label', key });
+const runChange = (key: string, columns: string[]): LiveChange => ({ kind: 'run', key, columns });
 
 describe('the brief watch', () => {
   it('sends the whole brief and plan first, under the run key', async () => {
@@ -51,6 +53,8 @@ describe('the brief watch', () => {
     ['the plan chat', document('run-1', 'plan_chat'), { planRevision: REVISION }],
     ['the contract', document('run-1', 'contract'), { decisions: [DECISION] }],
     ['the subtasks', document('run-1', 'subtasks'), { decisions: [DECISION] }],
+    ['the label of the run', label('run-1'), { planRevision: REVISION }],
+    ['a change of the prompt', runChange('run-1', ['prompt']), { planRevision: REVISION }],
   ])('sends only the changed keys after %s', async (_name, change, next) => {
     const { answer, watches, told } = setup();
     await watches.watch('a', 'brief', 'run-1');
@@ -73,6 +77,14 @@ describe('the brief watch', () => {
     await watches.watch('a', 'brief', 'run-1');
     answer.current = brief({ decisions: [DECISION] });
     await watches.onBatch([document('run-2', 'contract')], []);
+    expect(told).toHaveLength(1);
+  });
+
+  it('reads nothing for a write of only what the run spent', async () => {
+    const { answer, watches, told } = setup();
+    await watches.watch('a', 'brief', 'run-1');
+    answer.current = brief({ decisions: [DECISION] });
+    await watches.onBatch([runChange('run-1', ['spentUsd'])], []);
     expect(told).toHaveLength(1);
   });
 });

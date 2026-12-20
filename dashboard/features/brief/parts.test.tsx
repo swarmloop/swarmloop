@@ -196,6 +196,19 @@ describe('the Brief part', () => {
     await waitFor(() => expect(getBrief).toHaveBeenCalledTimes(2));
   });
 
+  it('writes nothing for Save with nothing changed, closes the editor and does not open the Planner', async () => {
+    const user = userEvent.setup({ delay: null });
+    show();
+    await user.click(await readyEdit());
+    await screen.findByLabelText('Description');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(changeBacklogTask).not.toHaveBeenCalled();
+    expect(getBrief).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('panel')).toHaveTextContent('none');
+  });
+
   it('keeps the editor open with the refusal when the task changed meanwhile, and Cancel leaves the brief', async () => {
     vi.mocked(changeBacklogTask).mockRejectedValue(new Error('The task changed since you opened it.'));
     const user = userEvent.setup({ delay: null });

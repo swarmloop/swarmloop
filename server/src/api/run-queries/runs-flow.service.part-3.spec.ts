@@ -132,7 +132,10 @@ describe('runs api', () => {
 
       expect(flow.taskLine).toBe('Split: 2 tasks · 1 merged');
       expect(flow.mergeQueue).toEqual([{ id: 'a', title: 'A' }]);
-      expect(flow.decisions).toEqual([expect.objectContaining({ taskId: 'a', text: 'store UTC', at: null })]);
+      expect(flow).not.toHaveProperty('decisions');
+      expect((await app.get(RunQueriesService).brief('proj-split')).decisions).toEqual([
+        expect.objectContaining({ taskId: 'a', text: 'store UTC', at: null }),
+      ]);
       const [a, b] = flow.tasks ?? [];
       expect(a?.run).toMatchObject({ key: 'proj-split-a', currentStep: 'ci', usd: 2.5 });
       expect(b?.run).toBeUndefined();
@@ -517,7 +520,7 @@ describe('runs api', () => {
       status: 'green',
     };
 
-    it('carries the latest plan revision beside the tasks and answers the conversation of the page', async () => {
+    it('carries the latest plan revision beside the tasks, and has no conversation on the page', async () => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-tab-conversation-'));
       const app = await seededBoot(root);
       try {
@@ -528,7 +531,8 @@ describe('runs api', () => {
         await documents.putDocument(run, 'plan_chat', JSON.stringify({ entries: [], revisions: REVISIONS }));
         const flow = await queries.flow('proj-tab-c');
         expect(flow.planRevision?.version).toBe(2);
-        expect(await queries.conversation('proj-tab-c')).toEqual(flow.conversation);
+        expect(flow).not.toHaveProperty('conversation');
+        expect((await queries.conversation('proj-tab-c')).revisions).toHaveLength(2);
         expect(partsTouched([{ kind: 'document', key: 'proj-tab-c', document: 'plan_chat' }])).toContain('tasks');
       } finally {
         await app.close();
@@ -551,7 +555,8 @@ describe('runs api', () => {
         await documents.putDocument(run, 'contract', 'decisions:\n- subtask a: store UTC\n');
         await documents.putDocument(run, 'subtasks', JSON.stringify([task]));
         const view = await queries.brief('proj-tab-b');
-        expect(view.brief).toEqual((await queries.flow('proj-tab-b')).brief);
+        expect(view.brief).toMatchObject({ planned: false, instructions: [], task: null });
+        expect((await queries.flow('proj-tab-b')).brief).toEqual({ planned: false });
         expect(view.requirements?.prompt).toBe('Store times');
         expect(view.planRevision?.version).toBe(2);
         expect(view.decisions.map((decision) => decision.text)).toEqual(['store UTC']);

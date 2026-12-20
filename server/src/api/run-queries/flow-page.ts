@@ -1,9 +1,10 @@
 import type { AppConfig } from '../../config/env/env';
 import type { Clock } from '../../core/clock';
 import type { FlowView } from '../../contract/api';
+import { readPlanChat, type ConversationView } from '../../contract/backlog/plan-chat';
 import { isPlanned } from '../../contract/states/planned';
 import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
-import { readPlanChat } from '../../contract/backlog/plan-chat';
+import type { RunBrief } from '../../contract/views/run-brief';
 import type { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import type { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
@@ -48,8 +49,10 @@ import { conversationView } from '../run-view/visits/conversation';
 import { launchView } from '../run-view/visits/live';
 import { withPlaceChips } from '../run-view/visits/agent-place';
 import { latestCommandViews } from '../run-view/visits/visit-parts';
-import { documentKinds, FLOW_PARTS, PART_SOURCES, type FlowPartName } from './flow-parts';
+import { documentKinds, FLOW_PARTS, PART_SOURCES, type FlowPartName, type PartSources } from './flow-parts';
 import { requireRun, runState } from './run';
+import { BRIEF_SOURCES } from './watches/brief-watch';
+import { CONVERSATION_SOURCES } from './watches/conversation-watch';
 import { tasksAndEta, type TaskSources } from './tasks';
 
 /** What the parts of the run page are built from. */
@@ -204,17 +207,10 @@ function delivery({ run, documents }: PageReads): Partial<FlowView> {
   };
 }
 
-/** The brief: the prompt, the instructions added later and, for a planned task, the planner's last change. */
+/** Of the brief, only whether the run is planned; the brief and plan have their own read. */
 async function brief(reads: PageReads): Promise<Partial<FlowView>> {
-  const { run, documents, sources } = reads;
   const { state: own } = await reads.state();
-  const label = await reads.label();
-  const planned = isPlanned(own.state, own.stateReason);
-  const change =
-    planned && run.backlogId !== null && run.taskId !== null
-      ? await sources.backlogs.lastDescriptionChange(run.backlogId, run.taskId)
-      : null;
-  return { brief: briefOf({ run, documents, backlog: label?.name, change }) };
+  return { brief: { planned: isPlanned(own.state, own.stateReason) } };
 }
 
 /** The tasks of a split run, its ETA and its epic total. */
@@ -226,26 +222,6 @@ async function tasks(reads: PageReads): Promise<Partial<FlowView>> {
     ...(await tasksAndEta(sources.tasks, run, documents, children)),
     ...(planRevision ? { planRevision } : {}),
     ...epicTotal(shown, children, (line) => line.spentUsd, sources.clock.now()),
-  };
-}
-
-/** The conversation of the run with its planner and the person. */
-async function conversation(reads: PageReads): Promise<Partial<FlowView>> {
-  const { run, documents, sources } = reads;
-  const { open, state } = await reads.state();
-  return {
-    conversation: conversationView({
-      run,
-      split: parseSubtasks(latest(documents, SUBTASKS_KIND)).length > 0,
-      state: state.state,
-      reason: state.stateReason,
-      outcome: state.outcome,
-      parentKey: (await reads.parent()).parentKey,
-      items: open,
-      log: readPlanChat(latest(documents, ARTIFACTS.planChat.kind)),
-      replying: sources.turns?.replying(run.key) ?? false,
-      documents,
-    }),
   };
 }
 
@@ -328,7 +304,6 @@ const BUILDERS: Record<FlowPartName, PartBuilder> = {
   delivery,
   brief,
   tasks,
-  conversation,
   state,
   metrics: figures,
   phases: flowPhases,
@@ -336,9 +311,9 @@ const BUILDERS: Record<FlowPartName, PartBuilder> = {
   files,
 };
 
-/** The documents the parts need: the latest of some kinds, every one of others, oldest first. */
-async function documentsOf(sources: FlowSources, run: RunEntity, parts: ReadonlySet<FlowPartName>) {
-  const kinds = documentKinds(parts);
+/** The documents a view needs: the latest of some kinds, every one of others, oldest first. */
+async function documentsOf(sources: FlowSources, run: RunEntity, built: readonly PartSources[]) {
+  const kinds = documentKinds(built);
   const latestOnes = await sources.documents.latestDocuments([run.id], kinds.latest);
   const everyOnes = await sources.documents.documentsOfKinds(run.id, kinds.every, kinds.prefixes);
   return [...latestOnes, ...everyOnes].sort((left, right) => left.id - right.id);
@@ -351,7 +326,15 @@ export async function buildFlowParts(
   parts: ReadonlySet<FlowPartName>,
 ): Promise<BuiltFlowParts> {
   const run = await requireRun(sources.runs, key);
-  const reads = new PageReads(sources, run, await documentsOf(sources, run, parts));
+  const reads = new PageReads(
+    sources,
+    run,
+    await documentsOf(
+      sources,
+      run,
+      [...parts].map((name) => PART_SOURCES[name]),
+    ),
+  );
   const chosen = FLOW_PARTS.filter((name) => parts.has(name));
   const built = await Promise.all(chosen.map(async (name) => BUILDERS[name](reads)));
   return {
@@ -374,4 +357,37 @@ export function layParts(page: FlowView, built: BuiltFlowParts): FlowView {
 export async function buildFlowPage(sources: FlowSources, key: string): Promise<{ view: FlowView; notes: TaskNotes }> {
   const { values, notes } = await buildFlowParts(sources, key, new Set(FLOW_PARTS));
   return { view: values as FlowView, notes: notes ?? new Map() };
+}
+
+/** The conversation of a run with its planner and the person, built from what the conversation watch is moved by. */
+export async function buildConversation(sources: FlowSources, key: string): Promise<ConversationView> {
+  const run = await requireRun(sources.runs, key);
+  const reads = new PageReads(sources, run, await documentsOf(sources, run, [CONVERSATION_SOURCES]));
+  const { documents } = reads;
+  const { open, state } = await reads.state();
+  return conversationView({
+    run,
+    split: parseSubtasks(latest(documents, SUBTASKS_KIND)).length > 0,
+    state: state.state,
+    reason: state.stateReason,
+    outcome: state.outcome,
+    parentKey: (await reads.parent()).parentKey,
+    items: open,
+    log: readPlanChat(latest(documents, ARTIFACTS.planChat.kind)),
+    replying: sources.turns?.replying(key) ?? false,
+    documents,
+  });
+}
+
+/** The brief of a run: the prompt, the instructions added later and, for a planned task, the planner's last change. */
+export async function buildBrief(sources: FlowSources, key: string): Promise<RunBrief> {
+  const run = await requireRun(sources.runs, key);
+  const reads = new PageReads(sources, run, await documentsOf(sources, run, [BRIEF_SOURCES]));
+  const { state: own } = await reads.state();
+  const label = await reads.label();
+  const change =
+    isPlanned(own.state, own.stateReason) && run.backlogId !== null && run.taskId !== null
+      ? await sources.backlogs.lastDescriptionChange(run.backlogId, run.taskId)
+      : null;
+  return briefOf({ run, documents: reads.documents, backlog: label?.name, change });
 }
