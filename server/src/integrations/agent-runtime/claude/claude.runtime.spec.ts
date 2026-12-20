@@ -89,6 +89,17 @@ describe('ClaudeRuntime', () => {
     });
   });
 
+  describe('model id', () => {
+    it('spells a price page name the way the CLI takes it', () => {
+      expect(runtime.modelId('claude-haiku-5.5')).toBe('claude-haiku-5-5');
+      expect(runtime.modelId('claude-opus-4.1')).toBe('claude-opus-4-1');
+    });
+
+    it('keeps an id that is already the CLI one', () => {
+      expect(runtime.modelId('claude-sonnet-5-5')).toBe('claude-sonnet-5-5');
+    });
+  });
+
   describe('context window', () => {
     it.each(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'])('knows the %s window', (model) => {
       expect(runtime.contextTokens(model)).toBe(1_000_000);
