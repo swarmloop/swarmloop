@@ -6,12 +6,15 @@ import {
   Injectable,
   NotFoundException,
   OnModuleDestroy,
+  Optional,
 } from '@nestjs/common';
 import { Clock } from '../../core/clock';
 import { redact } from '../../config/env/redact';
 import { rememberSecret } from '../../core/files/secret-sources';
 import type { SignInView } from '../../contract/people/connections';
+import { viewPartOf } from '../../contract/views/live-parts';
 import type { Connection, SignInFlow } from '../../integrations/connection';
+import { LiveWatches } from '../../live/watch-registry';
 import { CliSignIn, type CliSignInRun } from '../../sandbox/images/cli-sign-in';
 import { ConnectionCatalog, CONNECTIONS, requirePerson } from '../connections/connection-catalog';
 
@@ -47,7 +50,22 @@ export class SignInSessions implements OnModuleDestroy {
     private readonly cli: CliSignIn,
     private readonly catalog: ConnectionCatalog,
     private readonly clock: Clock,
-  ) {}
+    @Optional() private readonly watches?: LiveWatches,
+  ) {
+    this.watches?.define('signIn', {
+      first: (query, login) => {
+        const session = this.watched(query, login);
+        const view = session && this.view(session);
+        return Promise.resolve(view ? { part: { view }, state: view } : null);
+      },
+      next: (query, login, state) => {
+        const session = this.watched(query, login);
+        const view = session && this.view(session);
+        const part = view && viewPartOf(state as SignInView, view);
+        return Promise.resolve(view && part ? { part, state: view } : null);
+      },
+    });
+  }
 
   async start(id: string, actor: string | null): Promise<SignInView> {
     const login = requirePerson(actor);
@@ -80,6 +98,7 @@ export class SignInSessions implements OnModuleDestroy {
     session.timer = setTimeout(() => this.end(session, 'failed', 'the sign-in timed out'), flow.timeoutMs);
     this.sessions.set(key, session);
     void run.exited.then((code) => this.finish(session, code));
+    this.changed(session);
     return this.view(session);
   }
 
@@ -99,6 +118,7 @@ export class SignInSessions implements OnModuleDestroy {
     rememberSecret(code);
     session.codeSent = true;
     session.run.write(`${code}\n`);
+    this.changed(session);
     return this.view(session);
   }
 
@@ -121,6 +141,18 @@ export class SignInSessions implements OnModuleDestroy {
       throw new ForbiddenException('this sign-in belongs to someone else');
     }
     return session;
+  }
+
+  /** The session of a watch: only for the login that owns it, and none for any other. */
+  private watched(query: unknown, login: string | null): Session | null {
+    const { id, session: sessionId } = query as { id: string; session: string };
+    const session = this.sessions.get(sessionId);
+    return session && session.connection.id === id && session.login === login ? session : null;
+  }
+
+  /** Tells the page that watches the session what changed. */
+  private changed(session: Session): void {
+    void this.watches?.refresh('signIn', (query) => (query as { session: string }).session === session.id);
   }
 
   /** Ends the sessions past their deadline and drops the ones that ended a while ago. */
@@ -176,6 +208,7 @@ export class SignInSessions implements OnModuleDestroy {
     session.message = message;
     session.endedAt = this.clock.now();
     void session.run.stop();
+    this.changed(session);
   }
 
   private lastLines(output: string): string {

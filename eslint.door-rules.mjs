@@ -262,7 +262,7 @@ function mentionsIcon(node, visitorKeys) {
   );
 }
 
-// A table from a state to an icon is made once, in state-word.tsx. The type of such a table is Record<state, icon>.
+// A table from a state to an icon is made once, in state-icon.tsx. The type of such a table is Record<state, icon>.
 const stateIconTableRule = rule('Report a second table from a run or task state to an icon.', (context) => {
   const { message } = context.options[0];
   const { visitorKeys } = context.sourceCode;

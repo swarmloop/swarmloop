@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { RunEntity } from '../../history/entities';
@@ -16,7 +16,7 @@ import { FlowRepository } from '../../history/documents/flow.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepEventLog } from '../../history/documents/step-event.log';
-import { reviewRunning, runningVisit, type StepVisitDeps } from './visit-reads/step-visits';
+import { reviewRunning, runningVisit, type StepVisitDeps } from './step-visits';
 import { readStepDetail } from './step-detail';
 import { LiveHub } from '../../live/live.hub';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
@@ -25,23 +25,39 @@ import { StepRegistry } from '../../steps/step.registry';
 import type { AgentCallTextsView } from '../../contract/steps/agent-call';
 import type { RawLogPage } from '../../contract/readable-log/raw-page';
 import type { StepEventPage } from '../../contract/steps/step-events';
-import { FlowView, HistoryView, StepView } from '../../contract/api';
+import { DocumentView, FlowView, StepView } from '../../contract/api';
+import type { ConversationView } from '../../contract/backlog/plan-chat';
+import type { RunBriefView } from '../../contract/views/run-brief';
+import { BRIEF_VIEW_KINDS, briefViewOf } from '../run-view/flow/brief';
+import { conversationWatch } from './watches/conversation-watch';
+import { briefWatch } from './watches/brief-watch';
 import type { TaskNotes } from '../run-view/visits/documents';
 import { ReviewerSteps } from '../run-view/visits/reviewer-steps';
 import { eventPaging, requireRun, stepMeta } from './run';
 import { type LogRead, readCheckLog, readStepLog } from './log';
 import { readRawLog } from './raw-log';
+import { transcriptWatch } from './watches/transcript-watch';
+import { RunFiles } from '../files/run-files';
+import { stepWatch } from './watches/step-watch';
+import { LiveWatches } from '../../live/watch-registry';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import type { RunsPage, RunsQuery } from '../../contract/views/run-list';
 import { RunListRows } from './run-list/rows';
 import { EtaSummary } from '../../pipeline/eta-summary';
 import { storedLines, type StoredLine } from '../run-view/flow/task-runs';
 import { sectionOf, type TaskSection, type TaskSources } from './tasks';
-import { buildFlowPage, buildFlowParts, type BuiltFlowParts, type FlowSources } from './flow-page';
+import {
+  buildBrief,
+  buildConversation,
+  buildFlowPage,
+  buildFlowParts,
+  type BuiltFlowParts,
+  type FlowSources,
+} from './flow-page';
 import type { FlowPartName } from './flow-parts';
 import { pageOf } from './run-list/page';
-import { readHistory } from './visit-reads/history';
-import { readCallTexts } from './visit-reads/call-texts';
+import { runsWatch } from './run-list/runs-watch';
+import { readCallTexts } from './call-texts';
 import { PlannerTurns } from '../../pipeline/planner/turns';
 import { RunReport } from '../../steps/shared/reports/run-report';
 import { OpenReviewRounds } from '../../steps/shared/review-rounds/open-review-rounds';
@@ -72,11 +88,33 @@ export class RunQueriesService {
     private readonly dependencies: RunDependencyRepository,
     private readonly callTextRows: AgentCallTextRepository,
     private readonly agentSteps: AgentStepRepository,
+    private readonly runFiles: RunFiles,
     @Optional() private readonly live?: LiveHub,
     @Optional() private readonly gate: ContainerGate = new ContainerGate(),
     @Optional() private readonly turns?: PlannerTurns,
     @Optional() private readonly openRounds?: OpenReviewRounds,
+    @Optional() watches?: LiveWatches,
   ) {
+    watches?.define(
+      'step',
+      stepWatch((key, step) => this.step(key, step)),
+    );
+    watches?.define(
+      'conversation',
+      conversationWatch((key) => this.conversation(key)),
+    );
+    watches?.define(
+      'brief',
+      briefWatch((key) => this.brief(key)),
+    );
+    watches?.define(
+      'runs',
+      runsWatch(async () => this.rows.latest() ?? (await this.rows.read()).view.runs),
+    );
+    watches?.define(
+      'transcript',
+      transcriptWatch((key, step, attempt, query) => this.rawLog(key, step, attempt, query)),
+    );
     this.reviewers = new ReviewerSteps({
       runs,
       documents,
@@ -110,6 +148,28 @@ export class RunQueriesService {
   /** Only the parts of the run page that a change touches, to lay over the page a room has. */
   flowParts(key: string, parts: ReadonlySet<FlowPartName>): Promise<BuiltFlowParts> {
     return buildFlowParts(this.flowSources(), key, parts);
+  }
+
+  /** The conversation of a run with its planner and the person. */
+  conversation(key: string): Promise<ConversationView> {
+    return buildConversation(this.flowSources(), key);
+  }
+
+  /** The brief of a run with its plan, the plan's latest revision and, for an epic, the contract's decisions. */
+  async brief(key: string): Promise<RunBriefView> {
+    const run = await requireRun(this.runs, key);
+    const brief = await buildBrief(this.flowSources(), key);
+    const documents = await this.documents.latestDocuments([run.id], [...BRIEF_VIEW_KINDS]);
+    return briefViewOf(brief, documents);
+  }
+
+  /** The latest stored document of one kind of a run; a missing run or kind is not found. */
+  async document(key: string, kind: string): Promise<DocumentView> {
+    const found = await this.documents.latestDocument(key, kind);
+    if (!found) {
+      throw new NotFoundException(`${key} has no ${kind} document`);
+    }
+    return { kind, body: found.body, createdAt: found.createdAt };
   }
 
   /** The task section of the run page: its tasks, ETA and epic total, built as `flow` builds them, with the plan's notes. */
@@ -148,6 +208,7 @@ export class RunQueriesService {
       dependencies: this.dependencies,
       agentSteps: this.agentSteps,
       gate: this.gate,
+      runFiles: this.runFiles,
       tasks: this.taskSources(),
       serverSteps: () => this.serverSteps(),
       live: this.live,
@@ -225,20 +286,6 @@ export class RunQueriesService {
     );
   }
 
-  async readHistory(key: string): Promise<HistoryView> {
-    return readHistory(
-      {
-        runs: this.runs,
-        documents: this.documents,
-        visits: this.visits,
-        events: this.events,
-        flows: this.flows,
-        config: this.config,
-      },
-      key,
-    );
-  }
-
   /** The prompt and answer of one launch of a run, read when a person opens it. */
   callTexts(key: string, id: number): Promise<AgentCallTextsView> {
     return readCallTexts(
@@ -249,7 +296,13 @@ export class RunQueriesService {
   }
 
   private visitDeps(): StepVisitDeps {
-    return { events: this.stepEventLog, clock: this.clock, pipeline: this.pipeline, live: this.live };
+    return {
+      events: this.stepEventLog,
+      clock: this.clock,
+      pipeline: this.pipeline,
+      visits: this.visits,
+      live: this.live,
+    };
   }
 
   private meta(run: RunEntity, name: string): ReturnType<typeof stepMeta> {

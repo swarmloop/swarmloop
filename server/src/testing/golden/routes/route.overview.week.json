@@ -319,6 +319,8 @@
           {
             "key": "PROJ-802",
             "sentBack": 0,
+            "slug": "working",
+            "startedAt": "2026-11-30T10:00:00Z",
             "steps": {
               "current": 6,
               "names": [
@@ -345,6 +347,8 @@
           {
             "key": "PROJ-810",
             "sentBack": 0,
+            "slug": "epic",
+            "startedAt": "2026-11-30T10:00:00Z",
             "steps": null,
             "subtasks": {
               "merged": 0,
@@ -418,6 +422,8 @@
           {
             "key": "PROJ-802",
             "sentBack": 0,
+            "slug": "working",
+            "startedAt": "2026-11-30T10:00:00Z",
             "steps": {
               "current": 6,
               "names": [
@@ -444,6 +450,8 @@
           {
             "key": "PROJ-810",
             "sentBack": 0,
+            "slug": "epic",
+            "startedAt": "2026-11-30T10:00:00Z",
             "steps": null,
             "subtasks": {
               "merged": 0,

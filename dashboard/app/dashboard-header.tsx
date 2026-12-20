@@ -1,24 +1,20 @@
 'use client';
 
-import type { ReactElement } from 'react';
+import { type ReactElement, useState } from 'react';
 import Link from 'next/link';
-import AddIcon from '@mui/icons-material/Add';
 import MenuIcon from '@mui/icons-material/Menu';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
-import type { ReadinessItem } from '@contract/views/readiness';
+import { NewBacklogDialog } from '../features/backlogs';
 import { PlannerButton } from '../features/planner';
 import { ReadinessStatus } from '../features/readiness';
-import { MainNav } from '../features/shell';
+import { BacklogPicker, backlogHref, MainNav, useSelectedBacklog } from '../features/shell';
 
 interface DashboardHeaderProps {
   connected: boolean;
-  blocker: ReadinessItem | null;
-  onNewRun: () => void;
   onMenu: () => void;
   phone: boolean;
   /** Shows the menu button: on a phone, and on a page whose drawer is temporary at every width. */
@@ -26,21 +22,15 @@ interface DashboardHeaderProps {
   menuLabel: string;
 }
 
-/** The top bar: the logo, and on a desktop the main nav and readiness; on a phone the menu button and a New run icon. */
-export function DashboardHeader({
-  connected,
-  blocker,
-  onNewRun,
-  onMenu,
-  phone,
-  showMenu,
-  menuLabel,
-}: DashboardHeaderProps): ReactElement {
+/** The top bar: the logo, and on a desktop the main nav and readiness; on a phone the menu button. The backlog switch follows the logo. */
+export function DashboardHeader({ connected, onMenu, phone, showMenu, menuLabel }: DashboardHeaderProps): ReactElement {
+  const { name } = useSelectedBacklog();
+  const [creating, setCreating] = useState(false);
   return (
     <AppBar
       position="fixed"
       sx={{
-        bgcolor: 'background.paper',
+        bgcolor: 'background.default',
         borderBottom: 1,
         borderColor: 'divider',
         zIndex: (theme) => theme.zIndex.drawer + 1,
@@ -55,7 +45,7 @@ export function DashboardHeader({
         <Box>
           <Box
             component={Link}
-            href="/"
+            href={backlogHref('/', name)}
             aria-label="swarmloop, overview"
             sx={{
               display: 'inline-flex',
@@ -73,6 +63,15 @@ export function DashboardHeader({
             </Typography>
           </Box>
         </Box>
+        <Typography
+          aria-hidden
+          color="text.disabled"
+          sx={{ mx: phone ? 0.5 : 1.5, fontSize: '1.5rem', fontWeight: 300 }}
+        >
+          /
+        </Typography>
+        <BacklogPicker onNewBacklog={() => setCreating(true)} />
+        <NewBacklogDialog open={creating} onClose={() => setCreating(false)} />
         {phone ? null : <MainNav />}
         <Box sx={{ flexGrow: 1 }} />
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mr: phone ? 1 : 2 }}>
@@ -96,17 +95,6 @@ export function DashboardHeader({
         </Box>
         {phone ? null : <ReadinessStatus />}
         <PlannerButton phone={phone} />
-        <Box component="span" title={blocker?.action}>
-          {phone ? (
-            <IconButton aria-label="New run" color="primary" onClick={onNewRun} disabled={blocker !== null}>
-              <AddIcon />
-            </IconButton>
-          ) : (
-            <Button variant="contained" startIcon={<AddIcon />} onClick={onNewRun} disabled={blocker !== null}>
-              New run
-            </Button>
-          )}
-        </Box>
       </Toolbar>
     </AppBar>
   );

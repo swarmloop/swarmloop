@@ -96,7 +96,7 @@ export class HttpOAuthProvider implements LoginProvider {
 
   async identifyToken(token: string): Promise<Identity | null> {
     const headers = this.endpoints.userHeaders(token);
-    const response = await request(this.clock, `${this.endpoints.api}${this.endpoints.user.path}`, headers, []);
+    const response = await request(this.clock, `${this.endpoints.api}${this.endpoints.user.path}`, headers);
     if (response.status === 401 || response.status === 403) {
       return null;
     }
@@ -118,7 +118,7 @@ export class HttpOAuthProvider implements LoginProvider {
   async canPush(token: string, repos: RepoRef[]): Promise<boolean> {
     const headers = this.endpoints.userHeaders(token);
     const pushes = async (repo: RepoRef): Promise<boolean> => {
-      const response = await request(this.clock, `${this.endpoints.api}${this.endpoints.repoPath(repo)}`, headers, []);
+      const response = await request(this.clock, `${this.endpoints.api}${this.endpoints.repoPath(repo)}`, headers);
       if (response.status === 403 || response.status === 404) {
         return false;
       }
@@ -143,12 +143,7 @@ export class HttpOAuthProvider implements LoginProvider {
     const headers = this.endpoints.userHeaders(this.serverToken);
     const misses = async (repo: RepoRef): Promise<boolean> => {
       try {
-        const response = await request(
-          this.clock,
-          `${this.endpoints.api}${this.endpoints.repoPath(repo)}`,
-          headers,
-          [],
-        );
+        const response = await request(this.clock, `${this.endpoints.api}${this.endpoints.repoPath(repo)}`, headers);
         return response.status === 403 || response.status === 404;
       } catch {
         return false;
@@ -214,7 +209,7 @@ export class HttpOAuthProvider implements LoginProvider {
   }
 
   private async send(url: string, headers: Record<string, string>, what: string): Promise<unknown> {
-    return this.answerOf(await request(this.clock, url, headers, []), what);
+    return this.answerOf(await request(this.clock, url, headers), what);
   }
 
   private answerOf(response: { status: number; body: Buffer }, what: string): unknown {
@@ -235,7 +230,6 @@ export class HttpOAuthProvider implements LoginProvider {
       this.clock,
       this.endpoints.token,
       { Accept: 'application/json', 'Content-Type': 'application/json' },
-      [],
       {
         method: 'POST',
         body: JSON.stringify({

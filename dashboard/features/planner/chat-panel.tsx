@@ -24,12 +24,7 @@ function PlannerContent({ about }: { about: string | null }): ReactElement {
   const { backlogs } = useBacklogs();
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, height: '100%', p: 2, minWidth: 0 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Typography variant="h6" component="h2" sx={{ flex: 1, minWidth: 0 }} noWrap>
-          {name ?? 'No backlog'}
-        </Typography>
-        {name === null ? null : <BacklogSwitch names={backlogs.map((backlog) => backlog.name)} selected={name} />}
-      </Box>
+      {name === null ? null : <BacklogSwitch names={backlogs.map((backlog) => backlog.name)} selected={name} />}
       {name === null ? (
         <Typography color="text.secondary">There is no backlog to talk to yet.</Typography>
       ) : (

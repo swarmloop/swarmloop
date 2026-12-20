@@ -27,9 +27,8 @@ export async function watchCi(
   { awake, runStop, origins }: WatchDeps,
   firstLook?: Seen[],
 ): Promise<{ seen: Seen[]; verdict: Verdict }> {
-  const { calls } = ctx;
   assertNotStopped(runStop, ctx.opened.run.key);
-  let seen = firstLook ?? (await awake.run(() => loadSeen(records, calls, host, false)));
+  let seen = firstLook ?? (await awake.run(() => loadSeen(records, host, false)));
   let verdict = verdictOf(seen);
   let said: string | null = null;
   const unstartedSince = new Map<number, number>();
@@ -52,7 +51,7 @@ export async function watchCi(
     }
     await delay(pause);
     assertNotStopped(runStop, ctx.opened.run.key, externalWork(seen));
-    seen = await awake.run(() => loadSeen(records, calls, host));
+    seen = await awake.run(() => loadSeen(records, host));
     verdict = verdictOf(seen);
     const waiting = verdict === 'wait' ? waitingFor(seen) : null;
     if (waiting && waiting !== said) {

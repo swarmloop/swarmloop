@@ -1,5 +1,4 @@
 import { useState, type ReactElement } from 'react';
-import type { Route } from 'next';
 import Link from 'next/link';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -14,7 +13,9 @@ import type { RevisionMark } from '../../../conversation/entries/revision-marks'
 import { DisclosureIcon } from '../../../../../components/ui/disclosure-icon';
 import { ConfirmDialog } from '../../../../shell';
 import { duration, localTime, money } from '../../../../../lib/format/format';
-import { RunStateIcon, toneColor } from '../../../status/state-word';
+import { runPath } from '../../../../../lib/view-paths';
+import { RunStateIcon } from '../../../../../components/ui/status/state-icon';
+import { toneColor } from '../../../../../components/ui/status/tone-color';
 import { TaskEta } from './eta';
 import { TaskDetails } from './details';
 import { taskNotes } from './notes';
@@ -25,20 +26,17 @@ function detailsLabel(task: TaskEntry): string {
   return result ? `Changes · ${result.files.length} ${result.files.length === 1 ? 'file' : 'files'}` : 'Plan';
 }
 
-/** One task on one line: its status, title, time and cost, with a short caption only when it waits or needs a person, and its plan and result on demand. `dependents` are the titles of the tasks that depend on it. */
+/** One task on two lines: its title, time left, time and cost, then its id, state, step and dependencies, with a short caption only when it waits or needs a person, and its plan and result on demand. `dependents` are the titles of the tasks that depend on it. */
 export function TaskRow({
   task,
   now,
   dependents,
   onSkip,
-  unmet = [],
   mark,
 }: {
   task: TaskEntry;
   now: number;
   dependents: string[];
-  /** The ids of the tasks it depends on that are not settled yet. */
-  unmet?: string[];
   onSkip: (taskId: string) => Promise<unknown>;
   /** Set when the latest plan change added or changed this task. */
   mark?: RevisionMark | null;
@@ -49,32 +47,54 @@ export function TaskRow({
   const color = toneColor(word.tone);
   const step = task.status === 'running' && task.run ? ` · ${task.run.currentStep.replaceAll('-', ' ')}` : '';
   const hasDetails = task.files.length > 0 || task.proof !== '' || task.run?.result !== undefined;
-  const { tip, caption } = taskNotes(task, word, unmet);
+  const { tip, caption } = taskNotes(task, word);
   const summary = (
     <>
-      <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, color, flexShrink: 0 }}>
+      <Box sx={{ color, flexShrink: 0, display: 'inline-flex' }}>
         <RunStateIcon view={{ ...word, tip }} size={16} />
-        <Typography component="span" variant="caption" sx={{ color }}>
-          {word.word}
-          {step}
-        </Typography>
       </Box>
-      {mark ? (
-        <Typography component="span" variant="caption" color="primary" sx={{ flexShrink: 0 }}>
-          {mark === 'added' ? 'New in this plan' : 'Changed in this plan'}
-        </Typography>
-      ) : null}
-      <Tooltip title={task.title}>
-        <Typography variant="body2" noWrap sx={{ minWidth: 0, flex: '1 1 0' }}>
-          {task.title}
-        </Typography>
-      </Tooltip>
-      <TaskEta task={task} now={now} />
-      {task.run ? (
-        <Typography component="span" variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
-          {duration(task.run.durationMs)} · {money(task.run.usd)}
-        </Typography>
-      ) : null}
+      <Box sx={{ minWidth: 0, flex: '1 1 0', display: 'grid', gap: 0.25 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+          <Tooltip title={task.title}>
+            <Typography variant="body2" noWrap sx={{ minWidth: 0, flex: '1 1 0', fontWeight: 500 }}>
+              {task.title}
+            </Typography>
+          </Tooltip>
+          <TaskEta task={task} now={now} />
+          {task.run ? (
+            <Typography
+              component="span"
+              variant="caption"
+              color="text.secondary"
+              sx={{ flexShrink: 0, fontFamily: 'var(--font-mono)' }}
+            >
+              {duration(task.run.durationMs)} · {money(task.run.usd)}
+            </Typography>
+          ) : null}
+        </Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1, minWidth: 0 }}>
+          <Typography component="span" variant="caption" color="text.secondary" sx={{ fontFamily: 'var(--font-mono)' }}>
+            {task.id}
+          </Typography>
+          <Typography component="span" variant="caption" sx={{ color }}>
+            {word.word}
+            {step}
+          </Typography>
+          <Typography component="span" variant="caption" color="text.secondary">
+            {task.depends.length > 0 ? 'after ' : 'first'}
+            {task.depends.length > 0 ? (
+              <Box component="span" sx={{ fontFamily: 'var(--font-mono)' }}>
+                {task.depends.join(', ')}
+              </Box>
+            ) : null}
+          </Typography>
+          {mark ? (
+            <Typography component="span" variant="caption" color="primary">
+              {mark === 'added' ? 'New in this plan' : 'Changed in this plan'}
+            </Typography>
+          ) : null}
+        </Box>
+      </Box>
     </>
   );
   const line = { display: 'flex', alignItems: 'center', gap: 1, flex: '1 1 0', minWidth: 0 };
@@ -84,14 +104,19 @@ export function TaskRow({
       sx={(theme) => ({
         listStyle: 'none',
         minWidth: 0,
-        ...(mark ? { bgcolor: alpha(theme.palette.primary.main, 0.1), borderRadius: 1, px: 0.5 } : {}),
+        px: 2,
+        py: 1.25,
+        borderBottom: 1,
+        borderColor: 'divider',
+        '&:last-child': { borderBottom: 0 },
+        ...(mark ? { bgcolor: alpha(theme.palette.primary.main, 0.1) } : {}),
       })}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
         {task.run ? (
           <Box
             component={Link}
-            href={`/runs/${task.run.key}` as Route}
+            href={runPath(task.run.key)}
             aria-label={`Open run ${task.title}`}
             sx={{
               ...line,

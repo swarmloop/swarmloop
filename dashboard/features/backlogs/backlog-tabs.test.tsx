@@ -34,6 +34,16 @@ beforeEach(() => {
 });
 
 describe('BacklogTabs', () => {
+  it('writes the selected tab in the text colour at a medium weight and the other in the quiet colour at a regular one', () => {
+    tabs();
+
+    const selected = getComputedStyle(screen.getByRole('tab', { name: /^Tasks/ }));
+    const other = getComputedStyle(screen.getByRole('tab', { name: 'Planner chat' }));
+    expect(selected.fontWeight).toBe('500');
+    expect(other.fontWeight).toBe('400');
+    expect(selected.color).not.toBe(other.color);
+  });
+
   it('shows the server count on the Tasks tab and the three sections with the folded ones below', () => {
     tabs(7);
 

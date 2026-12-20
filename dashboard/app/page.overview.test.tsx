@@ -1,15 +1,23 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OverviewTime } from '@contract/api';
 import { ReadinessProvider } from '../features/readiness';
 import { Shell } from '../features/shell';
-import { listBacklogs } from '../lib/endpoints/backlog-endpoints';
-import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../lib/endpoints/endpoints';
+import {
+  getBacklog,
+  getBacklogChat,
+  getBacklogFigures,
+  getBacklogSubtasks,
+  listBacklogs,
+} from '../lib/endpoints/backlog-endpoints';
+import { getDoneLately, getFlow, getOverview, getReadiness, getSession, listRuns } from '../lib/endpoints/endpoints';
 import { receive } from '../test/environment/fake-socket';
+import { backlogChatView, backlogView } from '../test/fixtures/backlog-fixtures';
+import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
 import { overviewView } from '../test/fixtures/overview-fixtures';
 import { overviewScopes } from '../test/fixtures/overview-scopes';
-import { listRunsFrom, runsPage } from '../test/fixtures/runs-page';
+import { listRunsFrom, runsMessage } from '../test/fixtures/runs-page';
 import { QueryWrapper } from '../test/render/query-wrapper';
 import HomePage from './page';
 
@@ -19,20 +27,30 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   getFlow: vi.fn(),
   getDoneLately: vi.fn(),
   getOverview: vi.fn(),
+  getSession: vi.fn(),
 }));
-vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() }));
+vi.mock('../lib/endpoints/backlog-endpoints', () => ({
+  listBacklogs: vi.fn(),
+  getBacklogFigures: vi.fn(),
+  getBacklog: vi.fn(),
+  getBacklogChat: vi.fn(),
+  getBacklogSubtasks: vi.fn(),
+}));
 vi.mock('../lib/live', async () => (await import('../test/environment/fake-socket')).fakeLive());
+
+/** The progress card, which is drawn when the backlog's view is read. */
+const progress = () => screen.getByRole('region', { name: 'Milestone progress' });
 
 const answer = () => ({ ...overviewView(), range: 'all' as const, scopes: overviewScopes() });
 
 function open(query: string): void {
   window.history.pushState(null, '', `/${query}`);
   render(
-    <ReadinessProvider>
-      <Shell onNewRun={vi.fn()}>
+    <Shell onNewRun={vi.fn()}>
+      <ReadinessProvider>
         <HomePage />
-      </Shell>
-    </ReadinessProvider>,
+      </ReadinessProvider>
+    </Shell>,
     { wrapper: QueryWrapper },
   );
 }
@@ -44,52 +62,49 @@ beforeEach(() => {
   vi.mocked(getFlow).mockReset();
   vi.mocked(getDoneLately).mockResolvedValue([]);
   vi.mocked(listBacklogs).mockResolvedValue([]);
+  vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());
+  vi.mocked(getBacklog).mockImplementation(async (name) => backlogView({ name, owner: 'ada' }));
+  vi.mocked(getBacklogChat).mockResolvedValue(backlogChatView());
+  vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
   vi.mocked(getOverview).mockResolvedValue(answer());
 });
 
 describe('Overview page', () => {
   it('shows the milestone the URL names: its title, goal and blocks', async () => {
-    open('?backlog=inshop-crm-legacy-rewrite&milestone=2');
+    open('?in=inshop-crm-legacy-rewrite&milestone=2');
     expect(await screen.findByRole('heading', { level: 1, name: 'Reports' })).toBeInTheDocument();
     expect(screen.getByText('Rebuild the monthly reports.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Time' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Sent back before main' })).toBeInTheDocument();
-    expect(screen.getByText('0 of 9 merged')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Milestone progress' })).toHaveTextContent('0 of 9 merged');
   });
 
-  it('writes the URL words for All milestones and then All backlogs and shows the summed blocks', async () => {
+  it('writes the URL word for All milestones and shows the summed blocks, with no backlog pill row', async () => {
     const user = userEvent.setup();
-    open('?backlog=inshop-crm-legacy-rewrite&milestone=1');
+    open('?in=inshop-crm-legacy-rewrite&milestone=1');
     await screen.findByRole('heading', { level: 1, name: 'Sales pipeline' });
-    expect(screen.getByText('10 of 22 merged')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Milestone progress' })).toHaveTextContent('10 of 22 merged');
 
     await user.click(screen.getByRole('button', { name: 'All milestones' }));
-    expect(window.location.search).toBe('?backlog=inshop-crm-legacy-rewrite&milestone=all');
+    expect(window.location.search).toBe('?in=inshop-crm-legacy-rewrite&milestone=all');
     expect(await screen.findByRole('heading', { level: 1, name: 'inshop-crm-legacy-rewrite' })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'All backlogs' }));
-    expect(window.location.search).toBe('?backlog=all');
-    expect(await screen.findByRole('heading', { level: 1, name: 'All backlogs' })).toBeInTheDocument();
-    expect(screen.getByText('28 of 49 merged')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Milestone progress' })).toHaveTextContent('28 of 49 merged');
+    expect(screen.queryByRole('button', { name: /^All backlogs/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^swarmloop 85%/ })).toBeNull();
   });
 
-  it('shows each pick of a milestone and a backlog in every block, and All milestones sums them', async () => {
+  it('shows each pick of a milestone in every block, and All milestones sums them', async () => {
     const user = userEvent.setup();
-    const next = answer();
-    next.scopes[1].working = {
-      count: 1,
-      runs: [{ key: 'swarm-1', title: 'Tune the ring', usd: 1.25, sentBack: 0, steps: null, subtasks: null }],
-    };
-    vi.mocked(getOverview).mockResolvedValue(next);
     const counts = () => screen.getByText(/of them epics with/);
 
     open('');
     await screen.findByRole('heading', { level: 1, name: 'Sales pipeline' });
     expect(screen.getByText('Move the deals to the new CRM.')).toBeInTheDocument();
     expect(counts()).toHaveTextContent('22 tasks, 3 of them epics with 14 subtasks');
-    expect(screen.getByText('10 of 22 merged')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Milestone progress' })).toHaveTextContent('10 of 22 merged');
     expect(screen.getByText('120 h 00 min')).toBeInTheDocument();
-    expect(screen.getByText('$84.20')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Money' })).getByText('$84.20')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Milestone progress' })).toHaveTextContent('$84.20 so far');
     expect(screen.getByText('26')).toBeInTheDocument();
     expect(screen.getByText('Sync the deal stages')).toBeInTheDocument();
 
@@ -97,7 +112,7 @@ describe('Overview page', () => {
     expect(window.location.search).toBe('?milestone=2');
     expect(await screen.findByRole('heading', { level: 1, name: 'Reports' })).toBeInTheDocument();
     expect(counts()).toHaveTextContent('9 tasks, 3 of them epics with 14 subtasks');
-    expect(screen.getByText('0 of 9 merged')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Milestone progress' })).toHaveTextContent('0 of 9 merged');
     expect(screen.getByText('Not started yet')).toBeInTheDocument();
     expect(screen.getByText('No finished epics yet')).toBeInTheDocument();
     expect(screen.getByText('Nothing was sent back')).toBeInTheDocument();
@@ -106,34 +121,53 @@ describe('Overview page', () => {
     await user.click(screen.getByRole('button', { name: 'All milestones' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'inshop-crm-legacy-rewrite' })).toBeInTheDocument();
     expect(counts()).toHaveTextContent('49 tasks, 3 of them epics with 14 subtasks');
-    expect(screen.getByText('28 of 49 merged')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Milestone progress' })).toHaveTextContent('28 of 49 merged');
     expect(screen.getByText('624 h 00 min')).toBeInTheDocument();
-    expect(screen.getByText('$215.80')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Money' })).getByText('$215.80')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Milestone progress' })).toHaveTextContent('$215.80 so far');
     expect(screen.getByText('64')).toBeInTheDocument();
+  });
 
-    await user.click(screen.getByRole('button', { name: 'swarmloop 85%' }));
-    expect(window.location.search).toBe('?backlog=swarmloop');
+  it('shows the backlog the `in` word selects in every block', async () => {
+    const next = answer();
+    next.scopes[1].working = {
+      count: 1,
+      runs: [
+        {
+          key: 'swarm-1',
+          title: 'Tune the ring',
+          slug: null,
+          startedAt: '2026-12-01T08:00:00.000Z',
+          usd: 1.25,
+          sentBack: 0,
+          steps: null,
+          subtasks: null,
+        },
+      ],
+    };
+    vi.mocked(getOverview).mockResolvedValue(next);
+    open('?in=swarmloop');
     expect(await screen.findByRole('heading', { level: 1, name: 'One look' })).toBeInTheDocument();
-    expect(counts()).toHaveTextContent('20 tasks, 3 of them epics with 14 subtasks');
-    expect(screen.getByText('17 of 20 merged')).toBeInTheDocument();
+    expect(screen.getByText(/of them epics with/)).toHaveTextContent('20 tasks, 3 of them epics with 14 subtasks');
+    expect(await screen.findByRole('region', { name: 'Milestone progress' })).toHaveTextContent('17 of 20 merged');
     expect(screen.getByText('Tune the ring')).toBeInTheDocument();
-    expect(screen.getByText('1 task ·')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Working now 1' })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('Sync the deal stages');
   });
 
   it('updates the ring when an overview event arrives', async () => {
-    open('?backlog=swarmloop');
-    expect(await screen.findByText('17 of 20 merged')).toBeInTheDocument();
+    open('?in=swarmloop');
+    await waitFor(() => expect(progress()).toHaveTextContent('17 of 20 merged'));
     const next = answer();
     const pick = next.scopes[1].milestones[0];
     pick.block.tasks = { ...pick.block.tasks, merged: 19, running: 0, waiting: 1, percent: 95 };
     act(() => receive('overview', { range: 'week', part: { view: next } }));
-    expect(await screen.findByText('19 of 20 merged')).toBeInTheDocument();
+    await waitFor(() => expect(progress()).toHaveTextContent('19 of 20 merged'));
     expect(screen.getByRole('img', { name: /^Tasks: merged 19/ })).toBeInTheDocument();
   });
 
   it('shows the stored estimate of an overview event live: no estimate, then a new time left', async () => {
-    open('?backlog=swarmloop');
+    open('?in=swarmloop');
     expect(await screen.findByText(/^done about /)).toBeInTheDocument();
     expect(screen.getByText(/^running · about/)).toHaveTextContent('running · about 120 h left');
     const send = (time: Partial<OverviewTime>): void => {
@@ -153,39 +187,80 @@ describe('Overview page', () => {
   });
 
   it('links to the backlog, the planner chat, all statistics and the active runs', async () => {
-    open('?backlog=swarmloop');
+    open('?in=swarmloop');
     await screen.findByRole('heading', { level: 1, name: 'One look' });
     const links = within(screen.getByRole('navigation', { name: 'Links' }));
     expect(links.getByRole('link', { name: 'Backlog' })).toHaveAttribute('href', '/backlogs/swarmloop');
     expect(links.getByRole('link', { name: 'Planner chat' })).toHaveAttribute(
       'href',
-      '/?backlog=swarmloop&planner=swarmloop',
+      '/?in=swarmloop&planner=swarmloop',
     );
     expect(links.getByRole('link', { name: 'All statistics' })).toHaveAttribute('href', '/stats');
-    expect(screen.getByRole('heading', { name: 'Working now' })).toBeInTheDocument();
-    expect(screen.getByText('4 tasks ·')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'see all' })).toHaveAttribute('href', '/?backlog=swarmloop&show=active');
+    expect(screen.getByRole('heading', { name: 'Working now 4' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'see all' })).toHaveAttribute('href', '/?in=swarmloop&show=active');
   });
 
-  it('says "1 task" when the server counts one running task', async () => {
+  it('draws one Working now heading, from the card, and unfolds an epic into its subtasks', async () => {
+    vi.mocked(getBacklogSubtasks).mockResolvedValue([
+      {
+        title: 'Wire the unfold',
+        state: 'working',
+        status: 'running',
+        step: null,
+        runKey: 'swarm-9',
+        usd: 2.5,
+        elapsedMs: 1000,
+      },
+    ]);
+    open('?in=inshop-crm-legacy-rewrite');
+    await screen.findByRole('heading', { name: /^Working now/ });
+    expect(screen.getAllByRole('heading', { name: /^Working now/ })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Show subtasks of Move the contact history' }));
+    expect(await screen.findByText('Wire the unfold')).toBeInTheDocument();
+    expect(getBacklogSubtasks).toHaveBeenCalledWith('inshop-crm-legacy-rewrite', 'move-contact-history');
+  });
+
+  it('draws the merge mode from the backlog view, with Pause for a signed-in person and Resume once paused', async () => {
+    vi.mocked(getBacklog).mockImplementation(async (name) => backlogView({ name, paused: true, mergeMode: 'ok' }));
+    open('?in=inshop-crm-legacy-rewrite');
+    const card = await screen.findByRole('region', { name: 'Milestone progress' });
+    expect(card).toHaveTextContent('Waits for your OK');
+    expect(within(card).getByRole('heading', { name: 'Paused' })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+  });
+
+  it('shows Start of a proposed milestone to the owner of the backlog only', async () => {
+    const next = answer();
+    next.scopes[0].milestones[2].status = 'proposed';
+    vi.mocked(getOverview).mockResolvedValue(next);
+    vi.mocked(getBacklog).mockImplementation(async (name) => backlogView({ name, owner: 'grace' }));
+    open('?in=inshop-crm-legacy-rewrite&milestone=2');
+    const card = await screen.findByRole('region', { name: 'Milestone progress' });
+    await waitFor(() => expect(card).toHaveTextContent('Merges on green'));
+    expect(within(card).queryByRole('button', { name: 'Start' })).toBeNull();
+  });
+
+  it('shows Start of a proposed milestone to the signed-in owner', async () => {
+    const next = answer();
+    next.scopes[0].milestones[2].status = 'proposed';
+    vi.mocked(getOverview).mockResolvedValue(next);
+    open('?in=inshop-crm-legacy-rewrite&milestone=2');
+    const card = await screen.findByRole('region', { name: 'Milestone progress' });
+    expect(await within(card).findByRole('button', { name: 'Start' })).toBeInTheDocument();
+  });
+
+  it('counts the running tasks the server counts in the Working now label', async () => {
     const next = answer();
     next.scopes[1].working = { ...next.scopes[1].working, count: 1 };
     vi.mocked(getOverview).mockResolvedValue(next);
-    open('?backlog=swarmloop');
-    expect(await screen.findByText('1 task ·')).toBeInTheDocument();
-  });
-
-  it('links All backlogs to the backlog list and the planner without a name', async () => {
-    open('?backlog=all');
-    await screen.findByRole('heading', { level: 1, name: 'All backlogs' });
-    expect(screen.getByRole('link', { name: 'Backlog' })).toHaveAttribute('href', '/backlogs');
-    expect(screen.getByRole('link', { name: 'Planner chat' })).toHaveAttribute('href', '/?backlog=all&planner=');
+    open('?in=swarmloop');
+    expect(await screen.findByRole('heading', { name: 'Working now 1' })).toBeInTheDocument();
   });
 
   it('shows only the links when the answer holds no scope', async () => {
     vi.mocked(getOverview).mockResolvedValue({ ...answer(), scopes: [] });
     open('');
-    act(() => receive('runs', runsPage([], { part: 'active' })));
+    act(() => receive('runs', runsMessage([])));
     expect(await screen.findByRole('link', { name: 'All statistics' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
   });

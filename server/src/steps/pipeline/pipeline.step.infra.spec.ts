@@ -16,7 +16,7 @@ import * as delays from '../../core/runtime/delay';
 import { FetchFailed } from '../../core/errors/swarmloop-error';
 import { ARTIFACTS } from '../contract/artifacts';
 
-import { appCheck, shot, job, call, boot, fakeWait, seed } from './pipeline.step.spec-helpers';
+import { appCheck, shot, job, boot, fakeWait, seed } from './pipeline.step.spec-helpers';
 
 const LIMIT = 'The job was not started because your account has reached its spending limit.';
 
@@ -27,8 +27,8 @@ const NEVER_STARTED = [
   job(3, 'autofix', false, 'queued'),
 ];
 
-const rerun = () => jest.fn(() => Promise.resolve({ httpCalls: [call('POST')] }));
-const notes = (text = LIMIT) => jest.fn(() => Promise.resolve({ notes: text, httpCalls: [call('GET')] }));
+const rerun = () => jest.fn(() => Promise.resolve());
+const notes = (text = LIMIT) => jest.fn(() => Promise.resolve({ notes: text }));
 
 function pauses(): number[] {
   return jest.mocked(delays.delay).mock.calls.map((item) => item[0]);
@@ -41,8 +41,8 @@ describe('pipeline step on a run that did not run', () => {
     fakeWait();
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-infra-'));
     const jobs = statuses.map((state, index) => job(index + 1, `job-${index + 1}`, false, state));
-    const read = jest.fn(() => Promise.resolve({ snapshot: shot(status, jobs), httpCalls: [call('GET')] }));
-    const trace = jest.fn(() => Promise.resolve({ trace: 'log\n', httpCalls: [call('GET')] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot(status, jobs) }));
+    const trace = jest.fn(() => Promise.resolve({ trace: 'log\n' }));
     const rerunFailedJobs = rerun();
     const app = await boot(root, read, trace, undefined, undefined, undefined, {
       rerunFailedJobs,
@@ -56,7 +56,7 @@ describe('pipeline step on a run that did not run', () => {
   it('re-runs at 1 and 5 minutes, then blocks with the jobs and the annotation, and never returns to implement', async () => {
     fakeWait();
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-infra-'));
-    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', NEVER_STARTED), httpCalls: [call('GET')] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', NEVER_STARTED) }));
     const trace = jest.fn();
     const rerunFailedJobs = rerun();
     const app = await boot(root, read, trace, undefined, undefined, undefined, {
@@ -98,12 +98,11 @@ describe('pipeline step on a run that did not run', () => {
     const read = jest.fn(() =>
       Promise.resolve({
         snapshot: reruns === 0 ? shot('failed', NEVER_STARTED) : shot('success', []),
-        httpCalls: [call('GET')],
       }),
     );
     const rerunFailedJobs = jest.fn(() => {
       reruns += 1;
-      return Promise.resolve({ httpCalls: [call('POST')] });
+      return Promise.resolve();
     });
     const app = await boot(root, read, jest.fn(), undefined, undefined, undefined, { rerunFailedJobs });
     try {
@@ -127,10 +126,9 @@ describe('pipeline step on a run that did not run', () => {
     const read = jest.fn(() =>
       Promise.resolve({
         snapshot: shot('failed', [job(7, 'unit', false), job(8, 'lint', false, 'queued')]),
-        httpCalls: [call('GET')],
       }),
     );
-    const trace = jest.fn(() => Promise.resolve({ trace: 'log 7\n', httpCalls: [call('GET')] }));
+    const trace = jest.fn(() => Promise.resolve({ trace: 'log 7\n' }));
     const rerunFailedJobs = rerun();
     const app = await boot(root, read, trace, undefined, undefined, undefined, { rerunFailedJobs });
     try {
@@ -185,10 +183,8 @@ describe('pipeline step on a run that did not run', () => {
   it('blocks with the error text when a re-run cannot be requested', async () => {
     fakeWait();
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-infra-error-'));
-    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', NEVER_STARTED), httpCalls: [call('GET')] }));
-    const rerunFailedJobs = jest.fn(() =>
-      Promise.reject(new FetchFailed('github pipeline failed: HTTP 403', [call('POST')])),
-    );
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', NEVER_STARTED) }));
+    const rerunFailedJobs = jest.fn(() => Promise.reject(new FetchFailed('github pipeline failed: HTTP 403')));
     const app = await boot(root, read, jest.fn(), undefined, undefined, undefined, {
       rerunFailedJobs,
       readRunNotes: notes(''),
@@ -215,14 +211,13 @@ describe('pipeline step on a run that did not run', () => {
         snapshot: canceled
           ? shot('canceled', [job(7, 'unit', false, 'canceled')])
           : shot('running', [job(7, 'unit', false, 'in_progress')]),
-        httpCalls: [call('GET')],
       }),
     );
     const cancel = jest.fn(() => {
       canceled = true;
-      return Promise.resolve({ httpCalls: [call('POST')] });
+      return Promise.resolve();
     });
-    const trace = jest.fn(() => Promise.resolve({ trace: 'log 7\n', httpCalls: [call('GET')] }));
+    const trace = jest.fn(() => Promise.resolve({ trace: 'log 7\n' }));
     const rerunFailedJobs = rerun();
     const app = await boot(
       root,
@@ -258,7 +253,7 @@ describe('pipeline step on a run that did not run', () => {
         { id: 11, status: 'failed', url, jobs: [job(5, 'docs', false, 'queued')] },
       ],
     };
-    const read = jest.fn(() => Promise.resolve({ snapshot, httpCalls: [call('GET')] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot }));
     const rerunFailedJobs = rerun();
     const app = await boot(root, read, jest.fn(), undefined, undefined, undefined, {
       rerunFailedJobs,
@@ -279,9 +274,7 @@ describe('pipeline step on a run that did not run', () => {
   it('returns a failed app check to implement even when a job of the run never started', async () => {
     fakeWait();
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-infra-scan-'));
-    const read = jest.fn(() =>
-      Promise.resolve({ snapshot: shot('failed', NEVER_STARTED, [appCheck()]), httpCalls: [call('GET')] }),
-    );
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', NEVER_STARTED, [appCheck()]) }));
     const rerunFailedJobs = rerun();
     const app = await boot(root, read, jest.fn(), undefined, undefined, undefined, { rerunFailedJobs });
     try {

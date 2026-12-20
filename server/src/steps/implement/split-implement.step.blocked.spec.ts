@@ -130,9 +130,9 @@ describe('split implement, a blocked task', () => {
     await storeRun(app.app.get(RunRepository), green);
     const open = { state: 'open', sha: null, draft: false, head: 'head', mergeability: 'clean', blockedBy: null };
     const host = {
-      readMergeGate: () => Promise.resolve({ ...open, httpCalls: [] }),
+      readMergeGate: () => Promise.resolve({ ...open }),
       ciEnabled: () => Promise.resolve(true),
-      readBranchPipeline: () => Promise.resolve({ snapshot: null, httpCalls: [] }),
+      readBranchPipeline: () => Promise.resolve({ snapshot: null }),
     };
     jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue(host as unknown as CodeHost);
     jest.spyOn(RunHosts.prototype, 'requiredCredentials').mockReturnValue({} as never);

@@ -5,13 +5,7 @@ import { AppConfig } from '../../../config/env/env';
 import { Clock } from '../../../core/clock';
 import { request } from '../../http';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
-import {
-  FetchFailed,
-  isHostOutage,
-  HttpCallDraft,
-  IssueNotFound,
-  SwarmloopError,
-} from '../../../core/errors/swarmloop-error';
+import { FetchFailed, isHostOutage, IssueNotFound, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { atlassianSite } from '../../atlassian-site';
 import { encodedBody, headersFor, LinkedPagesService } from '../../linked-pages/linked-pages';
 import { AbstractIssueTracker } from '../abstract-issue-tracker';
@@ -41,8 +35,8 @@ export class JiraIssueTracker extends AbstractIssueTracker {
     super();
     this.keys = new JiraTicketKeys(config, clock, (login) => this.resolve(login));
     this.linkFollower = new JiraLinks(
-      (base, headers, key, calls) => this.issue(base, headers, key, calls),
-      (base, headers, key, calls, urls) => this.comments(base, headers, key, calls, urls),
+      (base, headers, key) => this.issue(base, headers, key),
+      (base, headers, key, urls) => this.comments(base, headers, key, urls),
       linkedPages,
       clock,
     );
@@ -52,21 +46,16 @@ export class JiraIssueTracker extends AbstractIssueTracker {
     return this.keys.find(text, login);
   }
 
-  protected async loadIssue(
-    key: string,
-    runDir: string,
-    calls: HttpCallDraft[],
-    login?: string | null,
-  ): Promise<IssueBundle> {
+  protected async loadIssue(key: string, runDir: string, login?: string | null): Promise<IssueBundle> {
     const { base, headers } = await this.credentials(login);
-    const fields = await this.fieldList(base, headers, calls);
+    const fields = await this.fieldList(base, headers);
     const acceptanceId = fields.find((field) => /acceptance criteria/i.test(field.name))?.id ?? null;
-    const issue = await this.issue(base, headers, key, calls);
+    const issue = await this.issue(base, headers, key);
     const urls = new Set<string>();
     collectUrls(issue.fields.description, urls);
-    const epic = await this.epic(base, headers, issue, calls, urls);
-    const comments = await this.comments(base, headers, key, calls, urls);
-    const attachments = await this.attachments(issue, headers, base, calls);
+    const epic = await this.epic(base, headers, issue, urls);
+    const comments = await this.comments(base, headers, key, urls);
+    const attachments = await this.attachments(issue, headers, base);
     const acceptance = acceptanceId ? textValue(issue.fields[acceptanceId]) : '';
     const bundle: IssueBundle = {
       key: issue.key,
@@ -80,7 +69,7 @@ export class JiraIssueTracker extends AbstractIssueTracker {
       confluence: [],
       pages: [],
     };
-    await this.linkFollower.links(bundle, urls, issue, base, headers, basename(runDir), calls, acceptanceId, login);
+    await this.linkFollower.links(bundle, urls, issue, base, headers, basename(runDir), acceptanceId, login);
     return bundle;
   }
 
@@ -109,29 +98,24 @@ export class JiraIssueTracker extends AbstractIssueTracker {
     return found;
   }
 
-  private async fieldList(base: string, headers: Record<string, string>, calls: HttpCallDraft[]): Promise<JiraField[]> {
-    const response = await request(this.clock, `${base}/rest/api/3/field`, headers, calls);
+  private async fieldList(base: string, headers: Record<string, string>): Promise<JiraField[]> {
+    const response = await request(this.clock, `${base}/rest/api/3/field`, headers);
     if (response.status < 200 || response.status >= 300) {
       return [];
     }
     return JSON.parse(response.body.toString('utf8')) as JiraField[];
   }
 
-  private async issue(
-    base: string,
-    headers: Record<string, string>,
-    key: string,
-    calls: HttpCallDraft[],
-  ): Promise<JiraIssue> {
+  private async issue(base: string, headers: Record<string, string>, key: string): Promise<JiraIssue> {
     const url = `${base}/rest/api/3/issue/${encodeURIComponent(key)}?fields=*all`;
     let response: Awaited<ReturnType<typeof request>>;
     try {
-      response = await request(this.clock, url, headers, calls);
+      response = await request(this.clock, url, headers);
     } catch (error) {
-      throw isHostOutage(error) ? error : notFoundOr(key, 'failed', calls);
+      throw isHostOutage(error) ? error : notFoundOr(key, null);
     }
     if (response.status < 200 || response.status >= 300) {
-      throw notFoundOr(key, response.status, calls);
+      throw notFoundOr(key, response.status);
     }
     return JSON.parse(response.body.toString('utf8')) as JiraIssue;
   }
@@ -140,7 +124,6 @@ export class JiraIssueTracker extends AbstractIssueTracker {
     base: string,
     headers: Record<string, string>,
     issue: JiraIssue,
-    calls: HttpCallDraft[],
     urls: Set<string>,
   ): Promise<IssueBundle['epic']> {
     let parentKey = issue.fields.parent?.key;
@@ -148,7 +131,7 @@ export class JiraIssueTracker extends AbstractIssueTracker {
     let epic: JiraIssue | null = null;
     while (parentKey && !seen.has(parentKey) && seen.size < 6) {
       seen.add(parentKey);
-      const parent = await this.issue(base, headers, parentKey, calls);
+      const parent = await this.issue(base, headers, parentKey);
       if (parent.fields.issuetype?.name?.toLowerCase() === 'epic') {
         epic = parent;
         collectUrls(parent.fields.description, urls);
@@ -161,7 +144,7 @@ export class JiraIssueTracker extends AbstractIssueTracker {
     if (!epic) {
       return null;
     }
-    const epicComments = await this.comments(base, headers, epic.key, calls, urls);
+    const epicComments = await this.comments(base, headers, epic.key, urls);
     return {
       key: epic.key,
       summary: epic.fields.summary ?? '',
@@ -174,16 +157,15 @@ export class JiraIssueTracker extends AbstractIssueTracker {
     base: string,
     headers: Record<string, string>,
     key: string,
-    calls: HttpCallDraft[],
     urls: Set<string>,
   ): Promise<JiraComment[]> {
     const all: JiraComment[] = [];
     let startAt = 0;
     for (;;) {
       const url = `${base}/rest/api/3/issue/${encodeURIComponent(key)}/comment?startAt=${startAt}&maxResults=100`;
-      const response = await request(this.clock, url, headers, calls);
+      const response = await request(this.clock, url, headers);
       if (response.status < 200 || response.status >= 300) {
-        throw new FetchFailed(`issue fetch failed for ${key}: HTTP ${response.status}`, calls);
+        throw new FetchFailed(`issue fetch failed for ${key}: HTTP ${response.status}`, response.status);
       }
       const page = JSON.parse(response.body.toString('utf8')) as { comments?: JiraComment[]; total?: number };
       const batch = page.comments ?? [];
@@ -203,19 +185,13 @@ export class JiraIssueTracker extends AbstractIssueTracker {
     issue: JiraIssue,
     headers: Record<string, string>,
     base: string,
-    calls: HttpCallDraft[],
   ): Promise<IssueBundle['attachments']> {
     const saved: IssueBundle['attachments'] = [];
     for (const attachment of issue.fields.attachment ?? []) {
       if (!attachment.content || !attachment.filename) {
         continue;
       }
-      const response = await request(
-        this.clock,
-        attachment.content,
-        headersFor(attachment.content, base, headers),
-        calls,
-      );
+      const response = await request(this.clock, attachment.content, headersFor(attachment.content, base, headers));
       const encoded = encodedBody(response.contentType, response.body);
       saved.push({
         filename: attachment.filename,
@@ -229,7 +205,7 @@ export class JiraIssueTracker extends AbstractIssueTracker {
   }
 }
 
-function notFoundOr(key: string, status: number | string, calls: HttpCallDraft[]): FetchFailed {
-  const message = `issue fetch failed for ${key}: HTTP ${status}`;
-  return status === 404 ? new IssueNotFound(message, calls) : new FetchFailed(message, calls);
+function notFoundOr(key: string, status: number | null): FetchFailed {
+  const message = `issue fetch failed for ${key}: HTTP ${status ?? 'failed'}`;
+  return status === 404 ? new IssueNotFound(message, status) : new FetchFailed(message, status);
 }

@@ -47,6 +47,8 @@ async function loadAllFixtures(): Promise<void> {
     fixtures(),
     import('./fixtures/backlog-fixtures'),
     import('./fixtures/run-fixtures'),
+    import('./fixtures/run-steps'),
+    import('./fixtures/epic-fixtures'),
     import('./fixtures/settings-fixtures'),
   ]);
 }
@@ -90,28 +92,41 @@ function overviewAnswer(
 }
 
 async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
-  const backlog = await import('./fixtures/backlog-fixtures');
+  const [backlog, picture, { PICTURE_BACKLOG }] = await Promise.all([
+    import('./fixtures/backlog-fixtures'),
+    import('./fixtures/backlog-picture'),
+    import('./fixtures/overview-picture'),
+  ]);
+  const pictured = new RegExp(`^/backlogs/(swarmloop|${PICTURE_BACKLOG})(/messages)?$`).exec(pathname);
+  if (pictured !== null) {
+    return ok(pictured[2] === undefined ? picture.pictureBacklog(pictured[1]) : backlog.backlogChatView());
+  }
   switch (pathname) {
     case '/backlogs':
       return ok(
-        [backlog.boardBacklog(), ...backlog.LISTED_BACKLOG_NAMES.map((name) => backlog.listedBacklog(name))].map(
-          (view) => ({ ...backlog.summaryOf(view), lastMessageAt: newestMessageAt(backlog.backlogChatView()) }),
-        ),
+        [
+          picture.pictureBacklog(PICTURE_BACKLOG),
+          backlog.boardBacklog(),
+          ...backlog.LISTED_BACKLOG_NAMES.map((name) => backlog.listedBacklog(name)),
+        ].map((view) => ({ ...backlog.summaryOf(view), lastMessageAt: newestMessageAt(backlog.backlogChatView()) })),
       );
-    case '/backlog-figures':
-      return ok(
-        (await import('./fixtures/backlog-figures-fixtures')).backlogFiguresFor([
-          'swarmloop',
-          ...backlog.LISTED_BACKLOG_NAMES,
-        ]),
-      );
-    case '/backlogs/swarmloop':
-      return ok(backlog.boardBacklog());
-    case '/backlogs/swarmloop/messages':
-      return ok(backlog.backlogChatView());
+    case '/backlog-figures': {
+      const view = (await import('./fixtures/backlog-figures-fixtures')).backlogFiguresFor([
+        'swarmloop',
+        ...backlog.LISTED_BACKLOG_NAMES,
+      ]);
+      const [board, ...rest] = view.backlogs;
+      if (board === undefined) return ok(view);
+      const shown = [PICTURE_BACKLOG, board.backlog].map((name) => picture.pictureFigures(board, name));
+      return ok({ ...view, backlogs: [...shown, ...rest] });
+    }
     default:
       return (
-        openedAnswer(pathname, { ...backlog, mergedEpicSlug: backlog.MERGED_EPIC_SLUG }) ??
+        openedAnswer(pathname, {
+          ...backlog,
+          mergedEpicSlug: backlog.MERGED_EPIC_SLUG,
+          pictureBacklog: PICTURE_BACKLOG,
+        }) ??
         listedBacklogAnswer(
           pathname,
           backlog.LISTED_BACKLOG_NAMES,
@@ -131,10 +146,13 @@ interface OpenedReads {
   boardSubtaskLines: () => unknown;
   mergedSubtaskLines: () => unknown;
   mergedEpicSlug: string;
+  pictureBacklog: string;
 }
 
 function openedAnswer(pathname: string, backlog: OpenedReads): Answer | undefined {
-  const match = /^\/backlogs\/swarmloop\/(?:decisions|tasks\/([^/]+)(\/subtasks)?)$/.exec(pathname);
+  const match = new RegExp(
+    `^/backlogs/(?:swarmloop|${backlog.pictureBacklog})/(?:decisions|tasks/([^/]+)(/subtasks)?)$`,
+  ).exec(pathname);
   if (match === null) return undefined;
   if (match[1] === undefined) return ok(backlog.boardDecisions());
   if (match[2] === undefined) return ok(backlog.boardTaskDetail(match[1]));
@@ -182,23 +200,31 @@ function repositoryAnswer(pathname: string): Answer | undefined {
 
 async function runAnswer(pathname: string, search: URLSearchParams): Promise<Answer | undefined> {
   const run = await import('./fixtures/run-fixtures');
-  const key = [run.RUN_KEY, ...run.LISTED_RUN_KEYS, ...run.ACTIVE_RUN_KEYS].find((one) =>
+  const steps = await import('./fixtures/run-steps');
+  const epic = await import('./fixtures/epic-fixtures');
+  const key = [run.RUN_KEY, epic.EPIC_KEY, ...run.LISTED_RUN_KEYS, ...run.ACTIVE_RUN_KEYS].find((one) =>
     [`/runs/${one}`, `/files/${one}`].some((base) => pathname === base || pathname.startsWith(`${base}/`)),
   );
   if (key === undefined) return undefined;
   const prefix = `/runs/${key}`;
-  if (pathname === prefix) return ok(run.runFlow(key));
-  if (pathname === `${prefix}/events`) return ok(run.runEvents(search.get('step')));
+  if (pathname === prefix) return ok(key === epic.EPIC_KEY ? epic.epicFlow(key) : run.runFlow(key));
+  if (pathname === `${prefix}/events`) return ok(steps.runEvents(search.get('step')));
   if (pathname === `${prefix}/files`) return ok(run.runFiles());
   if (pathname.startsWith(`/files/${key}/`) && pathname.endsWith('.png')) return ok(run.RUN_IMAGE);
-  if (pathname === `${prefix}/history`) return ok(run.runHistory());
+  if (pathname === `${prefix}/conversation`) return ok(run.runConversation());
+  if (pathname === `${prefix}/brief`) return ok(key === epic.EPIC_KEY ? epic.epicBrief(key) : run.runBrief(key));
+  const stored = new RegExp(`^/runs/${key}/documents/([^/]+)$`).exec(pathname);
+  if (stored !== null) {
+    const document = run.runDocument(decodeURIComponent(stored[1]));
+    return document === undefined ? undefined : ok(document);
+  }
   const step = new RegExp(`^/runs/${key}/steps/([^/]+)(/log|/transcript)?$`).exec(pathname);
   if (step === null) return undefined;
   const name = decodeURIComponent(step[1]);
-  const view = run.runStep(name);
+  const view = steps.runStep(name);
   if (view === undefined) return undefined;
   if (step[2] === '/transcript') return ok({ events: [], before: null });
-  return ok(step[2] === undefined ? view : run.runLog(name));
+  return ok(step[2] === undefined ? view : steps.runLog(name));
 }
 
 async function settingsAnswer(pathname: string): Promise<Answer | undefined> {

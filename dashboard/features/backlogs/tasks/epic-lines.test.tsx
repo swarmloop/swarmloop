@@ -88,7 +88,7 @@ describe('EpicCount and EpicBar', () => {
 
 describe('EpicSubtasks', () => {
   it("lists the open subtasks first, then '✓ N merged' which opens the merged ones", async () => {
-    render(<EpicSubtasks name="swarmloop" task={epic()} />, { wrapper: Wrapper });
+    render(<EpicSubtasks name="swarmloop" slug="pay-by-card" />, { wrapper: Wrapper });
 
     expect((await screen.findAllByRole('link')).map((link) => link.textContent)).toEqual(['Doing it', 'Later']);
     expect(getBacklogSubtasks).toHaveBeenCalledWith('swarmloop', 'pay-by-card');
@@ -112,7 +112,7 @@ describe('EpicSubtasks', () => {
       subtask('Done one', 'merged', 'run-d1'),
       subtask('Skipped one', 'skipped', 'run-s1'),
     ]);
-    render(<EpicSubtasks name="swarmloop" task={epic()} />, { wrapper: Wrapper });
+    render(<EpicSubtasks name="swarmloop" slug="pay-by-card" />, { wrapper: Wrapper });
 
     expect((await screen.findAllByRole('link')).map((link) => link.textContent)).toEqual([
       'Closed one',
@@ -132,7 +132,7 @@ describe('EpicSubtasks', () => {
   });
 
   it('links each line to its run and shows its money', async () => {
-    render(<EpicSubtasks name="swarmloop" task={epic()} />, { wrapper: Wrapper });
+    render(<EpicSubtasks name="swarmloop" slug="pay-by-card" />, { wrapper: Wrapper });
 
     expect(await screen.findByRole('link', { name: 'Doing it' })).toHaveAttribute('href', '/runs/run-w1');
     expect(screen.getAllByText('$0.50')).toHaveLength(2);

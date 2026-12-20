@@ -5,7 +5,7 @@ import { assertNotStopped } from '../../agent/run/step-stopped';
 import { PhaseName, StepName } from '../../contract/steps/steps';
 import { CodeHost, MergeRequestRecord } from '../../integrations/code-host/code-host';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
-import { HttpCallDraft, NothingToMerge, SwarmloopError } from '../../core/errors/swarmloop-error';
+import { NothingToMerge, SwarmloopError } from '../../core/errors/swarmloop-error';
 import { GitRefusal } from '../shared/git-work/git-refusal';
 import { RunNames } from '../shared/reports/run-names';
 import { baseBranch } from '../../git/base-ref';
@@ -96,7 +96,6 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
       names,
       branch,
       baseBranch(opened.run.prompt),
-      ctx.calls,
       client,
     );
     // The review judged every repository of the run, so its gate is checked against all of them, read ones too.
@@ -115,7 +114,6 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
       'Open merge request',
       () =>
         this.ensure(bodies.trees, (repo) => this.runNames.title(opened.run, repo), {
-          calls: ctx.calls,
           skip,
           client,
           run: opened.run,
@@ -196,19 +194,18 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
   private async ensure(
     trees: Tree[],
     title: (repo: string) => Promise<string>,
-    { calls, skip, client, run }: { calls: HttpCallDraft[]; skip: boolean; client: CodeHost; run: RunEntity },
+    { skip, client, run }: { skip: boolean; client: CodeHost; run: RunEntity },
   ): Promise<{ opened: { tree: Tree; record: MergeRequestRecord }[]; unavailable: boolean }> {
     const results = await Promise.all(
       trees.map(async (tree) => {
         if (tree.existing && skip) {
-          return { tree, record: tree.existing, calls: [], unavailable: false };
+          return { tree, record: tree.existing, unavailable: false };
         }
         if (tree.existing) {
-          const updated = await client.updateMergeRequest(tree.project, tree.existing.iid, tree.summary);
+          await client.updateMergeRequest(tree.project, tree.existing.iid, tree.summary);
           return {
             tree,
             record: { ...tree.existing, summary: tree.summary },
-            calls: updated.httpCalls,
             unavailable: false,
           };
         }
@@ -227,20 +224,16 @@ export class MergeRequestStep extends BaseStep<typeof INPUTS> {
           return {
             tree,
             record: { ...created.record, summary: tree.summary },
-            calls: created.httpCalls,
             unavailable: created.draftsUnavailable,
           };
         } catch (error) {
           if (error instanceof NothingToMerge) {
-            return { tree, record: null, calls: error.httpCalls, unavailable: false };
+            return { tree, record: null, unavailable: false };
           }
           throw error;
         }
       }),
     );
-    for (const item of results) {
-      calls.push(...item.calls);
-    }
     const opened = results.flatMap(({ tree, record }) => (record ? [{ tree, record }] : []));
     return { opened, unavailable: results.some((item) => item.unavailable) };
   }

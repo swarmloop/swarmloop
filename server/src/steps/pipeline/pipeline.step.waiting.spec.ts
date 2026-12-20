@@ -17,7 +17,7 @@ import { PipelineService } from '../../pipeline/pipeline.service';
 import * as delays from '../../core/runtime/delay';
 import type { PipelineSnapshot } from '../../integrations/code-host/code-host';
 
-import { shot, job, call, boot, fakeWait, seed } from './pipeline.step.spec-helpers';
+import { shot, job, boot, fakeWait, seed } from './pipeline.step.spec-helpers';
 
 const URL = 'https://gitlab.example/group/demo/-/pipelines/43099959586';
 const LONG = 'PIPELINE_TIMEOUT_MS=1800000\n';
@@ -41,7 +41,7 @@ describe('pipeline step waiting', () => {
   it('says what it waits for each time the answer changes, not on identical polls', async () => {
     const clock = fakeWait();
     const answers = [going(2, 12), going(2, 12), going(2, 12), going(3, 12), shot('success', [])];
-    const read = jest.fn(() => Promise.resolve({ snapshot: answers.shift() ?? null, httpCalls: [call('GET')] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: answers.shift() ?? null }));
     const app = await boot(
       await mkdtemp(join(tmpdir(), 'swarmloop-pipe-wait-')),
       read,
@@ -68,7 +68,7 @@ describe('pipeline step waiting', () => {
 
   it('ends blocked with CI_NOT_RUN for a run the host never started, without cancelling it', async () => {
     const clock = fakeWait();
-    const read = jest.fn(() => Promise.resolve({ snapshot: unstarted(), httpCalls: [call('GET')] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: unstarted() }));
     const cancel = jest.fn();
     const app = await boot(
       await mkdtemp(join(tmpdir(), 'swarmloop-pipe-stuck-')),

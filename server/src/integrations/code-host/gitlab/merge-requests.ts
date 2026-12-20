@@ -1,4 +1,3 @@
-import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import { FetchFailed, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { AbstractCodeHost, type HostCall } from '../abstract-code-host';
 import { gitlabStates, mergeRequestMergeability, type GitlabMergeRequest } from './merge-request';
@@ -22,53 +21,52 @@ function isDraft(merge: GitlabMergeRequest): boolean {
 
 /** The merge-request half of the GitLab adapter: its urls, payloads and states. */
 export abstract class GitlabMergeRequests extends AbstractCodeHost {
-  async setDraft(project: string, iid: number, draft: boolean): Promise<{ httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async setDraft(project: string, iid: number, draft: boolean): Promise<void> {
     try {
       const { root, headers } = this.credentials();
       const url = this.mergeRequestUrl(root, project, iid);
-      const merge = (await this.readJson(url, headers, calls)) as GitlabMergeRequest;
+      const merge = (await this.readJson(url, headers)) as GitlabMergeRequest;
       if (isDraft(merge) === draft) {
-        return { httpCalls: calls };
+        return;
       }
       const bare = (merge.title ?? '').replace(/^\s*(?:\[draft\]|\(draft\)|draft:)\s*/i, '');
-      const response = await this.hostRequest(url, { ...headers, 'Content-Type': 'application/json' }, calls, {
-        method: 'PUT',
-        body: JSON.stringify({ title: draft ? `${DRAFT_PREFIX}${bare}` : bare }),
-      });
-      this.assertStatus(response, calls, 'gitlab merge request failed');
-      return { httpCalls: calls };
+      const response = await this.hostRequest(
+        url,
+        { ...headers, 'Content-Type': 'application/json' },
+        {
+          method: 'PUT',
+          body: JSON.stringify({ title: draft ? `${DRAFT_PREFIX}${bare}` : bare }),
+        },
+      );
+      this.assertStatus(response, 'gitlab merge request failed');
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
   /** Creates the pipeline of the merge request of the ref, the way a late event would have, and notes the reason on it. */
-  async startPipeline(ref: PipelineRef, reason: string): Promise<{ httpCalls: HttpCallDraft[] }> {
+  async startPipeline(ref: PipelineRef, reason: string): Promise<void> {
     const found = await this.findMergeRequest({ project: ref.project, source: ref.ref });
-    const calls = [...found.httpCalls];
     if (!found.record) {
-      return { httpCalls: calls };
+      return;
     }
     try {
       const { root, headers } = this.credentials();
       const base = this.mergeRequestUrl(root, ref.project, found.record.iid);
       this.assertStatus(
-        await this.hostRequest(`${base}/notes`, { ...headers, 'Content-Type': 'application/json' }, calls, {
-          method: 'POST',
-          body: JSON.stringify({ body: reason }),
-        }),
-        calls,
+        await this.hostRequest(
+          `${base}/notes`,
+          { ...headers, 'Content-Type': 'application/json' },
+          {
+            method: 'POST',
+            body: JSON.stringify({ body: reason }),
+          },
+        ),
         this.failure,
       );
-      this.assertStatus(
-        await this.hostRequest(`${base}/pipelines`, headers, calls, { method: 'POST' }),
-        calls,
-        this.failure,
-      );
-      return { httpCalls: calls };
+      this.assertStatus(await this.hostRequest(`${base}/pipelines`, headers, { method: 'POST' }), this.failure);
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
@@ -124,15 +122,13 @@ export abstract class GitlabMergeRequests extends AbstractCodeHost {
    * The project's `merge_method` (merge commit, merge commit over a rebase, or fast-forward only) and `squash_option`,
    * as the methods a merge request may use.
    */
-  async readMergeMethods(project: string): Promise<{ methods: MergeMethod[]; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readMergeMethods(project: string): Promise<{ methods: MergeMethod[] }> {
     try {
       const { root, headers } = this.credentials();
-      const settings = (await this.readJson(
-        `${root}/api/v4/projects/${encodeURIComponent(project)}`,
-        headers,
-        calls,
-      )) as { merge_method?: string; squash_option?: string } | null;
+      const settings = (await this.readJson(`${root}/api/v4/projects/${encodeURIComponent(project)}`, headers)) as {
+        merge_method?: string;
+        squash_option?: string;
+      } | null;
       const way = settings?.merge_method;
       const squash = settings?.squash_option;
       const methods: MergeMethod[] = [];
@@ -145,51 +141,44 @@ export abstract class GitlabMergeRequests extends AbstractCodeHost {
       if (squash !== 'always' && (way === 'merge' || way === 'rebase_merge')) {
         methods.push('merge');
       }
-      return { methods, httpCalls: calls };
+      return { methods };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readDefaultHead(project: string): Promise<{ branch: string; sha: string; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readDefaultHead(project: string): Promise<{ branch: string; sha: string }> {
     try {
       const { root, headers } = this.credentials();
       const base = `${root}/api/v4/projects/${encodeURIComponent(project)}`;
-      const repository = (await this.readJson(base, headers, calls)) as { default_branch?: string } | null;
+      const repository = (await this.readJson(base, headers)) as { default_branch?: string } | null;
       const branch = repository?.default_branch;
       if (!branch) {
-        throw new FetchFailed(this.failure, calls);
+        throw new FetchFailed(this.failure);
       }
-      const sha = await this.readTip(base, branch, headers, calls);
-      return { branch, sha, httpCalls: calls };
+      const sha = await this.readTip(base, branch, headers);
+      return { branch, sha };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readBranchHead(ref: PipelineRef): Promise<{ sha: string; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readBranchHead(ref: PipelineRef): Promise<{ sha: string }> {
     try {
       const { root, headers } = this.credentials();
       const base = `${root}/api/v4/projects/${encodeURIComponent(ref.project)}`;
-      const sha = await this.readTip(base, ref.ref, headers, calls);
-      return { sha, httpCalls: calls };
+      const sha = await this.readTip(base, ref.ref, headers);
+      return { sha };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  private async readTip(
-    base: string,
-    branch: string,
-    headers: Record<string, string>,
-    calls: HttpCallDraft[],
-  ): Promise<string> {
+  private async readTip(base: string, branch: string, headers: Record<string, string>): Promise<string> {
     const url = `${base}/repository/branches/${encodeURIComponent(branch)}`;
-    const tip = (await this.readJson(url, headers, calls)) as { commit?: { id?: string } } | null;
+    const tip = (await this.readJson(url, headers)) as { commit?: { id?: string } } | null;
     if (!tip?.commit?.id) {
-      throw new FetchFailed(this.failure, calls);
+      throw new FetchFailed(this.failure);
     }
     return tip.commit.id;
   }
@@ -269,7 +258,7 @@ export abstract class GitlabMergeRequests extends AbstractCodeHost {
     );
   }
 
-  protected conflict(error: unknown, calls: HttpCallDraft[]): boolean {
-    return error instanceof FetchFailed && calls.some((call) => call.statusCode === 409);
+  protected conflict(error: unknown): boolean {
+    return error instanceof FetchFailed && error.status === 409;
   }
 }

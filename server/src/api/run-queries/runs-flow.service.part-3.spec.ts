@@ -26,7 +26,9 @@ import { RunQueriesService } from './run-queries.service';
 
 import { RunSubtaskCommandsService } from '../run-commands/run-subtask-commands.service';
 
-import { visit } from '../../testing/runs.spec-helpers';
+import { NotFoundException } from '@nestjs/common';
+import { partsTouched } from './flow-parts';
+import { save, visit } from '../../testing/runs.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 
 describe('runs api', () => {
@@ -130,7 +132,10 @@ describe('runs api', () => {
 
       expect(flow.taskLine).toBe('Split: 2 tasks · 1 merged');
       expect(flow.mergeQueue).toEqual([{ id: 'a', title: 'A' }]);
-      expect(flow.decisions).toEqual([expect.objectContaining({ taskId: 'a', text: 'store UTC', at: null })]);
+      expect(flow).not.toHaveProperty('decisions');
+      expect((await app.get(RunQueriesService).brief('proj-split')).decisions).toEqual([
+        expect.objectContaining({ taskId: 'a', text: 'store UTC', at: null }),
+      ]);
       const [a, b] = flow.tasks ?? [];
       expect(a?.run).toMatchObject({ key: 'proj-split-a', currentStep: 'ci', usd: 2.5 });
       expect(b?.run).toBeUndefined();
@@ -493,5 +498,92 @@ describe('runs api', () => {
     } finally {
       await app.close();
     }
+  });
+
+  describe('the reads of the run page tabs', () => {
+    const REVISIONS = [1, 2].map((version) => ({
+      version,
+      reason: 'a person asked',
+      summary: `revision ${version}`,
+      added: [],
+      changed: [],
+      dropped: [],
+      at: '2026-12-14T10:00:00.000Z',
+    }));
+    const task = {
+      id: 'a',
+      title: 'Store times',
+      description: '',
+      depends: [],
+      files: [],
+      proof: '',
+      status: 'green',
+    };
+
+    it('carries the latest plan revision beside the tasks, and has no conversation on the page', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-tab-conversation-'));
+      const app = await seededBoot(root);
+      try {
+        const run = await save(app.get(RunRepository), 'proj-tab-c', 'plan', 'waiting');
+        const documents = app.get(DocumentRepository);
+        const queries = app.get(RunQueriesService);
+        expect((await queries.flow('proj-tab-c')).planRevision).toBeUndefined();
+        await documents.putDocument(run, 'plan_chat', JSON.stringify({ entries: [], revisions: REVISIONS }));
+        const flow = await queries.flow('proj-tab-c');
+        expect(flow.planRevision?.version).toBe(2);
+        expect(flow).not.toHaveProperty('conversation');
+        expect((await queries.conversation('proj-tab-c')).revisions).toHaveLength(2);
+        expect(partsTouched([{ kind: 'document', key: 'proj-tab-c', document: 'plan_chat' }])).toContain('tasks');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('reads the brief of a run with its plan, its latest revision and the decisions of an epic', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-tab-brief-'));
+      const app = await seededBoot(root);
+      try {
+        const documents = app.get(DocumentRepository);
+        const queries = app.get(RunQueriesService);
+        const run = await save(app.get(RunRepository), 'proj-tab-b', 'plan', 'waiting');
+        await documents.putDocument(
+          run,
+          'requirements',
+          JSON.stringify({ prompt: 'Store times', plan: { items: ['x'] } }),
+        );
+        await documents.putDocument(run, 'plan_chat', JSON.stringify({ entries: [], revisions: REVISIONS }));
+        await documents.putDocument(run, 'contract', 'decisions:\n- subtask a: store UTC\n');
+        await documents.putDocument(run, 'subtasks', JSON.stringify([task]));
+        const view = await queries.brief('proj-tab-b');
+        expect(view.brief).toMatchObject({ planned: false, instructions: [], task: null });
+        expect((await queries.flow('proj-tab-b')).brief).toEqual({ planned: false });
+        expect(view.requirements?.prompt).toBe('Store times');
+        expect(view.planRevision?.version).toBe(2);
+        expect(view.decisions.map((decision) => decision.text)).toEqual(['store UTC']);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('reads the latest stored document of a kind with its time, and says not found for none', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-tab-document-'));
+      const app = await seededBoot(root);
+      try {
+        const run = await save(app.get(RunRepository), 'proj-tab-d', 'plan', 'waiting');
+        const documents = app.get(DocumentRepository);
+        const queries = app.get(RunQueriesService);
+        await documents.putDocument(run, 'diff', 'first');
+        await documents.putDocument(run, 'diff', 'second');
+        expect(await queries.document('proj-tab-d', 'diff')).toEqual({
+          kind: 'diff',
+          body: 'second',
+          createdAt: expect.any(String),
+        });
+        await expect(queries.document('proj-tab-d', 'plan')).rejects.toBeInstanceOf(NotFoundException);
+        await expect(queries.document('proj-none', 'diff')).rejects.toBeInstanceOf(NotFoundException);
+      } finally {
+        await app.close();
+      }
+    });
   });
 });

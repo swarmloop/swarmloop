@@ -1,7 +1,20 @@
 import 'reflect-metadata';
+import { mkdir, writeFile } from 'fs/promises';
+import { join } from 'path';
+import { AppConfig } from '../config/env/env';
+import { attachmentsDir } from '../history/files/run-paths';
 import { storeRun } from './store-run.spec-helpers';
+import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Socket } from 'socket.io-client';
+import type { Repository } from 'typeorm';
+import type { RawLogEvent } from '../contract/readable-log/raw-page';
+import type { StepEventDraft } from '../contract/steps/step-events';
+import type { ListPart } from '../contract/views/live';
+import { RunEntity } from '../history/entities';
+import { StepEventLog } from '../history/documents/step-event.log';
 import type { StepView } from '../contract/api';
+import type { ConversationView } from '../contract/backlog/plan-chat';
+import type { StepEvent } from '../contract/steps/step-events';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { DocumentRepository } from '../history/documents/document.repository';
@@ -9,11 +22,27 @@ import { RunRepository } from '../history/runs/run.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { writeRunState } from '../history/run-state';
 import { LiveHub } from '../live/live.hub';
-import { connect, fakeBatchTimer, HeldRunPage, pass } from './live-clients.spec-helpers';
+import { connect, fakeBatchTimer, HeldRunPage, pass, watch } from './live-clients.spec-helpers';
 import { remember, visit } from './runs.spec-helpers';
 import { createTestApp, type TestApp } from './test-app';
 
 const KEY = 'PROJ-910';
+
+function stored(seq: number, step: string): StepEvent {
+  return {
+    payloadVersion: 1,
+    eventId: `event-${seq}`,
+    runId: 1,
+    attemptId: 'attempt-1',
+    step,
+    seq,
+    occurredAt: '2026-01-01T00:00:00.000Z',
+    parentSpanId: null,
+    kind: 'attempt.finished',
+    route: 'ok',
+    summary: 'done',
+  } as StepEvent;
+}
 
 describe('the run page follows its run', () => {
   let app: TestApp;
@@ -158,8 +187,8 @@ describe('the run page follows its run', () => {
     expect(page.logOf('checks', 2)?.body).toBe('waiting for a free check slot (1 ahead)\n');
   });
 
-  it('shows a conversation message after a document write, and after a reconnect as a fresh read does', async () => {
-    const { page, socket } = await start();
+  it('sends a conversation message with the whole conversation first, then only what a document write changed', async () => {
+    const { socket } = await start();
     const message = (text: string) => ({
       key: `message-${text}`,
       role: 'person',
@@ -175,13 +204,15 @@ describe('the run page follows its run', () => {
       );
 
     await write('first');
-    await pass();
-    expect(page.flow?.conversation?.entries.map((entry) => entry.text)).toEqual(['first']);
+    const first = (await watch(socket, 'conversation', KEY)) as { part: { view: ConversationView } };
+    expect(first.part.view.entries.map((entry) => entry.text)).toEqual(['first']);
 
-    await awayDuring(socket, () => write('first', 'second'));
-    const fresh = await page.read();
-    expect(fresh.conversation?.entries.map((entry) => entry.text)).toEqual(['first', 'second']);
-    expect(page.flow?.conversation).toEqual(fresh.conversation);
+    const next = new Promise<{ part: { changed: Partial<ConversationView> } }>((resolve) =>
+      socket.once('conversation', resolve),
+    );
+    await write('first', 'second');
+    await pass();
+    expect(Object.keys((await next).part.changed)).toEqual(['entries']);
   });
 
   it('shows the latest log of a step at once, and goes on showing logs after a reconnect', async () => {
@@ -200,21 +231,83 @@ describe('the run page follows its run', () => {
     expect(page.logOf('implement')?.body).toBe('one\ntwo\nthree\n');
   });
 
-  it('shows the events timeline once the 500 ms window ends, with the latest message of the window', async () => {
+  it('shows the events timeline once the 500 ms window ends, as one appended part per step', async () => {
     const { page, socket } = await start();
 
-    hub().appended({ key: KEY, step: 'implement', seq: 1 });
-    hub().appended({ key: KEY, step: 'implement', seq: 2 });
+    hub().appended({ key: KEY, events: [stored(1, 'implement')] });
+    hub().appended({ key: KEY, events: [stored(2, 'implement'), stored(3, 'commit')] });
     await jest.advanceTimersByTimeAsync(499);
-    expect(page.events).toBeNull();
+    expect(page.events).toEqual([]);
     await jest.advanceTimersByTimeAsync(1);
     await pass();
-    expect(page.events).toEqual({ key: KEY, step: 'implement', seq: 2 });
+    expect(page.events).toEqual([
+      { key: KEY, step: 'implement', part: { appended: [stored(1, 'implement'), stored(2, 'implement')] } },
+      { key: KEY, step: 'commit', part: { appended: [stored(3, 'commit')] } },
+    ]);
 
     await awayDuring(socket, async () => undefined);
-    hub().appended({ key: KEY, step: 'implement', seq: 3 });
+    hub().appended({ key: KEY, events: [stored(4, 'implement')] });
     await jest.advanceTimersByTimeAsync(500);
     await pass();
-    expect(page.events?.seq).toBe(3);
+    expect(page.events.at(-1)?.part).toEqual({ appended: [stored(4, 'implement')] });
+  });
+
+  it('sends the events a step stores as an appended part, and the new blocks to a transcript watcher of its attempt', async () => {
+    const { page, socket } = await start();
+    const run = (await runs().findRun(KEY))!;
+    await app.app
+      .get<Repository<RunEntity>>(getRepositoryToken(RunEntity))
+      .update({ id: run.id }, { activeAttempt: 'attempt-1' });
+    const log = app.app.get(StepEventLog);
+    const draft = (text: string): StepEventDraft => ({
+      payloadVersion: 1,
+      eventId: `event-${text}`,
+      runId: run.id,
+      attemptId: 'attempt-1',
+      step: 'implement',
+      occurredAt: '2026-01-01T00:00:00.000Z',
+      parentSpanId: null,
+      kind: 'agent.message',
+      text,
+      chars: text.length,
+    });
+    await log.append([draft('one')]);
+    const first = (await watch(socket, 'transcript', { key: KEY, step: 'implement', attempt: 'attempt-1' })) as {
+      part: ListPart<RawLogEvent>;
+    };
+    expect('items' in first.part && first.part.items.map((entry) => entry.event.seq)).toEqual([1]);
+    const next = new Promise<{ part: ListPart<RawLogEvent> }>((resolve) => socket.once('transcript', resolve));
+
+    await log.append([draft('two')]);
+    await jest.advanceTimersByTimeAsync(500);
+    await pass();
+
+    const sent = page.events.at(-1)?.part;
+    expect(sent && 'appended' in sent && sent.appended.map((event) => event.seq)).toEqual([1, 2]);
+    const added = (await next).part;
+    expect(added && 'appended' in added && added.appended.map((entry) => entry.event.seq)).toEqual([2]);
+  });
+
+  it('shows the files of the run in its view, and a step watcher gets the whole step first, then the parts after a visit', async () => {
+    const { page } = await start();
+    expect(page.flow?.files).toEqual((await page.read()).files);
+
+    const config = app.app.get(AppConfig);
+    await mkdir(attachmentsDir(config, KEY), { recursive: true });
+    await writeFile(join(attachmentsDir(config, KEY), 'brief.pdf'), 'pdf');
+    await moveTo('running', 'checks');
+    await pass();
+    expect(page.flow?.files.attachments.map((file) => file.name)).toEqual(['brief.pdf']);
+    expect(page.flow?.files).toEqual((await page.read()).files);
+
+    const socket = sockets[0];
+    const first = (await watch(socket, 'step', [{ key: KEY, step: 'implement' }])) as { part: { view: StepView } };
+    expect(first.part.view.visits).toHaveLength(0);
+    const next = new Promise<{ part: unknown }>((resolve) => socket.once('step', resolve));
+    const run = (await runs().findRun(KEY))!;
+    await app.app.get(VisitRepository).finalize(run.activeAttempt, run, visit('implement', 'done'));
+    await pass();
+    const part = (await next).part as { changed: Partial<StepView> };
+    expect(part.changed.visits).toHaveLength(1);
   });
 });

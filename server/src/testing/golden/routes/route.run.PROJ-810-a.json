@@ -1,19 +1,7 @@
 {
   "actions": ["stop", "replay"],
   "brief": {
-    "instructions": [],
-    "planned": false,
-    "plannerChange": null,
-    "task": null,
-    "text": ""
-  },
-  "conversation": {
-    "composer": "subtask",
-    "entries": [],
-    "parentKey": "PROJ-810",
-    "questions": [],
-    "replying": false,
-    "revisions": []
+    "planned": false
   },
   "currentStep": "implement",
   "delivery": [],
@@ -21,6 +9,11 @@
   "eta": {
     "doneAt": "2026-01-01T00:45:42.857Z",
     "leftMs": 0
+  },
+  "files": {
+    "attachments": [],
+    "checkFiles": [],
+    "images": []
   },
   "items": [],
   "key": "PROJ-810-a",

@@ -143,8 +143,8 @@ export const doorRuleBlocks = [
   }),
   door('state-icon-table', {
     files: ['dashboard/**/*.{ts,tsx}'],
-    ignores: ['**/*.test.{ts,tsx}', 'dashboard/test/**', 'dashboard/features/run/status/state-word.tsx'],
-    message: 'The one table from a state to its icon is in features/run/status/state-word.tsx.',
+    ignores: ['**/*.test.{ts,tsx}', 'dashboard/test/**', 'dashboard/components/ui/status/state-icon.tsx'],
+    message: 'The one table from a state to its icon is in components/ui/status/state-icon.tsx.',
   }),
   door('input-schema', { message: 'Check this input through input(schema), the one input door.' }),
 ];

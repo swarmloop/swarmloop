@@ -4,12 +4,12 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RepositoryOwner } from '@contract/api';
 import type { CommandView } from '@contract/commands/command';
-import { createRepository, getCommand } from '../../../lib/endpoints/endpoints';
+import { createRepository } from '../../../lib/endpoints/endpoints';
 import { receive } from '../../../test/environment/fake-socket';
 import { LiveBridgeProvider } from '../../shell';
 import { NewRepositoryDialog } from './new-repository-dialog';
 
-vi.mock('../../../lib/endpoints/endpoints', () => ({ createRepository: vi.fn(), getCommand: vi.fn() }));
+vi.mock('../../../lib/endpoints/endpoints', () => ({ createRepository: vi.fn() }));
 vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 
 function Wrapper({ children }: { children: ReactNode }) {
@@ -49,11 +49,19 @@ function open(allowedNames: string[] = [], existingNames: string[] = []) {
   return { onCreated, onClose, onLost };
 }
 
+const ends = (ended: CommandView): void => act(() => receive('command', { commandId: 'c1', part: { view: ended } }));
+
+/** The view the next created command ends with, sent as soon as it is accepted; null leaves it running. */
+let ending: CommandView | null = null;
+
 beforeEach(() => {
-  vi.mocked(createRepository).mockReset().mockResolvedValue({ commandId: 'c1' });
-  vi.mocked(getCommand)
+  ending = view('succeeded', { value: {} });
+  vi.mocked(createRepository)
     .mockReset()
-    .mockResolvedValue(view('succeeded', { value: {} }));
+    .mockImplementation(async () => {
+      if (ending) ends(ending);
+      return { commandId: 'c1' };
+    });
 });
 
 describe('NewRepositoryDialog', () => {
@@ -100,7 +108,7 @@ describe('NewRepositoryDialog', () => {
       defaultBranch: 'main',
       cloned: true,
     };
-    vi.mocked(getCommand).mockResolvedValue(view('succeeded', { value: created }));
+    ending = view('succeeded', { value: created });
     const { onCreated, onClose } = open();
 
     expect(screen.getByRole('checkbox', { name: 'Public' })).not.toBeChecked();
@@ -134,7 +142,7 @@ describe('NewRepositoryDialog', () => {
   it('waits for the command and calls onCreated only when it has succeeded', async () => {
     const user = userEvent.setup({ delay: null });
     const created = { host: 'github', owner: 'me', name: 'demo', cloned: true };
-    vi.mocked(getCommand).mockResolvedValueOnce(view('executing'));
+    ending = null;
     const { onCreated } = open();
 
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'demo');
@@ -142,8 +150,7 @@ describe('NewRepositoryDialog', () => {
     expect(await screen.findByRole('progressbar', { name: 'Creating' })).toBeInTheDocument();
     expect(onCreated).not.toHaveBeenCalled();
 
-    vi.mocked(getCommand).mockResolvedValue(view('succeeded', { value: created }));
-    act(() => receive('command', { commandId: 'c1', state: 'succeeded' }));
+    ends(view('succeeded', { value: created }));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(created));
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
@@ -151,9 +158,7 @@ describe('NewRepositoryDialog', () => {
 
   it('shows the message of a failed command and sends a new key on the next Create', async () => {
     const user = userEvent.setup({ delay: null });
-    vi.mocked(getCommand).mockResolvedValue(
-      view('failed', { error: { message: 'Resource not accessible (needs repo scope)' } }),
-    );
+    ending = view('failed', { error: { message: 'Resource not accessible (needs repo scope)' } });
     const { onCreated } = open();
 
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'demo');

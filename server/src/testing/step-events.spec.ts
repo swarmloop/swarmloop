@@ -173,7 +173,7 @@ describe('step events', () => {
     const step = probe('commit', async (ctx) => {
       await git(['-C', repo, 'rev-parse', '--git-dir']);
       jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('ok', { status: 200 }));
-      await request(golden.clock, 'https://code.example/api?token=abc', {}, ctx.calls);
+      await request(golden.clock, 'https://code.example/api?token=abc', {});
       return finished(ctx);
     });
     await step.execute('E-1');
@@ -468,9 +468,9 @@ describe('step events', () => {
 
   it('writes the error branch of a call, a failed command and the issues sent back', async () => {
     await seed('E-1');
-    const step = probe('pipeline', async (ctx) => {
+    const step = probe('pipeline', async () => {
       jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
-      await request(golden.clock, 'https://code.example/api', {}, ctx.calls).catch(() => undefined);
+      await request(golden.clock, 'https://code.example/api', {}).catch(() => undefined);
       await git(['-C', repo, 'rev-parse', 'no-such-ref']).catch(() => undefined);
       const issue = issueOf('pipeline', 'job failed', 'lint failed');
       return {

@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { ActionCard } from './action-card';
-import { ActivityCard, ReadsCard } from './activity-card';
+import { ActivityCard } from './activity-card';
 import { AgentCard, KillCard, type AgentRole } from './agent-card';
 import type { AgentLog } from '../agent-log';
 import { ArtifactCard } from './artifact-card';
@@ -59,7 +59,7 @@ function actionCard(item: TranscriptItem, runKey: string): ReactElement | null {
   return action ? <ActionCard event={event} outcome={item.outcome} /> : null;
 }
 
-/** The card of one item. The kinds that only feed another card (session, context, tool, message, finished spans) show nothing. */
+/** The card of one item. The kinds that only feed another card (session, context, tool, message, finished spans) show nothing, and a command, a call or a run of git reads that went well is a row of the feed. */
 export function Card({
   runKey,
   item,
@@ -79,9 +79,6 @@ export function Card({
   live: boolean;
   activities: boolean;
 }): ReactElement | null {
-  if (item.reads) {
-    return <ReadsCard reads={item.reads} />;
-  }
   return (
     readingCard(item, runKey, issues, attempt) ??
     workCard(item, agent, role, live, activities) ??

@@ -47,7 +47,6 @@ export async function missingPipeline(input: {
     notes.push(`project: ${ref.project}`, `ref: ${ref.ref}`, `sha: ${ref.sha ?? 'unknown'}`);
     const diagnosis = await host.diagnoseMissingPipeline(ref);
     if (!diagnosis.code) unexplained.push(ref);
-    ctx.calls.push(...diagnosis.httpCalls);
     if (diagnosis.reason) notes.push(diagnosis.reason);
     if (diagnosis.code === 'merge-conflict') {
       conflicts.push(ref);

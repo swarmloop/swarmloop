@@ -149,6 +149,7 @@ export async function labelsFor(manager: EntityManager, runKeys: string[]): Prom
       name,
       milestone: run.milestoneId === null ? null : (milestoneNumbers.get(run.milestoneId) ?? null),
       task: run.taskId as string,
+      ...(run.fixesMain === null ? {} : { fixesMain: run.fixesMain }),
     });
   }
   return labels;

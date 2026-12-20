@@ -116,3 +116,19 @@ describe('returned colour', () => {
     expect(statusColor('returned')).toBe('var(--chart-returns)');
   });
 });
+
+describe('surface tokens', () => {
+  const schemes = (
+    theme as unknown as {
+      colorSchemes: Record<string, { palette: { surface: { panel: string; selected: string; running: string } } }>;
+    }
+  ).colorSchemes;
+
+  it('resolves the panel, selected and running fills in the light scheme', () => {
+    expect(schemes.light?.palette.surface).toEqual({ panel: '#efebe3', selected: '#e7e1d5', running: '#f6f3ed' });
+  });
+
+  it('resolves the panel, selected and running fills in the dark scheme', () => {
+    expect(schemes.dark?.palette.surface).toEqual({ panel: '#221e19', selected: '#2f2a23', running: '#2a251f' });
+  });
+});

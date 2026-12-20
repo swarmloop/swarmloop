@@ -301,6 +301,74 @@ describe('StepEventLog', () => {
     });
   });
 
+  describe('commands', () => {
+    const started = (seq: number, spanId: string, at: string, overrides: object = {}) =>
+      event(seq, {
+        kind: 'command.started',
+        spanId,
+        actor: 'server',
+        repo: 'demo',
+        cwd: '.',
+        executable: 'git',
+        args: ['status'],
+        occurredAt: at,
+        ...overrides,
+      });
+    const finished = (seq: number, spanId: string, durationMs: number, at: string) =>
+      event(seq, {
+        kind: 'command.finished',
+        spanId,
+        exitCode: 0,
+        signal: null,
+        durationMs,
+        occurredAt: at,
+      });
+    const attemptStarted = (seq: number, at: string) =>
+      event(seq, { kind: 'attempt.started', stepKind: 'server', agent: null, occurredAt: at });
+
+    it('gives the latest command with no end and when it started', async () => {
+      await log.append([
+        started(1, 'a', '2026-01-01T00:00:01.000Z'),
+        finished(2, 'a', 500, '2026-01-01T00:00:02.000Z'),
+        started(3, 'b', '2026-01-01T00:00:03.000Z', { args: ['-C', 'x', 'push'] }),
+        started(4, 'c', '2026-01-01T00:00:04.000Z', { executable: 'npm', args: ['test'] }),
+      ]);
+      expect(await log.openCommand(1, 'commit', 'attempt-1')).toEqual({
+        command: 'npm test',
+        since: '2026-01-01T00:00:04.000Z',
+      });
+    });
+
+    it('gives no open command when every command ended or the attempt differs', async () => {
+      await log.append([started(1, 'a', '2026-01-01T00:00:01.000Z'), finished(2, 'a', 5, '2026-01-01T00:00:02.000Z')]);
+      expect(await log.openCommand(1, 'commit', 'attempt-1')).toBeNull();
+      await log.append([started(3, 'b', '2026-01-01T00:00:03.000Z', { attemptId: 'attempt-2' })]);
+      expect(await log.openCommand(1, 'commit', 'attempt-1')).toBeNull();
+    });
+
+    it('gives the slowest command that ran in the wait before an attempt, edges included', async () => {
+      await log.append([
+        started(1, 'early', '2025-12-31T23:59:59.000Z', { attemptId: 'before' }),
+        finished(2, 'early', 900_000, '2026-01-01T00:00:10.000Z'),
+        started(3, 'edge', '2026-01-01T00:00:00.000Z', { attemptId: 'before' }),
+        finished(4, 'edge', 95_000, '2026-01-01T00:01:40.000Z'),
+        started(5, 'slow', '2026-01-01T00:02:00.000Z', { attemptId: 'before', args: ['add', '-A'] }),
+        finished(6, 'slow', 90_000, '2026-01-01T00:03:30.000Z'),
+        started(7, 'unended', '2026-01-01T00:04:00.000Z', { attemptId: 'before' }),
+        attemptStarted(8, '2026-01-01T00:05:00.000Z'),
+        started(9, 'after', '2026-01-01T00:05:01.000Z'),
+        finished(10, 'after', 900_000, '2026-01-01T00:05:02.000Z'),
+      ]);
+      expect(await log.slowestBefore(1, 'attempt-1', 299_999)).toEqual({ command: 'git add -A', ms: 90_000 });
+      expect(await log.slowestBefore(1, 'attempt-1', 300_000)).toEqual({ command: 'git status', ms: 95_000 });
+    });
+
+    it('gives no slowest command for an attempt that has no first event', async () => {
+      await log.append([started(1, 'a', '2026-01-01T00:00:01.000Z'), finished(2, 'a', 5, '2026-01-01T00:00:02.000Z')]);
+      expect(await log.slowestBefore(1, 'attempt-1', 60_000)).toBeNull();
+    });
+  });
+
   describe('live notification', () => {
     function announcing(): { log: StepEventLog; seen: unknown[] } {
       const hub = new LiveHub();
@@ -316,15 +384,24 @@ describe('StepEventLog', () => {
       return { log: announcer, seen };
     }
 
-    it('announces a batch once, with the key, step and seq of its last event', async () => {
+    it('announces every stored event with its seq, mapped as page() maps rows', async () => {
       const run = await database.app.get(RunRepository).openWaiting('run-1', '/target');
       const { log: announcer, seen } = announcing();
       await announcer.append([event(1, { runId: run.id })]);
       await announcer.append([event(1, { runId: run.id }), event(2, { runId: run.id, step: 'implement' })]);
+      const stored = (await announcer.page(run.id, {})).events;
       expect(seen).toEqual([
-        { key: 'run-1', step: 'commit', seq: 1 },
-        { key: 'run-1', step: 'implement', seq: 3 },
+        { key: 'run-1', events: stored.slice(0, 1) },
+        { key: 'run-1', events: stored.slice(1) },
       ]);
+      expect(stored.map((each) => each.seq)).toEqual([1, 2, 3]);
+    });
+
+    it('announces nothing when it replaces the agent events of an attempt', async () => {
+      const run = await database.app.get(RunRepository).openWaiting('run-1', '/target');
+      const { log: announcer, seen } = announcing();
+      await announcer.replaceAgentEvents(run.id, 'implement', 'attempt-1', []);
+      expect(seen).toEqual([]);
     });
 
     it('announces nothing for an empty batch or a run without a row', async () => {

@@ -19,6 +19,8 @@ const backlog = (id: number, name: string, repositories: string[]): BacklogRecor
   mergeMode: 'green',
   paused: false,
   createdAt: '2026-11-01T00:00:00.000Z',
+  changedAt: '2026-11-01T00:00:00.000Z',
+  lastMessageAt: null,
 });
 
 const milestone = (

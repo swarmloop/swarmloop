@@ -28,6 +28,13 @@ interface BacklogTabsProps {
   onChat: (chat: BacklogChatView) => void;
 }
 
+/** A tab reads quiet and regular; the open one reads in the text colour at a medium weight. */
+const TAB_SX = {
+  color: 'text.secondary',
+  fontWeight: 400,
+  '&.Mui-selected': { color: 'text.primary', fontWeight: 500 },
+};
+
 /** The Tasks tab (the three sections, then the folded Requirements and milestones' order) and the Planner chat tab, the tab a path segment. */
 export function BacklogTabs({
   view,
@@ -54,13 +61,14 @@ export function BacklogTabs({
       >
         <Tab
           value="tasks"
+          sx={TAB_SX}
           label={
             <span>
               Tasks <span style={{ fontFamily: 'var(--font-mono)' }}>{count}</span>
             </span>
           }
         />
-        <Tab value="chat" label="Planner chat" />
+        <Tab value="chat" label="Planner chat" sx={TAB_SX} />
       </Tabs>
       {tab === 'chat' ? (
         <Box role="tabpanel" aria-label="Planner chat" sx={{ minWidth: 0 }}>

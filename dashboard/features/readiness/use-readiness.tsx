@@ -1,11 +1,12 @@
 'use client';
 
 import type { ReactElement, ReactNode } from 'react';
-import { createContext, useContext, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { createContext, useCallback, useContext, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReadinessItem, ReadinessView } from '@contract/views/readiness';
-import { ApiError } from '../../lib/api';
+import { applyViewPart } from '@contract/views/live-parts';
 import { getReadiness } from '../../lib/endpoints/endpoints';
+import { useLiveMessage, useLiveWatch, useOnReconnect } from '../shell';
 
 interface Readiness {
   items: ReadinessItem[];
@@ -21,11 +22,6 @@ interface Readiness {
   checkedAt: string | null;
 }
 
-const REFRESH_MS = 60_000;
-const BUSY_RETRY_MS = 2_000;
-/** The server answers an empty report while it builds the first one: ask again soon. */
-const BUILDING_RETRY_MS = 2_000;
-
 /** Without a provider nothing is known, so nothing blocks. */
 const ReadinessContext = createContext<Readiness>({
   items: [],
@@ -36,27 +32,33 @@ const ReadinessContext = createContext<Readiness>({
   checkedAt: null,
 });
 
-/** A minute between refreshes; while the server builds its first report or is busy, a short wait that doubles with each failure. */
-function nextRefresh(query: {
-  state: { data: ReadinessView | undefined; error: unknown; fetchFailureCount: number };
-}): number {
-  const { data, error, fetchFailureCount } = query.state;
-  if (data?.checkedAt === null && data.items.length === 0) {
-    return BUILDING_RETRY_MS;
-  }
-  if (error instanceof ApiError && error.busy) {
-    return Math.min(BUSY_RETRY_MS * 2 ** Math.max(fetchFailureCount - 1, 0), REFRESH_MS);
-  }
-  return REFRESH_MS;
-}
+const KEY = ['readiness'];
 
+/**
+ * The report is read once when the provider mounts and kept current by the parts of its own answer that the socket sends.
+ * It is read again after a reconnect, and at no other time.
+ */
 export function ReadinessProvider({ children }: { children: ReactNode }): ReactElement {
-  const query = useQuery({
-    queryKey: ['readiness'],
-    queryFn: getReadiness,
-    refetchInterval: nextRefresh,
-    refetchOnWindowFocus: true,
+  const client = useQueryClient();
+  const query = useQuery({ queryKey: KEY, queryFn: getReadiness, refetchOnWindowFocus: false });
+  useLiveWatch('readiness', {});
+  useLiveMessage('readiness', ({ part }) => {
+    // A part of changes means nothing before a whole report is held.
+    if (!('view' in part) && !client.getQueryData<ReadinessView>(KEY)) {
+      return;
+    }
+    // An answer still on its way is older than the part: drop it before the part is applied.
+    void client.cancelQueries({ queryKey: KEY }).then(() => {
+      const next = applyViewPart(client.getQueryData<ReadinessView>(KEY) ?? null, part);
+      if (next) {
+        client.setQueryData(KEY, next);
+      }
+    });
   });
+  const reread = useCallback(() => {
+    void client.invalidateQueries({ queryKey: KEY }, { cancelRefetch: false });
+  }, [client]);
+  useOnReconnect(reread);
   const value = useMemo<Readiness>(() => {
     const report = query.data;
     const items = report?.items ?? [];

@@ -73,6 +73,9 @@ Every key, the sandbox and its network, screens and browser checks are in [Proje
 3. **Run milestone** starts a milestone's tasks in order, and **Run now** starts one task once its dependencies have merged.
    For a one-off change without a backlog, click **New run**, pick a repository and describe the change.
 4. Follow it on the run page.
+   Its header shows the time, cost, time left, returns and start of the run, and the board shows its steps.
+   The panel under the board has the tabs **Status**, **Output**, **Planner** and **Brief & plan**, and an epic has a first tab, **Subtasks**.
+   Each tab reads its data when you first open it and keeps it current after that.
    A question reaches you only when no planner can answer it.
    When the reviewers and your pipeline are green, read the diff.
 

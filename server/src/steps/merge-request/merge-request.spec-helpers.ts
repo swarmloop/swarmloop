@@ -17,21 +17,9 @@ import { PipelineModule } from '../../pipeline/pipeline.module';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { RunHosts } from '../../integrations/code-host/run-hosts';
 import { SandboxService } from '../../sandbox/sandbox.service';
-import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
 export const TOKEN = 'super-secret-token';
-
-export function call(method: string, statusCode = 200): HttpCallDraft {
-  return {
-    provider: 'gitlab',
-    method,
-    url: 'https://gitlab.example/api/v4/projects/group%2Fdemo/merge_requests',
-    statusCode,
-    durationMs: 1,
-    error: statusCode === 200 ? null : `HTTP ${statusCode}`,
-  };
-}
 
 export function result(responseText: string): AgentRunResult {
   const now = new Date().toISOString();
@@ -81,7 +69,7 @@ export async function boot(
         jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue({
           findMergeRequest: host.find,
           openMergeRequest: host.open,
-          updateMergeRequest: host.update ?? jest.fn(async () => ({ httpCalls: [] })),
+          updateMergeRequest: host.update ?? jest.fn(async () => undefined),
           readBranchPipeline: jest.fn(),
           readJobTrace: jest.fn(),
         } as never);

@@ -1,4 +1,5 @@
 import { Logger, OnModuleDestroy, OnModuleInit, UseFilters } from '@nestjs/common';
+import Joi from 'joi';
 import {
   OnGatewayConnection,
   OnGatewayDisconnect,
@@ -9,10 +10,13 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import Joi from 'joi';
 import { Server, Socket } from 'socket.io';
-import { ClientToServerEvents, LiveEvents, ServerToClientEvents } from '../contract/views/live';
+import { ClientToServerEvents, LiveCommand, LiveEvents, ServerToClientEvents } from '../contract/views/live';
+import { EventWindow } from './live-event-window';
+import { appendPartOf } from '../contract/views/live-parts';
+import type { StepEvent } from '../contract/steps/step-events';
 import { RunQueriesService } from './run-queries/run-queries.service';
+import { movesStepView } from './run-queries/watches/step-watch';
 import { LiveFlowRooms, room } from './live-flow-rooms';
 import { DoneLatelyService } from './done-lately/done-lately.service';
 import { BacklogLive } from './backlogs/backlog-live';
@@ -23,12 +27,12 @@ import { overviewMessage } from './overview/range-query';
 import { StatsPush } from './stats/push';
 import { statsQuery } from './stats/stats.controller';
 import { InputRefusal } from './request/input-refusal';
-import { pageOf } from './run-queries/run-list/page';
 import { RunListRows } from './run-queries/run-list/rows';
 import type { OverviewRange, RunsView } from '../contract/api';
 import { Clock } from '../core/clock';
 import { markEntered } from '../core/output/entered-marks';
 import { LiveHub } from '../live/live.hub';
+import { LiveWatches } from '../live/watch-registry';
 import type { BacklogChange, LiveChange } from '../live/change';
 import { readDefaultSettings } from '../config/env/load-env';
 import { rawEnv } from '../config/env/process-env';
@@ -37,11 +41,12 @@ import { AuthService } from '../auth/sessions/auth.service';
 import { ContainerGate } from '../sandbox/containers/container-gate';
 import { isAllowedHost } from './request/allowed-hosts';
 import { RunUsageReader } from './run-usage';
+import { LiveWatchHandlers } from './live-watch-handlers';
 
 /** The message form of the Stats query: null says the socket shows no Stats any more. */
 const statsMessage = statsQuery.allow(null).required();
 
-/** Changes within this window go out as one `run` event. */
+/** Changes and spends within this window are published as one batch. */
 const BATCH_MS = 100;
 
 const PUBLIC_URL = () => rawEnv().SWARMLOOP_PUBLIC_URL ?? readDefaultSettings().SWARMLOOP_PUBLIC_URL;
@@ -62,6 +67,7 @@ export function allowHandshake(
   allowRequest: allowHandshake,
 })
 export class LiveGateway
+  extends LiveWatchHandlers
   implements OnModuleInit, OnModuleDestroy, OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit
 {
   @WebSocketServer()
@@ -72,12 +78,12 @@ export class LiveGateway
   private readonly flows: LiveFlowRooms;
   private readonly publisher: LivePublisher;
   private batch: LiveChange[] = [];
-  private backlogBatch: BacklogChange[] = [];
-  /** Keys whose spend, tokens or peaks moved in this batch; they send a `usage` event, not a page. */
+  /** Keys whose in-flight spend moved in this batch. */
   private readonly spent = new Set<string>();
+  private backlogBatch: BacklogChange[] = [];
   private readonly work = new Set<Promise<unknown>>();
   private batchTimer: ReturnType<typeof setTimeout> | undefined;
-  private readonly eventWindows = new Map<string, { timer: ReturnType<typeof setTimeout>; latest: LiveEvents }>();
+  private readonly eventWindow = new EventWindow((key, events) => this.sendEvents(key, events));
 
   constructor(
     private readonly hub: LiveHub,
@@ -91,7 +97,9 @@ export class LiveGateway
     private readonly overviewPush: LivePush,
     private readonly stats: StatsPush,
     backlogLive: BacklogLive,
+    protected readonly watches: LiveWatches,
   ) {
+    super();
     this.flows = new LiveFlowRooms(runs, () => this.server);
     this.publisher = new LivePublisher(
       rows,
@@ -102,6 +110,7 @@ export class LiveGateway
       stats,
       this.flows,
       backlogLive,
+      watches,
       () => this.server,
     );
   }
@@ -111,7 +120,10 @@ export class LiveGateway
     server.use((socket, next) => {
       const { cookie, authorization } = socket.handshake.headers;
       this.auth.check({ cookie, authorization }).then(
-        ({ allowed }) => next(allowed ? undefined : new Error('log in first')),
+        ({ allowed, actor }) => {
+          socket.data = { login: actor };
+          next(allowed ? undefined : new Error('log in first'));
+        },
         () => next(new Error('log in first')),
       );
     });
@@ -137,16 +149,21 @@ export class LiveGateway
         }
       }),
     );
-    this.stop.push(this.hub.onEvents((entry) => this.throttle(entry)));
+    this.stop.push(this.hub.onEvents((entry) => this.eventWindow.add(entry.key, entry.events)));
     this.stop.push(this.hub.onBacklog((entry) => this.server.emit('backlog', entry)));
-    this.stop.push(this.hub.onCommandEnded((entry) => this.server.emit('command', entry)));
+    this.stop.push(
+      this.hub.onCommandEnded(({ actor, view }) => {
+        const entry: LiveCommand = { commandId: view.commandId, part: { view } };
+        this.watches.toPerson(actor, 'command', entry);
+      }),
+    );
     this.stop.push(
       this.hub.onBacklogChanged((change) => {
         this.backlogBatch.push(change);
         this.startBatch();
       }),
     );
-    this.stop.push(this.gate.onChange((paused) => this.server.emit('server', { paused })));
+    this.stop.push(this.gate.onChange((paused) => this.server.emit('server', { part: { view: { paused } } })));
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -158,14 +175,12 @@ export class LiveGateway
     this.backlogBatch = [];
     this.spent.clear();
     this.flows.clear();
-    for (const { timer } of this.eventWindows.values()) {
-      clearTimeout(timer);
-    }
+    this.eventWindow.close();
     await Promise.allSettled([...this.work]);
   }
 
   /** Work the gateway started on its own, which the module waits for when it closes, so none reads the database after it. */
-  private track(work: Promise<unknown>): void {
+  protected track(work: Promise<unknown>): void {
     this.work.add(work);
     void work.then(
       () => this.work.delete(work),
@@ -174,22 +189,26 @@ export class LiveGateway
   }
 
   handleConnection(client: Socket<ClientToServerEvents, ServerToClientEvents>): Promise<void> {
+    const loose = client as unknown as Socket;
+    const data = (client.data ?? {}) as { login?: unknown };
+    const login = typeof data.login === 'string' ? data.login : null;
+    this.watches.connect({ id: client.id, login, emit: (event, payload) => void loose.emit(event, payload) });
     const sent = this.sendFirst(client);
     this.track(sent);
     return sent;
   }
 
   private async sendFirst(client: Socket<ClientToServerEvents, ServerToClientEvents>): Promise<void> {
-    client.emit('server', { paused: this.gate.paused() });
+    client.emit('server', { part: { view: { paused: this.gate.paused() } } });
     const { view } = await this.rows.read();
     this.publisher.setBaseline(view);
-    client.emit('runs', pageOf(view.runs, { part: 'active', q: '' }));
     await this.sendDone(client, view);
   }
 
   handleDisconnect(client: Socket<ClientToServerEvents, ServerToClientEvents>): void {
     this.overviewPush.forget(client.id);
     this.stats.forget(client.id);
+    this.watches.forget(client.id);
   }
 
   /** The Done lately items to a new socket; the first connect sets what later changes are compared with. */
@@ -254,21 +273,37 @@ export class LiveGateway
     await this.stats.watch(client, query);
   }
 
-  /** At most one `events` message per run in a 500 ms window; the window ends with the latest entry. */
-  private throttle(entry: LiveEvents): void {
-    const window = this.eventWindows.get(entry.key);
-    if (window) {
-      window.latest = entry;
-      return;
+  /**
+   * The events a run appended in one window: one `events` message per step to the run room, and the transcript watches
+   * of the attempts they belong to take what is new. The step watches of the steps with a command that started or
+   * finished, or an attempt that started, read their view again, so a live visit shows the command it runs now.
+   */
+  private sendEvents(key: string, events: StepEvent[]): void {
+    const bySeq = [...events].sort((left, right) => left.seq - right.seq);
+    const steps = new Map<string, StepEvent[]>();
+    for (const event of bySeq) {
+      steps.set(event.step, [...(steps.get(event.step) ?? []), event]);
     }
-    const opened = {
-      latest: entry,
-      timer: setTimeout(() => {
-        this.eventWindows.delete(entry.key);
-        this.server.to(room(entry.key)).emit('events', opened.latest);
-      }, 500),
-    };
-    this.eventWindows.set(entry.key, opened);
+    for (const [step, own] of steps) {
+      const part = appendPartOf(own);
+      if (part) {
+        this.server.to(room(key)).emit('events', { key, step, part } satisfies LiveEvents);
+      }
+    }
+    const attempts = new Set(bySeq.map((event) => `${event.step}\u0000${event.attemptId}`));
+    const moved = new Set<string>(bySeq.filter(movesStepView).map((event) => event.step));
+    this.track(
+      this.watches.refresh('step', (query) => {
+        const { key: queryKey, step } = query as { key: string; step: string };
+        return queryKey === key && moved.has(step);
+      }),
+    );
+    this.track(
+      this.watches.refresh('transcript', (query) => {
+        const { key: queryKey, step, attempt } = query as { key: string; step: string; attempt: string };
+        return queryKey === key && attempts.has(`${step}\u0000${attempt}`);
+      }),
+    );
   }
 
   /** The one batch timer; a backlog change starts it too, since it can accept a milestone and move Done lately. */
@@ -282,7 +317,7 @@ export class LiveGateway
       this.spent.clear();
       this.batchTimer = undefined;
       markEntered(`live update ${[...new Set([...changes.map((change) => change.key), ...spent])].join(', ')}`);
-      this.track(this.publisher.publish({ changes, backlogChanges }, spent));
+      this.track(this.publisher.publish({ changes, spent, backlogChanges }));
     }, BATCH_MS);
   }
 }

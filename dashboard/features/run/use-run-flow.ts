@@ -5,15 +5,13 @@ import { useEffect, useRef, useState } from 'react';
 import { getFlow } from '../../lib/endpoints/endpoints';
 import { openElapsed, visitStored } from '../../lib/format/elapsed';
 import { type ShownLog, useLiveActions, useLiveBridge } from '../shell';
-import { runPath, runViewOf } from '../../lib/view-paths';
+import { runPath, runViewOf, tabOf, tabWords, type RunTab } from '../../lib/view-paths';
 import { useViewUrl } from '../../lib/view-url';
 import { useRunCommands } from './use-run-commands';
 import { followedStep } from './status/followed-step';
-import { withUsage } from './status/flow-usage';
 import { applyFlow, applyReviewLog, type FlowMemory } from './status/flow-state';
 import type { PhaseName } from '@contract/steps/steps';
 import type { FlowView } from '@contract/api';
-import type { LiveRunUsage } from '@contract/views/live';
 
 export function useRunFlow(runKey: string): {
   flow: FlowView | null;
@@ -29,6 +27,10 @@ export function useRunFlow(runKey: string): {
   now: number;
   openMs: number;
   selectStep: (name: string) => void;
+  /** The tab the URL names; null when it names none. */
+  tab: RunTab | null;
+  /** Open a tab as a new history entry, keeping the chosen step. */
+  selectTab: (tab: RunTab) => void;
   /** Fetch the run again, for the Retry of a failed load. */
   reload: () => void;
   applyWaiting: (next: FlowView) => void;
@@ -44,17 +46,15 @@ export function useRunFlow(runKey: string): {
   const [pending, setPending] = useState<{ prompt: string; phases: PhaseName[]; attachments?: string[] } | null>(null);
   const [loads, setLoads] = useState(0);
   const memory = useRef<FlowMemory>({ pinnedAt: null, heldMs: 0, heldStart: null, openReviews: [] });
-  const { pathname, go } = useViewUrl();
+  const { pathname, words, go } = useViewUrl();
   const [now, setNow] = useState(() => Date.now());
   const liveFlow = useLiveBridge((snapshot) => snapshot.flow);
   const logs = useLiveBridge((snapshot) => snapshot.logs);
-  const usage = useLiveBridge((snapshot) => snapshot.usage);
   const { watchRun } = useLiveActions();
 
   const generation = useRef(0);
   const seenFlow = useRef<FlowView | null>(null);
   const seenLogs = useRef(new WeakSet<ShownLog>());
-  const seenUsage = useRef(new WeakSet<LiveRunUsage>());
 
   const applyBody = (body: FlowView | null): void => {
     if (!body || body.key !== runKey) {
@@ -72,8 +72,6 @@ export function useRunFlow(runKey: string): {
     generation.current += 1;
     const mine = generation.current;
     memory.current = { ...memory.current, openReviews: [] };
-    // An entry held before this load is older than the page about to be fetched: only later entries apply.
-    Object.values(usage).forEach((entry) => seenUsage.current.add(entry));
     watchRun(runKey);
     getFlow(runKey)
       .then((body) => {
@@ -116,20 +114,6 @@ export function useRunFlow(runKey: string): {
   }, [liveFlow, logs, runKey]);
 
   useEffect(() => {
-    // A number is applied to this page's own state, once, for the run and for each of its tasks' runs.
-    if (!flow) {
-      return;
-    }
-    const keys = [flow.key, ...(flow.tasks ?? []).flatMap((task) => (task.run ? [task.run.key] : []))];
-    const fresh = keys.flatMap((key) => (usage[key] && !seenUsage.current.has(usage[key]) ? [usage[key]] : []));
-    if (fresh.length === 0) {
-      return;
-    }
-    fresh.forEach((entry) => seenUsage.current.add(entry));
-    setFlow((current) => (current ? fresh.reduce(withUsage, current) : current));
-  }, [usage, flow]);
-
-  useEffect(() => {
     // An epic waiting for subtasks is not running, but its estimate still counts down.
     if (flow?.status !== 'running' && !flow?.eta?.doneAt) {
       return;
@@ -155,6 +139,8 @@ export function useRunFlow(runKey: string): {
     }
     go({ path: runPath(runKey, name === followedStep(flow) ? {} : { step: name }) });
   };
+
+  const selectTab = (next: RunTab): void => go({ words: tabWords(next) });
 
   const follow = (): void => go({ path: runPath(runKey) });
 
@@ -197,6 +183,8 @@ export function useRunFlow(runKey: string): {
     now,
     openMs,
     selectStep,
+    tab: tabOf(words),
+    selectTab,
     reload,
     applyWaiting,
   };
