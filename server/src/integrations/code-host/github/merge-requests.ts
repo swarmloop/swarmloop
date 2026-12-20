@@ -1,4 +1,3 @@
-import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import { GitRuleRefused } from '../../../core/errors/git-rule-refused';
 import { FetchFailed, NothingToMerge, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { AbstractCodeHost, type HostCall } from '../abstract-code-host';
@@ -18,37 +17,34 @@ import type {
 /** The merge-request half of the GitHub adapter: its pull request urls, payloads and states. */
 export abstract class GithubMergeRequests extends AbstractCodeHost {
   /** The REST API cannot change the draft state of a pull request, so this is a GraphQL mutation on its node id. */
-  async setDraft(project: string, iid: number, draft: boolean): Promise<{ httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async setDraft(project: string, iid: number, draft: boolean): Promise<void> {
     try {
       const { root, headers } = this.credentials();
-      const pull = (await this.readJson(this.mergeRequestUrl(root, project, iid), headers, calls)) as GithubPull;
+      const pull = (await this.readJson(this.mergeRequestUrl(root, project, iid), headers)) as GithubPull;
       if ((pull.draft === true) === draft) {
-        return { httpCalls: calls };
+        return;
       }
       if (!pull.node_id) {
-        throw new FetchFailed('github pull request failed', calls);
+        throw new FetchFailed('github pull request failed');
       }
       const mutation = draft ? 'convertPullRequestToDraft' : 'markPullRequestReadyForReview';
       const query = `mutation($id: ID!) { ${mutation}(input: { pullRequestId: $id }) { pullRequest { id } } }`;
       const response = await this.hostRequest(
         graphqlUrl(root),
         { ...headers, 'Content-Type': 'application/json' },
-        calls,
         {
           method: 'POST',
           body: JSON.stringify({ query, variables: { id: pull.node_id } }),
           hostError: graphqlServerError,
         },
       );
-      this.assertStatus(response, calls, this.failure);
-      const answer = this.parse(response.body, calls) as { errors?: { message?: string }[] } | null;
+      this.assertStatus(response, this.failure);
+      const answer = this.parse(response.body) as { errors?: { message?: string }[] } | null;
       if (answer?.errors?.length) {
-        throw new FetchFailed(answer.errors[0]?.message || 'github pull request failed', calls);
+        throw new FetchFailed(answer.errors[0]?.message || 'github pull request failed', response.status);
       }
-      return { httpCalls: calls };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
@@ -56,35 +52,40 @@ export abstract class GithubMergeRequests extends AbstractCodeHost {
    * The event a `pull_request` workflow listens to besides a push: the pull request is closed and reopened, and a draft
    * stays a draft. The reason is a comment on the pull request, written first so it reads before the close and reopen.
    */
-  async startPipeline(ref: PipelineRef, reason: string): Promise<{ httpCalls: HttpCallDraft[] }> {
+  async startPipeline(ref: PipelineRef, reason: string): Promise<void> {
     const found = await this.findMergeRequest({ project: ref.project, source: ref.ref });
-    const calls = [...found.httpCalls];
     if (!found.record) {
-      return { httpCalls: calls };
+      return;
     }
     try {
       const { root, headers } = this.credentials();
       const url = this.mergeRequestUrl(root, ref.project, found.record.iid);
       const comment = `${root}/repos/${repoPath(ref.project)}/issues/${found.record.iid}/comments`;
       this.assertStatus(
-        await this.hostRequest(comment, { ...headers, 'Content-Type': 'application/json' }, calls, {
-          method: 'POST',
-          body: JSON.stringify({ body: reason }),
-        }),
-        calls,
+        await this.hostRequest(
+          comment,
+          { ...headers, 'Content-Type': 'application/json' },
+          {
+            method: 'POST',
+            body: JSON.stringify({ body: reason }),
+          },
+        ),
         this.failure,
       );
       for (const state of ['closed', 'open']) {
-        const response = await this.hostRequest(url, { ...headers, 'Content-Type': 'application/json' }, calls, {
-          method: 'PATCH',
-          body: JSON.stringify({ state }),
-        });
-        this.assertStatus(response, calls, this.failure);
+        const response = await this.hostRequest(
+          url,
+          { ...headers, 'Content-Type': 'application/json' },
+          {
+            method: 'PATCH',
+            body: JSON.stringify({ state }),
+          },
+        );
+        this.assertStatus(response, this.failure);
       }
-      calls.push(...(await this.setDraft(ref.project, found.record.iid, found.record.draft)).httpCalls);
-      return { httpCalls: calls };
+      await this.setDraft(ref.project, found.record.iid, found.record.draft);
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
@@ -136,11 +137,10 @@ export abstract class GithubMergeRequests extends AbstractCodeHost {
   }
 
   /** The repository's own switches for the three ways GitHub merges a pull request. */
-  async readMergeMethods(project: string): Promise<{ methods: MergeMethod[]; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readMergeMethods(project: string): Promise<{ methods: MergeMethod[] }> {
     try {
       const { root, headers } = this.credentials();
-      const repository = (await this.readJson(`${root}/repos/${repoPath(project)}`, headers, calls)) as {
+      const repository = (await this.readJson(`${root}/repos/${repoPath(project)}`, headers)) as {
         allow_squash_merge?: boolean;
         allow_rebase_merge?: boolean;
         allow_merge_commit?: boolean;
@@ -155,51 +155,44 @@ export abstract class GithubMergeRequests extends AbstractCodeHost {
       if (repository?.allow_merge_commit === true) {
         methods.push('merge');
       }
-      return { methods, httpCalls: calls };
+      return { methods };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readDefaultHead(project: string): Promise<{ branch: string; sha: string; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readDefaultHead(project: string): Promise<{ branch: string; sha: string }> {
     try {
       const { root, headers } = this.credentials();
       const base = `${root}/repos/${repoPath(project)}`;
-      const repository = (await this.readJson(base, headers, calls)) as { default_branch?: string } | null;
+      const repository = (await this.readJson(base, headers)) as { default_branch?: string } | null;
       const branch = repository?.default_branch;
       if (!branch) {
-        throw new FetchFailed('github pull request failed', calls);
+        throw new FetchFailed('github pull request failed');
       }
-      const sha = await this.readTip(base, branch, headers, calls);
-      return { branch, sha, httpCalls: calls };
+      const sha = await this.readTip(base, branch, headers);
+      return { branch, sha };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readBranchHead(ref: PipelineRef): Promise<{ sha: string; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readBranchHead(ref: PipelineRef): Promise<{ sha: string }> {
     try {
       const { root, headers } = this.credentials();
-      const sha = await this.readTip(`${root}/repos/${repoPath(ref.project)}`, ref.ref, headers, calls);
-      return { sha, httpCalls: calls };
+      const sha = await this.readTip(`${root}/repos/${repoPath(ref.project)}`, ref.ref, headers);
+      return { sha };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  private async readTip(
-    base: string,
-    branch: string,
-    headers: Record<string, string>,
-    calls: HttpCallDraft[],
-  ): Promise<string> {
-    const tip = (await this.readJson(`${base}/branches/${encodeURIComponent(branch)}`, headers, calls)) as {
+  private async readTip(base: string, branch: string, headers: Record<string, string>): Promise<string> {
+    const tip = (await this.readJson(`${base}/branches/${encodeURIComponent(branch)}`, headers)) as {
       commit?: { sha?: string };
     } | null;
     if (!tip?.commit?.sha) {
-      throw new FetchFailed('github pull request failed', calls);
+      throw new FetchFailed('github pull request failed');
     }
     return tip.commit.sha;
   }
@@ -257,17 +250,16 @@ export abstract class GithubMergeRequests extends AbstractCodeHost {
   /** GitHub puts the reason of a 422 in `errors[].message`, so the text joins it to the message. */
   protected override openRefusal(
     response: { status: number; body: Buffer },
-    calls: HttpCallDraft[],
     title: string,
   ): FetchFailed | GitRuleRefused {
     const text = response.status === 422 ? validationText(response.body) : '';
     if (/no commits between/i.test(text)) {
-      return new NothingToMerge(text, calls);
+      return new NothingToMerge(text, response.status);
     }
     if (text && this.titleRefused(response.status, text)) {
       return new GitRuleRefused(text, title, 'title');
     }
-    return text ? new FetchFailed(text, calls) : super.openRefusal(response, calls, title);
+    return text ? new FetchFailed(text, response.status) : super.openRefusal(response, title);
   }
 
   /** A 422 whose text says a rule of the repository refuses the title. */
@@ -275,8 +267,8 @@ export abstract class GithubMergeRequests extends AbstractCodeHost {
     return status === 422 && /title/i.test(message) && /rule|pattern|match|format|convention/i.test(message);
   }
 
-  protected conflict(error: unknown, calls: HttpCallDraft[]): boolean {
-    return error instanceof FetchFailed && calls.some((call) => call.statusCode === 422 || call.statusCode === 409);
+  protected conflict(error: unknown): boolean {
+    return error instanceof FetchFailed && (error.status === 422 || error.status === 409);
   }
 }
 

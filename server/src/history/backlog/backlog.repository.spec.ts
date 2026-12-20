@@ -176,6 +176,22 @@ describe('BacklogRepository', () => {
       expect((await backlogs.tasks(second.id as number)).map((entry) => entry.key)).toEqual(['a-3']);
     }));
 
+  it('moves the backlog change time to the run a new task inserts, and not for an update of the task', () =>
+    withBacklogs(async (backlogs, db) => {
+      const backlog = await seedBacklog(backlogs);
+      const id = backlog.id as number;
+      db.clock.advance(Date.parse(NOW) - db.clock.now() + 1000);
+      const saved = await backlogs.saveTask(task(id, 'base', { depends: [] }));
+      const [run] = await db.app.get(DataSource).query(`SELECT updated_at FROM runs WHERE backlog_id = ${id}`);
+      const inserted = (await backlogs.findBacklog('swarmloop'))!.changedAt;
+      expect(inserted).toBe(run.updated_at);
+      expect(inserted).toBe(db.clock.iso());
+
+      db.clock.advance(1000);
+      await backlogs.saveTask({ ...saved, title: 'Renamed' });
+      expect((await backlogs.findBacklog('swarmloop'))!.changedAt).toBe(inserted);
+    }));
+
   it('stores a new task as one planned run with its title, prompt, slug and position, and nothing in backlog_tasks', () =>
     withBacklogs(async (backlogs, db) => {
       const backlog = await seedBacklog(backlogs);
@@ -323,12 +339,12 @@ describe('BacklogRepository', () => {
         createdAt: NOW,
       });
       await backlogs.saveTask(task(backlog.id as number, 'in', { milestoneId: milestone.id as number }));
-      await backlogs.saveTask(task(backlog.id as number, 'item'));
+      await backlogs.saveTask(task(backlog.id as number, 'item', { fixesMain: null }));
 
       const labels = await backlogs.labelsFor(['in-1', 'item-1', 'unknown']);
 
       expect([...labels.keys()].sort()).toEqual(['in-1', 'item-1']);
-      expect(labels.get('in-1')).toEqual({ name: 'swarmloop', milestone: 3, task: 'in' });
+      expect(labels.get('in-1')).toEqual({ name: 'swarmloop', milestone: 3, task: 'in', fixesMain: 'web' });
       expect(labels.get('item-1')).toEqual({ name: 'swarmloop', milestone: null, task: 'item' });
       expect(backlogLine(labels.get('in-1')!)).toBe('swarmloop · M3');
       expect(backlogLine(labels.get('item-1')!)).toBe('swarmloop');

@@ -7,8 +7,6 @@ import { applyListPart, applyViewPart } from '../contract/views/live-parts';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { StatsView } from '../contract/views/stats';
 import type { OverviewView } from '../contract/views/overview/period';
-import type { RunChange, RunsPage } from '../contract/views/run-list';
-import type { LiveRunUsage } from '../contract/views/live';
 import { BACKLOG, EPIC } from './live-pages-scenario.spec-helpers';
 import {
   askOverview,
@@ -20,6 +18,7 @@ import {
   open,
   pass,
   readingOf,
+  type RunsEntry,
 } from './live-clients.spec-helpers';
 import { StatsPush } from '../api/stats/push';
 import { RouteReads } from './route-reads.spec-helpers';
@@ -259,7 +258,7 @@ class OverviewPage extends OpenPage {
   }
 }
 
-/** A page with a run list of the dashboard's: the rows of one part, read again on a reconnect, then `run` events applied. */
+/** A page with a run list of the dashboard's: the rows of one part, read again on a reconnect, then the parts of its `runs` watch applied. */
 class ListPage extends OpenPage {
   readonly list: HeldList;
 
@@ -332,14 +331,13 @@ class StatsPage extends OpenPage {
 
   async open(): Promise<void> {
     const socket = await newSocket(this.app, this.sockets);
-    socket.on('runs', (page: RunsPage) => this.rows.onRuns(page));
-    socket.on('run', (change: RunChange) => this.rows.onRun(change));
-    socket.on('usage', (entry: LiveRunUsage) => this.rows.onUsage(entry));
+    socket.on('runs', (entry: RunsEntry) => this.rows.onRuns(entry));
     socket.on('stats', (entry: { part: ViewPart<StatsView> }) => {
       this.stats = applyViewPart(this.stats, entry.part) ?? this.stats;
     });
     this.follow(socket);
     await connect(socket);
+    await this.rows.watch(socket);
     await askStats(socket, { days: 0, tz: TZ });
   }
 
@@ -353,7 +351,10 @@ class StatsPage extends OpenPage {
 
   override async reopen(): Promise<void> {
     const answered = new Promise<void>((resolve) => this.socket.once('stats', () => resolve()));
-    this.socket.once('connect', () => this.socket.emit('stats', { days: 0, tz: TZ }));
+    this.socket.once('connect', () => {
+      this.socket.emit('stats', { days: 0, tz: TZ });
+      void this.rows.watch(this.socket);
+    });
     await connect(this.socket);
     await pass();
     await answered;

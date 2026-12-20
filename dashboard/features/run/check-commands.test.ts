@@ -4,6 +4,7 @@ import type { CheckCommandView } from '@contract/api';
 import {
   commandCounts,
   commandLabel,
+  commandsRanMs,
   commandSummary,
   liveCommands,
   skipKey,
@@ -62,10 +63,7 @@ describe('commandCounts', () => {
     );
 
     assert.deepEqual(commandCounts(rows), { passed: 0, skipped: 4, failed: 0, running: 0, queued: 8, total: 12 });
-    assert.deepEqual(
-      { ...commandSummary(rows, 0), slowest: null },
-      { passed: 0, total: 8, skipped: 4, waitsForSlot: true, slowest: null },
-    );
+    assert.deepEqual(commandSummary(rows, 0), { passed: 0, total: 8, skipped: 4, waitsForSlot: true, ranMs: null });
   });
 });
 
@@ -110,5 +108,30 @@ describe('commandLabel', () => {
   it('is the name, or the command line for a row without one', () => {
     assert.equal(commandLabel(row('a1', 0, 'passed', 'unit')), 'unit');
     assert.equal(commandLabel(row('a1', 3, 'passed')), 'cmd 3');
+  });
+});
+
+describe('commandsRanMs', () => {
+  const timed = (index: number, startedAt: string | null, endedAt: string | null) => ({
+    ...row('a1', index, endedAt ? 'passed' : 'running'),
+    startedAt,
+    endedAt,
+  });
+
+  it('is the span from the first start to the last end', () => {
+    const rows = [
+      timed(0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:05.000Z'),
+      timed(1, '2026-01-01T00:00:03.000Z', '2026-01-01T00:02:24.000Z'),
+      row('a1', 2, 'skipped'),
+    ];
+
+    assert.equal(commandsRanMs(rows, 0), 144_000);
+  });
+
+  it('counts up to now while a command runs, and is null before any started', () => {
+    const rows = [timed(0, '2026-01-01T00:00:00.000Z', null)];
+
+    assert.equal(commandsRanMs(rows, Date.parse('2026-01-01T00:01:00.000Z')), 60_000);
+    assert.equal(commandsRanMs([row('a1', 0, 'waiting')], 0), null);
   });
 });

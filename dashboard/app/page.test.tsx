@@ -2,12 +2,13 @@ import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessProvider } from '../features/readiness';
 import { Shell } from '../features/shell';
-import { getBacklogFigures, listBacklogs } from '../lib/endpoints/backlog-endpoints';
-import { getDoneLately, getFlow, getOverview, getReadiness, listRuns } from '../lib/endpoints/endpoints';
+import { getBacklog, getBacklogChat, getBacklogFigures, listBacklogs } from '../lib/endpoints/backlog-endpoints';
+import { getDoneLately, getFlow, getOverview, getReadiness, getSession, listRuns } from '../lib/endpoints/endpoints';
 import { receive } from '../test/environment/fake-socket';
 import { runSummary } from '../test/fixtures/fixtures';
+import { backlogChatView, backlogView } from '../test/fixtures/backlog-fixtures';
 import { backlogFiguresView } from '../test/fixtures/backlog-figures-fixtures';
-import { listRunsFrom, runsPage } from '../test/fixtures/runs-page';
+import { listRunsFrom, runsMessage } from '../test/fixtures/runs-page';
 import { doneItemsOf, overviewView } from '../test/fixtures/overview-fixtures';
 import { QueryWrapper } from '../test/render/query-wrapper';
 import HomePage from './page';
@@ -18,8 +19,14 @@ vi.mock('../lib/endpoints/endpoints', () => ({
   getFlow: vi.fn(),
   getDoneLately: vi.fn(),
   getOverview: vi.fn(),
+  getSession: vi.fn(),
 }));
-vi.mock('../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn(), getBacklogFigures: vi.fn() }));
+vi.mock('../lib/endpoints/backlog-endpoints', () => ({
+  listBacklogs: vi.fn(),
+  getBacklogFigures: vi.fn(),
+  getBacklog: vi.fn(),
+  getBacklogChat: vi.fn(),
+}));
 vi.mock('../lib/live', async () => (await import('../test/environment/fake-socket')).fakeLive());
 
 beforeEach(() => {
@@ -29,15 +36,18 @@ beforeEach(() => {
   vi.mocked(getOverview).mockResolvedValue(overviewView());
   vi.mocked(listBacklogs).mockResolvedValue([]);
   vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());
+  vi.mocked(getBacklog).mockImplementation(async (name) => backlogView({ name, owner: 'ada' }));
+  vi.mocked(getBacklogChat).mockResolvedValue(backlogChatView());
+  vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
 });
 
 function renderPage(): void {
   render(
-    <ReadinessProvider>
-      <Shell onNewRun={vi.fn()}>
+    <Shell onNewRun={vi.fn()}>
+      <ReadinessProvider>
         <HomePage />
-      </Shell>
-    </ReadinessProvider>,
+      </ReadinessProvider>
+    </Shell>,
     { wrapper: QueryWrapper },
   );
 }
@@ -46,7 +56,7 @@ describe('HomePage', () => {
   it('offers Connect in the empty state', async () => {
     vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: null });
     renderPage();
-    act(() => receive('runs', runsPage([], { part: 'active' })));
+    act(() => receive('runs', runsMessage([])));
     expect(await screen.findByRole('link', { name: 'Connect GitHub or GitLab' })).toHaveAttribute(
       'href',
       '/connections',
@@ -92,7 +102,7 @@ describe('HomePage run line', () => {
     vi.mocked(listRuns).mockImplementation(listRunsFrom(runs));
     vi.mocked(getDoneLately).mockResolvedValue(doneItemsOf(runs));
     renderPage();
-    act(() => receive('runs', runsPage(runs, { part: 'active' })));
+    act(() => receive('runs', runsMessage(runs)));
 
     await screen.findByRole('heading', { level: 1, name: 'Sales pipeline' });
     expect(screen.queryByText('epic-task')).not.toBeInTheDocument();

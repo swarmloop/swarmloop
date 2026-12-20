@@ -230,7 +230,6 @@
         }
       ],
       "exitCode": 0,
-      "httpCalls": [],
       "killReason": null,
       "mode": "agent",
       "model": "grok-4.7",

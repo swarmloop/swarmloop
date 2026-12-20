@@ -21,10 +21,10 @@ import { CodeHostRegistry } from '../../integrations/code-host/code-host.registr
 import { FetchFailed, HostUnavailable } from '../../core/errors/swarmloop-error';
 
 import { git } from '../../testing/git-fixture';
-import { shot, job, call, boot, fakeWait, seed, gitRepo, commitAll } from './pipeline.step.spec-helpers';
+import { shot, job, boot, fakeWait, seed, gitRepo, commitAll } from './pipeline.step.spec-helpers';
 
 const RETRY_AT = '2026-11-12T15:00:00.000Z';
-const down = () => new HostUnavailable('api.github.com', 'HTTP 503', RETRY_AT, [call('GET')]);
+const down = () => new HostUnavailable('api.github.com', 'HTTP 503', RETRY_AT);
 const NEVER_STARTED = [job(1, 'server-test', false, 'queued'), job(2, 'autofix', false, 'queued')];
 const RUNNING = 'TICK_MS=1\nPIPELINE_TIMEOUT_MS=0\nPIPELINE_START_TIMEOUT_MS=50\n';
 
@@ -40,7 +40,7 @@ describe('pipeline step while the host is down', () => {
   it('waits when the re-run of the jobs never answers', async () => {
     fakeWait();
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-outage-rerun-'));
-    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', NEVER_STARTED), httpCalls: [call('GET')] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', NEVER_STARTED) }));
     const rerunFailedJobs = jest.fn(() => Promise.reject(down()));
     const app = await boot(root, read, jest.fn(), undefined, undefined, undefined, { rerunFailedJobs });
     try {
@@ -56,9 +56,9 @@ describe('pipeline step while the host is down', () => {
   it('keeps the CI note and blocks when only the note read fails', async () => {
     fakeWait();
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-outage-notes-'));
-    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', NEVER_STARTED), httpCalls: [call('GET')] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', NEVER_STARTED) }));
     const app = await boot(root, read, jest.fn(), undefined, undefined, undefined, {
-      rerunFailedJobs: jest.fn(() => Promise.resolve({ httpCalls: [call('POST')] })),
+      rerunFailedJobs: jest.fn(() => Promise.resolve()),
       readRunNotes: jest.fn(() => Promise.reject(down())),
     });
     try {
@@ -74,7 +74,7 @@ describe('pipeline step while the host is down', () => {
 
   it('waits when the log of a failed job cannot be read', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-outage-trace-'));
-    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]), httpCalls: [] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]) }));
     const app = await boot(
       root,
       read,
@@ -92,9 +92,7 @@ describe('pipeline step while the host is down', () => {
 
   it('waits when canceling a timed-out run never answers', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-outage-cancel-'));
-    const read = jest.fn(() =>
-      Promise.resolve({ snapshot: shot('running', [job(7, 'unit', false, 'in_progress')]), httpCalls: [] }),
-    );
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('running', [job(7, 'unit', false, 'in_progress')]) }));
     const app = await boot(
       root,
       read,
@@ -117,9 +115,9 @@ describe('pipeline step while the host is down', () => {
     const read = jest.fn(() => {
       polls += 1;
       if (polls > 1) return Promise.reject(down());
-      return Promise.resolve({ snapshot: shot('running', [job(7, 'unit', false, 'in_progress')]), httpCalls: [] });
+      return Promise.resolve({ snapshot: shot('running', [job(7, 'unit', false, 'in_progress')]) });
     });
-    const cancel = jest.fn(() => Promise.reject(new FetchFailed('github pipeline failed: HTTP 500', [call('POST')])));
+    const cancel = jest.fn(() => Promise.reject(new FetchFailed('github pipeline failed: HTTP 500')));
     const app = await boot(root, read, jest.fn(), RUNNING, cancel);
     try {
       await seed(app, 'PROJ-504');
@@ -134,7 +132,7 @@ describe('pipeline step while the host is down', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-outage-rebase-'));
     const app = await boot(
       root,
-      jest.fn(async () => ({ snapshot: null, httpCalls: [] })),
+      jest.fn(async () => ({ snapshot: null })),
       jest.fn(),
     );
     try {
@@ -151,7 +149,6 @@ describe('pipeline step while the host is down', () => {
       (await app.get(CodeHostRegistry).forRun(null)).byName('gitlab').diagnoseMissingPipeline = jest.fn(async () => ({
         reason: 'MR has conflicts',
         code: 'merge-conflict' as const,
-        httpCalls: [],
       }));
       jest.spyOn(app.get(RunRebase), 'rebase').mockRejectedValue(down());
       await app.get(PipelineService).step('pipeline', key);

@@ -52,7 +52,7 @@ export function logPaging(query: { before?: string; size?: string }): { before?:
 }
 
 /** Whether the retention pass removed the run's files: its full transcripts and its CPU and memory samples. */
-export function filesRemoved(run: RunEntity): boolean {
+function filesRemoved(run: RunEntity): boolean {
   return run.filesRemovedAt !== null;
 }
 

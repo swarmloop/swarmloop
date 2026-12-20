@@ -170,13 +170,13 @@ describe('runs api', () => {
         'merge_request',
         renderMergeRequest([{ project: 'group/demo', iid: 7, url, draft: false, summary: 'Ships it.' }]),
       );
-      const setDraft = jest.fn().mockRejectedValueOnce(new FetchFailed('gitlab merge request failed', []));
+      const setDraft = jest.fn().mockRejectedValueOnce(new FetchFailed('gitlab merge request failed'));
       Object.assign(app.get(CodeHostRegistry), { hostFor: () => Promise.resolve({ setDraft }) });
       await expect(app.get(RunRebaseService).rebase('proj-52')).rejects.toThrow('gitlab merge request failed');
       expect(pipeline.startDetached).not.toHaveBeenCalled();
       expect((await runs.findRun('proj-52'))?.status).toBe('done');
       expect(await documents.latestBody('proj-52', 'merge_request')).toContain('draft: false');
-      setDraft.mockResolvedValue({ httpCalls: [] });
+      setDraft.mockResolvedValue(undefined);
       await app.get(RunRebaseService).rebase('proj-52');
       expect(setDraft).toHaveBeenLastCalledWith('group/demo', 7, true);
       const body = (await documents.latestBody('proj-52', 'merge_request')) ?? '';

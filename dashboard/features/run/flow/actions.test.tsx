@@ -9,7 +9,12 @@ vi.mock('../../../lib/endpoints/endpoints', () => ({ getStepEvents: vi.fn(), res
 
 /** The conversation of a run, with the handler Resume calls. */
 const conversation = (flow: ReturnType<typeof flowView>) => (
-  <ConversationFeed flow={flow} entries={[]} onResume={vi.fn()} />
+  <ConversationFeed
+    flow={flow}
+    view={{ composer: 'plan', replying: false, entries: [], revisions: [], questions: [] }}
+    entries={[]}
+    onResume={vi.fn()}
+  />
 );
 
 function header(flow: ReturnType<typeof flowView>) {

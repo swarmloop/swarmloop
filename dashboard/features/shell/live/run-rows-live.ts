@@ -1,28 +1,19 @@
 import type { RunSummary } from '@contract/api';
-import type { PartCounts, RunChange, RunsPage, RunsQuery } from '@contract/views/run-list';
-import { applyRunChange, keepSubtaskRows } from './apply-run-change';
+import type { ListPart, ViewPart } from '@contract/views/live';
+import { applyListPart, applyViewPart } from '@contract/views/live-parts';
+import type { PartCounts, RunsPage, RunsQuery } from '@contract/views/run-list';
+import { runsQueryKey } from './held-watches';
 
-/** True for a query with the same part, text, cursor and filters. */
-export function sameQuery(a: RunsQuery, b: RunsQuery): boolean {
-  return (
-    JSON.stringify([a.part, a.q, a.cursor, a.backlog, a.outcome, a.ended]) ===
-    JSON.stringify([b.part, b.q, b.cursor, b.backlog, b.outcome, b.ended])
-  );
-}
+/** The left list's own view: the active part with no text, no filter and no cursor, so every active run of every backlog. */
+export const ACTIVE_VIEW: RunsQuery = { part: 'active', q: '' };
 
-/** True for the active part with no text, no filter and no cursor: the view the socket's `runs` page and live changes keep whole. */
-function isPlainActive(view: RunsQuery): boolean {
-  return sameQuery(view, { part: 'active', q: '' });
-}
+/** The rest of a run list answer: everything but its rows. */
+type PageRest = Omit<RunsPage, 'runs'>;
 
-/** True when the view has a backlog, outcome or ended filter: its counts follow the filter, so only its own page sets them. */
-function isFiltered(view: RunsQuery): boolean {
-  return [view.backlog, view.outcome, view.ended].some((filter) => filter !== undefined);
-}
-
-/** True for a view with a text: the server matches the text through an epic's subtask rows, which the list does not hold, so its page is read again on a change. */
-function isSearching(view: RunsQuery): boolean {
-  return view.q.trim() !== '';
+/** The parts of one watched view that a `runs` message carries. */
+export interface RunsParts {
+  rows?: ListPart<RunSummary>;
+  page?: ViewPart<PageRest>;
 }
 
 /** What the run rows of the store hold. */
@@ -41,73 +32,121 @@ interface RunRowsState {
   previous: string | null;
   otherMatches: number;
   listing: boolean;
-  statusStamp: number;
-  listStamp: number;
 }
 
-/** The run rows' reaction to the socket's `runs` page and `run` changes. */
+/** What is held of one watched view: the rows and the rest of its page, and how many socket messages were applied to it. */
+interface Held {
+  runs: RunSummary[] | null;
+  rest: PageRest | null;
+  applied: number;
+}
+
+const rowKey = (row: RunSummary): string => row.key;
+
+/** The view of an epic's subtask rows. */
+function parentView(key: string): RunsQuery {
+  return { part: 'all', q: '', parent: key };
+}
+
+/**
+ * The run rows of the store: what each watched view holds, from its page read and the parts of the socket's `runs`
+ * messages. The left list's active rows and counts come only from the plain active view; the shown view comes from its
+ * own; the subtask rows of an epic come from its parent view and join the rows of the epics both lists hold.
+ */
 export class RunRowsLive {
-  private readonly statuses = new Map<string, string>();
+  private readonly views = new Map<string, Held>();
 
-  /** Notes the status of each row, so a later change tells whether one moved. */
-  remember(rows: RunSummary[]): void {
-    rows.forEach((run) => this.statuses.set(run.key, run.status));
+  /** `held` says whether a view is still watched: a message or a read for one that is not is dropped. */
+  constructor(private readonly held: (query: RunsQuery) => boolean) {}
+
+  /** How many socket messages the view has applied: a read is dropped when this moved since it started. */
+  stamp(query: RunsQuery): number {
+    return this.views.get(runsQueryKey(query))?.applied ?? 0;
   }
 
-  /** The patch for the `runs` page: the active page is always the active rows and counts, with the subtask rows already held of its epics; the list takes it only in the plain active view. */
-  onRuns(state: RunRowsState, page: RunsPage): Partial<RunRowsState> {
-    this.remember(page.runs);
-    const active = {
-      activeRuns: keepSubtaskRows(state.activeRuns, page.runs),
-      activeCounts: page.counts,
-      activeLoaded: true,
-    };
-    if (isPlainActive(state.view)) {
-      return { ...active, counts: page.counts, runs: keepSubtaskRows(state.runs, page.runs), loaded: true };
-    }
-    return isFiltered(state.view) ? active : { ...active, counts: page.counts };
-  }
-
-  /** The patch for a page: the plain active view always fills the active list; the held query takes a page asked for it, and an answer for another query is dropped. */
-  onPage(state: RunRowsState, page: RunsPage, query: RunsQuery): Partial<RunRowsState> {
-    const held = sameQuery(query, state.view);
-    if (!held && !isPlainActive(query)) {
+  /** The patch for the parts of a `runs` message: its rows by key and its page as a view part. */
+  onParts(state: RunRowsState, query: RunsQuery, parts: RunsParts): Partial<RunRowsState> {
+    const view = this.viewOf(query);
+    if (!view) {
       return {};
     }
-    this.remember(page.runs);
-    const active = isPlainActive(query)
-      ? { activeRuns: keepSubtaskRows(state.activeRuns, page.runs), activeCounts: page.counts, activeLoaded: true }
-      : {};
-    if (!held) {
-      return active;
+    view.applied += 1;
+    if (parts.rows) {
+      view.runs = applyListPart(view.runs, parts.rows, rowKey) ?? view.runs;
     }
+    if (parts.page) {
+      view.rest = applyViewPart(view.rest, parts.page) ?? view.rest;
+    }
+    return this.patch(state.view);
+  }
+
+  /** The patch for a page read: the whole page of its view, unless a socket message reached the view since the read started (`since`). */
+  onPage(state: RunRowsState, page: RunsPage, query: RunsQuery, since: number): Partial<RunRowsState> {
+    const view = this.viewOf(query);
+    if (!view || view.applied !== since) {
+      return {};
+    }
+    const { runs, ...rest } = page;
+    view.runs = runs;
+    view.rest = rest;
+    return this.patch(state.view);
+  }
+
+  /** The patch for the view the list shows: its rows and page when held, else an empty list until its page arrives. */
+  show(view: RunsQuery): Partial<RunRowsState> {
+    const own = this.patch(view);
+    return 'loaded' in own ? { view, ...own } : { view, runs: [], next: null, previous: null, listing: true };
+  }
+
+  /** Forgets a view that is no longer watched, so its rows are never taken for current. */
+  forget(query: RunsQuery): void {
+    this.views.delete(runsQueryKey(query));
+  }
+
+  /** The patch for a run that was removed: it leaves every view. */
+  drop(state: RunRowsState, key: string): Partial<RunRowsState> {
+    for (const view of this.views.values()) {
+      view.runs = view.runs?.filter((run) => run.key !== key) ?? null;
+    }
+    return this.patch(state.view);
+  }
+
+  /** The held view of a watched query, made when it is first heard; none for a query that is not watched. */
+  private viewOf(query: RunsQuery): Held | undefined {
+    if (!this.held(query)) {
+      return undefined;
+    }
+    const key = runsQueryKey(query);
+    const view = this.views.get(key) ?? { runs: null, rest: null, applied: 0 };
+    this.views.set(key, view);
+    return view;
+  }
+
+  /** The active list and the shown view as the held views give them; a view that is not whole yet gives nothing. */
+  private patch(shown: RunsQuery): Partial<RunRowsState> {
+    const active = this.whole(ACTIVE_VIEW);
+    const own = this.whole(shown);
     return {
-      ...active,
-      runs: page.runs,
-      counts: page.counts,
-      next: page.next,
-      previous: page.previous,
-      otherMatches: page.otherMatches,
-      loaded: true,
-      listing: false,
+      ...(active && { activeRuns: active.runs, activeCounts: active.rest.counts, activeLoaded: true }),
+      ...(own && {
+        runs: own.runs,
+        counts: own.rest.counts,
+        next: own.rest.next,
+        previous: own.rest.previous,
+        otherMatches: own.rest.otherMatches,
+        loaded: true,
+        listing: false,
+      }),
     };
   }
 
-  /** The patch for a `run` change: the stamps, the counts and the rows of the shown view and of the active view. */
-  onRun(state: RunRowsState, change: RunChange): Partial<RunRowsState> {
-    const moved =
-      change.removed.some((key) => this.statuses.delete(key)) ||
-      change.rows.some((run) => this.statuses.get(run.key) !== run.status);
-    this.remember(change.rows);
-    return {
-      statusStamp: state.statusStamp + (moved ? 1 : 0),
-      listStamp: state.listStamp + 1,
-      ...(isFiltered(state.view) ? {} : { counts: change.counts }),
-      runs: isSearching(state.view)
-        ? state.runs
-        : applyRunChange({ runs: state.runs, ...state.view, next: state.next }, change),
-      activeRuns: applyRunChange({ runs: state.activeRuns, part: 'active', q: '', next: null }, change),
-      activeCounts: change.counts,
-    };
+  /** The rows of a view with the subtask rows of its epics, and the rest of its page; none until both have come. */
+  private whole(query: RunsQuery): { runs: RunSummary[]; rest: PageRest } | undefined {
+    const view = this.views.get(runsQueryKey(query));
+    if (!view?.runs || !view.rest) {
+      return undefined;
+    }
+    const subtasks = view.runs.flatMap((run) => this.views.get(runsQueryKey(parentView(run.key)))?.runs ?? []);
+    return { runs: [...view.runs, ...subtasks], rest: view.rest };
   }
 }

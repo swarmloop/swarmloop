@@ -1,5 +1,6 @@
 import type { DocumentEntity } from '../../../history/entities';
-import type { DecisionView, FlowView, TaskEntry } from '../../../contract/api';
+import type { FlowView, TaskEntry } from '../../../contract/api';
+import type { DecisionView } from '../../../contract/views/run-brief';
 import type { RunEta } from '../../../contract/views/eta';
 import { readInterruption, type InterruptionNote } from '../../../contract/states/interruption';
 import {
@@ -84,47 +85,6 @@ export function documentView(document: DocumentEntity): {
 } {
   const body = document.kind === ARTIFACTS.handoff.kind ? handoffText(document.body) : document.body;
   return { kind: document.kind, attempt: document.attempt, body, createdAt: document.createdAt };
-}
-
-export function filesOf(documents: DocumentEntity[]): { name: string; path: string; body: string | null }[] {
-  const files = new Map<string, { name: string; path: string; body: string | null }>();
-  for (const document of documents.filter((item) => item.kind === 'requirements')) {
-    try {
-      const parsed = JSON.parse(document.body) as {
-        files?: { name?: string; path?: string; body?: string | null; encoding?: string }[];
-        pages?: { title?: string; path?: string; body?: string; encoding?: string }[];
-      };
-      for (const file of parsed.files ?? []) {
-        keepFile(files, fileRow(file.name ?? file.path ?? 'file', file.path ?? '', file.encoding, file.body));
-      }
-      for (const page of parsed.pages ?? []) {
-        keepFile(files, fileRow(page.title ?? page.path ?? 'page', page.path ?? '', page.encoding, page.body));
-      }
-    } catch {
-      continue;
-    }
-  }
-  return [...files.values()];
-}
-
-function keepFile(
-  files: Map<string, { name: string; path: string; body: string | null }>,
-  row: { name: string; path: string; body: string | null },
-): void {
-  const key = `${row.name}\0${row.path}`;
-  const previous = files.get(key);
-  if (!previous || row.body !== null) {
-    files.set(key, row);
-  }
-}
-
-function fileRow(
-  name: string,
-  path: string,
-  encoding: string | undefined,
-  body: string | null | undefined,
-): { name: string; path: string; body: string | null } {
-  return { name, path, body: encoding === 'base64' ? null : (body ?? null) };
 }
 
 /** The plan's note of each task, by task id: what a task's note is when no live wait of its run replaces it. */
@@ -222,21 +182,19 @@ export function decisionsOf(contract: string | null, tasks: Subtask[]): Decision
 /** The own run of each task, by task id. */
 export type TaskRuns = Map<string, NonNullable<TaskEntry['run']>>;
 
-/** The `tasks`, `taskLine`, `mergeQueue` and `decisions` of a flow view. Empty for a run that does not split. */
+/** The `tasks`, `taskLine` and `mergeQueue` of a flow view. Empty for a run that does not split. */
 export function taskView(
   documents: DocumentEntity[],
   currentStep: string,
   children: TaskRuns = new Map(),
   etas: ReadonlyMap<string, RunEta> = new Map(),
-): Pick<FlowView, 'tasks' | 'taskLine' | 'mergeQueue' | 'decisions'> {
+): Pick<FlowView, 'tasks' | 'taskLine' | 'mergeQueue'> {
   const tasks = taskEntries(documents, children, etas);
   const line = taskLine(documents, currentStep);
   const queue = mergeQueueOf(tasks);
-  const decisions = decisionsOf(latest(documents, 'contract'), parseSubtasks(latest(documents, 'subtasks')));
   return {
     ...(tasks.length > 0 ? { tasks } : {}),
     ...(line ? { taskLine: line } : {}),
     ...(tasks.length > 0 && queue.length > 0 ? { mergeQueue: queue } : {}),
-    ...(tasks.length > 0 && decisions.length > 0 ? { decisions } : {}),
   };
 }

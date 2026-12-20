@@ -1,4 +1,3 @@
-import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import { FetchFailed } from '../../../core/errors/swarmloop-error';
 import { snapshotOf } from '../calls/check-status';
 import { GithubMergeRequests, repoPath } from './merge-requests';
@@ -11,24 +10,21 @@ export abstract class GithubCi extends GithubMergeRequests {
 
   /** True when the repository has Actions workflows, or its default branch head carries checks or statuses of another CI. */
   async ciEnabled(project: string): Promise<boolean> {
-    const calls: HttpCallDraft[] = [];
     try {
       const { root: api, headers } = this.credentials();
       const repo = `${api}/repos/${repoPath(project)}`;
       const failure = 'github pipeline failed';
-      const read = (url: string): Promise<unknown> => this.readCiJson(project, url, headers, calls, failure);
+      const read = (url: string): Promise<unknown> => this.readCiJson(project, url, headers, failure);
       const workflows = (await read(`${repo}/actions/workflows?per_page=1`)) as { total_count?: number } | null;
       if ((workflows?.total_count ?? 0) > 0) return true;
       const head = await this.readDefaultHead(project);
-      calls.push(...head.httpCalls);
       return (await readChecks(read, repo, head.sha, [])).length > 0;
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readBranchHasPipeline(ref: PipelineRef): Promise<{ found: boolean; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readBranchHasPipeline(ref: PipelineRef): Promise<{ found: boolean }> {
     try {
       const { root: api, headers } = this.credentials();
       const repo = `${api}/repos/${repoPath(ref.project)}`;
@@ -36,23 +32,17 @@ export abstract class GithubCi extends GithubMergeRequests {
         ref.project,
         `${repo}/actions/runs?branch=${encodeURIComponent(ref.ref)}&per_page=20`,
         headers,
-        calls,
         'github pipeline failed',
       );
-      if (runsOf(body, '').length > 0) return { found: true, httpCalls: calls };
-      const read = (url: string): Promise<unknown> =>
-        this.readJson(url, headers, calls, undefined, 'github pipeline failed');
-      return { found: await parentHasChecks(read, repo, ref.sha || ref.ref), httpCalls: calls };
+      if (runsOf(body, '').length > 0) return { found: true };
+      const read = (url: string): Promise<unknown> => this.readJson(url, headers, undefined, 'github pipeline failed');
+      return { found: await parentHasChecks(read, repo, ref.sha || ref.ref) };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readBranchPipeline(
-    ref: PipelineRef,
-    jobs = true,
-  ): Promise<{ snapshot: PipelineSnapshot | null; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readBranchPipeline(ref: PipelineRef, jobs = true): Promise<{ snapshot: PipelineSnapshot | null }> {
     try {
       const { root: api, headers } = this.credentials();
       const project = repoPath(ref.project);
@@ -60,7 +50,6 @@ export abstract class GithubCi extends GithubMergeRequests {
         ref.project,
         `${api}/repos/${project}/actions/runs?branch=${encodeURIComponent(ref.ref)}${ref.sha ? `&head_sha=${encodeURIComponent(ref.sha)}` : ''}&per_page=20`,
         headers,
-        calls,
         'github pipeline failed',
       );
       const runs = runsOf(body, ref.sha ?? '');
@@ -68,7 +57,7 @@ export abstract class GithubCi extends GithubMergeRequests {
       for (const run of runs) {
         const status = checkStatus(run);
         const { listed, total } = listJobs(status, jobs || run.status === 'queued')
-          ? await this.failedJobs(api, headers, project, run.id as number, calls)
+          ? await this.failedJobs(api, headers, project, run.id as number)
           : { listed: [], total: undefined };
         const named =
           runs.length > 1 ? listed.map((job) => ({ ...job, name: `${run.name ?? 'workflow'} / ${job.name}` })) : listed;
@@ -80,73 +69,60 @@ export abstract class GithubCi extends GithubMergeRequests {
           ...(status === 'running' ? { total, queued: run.status === 'queued' } : {}),
         });
       }
-      const read = (url: string): Promise<unknown> =>
-        this.readJson(url, headers, calls, undefined, 'github pipeline failed');
+      const read = (url: string): Promise<unknown> => this.readJson(url, headers, undefined, 'github pipeline failed');
       const checks = await readChecks(read, `${api}/repos/${project}`, ref.sha || runs[0]?.head_sha || ref.ref, runs);
-      return { snapshot: snapshotOf(rows, checks), httpCalls: calls };
+      return { snapshot: snapshotOf(rows, checks) };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async cancelPipeline(project: string, id: number): Promise<{ httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async cancelPipeline(project: string, id: number): Promise<void> {
     try {
       const { root: api, headers } = this.credentials();
       const url = `${api}/repos/${repoPath(project)}/actions/runs/${id}/cancel`;
-      const response = await this.hostRequest(url, headers, calls, { method: 'POST' });
-      this.assertStatus(response, calls, 'github pipeline failed');
-      return { httpCalls: calls };
+      const response = await this.hostRequest(url, headers, { method: 'POST' });
+      this.assertStatus(response, 'github pipeline failed');
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async rerunFailedJobs(project: string, id: number): Promise<{ httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async rerunFailedJobs(project: string, id: number): Promise<void> {
     try {
       const { root: api, headers } = this.credentials();
       const url = `${api}/repos/${repoPath(project)}/actions/runs/${id}/rerun-failed-jobs`;
-      const response = await this.hostRequest(url, headers, calls, { method: 'POST' });
-      this.assertStatus(response, calls, 'github pipeline failed');
-      return { httpCalls: calls };
+      const response = await this.hostRequest(url, headers, { method: 'POST' });
+      this.assertStatus(response, 'github pipeline failed');
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readRunNotes(project: string, id: number): Promise<{ notes: string; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readRunNotes(project: string, id: number): Promise<{ notes: string }> {
     try {
       const { root: api, headers } = this.credentials();
       const repo = `${api}/repos/${repoPath(project)}`;
       const failure = 'github pipeline failed';
-      const run = (await this.readJson(`${repo}/actions/runs/${id}`, headers, calls, undefined, failure)) as GithubRun;
+      const run = (await this.readJson(`${repo}/actions/runs/${id}`, headers, undefined, failure)) as GithubRun;
       const suite = (await this.readJson(
         `${repo}/check-suites/${run.check_suite_id}/check-runs`,
         headers,
-        calls,
         undefined,
         failure,
       )) as { check_runs?: { id?: number }[] };
       const notes: string[] = [];
       for (const checkRun of suite.check_runs ?? []) {
-        const rows = await this.readJson(
-          `${repo}/check-runs/${checkRun.id}/annotations`,
-          headers,
-          calls,
-          undefined,
-          failure,
-        );
+        const rows = await this.readJson(`${repo}/check-runs/${checkRun.id}/annotations`, headers, undefined, failure);
         for (const row of Array.isArray(rows) ? (rows as { message?: string }[]) : []) {
           if (row.message) {
             notes.push(row.message);
           }
         }
       }
-      return { notes: (notes.length > 0 ? notes.join(' ') : (run.message ?? '')).trim(), httpCalls: calls };
+      return { notes: (notes.length > 0 ? notes.join(' ') : (run.message ?? '')).trim() };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
@@ -155,23 +131,18 @@ export abstract class GithubCi extends GithubMergeRequests {
     headers: Record<string, string>,
     project: string,
     runId: number,
-    calls: HttpCallDraft[],
   ): Promise<{ listed: PipelineJob[]; total: number }> {
-    const response = await this.hostRequest(
-      `${api}/repos/${project}/actions/runs/${runId}/jobs?per_page=100`,
-      headers,
-      calls,
-    );
-    this.assertStatus(response, calls, 'github pipeline failed');
+    const response = await this.hostRequest(`${api}/repos/${project}/actions/runs/${runId}/jobs?per_page=100`, headers);
+    this.assertStatus(response, 'github pipeline failed');
     let body: unknown;
     try {
       body = JSON.parse(response.body.toString('utf8')) as unknown;
     } catch {
-      throw new FetchFailed('github pipeline failed', calls);
+      throw new FetchFailed('github pipeline failed');
     }
     const jobs = (body as { jobs?: unknown } | null)?.jobs;
     if (!Array.isArray(jobs)) {
-      throw new FetchFailed('github pipeline failed', calls);
+      throw new FetchFailed('github pipeline failed', response.status);
     }
     return {
       listed: jobs.flatMap((row) => asJob(row) ?? []),

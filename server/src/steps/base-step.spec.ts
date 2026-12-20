@@ -8,7 +8,6 @@ import { SwarmloopConfigModule } from '../config/config.module';
 import { writeEnvOverrides } from '../testing/env.spec-helpers';
 import { seedMigratedDatabase } from '../testing/migrated-database.spec-helpers';
 import { DocumentRepository } from '../history/documents/document.repository';
-import { EventRepository } from '../history/documents/event.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import type { VisitDraft } from '../history/visits/visit';
@@ -16,7 +15,7 @@ import { AGENT_RUNNER } from '../agent/run/runner';
 import { PipelineModule } from '../pipeline/pipeline.module';
 import { StepName } from '../contract/steps/steps';
 import { PASTE_READER } from '../integrations/linked-pages/paste-page.reader';
-import { FetchFailed, HostUnavailable, HttpCallDraft, SwarmloopError } from '../core/errors/swarmloop-error';
+import { FetchFailed, HostUnavailable, SwarmloopError } from '../core/errors/swarmloop-error';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { actionsFor } from '../contract/commands/run-actions';
 import { failedLaunches } from '../core/errors/pipeline-result';
@@ -163,26 +162,13 @@ describe('base step', () => {
     }
   });
 
-  it('keeps the http calls of a FetchFailed in the visit', async () => {
+  it('fails the visit with the message of a FetchFailed', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-base-fetch-'));
     const app = await boot(root);
     try {
-      const call: HttpCallDraft = {
-        provider: 'jira',
-        method: 'GET',
-        url: 'https://jira.example.com/rest/api/3/issue/BASE-3',
-        statusCode: 503,
-        durationMs: 12,
-        error: 'unavailable',
-      };
-      app.get(StubStep).thrown = new FetchFailed('jira is down', [call]);
+      app.get(StubStep).thrown = new FetchFailed('jira is down');
       const result = await app.get(StubStep).execute('BASE-3');
       expect(result.message).toMatch(/ jira is down$/);
-      const run = await app.get(RunRepository).findRun('BASE-3');
-      const calls = await app.get(EventRepository).listHttpCalls(run?.id ?? 0);
-      expect(calls.map((item) => [item.provider, item.url, item.statusCode])).toEqual([
-        [call.provider, call.url, call.statusCode],
-      ]);
     } finally {
       await app.close();
     }
@@ -193,19 +179,9 @@ describe('base step', () => {
     const app = await boot(root);
     try {
       const retryAt = '2026-11-12T15:00:00.000Z';
-      const call: HttpCallDraft = {
-        provider: 'github',
-        method: 'GET',
-        url: 'https://api.github.com/repos/o/r/pulls/1',
-        statusCode: 503,
-        durationMs: 5,
-        error: null,
-      };
-      app.get(StubStep).thrown = new HostUnavailable('api.github.com', 'HTTP 503', retryAt, [call]);
+      app.get(StubStep).thrown = new HostUnavailable('api.github.com', 'HTTP 503', retryAt);
       await app.get(StubStep).execute('BASE-9');
       const run = await app.get(RunRepository).findRun('BASE-9');
-      const calls = await app.get(EventRepository).listHttpCalls(run?.id ?? 0);
-      expect(calls.map((item) => item.url)).toEqual([call.url]);
       expect(run?.status).toBe('waiting');
       expect(JSON.parse(run?.stateReason ?? '{}')).toEqual({
         code: 'HOST_UNAVAILABLE',

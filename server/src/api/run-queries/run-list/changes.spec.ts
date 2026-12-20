@@ -1,5 +1,4 @@
 import type { RunSummary } from '../../../contract/api';
-import { filterRuns } from '../../../contract/views/run-list';
 import { RunListChanges } from './changes';
 
 function row(key: string, extra: Partial<RunSummary> = {}): RunSummary {
@@ -18,19 +17,19 @@ describe('RunListChanges', () => {
 
   it('keeps and returns nothing before a baseline', () => {
     const changes = new RunListChanges();
-    expect(changes.apply([row('a')], ['b'])).toBeUndefined();
+    changes.apply([row('a')], ['b']);
     expect(changes.view().runs).toEqual([]);
   });
 
-  it('returns the given rows and the removed keys with the counts of the kept rows', () => {
+  it('keeps the given rows and drops the removed keys', () => {
     const changes = new RunListChanges();
     changes.reset(base);
-    const done = row('c', { state: 'done' });
-    const change = changes.apply([done, row('d')], ['b']);
-    expect(change?.rows.map((r) => r.key)).toEqual(['c', 'd']);
-    expect(change?.removed).toEqual(['b']);
-    expect(change?.counts).toEqual(filterRuns(changes.view().runs, '', 'all').counts);
-    expect(change?.counts).toEqual({ active: 2, 'needs-you': 0, working: 2, done: 1, planned: 0, all: 3 });
+    changes.apply([row('c', { state: 'done' }), row('d')], ['b']);
+    expect(changes.view().runs.map((r) => [r.key, r.state])).toEqual([
+      ['d', 'working'],
+      ['c', 'done'],
+      ['a', 'working'],
+    ]);
   });
 
   it('gives the kept rows newest first and without the removed rows', () => {

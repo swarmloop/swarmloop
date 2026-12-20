@@ -3,23 +3,16 @@ import type { OverviewTime } from '@contract/api';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { aboutSpan, spanWords, weekdayTime } from '../../../lib/format/format';
-import { cardSx, overlineSx } from '../card-style';
-import { figureSx } from '../figure-style';
+import { CardLabel } from '../../../components/ui/cards/card-label';
+import { FigureCard } from '../../../components/ui/cards/figure-card';
+import { FigureText } from '../../../components/ui/cards/figure-text';
 import { Segments } from '../../../components/ui/progress/segments';
 
 function stateWords(time: OverviewTime): ReactNode {
   if (time.finished) return 'done';
   if (time.noEstimate !== null) return `running · ${time.noEstimate}`;
   if (time.leftMs === null) return 'running';
-  return (
-    <>
-      {'running · about '}
-      <Box component="strong" sx={{ ...figureSx, fontWeight: 600, color: 'text.primary' }}>
-        {aboutSpan(time.leftMs)}
-      </Box>
-      {' left'}
-    </>
-  );
+  return `running · about ${aboutSpan(time.leftMs)} left`;
 }
 
 function TimeBar({ time }: { time: OverviewTime }): ReactElement {
@@ -75,33 +68,16 @@ function TimeBar({ time }: { time: OverviewTime }): ReactElement {
 /** How long the milestone has run, a bar from its start to its expected end, and the end time. */
 export function TimeBlock({ time }: { time: OverviewTime }): ReactElement {
   return (
-    <Box component="section" aria-label="Time" sx={{ ...cardSx, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-      <Typography component="h2" sx={overlineSx}>
-        Time
-      </Typography>
+    <FigureCard component="section" aria-label="Time" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+      <CardLabel component="h2">Time</CardLabel>
       {time.startedAt === null || time.elapsedMs === null ? (
         <Typography color="text.secondary">Not started yet</Typography>
       ) : (
         <>
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 2 }}>
-            <Typography
-              component="p"
-              sx={{
-                fontSize: { xs: '2rem', md: '2.5rem' },
-                fontWeight: 600,
-                lineHeight: 1.1,
-                letterSpacing: '-0.03em',
-              }}
-            >
-              {spanWords(time.elapsedMs)}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {stateWords(time)}
-            </Typography>
-          </Box>
+          <FigureText figure={spanWords(time.elapsedMs)} words={stateWords(time)} mono={false} />
           <TimeBar time={time} />
         </>
       )}
-    </Box>
+    </FigureCard>
   );
 }

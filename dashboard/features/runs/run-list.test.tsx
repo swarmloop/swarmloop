@@ -7,7 +7,7 @@ import { epicFigures } from '@contract/steps/epic-figures';
 import { hoursMinutes, money } from '../../lib/format/format';
 import { runSummary } from '../../test/fixtures/fixtures';
 import { mediaWidth } from '../../test/environment/viewport';
-import { epicOfThree, listCounts, listRun, renderList, STATE_RUNS, YESTERDAY } from './run-list.spec-helpers';
+import { epicOfThree, listRun, renderList, STATE_RUNS, YESTERDAY } from './run-list.spec-helpers';
 
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 vi.mock('../../lib/endpoints/endpoints', async (original) => ({
@@ -20,13 +20,13 @@ function list(overrides: Parameters<typeof renderList>[1] = {}) {
 }
 
 describe('RunList', () => {
-  it('shows the header with the active count and the link to every run', () => {
-    renderList([STATE_RUNS[0].run], { counts: listCounts([], { active: 7 }) });
+  it('shows the header with the count of the runs it lists and no link to every run', () => {
+    renderList([STATE_RUNS[0].run, STATE_RUNS[1].run]);
 
-    expect(screen.getByRole('heading', { name: 'Active runs 7' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'All runs →' })).toHaveAttribute('href', '/runs?show=all');
-    expect(screen.getByText('7')).toHaveStyle({ fontFamily: 'var(--font-mono)' });
-    expect(screen.getByRole('heading', { name: 'Active runs 7' })).toHaveStyle({ fontWeight: '600' });
+    expect(screen.getByRole('heading', { name: 'Active runs 2' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'All runs →' })).not.toBeInTheDocument();
+    expect(screen.getByText('2')).toHaveStyle({ fontFamily: 'var(--font-mono)' });
+    expect(screen.getByRole('heading', { name: 'Active runs 2' })).toHaveStyle({ fontWeight: '600' });
   });
 
   it('has no filter field and no tabs', () => {
@@ -36,51 +36,56 @@ describe('RunList', () => {
     expect(screen.queryByRole('button', { name: /^(Active|Done|All|Planned) \d/ })).not.toBeInTheDocument();
   });
 
-  it('puts the runs that need you first, then the working ones, with the server counts', () => {
-    const working = STATE_RUNS[0].run;
-    const asking = STATE_RUNS[1].run;
-    const failed = STATE_RUNS[5].run;
-    renderList([working, asking, failed], { counts: listCounts([], { 'needs-you': 5, working: 9 }) });
+  it('lists the runs as one list in the order it is given, with no group heading', () => {
+    renderList([STATE_RUNS[1].run, STATE_RUNS[0].run, STATE_RUNS[5].run]);
 
-    const sections = screen.getAllByRole('region').map((section) => section.getAttribute('aria-label'));
-    expect(sections).toEqual(['Needs you', 'Working']);
-    const needs = within(screen.getByRole('region', { name: 'Needs you' }));
-    expect(screen.getByText('Needs you 5')).toHaveStyle({ color: 'rgb(211, 47, 47)' });
-    expect(screen.getByText('Working 9')).toHaveStyle({ color: 'rgba(0, 0, 0, 0.6)' });
-    expect(needs.getAllByText(/ run$/).map((node) => node.textContent)).toEqual(['Answer run', 'Failed run']);
-    expect(within(screen.getByRole('region', { name: 'Working' })).getByText('Working run')).toBeInTheDocument();
+    expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Needs you/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Working \d/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/ run$/).map((node) => node.textContent)).toEqual(['Answer run', 'Working run', 'Failed run']);
   });
 
-  it('links Planned and Done with the server counts to the Runs page', () => {
-    list({ counts: listCounts([], { planned: 4, done: 12 }) });
+  it('asks for a new run from + New', async () => {
+    const user = userEvent.setup({ delay: null });
+    const props = list();
 
-    expect(screen.getByRole('link', { name: 'Planned 4' })).toHaveAttribute('href', '/runs?show=planned');
-    expect(screen.getByRole('link', { name: 'Done 12' })).toHaveAttribute('href', '/runs?show=done');
+    await user.click(screen.getByRole('button', { name: '+ New' }));
+
+    expect(props.onNew).toHaveBeenCalledTimes(1);
+  });
+
+  it('links Planned and Done with the backlog counts to the Runs page of that backlog', () => {
+    list({ planned: 4, done: 12, backlog: 'sales & crm' });
+
+    expect(screen.getByRole('link', { name: 'Planned 4' })).toHaveAttribute(
+      'href',
+      '/runs?show=planned&backlog=sales+%26+crm',
+    );
+    expect(screen.getByRole('link', { name: 'Done 12' })).toHaveAttribute('href', '/runs?show=done&backlog=sales+%26+crm');
     expect(screen.getByText('12')).toHaveStyle({ color: 'rgba(0, 0, 0, 0.87)' });
     expect(screen.getByRole('link', { name: 'Done 12' })).toHaveStyle({ color: 'rgba(0, 0, 0, 0.6)' });
   });
 
-  it('says Nothing running with a link to the done runs', () => {
+  it('says the selected backlog has no active runs and points to + New, with no link', () => {
     renderList([]);
 
-    expect(screen.getByText(/^Nothing running/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Show done runs' })).toHaveAttribute('href', '/runs?show=done');
+    expect(screen.getByText(/^The selected backlog has no active runs\. \+ New/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Show done runs' })).not.toBeInTheDocument();
   });
 
   it('shows skeleton rows and no empty text while the list loads', () => {
     renderList([], { loaded: false });
 
     expect(screen.getByLabelText('Loading runs')).toBeInTheDocument();
-    expect(screen.queryByText(/^Nothing running/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/has no active runs/)).not.toBeInTheDocument();
   });
 
   it("shows no counts while the list loads, so another view's figures are never drawn", () => {
-    renderList([], { loaded: false, counts: listCounts([], { active: 5, planned: 2, done: 9 }) });
+    renderList([], { loaded: false, planned: null, done: null });
 
     expect(screen.getByRole('heading', { name: 'Active runs' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Planned' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Done' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Working' })).not.toBeInTheDocument();
   });
 
   it('says what failed with Retry instead of a skeleton that never ends', async () => {
@@ -256,7 +261,7 @@ describe('RunList', () => {
       expect(screen.getByRole('button', { name: /^✓ 1 merged/ })).toHaveFocus();
       press('ArrowDown');
       expect(screen.getByText('Other run').closest('[data-nav]')).toHaveFocus();
-      press('Enter');
+      await userEvent.keyboard('{Enter}');
       expect(props.onOpen).toHaveBeenCalledWith('x-1');
       press('ArrowUp', 3);
       expect(screen.getByText('Task C').closest('[data-nav]')).toHaveFocus();
@@ -268,16 +273,17 @@ describe('RunList', () => {
     const epic = [parent, blocked, merged, running];
     const group = () => within(screen.getByRole('list', { name: 'Tasks of Epic parent' }));
 
-    it('shows the epic total and the task summary, with one bar segment per group', () => {
+    it('shows the task summary and then the epic cost, with one bar segment per group', () => {
       renderList(epic);
 
-      const line = screen.getByText('2 h 6 min').parentElement;
-      expect(line).toHaveTextContent('$14.88');
-      expect(line).toHaveTextContent('3 tasks · 1 merged · 1 blocked');
-      expect(screen.getByRole('img', { name: '1 of 3 tasks merged' })).toHaveStyle({ height: '3px' });
+      const line = screen.getByText('$14.88').parentElement;
+      expect(line).toHaveTextContent('3 tasks · 1 merged · 1 blocked · $14.88');
+      expect(line).not.toHaveTextContent('2 h 6 min');
+      const bar = screen.getByRole('img', { name: '1 of 3 tasks merged: done 1, running 1, waiting 0, blocked 1' });
+      expect(within(bar).getByTestId('segments-track')).toHaveStyle({ height: '3px' });
     });
 
-    it("takes an epic row's figures from epicFigures, with their parts in the tooltips and no total or this run", async () => {
+    it("takes an epic row's cost from epicFigures, with its parts in the tooltip and no total or this run", async () => {
       const user = userEvent.setup({ delay: null });
       const figures = epicFigures(
         { epicUsd: 14.88, ownUsd: 1, epicMs: 126 * 60_000, taskCount: 3, workedMs: null },
@@ -285,8 +291,8 @@ describe('RunList', () => {
       );
       renderList(epic);
 
-      const line = screen.getByText(figures.time).parentElement;
-      expect(line).toHaveTextContent(`${figures.time} · ${figures.money}`);
+      const line = screen.getByText(figures.money).parentElement;
+      expect(line).toHaveTextContent(`1 merged · 1 blocked · ${figures.money}`);
       await user.hover(within(line as HTMLElement).getByText(figures.money));
       expect(await screen.findByRole('tooltip')).toHaveTextContent(figures.moneyTip);
       expect(screen.queryByText(/\btotal\b|this run/)).not.toBeInTheDocument();

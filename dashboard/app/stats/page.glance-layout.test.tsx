@@ -9,7 +9,7 @@ import { doneItemsOf, mergedRun, overviewView, questionRun, workingRun } from '.
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth, overflowing } from '../../test/environment/viewport';
 import { receive } from '../../test/environment/fake-socket';
-import { runsPage } from '../../test/fixtures/runs-page';
+import { runsMessage, type runsPage } from '../../test/fixtures/runs-page';
 import StatsPage from './page';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({
@@ -103,14 +103,14 @@ const cellOf = (name: string): HTMLElement =>
 
 function renderInShell(): void {
   render(
-    <ReadinessProvider>
-      <Shell onNewRun={vi.fn()}>
+    <Shell onNewRun={vi.fn()}>
+      <ReadinessProvider>
         <StatsPage />
-      </Shell>
-    </ReadinessProvider>,
+      </ReadinessProvider>
+    </Shell>,
     { wrapper: QueryWrapper },
   );
-  act(() => receive('runs', runsPage(listed, { part: 'active' })));
+  act(() => receive('runs', runsMessage(listed)));
 }
 
 describe('At a glance layout at 1440x900', () => {

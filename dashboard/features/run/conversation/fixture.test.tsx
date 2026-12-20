@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { PlanChatEntry } from '@contract/backlog/plan-chat';
+import type { ConversationView, PlanChatEntry } from '@contract/backlog/plan-chat';
 import { LiveBridgeProvider } from '../../shell';
 import { flowView } from '../../../test/fixtures/fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
@@ -85,27 +85,28 @@ describe('a whole conversation', () => {
           },
         },
       ],
-      conversation: {
-        composer: 'plan',
-        replying: false,
-        entries,
-        revisions: [
-          {
-            version: 2,
-            reason: 'You asked for logging',
-            summary: 'Logging added',
-            added: ['Add request logging'],
-            changed: [],
-            dropped: [],
-            at,
-          },
-        ],
-        questions: [],
-      },
     });
-    const { container } = render(<ConversationFeed flow={flow} entries={feedEntries(entries)} onResume={vi.fn()} />, {
-      wrapper: Wrapper,
-    });
+    const view: ConversationView = {
+      composer: 'plan',
+      replying: false,
+      entries,
+      revisions: [
+        {
+          version: 2,
+          reason: 'You asked for logging',
+          summary: 'Logging added',
+          added: ['Add request logging'],
+          changed: [],
+          dropped: [],
+          at,
+        },
+      ],
+      questions: [],
+    };
+    const { container } = render(
+      <ConversationFeed flow={flow} view={view} entries={feedEntries(entries)} onResume={vi.fn()} />,
+      { wrapper: Wrapper },
+    );
 
     expectNoRawJson(container);
     const text = container.textContent ?? '';

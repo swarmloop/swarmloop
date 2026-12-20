@@ -303,7 +303,7 @@ describe('RepositoryHost', () => {
     it('gives the current branch with a kept reading', async () => {
       const { fake, host } = setup();
       await host.main('web', 'ada');
-      jest.spyOn(fake, 'readDefaultHead').mockResolvedValue({ branch: 'trunk', sha: 'web-head', httpCalls: [] });
+      jest.spyOn(fake, 'readDefaultHead').mockResolvedValue({ branch: 'trunk', sha: 'web-head' });
 
       await expect(host.main('web', 'ada')).resolves.toMatchObject({ branch: 'trunk', head: 'web-head' });
     });

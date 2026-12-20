@@ -25,7 +25,7 @@ const COLUMNS = [
   { name: '' },
 ] as const;
 
-/** The names of the columns, repeated under the label of each day. */
+/** The names of the columns, above the label of each day. */
 function ColumnNames(): ReactElement {
   return (
     <Box
@@ -68,6 +68,7 @@ export function RunsTable({
     <Box>
       {days.map((day) => (
         <Box key={day.label} component="section" aria-label={day.label}>
+          {phone ? null : <ColumnNames />}
           <Typography
             variant="overline"
             color="text.secondary"
@@ -76,7 +77,6 @@ export function RunsTable({
           >
             {day.label}
           </Typography>
-          {phone ? null : <ColumnNames />}
           <List disablePadding>
             {day.runs.map((run) => {
               const tasks = children.get(run.key) ?? [];
@@ -90,11 +90,12 @@ export function RunsTable({
                   tasks={tasks}
                   selected=""
                   now={now}
+                  backlog={null}
                   onOpen={onOpen}
                   onRemove={onRemove}
                 />
               ) : (
-                <RunRow key={run.key} run={run} selected={false} now={now} onOpen={onOpen} onRemove={onRemove} />
+                <RunRow key={run.key} run={run} selected={false} now={now} backlog={null} onOpen={onOpen} onRemove={onRemove} />
               );
             })}
           </List>

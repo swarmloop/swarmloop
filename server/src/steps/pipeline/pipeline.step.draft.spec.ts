@@ -9,7 +9,7 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { renderMergeRequest } from '../merge-request/record';
-import { boot, call, fakeWait, gitRepo, one, seed, shot, stampSettled, two } from './pipeline.step.spec-helpers';
+import { boot, fakeWait, gitRepo, one, seed, shot, stampSettled, two } from './pipeline.step.spec-helpers';
 
 const KEY = 'PROJ-320';
 
@@ -21,10 +21,10 @@ function fakeHost(failing = false) {
   ]);
   const setDraft = jest.fn((project: string, iid: number, draft: boolean) => {
     if (failing) {
-      return Promise.reject(new FetchFailed('gitlab merge request failed', [call('PUT')]));
+      return Promise.reject(new FetchFailed('gitlab merge request failed'));
     }
     drafts.set(`${project}!${iid}`, draft);
-    return Promise.resolve({ httpCalls: [call('PUT')] });
+    return Promise.resolve();
   });
   return { drafts, setDraft };
 }
@@ -47,7 +47,7 @@ describe('pipeline step and draft merge requests', () => {
   it('marks every merge request of a run ready before it is done', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-draft-'));
     const host = fakeHost();
-    const read = jest.fn(() => Promise.resolve({ snapshot: shot('success', []), httpCalls: [call('GET')] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('success', []) }));
     const app = await boot(root, read, jest.fn(), undefined, undefined, undefined, { setDraft: host.setDraft });
     try {
       await seed(app, KEY, two);
@@ -68,7 +68,7 @@ describe('pipeline step and draft merge requests', () => {
   it('does not reach done with a draft merge request when the host refuses to mark it ready', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-draft-fail-'));
     const host = fakeHost(true);
-    const read = jest.fn(() => Promise.resolve({ snapshot: shot('success', []), httpCalls: [call('GET')] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('success', []) }));
     const app = await boot(root, read, jest.fn(), undefined, undefined, undefined, { setDraft: host.setDraft });
     try {
       await seed(app, KEY, one);
@@ -88,7 +88,6 @@ describe('pipeline step and draft merge requests', () => {
     const read = jest.fn(() =>
       Promise.resolve({
         snapshot: host.drafts.get('group/demo!1') ? null : shot('success', []),
-        httpCalls: [call('GET')],
       }),
     );
     const app = await boot(root, read, jest.fn(), 'TICK_MS=1\nPIPELINE_TIMEOUT_MS=30\n', undefined, undefined, {
@@ -118,7 +117,7 @@ describe('pipeline step and draft merge requests', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-draft-ready-'));
     const clock = fakeWait();
     const host = fakeHost();
-    const read = jest.fn(() => Promise.resolve({ snapshot: null, httpCalls: [call('GET')] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: null }));
     const app = await boot(root, read, jest.fn(), 'TICK_MS=1\nPIPELINE_TIMEOUT_MS=30\n', undefined, clock, {
       setDraft: host.setDraft,
     });

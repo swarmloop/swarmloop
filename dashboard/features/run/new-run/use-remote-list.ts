@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RemoteListView } from '@contract/api';
+import { applyViewPart } from '@contract/views/live-parts';
+import type { ViewPart } from '@contract/views/live';
 import { listRemote, refreshRemote } from '../../../lib/endpoints/endpoints';
-import { useCommandEnds, useOnReconnect } from '../../shell';
+import { useLiveMessage, useLiveWatch, useOnReconnect } from '../../shell';
 
 interface RemoteList {
   remote: RemoteListView | null;
@@ -14,52 +16,69 @@ interface RemoteList {
 }
 
 /**
- * The remote repositories: the stored list is read when the dialog opens, after a reconnect and whenever a command of no run ends
- * (a refresh, or a create that adds a repository). A read that was in flight when a command ended is dropped.
+ * The remote repositories: the stored list is read when the dialog opens and after a reconnect. While the dialog is open the
+ * page watches `remote` and applies each part the socket sends; a part that comes during a read is applied to that read's answer.
  */
 export function useRemoteList(open: boolean): RemoteList {
   const [remote, setRemote] = useState<RemoteListView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const ends = useCommandEnds();
   const latestRead = useRef(0);
+  const reading = useRef(false);
+  const held = useRef<RemoteListView | null>(null);
+  const meanwhile = useRef<Array<ViewPart<RemoteListView>>>([]);
 
-  const read = useCallback((load: () => Promise<RemoteListView>): void => {
-    latestRead.current += 1;
-    const id = latestRead.current;
-    load()
-      .then((view) => {
-        if (id !== latestRead.current) {
-          return;
-        }
-        setRemote(view);
-        setError(null);
-      })
-      .catch((cause: unknown) => {
-        if (id === latestRead.current) {
-          setError(cause instanceof Error ? cause.message : 'remote list failed');
-        }
-      });
+  const keep = useCallback((view: RemoteListView | null): void => {
+    held.current = view;
+    setRemote(view);
   }, []);
+
+  const read = useCallback(
+    (load: () => Promise<RemoteListView>): void => {
+      latestRead.current += 1;
+      const id = latestRead.current;
+      reading.current = true;
+      meanwhile.current = [];
+      load()
+        .then((view) => {
+          if (id !== latestRead.current) {
+            return;
+          }
+          reading.current = false;
+          keep(meanwhile.current.reduce<RemoteListView>((answer, part) => applyViewPart(answer, part) ?? answer, view));
+          setError(null);
+        })
+        .catch((cause: unknown) => {
+          if (id === latestRead.current) {
+            reading.current = false;
+            setError(cause instanceof Error ? cause.message : 'remote list failed');
+          }
+        });
+    },
+    [keep],
+  );
   const reload = useCallback(() => read(listRemote), [read]);
   const refresh = useCallback(() => {
     setError(null);
     read(refreshRemote);
   }, [read]);
 
+  useLiveWatch('remote', open ? {} : null);
+  useLiveMessage('remote', ({ part }) => {
+    if (reading.current) {
+      meanwhile.current.push(part);
+      return;
+    }
+    const next = applyViewPart(held.current, part);
+    if (next !== null) {
+      keep(next);
+    }
+  });
+
   useEffect(() => {
     if (open) {
       reload();
     }
   }, [open, reload]);
-  const seen = useRef(ends);
-  useEffect(() => {
-    if (seen.current !== ends) {
-      seen.current = ends;
-      if (open) {
-        reload();
-      }
-    }
-  }, [open, ends, reload]);
   useOnReconnect(
     useCallback(() => {
       if (open) {

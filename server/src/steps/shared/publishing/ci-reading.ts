@@ -1,11 +1,9 @@
 import type { RepositoryMainView } from '../../../contract/views/repository-main';
-import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import type { CodeHost, PipelineRef, PipelineSnapshot } from '../../../integrations/code-host/code-host';
 
 /** What one read of a ref's pipeline came to. */
 interface CiReading {
   snapshot: PipelineSnapshot | null;
-  httpCalls: HttpCallDraft[];
 }
 
 interface CiStateReading extends CiReading {
@@ -22,8 +20,7 @@ export function projectHasCi(host: CodeHost, project: string): Promise<boolean> 
 
 /** The pipeline of a ref, with its checks and statuses. */
 export async function readCi(host: CodeHost, ref: PipelineRef, jobs?: boolean): Promise<CiReading> {
-  const { snapshot, httpCalls } = await host.readBranchPipeline(ref, jobs);
-  return { snapshot, httpCalls };
+  return host.readBranchPipeline(ref, jobs);
 }
 
 function hasPipeline(snapshot: PipelineSnapshot | null): snapshot is PipelineSnapshot {
@@ -42,12 +39,12 @@ function stateOf(snapshot: PipelineSnapshot): RepositoryMainView['state'] {
  */
 export async function ciState(host: CodeHost, ref: PipelineRef): Promise<CiStateReading> {
   if (!(await projectHasCi(host, ref.project))) {
-    return { state: 'none', snapshot: null, httpCalls: [] };
+    return { state: 'none', snapshot: null };
   }
   const read = await readCi(host, ref);
   if (hasPipeline(read.snapshot)) {
     return { ...read, state: stateOf(read.snapshot) };
   }
-  const { found, httpCalls } = await host.readBranchHasPipeline(ref);
-  return { snapshot: read.snapshot, state: found ? 'pending' : 'none', httpCalls: [...read.httpCalls, ...httpCalls] };
+  const { found } = await host.readBranchHasPipeline(ref);
+  return { snapshot: read.snapshot, state: found ? 'pending' : 'none' };
 }

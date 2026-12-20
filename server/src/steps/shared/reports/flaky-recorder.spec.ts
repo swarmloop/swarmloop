@@ -30,7 +30,7 @@ function setup(initial: Record<string, string> = {}, task: Partial<BacklogTaskRe
   const record = jest.fn(async () => undefined);
   const recordEvent = jest.fn(async () => true);
   const findTaskOfRun = jest.fn(async () => task);
-  const update = jest.fn(async () => ({ httpCalls: [] }));
+  const update = jest.fn(async () => undefined);
   const hostFor = jest.fn(async () => ({ updateMergeRequest: update }) as unknown as CodeHost);
   const ctx = {
     opened: { startedAt: '10:00', run: { key: 'K-1', prompt: null } },

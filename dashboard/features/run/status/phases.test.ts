@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
+import { phaseLabel } from '../../../lib/format/phase-label';
 import {
   expandReviewPhases,
   keepOpenReviews,
-  latestPhaseLabels,
   liveLogStep,
   markReviewFinished,
   markReviewLive,
@@ -11,11 +11,9 @@ import {
   replaySelection,
   reviewChipName,
   stepLabel,
-  visitMarkOf,
   withReport,
 } from './phases.ts';
 import { PHASES, pipelineStepOf } from '@contract/steps/steps';
-import type { FlowView } from '@contract/api';
 
 void describe('liveLogStep', () => {
   void it('keeps a per-repo implement log on implement, not implement-improve', () => {
@@ -131,18 +129,6 @@ void describe('liveLogStep', () => {
   });
 });
 
-void describe('latestPhaseLabels', () => {
-  void it('uses the last launch in phase order and keeps unknown ids after the five', () => {
-    assert.deepEqual(
-      latestPhaseLabels([
-        { phases: ['planning', 'code-review'] },
-        { phases: ['ci', 'merge-request', 'planning', 'custom', 'implementation', 'custom'] },
-      ]),
-      ['planning', 'implementation', 'ci', 'custom'],
-    );
-  });
-});
-
 void describe('replaySelection', () => {
   void it('locks the clicked phase and earlier phases the original flow included', () => {
     const choice = replaySelection([...PHASES], [...PHASES], 'code-review');
@@ -189,39 +175,10 @@ void describe('withReport', () => {
 void describe('the phase names', () => {
   void it('are exactly planning, implementation, checks, code-review and ci, each with a label and its steps', () => {
     assert.deepEqual([...PHASES], ['planning', 'implementation', 'checks', 'code-review', 'ci']);
-    assert.deepEqual(latestPhaseLabels([{ phases: [...PHASES] }]), [
-      'planning',
-      'implementation',
-      'checks',
-      'code review',
-      'ci',
-    ]);
+    assert.deepEqual(PHASES.map(phaseLabel), ['planning', 'implementation', 'checks', 'code review', 'ci']);
     assert.equal(phaseOf('checks'), 'checks');
     assert.equal(phaseOf('requirements'), 'planning');
     assert.equal(phaseOf('plan-improve'), 'planning');
     assert.equal(phaseOf('implement-improve'), 'implementation');
-  });
-});
-
-void describe('visitMarkOf', () => {
-  const flow = (steps: Array<{ name: string; status: string; attempts: number }>, extra: Partial<FlowView> = {}) =>
-    ({
-      updatedAt: 't1',
-      phases: [{ phase: 'implementation', steps: steps.map((step) => ({ ...step, current: false })) }],
-      ...extra,
-    }) as unknown as FlowView;
-
-  void it('moves on the attempts and the status of the step chip only', () => {
-    const running = visitMarkOf(flow([{ name: 'implement', status: 'running', attempts: 1 }]), 'implement');
-    const later = flow([{ name: 'implement', status: 'running', attempts: 1 }], { updatedAt: 't2' });
-    assert.equal(visitMarkOf(later, 'implement'), running);
-    assert.notEqual(visitMarkOf(flow([{ name: 'implement', status: 'done', attempts: 1 }]), 'implement'), running);
-    assert.notEqual(visitMarkOf(flow([{ name: 'implement', status: 'running', attempts: 2 }]), 'implement'), running);
-  });
-
-  void it('reads the chip of the owner for a step that has none, and nothing for a step off the board', () => {
-    const board = flow([{ name: 'code-review', status: 'running', attempts: 3 }]);
-    assert.equal(visitMarkOf(board, 'code-review-quality'), visitMarkOf(board, 'code-review'));
-    assert.equal(visitMarkOf(board, 'chat'), '');
   });
 });

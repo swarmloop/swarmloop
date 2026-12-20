@@ -3,12 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSignIn, saveIntegration, sendSignInCode, startSignIn } from '../../../lib/endpoints/endpoints';
 import { connectionCard, signInView } from '../../../test/fixtures/fixtures';
+import { receive } from '../../../test/environment/fake-socket';
 import { mediaWidth } from '../../../test/environment/viewport';
+import { LiveBridgeProvider } from '../../shell';
 import { ConnectionCard } from '../connection-card';
 import { FlowDialog } from './flow-dialog';
 import { RedirectFlow } from './redirect-flow';
-import { SIGN_IN_POLL_MS } from './use-sign-in';
 
+vi.mock('../../../lib/live', async () => (await import('../../../test/environment/fake-socket')).fakeLive());
 vi.mock('../../../lib/endpoints/endpoints', () => ({
   saveIntegration: vi.fn(),
   startSignIn: vi.fn(),
@@ -35,7 +37,11 @@ function open(
   onSaved = vi.fn(),
   onClose = vi.fn(),
 ): { onSaved: () => void; onClose: () => void } {
-  render(<FlowDialog card={card} flow={flow} onSaved={onSaved} onClose={onClose} />);
+  render(
+    <LiveBridgeProvider>
+      <FlowDialog card={card} flow={flow} onSaved={onSaved} onClose={onClose} />
+    </LiveBridgeProvider>,
+  );
   return { onSaved, onClose };
 }
 
@@ -113,13 +119,12 @@ describe('flow dialogs', () => {
     expect(await screen.findByText('the code was wrong')).toBeInTheDocument();
   });
 
-  it('Codex dialog shows the code and link, with progress while it polls', async () => {
+  it('Codex dialog shows the code and link, with progress, and reads nothing while it waits', async () => {
     vi.useFakeTimers();
     vi.mocked(startSignIn).mockResolvedValue(
       signInView({ state: 'waiting', code: 'ABCD-1234', link: 'https://chatgpt.test/device' }),
     );
-    vi.mocked(getSignIn).mockResolvedValue(signInView({ state: 'waiting', code: 'ABCD-1234' }));
-    render(<FlowDialog card={card} flow={{ ...cliFlow, kind: 'device-code' }} onSaved={vi.fn()} onClose={vi.fn()} />);
+    open({ ...cliFlow, kind: 'device-code' });
     await act(() => vi.advanceTimersByTimeAsync(0));
 
     expect(screen.getByText('ABCD-1234')).toBeInTheDocument();
@@ -128,22 +133,60 @@ describe('flow dialogs', () => {
       'https://chatgpt.test/device',
     );
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
-    await act(() => vi.advanceTimersByTimeAsync(SIGN_IN_POLL_MS));
-    expect(getSignIn).toHaveBeenCalledWith('claude', 'session-1');
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(getSignIn).not.toHaveBeenCalled();
   });
 
-  it('it finishes when the poll says done', async () => {
+  it('the device-code flow finishes when a part says done, with no poll', async () => {
     vi.useFakeTimers();
     vi.mocked(startSignIn).mockResolvedValue(signInView({ state: 'waiting', code: 'ABCD-1234' }));
-    vi.mocked(getSignIn).mockResolvedValue(signInView({ state: 'done' }));
-    const onSaved = vi.fn();
-    const onClose = vi.fn();
-    render(<FlowDialog card={card} flow={{ ...cliFlow, kind: 'device-code' }} onSaved={onSaved} onClose={onClose} />);
+    const { onSaved, onClose } = open({ ...cliFlow, kind: 'device-code' });
     await act(() => vi.advanceTimersByTimeAsync(0));
-    await act(() => vi.advanceTimersByTimeAsync(SIGN_IN_POLL_MS));
+    act(() =>
+      receive('signIn', { id: 'claude', session: 'session-1', part: { changed: { state: 'done' }, removed: [] } }),
+    );
 
     expect(onSaved).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
+    expect(getSignIn).not.toHaveBeenCalled();
+  });
+
+  it('the CLI flow shows the link from a part and finishes on a part that says done', async () => {
+    vi.mocked(startSignIn).mockResolvedValue(signInView({ state: 'waiting', link: 'https://claude.test/first' }));
+    const { onSaved } = open(cliFlow);
+    await screen.findByRole('link', { name: 'Open the sign-in page' });
+    const part = (changed: object) => ({ id: 'claude', session: 'session-1', part: { changed, removed: [] } });
+    act(() => receive('signIn', part({ state: 'code', link: 'https://claude.test/auth' })));
+    expect(await screen.findByLabelText('Code')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open the sign-in page' })).toHaveAttribute(
+      'href',
+      'https://claude.test/auth',
+    );
+    act(() => receive('signIn', part({ state: 'done' })));
+    expect(onSaved).toHaveBeenCalled();
+    expect(getSignIn).not.toHaveBeenCalled();
+  });
+
+  it("ignores another session's part", async () => {
+    vi.mocked(startSignIn).mockResolvedValue(signInView({ state: 'waiting', code: 'ABCD-1234' }));
+    const { onSaved } = open({ ...cliFlow, kind: 'device-code' });
+    await screen.findByText('ABCD-1234');
+    act(() => receive('signIn', { id: 'claude', session: 'other', part: { changed: { state: 'done' }, removed: [] } }));
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('reads the session once after a reconnect', async () => {
+    vi.mocked(startSignIn).mockResolvedValue(signInView({ state: 'waiting', code: 'ABCD-1234' }));
+    vi.mocked(getSignIn).mockResolvedValue(signInView({ state: 'done' }));
+    const { onSaved } = open({ ...cliFlow, kind: 'device-code' });
+    await screen.findByText('ABCD-1234');
+    act(() => receive('connect'));
+    act(() => receive('disconnect'));
+    act(() => receive('connect'));
+
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(getSignIn).toHaveBeenCalledTimes(1);
+    expect(getSignIn).toHaveBeenCalledWith('claude', 'session-1');
   });
 
   it('one dialog per flow kind', async () => {

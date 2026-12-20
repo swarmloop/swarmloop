@@ -4,10 +4,6 @@ import { panelOf, panelWords } from './panel-url';
 const words = (query: string): URLSearchParams => new URLSearchParams(query);
 
 describe('panelOf', () => {
-  it('reads the brief of a run', () => {
-    expect(panelOf(words('brief=run-1'))).toEqual({ kind: 'brief', runKey: 'run-1' });
-  });
-
   it('reads the planner with a backlog and a task', () => {
     expect(panelOf(words('planner=main&about=t-1'))).toEqual({ kind: 'planner', backlog: 'main', about: 't-1' });
   });
@@ -21,15 +17,15 @@ describe('panelOf', () => {
     expect(panelOf(words('about=t-1'))).toBeNull();
   });
 
-  it('lets the brief win over the planner', () => {
-    expect(panelOf(words('brief=run-1&planner=main'))).toEqual({ kind: 'brief', runKey: 'run-1' });
+  it('knows no brief word: the brief is a tab of the run page', () => {
+    expect(panelOf(words('brief=run-1'))).toBeNull();
+    expect(panelOf(words('brief=run-1&planner=main'))).toEqual({ kind: 'planner', backlog: 'main', about: null });
   });
 });
 
 describe('panelWords', () => {
   it('round-trips every panel through the words', () => {
     for (const panel of [
-      { kind: 'brief', runKey: 'run-1' },
       { kind: 'planner', backlog: 'main', about: 't-1' },
       { kind: 'planner', backlog: null, about: null },
       null,

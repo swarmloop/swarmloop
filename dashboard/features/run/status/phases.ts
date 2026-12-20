@@ -9,7 +9,6 @@ import {
   STORED_REVIEW_STEPS,
 } from '@contract/steps/steps';
 import type { PhaseName } from '@contract/steps/steps';
-import { phaseLabel } from '../../../lib/format/phase-label';
 
 export function expandReviewPhases<T extends { steps: { name: string }[] }>(phases: T[]): T[] {
   return phases.map((phase) => {
@@ -87,16 +86,6 @@ export function liveLogStep(entry: string, watched: string): boolean {
   return owner === watched;
 }
 
-/**
- * What moves when a visit of the step starts or ends: the attempts and the status of its chip on the board. The step view
- * is read again when this changes, not on every revision of the run.
- */
-export function visitMarkOf(flow: FlowView, step: string): string {
-  const chips = flow.phases.flatMap((phase) => phase.steps);
-  const chip = chips.find((item) => item.name === step) ?? chips.find((item) => item.name === pipelineStepOf(step));
-  return chip ? `${chip.attempts}:${chip.status}` : '';
-}
-
 export function phaseOf(step: string): PhaseName {
   const name = pipelineStepOf(
     [...STEPS]
@@ -112,22 +101,6 @@ export function phaseOf(step: string): PhaseName {
     }
   }
   return 'planning';
-}
-
-/** Labels for the last launch only, in PHASES order. `merge-request` is `ci`. */
-export function latestPhaseLabels(launches: readonly { phases: readonly string[] }[]): string[] {
-  const latest = launches.at(-1)?.phases ?? [];
-  const names = new Set(latest.map((phase) => (phase === 'merge-request' ? 'ci' : phase)));
-  const ordered = PHASES.filter((phase) => names.has(phase)).map((phase) => phaseLabel(phase));
-  const extra: string[] = [];
-  for (const phase of latest) {
-    const name = phase === 'merge-request' ? 'ci' : phase;
-    if ((PHASES as readonly string[]).includes(name) || extra.includes(name)) {
-      continue;
-    }
-    extra.push(name);
-  }
-  return [...ordered, ...extra];
 }
 
 /**

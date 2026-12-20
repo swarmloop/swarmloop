@@ -1,29 +1,22 @@
+'use client';
+
 import { useState, type ReactElement } from 'react';
-import type { Route } from 'next';
-import Link from 'next/link';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Typography from '@mui/material/Typography';
 import type { BacklogSubtaskView } from '@contract/backlog/backlog';
 import { taskStateWord } from '@contract/states/state-words';
 import { orderTasks, taskGroup } from '@contract/steps/task-order';
+import { SubtaskRow } from '../../../components/ui/rows/subtask-row';
 import { Segments } from '../../../components/ui/progress/segments';
 import { localTime, money } from '../../../lib/format/format';
-import { RunStateIcon } from '../../run';
+import { RunStateIcon } from '../../../components/ui/status/state-icon';
 import { useSubtaskLines } from '../data/use-subtask-lines';
 import type { Task } from '../drag/milestone-groups';
 
-/** 'N subtasks · M merged' as plain text, after the slug on the title's line. */
+/** 'N subtasks · M merged' as plain words, for the caption of an epic's row. */
 export function EpicCount({ task }: { task: Task }): ReactElement | null {
   const counts = task.subtaskCounts;
-  if (counts === null) {
-    return null;
-  }
-  return (
-    <Typography component="span" variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-      {`${counts.total} subtasks · ${counts.merged} merged`}
-    </Typography>
-  );
+  return counts === null ? null : <>{`${counts.total} subtasks · ${counts.merged} merged`}</>;
 }
 
 /** The bar of an epic's subtasks, under the title; a merged epic has none. */
@@ -33,42 +26,33 @@ export function EpicBar({ task }: { task: Task }): ReactElement | null {
     return null;
   }
   return (
-    <Box sx={{ minWidth: 0, mt: 0.5 }}>
-      <Segments
-        shape="bar"
-        label="Subtasks"
-        segments={[
-          { key: 'merged', value: counts.merged, color: 'success.main', label: 'merged' },
-          { key: 'running', value: counts.running, color: 'var(--chart-active)', label: 'running' },
-          { key: 'waiting', value: counts.waiting, color: 'action.disabled', label: 'waiting' },
-        ]}
-      />
-    </Box>
+    <Segments
+      shape="bar"
+      label="Subtasks"
+      segments={[
+        { key: 'merged', value: counts.merged, color: 'success.main', label: 'merged' },
+        { key: 'running', value: counts.running, color: 'var(--chart-active)', label: 'running' },
+        { key: 'waiting', value: counts.waiting, color: 'action.disabled', label: 'waiting' },
+      ]}
+    />
   );
 }
 
 function SubtaskLine({ subtask }: { subtask: BacklogSubtaskView }): ReactElement {
   const word = taskStateWord({ status: 'running', run: { state: subtask.state } }, localTime);
   return (
-    <Box component="li" sx={{ listStyle: 'none', display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, py: 0.5 }}>
-      <RunStateIcon view={word} size={16} />
-      <Box
-        component={Link}
-        href={`/runs/${subtask.runKey}` as Route}
-        sx={{ color: 'inherit', fontSize: 14, textDecoration: 'none', overflowWrap: 'anywhere', minWidth: 0 }}
-      >
-        {subtask.title}
-      </Box>
-      <Typography component="span" variant="caption" sx={{ fontFamily: 'var(--font-mono)', ml: 'auto' }}>
-        {money(subtask.usd)}
-      </Typography>
-    </Box>
+    <SubtaskRow
+      title={subtask.title}
+      href={`/runs/${subtask.runKey}`}
+      icon={<RunStateIcon view={word} size={16} />}
+      money={money(subtask.usd)}
+    />
   );
 }
 
 /** The subtasks of an opened epic, read when it opens. */
-export function EpicSubtasks({ name, task }: { name: string; task: Task }): ReactElement {
-  const subtasks = useSubtaskLines(name, task.slug);
+export function EpicSubtasks({ name, slug }: { name: string; slug: string }): ReactElement {
+  const subtasks = useSubtaskLines(name, slug);
   return subtasks === null ? <Box aria-busy="true" /> : <SubtaskList subtasks={subtasks} />;
 }
 
@@ -79,10 +63,7 @@ function SubtaskList({ subtasks }: { subtasks: BacklogSubtaskView[] }): ReactEle
   const skipped = settled.filter((subtask) => subtask.status === 'skipped').length;
   const merged = settled.length - skipped;
   return (
-    <Box
-      component="ul"
-      sx={{ m: 0, p: 0, gridColumn: '3 / -1', gridRow: { xs: 4, md: 3 }, minWidth: 0, position: 'relative', zIndex: 1 }}
-    >
+    <Box component="ul" sx={{ m: 0, p: 0, minWidth: 0 }}>
       {open.map((subtask) => (
         <SubtaskLine key={subtask.runKey} subtask={subtask} />
       ))}

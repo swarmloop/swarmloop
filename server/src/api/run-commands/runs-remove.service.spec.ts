@@ -83,9 +83,6 @@ describe('runs api', () => {
         ...visit('plan', 'done'),
         samples: [{ sampledAt: now, cpuPercent: 1, rssBytes: 2, source: 'agent' }],
         callIds: [removedCall],
-        httpCalls: [
-          { provider: 'jira', method: 'GET', url: 'http://jira', statusCode: 200, durationMs: 1, error: null },
-        ],
       });
       await documents.putDocument(run, 'requirements', 'body\n');
       await flows.noteFlow('PROJ-20', ['planning'], null);
@@ -121,7 +118,6 @@ describe('runs api', () => {
       expect(await visits.listSamples(ids)).toEqual([]);
       expect(await visits.listExchanges(ids)).toEqual([]);
       expect(await app.get(AgentCallTextRepository).withText([removedCall, keptCall])).toEqual(new Set([keptCall]));
-      expect(await events.listHttpCalls(run.id)).toEqual([]);
       expect(await events.listLoops(run.id)).toEqual([]);
       expect(await flows.listFlows(run.id)).toEqual([]);
       expect(await checkouts.listPastes('PROJ-20')).toEqual([]);

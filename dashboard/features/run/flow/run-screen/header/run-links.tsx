@@ -22,7 +22,7 @@ export function RunLinks({
     return null;
   }
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mb: 0.5 }}>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
       {mergeRequests.map((request) => (
         <MuiLink
           key={request.url}

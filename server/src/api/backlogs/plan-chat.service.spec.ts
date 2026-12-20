@@ -173,8 +173,9 @@ describe('PlanChatService', () => {
       ]);
       expect(turns.pending('proj-5').map((turn) => turn.text)).toEqual(['also add a flag']);
       expect(started).not.toHaveBeenCalled();
-      expect(sent.conversation?.composer).toBe('amend');
-      expect(sent.conversation?.entries).toHaveLength(1);
+      const conversation = await app.get(RunQueriesService).conversation('proj-5');
+      expect(conversation.composer).toBe('amend');
+      expect(conversation.entries).toHaveLength(1);
     });
   });
 

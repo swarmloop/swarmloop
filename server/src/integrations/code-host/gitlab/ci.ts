@@ -1,4 +1,3 @@
-import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import { FetchFailed, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { newestPerWorkflow, snapshotOf } from '../calls/check-status';
 import { asJob, jobCheck, jobScopes, pipelineStatus, statusCheck, type GitlabJob, type GitlabStatus } from './checks';
@@ -28,58 +27,51 @@ export abstract class GitlabCi extends GitlabMergeRequests {
 
   /** True when the project's CI is on and its default branch has a CI configuration, read through the API. */
   async ciEnabled(project: string): Promise<boolean> {
-    const calls: HttpCallDraft[] = [];
     try {
       const { root: base, headers } = this.credentials();
       const url = `${base}/api/v4/projects/${encodeURIComponent(project)}`;
-      const body = (await this.readCiJson(project, url, headers, calls, 'gitlab pipeline failed')) as {
+      const body = (await this.readCiJson(project, url, headers, 'gitlab pipeline failed')) as {
         builds_access_level?: string;
         default_branch?: string;
         ci_config_path?: string | null;
       } | null;
       if (!body?.builds_access_level) {
-        throw this.ciRefused('the project answer has no builds_access_level', project, calls);
+        throw this.ciRefused('the project answer has no builds_access_level', project);
       }
       if (body.builds_access_level === 'disabled') return false;
       if (!body.default_branch) {
-        throw this.ciRefused('the project answer has no default_branch', project, calls);
+        throw this.ciRefused('the project answer has no default_branch', project);
       }
       const path = body.ci_config_path || '.gitlab-ci.yml';
       // A configuration in another project or at a url is not a file of this repository.
       if (path.includes('@') || /^https?:\/\//.test(path)) return true;
       const file = `${url}/repository/files/${encodeURIComponent(path)}?ref=${encodeURIComponent(body.default_branch)}`;
-      const response = await this.hostRequest(file, headers, calls);
-      if (response.status === 403) throw this.ciRefused('HTTP 403', project, calls);
+      const response = await this.hostRequest(file, headers);
+      if (response.status === 403) throw this.ciRefused('HTTP 403', project);
       if (response.status === 404) return false;
-      this.assertStatus(response, calls, 'gitlab pipeline failed');
+      this.assertStatus(response, 'gitlab pipeline failed');
       return true;
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readBranchHasPipeline(ref: PipelineRef): Promise<{ found: boolean; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readBranchHasPipeline(ref: PipelineRef): Promise<{ found: boolean }> {
     try {
       const { root: base, headers } = this.credentials();
       const listed = await this.readCiJson(
         ref.project,
         `${base}/api/v4/projects/${encodeURIComponent(ref.project)}/pipelines?ref=${encodeURIComponent(ref.ref)}&per_page=20`,
         headers,
-        calls,
         'gitlab pipeline failed',
       );
-      return { found: pipelinesOf(listed, '').some(countsAsRun), httpCalls: calls };
+      return { found: pipelinesOf(listed, '').some(countsAsRun) };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readBranchPipeline(
-    ref: PipelineRef,
-    jobs = true,
-  ): Promise<{ snapshot: PipelineSnapshot | null; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readBranchPipeline(ref: PipelineRef, jobs = true): Promise<{ snapshot: PipelineSnapshot | null }> {
     try {
       const { root: base, headers } = this.credentials();
       const project = encodeURIComponent(ref.project);
@@ -87,7 +79,6 @@ export abstract class GitlabCi extends GitlabMergeRequests {
         ref.project,
         `${base}/api/v4/projects/${project}/pipelines?ref=${encodeURIComponent(ref.ref)}${ref.sha ? `&sha=${encodeURIComponent(ref.sha)}` : ''}&per_page=100&order_by=id&sort=desc`,
         headers,
-        calls,
         'gitlab pipeline failed',
       );
       const pipelines = pipelinesOf(newest, ref.sha ?? '');
@@ -100,14 +91,12 @@ export abstract class GitlabCi extends GitlabMergeRequests {
         const detail = (await this.readJson(
           `${base}/api/v4/projects/${project}/pipelines/${id}`,
           headers,
-          calls,
           undefined,
           'gitlab pipeline failed',
         )) as GitlabPipeline;
         const rows = (await this.allPages(
           `${base}/api/v4/projects/${project}/pipelines/${id}/jobs?include_retried=false`,
           headers,
-          calls,
         )) as GitlabJob[];
         rows.forEach((row) => jobIds.add(row.id ?? 0));
         const own = rows.filter((row) => row.retried !== true).map(jobCheck);
@@ -135,80 +124,74 @@ export abstract class GitlabCi extends GitlabMergeRequests {
         const statuses = (await this.allPages(
           `${base}/api/v4/projects/${project}/repository/commits/${encodeURIComponent(sha)}/statuses`,
           headers,
-          calls,
         )) as GitlabStatus[];
         checks.push(...statuses.filter((row) => !jobIds.has(row.id ?? 0)).map((row) => statusCheck(row, ref.ref)));
       }
-      return { snapshot: snapshotOf(runs, checks), httpCalls: calls };
+      return { snapshot: snapshotOf(runs, checks) };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async cancelPipeline(project: string, id: number): Promise<{ httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async cancelPipeline(project: string, id: number): Promise<void> {
     try {
       const { root: base, headers } = this.credentials();
       const url = `${base}/api/v4/projects/${encodeURIComponent(project)}/pipelines/${id}/cancel`;
-      const response = await this.hostRequest(url, headers, calls, { method: 'POST' });
-      this.assertStatus(response, calls, 'gitlab pipeline failed');
-      return { httpCalls: calls };
+      const response = await this.hostRequest(url, headers, { method: 'POST' });
+      this.assertStatus(response, 'gitlab pipeline failed');
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async rerunFailedJobs(project: string, id: number): Promise<{ httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async rerunFailedJobs(project: string, id: number): Promise<void> {
     try {
       const { root: base, headers } = this.credentials();
       const url = `${base}/api/v4/projects/${encodeURIComponent(project)}/pipelines/${id}/retry`;
-      const response = await this.hostRequest(url, headers, calls, { method: 'POST' });
-      this.assertStatus(response, calls, 'gitlab pipeline failed');
-      return { httpCalls: calls };
+      const response = await this.hostRequest(url, headers, { method: 'POST' });
+      this.assertStatus(response, 'gitlab pipeline failed');
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readRunNotes(project: string, id: number): Promise<{ notes: string; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readRunNotes(project: string, id: number): Promise<{ notes: string }> {
     try {
       const { root: base, headers } = this.credentials();
       const url = `${base}/api/v4/projects/${encodeURIComponent(project)}/pipelines/${id}`;
-      const detail = (await this.readJson(url, headers, calls, undefined, 'gitlab pipeline failed')) as GitlabPipeline;
+      const detail = (await this.readJson(url, headers, undefined, 'gitlab pipeline failed')) as GitlabPipeline;
       const notes = [detail.failure_reason, detail.yaml_errors].filter(Boolean).join(' ');
-      return { notes, httpCalls: calls };
+      return { notes };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  private parseJson(body: Buffer, calls: HttpCallDraft[]): unknown {
+  private parseJson(body: Buffer): unknown {
     try {
       return JSON.parse(body.toString('utf8')) as unknown;
     } catch {
-      throw new FetchFailed('gitlab pipeline failed', calls);
+      throw new FetchFailed('gitlab pipeline failed');
     }
   }
 
   /** Every row of a list, following the pages GitLab announces. */
-  protected async allPages(url: string, headers: Record<string, string>, calls: HttpCallDraft[]): Promise<unknown[]> {
+  protected async allPages(url: string, headers: Record<string, string>): Promise<unknown[]> {
     const rows: unknown[] = [];
     for (let page = 1; page <= 10; page += 1) {
       const joiner = url.includes('?') ? '&' : '?';
-      const response = await this.hostRequest(`${url}${joiner}per_page=100&page=${page}`, headers, calls);
-      this.assertStatus(response, calls, 'gitlab pipeline failed');
-      const body = this.parseJson(response.body, calls);
+      const response = await this.hostRequest(`${url}${joiner}per_page=100&page=${page}`, headers);
+      this.assertStatus(response, 'gitlab pipeline failed');
+      const body = this.parseJson(response.body);
       if (!Array.isArray(body)) {
-        throw new FetchFailed('gitlab pipeline failed', calls);
+        throw new FetchFailed('gitlab pipeline failed');
       }
       rows.push(...(body as unknown[]));
       if (!response.headers.get('x-next-page')) {
         return rows;
       }
     }
-    throw new FetchFailed('gitlab pipeline failed', calls);
+    throw new FetchFailed('gitlab pipeline failed');
   }
 }
 

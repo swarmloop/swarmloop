@@ -98,6 +98,13 @@ describe('a person takes over a run recorded as machine', () => {
     },
   );
 
+  it('shows no owner since for a run whose owner was set at its start', async () => {
+    await seed(KEY, 'ann');
+    await app.app.get(DataSource).query('UPDATE runs SET owner_since = created_at WHERE key = $1', [KEY]);
+    expect(await columns(KEY)).toMatchObject({ started_by: 'ann', owner_since: expect.any(String) });
+    expect((await flow(KEY)).ownerSince).toBeUndefined();
+  });
+
   it('stores no agent lists for a person who has none', async () => {
     await seed(KEY, 'machine');
     await post(`/runs/${KEY}/resume`, 'cy');

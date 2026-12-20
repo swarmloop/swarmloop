@@ -147,8 +147,27 @@ describe('LiveFlowRooms', () => {
       flows.send('run-1', page);
       told.length = 0;
       await flows.publish('run-1', [{ kind: 'agent', key: 'run-1', step: 'implement' }]);
-      expect(asked).toEqual([['run-1', ['tasks', 'metrics', 'phases', 'launches']]]);
+      expect(asked).toEqual([['run-1', ['tasks', 'metrics', 'phases', 'launches', 'files']]]);
       expect(told).toEqual([['run:run-1', 'flow', { key: 'run-1', changed: { metrics: { tokens: 2 } }, removed: [] }]]);
+    });
+
+    it('sends the metrics of a run for the change of its spend, which is how a spend reaches its room', async () => {
+      const built = {
+        keys: ['metrics' as const],
+        values: { metrics: { tokens: 2, usd: 0.5 } },
+        notes: null,
+      } as unknown as BuiltFlowParts;
+      const { flows, told, asked } = setup({}, [], built);
+      flows.send('run-1', page);
+      told.length = 0;
+      await flows.publish('run-1', [{ kind: 'run', key: 'run-1', columns: ['spentUsd'] }]);
+      expect(asked[0][1]).toContain('metrics');
+      expect(asked[0][1]).not.toContain('phases');
+      expect(asked[0][1]).not.toContain('files');
+      expect(asked[0][1]).not.toContain('state');
+      expect(told).toEqual([
+        ['run:run-1', 'flow', { key: 'run-1', changed: { metrics: { tokens: 2, usd: 0.5 } }, removed: [] }],
+      ]);
     });
 
     it('drops a key a rebuilt part no longer has', async () => {
@@ -292,6 +311,54 @@ describe('the task section of a watched epic', () => {
       ]);
     } finally {
       now.mockRestore();
+      await app.close();
+    }
+  });
+});
+
+describe('the page a watched run is sent', () => {
+  it('carries no conversation, of the brief only whether it is planned, and no decisions, first and after a change', async () => {
+    const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-rooms-trim-')));
+    try {
+      const runs = app.get(RunRepository);
+      const documents = app.get(DocumentRepository);
+      const epic = await runs.begin('proj-r3', 'implement');
+      await storeRun(runs, epic);
+      await documents.putDocument(
+        epic,
+        'requirements',
+        JSON.stringify({ prompt: 'x', plan: { items: ['x'], decision: 'approve' } }),
+      );
+      const task = { id: 'a', title: 'a', description: '', depends: [], files: [], proof: '', status: 'running' };
+      await documents.putDocument(epic, 'subtasks', JSON.stringify([task]));
+      await documents.putDocument(epic, 'contract', 'decisions:\n- subtask a: store UTC\n');
+      await documents.putDocument(epic, 'plan_chat', JSON.stringify({ entries: [], revisions: [] }));
+
+      const first: LiveFlow[] = [];
+      const room: LiveFlow[] = [];
+      const server = {
+        sockets: { adapter: { rooms: new Map([['run:proj-r3', new Set(['socket'])]]) } },
+        to: () => ({ emit: (_event: string, sent: LiveFlow) => room.push(sent) }),
+      };
+      const flows = new LiveFlowRooms(app.get(RunQueriesService), () => server as never);
+      await flows.watch(
+        { emit: (_event: string, sent: LiveFlow) => first.push(sent), to: () => ({ emit: jest.fn() }) } as never,
+        'proj-r3',
+      );
+      await documents.putDocument(epic, 'subtasks', JSON.stringify([{ ...task, status: 'green' }]));
+      await flows.publish('proj-r3', [{ kind: 'document', key: 'proj-r3', document: 'subtasks' }]);
+
+      const page = first[0] as { view: FlowView };
+      expect(page.view).not.toHaveProperty('conversation');
+      expect(page.view).not.toHaveProperty('decisions');
+      expect(page.view.brief).toEqual({ planned: false });
+      expect(page.view.tasks).toHaveLength(1);
+      expect(room).toHaveLength(1);
+      const changed = (room[0] as { changed: Record<string, unknown> }).changed;
+      expect(changed).toHaveProperty('tasks');
+      expect(changed).not.toHaveProperty('decisions');
+      expect(changed).not.toHaveProperty('conversation');
+    } finally {
       await app.close();
     }
   });

@@ -9,8 +9,8 @@ import RadioButtonUnchecked from '@mui/icons-material/RadioButtonUnchecked';
 import SkipNext from '@mui/icons-material/SkipNext';
 import Undo from '@mui/icons-material/Undo';
 import type { StepState, StepIcon } from '@contract/states/step-state';
-import { toneColor } from './state-word';
-import { WorkingIcon } from './working-icon';
+import { toneColor } from '../../../components/ui/status/tone-color';
+import { WorkingIcon } from '../../../components/ui/status/working-icon';
 
 function PreparingIcon(props: SvgIconProps): ReactElement {
   return <WorkingIcon dashed {...props} />;

@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import { getDataSourceToken } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
-import { HttpCallEntity, ResourceSampleEntity, StepStatEntity, AgentExchangeEntity, DocumentEntity } from '../entities';
+import { ResourceSampleEntity, StepStatEntity, AgentExchangeEntity, DocumentEntity } from '../entities';
 import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
 import { refusedAsBusy } from '../commands/run-busy';
 import { RunRepository } from './run.repository';
@@ -17,7 +17,7 @@ async function setup() {
 }
 
 async function rowCounts(dataSource: DataSource): Promise<number[]> {
-  const entities = [StepStatEntity, DocumentEntity, ResourceSampleEntity, AgentExchangeEntity, HttpCallEntity];
+  const entities = [StepStatEntity, DocumentEntity, ResourceSampleEntity, AgentExchangeEntity];
   return Promise.all(entities.map((entity) => dataSource.getRepository(entity).count()));
 }
 
@@ -88,11 +88,9 @@ describe('run attempts', () => {
       const before = await runs.findRun('A-4');
       run.status = 'done';
       const visit = repositoryVisit();
-      visit.httpCalls = [
-        { provider: 'other', method: 'GET', url: null as never, statusCode: 200, durationMs: 1, error: null },
-      ];
+      visit.document = { kind: 'review_report', fileName: 'report.md', body: null as never };
       await expect(visits.finalize(run.activeAttempt, run, visit)).rejects.toThrow();
-      expect(await rowCounts(dataSource)).toEqual([0, 0, 0, 0, 0]);
+      expect(await rowCounts(dataSource)).toEqual([0, 0, 0, 0]);
       expect(await runs.findRun('A-4')).toEqual(before);
     } finally {
       await database.close();
@@ -111,7 +109,7 @@ describe('run attempts', () => {
       const result = await visits.finalize(staleAttempt, stale, repositoryVisit());
       expect(result).toBeNull();
       expect(warn).toHaveBeenCalledWith(`stale attempt ${staleAttempt} of A-5`);
-      expect(await rowCounts(dataSource)).toEqual([0, 0, 0, 0, 0]);
+      expect(await rowCounts(dataSource)).toEqual([0, 0, 0, 0]);
       expect(await runs.findRun('A-5')).toEqual(current);
       expect(stale).toMatchObject({ status: 'running', currentStep: 'qa', activeAttempt: current.activeAttempt });
       warn.mockRestore();

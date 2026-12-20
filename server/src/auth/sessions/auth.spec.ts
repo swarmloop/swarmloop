@@ -312,7 +312,12 @@ describe('login and the auth guard', () => {
 
   it('answers 401 on every route but /health and /auth/* without a session or token', async () => {
     await start('github:ann');
-    for (const path of ['/runs', '/runs/PROJ-1', '/runs/PROJ-1/history']) {
+    for (const path of [
+      '/runs',
+      '/runs/PROJ-1',
+      '/runs/PROJ-1/steps/implement',
+      '/runs/PROJ-1/documents/requirements',
+    ]) {
       expect((await fetch(`${app.url}${path}`)).status).toBe(401);
     }
     const post = await fetch(`${app.url}/runs`, {

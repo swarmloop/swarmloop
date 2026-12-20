@@ -29,19 +29,7 @@ import { CodeHostRegistry } from '../../integrations/code-host/code-host.registr
 
 import { FetchFailed } from '../../core/errors/swarmloop-error';
 
-import {
-  commitAll,
-  gitRepo,
-  one,
-  two,
-  shot,
-  job,
-  call,
-  restore,
-  boot,
-  seed,
-  TOKEN,
-} from './pipeline.step.spec-helpers';
+import { commitAll, gitRepo, one, two, shot, job, restore, boot, seed, TOKEN } from './pipeline.step.spec-helpers';
 import { EnvironmentService } from '../../environment/environment.service';
 import { REBASE_JOURNAL, parseJournal } from '../../git/rebase';
 import { featureWorktree, git, hostFetch } from '../../testing/runs.spec-helpers';
@@ -58,7 +46,7 @@ describe('pipeline step', () => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-auto-rebase-'));
       const app = await boot(
         root,
-        jest.fn(async () => ({ snapshot: null, httpCalls: [] })),
+        jest.fn(async () => ({ snapshot: null })),
         jest.fn(),
       );
       try {
@@ -76,7 +64,6 @@ describe('pipeline step', () => {
         (await app.get(CodeHostRegistry).forRun(null)).byName('gitlab').diagnoseMissingPipeline = jest.fn(async () => ({
           reason: 'MR has conflicts',
           code: 'merge-conflict' as const,
-          httpCalls: [],
         }));
         const action = jest.spyOn(app.get(RunRebase), 'rebase').mockImplementation(async () => {
           if (mode === 'failure') throw new Error('fetch failed');
@@ -126,7 +113,7 @@ describe('pipeline step', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-old-block-'));
     const app = await boot(
       root,
-      jest.fn(async () => ({ snapshot: null, httpCalls: [] })),
+      jest.fn(async () => ({ snapshot: null })),
       jest.fn(),
     );
     try {
@@ -155,7 +142,6 @@ describe('pipeline step', () => {
       (await app.get(CodeHostRegistry).forRun(null)).byName('gitlab').diagnoseMissingPipeline = jest.fn(async () => ({
         reason: 'MR has conflicts',
         code: 'merge-conflict' as const,
-        httpCalls: [],
       }));
       const action = jest.spyOn(app.get(RunRebase), 'rebase').mockImplementation(async () => {
         const run = (await runs.findRun(key))!;
@@ -203,7 +189,7 @@ describe('pipeline step', () => {
     process.env.GIT_SSH_COMMAND = 'false';
     const app = await boot(
       root,
-      jest.fn(async () => ({ snapshot: null, httpCalls: [] })),
+      jest.fn(async () => ({ snapshot: null })),
       jest.fn(),
     );
     try {
@@ -222,7 +208,6 @@ describe('pipeline step', () => {
       (await app.get(CodeHostRegistry).forRun(null)).byName('gitlab').diagnoseMissingPipeline = jest.fn(async () => ({
         reason: 'MR has conflicts',
         code: 'merge-conflict' as const,
-        httpCalls: [],
       }));
       expect((await runs.findRun(key))?.generation).toBe(0);
       await app.get(PipelineService).step('pipeline', key);
@@ -249,9 +234,7 @@ describe('pipeline step', () => {
 
   it('finishes when every pipeline succeeded', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-green-'));
-    const read = jest.fn(() =>
-      Promise.resolve({ snapshot: shot('success', [job(8, 'lint', true)]), httpCalls: [call('GET')] }),
-    );
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('success', [job(8, 'lint', true)]) }));
     const trace = jest.fn();
     const app = await boot(root, read, trace);
     try {
@@ -275,16 +258,13 @@ describe('pipeline step', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-red-'));
     const read = jest.fn((ref: { project: string }) => {
       if (ref.project === 'group/web') {
-        return Promise.resolve({ snapshot: shot('success', []), httpCalls: [call('GET')] });
+        return Promise.resolve({ snapshot: shot('success', []) });
       }
       return Promise.resolve({
         snapshot: shot('failed', [job(7, 'unit', false), job(8, 'lint', true), job(9, 'e2e', false)]),
-        httpCalls: [call('GET')],
       });
     });
-    const trace = jest.fn((_project: string, jobId: number) =>
-      Promise.resolve({ trace: `log ${jobId}\n`, httpCalls: [call('GET')] }),
-    );
+    const trace = jest.fn((_project: string, jobId: number) => Promise.resolve({ trace: `log ${jobId}\n` }));
     const app = await boot(root, read, trace);
     try {
       await seed(app, 'PROJ-301', two);
@@ -317,10 +297,8 @@ describe('pipeline step', () => {
   describe('a failed job named like a command that the paths of the checks visit skipped', () => {
     async function failedJob(key: string, skipped?: { names: string[]; passed?: Record<string, string> }) {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-skipped-'));
-      const read = jest.fn(() =>
-        Promise.resolve({ snapshot: shot('failed', [job(7, 'Unit', false)]), httpCalls: [call('GET')] }),
-      );
-      const trace = jest.fn(() => Promise.resolve({ trace: 'log 7\n', httpCalls: [call('GET')] }));
+      const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'Unit', false)]) }));
+      const trace = jest.fn(() => Promise.resolve({ trace: 'log 7\n' }));
       const app = await boot(root, read, trace);
       await seed(app, key);
       const run = (await app.get(RunRepository).findRun(key))!;
@@ -359,13 +337,11 @@ describe('pipeline step', () => {
 
   it('does not send the same failed run back to implement', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-same-'));
-    const read = jest.fn(() =>
-      Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]), httpCalls: [call('GET')] }),
-    );
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]) }));
     const app = await boot(
       root,
       read,
-      jest.fn(() => Promise.resolve({ trace: 'log 7\n', httpCalls: [call('GET')] })),
+      jest.fn(() => Promise.resolve({ trace: 'log 7\n' })),
     );
     try {
       await seed(app, 'PROJ-314');
@@ -393,7 +369,7 @@ describe('pipeline step', () => {
   it('reads the pipeline on the sha written after a rerun', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-rerun-'));
     const read = jest.fn((_ref: { project: string; ref: string; sha: string }) =>
-      Promise.resolve({ snapshot: shot('success', [job(8, 'lint', true)]), httpCalls: [call('GET')] }),
+      Promise.resolve({ snapshot: shot('success', [job(8, 'lint', true)]) }),
     );
     const app = await boot(root, read, jest.fn());
     try {
@@ -412,13 +388,11 @@ describe('pipeline step', () => {
 
   it('returns to implement when a person resumes the same failed run', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-resume-'));
-    const read = jest.fn(() =>
-      Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]), httpCalls: [call('GET')] }),
-    );
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]) }));
     const app = await boot(
       root,
       read,
-      jest.fn(() => Promise.resolve({ trace: 'log 7\n', httpCalls: [call('GET')] })),
+      jest.fn(() => Promise.resolve({ trace: 'log 7\n' })),
     );
     try {
       await seed(app, 'PROJ-317');
@@ -443,13 +417,11 @@ describe('pipeline step', () => {
 
   it('returns to implement when the failed run is a new one', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-new-'));
-    const read = jest.fn(() =>
-      Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]), httpCalls: [call('GET')] }),
-    );
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]) }));
     const app = await boot(
       root,
       read,
-      jest.fn(() => Promise.resolve({ trace: 'log 7\n', httpCalls: [call('GET')] })),
+      jest.fn(() => Promise.resolve({ trace: 'log 7\n' })),
     );
     try {
       await seed(app, 'PROJ-315');
@@ -473,13 +445,11 @@ describe('pipeline step', () => {
 
   it('stops on pipeline when the pipeline return limit is already used', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-cap-'));
-    const read = jest.fn(() =>
-      Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]), httpCalls: [call('GET')] }),
-    );
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]) }));
     const app = await boot(
       root,
       read,
-      jest.fn(() => Promise.resolve({ trace: 'log\n', httpCalls: [call('GET')] })),
+      jest.fn(() => Promise.resolve({ trace: 'log\n' })),
       'MAX_PIPELINE_RETURNS=6\n',
     );
     try {
@@ -500,13 +470,11 @@ describe('pipeline step', () => {
 
   it('finishes a red pipeline even when the counter is already at the limit', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-limit-'));
-    const read = jest.fn(() =>
-      Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]), httpCalls: [call('GET')] }),
-    );
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]) }));
     const app = await boot(
       root,
       read,
-      jest.fn(() => Promise.resolve({ trace: 'log\n', httpCalls: [call('GET')] })),
+      jest.fn(() => Promise.resolve({ trace: 'log\n' })),
     );
     try {
       await seed(app, 'PROJ-302', one, 3);
@@ -528,14 +496,13 @@ describe('pipeline step', () => {
     const read = jest.fn(() =>
       Promise.resolve({
         snapshot: shot(canceled ? 'canceled' : 'running', [job(7, 'unit', false, canceled ? 'failed' : 'in_progress')]),
-        httpCalls: [call('GET')],
       }),
     );
     const cancel = jest.fn(() => {
       canceled = true;
-      return Promise.resolve({ httpCalls: [call('POST')] });
+      return Promise.resolve();
     });
-    const trace = jest.fn(() => Promise.resolve({ trace: 'log 7\n', httpCalls: [call('GET')] }));
+    const trace = jest.fn(() => Promise.resolve({ trace: 'log 7\n' }));
     const app = await boot(
       root,
       read,
@@ -572,11 +539,10 @@ describe('pipeline step', () => {
     const read = jest.fn((_ref: { project: string }, jobs = true) =>
       Promise.resolve({
         snapshot: shot('running', jobs ? [job(7, 'unit', false, 'in_progress')] : []),
-        httpCalls: [call('GET')],
       }),
     );
-    const cancel = jest.fn(() => Promise.reject(new FetchFailed('github pipeline failed: HTTP 500', [call('POST')])));
-    const trace = jest.fn(() => Promise.resolve({ trace: 'secret trace\n', httpCalls: [call('GET')] }));
+    const cancel = jest.fn(() => Promise.reject(new FetchFailed('github pipeline failed: HTTP 500')));
+    const trace = jest.fn(() => Promise.resolve({ trace: 'secret trace\n' }));
     const app = await boot(
       root,
       read,
@@ -614,7 +580,7 @@ describe('pipeline step', () => {
     const read = jest.fn(() => {
       reads += 1;
       const status = reads === 1 ? 'running' : 'success';
-      return Promise.resolve({ snapshot: shot(status, []), httpCalls: [call('GET')] });
+      return Promise.resolve({ snapshot: shot(status, []) });
     });
     const app = await boot(root, read, jest.fn(), 'TICK_MS=1\nPIPELINE_TIMEOUT_MS=5000\n');
     try {
@@ -634,7 +600,7 @@ describe('pipeline step', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-manual-'));
     const app = await boot(
       root,
-      jest.fn(() => Promise.resolve({ snapshot: shot('manual', []), httpCalls: [call('GET')] })),
+      jest.fn(() => Promise.resolve({ snapshot: shot('manual', []) })),
       jest.fn(),
     );
     try {
@@ -651,12 +617,10 @@ describe('pipeline step', () => {
   it('returns a canceled pipeline to implement with and without auto', async () => {
     for (const auto of [false, true]) {
       const root = await mkdtemp(join(tmpdir(), `swarmloop-pipe-cancel-${auto}-`));
-      const trace = jest.fn(() => Promise.resolve({ trace: 'canceled log\n', httpCalls: [call('GET')] }));
+      const trace = jest.fn(() => Promise.resolve({ trace: 'canceled log\n' }));
       const app = await boot(
         root,
-        jest.fn(() =>
-          Promise.resolve({ snapshot: shot('canceled', [job(7, 'unit', false)]), httpCalls: [call('GET')] }),
-        ),
+        jest.fn(() => Promise.resolve({ snapshot: shot('canceled', [job(7, 'unit', false)]) })),
         trace,
       );
       try {
@@ -685,7 +649,7 @@ describe('pipeline step', () => {
     const trace = jest.fn();
     const app = await boot(
       root,
-      jest.fn(() => Promise.resolve({ snapshot: shot('skipped', []), httpCalls: [call('GET')] })),
+      jest.fn(() => Promise.resolve({ snapshot: shot('skipped', []) })),
       trace,
     );
     try {
@@ -709,14 +673,14 @@ describe('pipeline step', () => {
     const previousTimeout = process.env.PIPELINE_TIMEOUT_MS;
     const read = jest.fn((ref: { project: string }) => {
       if (ref.project === 'group/web') {
-        return Promise.resolve({ snapshot: shot('running', []), httpCalls: [call('GET')] });
+        return Promise.resolve({ snapshot: shot('running', []) });
       }
-      return Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]), httpCalls: [call('GET')] });
+      return Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]) });
     });
     const app = await boot(
       root,
       read,
-      jest.fn(() => Promise.resolve({ trace: 'log\n', httpCalls: [call('GET')] })),
+      jest.fn(() => Promise.resolve({ trace: 'log\n' })),
       'TICK_MS=1\nPIPELINE_TIMEOUT_MS=5000\n',
     );
     try {

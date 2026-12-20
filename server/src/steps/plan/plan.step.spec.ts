@@ -605,7 +605,6 @@ async function storePlanVisit(app: Awaited<ReturnType<typeof boot>>, key: string
     usd: 0.01,
     samples: [],
     callIds: [row],
-    httpCalls: [],
     document: null,
     resumed: false,
   });

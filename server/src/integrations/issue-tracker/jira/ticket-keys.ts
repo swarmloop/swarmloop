@@ -68,12 +68,7 @@ export class JiraTicketKeys {
     const { base, headers } = site;
     let status: number | null = null;
     try {
-      const response = await request(
-        this.clock,
-        `${base}/rest/api/3/project/${encodeURIComponent(project)}`,
-        headers,
-        [],
-      );
+      const response = await request(this.clock, `${base}/rest/api/3/project/${encodeURIComponent(project)}`, headers);
       status = response.status;
     } catch (error) {
       if (isHostOutage(error)) {

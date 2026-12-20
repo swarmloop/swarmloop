@@ -56,3 +56,8 @@ export function emptyChange(backlog: string): BacklogChange {
     events: 0,
   };
 }
+
+/** True for the change of an in-flight spend: it writes the run's cost alone, and no stored figure moves with it. */
+export function isSpendOnly(change: LiveChange): boolean {
+  return change.kind === 'run' && change.columns.length > 0 && change.columns.every((column) => column === 'spentUsd');
+}

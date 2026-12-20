@@ -14,11 +14,22 @@ export function queryOf(search: URLSearchParams): Omit<RunsQuery, 'q'> & { q?: s
     backlog: search.get('backlog') || undefined,
     outcome: isRunOutcomeFilter(outcome) ? outcome : undefined,
     ended: parseEnded(search.get('ended') ?? '') ?? undefined,
+    parent: search.get('parent') ?? undefined,
   };
 }
 
 /** What the server answers for a query: `done` and `all` come 20 top-level runs a page, and the filters narrow rows and counts. */
 export function runsPage(rows: RunSummary[], query: Omit<RunsQuery, 'q'> & { q?: string }): RunsPage {
+  if (query.parent !== undefined) {
+    const subtasks = rows.filter((row) => row.parentKey === query.parent);
+    return {
+      runs: subtasks,
+      counts: filterRuns(rows, '', 'all', {}).counts,
+      otherMatches: 0,
+      next: null,
+      previous: null,
+    };
+  }
   const filters = { backlog: query.backlog, outcome: query.outcome, ended: query.ended };
   const { visible, otherMatches } = filterRuns(rows, query.q ?? '', query.part, filters);
   const { counts } = filterRuns(rows, '', 'all', filters);
@@ -41,4 +52,13 @@ export function runsPage(rows: RunSummary[], query: Omit<RunsQuery, 'q'> & { q?:
 /** A fake `listRuns` that answers from the given rows like the server would. */
 export function listRunsFrom(rows: RunSummary[]): (query: RunsQuery) => Promise<RunsPage> {
   return (query) => Promise.resolve(runsPage(rows, query));
+}
+
+/** The whole `runs` message the server sends for a query: its rows as a list part and the rest of its page as a view part. */
+export function runsMessage(
+  rows: RunSummary[],
+  query: Omit<RunsQuery, 'q'> & { q?: string } = { part: 'active' },
+): { query: RunsQuery; rows: { items: RunSummary[] }; page: { view: Omit<RunsPage, 'runs'> } } {
+  const { runs, ...page } = runsPage(rows, query);
+  return { query: { ...query, q: query.q ?? '' }, rows: { items: runs }, page: { view: page } };
 }

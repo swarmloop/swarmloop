@@ -6,7 +6,7 @@ import type { OverviewRange, OverviewView, RunSummary } from '../contract/api';
 import type { BacklogMessageView, LiveBacklog } from '../contract/backlog/chat';
 import type { ViewPart } from '../contract/views/live';
 import { applyViewPart } from '../contract/views/live-parts';
-import type { PartCounts, RunChange, RunsPage } from '../contract/views/run-list';
+import type { PartCounts, RunsPage } from '../contract/views/run-list';
 import type { ServerState } from '../contract/states/server-pause';
 import { PeopleService } from '../auth/people/people.service';
 import { BacklogRepository, type BacklogTaskRecord } from '../history/backlog/backlog.repository';
@@ -28,6 +28,7 @@ import {
   open,
   pass,
   stopOverview,
+  type RunsEntry,
 } from './live-clients.spec-helpers';
 import { remember } from './runs.spec-helpers';
 import { createTestApp, type TestApp } from './test-app';
@@ -36,52 +37,56 @@ const KEY = 'PROJ-930';
 const NOW = '2026-11-21T10:00:00Z';
 
 /**
- * What the dashboard's live bridge keeps besides the lists, by the rules of use-live-bridge: the counts, the stamp that moves
- * when a run's status changes or a run goes (Overview and Stats reload on it), the `backlog` events it hands to its
- * subscribers in order, and the pause flag.
+ * What the dashboard's live bridge keeps besides the lists, by the rules of use-live-bridge: the left list's plain active
+ * view with its counts, as the parts of its `runs` watch change them, the `backlog` events it hands to its subscribers
+ * in order, and the pause flag.
  */
 class HeldShell {
-  counts: PartCounts = { active: 0, 'needs-you': 0, working: 0, done: 0, planned: 0, all: 0 };
-  statusStamp = 0;
   /** The `backlog` events the store hands to a subscriber, in the order they arrived. */
   backlogEvents: LiveBacklog[] = [];
   /** Per backlog, the time of the newest message a `backlog` event carried: what the Planner dot compares with the last open. */
   lastMessageAt: Record<string, string> = {};
   paused = false;
-  active: RunSummary[] = [];
-  /** The title the history page shows, from the held rows. */
-  titles = new Map<string, string>();
-  private readonly statuses = new Map<string, string>();
+  private readonly list: HeldList;
+  private pause: ServerState | null = null;
 
-  constructor(private readonly app: TestApp) {}
+  constructor(private readonly app: TestApp) {
+    this.list = new HeldList(app, 'active', '');
+  }
+
+  get counts(): PartCounts | undefined {
+    return this.list.counts;
+  }
+
+  get active(): RunSummary[] {
+    return this.list.runs;
+  }
+
+  /** The title the history page shows, from the held rows. */
+  get titles(): Map<string, string> {
+    return new Map(this.list.runs.map((run) => [run.key, run.title]));
+  }
 
   async open(sockets: Socket[]): Promise<Socket> {
     const socket = await newSocket(this.app, sockets);
-    socket.on('runs', (page: RunsPage) => {
-      page.runs.forEach((run) => this.statuses.set(run.key, run.status));
-      page.runs.forEach((run) => this.titles.set(run.key, run.title));
-      this.counts = page.counts;
-      this.active = page.runs;
-    });
-    socket.on('run', (change) => this.onRun(change));
+    let connects = 0;
+    socket.on('runs', (entry: RunsEntry) => this.list.onRuns(entry));
     socket.on('backlog', (entry: LiveBacklog) => {
       this.backlogEvents.push(entry);
       if (entry.message) this.lastMessageAt[entry.backlog] = entry.message.createdAt;
     });
-    socket.on('server', (state: ServerState) => (this.paused = state.paused));
+    socket.on('server', (entry: { part: ViewPart<ServerState> }) => {
+      this.pause = applyViewPart(this.pause, entry.part);
+      this.paused = this.pause?.paused ?? false;
+    });
+    socket.on('connect', () => {
+      connects += 1;
+      if (connects > 1) void this.list.watch(socket);
+    });
     await connect(socket);
+    await this.list.watch(socket);
     await pass();
     return socket;
-  }
-
-  private onRun(change: RunChange): void {
-    const moved =
-      change.removed.some((key) => this.statuses.delete(key)) ||
-      change.rows.some((run) => this.statuses.get(run.key) !== run.status);
-    change.rows.forEach((run) => this.statuses.set(run.key, run.status));
-    change.rows.forEach((run) => this.titles.set(run.key, run.title));
-    if (moved) this.statusStamp += 1;
-    this.counts = change.counts;
   }
 }
 
@@ -187,23 +192,19 @@ describe('the shell follows the server', () => {
     expect(held.done).toEqual(await held.readDone());
   });
 
-  it('moves the status stamp on a status change and on a new run, and not on a change that leaves the status', async () => {
+  it('keeps the active rows as runs start and move, and after a reconnect holds what a fresh read lists', async () => {
     const shell = new HeldShell(app);
     const socket = await shell.open(sockets);
 
     await start();
     await pass();
-    expect(shell.statusStamp).toBe(1);
+    expect(shell.active.map((row) => [row.key, row.status])).toEqual([[KEY, 'running']]);
 
     await moveTo('running', 'checks');
-    expect(shell.statusStamp).toBe(1);
-    const run = (await runs().findRun(KEY))!;
-    await storeRun(runs(), run);
-    await pass();
-    expect(shell.statusStamp).toBe(1);
+    expect(shell.active.map((row) => [row.key, row.status])).toEqual([[KEY, 'running']]);
 
     await moveTo('done', 'done');
-    expect(shell.statusStamp).toBe(2);
+    expect(shell.active).toEqual([]);
 
     await awayDuring(socket, () => start('PROJ-931'));
     expect(shell.active.map((row) => [row.key, row.status])).toEqual(

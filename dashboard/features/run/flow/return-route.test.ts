@@ -114,10 +114,9 @@ describe('returnRoutes above the board', () => {
     expect(anyCrossing(routes.map((route) => route.path))).toBe(false);
   });
 
-  it('puts each tag on the lane of its line, 10 px before its sender', () => {
+  it('puts each tag on the lane of its line, one gap above the next', () => {
     const routes = returnRoutes(desktop(), all);
 
-    expect(routes.map((route) => route.tag?.right)).toEqual(routes.map((route) => route.start.x - 10));
     const lanes = routes.map((route) => route.tag!.y);
     expect(lanes[0] - lanes[1]).toBe(LINE_GAP);
     expect(lanes[1] - lanes[2]).toBe(LINE_GAP);

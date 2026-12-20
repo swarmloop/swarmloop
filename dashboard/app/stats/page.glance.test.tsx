@@ -15,7 +15,7 @@ import {
   workingRun,
 } from '../../test/fixtures/overview-fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
-import { runsPage } from '../../test/fixtures/runs-page';
+import { runsMessage, type runsPage } from '../../test/fixtures/runs-page';
 import StatsPage from './page';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({
@@ -57,14 +57,14 @@ const glance = (): HTMLElement =>
 
 function renderPage() {
   const view = render(
-    <ReadinessProvider>
-      <Shell onNewRun={vi.fn()}>
+    <Shell onNewRun={vi.fn()}>
+      <ReadinessProvider>
         <StatsPage />
-      </Shell>
-    </ReadinessProvider>,
+      </ReadinessProvider>
+    </Shell>,
     { wrapper: QueryWrapper },
   );
-  act(() => receive('runs', runsPage(listed, { part: 'active' })));
+  act(() => receive('runs', runsMessage(listed)));
   return view;
 }
 
@@ -253,9 +253,7 @@ describe('At a glance on the Stats page', () => {
     renderPage();
     await screen.findByText('Title of done-0');
 
-    act(() =>
-      receive('runs', runsPage([failedRun('ask-0'), workingRun('work-0'), mergedRun('done-0')], { part: 'active' })),
-    );
+    act(() => receive('runs', runsMessage([failedRun('ask-0'), workingRun('work-0'), mergedRun('done-0')])));
 
     expect(await screen.findByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/runs/ask-0');
     expect(screen.queryByRole('link', { name: 'Answer' })).not.toBeInTheDocument();

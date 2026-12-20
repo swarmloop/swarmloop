@@ -6,7 +6,7 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { PipelineService } from '../../pipeline/pipeline.service';
 import type { MergeRequestDraft } from '../../integrations/code-host/code-host';
 import { NOTHING_TO_MERGE } from './nothing-to-merge';
-import { boot, call, featureTree, seed } from './merge-request.spec-helpers';
+import { boot, featureTree, seed } from './merge-request.spec-helpers';
 
 describe('merge-request step delivery', () => {
   it('a run over three projects that changes one passes with one merge request', async () => {
@@ -14,7 +14,7 @@ describe('merge-request step delivery', () => {
     featureTree(root, 'PROJ-222', 'demo');
     featureTree(root, 'PROJ-222', 'web', false, false);
     featureTree(root, 'PROJ-222', 'api', false, false);
-    const find = jest.fn(async () => ({ record: null, httpCalls: [call('GET')] }));
+    const find = jest.fn(async () => ({ record: null }));
     const open = jest.fn(async (draft: MergeRequestDraft) => ({
       record: {
         project: draft.project,
@@ -23,7 +23,6 @@ describe('merge-request step delivery', () => {
         summary: '',
         draft: true,
       },
-      httpCalls: [call('POST')],
     }));
     const app = await boot(root, { find, open }, jest.fn());
     try {

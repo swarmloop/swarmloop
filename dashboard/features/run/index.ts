@@ -1,9 +1,8 @@
-export { HistoryScreen } from './history/screen';
+export { markOf } from './conversation/entries/revision-marks';
+export { TabBody, TabSkeleton } from './flow/run-screen/panel/tab-body';
 export { RunScreen } from './flow/run-screen';
-export { RunStateIcon, toneColor } from './status/state-word';
 export { PassFailureNote } from './status/pass-failure-note';
 export { StepStateIcon } from './status/step-state-icon';
-export { WorkingIcon } from './status/working-icon';
 export { runWord } from './status/word';
 export { phaseOf } from './status/phases';
 export { isLong } from './conversation/words';

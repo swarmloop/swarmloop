@@ -36,6 +36,8 @@ export interface RunBacklog {
   milestone: number | null;
   /** The slug of the backlog task the run is. Absent for a run that is no task. */
   task?: string;
+  /** The repository whose red main the run's task fixes. Absent for a task that fixes no main. */
+  fixesMain?: string;
 }
 
 /** The label of a run's backlog, like `swarmloop · M3`. */
