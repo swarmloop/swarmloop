@@ -162,12 +162,23 @@ describe('artifact catalog', () => {
     expect(ARTIFACTS.keep.readers).toEqual(['plan-improve', 'implement', 'code-review']);
   });
 
+  it('registers the mechanisms written by research for the steps that plan, build and review', () => {
+    expect(ARTIFACTS.mechanisms.writers).toEqual(['research']);
+    expect(ARTIFACTS.mechanisms.readers).toEqual(['plan', 'plan-improve', 'implement', 'code-review']);
+  });
+
   it('registers the research result for the steps that read it', () => {
     const entry = ARTIFACTS.researchResult;
     expect(entry.kind).toBe('research_result');
     expect(entry.writers).toEqual(['research']);
     expect(entry.readers).toEqual(['plan', 'plan-improve', 'code-review']);
-    const value = { summary: ['why'], questions: ['a: b?'], impact: [], needs: [{ id: 't', what: 'x' }] };
+    const value = {
+      summary: ['why'],
+      questions: ['a: b?'],
+      impact: [],
+      mechanisms: [],
+      needs: [{ id: 't', what: 'x' }],
+    };
     expect(entry.parse(entry.format(value))).toEqual(value);
     expect(() => entry.parse('{"summary":[]}')).toThrow('research_result is not valid');
   });

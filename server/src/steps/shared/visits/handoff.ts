@@ -129,9 +129,23 @@ export function withDecision(contract: string, taskId: string, answer: string, a
   return `${body}${/^decisions:\s*$/m.test(body) ? '\n' : `${body ? '\n\n' : ''}decisions:\n`}${entry}\n`;
 }
 
+/** Adds a `heading:` section with its text to the end of a resumed session's prompt; left out when the text is empty. */
+function appendSection(prompt: string, heading: string, text: string | null): string {
+  return text?.trim() ? `${prompt}\n\n${heading}:\n${text.trimEnd()}` : prompt;
+}
+
+/** A `{ heading, body }` section added to a step's prompt sections; left out when the text is empty. */
+function withSection(
+  sections: { heading: string; body: string }[],
+  heading: string,
+  text: string | null,
+): { heading: string; body: string }[] {
+  return text?.trim() ? [...sections, { heading, body: text }] : sections;
+}
+
 /** A resumed session's prompt with the `Impact` section added at its end. */
 export function appendImpact(prompt: string, impact: string | null): string {
-  return impact?.trim() ? `${prompt}\n\nImpact:\n${impact.trimEnd()}` : prompt;
+  return appendSection(prompt, 'Impact', impact);
 }
 
 /** The `Impact` section a step's prompt carries. Left out when the list is empty. */
@@ -139,7 +153,20 @@ export function withImpact(
   sections: { heading: string; body: string }[],
   impact: string | null,
 ): { heading: string; body: string }[] {
-  return impact?.trim() ? [...sections, { heading: 'Impact', body: impact }] : sections;
+  return withSection(sections, 'Impact', impact);
+}
+
+/** A resumed session's prompt with the `Mechanisms` section added at its end. */
+export function appendMechanisms(prompt: string, mechanisms: string | null): string {
+  return appendSection(prompt, 'Mechanisms', mechanisms);
+}
+
+/** The `Mechanisms` section a step's prompt carries. Left out when the list is empty. */
+export function withMechanisms(
+  sections: { heading: string; body: string }[],
+  mechanisms: string | null,
+): { heading: string; body: string }[] {
+  return withSection(sections, 'Mechanisms', mechanisms);
 }
 
 export async function recordHandoff(
