@@ -5,7 +5,7 @@ import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import { duration } from '../../../../lib/format/format';
+import { count, duration, hoursMinutes, tokens } from '../../../../lib/format/format';
 import { runPath } from '../../../../lib/view-paths';
 import { useViewUrl } from '../../../../lib/view-url';
 import { statusColor } from '../../../../lib/appearance/theme';
@@ -23,13 +23,45 @@ import type { StepDescriptor, StepView } from '@contract/api';
 /** A wait between two steps is shown from this long on. */
 const PREPARED_SHOWN_MS = 30_000;
 
-/** The word before a figure, as the figures line of the panel reads it; the token counts carry their own `in` and `out`. */
+/** The word before a figure, as the figures line of the panel reads it. */
 const stepMetricWord: Partial<Record<StepMetricKind, string>> = {
   duration: 'time',
   memory: 'memory',
   spend: 'cost',
-  'tokens-in': 'tokens',
+  'tokens-in': 'tokens in',
+  'tokens-out': 'out',
 };
+
+/** A time in whole minutes from one minute on, else in seconds: `29 min`, `42s`. */
+function timeWords(ms: number): string {
+  return ms >= 60_000 ? hoursMinutes(ms) : duration(ms);
+}
+
+/** What the figures line writes for one metric: its text and, for a token count, the exact figure for the tip. */
+function figureText(
+  item: ReturnType<typeof stepMetrics>[number],
+  visit: StepView['visits'][number],
+  durationMs: number,
+): { text: string; tip: string } {
+  if (item.kind === 'duration') {
+    return { text: timeWords(durationMs), tip: item.tip };
+  }
+  if (item.kind === 'tokens-in') {
+    return { text: tokens(visit.tokensIn), tip: `${item.tip}: ${count(visit.tokensIn)}` };
+  }
+  if (item.kind === 'tokens-out') {
+    return { text: tokens(visit.tokensOut), tip: `${item.tip}: ${count(visit.tokensOut)}` };
+  }
+  return { text: item.text, tip: item.tip };
+}
+
+/** The effort of a visit, with `(epic)` when it was set by an epic; null when it has none. */
+function effortOf(visit: StepView['visits'][number] | undefined): string | null {
+  if (!visit?.effort) {
+    return null;
+  }
+  return visit.effortNote === 'epic' ? `${visit.effort} (epic)` : visit.effort;
+}
 
 /** `<runtime> · <model> · <effort>` for an agent step, and the reviewers of code review. The model id is code. */
 export function Description({
@@ -39,7 +71,7 @@ export function Description({
   descriptor: StepDescriptor;
   visit: StepView['visits'][number] | undefined;
 }): ReactElement {
-  const effort = visit?.effort ? (visit.effortNote === 'epic' ? `${visit.effort} (epic)` : visit.effort) : null;
+  const effort = effortOf(visit);
   return (
     <>
       {agent ? (
@@ -57,12 +89,34 @@ export function Description({
   );
 }
 
+/** The start of the figures line: the model of an agent step with its runtime on hover, its effort and the reviewers of code review. */
+export function ModelFigures({
+  descriptor: { agent, reviewers },
+  visit,
+}: {
+  descriptor: StepDescriptor;
+  visit: StepView['visits'][number] | undefined;
+}): ReactElement {
+  const effort = effortOf(visit);
+  return (
+    <>
+      {agent ? (
+        <Tooltip title={`Runs on ${agent.runtime}`}>
+          <Figure word="model" text={agent.model} />
+        </Tooltip>
+      ) : null}
+      {effort ? <Figure word="effort" text={effort} /> : null}
+      {reviewers ? <span>{`reviewers: ${reviewers.map((item) => item.name).join(', ')}`}</span> : null}
+    </>
+  );
+}
+
 /** A word and its figure in the mono font. */
-function Figure({ word, text }: { word?: string; text: string }): ReactElement {
+function Figure({ word, text, color }: { word?: string; text: string; color?: string }): ReactElement {
   return (
     <Box component="span" sx={{ display: 'inline-flex', gap: 0.75 }}>
       {word ? <span>{word}</span> : null}
-      <Box component="span" sx={{ fontFamily: 'var(--font-mono)', color: 'text.primary' }}>
+      <Box component="span" sx={{ fontFamily: 'var(--font-mono)', color: color ?? 'text.primary' }}>
         {text}
       </Box>
     </Box>
@@ -128,7 +182,7 @@ export function StepActions({
 }): ReactElement {
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
-      <Typography>{stepLabel(step)}</Typography>
+      <Typography sx={{ fontSize: 20, fontWeight: 600, lineHeight: 1.3 }}>{stepLabel(step)}</Typography>
       {state ? (
         <Chip
           size="small"
@@ -180,7 +234,6 @@ export function VisitSelector({
   return (
     <Box sx={{ flex: '1 1 auto', minWidth: 0, display: 'flex', justifyContent: 'flex-end' }}>
       <AttemptSelector
-        caption=""
         items={view.visits.map((item, index) => {
           const status = shownStatus(
             item.status,
@@ -190,11 +243,9 @@ export function VisitSelector({
             item.decision,
             item.killReason,
           );
-          const state = stepState(status, null);
           return {
             key: item.key,
             label: String(item.attempt),
-            color: toneColor(state.tone),
             menuText: `${item.attempt} · ${status} · ${duration(item.durationMs)}`,
           };
         })}
@@ -261,9 +312,14 @@ export function VisitMetrics({
       })
         .filter((item) => item.kind !== 'status' && item.kind !== 'attempt' && !(commands && item.kind === 'duration'))
         .map((item) => {
+          const { text, tip } = figureText(item, visit, shownDuration);
           return (
-            <Tooltip key={item.tip} title={item.tip}>
-              <Figure word={stepMetricWord[item.kind]} text={item.text} />
+            <Tooltip key={item.tip} title={tip}>
+              <Figure
+                word={stepMetricWord[item.kind]}
+                text={text}
+                color={item.kind === 'spend' ? 'secondary.main' : undefined}
+              />
             </Tooltip>
           );
         })}

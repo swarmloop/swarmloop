@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { stepEvent } from '../../../../test/fixtures/step-events';
-import { outputCounts, rowsShown } from './output-filters';
+import { commandEvents, stepEvent } from '../../../../test/fixtures/step-events';
+import { outputCountOf, outputCounts, rowsShown } from './output-filters';
 import type { ActionRow, CardRow, FoldedRow, NoteRow } from './action-rows';
 
 const action = (key: string, kind: ActionRow['action']): ActionRow => ({
@@ -67,5 +67,24 @@ describe('output filters', () => {
   it('shows the card of an agent launch under every filter, so the link to its exchanges leads somewhere', () => {
     const launch: CardRow = { ...card, key: 'launch', item: { ...card.item, bubble: {} as never } };
     expect(rowsShown([launch, note('n')], 'notes').map((row) => row.key)).toEqual(['launch', 'n']);
+  });
+
+  it('counts the rows of the events: a command that started and finished is one row, a card none', () => {
+    const events = [
+      stepEvent(1, {
+        kind: 'agent.launched',
+        runtime: 'claude',
+        model: 'opus',
+        tools: 'write',
+        chatId: null,
+        resumed: false,
+      }),
+      stepEvent(2, { kind: 'agent.message', text: 'Looking around', chars: 14 }),
+      ...commandEvents(3, 's', { executable: 'make' }),
+      stepEvent(5, { kind: 'artifact.produced', artifactKind: 'diff', documentId: 1, summary: 'a diff' }),
+    ];
+
+    expect(events).toHaveLength(5);
+    expect(outputCountOf(events)).toBe(2);
   });
 });

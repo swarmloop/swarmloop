@@ -1,4 +1,6 @@
-import type { OutputRow } from './action-rows';
+import type { StepEvent } from '@contract/steps/step-events';
+import { outputRows, type OutputRow } from './action-rows';
+import { groupByActor, groupByAttempt } from './model';
 
 /** What the Output tab shows: everything, the commands, the edits or the agent's notes. */
 export const OUTPUT_FILTERS = ['all', 'commands', 'edits', 'notes'] as const;
@@ -48,4 +50,10 @@ function linkedTo(row: OutputRow): boolean {
 /** The rows a filter shows, in their order. All keeps every card; another filter keeps only the cards a link leads to. */
 export function rowsShown(rows: OutputRow[], filter: OutputFilter): OutputRow[] {
   return filter === 'all' ? rows : rows.filter((row) => filterOf(row) === filter || linkedTo(row));
+}
+
+/** How many rows the Output tab shows under All for these events: the number its chip carries before the tab is drawn. */
+export function outputCountOf(events: StepEvent[]): number {
+  const rows = groupByAttempt(events).flatMap((group) => outputRows(groupByActor(group.items)));
+  return outputCounts(rows).all;
 }

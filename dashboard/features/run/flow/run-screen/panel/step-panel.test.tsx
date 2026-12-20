@@ -88,22 +88,36 @@ describe('StepPanel', () => {
     expect(await screen.findByText('done')).toBeInTheDocument();
   });
 
-  it('counts the Output tab in a chip with the held cursor before the first read, and reads nothing for it', async () => {
+  it('shows no chip on Output before it is read, whatever the run-wide event cursor is', async () => {
     vi.mocked(getStep).mockResolvedValue(stepView({ eventsCursor: 7 }));
     detail();
 
-    const tab = screen.getByRole('tab', { name: /^Output/ });
-    await waitFor(() => expect(tab.querySelector('[data-count-chip]')).toHaveTextContent('7'));
+    await screen.findByText('done');
+    expect(screen.getByRole('tab', { name: /^Output/ }).querySelector('[data-count-chip]')).toBeNull();
     expect(getStepEvents).not.toHaveBeenCalled();
   });
 
-  it('counts the Output tab with the rows Output shows once it is read', async () => {
+  it('counts the Output tab with the rows Output shows, not the events behind them', async () => {
     vi.mocked(getStep).mockResolvedValue(stepView({ eventsCursor: 7 }));
-    vi.mocked(getStepEvents).mockResolvedValue({ events: [input], next: null });
+    vi.mocked(getStepEvents).mockResolvedValue({
+      events: [
+        stepEvent(1, {
+          kind: 'agent.launched',
+          runtime: 'claude',
+          model: 'opus',
+          tools: 'write',
+          chatId: null,
+          resumed: false,
+        }),
+        stepEvent(2, { kind: 'agent.message', text: 'Looking around', chars: 14 }),
+        ...commandEvents(3, 's', { executable: 'make' }),
+      ],
+      next: null,
+    });
     detail({ tab: 'output' });
 
     const tab = screen.getByRole('tab', { name: /^Output/ });
-    await waitFor(() => expect(tab.querySelector('[data-count-chip]')).toHaveTextContent('1'));
+    await waitFor(() => expect(tab.querySelector('[data-count-chip]')).toHaveTextContent('2'));
   });
 
   it('shows no chip on Output for a step with no events', async () => {

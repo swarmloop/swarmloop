@@ -47,8 +47,6 @@ function GridRows({
 }): React.ReactElement {
   const theme = useTheme();
   const grid = theme.vars?.palette.divider ?? theme.palette.divider;
-  const cpuAxis = theme.vars?.palette.info.main ?? theme.palette.info.main;
-  const memoryAxis = theme.vars?.palette.secondary.main ?? theme.palette.secondary.main;
   return (
     <>
       {[0, 0.5, 1].map((row) => {
@@ -56,18 +54,18 @@ function GridRows({
         return (
           <g key={row}>
             <line x1={frame.left} x2={frame.right} y1={y} y2={y} stroke={grid} />
-            <text x={frame.left - 8} y={y} textAnchor="end" dominantBaseline="middle" fill={cpuAxis} fontSize="11">
-              {cores((1 - row) * maxCpu)}
+            <text x={frame.left - 8} y={y} textAnchor="end" dominantBaseline="middle" fill={AXIS_COLOR} fontSize="11">
+              {axisValue((1 - row) * maxCpu, cores)}
             </text>
             <text
               x={frame.right + 8}
               y={y}
               textAnchor="start"
               dominantBaseline="middle"
-              fill={memoryAxis}
+              fill={AXIS_COLOR}
               fontSize="11"
             >
-              {memory(maxMemory * (1 - row))}
+              {axisValue(maxMemory * (1 - row), memory)}
             </text>
           </g>
         );
@@ -78,13 +76,25 @@ function GridRows({
 
 const COLORS = ['#2f5d73', '#8a5a2a', '#5a7a3a', '#6a6a3a', '#3a6a7a', '#7a5a3a'];
 
-function lineColor(index: number): string {
-  return COLORS[index % COLORS.length];
+/** The two colours of a chart of one pair of lines: the cores in the active blue, the memory in the neutral axis grey. */
+/** The value labels of both axes. */
+const AXIS_COLOR = 'var(--chart-axis)';
+const CORES_COLOR = 'var(--chart-active)';
+const MEMORY_COLOR = 'var(--chart-axis)';
+
+/** One line alone draws its cores in the cores colour; with several lines each source keeps one colour. */
+function lineColor(index: number, lineCount: number): string {
+  return lineCount <= 1 ? CORES_COLOR : COLORS[index % COLORS.length];
 }
 
-/** One line alone draws CPU and memory in the two colours of the plain chart; with several lines each source keeps one colour. */
+/** One line alone draws its memory in the memory colour; with several lines each source keeps one colour. */
 function memoryColor(index: number, lineCount: number): string {
-  return lineCount === 1 ? COLORS[1] : lineColor(index);
+  return lineCount <= 1 ? MEMORY_COLOR : lineColor(index, lineCount);
+}
+
+/** An axis value, with the zero of an axis as a plain `0`. */
+function axisValue(value: number, words: (value: number) => string): string {
+  return value === 0 ? '0' : words(value);
 }
 
 /** The legend of a chart: one entry per source when it has several, else the cores and memory pair (solid and dashed). */
@@ -103,7 +113,7 @@ export function SeriesLegend({
       {lines && lines.length > 1 ? (
         lines.map((line, index) => (
           <span key={line.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <i style={{ width: 18, height: 3, background: lineColor(index), display: 'inline-block' }} />
+            <i style={{ width: 18, height: 3, background: lineColor(index, lines.length), display: 'inline-block' }} />
             {line.label}
             {line.samples.length > 0 ? ` ${legendValue(line.samples[line.samples.length - 1])}` : ''}
           </span>
@@ -111,11 +121,11 @@ export function SeriesLegend({
       ) : (
         <>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <i style={{ width: 18, height: 3, background: lineColor(0), display: 'inline-block' }} />
+            <i style={{ width: 18, height: 3, background: CORES_COLOR, display: 'inline-block' }} />
             {lines ? 'cores' : `CPU${last ? ` ${cores(last.cpu)} cores` : ''}`}
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <i style={{ width: 18, height: 0, borderTop: `3px dashed ${COLORS[1]}`, display: 'inline-block' }} />
+            <i style={{ width: 18, height: 0, borderTop: `3px dashed ${MEMORY_COLOR}`, display: 'inline-block' }} />
             {lines ? 'memory' : `memory${last ? ` ${memory(last.memory)}` : ''}`}
           </span>
         </>
@@ -196,7 +206,7 @@ function Chart({
                 <g key={line.label}>
                   <polyline
                     fill="none"
-                    stroke={lineColor(index)}
+                    stroke={lineColor(index, drawn.length)}
                     strokeWidth="2"
                     points={points(line, yCpu, (item) => item.cpu)}
                   />
@@ -211,7 +221,7 @@ function Chart({
               ) : (
                 line.samples.map((sample, point) => (
                   <g key={`${line.label}-${point}`}>
-                    <circle cx={x(0, 1, sample)} cy={yCpu(sample.cpu)} r="4" fill={lineColor(index)} />
+                    <circle cx={x(0, 1, sample)} cy={yCpu(sample.cpu)} r="4" fill={lineColor(index, drawn.length)} />
                     <circle
                       cx={x(0, 1, sample)}
                       cy={yMem(sample.memory)}
@@ -227,13 +237,13 @@ function Chart({
           <>
             <polyline
               fill="none"
-              stroke="#2f5d73"
+              stroke={CORES_COLOR}
               strokeWidth="2"
               points={points(drawn[0], yCpu, (item) => item.cpu)}
             />
             <polyline
               fill="none"
-              stroke="#8a5a2a"
+              stroke={MEMORY_COLOR}
               strokeWidth="2"
               strokeDasharray="7 4"
               points={points(drawn[0], yMem, (item) => item.memory)}
@@ -242,8 +252,8 @@ function Chart({
         ) : null}
         {!lines && mark ? (
           <>
-            <circle cx={x(0, 1, mark)} cy={yCpu(mark.cpu)} r="4" fill="#2f5d73" />
-            <circle cx={x(0, 1, mark)} cy={yMem(mark.memory)} r="4" fill="#8a5a2a" />
+            <circle cx={x(0, 1, mark)} cy={yCpu(mark.cpu)} r="4" fill={CORES_COLOR} />
+            <circle cx={x(0, 1, mark)} cy={yMem(mark.memory)} r="4" fill={MEMORY_COLOR} />
           </>
         ) : null}
       </svg>

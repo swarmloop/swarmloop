@@ -74,7 +74,7 @@ describe('AttemptSelector in the step header', () => {
     expect(view.visits).toHaveLength(badge);
   });
 
-  it('colors a visit that sent work back as returned and outlines the selected one instead of filling it', () => {
+  it('draws every attempt as an outlined neutral button, and the selected one in the primary colour', () => {
     const sentBack = visitView({ id: 1, attempt: 1, status: 'waiting' });
     const passed = visitView({ id: 2, attempt: 2, status: 'done' });
     const view = stepView({ visits: [sentBack, passed] });
@@ -94,17 +94,19 @@ describe('AttemptSelector in the step header', () => {
     );
 
     const first = screen.getByRole('button', { name: '1' });
-    expect(first).toHaveStyle({ color: createTheme().palette.error.main, fontWeight: '700' });
+    const second = screen.getByRole('button', { name: '2' });
     expect(first).toHaveClass('MuiButton-outlined');
-    expect(screen.getByRole('button', { name: '2' })).toHaveClass('MuiButton-text');
+    expect(second).toHaveClass('MuiButton-outlined');
+    expect(first).toHaveStyle({ color: createTheme().palette.primary.main, fontWeight: '600' });
+    expect(second).not.toHaveStyle({ color: createTheme().palette.primary.main });
   });
 
-  it('reads `Attempt 3 of 3` before the buttons when it has a caption', () => {
-    const items = [1, 2, 3].map((n) => ({ key: `k${n}`, label: String(n), color: 'primary.main', menuText: `#${n}` }));
+  it('reads the word Attempt before the buttons, with no count', () => {
+    const items = [1, 2, 3].map((n) => ({ key: `k${n}`, label: String(n), menuText: `#${n}` }));
     render(<AttemptSelector items={items} selected="k3" onSelect={vi.fn()} />);
 
-    const caption = screen.getByText('Attempt 3 of 3');
-    expect(caption.textContent).toBe('Attempt 3 of 3');
+    const caption = screen.getByText('Attempt');
+    expect(caption.textContent).toBe('Attempt');
     expect(caption.parentElement).toHaveStyle({ display: 'flex', gap: '4px' });
   });
 
@@ -135,8 +137,8 @@ describe('AttemptSelector in the step header', () => {
 
   it('shows no Attempt word when the labels already name their step', () => {
     const items = [
-      { key: 'a', label: 'implement 1', color: 'primary.main', menuText: 'implement #1' },
-      { key: 'b', label: 'implement 2', color: 'primary.main', menuText: 'implement #2' },
+      { key: 'a', label: 'implement 1', menuText: 'implement #1' },
+      { key: 'b', label: 'implement 2', menuText: 'implement #2' },
     ];
     const { container } = render(<AttemptSelector caption="" items={items} selected="a" onSelect={vi.fn()} />);
 

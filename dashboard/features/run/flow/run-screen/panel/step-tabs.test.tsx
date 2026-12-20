@@ -67,18 +67,17 @@ beforeEach(() => {
 });
 
 describe('the header of the step panel', () => {
-  it('shows the step name and state, the attempts as buttons with no caption, and the figures on one line', async () => {
+  it('shows the step name and state, the Attempt word before the attempts as buttons, and the figures on one line', async () => {
     renderPanel({ attempts: 2 });
 
     expect(await screen.findByRole('button', { name: '2' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '1' })).toBeInTheDocument();
+    expect(screen.getByText('Attempt')).toBeInTheDocument();
     expect(screen.queryByText(/Attempt \d+ of \d+/)).toBeNull();
-    expect(screen.getByText('implement')).toBeInTheDocument();
+    expect(screen.getByText('implement')).toHaveStyle({ fontWeight: '600' });
     expect(screen.getByText('done')).toBeInTheDocument();
-    expect(screen.getByText('$0.37')).toBeInTheDocument();
-    expect(screen.getByText('2,770,000 in')).toBeInTheDocument();
-    expect(screen.getByText('242 out')).toBeInTheDocument();
-    expect(screen.getByText(/claude-sonnet-5-5/)).toBeInTheDocument();
+    const line = screen.getByText('$0.37').parentElement?.parentElement as HTMLElement;
+    expect(line.textContent).toBe('modelclaude-sonnet-5-5time1scost$0.37tokens in2.8Mout242');
   });
 
   it('shows no step header for a run with no chosen step', () => {

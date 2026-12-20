@@ -64,6 +64,42 @@ describe('SeriesChart', () => {
     expect(chart.getByText('2 MB')).toBeInTheDocument();
   });
 
+  it('writes the zero of both axes as a plain 0', () => {
+    render(
+      <SeriesChart
+        samples={[
+          { cpu: 100, memory: 1024 * 1024 },
+          { cpu: 630, memory: 2 * 1024 * 1024 },
+        ]}
+      />,
+    );
+
+    expect(within(screen.getByRole('img', { name: 'CPU and memory' })).getAllByText('0')).toHaveLength(2);
+  });
+
+  it('draws one pair of lines with the cores in the active blue and the memory dashed in the axis grey', () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
+    const { container } = render(
+      <SeriesChart
+        samples={[]}
+        lines={[
+          {
+            label: 'agent',
+            samples: [
+              { at: at(0), cpu: 10, memory: 100 * 1024 },
+              { at: at(1), cpu: 150, memory: 200 * 1024 },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    const [cores, memory] = Array.from(container.querySelectorAll('svg[role="img"] polyline'));
+    expect(cores).toHaveAttribute('stroke', 'var(--chart-active)');
+    expect(memory).toHaveAttribute('stroke', 'var(--chart-axis)');
+    expect(memory).toHaveAttribute('stroke-dasharray');
+  });
+
   it('shows the last CPU in cores and the last memory of each line in the legend', () => {
     const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
     render(

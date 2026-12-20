@@ -12,7 +12,6 @@ interface AttemptItem {
   /** Unique in the list. */
   key: string;
   label: string;
-  color: string;
   /** The line of the item in the `Earlier` menu. */
   menuText: string;
 }
@@ -29,7 +28,7 @@ export function AttemptSelector({
   items: AttemptItem[];
   selected: string | undefined;
   onSelect: (key: string) => void;
-  /** The word before the attempts, read as `Attempt 3 of 3`; empty when each label already names its step. */
+  /** The word before the attempts; empty when each label already names its step. */
   caption?: string;
 }): ReactElement {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -37,7 +36,6 @@ export function AttemptSelector({
   const rowRef = useRef<HTMLDivElement | null>(null);
   const earlier = items.slice(0, -VISIBLE_ATTEMPTS);
   const chosen = earlier.find((item) => item.key === selected);
-  const position = items.findIndex((item) => item.key === selected) + 1 || items.length;
   const shown = [...(chosen ? [chosen] : []), ...items.slice(-VISIBLE_ATTEMPTS)];
 
   // Only the row moves sideways to the chosen attempt; scrollIntoView would scroll the page as well.
@@ -55,7 +53,7 @@ export function AttemptSelector({
     <Box ref={rowRef} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, overflowX: 'auto', minWidth: 0 }}>
       {caption ? (
         <Typography component="span" color="text.secondary" sx={{ fontSize: 13, flexShrink: 0 }}>
-          {`${caption} ${position} of ${items.length}`}
+          {caption}
         </Typography>
       ) : null}
       {earlier.length > 0 ? (
@@ -72,7 +70,6 @@ export function AttemptSelector({
                   setAnchor(null);
                   onSelect(item.key);
                 }}
-                sx={{ color: item.color }}
               >
                 {item.menuText}
               </MenuItem>
@@ -87,15 +84,17 @@ export function AttemptSelector({
             key={item.key}
             ref={active ? current : undefined}
             size="small"
-            variant={active ? 'outlined' : 'text'}
+            variant="outlined"
             onClick={() => onSelect(item.key)}
             sx={{
               flexShrink: 0,
               minWidth: 28,
               height: 28,
               p: 0,
-              color: item.color,
-              ...(active ? { fontWeight: 700, borderColor: item.color, '&:hover': { borderColor: item.color } } : {}),
+              borderColor: active ? 'primary.main' : 'divider',
+              color: active ? 'primary.main' : 'text.secondary',
+              fontWeight: active ? 600 : 400,
+              '&:hover': { borderColor: active ? 'primary.main' : 'text.secondary' },
             }}
           >
             {item.label}
