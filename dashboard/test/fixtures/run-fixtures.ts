@@ -1,11 +1,11 @@
-import type { CheckCommandView, FlowView, HistoryView, RunSummary, StepView } from '@contract/api';
+import type { CheckCommandView, FlowView, RunSummary, StepView } from '@contract/api';
 import type { ConversationView, PlanRevision } from '@contract/backlog/plan-chat';
 import { requirementsView } from '@contract/documents/requirements-view';
 import type { RunBriefView } from '@contract/views/run-brief';
 import type { RunFilesView } from '@contract/documents/run-files';
 import type { StepEvent, StepEventPage } from '@contract/steps/step-events';
 import { PHASE_STEPS, PHASES, STEPS } from '@contract/steps/steps';
-import { flowView, historyView, runFilesView, stepView } from './fixtures';
+import { flowView, runFilesView, stepView } from './fixtures';
 import { mergedRun, workingRun } from './overview-fixtures';
 import { reviewLog } from './review-log';
 import { commandEvents, stepEvent } from './step-events';
@@ -170,12 +170,6 @@ export const RUN_IMAGE = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',
 );
-
-export function runHistory(): HistoryView {
-  return historyView({
-    launches: [{ phases: [...PHASES], fromStep: null, createdAt: '2026-01-01T00:00:00.000Z' }],
-  });
-}
 
 /** The requirements document the run stored, as the server keeps it. */
 const REQUIREMENTS = JSON.stringify({

@@ -111,7 +111,6 @@
         "server/src/steps/code-review/round/review-select.ts",
         "server/src/api/run-view/visits/live.ts",
         "server/src/api/run-queries/log.ts",
-        "server/src/api/run-queries/visit-reads/history.ts",
         "server/src/api/run-view/visits/visit-parts.ts",
         "server/src/api/run-view/flow/flow.ts",
         "server/src/api/run-view/flow/chips.ts",

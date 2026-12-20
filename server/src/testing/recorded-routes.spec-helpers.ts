@@ -209,7 +209,6 @@ export async function readRecordedRoutes(
     const step = key === DONE_RUN ? 'code-review' : 'implement';
     await read(`run.${key}.step`, `/runs/${key}/steps/${step}`);
     await read(`run.${key}.events`, `/runs/${key}/events`);
-    await read(`run.${key}.history`, `/runs/${key}/history`);
     for (const id of callsOf[key]) await read(`run.${key}.call-${id}`, `/runs/${key}/calls/${id}/texts`);
   }
   await read('stats', `/stats?days=0&tz=${TZ}`);

@@ -1,4 +1,4 @@
-import type { FlowView, HistoryView, StepView, VisitView } from '../contract/api';
+import type { FlowView, StepView, VisitView } from '../contract/api';
 import { StatsReport } from '../api/stats/report';
 import { Clock } from '../core/clock';
 import { RunRepository } from '../history/runs/run.repository';
@@ -12,14 +12,14 @@ async function read<T>(app: TestApp, path: string): Promise<T> {
 
 /** What a visit shows of its time, tokens, money and resource use. */
 function visitFigures(visit: VisitView): Record<string, unknown> {
-  const { attempt, status, durationMs, tokensIn, tokensOut, usd, cpuAvg, cpuPeak, memAvg, memPeak } = visit;
+  const { attempt, status, model, durationMs, tokensIn, tokensOut, usd, cpuAvg, cpuPeak, memAvg, memPeak } = visit;
   const calls = visit.exchanges.length;
-  return { attempt, status, durationMs, tokensIn, tokensOut, usd, cpuAvg, cpuPeak, memAvg, memPeak, calls };
+  return { attempt, status, model, durationMs, tokensIn, tokensOut, usd, cpuAvg, cpuPeak, memAvg, memPeak, calls };
 }
 
 /**
  * Every figure a person reads of a run: the Overview, the Stats page, the run's totals, and for each step its visits
- * (their count and their time, tokens, money and CPU and memory use) and the stored history's totals. All come
+ * (their count and their model, time, tokens, money and CPU and memory use). All come
  * through HTTP except Stats, whose controller the test app does not mount: its own `report` answers.
  */
 export async function figuresOf(app: TestApp, key: string): Promise<unknown> {
@@ -43,7 +43,6 @@ async function collect(app: TestApp, key: string): Promise<Record<string, unknow
     const { visits } = await read<StepView>(app, `/runs/${key}/steps/${name}`);
     if (visits.length > 0) steps[name] = { visitCount: visits.length, visits: visits.map(visitFigures) };
   }
-  const history = await read<HistoryView>(app, `/runs/${key}/history`);
   return {
     overview: await read(app, '/overview'),
     stats: await new StatsReport(app.app.get(StatsRepository), app.app.get(RunRepository), app.app.get(Clock)).report({
@@ -51,20 +50,5 @@ async function collect(app: TestApp, key: string): Promise<Record<string, unknow
       tz: 0,
     }),
     run: { metrics: flow.metrics, steps },
-    history: {
-      stats: history.stats.map(({ step, attempt, model, durationMs, usd, tokensIn, tokensOut, cpuPeak, memPeak }) => ({
-        step,
-        attempt,
-        model,
-        durationMs,
-        usd,
-        tokensIn,
-        tokensOut,
-        cpuPeak,
-        memPeak,
-      })),
-      samples: history.samples.length,
-      calls: history.calls.length,
-    },
   };
 }

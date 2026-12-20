@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
+import { phaseLabel } from '../../../lib/format/phase-label';
 import {
   expandReviewPhases,
   keepOpenReviews,
-  latestPhaseLabels,
   liveLogStep,
   markReviewFinished,
   markReviewLive,
@@ -129,18 +129,6 @@ void describe('liveLogStep', () => {
   });
 });
 
-void describe('latestPhaseLabels', () => {
-  void it('uses the last launch in phase order and keeps unknown ids after the five', () => {
-    assert.deepEqual(
-      latestPhaseLabels([
-        { phases: ['planning', 'code-review'] },
-        { phases: ['ci', 'merge-request', 'planning', 'custom', 'implementation', 'custom'] },
-      ]),
-      ['planning', 'implementation', 'ci', 'custom'],
-    );
-  });
-});
-
 void describe('replaySelection', () => {
   void it('locks the clicked phase and earlier phases the original flow included', () => {
     const choice = replaySelection([...PHASES], [...PHASES], 'code-review');
@@ -187,13 +175,7 @@ void describe('withReport', () => {
 void describe('the phase names', () => {
   void it('are exactly planning, implementation, checks, code-review and ci, each with a label and its steps', () => {
     assert.deepEqual([...PHASES], ['planning', 'implementation', 'checks', 'code-review', 'ci']);
-    assert.deepEqual(latestPhaseLabels([{ phases: [...PHASES] }]), [
-      'planning',
-      'implementation',
-      'checks',
-      'code review',
-      'ci',
-    ]);
+    assert.deepEqual(PHASES.map(phaseLabel), ['planning', 'implementation', 'checks', 'code review', 'ci']);
     assert.equal(phaseOf('checks'), 'checks');
     assert.equal(phaseOf('requirements'), 'planning');
     assert.equal(phaseOf('plan-improve'), 'planning');

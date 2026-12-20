@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   backlogChatPath,
   backlogTabOf,
-  historyPath,
-  historyVisitOf,
   runPath,
   runViewOf,
   settingsPath,
@@ -41,35 +39,11 @@ describe('run paths', () => {
     expect(runViewOf('/runs/k/plan/x/check')).toEqual({ step: 'plan', attempt: null, check: null });
     expect(runViewOf('/backlogs/k/plan')).toEqual(none);
   });
-
-  it('does not read history as a step', () => {
-    expect(runViewOf('/runs/k/history')).toEqual(none);
-    expect(runViewOf('/runs/k/history/implement/2')).toEqual(none);
-  });
 });
 
 describe('malformed paths', () => {
   it('keeps a segment with a bare % as written', () => {
     expect(runViewOf('/runs/k/100%')).toEqual({ step: '100%', attempt: null, check: null });
-  });
-});
-
-describe('history paths', () => {
-  it('round-trips a visit', () => {
-    const path = historyPath('k', { step: 'code-review-a b', attempt: 2 });
-    expect(path).toBe('/runs/k/history/code-review-a%20b/2');
-    expect(historyVisitOf(path)).toEqual({ step: 'code-review-a b', attempt: 2 });
-  });
-
-  it('writes the bare history and reads no visit from it', () => {
-    expect(historyPath('k')).toBe('/runs/k/history');
-    expect(historyVisitOf('/runs/k/history')).toBeNull();
-  });
-
-  it('needs a step and a numeric attempt', () => {
-    expect(historyVisitOf('/runs/k/history/implement')).toBeNull();
-    expect(historyVisitOf('/runs/k/history/implement/x')).toBeNull();
-    expect(historyVisitOf('/runs/k/implement/2')).toBeNull();
   });
 });
 

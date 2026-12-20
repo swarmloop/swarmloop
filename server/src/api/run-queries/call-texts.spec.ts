@@ -4,15 +4,15 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { TestingModule } from '@nestjs/testing';
-import type { CallStart } from '../../../history/agent-calls/agent-call';
-import { AgentCallTextRepository } from '../../../history/agent-calls/agent-call-text.repository';
-import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
-import { RunRepository } from '../../../history/runs/run.repository';
-import { VisitRepository } from '../../../history/visits/visit.repository';
-import { save, visit } from '../../../testing/runs.spec-helpers';
-import { meterDatabase } from '../../database-meter.spec-helpers';
-import { seededBoot } from '../../runs-boot.spec-helpers';
-import { RunQueriesService } from '../run-queries.service';
+import type { CallStart } from '../../history/agent-calls/agent-call';
+import { AgentCallTextRepository } from '../../history/agent-calls/agent-call-text.repository';
+import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
+import { RunRepository } from '../../history/runs/run.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
+import { save, visit } from '../../testing/runs.spec-helpers';
+import { meterDatabase } from '../database-meter.spec-helpers';
+import { seededBoot } from '../runs-boot.spec-helpers';
+import { RunQueriesService } from './run-queries.service';
 import { DataSource } from 'typeorm';
 
 const AT = '2026-12-09T10:00:00.000Z';
@@ -164,7 +164,6 @@ describe('call texts', () => {
       await runWith(app, 'proj-1', calls);
 
       const step = await runs.step('proj-1', 'implement');
-      const history = await runs.readHistory('proj-1');
 
       const launches = [
         { id: first, model: 'opus', durationMs: 30 },
@@ -173,10 +172,8 @@ describe('call texts', () => {
         { id: refused, model: 'opus', durationMs: 10 },
       ];
       expect(step.visits[0]?.exchanges).toEqual(launches);
-      expect(history.exchanges.map(({ stepStatId: _stat, ...launch }) => launch)).toEqual(launches);
       for (const text of ['first prompt', 'last answer', 'moved prompt', 'refused prompt']) {
         expect(JSON.stringify(step)).not.toContain(text);
-        expect(JSON.stringify(history)).not.toContain(text);
       }
       expect(await runs.callTexts('proj-1', first)).toEqual({ request: 'first prompt', response: 'last answer' });
       expect(await runs.callTexts('proj-1', moved)).toEqual({ request: 'moved prompt', response: 'moved answer' });

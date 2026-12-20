@@ -28,7 +28,10 @@ Its screens:
   Every figure is the server's.
   The page reads its view when it opens, when its view changes and after a reconnect, and the parts of that view keep its rows, counts and cursors current; an open epic watches its own subtask view the same way.
   A pick goes through the shell's one `openRun`, so it starts the page hold as in the run column; the title stays a link for a new tab;
-- **Run page:** `Brief` in its header, and the flow board by phase (above the board, a line for each return from the section that sent work back to implement, tagged with the step and how many times, with why on hover), the conversation with the planner, the history of visits, documents and logs; the reference images, the plan's mockups and each round's screenshots as thumbnails next to the step that made them, and the run's attachments, each opening full size;
+- **Run page:** a header with one card of figures (time, cost, left, returns, started), and the flow board by phase (above the board, a line for each return from the section that sent work back to implement, tagged with the step and how many times, with why on hover), and one panel for the chosen step with its tabs Status, Output, Planner and Brief & plan;
+  an epic has a first tab, Subtasks;
+  there is no history of visits, documents and logs: each part of it is in the step it belongs to;
+  the reference images, the plan's mockups and each round's screenshots as thumbnails next to the step that made them, and the run's attachments, each opening full size;
 - **Live messages of every page:** one rule holds for every page.
   A page reads over HTTP only when it opens, when a person opens a folded part (that part's own read), and after a reconnect.
   The socket keeps what a read gave current only with parts of that read's own answer: a `ViewPart` or `ListPart` of the same type, made by `live-parts.ts`.
