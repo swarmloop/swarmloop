@@ -138,14 +138,12 @@ describe('raw log from stored events', () => {
       expect(before).toEqual([{ durationMs: 4000, tokensIn: 120, tokensOut: 30, usd: 1.5 }]);
       await log.append([message(run.id, 'm1'), tool(run.id)], [{ index: 1, text: 'out' }]);
       expect((await queries.step('proj-9', 'implement')).filesRemoved).toBe(false);
-      expect((await queries.readHistory('proj-9')).filesRemoved).toBe(false);
       await runs.manager.query('DELETE FROM step_event_outputs');
       await runs.manager.query('DELETE FROM step_events');
       await runs.update({ id: run.id }, { filesRemovedAt: '2026-01-02T00:00:00.000Z' });
       expect(await queries.rawLog('proj-9', 'implement', null)).toEqual({ events: [], before: null });
       expect(await figures()).toEqual(before);
       expect((await queries.step('proj-9', 'implement')).filesRemoved).toBe(true);
-      expect((await queries.readHistory('proj-9')).filesRemoved).toBe(true);
     } finally {
       await done();
     }

@@ -27,7 +27,7 @@ export interface TaskSources {
 }
 
 /** The part of a run page that a subtask's change moves. */
-export const TASK_SECTION_KEYS = ['tasks', 'taskLine', 'mergeQueue', 'decisions', 'eta', 'epic'] as const;
+export const TASK_SECTION_KEYS = ['tasks', 'taskLine', 'mergeQueue', 'eta', 'epic'] as const;
 
 export type TaskSection = Pick<FlowView, (typeof TASK_SECTION_KEYS)[number]>;
 
@@ -37,7 +37,7 @@ export async function tasksAndEta(
   run: RunEntity,
   documents: DocumentEntity[],
   children: RunEntity[],
-): Promise<Pick<FlowView, 'tasks' | 'taskLine' | 'mergeQueue' | 'decisions' | 'eta'>> {
+): Promise<Pick<FlowView, 'tasks' | 'taskLine' | 'mergeQueue' | 'eta'>> {
   const table = await sources.etaSummary.table();
   const runs = await taskRuns(sources.visits, children, documents, sources.pipeline, {
     documents: sources.documents,
@@ -149,7 +149,6 @@ export function taskSectionFromRows(
     tasks,
     ...(page.taskLine ? { taskLine: page.taskLine } : {}),
     ...(queue.length > 0 ? { mergeQueue: queue } : {}),
-    ...(page.decisions ? { decisions: page.decisions } : {}),
     ...(eta ? { eta } : {}),
     ...(epic ? { epic } : {}),
   };

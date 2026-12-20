@@ -1,6 +1,6 @@
 'use client';
 
-import type { ComponentProps, Dispatch, ReactElement, ReactNode, SetStateAction } from 'react';
+import type { Dispatch, ReactElement, SetStateAction } from 'react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import Box from '@mui/material/Box';
@@ -8,15 +8,10 @@ import Button from '@mui/material/Button';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import type { FlowView } from '@contract/api';
-import type { PlanRevision } from '@contract/backlog/plan-chat';
 import { PHASES, pipelineStepOf } from '@contract/steps/steps';
-import { skipTask } from '../../../../lib/endpoints/endpoints';
 import { NewRunDialog } from '../../new-run';
 import { replaySelection } from '../../status/phases';
 import type { useRunFlow } from '../../use-run-flow';
-import { FinishedSummary } from './header/finished-summary';
-import { StepWindow } from './step-window';
-import { TaskLayers } from './task/layers';
 
 type Pending = ReturnType<typeof useRunFlow>['pending'];
 
@@ -45,22 +40,6 @@ export function ParentLink({ parentKey }: { parentKey: string }): ReactElement {
   );
 }
 
-/** The task layers of a split run, or null for a run with no tasks. */
-export function taskLayers(flow: FlowView, now: number, revision: PlanRevision | null): ReactElement | null {
-  return flow.tasks?.length ? (
-    <TaskLayers
-      tasks={flow.tasks}
-      now={now}
-      revision={revision}
-      epic={flow.epic}
-      ownUsd={flow.metrics.usd}
-      mergeQueue={flow.mergeQueue}
-      decisions={flow.decisions}
-      onSkip={(taskId) => skipTask(flow.key, taskId)}
-    />
-  ) : null;
-}
-
 /** Whether the run works on another step than the one chosen for replay, and which phases the replay dialog preselects. */
 export function replayFacts(
   flow: FlowView,
@@ -72,47 +51,6 @@ export function replayFacts(
   const original = launches.find((launch) => launch.fromStep === null)?.phases ?? [...PHASES];
   const latest = launches.at(-1)?.phases ?? original;
   return { runningElsewhere, choice: replay ? replaySelection(original, latest, replay) : null };
-}
-
-/** The pane beside the conversation: the summary of a finished run, and the window of the selected step. */
-export function StepPane({
-  flow,
-  tasks,
-  summary,
-  selected,
-  chip,
-  now,
-  planRevision,
-  onReplay,
-  onResume,
-}: {
-  flow: FlowView;
-  tasks: ReactNode;
-  summary: boolean;
-  selected: string | null;
-  chip: { attempts?: number; restartedAt?: string } | undefined;
-  now: number;
-  planRevision: ComponentProps<typeof StepWindow>['planRevision'];
-  onReplay: ComponentProps<typeof StepWindow>['onReplay'];
-  onResume: ComponentProps<typeof StepWindow>['onResume'];
-}): ReactElement {
-  return (
-    <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
-      {summary ? <FinishedSummary flow={flow} tasks={tasks} /> : null}
-      {selected ? (
-        <StepWindow
-          flow={flow}
-          step={selected}
-          attempts={chip?.attempts ?? 0}
-          restartedAt={chip?.restartedAt}
-          now={now}
-          planRevision={planRevision}
-          onReplay={onReplay}
-          onResume={onResume}
-        />
-      ) : null}
-    </Box>
-  );
 }
 
 /** The dialog that starts a replay: the chosen step is its title, and its answer waits for the confirmation. */

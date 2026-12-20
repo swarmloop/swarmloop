@@ -1,18 +1,7 @@
 {
   "actions": ["stop", "resume", "replay", "rebase"],
   "brief": {
-    "instructions": [],
-    "planned": false,
-    "plannerChange": null,
-    "task": null,
-    "text": ""
-  },
-  "conversation": {
-    "composer": "amend",
-    "entries": [],
-    "questions": [],
-    "replying": false,
-    "revisions": []
+    "planned": false
   },
   "currentStep": "implement",
   "delivery": [],

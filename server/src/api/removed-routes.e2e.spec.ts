@@ -23,6 +23,7 @@ describe('routes that no longer exist', () => {
     ['GET', '/runs/proj-1/snapshots'],
     ['POST', '/runs/proj-1/rewind'],
     ['POST', '/runs/proj-1/steps/code-review-quality'],
+    ['GET', '/runs/proj-1/history'],
     ['GET', '/checkouts/origins'],
     ['POST', '/auth/cli/logins'],
     ['GET', '/auth/cli/logins/abc'],

@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Skeleton from '@mui/material/Skeleton';
@@ -25,8 +25,8 @@ function reportOf(view: StepView): string | null {
   return null;
 }
 
-/** What a finished run shows in place of a step: its review report and its cost, with `tasks` for a split run. */
-export function FinishedSummary({ flow, tasks }: { flow: FlowView; tasks?: ReactNode }): ReactElement {
+/** What a finished run shows in place of a step: its review report and its cost. */
+export function FinishedSummary({ flow }: { flow: FlowView }): ReactElement {
   const { view, error, loading, retry } = useStep(flow.key, 'code-review', null);
   const cost = flow.epic
     ? epicFigures(
@@ -58,7 +58,6 @@ export function FinishedSummary({ flow, tasks }: { flow: FlowView; tasks?: React
       ) : (
         <Typography color="text.secondary">The review report is not available.</Typography>
       )}
-      {tasks}
     </Box>
   );
 }

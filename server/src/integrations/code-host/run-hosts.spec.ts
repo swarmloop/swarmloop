@@ -12,7 +12,7 @@ const env = {
 async function hostsWithReads() {
   const hosts = await CodeHostRegistry.create(testEnv(env), new FakeClock()).forRun(null);
   const read = (name: 'github' | 'gitlab') =>
-    jest.spyOn(hosts.byName(name), 'readDefaultHead').mockResolvedValue({ branch: 'main', sha: 'a', httpCalls: [] });
+    jest.spyOn(hosts.byName(name), 'readDefaultHead').mockResolvedValue({ branch: 'main', sha: 'a' });
   return { hosts, github: read('github'), gitlab: read('gitlab') };
 }
 

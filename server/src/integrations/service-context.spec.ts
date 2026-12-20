@@ -46,7 +46,7 @@ describe('service context', () => {
   });
 
   it('adds jira and gitlab notes without credentials', async () => {
-    tracker.fetch.mockResolvedValue({ bundle, httpCalls: [] });
+    tracker.fetch.mockResolvedValue({ bundle });
     documents.latestBody.mockImplementation(async (_key: string, kind: string) => {
       if (kind === 'pipeline_ref') {
         return 'project: group/demo\nref: feature/PROJ-1\n';
@@ -55,7 +55,6 @@ describe('service context', () => {
     });
     host.findMergeRequest.mockResolvedValue({
       record: { project: 'group/demo', iid: 9, url: 'https://example.test/9', summary: 'Ships the field.' },
-      httpCalls: [],
     });
     const block = await service.block('PROJ-1', 'ship the field');
     expect(tracker.fetch).toHaveBeenCalledWith('PROJ-1', '/tmp/swarmloop/worktrees/PROJ-1', undefined);
@@ -66,14 +65,13 @@ describe('service context', () => {
   });
 
   it('tells the agent not to call the issue tracker or the code host, and names a GitHub host as GitHub', async () => {
-    tracker.fetch.mockResolvedValue({ bundle, httpCalls: [] });
+    tracker.fetch.mockResolvedValue({ bundle });
     runs.findRun.mockResolvedValue({ codeHost: 'github' });
     documents.latestBody.mockImplementation(async (_key: string, kind: string) =>
       kind === 'pipeline_ref' ? 'project: acme/demo\nref: feature/PROJ-1\n' : null,
     );
     host.findMergeRequest.mockResolvedValue({
       record: { project: 'acme/demo', iid: 4, url: 'https://example.test/4', summary: '' },
-      httpCalls: [],
     });
     const block = await service.block('PROJ-1', 'ship the field');
     expect(block).toContain('Read these notes. Do not call the issue tracker or the code host yourself.');
@@ -81,7 +79,7 @@ describe('service context', () => {
   });
 
   it('fetches with the login of the person who started the run', async () => {
-    tracker.fetch.mockResolvedValue({ bundle, httpCalls: [] });
+    tracker.fetch.mockResolvedValue({ bundle });
     documents.latestBody.mockResolvedValue(null);
     runs.findRun.mockResolvedValue({ startedBy: 'ann' } as never);
     await service.block('PROJ-1', 'ship the field');

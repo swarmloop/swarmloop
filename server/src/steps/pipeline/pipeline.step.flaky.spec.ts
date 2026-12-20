@@ -12,7 +12,7 @@ import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { seedBacklogTask } from '../shared/questions/question-holds.spec-helpers';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { renderMergeRequest } from '../merge-request/record';
-import { boot, call, commitAll, gitRepo, job, one, seed, shot, stampSettled } from './pipeline.step.spec-helpers';
+import { boot, commitAll, gitRepo, job, one, seed, shot, stampSettled } from './pipeline.step.spec-helpers';
 import { FlakyTestEntity } from '../../history/stats/flaky-test.entity';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
@@ -46,11 +46,9 @@ async function failedOnce(app: App, sha = SHA_A): Promise<void> {
 }
 
 async function bootPassing(root: string, trace = jest.fn()) {
-  const updateMergeRequest = jest.fn(() => Promise.resolve({ httpCalls: [call('PUT')] }));
-  const read = jest.fn(() =>
-    Promise.resolve({ snapshot: shot('success', [job(5, 'unit', false, 'success')]), httpCalls: [call('GET')] }),
-  );
-  const setDraft = jest.fn(() => Promise.resolve({ httpCalls: [] }));
+  const updateMergeRequest = jest.fn(() => Promise.resolve());
+  const read = jest.fn(() => Promise.resolve({ snapshot: shot('success', [job(5, 'unit', false, 'success')]) }));
+  const setDraft = jest.fn(() => Promise.resolve());
   const app = await boot(root, read, trace, undefined, undefined, undefined, { updateMergeRequest, setDraft });
   return { app, read, updateMergeRequest };
 }
@@ -73,7 +71,7 @@ const earlier = {
 describe('pipeline step and flaky tests', () => {
   it('stores a job that failed and passed on the same sha, shows it and goes on', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-flaky-'));
-    const trace = jest.fn(() => Promise.resolve({ trace: 'passed log\n', httpCalls: [call('GET')] }));
+    const trace = jest.fn(() => Promise.resolve({ trace: 'passed log\n' }));
     const { app, updateMergeRequest } = await bootPassing(root, trace);
     try {
       await failedOnce(app);
@@ -99,7 +97,7 @@ describe('pipeline step and flaky tests', () => {
 
   it('makes no record for a pass after the rebase onto the default branch', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-flaky-rebase-'));
-    const trace = jest.fn(() => Promise.resolve({ trace: 'passed log\n', httpCalls: [call('GET')] }));
+    const trace = jest.fn(() => Promise.resolve({ trace: 'passed log\n' }));
     const { app } = await bootPassing(root, trace);
     try {
       await failedOnce(app);
@@ -120,7 +118,7 @@ describe('pipeline step and flaky tests', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-flaky-block-'));
     const { app } = await bootPassing(
       root,
-      jest.fn(() => Promise.resolve({ trace: 'ok\n', httpCalls: [] })),
+      jest.fn(() => Promise.resolve({ trace: 'ok\n' })),
     );
     try {
       await failedOnce(app);
@@ -146,7 +144,7 @@ describe('pipeline step and flaky tests', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-flaky-commit-'));
     const { app } = await bootPassing(
       root,
-      jest.fn(() => Promise.resolve({ trace: 'ok\n', httpCalls: [] })),
+      jest.fn(() => Promise.resolve({ trace: 'ok\n' })),
     );
     try {
       const cwd = join(root, 'worktrees', KEY, 'demo');
@@ -176,7 +174,7 @@ describe('pipeline step and flaky tests', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-flaky-empty-'));
     const { app, updateMergeRequest } = await bootPassing(
       root,
-      jest.fn(() => Promise.resolve({ trace: 'ok\n', httpCalls: [] })),
+      jest.fn(() => Promise.resolve({ trace: 'ok\n' })),
     );
     try {
       await failedOnce(app);
@@ -216,13 +214,11 @@ describe('pipeline step and flaky tests', () => {
 
   it('returns a red run to the agent when its failed test has records on two other runs and on main', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-flaky-red-'));
-    const read = jest.fn(() =>
-      Promise.resolve({ snapshot: shot('failed', [job(5, 'unit', false)]), httpCalls: [call('GET')] }),
-    );
+    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(5, 'unit', false)]) }));
     const app = await boot(
       root,
       read,
-      jest.fn(() => Promise.resolve({ trace: 'boom\n', httpCalls: [] })),
+      jest.fn(() => Promise.resolve({ trace: 'boom\n' })),
     );
     try {
       await seed(app, KEY, `${one}sha: ${SHA_A}\n`);

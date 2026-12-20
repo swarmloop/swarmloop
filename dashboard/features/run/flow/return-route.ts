@@ -42,8 +42,8 @@ export interface ReturnRoute {
   path: string;
   start: Point;
   end: Point;
-  /** Where the tag of the line sits (its right edge and middle) above the board; null on a phone. */
-  tag: { right: number; y: number } | null;
+  /** Where the tag of the line sits (its middle line) above the board; null on a phone. */
+  tag: { y: number } | null;
 }
 
 /** The room above the grid for `count` lanes. */
@@ -103,7 +103,7 @@ function topRoute(
   const laneY = layout.gridTop - 12 - LINE_GAP * lane;
   const end = { x: centre(target.left, target.right) + endOffset(lane, count), y: layout.gridTop - 3 };
   const path = roundedPath([start, { x: start.x, y: laneY }, { x: end.x, y: laneY }, end], DESKTOP_CORNER);
-  return { path, start, end, tag: { right: start.x - 10, y: laneY } };
+  return { path, start, end, tag: { y: laneY } };
 }
 
 /** A line on the right of the board: out of the sender, up its rail track, back onto the target. */

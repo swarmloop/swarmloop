@@ -13,6 +13,7 @@ import type { ListPart } from '../contract/views/live';
 import { RunEntity } from '../history/entities';
 import { StepEventLog } from '../history/documents/step-event.log';
 import type { StepView } from '../contract/api';
+import type { ConversationView } from '../contract/backlog/plan-chat';
 import type { StepEvent } from '../contract/steps/step-events';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
@@ -186,8 +187,8 @@ describe('the run page follows its run', () => {
     expect(page.logOf('checks', 2)?.body).toBe('waiting for a free check slot (1 ahead)\n');
   });
 
-  it('shows a conversation message after a document write, and after a reconnect as a fresh read does', async () => {
-    const { page, socket } = await start();
+  it('sends a conversation message with the whole conversation first, then only what a document write changed', async () => {
+    const { socket } = await start();
     const message = (text: string) => ({
       key: `message-${text}`,
       role: 'person',
@@ -203,13 +204,15 @@ describe('the run page follows its run', () => {
       );
 
     await write('first');
-    await pass();
-    expect(page.flow?.conversation?.entries.map((entry) => entry.text)).toEqual(['first']);
+    const first = (await watch(socket, 'conversation', KEY)) as { part: { view: ConversationView } };
+    expect(first.part.view.entries.map((entry) => entry.text)).toEqual(['first']);
 
-    await awayDuring(socket, () => write('first', 'second'));
-    const fresh = await page.read();
-    expect(fresh.conversation?.entries.map((entry) => entry.text)).toEqual(['first', 'second']);
-    expect(page.flow?.conversation).toEqual(fresh.conversation);
+    const next = new Promise<{ part: { changed: Partial<ConversationView> } }>((resolve) =>
+      socket.once('conversation', resolve),
+    );
+    await write('first', 'second');
+    await pass();
+    expect(Object.keys((await next).part.changed)).toEqual(['entries']);
   });
 
   it('shows the latest log of a step at once, and goes on showing logs after a reconnect', async () => {

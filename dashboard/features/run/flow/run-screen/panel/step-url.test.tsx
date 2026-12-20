@@ -1,0 +1,78 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getRunLogPage, getStep, getStepEvents } from '../../../../../lib/endpoints/endpoints';
+import { stepView, visitView } from '../../../../../test/fixtures/fixtures';
+import { renderPanel } from '../../../../../test/render/panel-render';
+
+vi.mock('../../../../../lib/endpoints/endpoints', () => ({
+  getStep: vi.fn(),
+  getStepEvents: vi.fn(),
+  getRunLogPage: vi.fn(),
+}));
+vi.mock('../../../../../lib/live', async () =>
+  (await import('../../../../../test/environment/fake-socket')).fakeLive(),
+);
+
+const checks = [
+  { name: 'requirements', decision: 'decision: ok', body: 'all met' },
+  { name: 'security', decision: 'decision: return', body: 'token leaked' },
+];
+
+function open(path: string) {
+  window.history.pushState(null, '', path);
+  renderPanel({ step: 'code-review', tab: 'output', attempts: 2, runStatus: 'done' });
+}
+
+describe('the step panel and the run path', () => {
+  beforeEach(() => {
+    vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
+    vi.mocked(getRunLogPage).mockResolvedValue(null);
+    vi.mocked(getStep).mockResolvedValue(
+      stepView({
+        checks,
+        visits: [visitView({ id: 1, attempt: 1 }), visitView({ id: 2, attempt: 2 })],
+      }),
+    );
+  });
+
+  it('opens the check the path names', async () => {
+    open('/runs/run-1/code-review/1/security');
+
+    expect(await screen.findByText('token leaked')).toBeInTheDocument();
+  });
+
+  it('writes the picked attempt, and none for the latest, as history entries that Back undoes', async () => {
+    const user = userEvent.setup({ delay: null });
+    open('/runs/run-1/code-review');
+    await screen.findByRole('button', { name: '1' });
+
+    await user.click(screen.getByRole('button', { name: '1' }));
+    expect(window.location.pathname).toBe('/runs/run-1/code-review/1');
+
+    await user.click(screen.getByRole('button', { name: '2' }));
+    expect(window.location.pathname).toBe('/runs/run-1/code-review');
+
+    window.history.back();
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/runs/run-1/code-review/1'));
+    expect(screen.getByRole('button', { name: '1' })).toHaveClass('MuiButton-outlined');
+  });
+
+  it('writes the shown attempt with the picked check', async () => {
+    const user = userEvent.setup({ delay: null });
+    open('/runs/run-1/code-review/1');
+
+    await user.click(await screen.findByRole('button', { name: 'security return' }));
+
+    expect(window.location.pathname).toBe('/runs/run-1/code-review/1/security');
+  });
+
+  it('writes the latest attempt when the path names none', async () => {
+    const user = userEvent.setup({ delay: null });
+    open('/runs/run-1/code-review');
+
+    await user.click(await screen.findByRole('button', { name: 'requirements ok' }));
+
+    expect(window.location.pathname).toBe('/runs/run-1/code-review/2/requirements');
+  });
+});

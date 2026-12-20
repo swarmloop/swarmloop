@@ -1,4 +1,5 @@
 import type { StepEvent } from '@contract/steps/step-events';
+import { commandLine } from '@contract/steps/command-line';
 import { limitSentence } from '../../../../lib/runtime-limit';
 import { loopSentence } from '../../../../lib/format/loop-sentence';
 
@@ -8,13 +9,6 @@ type CommandEnd = Extract<StepEvent, { kind: 'command.finished' }>;
 export interface Problem {
   cause: string;
   action: string;
-}
-
-/** A command as a person reads it: `-C <path>` shows the repo name. The event keeps the full args. */
-export function commandLine(event: Extract<StepEvent, { kind: 'command.started' }>): string {
-  const args =
-    event.args[0] === '-C' && event.args.length > 1 ? ['-C', event.repo, ...event.args.slice(2)] : event.args;
-  return [event.executable, ...args].join(' ');
 }
 
 /** A command is a problem when it timed out, was cancelled, or a server call failed and the exit was not its answer. */

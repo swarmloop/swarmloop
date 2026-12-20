@@ -17,7 +17,6 @@ import {
   CheckCommandEntity,
   ResourceSampleEntity,
   AgentExchangeEntity,
-  HttpCallEntity,
   DocumentEntity,
   LoopEventEntity,
   FlowEntity,
@@ -50,7 +49,7 @@ export class RunRemoval {
 
   /**
    * Drops the heavy detail rows of a run in one transaction and records `files_removed_at`: its step events with their
-   * tool outputs, the texts of its agent calls, its resource samples and its HTTP calls. The run, its step summaries,
+   * tool outputs, the texts of its agent calls, and its resource samples. The run, its step summaries,
    * the call rows without texts, its documents and the backlog stay.
    */
   async removeDetails(run: RunEntity): Promise<void> {
@@ -58,15 +57,18 @@ export class RunRemoval {
       const statIds = (await manager.find(StepStatEntity, { where: { runId: run.id }, select: { id: true } })).map(
         (stat) => stat.id,
       );
-      await write(manager, `DELETE FROM step_event_outputs WHERE event_id IN (SELECT id FROM step_events WHERE run_id = :runId)`, {
-        runId: run.id,
-      });
+      await write(
+        manager,
+        `DELETE FROM step_event_outputs WHERE event_id IN (SELECT id FROM step_events WHERE run_id = :runId)`,
+        {
+          runId: run.id,
+        },
+      );
       await manager.delete(StepEventEntity, { runId: run.id });
       await this.callTexts.removeOfStats(statIds, manager);
       if (statIds.length > 0) {
         await manager.delete(ResourceSampleEntity, { stepStatId: In(statIds) });
       }
-      await manager.delete(HttpCallEntity, { runId: run.id });
       await manager.update(RunEntity, { id: run.id }, { filesRemovedAt: new Date(this.clock.now()).toISOString() });
     });
   }

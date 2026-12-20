@@ -1,13 +1,10 @@
 import { tablesHolding } from '../../testing/database-text.spec-helpers';
 import 'reflect-metadata';
-import { getRepositoryToken } from '@nestjs/typeorm';
 import { writeFileSync } from 'fs';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import type { Repository } from 'typeorm';
-import { HttpCallEntity } from '../../history/entities';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -22,7 +19,7 @@ import * as delays from '../../core/runtime/delay';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { clearGitFaults, failGit } from '../../testing/git-fault.spec-helpers';
 import { stampGate } from '../shared/visits/gate';
-import { boot, call, featureTree, result, seed, TOKEN } from './merge-request.spec-helpers';
+import { boot, featureTree, result, seed, TOKEN } from './merge-request.spec-helpers';
 
 import type * as GitFault from '../../testing/git-fault.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
@@ -35,7 +32,7 @@ describe('merge-request step', () => {
   it('opens one merge request and stores the summary', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-mr-open-'));
     featureTree(root, 'PROJ-200');
-    const find = jest.fn(async () => ({ record: null, httpCalls: [call('GET')] }));
+    const find = jest.fn(async () => ({ record: null }));
     const open = jest.fn(async (_draft: MergeRequestDraft) => ({
       record: {
         project: 'group/demo',
@@ -44,7 +41,6 @@ describe('merge-request step', () => {
         summary: '',
         draft: true,
       },
-      httpCalls: [call('POST')],
     }));
     const agent = jest.fn(async (_input: { mounts: { readonly?: boolean }[]; prompt: string }) =>
       result('Ships the field.\n'),
@@ -83,10 +79,9 @@ describe('merge-request step', () => {
   it('opens the merge request with the earlier changes when the newest implement pass changed nothing', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-mr-open-'));
     featureTree(root, 'PROJ-200');
-    const find = jest.fn(async () => ({ record: null, httpCalls: [call('GET')] }));
+    const find = jest.fn(async () => ({ record: null }));
     const open = jest.fn(async (_draft: MergeRequestDraft) => ({
       record: { project: 'group/demo', iid: 12, url: 'https://gitlab.example/x/12', summary: '', draft: true },
-      httpCalls: [call('POST')],
     }));
     const app = await boot(root, { find, open }, jest.fn());
     try {
@@ -113,7 +108,7 @@ describe('merge-request step', () => {
   it('notes on the run that drafts are not available when the host opened a normal merge request', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-mr-open-'));
     featureTree(root, 'PROJ-200');
-    const find = jest.fn(async () => ({ record: null, httpCalls: [call('GET')] }));
+    const find = jest.fn(async () => ({ record: null }));
     const open = jest.fn(async (_draft: MergeRequestDraft) => ({
       record: {
         project: 'group/demo',
@@ -123,7 +118,6 @@ describe('merge-request step', () => {
         draft: false,
       },
       draftsUnavailable: true,
-      httpCalls: [call('POST')],
     }));
     const agent = jest.fn(async (_input: { mounts: { readonly?: boolean }[]; prompt: string }) =>
       result('Ships the field.\n'),
@@ -145,9 +139,8 @@ describe('merge-request step', () => {
     featureTree(root, 'PROJ-230');
     const find = jest.fn(async () => ({
       record: { project: 'group/demo', iid: 9, url: 'https://gitlab.example/mr/9', summary: 'Open.', draft: true },
-      httpCalls: [call('GET')],
     }));
-    const update = jest.fn(async () => ({ httpCalls: [call('PUT')] }));
+    const update = jest.fn(async () => undefined);
     const app = await boot(root, { find, open: jest.fn(), update }, jest.fn());
     try {
       await seed(app, 'PROJ-230');
@@ -176,10 +169,9 @@ describe('merge-request step', () => {
         summary: 'Already open.',
         draft: true,
       },
-      httpCalls: [call('GET')],
     }));
     const open = jest.fn();
-    const update = jest.fn(async () => ({ httpCalls: [call('PUT')] }));
+    const update = jest.fn(async () => undefined);
     const agent = jest.fn(async () => result('Ships the field.\n'));
     const app = await boot(root, { find, open, update }, agent);
     try {
@@ -209,10 +201,9 @@ describe('merge-request step', () => {
         summary: 'Already open.',
         draft: true,
       },
-      httpCalls: [call('GET')],
     }));
     const open = jest.fn();
-    const update = jest.fn(async () => ({ httpCalls: [call('PUT')] }));
+    const update = jest.fn(async () => undefined);
     const app = await boot(
       root,
       { find, open, update },
@@ -257,10 +248,9 @@ describe('merge-request step', () => {
             summary: 'Web is open.',
             draft: true,
           },
-          httpCalls: [call('GET')],
         };
       }
-      return { record: null, httpCalls: [call('GET')] };
+      return { record: null };
     });
     const open = jest.fn(async (_draft: MergeRequestDraft) => ({
       record: {
@@ -270,9 +260,8 @@ describe('merge-request step', () => {
         summary: '',
         draft: true,
       },
-      httpCalls: [call('POST')],
     }));
-    const update = jest.fn(async () => ({ httpCalls: [call('PUT')] }));
+    const update = jest.fn(async () => undefined);
     const agent = jest.fn(async (input: { mounts: { containerPath: string }[] }) =>
       result((input.mounts[0]?.containerPath ?? '').includes('web') ? 'Web change.\n' : 'Demo change.\n'),
     );
@@ -298,7 +287,7 @@ describe('merge-request step', () => {
   it('ends done with nothing to merge and opens no request when the branch is at its target', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-mr-nothing-'));
     featureTree(root, 'PROJ-220', 'demo', true, false);
-    const find = jest.fn(async () => ({ record: null, httpCalls: [call('GET')] }));
+    const find = jest.fn(async () => ({ record: null }));
     const open = jest.fn();
     const app = await boot(root, { find, open }, jest.fn());
     try {
@@ -309,10 +298,6 @@ describe('merge-request step', () => {
       expect(opened.message).toContain('changed the field');
       expect(open).not.toHaveBeenCalled();
       expect(await app.get(DocumentRepository).latestBody('PROJ-220', 'merge_request')).toBeFalsy();
-      const posts = (await app.get<Repository<HttpCallEntity>>(getRepositoryToken(HttpCallEntity)).find()).filter(
-        (entry) => entry.method === 'POST',
-      );
-      expect(posts).toHaveLength(0);
     } finally {
       await app.close();
     }
@@ -321,9 +306,9 @@ describe('merge-request step', () => {
   it('ends done when the host says there are no commits between', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-mr-nocommits-'));
     featureTree(root, 'PROJ-221');
-    const find = jest.fn(async () => ({ record: null, httpCalls: [call('GET')] }));
+    const find = jest.fn(async () => ({ record: null }));
     const open = jest.fn(async () => {
-      throw new NothingToMerge('Validation Failed: No commits between main and the branch', [call('POST', 422)]);
+      throw new NothingToMerge('Validation Failed: No commits between main and the branch', 422);
     });
     const app = await boot(root, { find, open }, jest.fn());
     try {
@@ -341,9 +326,9 @@ describe('merge-request step', () => {
   it('fails with the host message when the host refuses the request', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-mr-refused-'));
     featureTree(root, 'PROJ-223');
-    const find = jest.fn(async () => ({ record: null, httpCalls: [call('GET')] }));
+    const find = jest.fn(async () => ({ record: null }));
     const open = jest.fn(async () => {
-      throw new FetchFailed('Validation Failed: head is invalid', [call('POST', 422)]);
+      throw new FetchFailed('Validation Failed: head is invalid', 422);
     });
     const app = await boot(root, { find, open }, jest.fn());
     try {
@@ -387,11 +372,10 @@ describe('merge-request step', () => {
         summary: '',
         draft: true,
       },
-      httpCalls: [call('POST')],
     }));
     const app = await boot(
       root,
-      { find: jest.fn(async () => ({ record: null, httpCalls: [call('GET')] })), open },
+      { find: jest.fn(async () => ({ record: null })), open },
       jest.fn(async () => result('Fallback.\n')),
     );
     try {
@@ -415,11 +399,10 @@ describe('merge-request step', () => {
         summary: '',
         draft: true,
       },
-      httpCalls: [call('POST')],
     }));
     const app = await boot(
       root,
-      { find: jest.fn(async () => ({ record: null, httpCalls: [call('GET')] })), open },
+      { find: jest.fn(async () => ({ record: null })), open },
       jest.fn(async () => result('Named.\n')),
     );
     try {
@@ -442,11 +425,10 @@ describe('merge-request step', () => {
       writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify({ version: 1, git: { target: 'release' } }));
       const open = jest.fn(async (_draft: MergeRequestDraft) => ({
         record: { project: 'group/demo', iid: 4, url: 'https://gitlab.example/mr/4', summary: '', draft: true },
-        httpCalls: [call('POST')],
       }));
       const app = await boot(
         root,
-        { find: jest.fn(async () => ({ record: null, httpCalls: [call('GET')] })), open },
+        { find: jest.fn(async () => ({ record: null })), open },
         jest.fn(async () => result('Named.\n')),
       );
       try {
@@ -583,11 +565,11 @@ describe('merge-request step', () => {
     }
   });
 
-  it('keeps the gitlab call when the host rejects the request', async () => {
+  it('fails with the host message when the host rejects the request', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-mr-reject-'));
     featureTree(root, 'PROJ-207');
     const find = jest.fn(async () => {
-      throw new FetchFailed('GITLAB_TOKEN was rejected', [call('GET', 401)]);
+      throw new FetchFailed('GITLAB_TOKEN was rejected', 401);
     });
     const app = await boot(root, { find, open: jest.fn() }, jest.fn());
     try {
@@ -595,9 +577,6 @@ describe('merge-request step', () => {
       const result = await app.get(PipelineService).step('merge-request', 'PROJ-207');
       expect(result.exitCode).toBe(1);
       expect(result.message).toContain('GITLAB_TOKEN was rejected');
-      const calls = await app.get<Repository<HttpCallEntity>>(getRepositoryToken(HttpCallEntity)).find();
-      expect(calls).toHaveLength(1);
-      expect(calls[0]?.url).not.toContain(TOKEN);
     } finally {
       await app.close();
     }
@@ -617,7 +596,7 @@ describe('merge-request step', () => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-mr-gate-'));
       featureTree(root, key);
       const open = jest.fn();
-      const app = await boot(root, { find: jest.fn(async () => ({ record: null, httpCalls: [] })), open }, jest.fn());
+      const app = await boot(root, { find: jest.fn(async () => ({ record: null })), open }, jest.fn());
       await seed(app, key, options);
       return { app, open };
     }
@@ -693,7 +672,6 @@ describe('merge-request step', () => {
             tokensOut: 0,
             usd: 0,
             samples: [],
-            httpCalls: [],
             document,
             resumed: false,
           });

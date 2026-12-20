@@ -1,0 +1,5 @@
+{
+  "body": "{\"prompt\":\"x\",\"plan\":{\"items\":[\"x\"],\"decision\":\"approve\"}}",
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "kind": "requirements"
+}

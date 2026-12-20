@@ -59,20 +59,16 @@ describe('github host', () => {
 
   it('cancels an actions run', async () => {
     const seen = mockFetch([{}]);
-    const result = await service().cancelPipeline('acme/demo', 9);
+    await service().cancelPipeline('acme/demo', 9);
     expect(seen[0]?.method).toBe('POST');
     expect(seen[0]?.url).toBe('https://api.github.com/repos/acme/demo/actions/runs/9/cancel');
-    expect(result.httpCalls[0]?.method).toBe('POST');
-    expect(result.httpCalls[0]?.url).toContain('/actions/runs/9/cancel');
-    expect(JSON.stringify(result.httpCalls)).not.toContain(TOKEN);
   });
 
   it('re-runs the failed jobs of an actions run', async () => {
     const seen = mockFetch([{}]);
-    const result = await service().rerunFailedJobs('acme/demo', 9);
+    await service().rerunFailedJobs('acme/demo', 9);
     expect(seen[0]?.method).toBe('POST');
     expect(seen[0]?.url).toBe('https://api.github.com/repos/acme/demo/actions/runs/9/rerun-failed-jobs');
-    expect(JSON.stringify(result.httpCalls)).not.toContain(TOKEN);
   });
 
   it('reads the annotations of the check runs of a run', async () => {
@@ -180,7 +176,6 @@ describe('github host', () => {
     expect(result.reason).toContain('Rebase');
     expect(result.code).toBe('merge-conflict');
     expect(seen[1]?.url).toBe('https://api.github.com/repos/acme/demo/pulls/12');
-    expect(result.httpCalls).toHaveLength(2);
     expect(JSON.stringify(result)).not.toContain(TOKEN);
   });
 
@@ -698,7 +693,6 @@ describe('github host', () => {
     const result = await service().readJobTrace('acme/demo', 4);
     expect(result.trace).toBe('the log');
     expect(seen).toHaveLength(3);
-    expect(result.httpCalls).toHaveLength(3);
   });
 
   it('says the log is unavailable when the blob host answers 403 three times', async () => {

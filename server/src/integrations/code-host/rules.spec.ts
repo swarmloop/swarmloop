@@ -1,9 +1,5 @@
 import { gitDetail } from '../../git/git';
-import { FakeClock } from '../../core/fake-clock.spec-helpers';
-import { request } from '../http';
 import { codeHostLabel, pushRejectionOfAnyHost } from './rules';
-import { githubRules } from './github/rules';
-import { gitlabRules } from './gitlab/rules';
 
 describe('code host rules', () => {
   describe('push rejection', () => {
@@ -27,44 +23,6 @@ describe('code host rules', () => {
     it('falls back to the fatal line when no host explains the push', () => {
       expect(gitDetail(new Error(lines('hint: try again', 'fatal: unable to access')))).toBe('fatal: unable to access');
       expect(pushRejectionOfAnyHost(['fatal: unable to access'])).toBeUndefined();
-    });
-  });
-
-  describe('HTTP labels', () => {
-    const original = global.fetch;
-
-    afterEach(() => {
-      global.fetch = original;
-    });
-
-    async function labelOf(url: string, classify?: (at: string) => string | null): Promise<string> {
-      global.fetch = jest.fn(() =>
-        Promise.resolve({
-          status: 200,
-          ok: true,
-          url,
-          headers: { get: () => null },
-          arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
-        }),
-      ) as unknown as typeof fetch;
-      const calls: { provider: string }[] = [];
-      await request(new FakeClock(), url, {}, calls as never, { classify });
-      return calls[0].provider;
-    }
-
-    it.each([
-      ['https://api.github.com/repos/a/b', 'github'],
-      ['https://ghe.example/api/v3/repos/a/b', 'github'],
-      ['https://gitlab.example/api/v4/projects/1', 'gitlab'],
-    ])('labels %s as %s through its host', async (url, expected) => {
-      const classify = (at: string): string | null => githubRules.classifyCall(at) ?? gitlabRules.classifyCall(at);
-      expect(await labelOf(url, classify)).toBe(expected);
-    });
-
-    it('keeps jira and confluence labels and calls any other url other', async () => {
-      expect(await labelOf('https://jira.example/rest/api/2/issue/A-1')).toBe('jira');
-      expect(await labelOf('https://wiki.example/wiki/rest/api/content')).toBe('confluence');
-      expect(await labelOf('https://example.test/api/v4/projects/1')).toBe('other');
     });
   });
 

@@ -209,7 +209,6 @@
       ],
       "exchanges": [],
       "exitCode": 0,
-      "httpCalls": [],
       "killReason": null,
       "mode": null,
       "model": null,

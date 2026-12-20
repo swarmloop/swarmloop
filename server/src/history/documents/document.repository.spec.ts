@@ -27,7 +27,11 @@ describe('DocumentRepository', () => {
       await documents.putDocument(run, 'requirements', 'updated');
       const rows = await documents.listDocuments(run.id);
       expect(rows.map((row) => row.body)).toEqual(['first', 'updated']);
-      expect(await documents.latestDocument(run.key, 'requirements')).toEqual({ id: rows[1].id, body: 'updated' });
+      expect(await documents.latestDocument(run.key, 'requirements')).toEqual({
+        id: rows[1].id,
+        body: 'updated',
+        createdAt: rows[1].createdAt,
+      });
       expect(await documents.bodyBefore(run.key, 'requirements', rows[1].id)).toBe('first');
       expect(await documents.bodyBefore(run.key, 'requirements', rows[0].id)).toBeNull();
       await documents.putDocument(run, 'git_refusal', 'a\n1');

@@ -13,7 +13,6 @@ import type {
   PipelineSnapshot,
   SelectedHost,
 } from '../../integrations/code-host/code-host';
-import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 
 const DOMAIN = 'backlog.example';
 
@@ -149,25 +148,25 @@ export class FakeBacklogHost implements CodeHost {
     return origin.startsWith(`https://${DOMAIN}/`);
   }
 
-  async readDefaultHead(project: string): Promise<{ branch: string; sha: string; httpCalls: HttpCallDraft[] }> {
+  async readDefaultHead(project: string): Promise<{ branch: string; sha: string }> {
     await this.record('readDefaultHead', project);
     const { branch, head } = this.project(project);
-    return { branch, sha: head, httpCalls: [] };
+    return { branch, sha: head };
   }
 
   /** The log a spec gives to `setTrace`, whatever the job. */
-  async readJobTrace(project: string, jobId: number): Promise<{ trace: string; httpCalls: HttpCallDraft[] }> {
+  async readJobTrace(project: string, jobId: number): Promise<{ trace: string }> {
     await this.record('readJobTrace', { project, jobId });
-    return { trace: this.trace, httpCalls: [] };
+    return { trace: this.trace };
   }
 
   setTrace(trace: string): void {
     this.trace = trace;
   }
 
-  async readBranchHead(ref: PipelineRef): Promise<{ sha: string; httpCalls: HttpCallDraft[] }> {
+  async readBranchHead(ref: PipelineRef): Promise<{ sha: string }> {
     await this.record('readBranchHead', ref);
-    return { sha: ref.sha ?? '', httpCalls: [] };
+    return { sha: ref.sha ?? '' };
   }
 
   async ciEnabled(project: string): Promise<boolean> {
@@ -183,39 +182,32 @@ export class FakeBacklogHost implements CodeHost {
     return found.ciEnabled;
   }
 
-  async readBranchPipeline(
-    ref: PipelineRef,
-  ): Promise<{ snapshot: PipelineSnapshot | null; httpCalls: HttpCallDraft[] }> {
+  async readBranchPipeline(ref: PipelineRef): Promise<{ snapshot: PipelineSnapshot | null }> {
     await this.record('readBranchPipeline', ref);
     const project = this.project(ref.project);
     const request = [...this.requests.entries()].find(
       ([key, found]) => key.startsWith(`${ref.project}#`) && found.gate.head === ref.sha,
     )?.[1];
     if (request) {
-      return { snapshot: { ...pipelineOf('running'), checks: request.checks }, httpCalls: [] };
+      return { snapshot: { ...pipelineOf('running'), checks: request.checks } };
     }
-    return { snapshot: project.pipelines.get(ref.sha ?? project.head) ?? null, httpCalls: [] };
+    return { snapshot: project.pipelines.get(ref.sha ?? project.head) ?? null };
   }
 
   /** Whether any commit of the project has a stored pipeline with a run or a check. */
-  async readBranchHasPipeline(ref: PipelineRef): Promise<{ found: boolean; httpCalls: HttpCallDraft[] }> {
+  async readBranchHasPipeline(ref: PipelineRef): Promise<{ found: boolean }> {
     await this.record('readBranchHasPipeline', ref);
     const project = this.project(ref.project);
     const found = [...project.pipelines.values()].some((one) => one.runs.length > 0 || one.checks.length > 0);
-    return { found, httpCalls: [] };
+    return { found };
   }
 
-  async readMergeGate(project: string, iid: number): Promise<MergeGate & { httpCalls: HttpCallDraft[] }> {
+  async readMergeGate(project: string, iid: number): Promise<MergeGate> {
     await this.record('readMergeGate', project, iid);
-    return { ...this.request(project, iid).gate, httpCalls: [] };
+    return { ...this.request(project, iid).gate };
   }
 
-  async mergeMergeRequest(
-    project: string,
-    iid: number,
-    head?: string,
-    how?: MergeHow,
-  ): Promise<{ sha: string; httpCalls: HttpCallDraft[] }> {
+  async mergeMergeRequest(project: string, iid: number, head?: string, how?: MergeHow): Promise<{ sha: string }> {
     await this.record('mergeMergeRequest', project, iid, head, how);
     const request = this.request(project, iid);
     if (request.conflict !== null) throw new MergeConflict(request.conflict);
@@ -228,26 +220,24 @@ export class FakeBacklogHost implements CodeHost {
     const sha = `${project}-merge-${found.merges}`;
     found.head = sha;
     request.gate = { ...request.gate, state: 'merged', sha };
-    return { sha, httpCalls: [] };
+    return { sha };
   }
 
-  async readMergeMethods(project: string): Promise<{ methods: MergeMethod[]; httpCalls: HttpCallDraft[] }> {
+  async readMergeMethods(project: string): Promise<{ methods: MergeMethod[] }> {
     await this.record('readMergeMethods', project);
-    return { methods: [...this.project(project).methods], httpCalls: [] };
+    return { methods: [...this.project(project).methods] };
   }
 
-  async mergeRequestState(project: string, iid: number): Promise<MergeRequestState & { httpCalls: HttpCallDraft[] }> {
+  async mergeRequestState(project: string, iid: number): Promise<MergeRequestState> {
     await this.record('mergeRequestState', project, iid);
     const { state, sha } = this.request(project, iid).gate;
-    if (state === 'merged') return { state, sha, by: null, at: '', httpCalls: [] };
-    return state === 'closed' ? { state, by: null, at: '', httpCalls: [] } : { state, httpCalls: [] };
+    if (state === 'merged') return { state, sha, by: null, at: '' };
+    return state === 'closed' ? { state, by: null, at: '' } : { state };
   }
 
-  async findMergeRequest(
-    query: MergeRequestQuery,
-  ): Promise<{ record: MergeRequestRecord | null; httpCalls: HttpCallDraft[] }> {
+  async findMergeRequest(query: MergeRequestQuery): Promise<{ record: MergeRequestRecord | null }> {
     await this.record('findMergeRequest', query);
-    return { record: null, httpCalls: [] };
+    return { record: null };
   }
 
   private record(name: string, ...args: unknown[]): Promise<void> {
@@ -288,17 +278,13 @@ export class FakeBacklogHost implements CodeHost {
   }
 
   pushRejection = unsupported;
-  classifyCall = unsupported;
   pushUrl = unsupported;
   selected = unsupported as () => SelectedHost;
   secrets = unsupported as () => string[];
   openMergeRequest = unsupported;
   setDraft = unsupported;
   updateMergeRequest = unsupported;
-  readMergeRequest = unsupported as (
-    project: string,
-    iid: number,
-  ) => Promise<MergeRequestView & { httpCalls: HttpCallDraft[] }>;
+  readMergeRequest = unsupported as (project: string, iid: number) => Promise<MergeRequestView>;
   closeMergeRequest = unsupported;
   deleteBranch = unsupported;
   diagnoseMissingPipeline = unsupported;
@@ -313,9 +299,9 @@ export class FakeBacklogHost implements CodeHost {
   cancelPipeline = unsupported;
   /** The runs the backlog re-ran, in order. */
   readonly reruns: { project: string; id: number }[] = [];
-  rerunFailedJobs(project: string, id: number): Promise<{ httpCalls: HttpCallDraft[] }> {
+  rerunFailedJobs(project: string, id: number): Promise<void> {
     this.reruns.push({ project, id });
-    return Promise.resolve({ httpCalls: [] });
+    return Promise.resolve();
   }
   readRunNotes = unsupported;
 }

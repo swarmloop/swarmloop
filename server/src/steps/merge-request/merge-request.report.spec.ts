@@ -6,7 +6,7 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { REPORT_END, REPORT_START, reportOf } from '../shared/reports/report-markers';
-import { boot, call, featureTree, seed } from './merge-request.spec-helpers';
+import { boot, featureTree, seed } from './merge-request.spec-helpers';
 
 type Booted = Awaited<ReturnType<typeof boot>>;
 
@@ -21,7 +21,7 @@ describe('merge request report body', () => {
   it('opens a new request with the report between the markers', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-mr-marked-'));
     featureTree(root, 'PROJ-240');
-    const find = jest.fn(async () => ({ record: null, httpCalls: [call('GET')] }));
+    const find = jest.fn(async () => ({ record: null }));
     const open = jest.fn(async (draft: { summary: string }) => ({
       record: {
         project: 'group/demo',
@@ -31,7 +31,6 @@ describe('merge request report body', () => {
         draft: true,
       },
       draftsUnavailable: false,
-      httpCalls: [call('POST')],
     }));
     const app = await boot(root, { find, open }, jest.fn());
     try {
@@ -55,9 +54,8 @@ describe('merge request report body', () => {
     const hostBody = `Template top\n\n${REPORT_START}\nold report\n${REPORT_END}\n\nA person wrote this.\n\nflaky: suite > case`;
     const find = jest.fn(async () => ({
       record: { project: 'group/demo', iid: 9, url: 'https://gitlab.example/mr/9', summary: hostBody, draft: true },
-      httpCalls: [call('GET')],
     }));
-    const update = jest.fn(async () => ({ httpCalls: [call('PUT')] }));
+    const update = jest.fn(async () => undefined);
     const app = await boot(root, { find, open: jest.fn(), update }, jest.fn());
     try {
       await seed(app, 'PROJ-241');

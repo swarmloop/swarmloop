@@ -3,7 +3,8 @@ import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import type { BacklogEventKind } from '../../../contract/backlog/backlog';
 import { REASON } from '../../../contract/states/run-state';
-import { briefOf } from './brief';
+import type { RunBrief } from '../../../contract/views/run-brief';
+import { briefOf, briefViewOf, latestRevision } from './brief';
 
 const planned = {
   prompt: 'Build the page.',
@@ -145,5 +146,52 @@ describe('briefOf', () => {
   it('has no task for a run that is no backlog task', () => {
     const run = { ...started, taskId: null } as RunEntity;
     expect(briefOf({ run, documents: [], backlog: undefined, change: null }).task).toBeNull();
+  });
+});
+
+const document = (kind: string, body: string): DocumentEntity => ({ kind, body, id: 1 }) as DocumentEntity;
+
+const revision = (version: number) => ({
+  version,
+  reason: 'a person asked',
+  summary: `revision ${version}`,
+  added: [],
+  changed: [],
+  dropped: [],
+  at: '2026-12-14T10:00:00.000Z',
+});
+
+describe('latestRevision', () => {
+  it('gives the revision with the highest version, whatever the order, and null for no chat or none', () => {
+    const chat = (versions: number[]) => JSON.stringify({ entries: [], revisions: versions.map(revision) });
+    expect(latestRevision(chat([2, 3, 1]))?.version).toBe(3);
+    expect(latestRevision(chat([]))).toBeNull();
+    expect(latestRevision(null)).toBeNull();
+  });
+});
+
+describe('briefViewOf', () => {
+  const brief = { text: 'Do it', planned: false } as RunBrief;
+  const task = { id: 'a', title: 'Store times', description: '', depends: [], files: [], proof: '', status: 'green' };
+  const contract = 'decisions:\n- subtask a: store UTC\n';
+
+  it('has no plan, no revision and no decisions for a run that has none yet', () => {
+    expect(briefViewOf(brief, [])).toEqual({ brief, requirements: null, planRevision: null, decisions: [] });
+  });
+
+  it('reads the requirements and the latest revision, and gives no decisions for a run without subtasks', () => {
+    const view = briefViewOf(brief, [
+      document('requirements', JSON.stringify({ prompt: 'Store times', plan: { items: ['x'] } })),
+      document('plan_chat', JSON.stringify({ entries: [], revisions: [revision(1), revision(2)] })),
+      document('contract', contract),
+    ]);
+    expect(view.requirements?.prompt).toBe('Store times');
+    expect(view.planRevision?.version).toBe(2);
+    expect(view.decisions).toEqual([]);
+  });
+
+  it('gives the contract decisions of an epic, with the title of their task', () => {
+    const view = briefViewOf(brief, [document('subtasks', JSON.stringify([task])), document('contract', contract)]);
+    expect(view.decisions.map((decision) => [decision.task, decision.text])).toEqual([['Store times', 'store UTC']]);
   });
 });

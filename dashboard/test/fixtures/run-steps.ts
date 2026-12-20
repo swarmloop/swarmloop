@@ -1,0 +1,126 @@
+import type { CheckCommandView, StepView } from '@contract/api';
+import type { StepEvent, StepEventPage } from '@contract/steps/step-events';
+import { STEPS } from '@contract/steps/steps';
+import { stepView, visitView } from './fixtures';
+import { reviewLog } from './review-log';
+import { commandEvents, stepEvent } from './step-events';
+
+const CHECK_COMMANDS: CheckCommandView[] = [
+  { name: 'typecheck', command: 'npm run typecheck', exitCode: 0, status: 'passed' as const },
+  { name: 'lint', command: 'npx eslint .', exitCode: 0, status: 'passed' as const },
+].map((check, index) => ({
+  attempt: 'attempt-1',
+  index,
+  repo: 'swarmloop',
+  startedAt: '2026-01-01T00:00:00.000Z',
+  endedAt: '2026-01-01T00:00:02.000Z',
+  ...check,
+}));
+
+/** The model of the working run's agent. */
+const MODEL = 'claude-sonnet-5-5';
+
+/** Resource samples of the running implement attempt: cores in percent of a core and memory in bytes, one every minute. */
+function resourceSamples(): StepView['visits'][number]['samples'] {
+  const start = Date.UTC(2026, 0, 1, 11, 31);
+  return Array.from({ length: 29 }, (_, index) => ({
+    at: new Date(start + index * 60_000).toISOString(),
+    cpu: 100 + ((index * 37) % 11) * 45,
+    memory: (1.2 + ((index * 13) % 7) * 0.35) * 1024 ** 3,
+    source: 'agent',
+  }));
+}
+
+/** The attempts of implement: five that returned and the sixth that runs a command now. */
+function implementVisits(): StepView['visits'] {
+  const earlier = [1, 2, 3, 4, 5].map((attempt) =>
+    visitView({ id: attempt, attempt, status: 'done', model: MODEL, durationMs: 20 * 60_000, usd: 1.2 }),
+  );
+  const running = visitView({
+    id: 6,
+    attempt: 6,
+    status: 'running',
+    model: MODEL,
+    durationMs: 29 * 60_000,
+    tokensIn: 2_770_000,
+    tokensOut: 242,
+    usd: 0.37,
+    cpuAvg: 180,
+    cpuPeak: 610,
+    memAvg: 2.2 * 1024 ** 3,
+    memPeak: 3.8 * 1024 ** 3,
+    now: {
+      command: 'npx jest --randomize --seed=1 --runInBand src/api/done-lately',
+      since: '2026-01-01T11:58:47.000Z',
+    },
+    samples: resourceSamples(),
+  });
+  return [...earlier, running];
+}
+
+/** What a step is: implement runs the agent of the picture, the others run no agent. */
+function descriptorOf(name: string): StepView['descriptor'] {
+  if (name !== 'implement') return { name, kind: 'server' };
+  return {
+    name,
+    kind: 'agent',
+    agent: { runtime: 'claude', model: MODEL, mode: 'agent', tools: 'write', timeLimitMs: 3_600_000, session: 'fresh' },
+  };
+}
+
+/** The view of one step, or undefined for a name that is no step of the flow. */
+export function runStep(name: string): StepView | undefined {
+  if (!STEPS.some((step) => step === name)) return undefined;
+  const checks =
+    name === 'checks'
+      ? {
+          commands: CHECK_COMMANDS,
+          eventsCursor: 9,
+          visits: [visitView({ preparedMs: 4_000, attemptId: 'attempt-1' })],
+        }
+      : {};
+  const visits = name === 'implement' ? { visits: implementVisits() } : {};
+  return stepView({
+    step: name,
+    descriptor: descriptorOf(name),
+    ...visits,
+    ...checks,
+  });
+}
+
+const EVENTS: Record<string, StepEvent[]> = {
+  implement: [
+    stepEvent(1, { kind: 'agent.message', text: 'Starting on the plan.', chars: 21 }),
+    ...commandEvents(2, 'span-1', {
+      executable: 'git',
+      args: ['status', '--short'],
+      output: ' M dashboard/app/page.tsx',
+    }),
+    ...commandEvents(4, 'span-2', { executable: 'npm', args: ['test', '--prefix', 'dashboard'], output: '12 passed' }),
+  ],
+  checks: [
+    ...commandEvents(
+      6,
+      'span-3',
+      { executable: 'npm', args: ['run', 'typecheck'], actor: 'server', output: 'no errors' },
+      { step: 'checks' },
+    ),
+    ...commandEvents(
+      8,
+      'span-4',
+      { executable: 'npx', args: ['eslint', '.'], actor: 'server', output: 'no problems' },
+      { step: 'checks' },
+    ),
+  ],
+};
+
+/** The events of one step, or of every step of the run when `name` is null; a step without events gives an empty page. */
+export function runEvents(name: string | null): StepEventPage {
+  const events = name === null ? Object.values(EVENTS).flat() : (EVENTS[name] ?? []);
+  return { events, next: null };
+}
+
+/** The log of one step as text: the reviewer's result for code-review, one line for every other step. */
+export function runLog(name: string): string {
+  return name === 'code-review' ? reviewLog('ok') : `${name} ran as planned\nprocess exited 0`;
+}

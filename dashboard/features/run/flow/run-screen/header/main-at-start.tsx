@@ -1,7 +1,3 @@
-'use client';
-
-import type { ReactElement } from 'react';
-import Typography from '@mui/material/Typography';
 import type { MainAtStart } from '@contract/api';
 
 const SAID: Record<MainAtStart['state'], string> = {
@@ -12,16 +8,12 @@ const SAID: Record<MainAtStart['state'], string> = {
   unreadable: 'could not be read at the start',
 };
 
-/** One line per repository: what its main was when the run started. Nothing for a run that has no reading. */
-export function MainAtStartLines({ mains }: { mains: MainAtStart[] | undefined }): ReactElement | null {
-  if (!mains?.length) return null;
-  return (
-    <>
-      {mains.map(({ repository, state }) => (
-        <Typography key={repository} variant="body2" color="text.secondary" sx={{ flexBasis: '100%' }}>
-          main of {repository} {SAID[state]}
-        </Typography>
-      ))}
-    </>
-  );
+/** One line per repository: what its main was when the run started. Empty for a run that has no reading. */
+export function mainAtStartDetail(mains: MainAtStart[] | undefined): string[] {
+  return (mains ?? []).map(({ repository, state }) => `main of ${repository} ${SAID[state]}`);
+}
+
+/** True when the main of any repository was red when the run started. */
+export function redMain(mains: MainAtStart[] | undefined): boolean {
+  return (mains ?? []).some(({ state }) => state === 'red');
 }
