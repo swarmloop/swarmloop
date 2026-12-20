@@ -2,6 +2,7 @@ import Joi from 'joi';
 import { defineResult, type ResultDefinition } from '../../result-definition';
 import type { Requirement } from '../../../contract/documents/requirement-list';
 import { starterKeys, type OutOfScope, type StarterDecision } from '../starter/fields';
+import { mechanismsKey, type Mechanism } from './mechanisms';
 
 /** A sibling task that a task needs before it can go on, and what it needs from it. */
 export interface Need {
@@ -21,6 +22,8 @@ export interface ResearchResult {
   /** Open questions for a person; a subtask sends `question` instead, so its stored result has none. */
   questions: string[];
   impact: ImpactItem[];
+  /** The mechanisms the task touches; a stored result from before they existed has none. */
+  mechanisms?: Mechanism[];
   /** The requirements of the input, ids R1.. in its order; a subtask is not asked for them. */
   requirements?: Requirement[];
   needs?: Need[];
@@ -52,6 +55,7 @@ const keys = {
     )
     .required()
     .description('Capabilities the task touches; [] when none'),
+  mechanisms: mechanismsKey().default([]),
   title: Joi.string().description('A short title for the run: plain words, at most 70 characters, no markdown'),
   needs: Joi.array()
     .items(

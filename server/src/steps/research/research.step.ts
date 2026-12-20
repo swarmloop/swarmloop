@@ -27,7 +27,7 @@ import { skillPrompt } from '../shared/prompts/skill-prompt';
 import { resumableChat } from '../../agent/run/session';
 import { designRulesOf, projectRules } from '../shared/git-work/project-rules';
 import { mountsForStep } from '../../git/repo-names';
-import { renderImpact, renderQuestions } from './record';
+import { renderImpact, renderMechanisms, renderQuestions } from './record';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { researchContinue } from './research.prompts';
 import { researchFor, type ResearchResult } from '../../agent-result/definitions/plan/research';
@@ -56,6 +56,7 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     ARTIFACTS.questions,
     ARTIFACTS.repos,
     ARTIFACTS.impact,
+    ARTIFACTS.mechanisms,
     ARTIFACTS.needs,
     ARTIFACTS.researchResult,
     ARTIFACTS.requirementList,
@@ -98,6 +99,7 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     await ctx.write(ARTIFACTS.repos, ARTIFACTS.repos.parse(repos));
     const results = [
       { artifact: ARTIFACTS.impact, value: renderImpact(result.impact) },
+      { artifact: ARTIFACTS.mechanisms, value: renderMechanisms(result.mechanisms) },
       { artifact: ARTIFACTS.researchResult, value: result },
       ...(list && JSON.stringify(list) !== JSON.stringify(storedList)
         ? [{ artifact: ARTIFACTS.requirementList, value: list }]

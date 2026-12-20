@@ -158,6 +158,11 @@ export const ARTIFACTS = {
     readers: ['plan', 'plan-improve', 'code-review'],
     summarize: firstLine,
   }),
+  mechanisms: artifact('mechanisms', {
+    writers: ['research'],
+    readers: ['plan', 'plan-improve', 'implement', 'code-review'],
+    summarize: firstLine,
+  }),
   researchResult: artifact(research.kind, {
     writers: ['research'],
     readers: ['plan', 'plan-improve', 'code-review'],

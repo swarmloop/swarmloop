@@ -33,6 +33,7 @@ export function research(over: Record<string, unknown> = {}): Record<string, unk
     summary: ['looking'],
     questions: [],
     impact: [],
+    mechanisms: [],
     requirements: [{ id: 'R1', text: 'ship the field' }],
     ...over,
   };
