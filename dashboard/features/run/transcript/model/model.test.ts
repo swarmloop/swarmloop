@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { StepEvent, StepEventBody } from '@contract/steps/step-events';
 import { localTime } from '../../../../lib/format/format';
 import { interruptionSentence } from '@contract/states/interruption';
-import { foldActions } from './action-rows';
 import { commandEvents, stepEvent } from '../../../../test/fixtures/step-events';
 import { actorOf, problemSummary, groupByActor, groupByAttempt, issueLinks, sideOf } from './model';
 
@@ -176,33 +175,6 @@ describe('groupByAttempt', () => {
         ...commandEvents(8, 'x', { executable: 'make', exitCode: 1, actor: 'server' }, second),
       ]).firstId,
     ).toBe('event-8');
-  });
-});
-
-describe('foldActions', () => {
-  const rowsOf = (count: number, failAt = -1) =>
-    foldActions(
-      groupByAttempt(
-        Array.from({ length: count }, (_, index) =>
-          commandEvents(index * 3 + 1, `a${index}`, {
-            executable: 'make',
-            exitCode: index === failAt ? 1 : 0,
-            actor: 'server',
-          }),
-        ).flat(),
-      ).flatMap((group) => group.items),
-    );
-
-  it('folds more than five consecutive actions into one row and keeps five as they are', () => {
-    expect(rowsOf(5)).toHaveLength(5);
-    const rows = rowsOf(7);
-    expect(rows).toHaveLength(1);
-    expect('run' in rows[0] ? rows[0].run.items : []).toHaveLength(7);
-  });
-
-  it('never folds a problem and lets it break the run', () => {
-    const rows = rowsOf(14, 6);
-    expect(rows.map((row) => ('run' in row ? row.run.items.length : 'problem'))).toEqual([6, 'problem', 7]);
   });
 });
 

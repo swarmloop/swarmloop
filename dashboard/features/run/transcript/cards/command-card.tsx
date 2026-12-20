@@ -46,7 +46,7 @@ const lineCount = (output: string): number => output.split('\n').length;
 const SHOWN_LINES = 40;
 
 /** The last lines of a command's output, the count of the lines before them, and a button for the whole output. */
-function CommandOutput({ end, output }: { end: Finished; output: string }): ReactElement {
+export function CommandOutput({ end, output }: { end: Finished; output: string }): ReactElement {
   const [whole, setWhole] = useState(false);
   const lines = output.split('\n');
   const omitted = end.omittedLines ?? 0;
