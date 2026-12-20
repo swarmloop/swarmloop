@@ -117,6 +117,13 @@ describe('returned colour', () => {
   });
 });
 
+describe('page scrollbar', () => {
+  it('keeps the vertical scrollbar on the page, so a modal that locks the scroll does not change the page width', () => {
+    const overrides = theme.components?.MuiCssBaseline?.styleOverrides as { html: Record<string, string> };
+    expect(overrides.html.overflowY).toBe('scroll');
+  });
+});
+
 describe('surface tokens', () => {
   const schemes = (
     theme as unknown as {
