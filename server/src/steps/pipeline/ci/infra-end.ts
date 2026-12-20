@@ -1,4 +1,3 @@
-import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import type { CodeHost } from '../../../integrations/code-host/code-host';
 import { CI_INFRA_SOURCE, issueOf } from '../../shared/visits/handoff';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -21,7 +20,6 @@ function triedLine(unstarted: boolean, reruns: number, notes: string, startTimeo
 /** What the end of an infra route reads: the run, the host, what was seen and what the reruns said. */
 interface InfraEnd {
   opened: OpenedStep;
-  calls: HttpCallDraft[];
   host: CodeHost;
   code: InfraCode;
   seen: Seen[];
@@ -34,8 +32,8 @@ interface InfraEnd {
 
 /** The run waits for a person: the notes of the host, what was tried and the issue for the handoff. */
 export async function infraBlockedEnd(input: InfraEnd): Promise<StepResult> {
-  const { opened, calls, host, code, seen, unstarted, finished, reruns, errors } = input;
-  const notes = await readNotes(host, unstarted.length > 0 ? unstarted : finished, calls);
+  const { opened, host, code, seen, unstarted, finished, reruns, errors } = input;
+  const notes = await readNotes(host, unstarted.length > 0 ? unstarted : finished);
   const tried = triedLine(unstarted.length > 0, reruns, notes, input.startTimeoutMs);
   const body = `${renderInfra(code, seen, notes)}${tried}${errors.map((error) => `rerun: ${error}\n`).join('')}`;
   const result = stopEnd(report(opened, code === 'CI_TIMEOUT' ? 'CI timed out' : 'CI did not run', body), code, body);

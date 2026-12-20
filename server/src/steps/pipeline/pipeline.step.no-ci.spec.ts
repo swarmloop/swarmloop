@@ -12,23 +12,12 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 import type { PipelineRef } from '../../integrations/code-host/code-host';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { renderMergeRequest } from '../merge-request/record';
-import {
-  appCheck,
-  boot,
-  call,
-  fakeWait,
-  gitRepo,
-  one,
-  seed,
-  shot,
-  stampSettled,
-  two,
-} from './pipeline.step.spec-helpers';
+import { appCheck, boot, fakeWait, gitRepo, one, seed, shot, stampSettled, two } from './pipeline.step.spec-helpers';
 
 const KEY = 'PROJ-330';
 /** A host whose branches never had a pipeline: nothing on any commit, nothing on the whole branch. */
-const nothing = () => Promise.resolve({ snapshot: null, httpCalls: [call('GET')] });
-const never = jest.fn(() => Promise.resolve({ found: false, httpCalls: [] }));
+const nothing = () => Promise.resolve({ snapshot: null });
+const never = jest.fn(() => Promise.resolve({ found: false }));
 /** A host that reports no CI for any project. */
 const off = () => jest.fn(() => Promise.resolve(false));
 const RETRY_AT = '2026-11-12T15:00:00.000Z';
@@ -52,7 +41,7 @@ function setDraft() {
   const drafts = new Map<string, boolean>([['group/demo!1', true]]);
   const mock = jest.fn((project: string, iid: number, draft: boolean) => {
     drafts.set(`${project}!${iid}`, draft);
-    return Promise.resolve({ httpCalls: [call('PUT')] });
+    return Promise.resolve();
   });
   return { drafts, mock };
 }
@@ -63,7 +52,7 @@ describe('pipeline step and projects with no CI', () => {
   it('waits for a merge request check when main never had a pipeline', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-mr-check-'));
     const withCheck = { ...shot('success', []), runs: [], checks: [appCheck({ status: 'success' })] };
-    const read = jest.fn(() => Promise.resolve({ snapshot: withCheck, httpCalls: [call('GET')] }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: withCheck }));
     const app = await boot(root, read, jest.fn(), undefined, undefined, undefined, { readBranchHasPipeline: never });
     try {
       await seed(app, KEY, one);
@@ -82,7 +71,7 @@ describe('pipeline step and projects with no CI', () => {
     let looks = 0;
     const read = jest.fn((_ref: PipelineRef) => {
       looks += 1;
-      return Promise.resolve({ snapshot: looks < 3 ? null : shot('success', []), httpCalls: [call('GET')] });
+      return Promise.resolve({ snapshot: looks < 3 ? null : shot('success', []) });
     });
     const app = await boot(
       root,
@@ -187,9 +176,7 @@ describe('pipeline step and projects with no CI', () => {
   it('passes a run whose other project has CI and names the project with none in the log', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-mixed-'));
     const read = jest.fn((ref: PipelineRef) =>
-      ref.project === 'group/demo'
-        ? Promise.resolve({ snapshot: shot('success', []), httpCalls: [call('GET')] })
-        : nothing(),
+      ref.project === 'group/demo' ? Promise.resolve({ snapshot: shot('success', []) }) : nothing(),
     );
     const ciEnabled = jest.fn((project: string) => Promise.resolve(project === 'group/demo'));
     const app = await boot(root, read, jest.fn(), undefined, undefined, undefined, { ciEnabled });

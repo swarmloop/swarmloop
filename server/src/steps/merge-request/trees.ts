@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'fs';
 import type { AppConfig } from '../../config/env/env';
-import { SwarmloopError, type HttpCallDraft } from '../../core/errors/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { git, gitDetail } from '../../git/git';
 import { worktreePath } from '../../git/repo-names';
 import { withWorktree } from '../../git/worktree-lock';
@@ -42,7 +42,6 @@ export async function mergeRequestTrees(
   names: string[],
   branchOf: (repo: string) => string,
   base: string | null,
-  calls: HttpCallDraft[],
   client: CodeHost,
 ): Promise<Tree[]> {
   const selected = deps.registry.credentials(run.codeHost);
@@ -82,7 +81,6 @@ export async function mergeRequestTrees(
       return { origin: project, aimed: to };
     });
     const found = await client.findMergeRequest({ project: origin.project, source: branch });
-    calls.push(...found.httpCalls);
     trees.push({ repo, path, project: origin.project, branch, target: aimed, existing: found.record, summary: '' });
   }
   return trees;

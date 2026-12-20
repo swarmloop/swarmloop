@@ -19,6 +19,7 @@ const command = { expectedRevision: revision };
 
 export const keyParam = name;
 export const stepParam = name;
+export const kindParam = name;
 export const idParam = Joi.number().integer();
 
 /** The step page names a step or a code-review step; no list of words is copied here. */
@@ -52,6 +53,9 @@ export const transcriptWatchMessage = Joi.object({
 })
   .allow(null)
   .required();
+
+/** The run key of a watched read of one run; null stops it. */
+export const runKeyWatchMessage = keyParam.allow(null).required();
 
 export const emptyWatchMessage = Joi.object({}).allow(null).required();
 

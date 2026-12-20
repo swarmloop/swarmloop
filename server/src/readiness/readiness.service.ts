@@ -303,8 +303,7 @@ export class ReadinessService implements OnModuleDestroy {
       const host = (await this.hosts.forRun(null)).byName(name);
       await withinWait(host.readCurrentUser(), HOST_WAIT_MS);
     } catch (error) {
-      const calls = error instanceof FetchFailed ? error.httpCalls : [];
-      if (calls.some((call) => call.statusCode === 401 || call.statusCode === 403)) {
+      if (error instanceof FetchFailed && (error.status === 401 || error.status === 403)) {
         return {
           status: 'fail',
           line: `${key} was rejected`,

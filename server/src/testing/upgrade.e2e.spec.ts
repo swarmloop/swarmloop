@@ -116,7 +116,6 @@ describe('the one-time upgrade of an installation from before a run kept its fil
       tokensOut: 1,
       usd: 0,
       samples: [],
-      httpCalls: [],
       document: null,
       resumed: false,
     });

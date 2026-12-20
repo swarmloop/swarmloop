@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mediaWidth } from '../../../../test/environment/viewport';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  getConversation,
   getFlow,
+  getRunTranscript,
   getStep,
   getStepEvents,
   listProjects,
@@ -13,14 +15,19 @@ import {
   getSession,
 } from '../../../../lib/endpoints/endpoints';
 import { LiveBridgeProvider, SidePanelProvider, useSidePanel } from '../../../shell';
+import { emitted, receive, resetFakeSocket } from '../../../../test/environment/fake-socket';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
-import { flowView, stepView, visitView } from '../../../../test/fixtures/fixtures';
+import { flowView, stepView, transcriptPage, visitView } from '../../../../test/fixtures/fixtures';
+import { stepEvent } from '../../../../test/fixtures/step-events';
 import { RunScreen } from './index';
 
 vi.mock('../../../../lib/endpoints/endpoints', () => ({
+  getConversation: vi.fn(),
   getFlow: vi.fn(),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
+  getRunLogPage: vi.fn(),
+  getRunTranscript: vi.fn(),
   listProjects: vi.fn(),
   listRemote: vi.fn(),
   createRun: vi.fn(),
@@ -46,6 +53,13 @@ function Wrapper({ children }: { children: ReactNode }) {
 
 beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: 'alice' });
+  vi.mocked(getConversation).mockResolvedValue({
+    composer: 'plan',
+    replying: false,
+    entries: [],
+    revisions: [],
+    questions: [],
+  });
   vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
   vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'done' }));
   vi.mocked(getStep).mockResolvedValue(stepView());
@@ -158,22 +172,19 @@ describe('RunScreen', () => {
     render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
 
     const region = await screen.findByRole('region', { name: 'Tasks' });
-    await userEvent.setup({ delay: null }).click(within(region).getByRole('button', { name: /^\d+ tasks, .*merged/ }));
     expect(region).toHaveTextContent('Add the column');
     expect(region).not.toHaveTextContent('b.spec.ts');
     expect(within(region).getAllByRole('button', { name: 'Plan' })).toHaveLength(2);
   });
 
-  it('keeps the Tasks section drawn once while the plan step is open, also while its window loads', async () => {
+  it('draws the Tasks section once, in the Subtasks tab, while the plan step is open', async () => {
     const tasks = [
       { id: 'a', index: 0, title: 'Add the column', files: [], proof: 'a', depends: [], status: 'blocked' as const },
     ];
-    vi.mocked(getStep).mockReturnValue(new Promise(() => {}));
     vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'running', currentStep: 'plan', tasks }));
     render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
 
     expect(await screen.findByRole('region', { name: 'Tasks' })).toBeInTheDocument();
-    expect(await screen.findByLabelText('Loading the step')).toBeInTheDocument();
     expect(screen.getAllByRole('region', { name: 'Tasks' })).toHaveLength(1);
   });
 
@@ -197,7 +208,7 @@ describe('RunScreen', () => {
     render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
 
     const region = await screen.findByRole('region', { name: 'Tasks' });
-    expect(region).toHaveTextContent('3 tasks, 1 merged');
+    expect(region).toHaveTextContent('3 tasks1 merged · 0 running · 2 waiting');
     expect(region).not.toHaveTextContent('✓');
     expect(region).toHaveTextContent('Show it');
     expect(region).toHaveTextContent('waiting for b');
@@ -239,7 +250,6 @@ describe('RunScreen', () => {
         metrics: { ...base.metrics, usd: 0.5 },
         taskLine: 'Split: 1 tasks · 0 merged · 1 running',
         mergeQueue: [{ id: 'a', title: 'Add the column' }],
-        decisions: [{ task: 'Add the column', at: null, text: 'use UTC', taskId: 'a', item: null }],
         tasks: [
           {
             id: 'a',
@@ -257,10 +267,10 @@ describe('RunScreen', () => {
     render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
 
     const region = await screen.findByRole('region', { name: 'Tasks' });
-    expect(region).toHaveTextContent('1 tasks, 0 merged');
+    expect(region).toHaveTextContent('1 tasks0 merged · 1 running · 0 waiting');
     expect(region).toHaveTextContent('Working · implement');
     expect(within(region).getByRole('region', { name: 'Merge queue' })).toBeInTheDocument();
-    expect(within(region).getByRole('region', { name: 'Decisions' })).toBeInTheDocument();
+    expect(within(region).queryByRole('region', { name: 'Decisions' })).toBeNull();
     expect(screen.getByText('$0.50')).toBeInTheDocument();
   });
 
@@ -333,28 +343,30 @@ describe('RunScreen', () => {
     expect(await screen.findByText('The review report is not available.')).toBeInTheDocument();
   });
 
-  it('shows the tasks of a finished split run once, in the summary', async () => {
+  it('shows the tasks of a finished split run in the Subtasks tab, which it opens on', async () => {
     const tasks = [
       { id: 't1', index: 0, title: 'First task', files: [], proof: 'passes', depends: [], status: 'merged' as const },
     ];
     vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'done', tasks }));
     render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
 
-    await screen.findByRole('region', { name: 'Summary' });
+    expect(await screen.findByRole('tab', { name: /Subtasks/, selected: true })).toBeInTheDocument();
     expect(screen.getAllByRole('region', { name: 'Tasks' })).toHaveLength(1);
-    expect(
-      within(screen.getByRole('region', { name: 'Summary' })).getByRole('region', { name: 'Tasks' }),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Summary' })).toBeNull();
   });
 
-  it('opens the requirements step from the title of a finished run', async () => {
+  it('opens the brief tab on its Brief part from the title and keeps the chosen step', async () => {
     const user = userEvent.setup({ delay: null });
-    render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
+    window.history.pushState(null, '', '/runs/run-1/implement?tab=status&part=plan');
+    render(<RunScreen runKey="run-1" brief={(flow) => <p>brief of {flow.key}</p>} />, { wrapper: Wrapper });
 
     await user.click(await screen.findByRole('button', { name: 'Run one' }));
 
-    await waitFor(() => expect(getStep).toHaveBeenCalledWith('run-1', 'requirements'));
-    expect(screen.queryByRole('region', { name: 'Summary' })).not.toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe('?tab=brief'));
+    expect(window.location.pathname).toBe('/runs/run-1/implement');
+    expect(getStep).not.toHaveBeenCalledWith('run-1', 'requirements');
+    expect(await screen.findByRole('tab', { name: 'Brief & plan', selected: true })).toBeInTheDocument();
+    expect(await screen.findByText('brief of run-1')).toBeInTheDocument();
   });
 
   it('opens the step the path names, and a picked step is a history entry that Back undoes', async () => {
@@ -403,21 +415,45 @@ describe('RunScreen', () => {
   });
 });
 
-describe('RunScreen conversation column', () => {
+describe('RunScreen step panel', () => {
   mediaWidth(1280);
 
-  it('stays under the flow board and next to the page of the run, on the summary and on a selected step', async () => {
-    const user = userEvent.setup({ delay: null });
+  it('puts the panel under the board with no conversation column, no Widen and nothing in between', async () => {
+    window.history.pushState(null, '', '/runs/run-1');
+    vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'running' }));
     render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
     const board = await screen.findByRole('button', { name: /^implement/ });
-    const column = screen.getByRole('complementary', { name: 'Conversation' });
+    const panel = (await screen.findByRole('tablist')).closest('.MuiPaper-root') as HTMLElement;
 
-    expect(board.compareDocumentPosition(column) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    await user.click(board);
-    expect(await screen.findByRole('complementary', { name: 'Conversation' })).toBe(column);
+    expect(screen.queryByRole('complementary', { name: /Conversation/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Widen|Narrow/ })).toBeNull();
+    expect(panel.previousElementSibling).toContainElement(board);
+    expect(panel).toHaveStyle({ width: '100%' });
   });
 
-  it('shows a planned run as the run page it will be: its header, the board of steps with none started, and the conversation', async () => {
+  it('reads no step events when the page opens, and reads them once when Output opens', async () => {
+    const user = userEvent.setup({ delay: null });
+    window.history.pushState(null, '', '/runs/run-1/implement');
+    vi.mocked(getFlow).mockResolvedValue(flowView({ status: 'running' }));
+    vi.mocked(getStep).mockResolvedValue(stepView({ eventsCursor: 4, visits: [visitView()] }));
+    render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
+    await screen.findByRole('tab', { name: 'Status', selected: true });
+    await waitFor(() => expect(getStep).toHaveBeenCalledWith('run-1', 'implement'));
+    expect(getStepEvents).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('tab', { name: /^Output/ }));
+    await waitFor(() => expect(getStepEvents).toHaveBeenCalled());
+    const reads = vi.mocked(getStepEvents).mock.calls.length;
+    await user.click(screen.getByRole('tab', { name: 'Status' }));
+    await user.click(screen.getByRole('tab', { name: /^Output/ }));
+
+    expect(vi.mocked(getStepEvents).mock.calls).toHaveLength(reads);
+    expect(window.location.search).toBe('?tab=output');
+  });
+
+  it('shows a planned run as the run page it will be: its header, the board with none started, and the planner', async () => {
+    const user = userEvent.setup({ delay: null });
+    window.history.pushState(null, '', '/runs/run-1');
     vi.mocked(getFlow).mockResolvedValue(
       flowView({
         status: 'waiting',
@@ -429,8 +465,7 @@ describe('RunScreen conversation column', () => {
           { phase: 'planning', steps: [{ name: 'requirements', status: 'waiting', current: true, attempts: 0 }] },
           { phase: 'implementation', steps: [{ name: 'implement', status: 'waiting', current: false, attempts: 0 }] },
         ],
-        conversation: { composer: 'plan', replying: false, entries: [], revisions: [], questions: [] },
-        brief: { text: 'Do it', planned: true, instructions: [], task: null, plannerChange: null },
+        brief: { planned: true },
         dependsOn: [{ key: 'run-3', slug: 'f95', merged: false }],
       }),
     );
@@ -438,86 +473,109 @@ describe('RunScreen conversation column', () => {
 
     expect(await screen.findByRole('heading', { name: 'Run one' })).toBeInTheDocument();
     expect(screen.getByText(/Waiting to start · after/, { selector: 'p' })).toHaveTextContent('after f95');
-    expect(screen.getByRole('button', { name: 'Brief' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Brief' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^requirements/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^implement/ })).toBeInTheDocument();
-    const column = screen.getByRole('complementary', { name: 'Conversation' });
-    expect(within(column).getByRole('textbox')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Planner' }));
+    expect(await screen.findByRole('textbox', { name: 'Message to the planner' })).toBeInTheDocument();
   });
 
-  it('puts the conversation and the step window side by side in one row under the board', async () => {
-    vi.mocked(getFlow).mockResolvedValue(
-      flowView({
-        status: 'waiting',
-        state: 'waiting',
-        conversation: { composer: 'plan', replying: false, entries: [], revisions: [], questions: [] },
-      }),
-    );
-    const user = userEvent.setup({ delay: null });
-    render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
-    const board = await screen.findByRole('button', { name: /^implement/ });
-    await user.click(board);
-    const column = await screen.findByRole('complementary', { name: 'Conversation' });
-    const row = screen.getByTestId('step-row');
-
-    expect(row).not.toContainElement(board);
-    expect(row.children).toHaveLength(2);
-    expect(row.children[1]).toBe(column);
-    expect(row).toHaveStyle({ alignItems: 'flex-start' });
-    expect(column).toHaveStyle({ alignSelf: 'flex-start' });
-    expect(column).not.toHaveStyle({ marginTop: '16px' });
-    expect(within(column).getByRole('textbox')).toBeInTheDocument();
-  });
-
-  it('widens the conversation over the step window, narrows it back, and keeps the choice after a reload', async () => {
-    localStorage.clear();
-    const user = userEvent.setup({ delay: null });
-    const first = render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
-    const board = await screen.findByRole('button', { name: /^implement/ });
-    await user.click(board);
-    const row = screen.getByTestId('step-row');
-    expect(row.children).toHaveLength(2);
-
-    await user.click(screen.getByRole('button', { name: 'Widen' }));
-    expect(row.children).toHaveLength(1);
-    expect(screen.getByRole('complementary', { name: 'Conversation' })).toHaveStyle({ flex: '1 1 0%' });
-
-    first.unmount();
-    render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
-    expect(await screen.findByRole('button', { name: 'Narrow' })).toBeInTheDocument();
-    expect(screen.getByTestId('step-row').children).toHaveLength(1);
-
-    await user.click(screen.getByRole('button', { name: 'Narrow' }));
-    await waitFor(() => expect(screen.getByTestId('step-row').children).toHaveLength(2));
-
-    await user.click(screen.getByRole('button', { name: 'Widen' }));
-    expect(screen.getByTestId('step-row').children).toHaveLength(1);
-    await user.click(screen.getByRole('button', { name: /^implement/ }));
-    expect(screen.getByTestId('step-row').children).toHaveLength(2);
-    localStorage.clear();
-  });
-
-  it('asks nothing through an answer form: a question is answered in the message box', async () => {
+  it('opens a run with an open question on Planner with its count, and answers it in the message box', async () => {
+    window.history.pushState(null, '', '/runs/run-1');
     vi.mocked(getFlow).mockResolvedValue(
       flowView({
         status: 'waiting',
         state: 'waiting',
         resume: 'need-answers',
         items: [{ kind: 'question', id: 'q1', label: 'Which database?', answer: '' }],
-        conversation: {
-          composer: 'plan',
-          replying: false,
-          entries: [],
-          revisions: [],
-          questions: [{ kind: 'question', id: 'q1', text: 'Which database?', answer: '' }],
-        },
       }),
     );
+    vi.mocked(getConversation).mockResolvedValue({
+      composer: 'plan',
+      replying: false,
+      entries: [],
+      revisions: [],
+      questions: [{ kind: 'question', id: 'q1', text: 'Which database?', answer: '' }],
+    });
     render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
 
+    expect(await screen.findByRole('tab', { name: 'Planner 1', selected: true })).toBeInTheDocument();
     expect(await screen.findByText('Question for you')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
+  });
+});
+
+describe('the tabs of the run page', () => {
+  mediaWidth(1280);
+
+  /** The queries the page has asked the server to watch under a name, in order; null is a stopped watch. */
+  const watches = (name: string): unknown[] =>
+    emitted.mock.calls.filter(([event]) => event === name).map(([, query]) => query);
+
+  it('reads the page and its step, then Output once, then Planner once, and nothing when going back', async () => {
+    resetFakeSocket();
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(getFlow).mockResolvedValue(
+      flowView({
+        status: 'running',
+        currentStep: 'implement',
+        phases: [
+          { phase: 'implementation', steps: [{ name: 'implement', status: 'running', current: true, attempts: 1 }] },
+        ],
+      }),
+    );
+    vi.mocked(getStep).mockResolvedValue(
+      stepView({
+        visits: [visitView({ status: 'running', attemptId: 'attempt-1', model: 'claude-opus' })],
+        eventsCursor: 3,
+      }),
+    );
+    vi.mocked(getStepEvents).mockResolvedValue({
+      events: [stepEvent(1, { kind: 'agent.message', text: 'Starting on the plan.', chars: 21 })],
+      next: null,
+    });
+    vi.mocked(getRunTranscript).mockResolvedValue(transcriptPage([]));
+    render(<RunScreen runKey="run-1" brief={(flow) => <p>brief of {flow.key}</p>} />, { wrapper: Wrapper });
+    await screen.findByRole('tab', { name: 'Status', selected: true });
+    act(() => receive('connect'));
+    await waitFor(() => expect(watches('step').length).toBeGreaterThan(0));
+    const stepWatches = watches('step').length;
+
+    expect(getFlow).toHaveBeenCalledTimes(1);
+    expect(getStep).toHaveBeenCalledTimes(1);
+    expect(getStepEvents).not.toHaveBeenCalled();
+    expect(getRunTranscript).not.toHaveBeenCalled();
+    expect(getConversation).not.toHaveBeenCalled();
+    expect(watches('transcript')).toEqual([]);
+    expect(watches('conversation')).toEqual([]);
+
+    await user.click(screen.getByRole('tab', { name: /^Output/ }));
+    await waitFor(() =>
+      expect(watches('transcript')).toEqual([{ key: 'run-1', step: 'implement', attempt: 'attempt-1' }]),
+    );
+    expect(getStepEvents).toHaveBeenCalledTimes(1);
+    expect(getRunTranscript).toHaveBeenCalledTimes(1);
+    expect(getConversation).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('tab', { name: /^Planner/ }));
+    await waitFor(() => expect(watches('conversation')).toEqual(['run-1']));
+    expect(getConversation).toHaveBeenCalledTimes(1);
+    expect(getStepEvents).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('tab', { name: 'Status' }));
+    await user.click(screen.getByRole('tab', { name: /^Output/ }));
+    await user.click(screen.getByRole('tab', { name: /^Planner/ }));
+    await user.click(screen.getByRole('tab', { name: 'Status' }));
+
+    expect(getFlow).toHaveBeenCalledTimes(1);
+    expect(getStep).toHaveBeenCalledTimes(1);
+    expect(getStepEvents).toHaveBeenCalledTimes(1);
+    expect(getConversation).toHaveBeenCalledTimes(1);
+    expect(getRunTranscript).toHaveBeenCalledTimes(1);
+    expect(watches('transcript')).toHaveLength(1);
+    expect(watches('conversation')).toEqual(['run-1']);
+    expect(watches('step')).toHaveLength(stepWatches);
   });
 });
 
@@ -542,7 +600,6 @@ describe('RunScreen on a phone', () => {
           },
           { phase: 'ci', steps: [{ name: 'pipeline', status: 'idle', current: false, attempts: 0 }] },
         ],
-        conversation: { composer: 'plan', replying: false, entries: [], revisions: [], questions: [] },
         relaunches: [
           {
             at: '2026-01-01T00:00:00.000Z',
@@ -557,7 +614,7 @@ describe('RunScreen on a phone', () => {
     render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
     const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByRole('button', { name: /^checks/ }));
-    await user.click(await screen.findByRole('button', { name: /^Open the conversation/ }));
+    await user.click(await screen.findByRole('tab', { name: 'Planner' }));
 
     expect(await screen.findByText(`${sentence} · checks and CI run again`)).toBeInTheDocument();
     expect(await screen.findByText(`${sentence}: checks and CI run again`)).toBeInTheDocument();

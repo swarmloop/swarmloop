@@ -6,7 +6,7 @@ import { mergeHow } from './merge-method';
 function hostAllowing(methods: MergeMethod[]): FakeBacklogHost {
   const fake = new FakeBacklogHost();
   fake.addProject('acme/web', 'main', 'web-head');
-  jest.spyOn(fake, 'readMergeMethods').mockResolvedValue({ methods, httpCalls: [] });
+  jest.spyOn(fake, 'readMergeMethods').mockResolvedValue({ methods });
   return fake;
 }
 

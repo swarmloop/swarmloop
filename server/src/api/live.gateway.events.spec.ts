@@ -13,7 +13,7 @@ import { noBacklogLive, noDone, noPush, noStats, noUsage } from './live.gateway.
 const auth = {} as AuthService;
 
 describe('LiveGateway events', () => {
-  function stored(seq: number, step: string, attemptId = 'attempt-1'): StepEvent {
+  function stored(seq: number, step: string, attemptId = 'attempt-1', kind = 'attempt.finished'): StepEvent {
     return {
       payloadVersion: 1,
       eventId: `event-${seq}`,
@@ -23,7 +23,7 @@ describe('LiveGateway events', () => {
       seq,
       occurredAt: '2026-01-01T00:00:00.000Z',
       parentSpanId: null,
-      kind: 'attempt.finished',
+      kind,
       route: 'ok',
       summary: 'done',
     } as StepEvent;
@@ -133,21 +133,40 @@ describe('LiveGateway events', () => {
     }
   });
 
-  it('reads no step view again for the events of a window', async () => {
+  it('reads the step view again only for the run and steps that started or finished a command or started an attempt', async () => {
     jest.useFakeTimers();
     try {
       const { hub, gateway, watches } = setup();
-      let reads = 0;
-      const read = () => {
-        reads += 1;
-        return Promise.resolve({ part: { view: {} }, state: {} });
-      };
-      watches.define('step', { first: read, next: read });
-      watches.connect({ id: 'socket-1', login: null, emit: () => undefined });
-      await watches.watch('socket-1', 'step', { key: 'run-1', step: 'implement' });
-      hub.appended({ key: 'run-1', events: [stored(1, 'implement')] });
+      const asked: string[] = [];
+      watches.define('step', {
+        first: () => Promise.resolve({ part: { view: {} }, state: 0 }),
+        next: (query) => {
+          asked.push(JSON.stringify(query));
+          return Promise.resolve(null);
+        },
+      });
+      const queries = [
+        { key: 'run-1', step: 'implement' },
+        { key: 'run-1', step: 'commit' },
+        { key: 'run-1', step: 'plan' },
+        { key: 'run-1', step: 'checks' },
+        { key: 'run-2', step: 'implement' },
+      ];
+      queries.forEach((_query, index) => {
+        watches.connect({ id: `socket-${index}`, login: null, emit: () => undefined });
+      });
+      await Promise.all(queries.map((query, index) => watches.watch(`socket-${index}`, 'step', query)));
+      hub.appended({
+        key: 'run-1',
+        events: [
+          stored(1, 'implement', 'attempt-1', 'command.started'),
+          stored(2, 'commit', 'attempt-1', 'agent.message'),
+          stored(3, 'plan', 'attempt-1', 'attempt.started'),
+          stored(4, 'checks', 'attempt-1', 'command.finished'),
+        ],
+      });
       await jest.advanceTimersByTimeAsync(500);
-      expect(reads).toBe(1);
+      expect(asked).toEqual([queries[0], queries[2], queries[3]].map((query) => JSON.stringify(query)));
       await gateway.onModuleDestroy();
     } finally {
       jest.useRealTimers();

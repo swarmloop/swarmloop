@@ -38,6 +38,18 @@ describe('FlowBoard', () => {
     expect(screen.getByText('Waiting for a place')).toBeInTheDocument();
   });
 
+  it('draws the phase columns and the return lines in one bordered card', () => {
+    const returns: FlowView['returns'] = [
+      { counter: 'review', from: 'code-review', to: 'implement', count: 2, words: 'Code review sent it back' },
+    ];
+    const { container } = render(<FlowBoard phases={phases} returns={returns} selected={null} onSelect={vi.fn()} />);
+
+    const card = screen.getByTestId('board-card');
+    expect(card).toContainElement(container.querySelector('[data-phase-grid]'));
+    expect(card).toContainElement(screen.getByText('implementation'));
+    expect(getComputedStyle(card).borderTopWidth).toBe('1px');
+  });
+
   it('shows the phase headings', () => {
     render(<FlowBoard phases={phases} returns={[]} selected={null} onSelect={vi.fn()} />);
 
@@ -225,8 +237,8 @@ describe('FlowBoard', () => {
 
     expect(
       screen.getByLabelText('code review → implement · once · Code review sent it back: requirements, quality'),
-    ).toHaveTextContent(/^code review×1$/);
-    expect(screen.getByLabelText('checks → implement · 2 times')).toHaveTextContent(/^checks×2$/);
+    ).toHaveTextContent(/^code review sent it back×1$/);
+    expect(screen.getByLabelText('checks → implement · 2 times')).toHaveTextContent(/^checks sent it back×2$/);
     expect(container.textContent).not.toMatch(/review_|npm test|implement\s*·/);
     await user.hover(screen.getByRole('button', { name: /implement/ }));
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
@@ -297,7 +309,7 @@ describe('FlowBoard', () => {
 
     expect(
       screen.getByLabelText('pipeline → implement · 3 times · CI sent it back: merge conflict: automatic rebase'),
-    ).toHaveTextContent(/^pipeline×3$/);
+    ).toHaveTextContent(/^pipeline sent it back×3$/);
     const pipeline = screen.getByRole('button', { name: /pipeline/ });
     expect(within(pipeline).getByText('will run again')).toBeInTheDocument();
     expect(
@@ -361,6 +373,14 @@ describe('FlowBoard', () => {
       const skipped = card.querySelector('[data-part="skipped"]');
       expect(skipped).toHaveStyle({ flexGrow: '4' });
       expect(skipped).toHaveStyle({ backgroundColor: statusColor('skipped') });
+    });
+
+    it('reads skipped with no bar and no 0/0 when no command of the attempt ran', () => {
+      const card = draw(Array<CheckCommandView['status']>(4).fill('skipped'));
+
+      expect(within(card).getByText('skipped')).toBeInTheDocument();
+      expect(within(card).queryByText('0/0')).toBeNull();
+      expect(card.querySelector('[data-part]')).toBeNull();
     });
 
     it('does not say it waits while a command runs', () => {

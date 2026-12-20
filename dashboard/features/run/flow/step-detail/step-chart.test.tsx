@@ -84,12 +84,45 @@ describe('StepChart', () => {
       />,
     );
 
-    const line = screen.getByRole('button', { name: 'Resources: 2.6 cores avg · 6.8 peak · 4 GB peak' });
+    const line = screen.getByRole('button', { name: 'Resources' });
     expect(line).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('img', { name: 'CPU and memory' })).toBeInTheDocument();
     await user.click(line);
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('img')).toBeNull();
+  });
+
+  it('draws Resources as one card: the title row holds the figures and the legend, the sentence sits under the chart', () => {
+    render(
+      <StepChart
+        visit={visitView({
+          status: 'done',
+          cpuAvg: 262,
+          cpuPeak: 680,
+          memPeak: 4107.3 * 1024 * 1024,
+          samples: minute(3),
+        })}
+      />,
+    );
+
+    const card = screen.getByRole('region', { name: 'Resources' });
+    expect(within(card).getByText('2.6 cores avg · 6.8 peak · 4 GB peak')).toBeInTheDocument();
+    const legend = within(card).getByText('cores');
+    expect(within(card).getByText('memory')).toBeInTheDocument();
+    expect(within(screen.getByRole('img', { name: 'CPU and memory' })).queryByText('cores')).toBeNull();
+    expect(legend.compareDocumentPosition(screen.getByRole('img', { name: 'CPU and memory' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(
+      within(card).getByText('The agent took 0.8 cores and 200 KB on average; the rest is the commands it ran.'),
+    ).toBeInTheDocument();
+  });
+
+  it('says how to read the axes when the step sampled no agent', () => {
+    const samples = minute(2).map((sample) => ({ ...sample, source: '0' }));
+    render(<StepChart visit={visitView({ status: 'done', samples })} />);
+
+    expect(screen.getByText('CPU in cores on the left, memory on the right, dashed.')).toBeInTheDocument();
   });
 
   it('puts CPU in cores on the left and memory on the right of one chart', () => {
@@ -157,7 +190,7 @@ describe('StepChart', () => {
     ];
     render(<StepChart visit={visitView({ status: 'running', samples })} />);
 
-    expect(screen.getByRole('button', { name: /^Resources:/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Resources' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('img', { name: 'CPU and memory' })).toBeInTheDocument();
   });
 
@@ -172,7 +205,7 @@ describe('StepChart', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: /^Resources:/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Resources' })).toBeInTheDocument();
   });
 
   it('draws the step total only when asked, without a line for each command', () => {
@@ -183,7 +216,8 @@ describe('StepChart', () => {
     ];
     render(<StepChart total visit={visitView({ status: 'done', durationMs: 120_000, samples })} />);
 
-    expect(screen.getAllByText(`total 0.3 cores · ${memory(300)}`)).toHaveLength(1);
+    expect(screen.getAllByText('cores')).toHaveLength(1);
+    expect(screen.getAllByText('memory')).toHaveLength(1);
     expect(screen.queryByText(/command 0/)).toBeNull();
   });
 

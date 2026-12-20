@@ -165,7 +165,6 @@ export class ConnectionsService {
       this.clock,
       `${api}/user/installations/${found.id}/repositories/${id}`,
       this.headers(host, token),
-      [],
       { method: 'PUT', body: '' },
     );
     if (!id || response.status >= 400) {
@@ -190,7 +189,7 @@ export class ConnectionsService {
       return this.broken(row);
     }
     const endpoints = this.endpoints(host);
-    const response = await request(this.clock, endpoints.token, JSON_HEADERS, [], {
+    const response = await request(this.clock, endpoints.token, JSON_HEADERS, {
       method: 'POST',
       body: JSON.stringify({
         client_id: app.clientId,
@@ -280,7 +279,7 @@ export class ConnectionsService {
   }
 
   private async send(url: string, host: ProviderName, token: string): Promise<unknown> {
-    const response = await request(this.clock, url, this.headers(host, token), []);
+    const response = await request(this.clock, url, this.headers(host, token));
     if (response.status >= 400) {
       throw new SwarmloopError(`${host} answered ${response.status}`);
     }

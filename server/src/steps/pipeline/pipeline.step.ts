@@ -126,7 +126,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     if (recorded.length === 0) {
       throw new SwarmloopError('pipeline ref is missing');
     }
-    const records = await atBranchHeads(host, recorded, ctx.calls);
+    const records = await atBranchHeads(host, recorded);
     const waited = await ctx.activity(
       ciTitle(records),
       () => this.firstLookAndWait(ctx, env, records, host),
@@ -157,7 +157,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
   private async scopeOf(ctx: StepContext, records: PipelineRef[], host: CodeHost): Promise<CiScope> {
     assertNotStopped(this.runStop, ctx.opened.run.key);
     const kept = await dropNoCi(host, records);
-    return { ...kept, seen: await loadSeen(kept.records, ctx.calls, host, false) };
+    return { ...kept, seen: await loadSeen(kept.records, host, false) };
   }
 
   private async withFacts(ctx: StepContext, result: StepResult, seen: Seen[]): Promise<StepResult> {
@@ -197,7 +197,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     host: CodeHost,
     reruns = 0,
   ): Promise<StepResult> {
-    const { opened, calls } = ctx;
+    const { opened } = ctx;
     if (verdict === 'unstarted') {
       return this.infra(ctx, env, scope, seen, 'CI_NOT_RUN', host, reruns);
     }
@@ -207,10 +207,9 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     if (verdict === 'wait') {
       const settled = await cancelRunning({
         seen,
-        calls,
         env,
         host,
-        load: (jobs) => loadSeen(scope.records, calls, host, jobs),
+        load: (jobs) => loadSeen(scope.records, host, jobs),
         awakeTime: () => this.awakeTime(env),
       });
       if (!settled.traces) {

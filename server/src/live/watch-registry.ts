@@ -36,6 +36,8 @@ interface Held {
   gone: boolean;
   /** The calls of this watch run one after another, so its parts keep their order. */
   tail: Promise<void>;
+  /** The call that has not started yet. A call asked for before it starts reads the answer as of its own start, so it is this one. */
+  queued: Promise<void> | null;
 }
 
 /** The names whose watches are held for each query; every other name holds one watch for each socket. */
@@ -89,7 +91,16 @@ export class LiveWatches {
     if (replaced) {
       replaced.gone = true;
     }
-    const watch: Held = { socket, name, query, kept: undefined, ready: false, gone: false, tail: Promise.resolve() };
+    const watch: Held = {
+      socket,
+      name,
+      query,
+      kept: undefined,
+      ready: false,
+      gone: false,
+      tail: Promise.resolve(),
+      queued: null,
+    };
     watches.set(key, watch);
     return this.step(watch);
   }
@@ -131,9 +142,19 @@ export class LiveWatches {
     await Promise.all(due.map((watch) => this.step(watch)));
   }
 
-  /** One call of a watch's definition after the calls before it: the whole view until one was sent, then what changed. */
+  /**
+   * One call of a watch's definition after the calls before it: the whole view until one was sent, then what changed.
+   * A call asked for while another waits to start is that one, so a slow read never leaves a queue behind it.
+   */
   private step(watch: Held): Promise<void> {
-    const call = watch.tail.then(() => this.send(watch));
+    if (watch.queued) {
+      return watch.queued;
+    }
+    const call = watch.tail.then(() => {
+      watch.queued = null;
+      return this.send(watch);
+    });
+    watch.queued = call;
     watch.tail = call;
     return call;
   }

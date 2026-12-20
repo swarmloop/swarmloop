@@ -28,7 +28,7 @@ interface Pass {
  * once it finished long ago. A run is finished by the one rule of `runFinish`; a merged, closed or skipped run is freed
  * at once, the rest after its age. A run that is not finished keeps everything. The run row, its step summaries,
  * documents, branches, refs, sessions and the stored chat ids stay, so a run can always be picked up again; the heavy
- * detail rows (step events, call texts, samples, HTTP calls) go with its folder. The one other row that goes is a
+ * detail rows (step events, call texts, samples) go with its folder. The one other row that goes is a
  * command of no run (creating a repository, refreshing the remote list) that ended long ago.
  */
 @Injectable()

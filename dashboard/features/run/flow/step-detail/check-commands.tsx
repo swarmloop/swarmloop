@@ -33,6 +33,9 @@ export function CheckCommands({
   }
   return (
     <Box sx={{ mt: 2, minWidth: 0, overflowX: 'auto' }}>
+      <Typography variant="overline" color="text.secondary" sx={{ display: 'block' }}>
+        {`Checks of attempt ${visit?.attempt ?? 1} · ${commands.length}`}
+      </Typography>
       {repos.map((repo) => (
         <Box key={repo} component="ul" aria-label={repos.length > 1 ? repo : 'Check commands'} sx={{ m: 0, p: 0 }}>
           {repos.length > 1 ? (

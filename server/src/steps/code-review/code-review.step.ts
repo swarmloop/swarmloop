@@ -154,7 +154,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
   }
 
   protected override failureVisit(): Partial<VisitDraft> {
-    return { mode: 'ask', samples: [], httpCalls: [] };
+    return { mode: 'ask', samples: [] };
   }
 
   /** The review ends its own visit, so `work` hands the closed result back through `VisitLeftOpen`. */

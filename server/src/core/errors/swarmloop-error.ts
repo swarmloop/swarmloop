@@ -74,7 +74,6 @@ export class HostUnavailable extends SwarmloopError {
     readonly detail: string,
     /** When the next automatic try happens, UTC, ISO 8601. */
     readonly retryAt: string,
-    readonly httpCalls: HttpCallDraft[] = [],
   ) {
     super(`${host} did not answer: ${detail}; next try at ${retryAt}`, {
       code: ERROR_CODES.HOST_UNAVAILABLE,
@@ -97,7 +96,8 @@ export function isUsageLimit(error: unknown): error is RuntimeLimit {
 export class FetchFailed extends SwarmloopError {
   constructor(
     message: string,
-    readonly httpCalls: HttpCallDraft[] = [],
+    /** The HTTP status of the call that failed; null when no response came. */
+    readonly status: number | null = null,
   ) {
     super(message);
     this.name = 'FetchFailed';
@@ -106,42 +106,30 @@ export class FetchFailed extends SwarmloopError {
 
 /** The code host refused a merge because the branch conflicts with its target. */
 export class MergeConflict extends FetchFailed {
-  constructor(message: string, httpCalls: HttpCallDraft[] = []) {
-    super(message, httpCalls);
+  constructor(message: string, status: number | null = null) {
+    super(message, status);
     this.name = 'MergeConflict';
   }
 }
 
 /** The code host refused to open a request because the branch has no commit its target does not have. */
 export class NothingToMerge extends FetchFailed {
-  constructor(message: string, httpCalls: HttpCallDraft[] = []) {
-    super(message, httpCalls);
+  constructor(message: string, status: number | null = null) {
+    super(message, status);
     this.name = 'NothingToMerge';
   }
 }
 
 export class IssueNotFound extends FetchFailed {
-  constructor(message: string, httpCalls: HttpCallDraft[] = []) {
-    super(message, httpCalls);
+  constructor(message: string, status: number | null = null) {
+    super(message, status);
     this.name = 'IssueNotFound';
   }
 }
 
 export class PasteNeeded extends SwarmloopError {
-  constructor(
-    readonly url: string,
-    readonly httpCalls: HttpCallDraft[] = [],
-  ) {
+  constructor(readonly url: string) {
     super(`paste needed for ${url}`);
     this.name = 'PasteNeeded';
   }
-}
-
-export interface HttpCallDraft {
-  provider: string;
-  method: string;
-  url: string;
-  statusCode: number | null;
-  durationMs: number;
-  error: string | null;
 }

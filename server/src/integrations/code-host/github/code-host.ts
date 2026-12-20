@@ -1,5 +1,4 @@
 import type { Clock } from '../../../core/clock';
-import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import { FetchFailed, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import type { request } from '../../http';
 import { withRetries } from '../../http';
@@ -26,10 +25,6 @@ export class GithubCodeHost extends GithubCi {
 
   pushRejection(lines: string[]): string | undefined {
     return githubRules.pushRejection(lines);
-  }
-
-  classifyCall(url: string): string | null {
-    return githubRules.classifyCall(url);
   }
 
   constructor(env: CodeHostEnv, clock: Clock) {
@@ -72,14 +67,12 @@ export class GithubCodeHost extends GithubCi {
   }
 
   async diagnoseMissingPipeline(ref: PipelineRef): Promise<PipelineDiagnosis> {
-    const calls: HttpCallDraft[] = [];
     try {
       const { root, headers } = this.credentials();
       const owner = ref.project.split('/')[0] ?? '';
       const pulls = await this.readJson(
         `${root}/repos/${repoPath(ref.project)}/pulls?state=all&head=${encodeURIComponent(`${owner}:${ref.ref}`)}&per_page=100`,
         headers,
-        calls,
       );
       if (!Array.isArray(pulls)) {
         throw new SwarmloopError('github pipeline diagnosis failed');
@@ -88,46 +81,42 @@ export class GithubCodeHost extends GithubCi {
         (pull) => pull.head?.ref === ref.ref && (!ref.sha || pull.head.sha === ref.sha),
       );
       if (!found?.number) {
-        return { reason: null, httpCalls: calls };
+        return { reason: null };
       }
       const pull = (await this.readJson(
         `${root}/repos/${repoPath(ref.project)}/pulls/${found.number}`,
         headers,
-        calls,
       )) as GithubPull;
       const link = pull.html_url ?? `PR #${found.number}`;
       if (pull.head && (pull.head.ref !== ref.ref || (ref.sha && pull.head.sha !== ref.sha))) {
-        return { reason: null, httpCalls: calls };
+        return { reason: null };
       }
       if (pull.state === 'closed') {
         return {
           reason: `${link} is closed; pull_request CI will not start for new pushes.`,
           code: 'closed',
-          httpCalls: calls,
         };
       }
       if (pull.mergeable === false || pull.mergeable_state === 'dirty') {
         return {
           reason: `${link} has merge conflicts with its base branch; GitHub does not start pull_request CI until they are resolved. Rebase this run onto the latest base.`,
           code: ref.sha && pull.head?.sha === ref.sha && pull.state === 'open' ? 'merge-conflict' : undefined,
-          httpCalls: calls,
         };
       }
-      return { reason: null, httpCalls: calls };
+      return { reason: null };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readJobTrace(project: string, jobId: number): Promise<{ trace: string; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readJobTrace(project: string, jobId: number): Promise<{ trace: string }> {
     try {
       const { root: api, headers } = this.credentials();
       const url = `${api}/repos/${repoPath(project)}/actions/jobs/${jobId}/logs`;
       const apiHost = this.apiHost();
       const response = await withRetries(
         async () => {
-          const result = await this.hostRequest(url, headers, calls);
+          const result = await this.hostRequest(url, headers);
           if ((result.status === 403 || result.status === 404) && new URL(result.url).hostname !== apiHost) {
             throw new LogLagging(result);
           }
@@ -140,28 +129,27 @@ export class GithubCodeHost extends GithubCi {
         }
         throw error;
       });
-      this.assertStatus(response, calls, 'github pipeline failed');
-      return { trace: response.body.toString('utf8'), httpCalls: calls };
+      this.assertStatus(response, 'github pipeline failed');
+      return { trace: response.body.toString('utf8') };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readAuthor(login: string): Promise<{ name: string | null; email: string | null; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readAuthor(login: string): Promise<{ name: string | null; email: string | null }> {
     try {
       const { root, headers } = this.credentials();
       const host = new URL(this.env.GITHUB_BASE_URL).hostname.toLowerCase();
-      const read = (url: string): Promise<unknown> => this.readJson(url, headers, calls);
+      const read = (url: string): Promise<unknown> => this.readJson(url, headers);
       const own = (url: string): Promise<unknown> =>
         read(url).catch((error: unknown) => {
           if (error instanceof FetchFailed) return null;
           throw error;
         });
       const author = await githubAuthor(read, own, root, login, host);
-      return { ...author, httpCalls: calls };
+      return author;
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 

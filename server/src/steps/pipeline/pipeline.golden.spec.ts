@@ -20,7 +20,7 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 import { expectGolden, recordingDocuments, traceRun } from '../../testing/step-trace.spec-helpers';
 import { RunRebase } from '../run-rebase';
 import { PipelineStep } from './pipeline.step';
-import { boot, call, job, one, seed, shot } from './pipeline.step.spec-helpers';
+import { boot, job, one, seed, shot } from './pipeline.step.spec-helpers';
 
 const KEY = 'PROJ-300';
 
@@ -68,7 +68,7 @@ describe('pipeline step golden traces', () => {
   it('passed: finishes the run', async () => {
     await golden(
       'passed',
-      jest.fn(() => Promise.resolve({ snapshot: shot('success', [job(8, 'lint', true)]), httpCalls: [call('GET')] })),
+      jest.fn(() => Promise.resolve({ snapshot: shot('success', [job(8, 'lint', true)]) })),
     );
   });
 
@@ -78,12 +78,9 @@ describe('pipeline step golden traces', () => {
       jest.fn(() =>
         Promise.resolve({
           snapshot: shot('failed', [job(7, 'unit', false), job(8, 'lint', true)]),
-          httpCalls: [call('GET')],
         }),
       ),
-      jest.fn((_project: string, jobId: number) =>
-        Promise.resolve({ trace: `log ${jobId}\n`, httpCalls: [call('GET')] }),
-      ),
+      jest.fn((_project: string, jobId: number) => Promise.resolve({ trace: `log ${jobId}\n` })),
     );
   });
 
