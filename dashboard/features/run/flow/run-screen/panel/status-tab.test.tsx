@@ -5,7 +5,6 @@ import { receive } from '../../../../../test/environment/fake-socket';
 import { getRunLogPage, getStep, getStepEvents } from '../../../../../lib/endpoints/endpoints';
 import type { CheckCommandView } from '@contract/api';
 import { runFilesView, stepView, visitView } from '../../../../../test/fixtures/fixtures';
-import { statusColor } from '../../../../../lib/appearance/theme';
 import { localTime } from '../../../../../lib/format/format';
 import { restartWaitSentence, NO_SAMPLES_AFTER_RESTART } from '@contract/states/restart-wait';
 import { LOG_CHUNK } from '../../../logs/paged-log';
@@ -76,7 +75,7 @@ describe('StatusTab', () => {
     expect(screen.queryByText(/sent it back/)).toBeNull();
   });
 
-  it('shows a cut attempt as interrupted in the neutral color with its sentence', async () => {
+  it('shows a cut attempt with the sentence of its interruption', async () => {
     const at = '2026-01-01T10:00:00.000Z';
     vi.mocked(getStep).mockResolvedValue(
       stepView({
@@ -96,8 +95,6 @@ describe('StatusTab', () => {
     detail({ runStatus: 'running' });
 
     const button = await screen.findByRole('button', { name: '1' });
-    expect(button).toHaveStyle({ color: statusColor('interrupted') });
-    expect(button).not.toHaveStyle({ color: statusColor('failed') });
     await userEvent.click(button);
 
     expect(

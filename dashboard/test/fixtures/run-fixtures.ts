@@ -77,6 +77,7 @@ export function runFlow(key: string = RUN_KEY): FlowView {
     eta: { leftMs: 5 * 3_600_000 + 45 * 60_000, doneAt: '2026-01-01T17:45:00.000Z' },
     files: runFiles(),
     sentence: `Title of ${key} is running.`,
+    backlog: { name: 'swarmloop', milestone: 6, fixesMain: 'swarmloop' },
     startedBy: 'inshop',
     mainAtStart: [{ repository: 'swarmloop', state: 'red' }],
     stepStartedAt: '2026-01-01T11:31:00.000Z',
@@ -105,6 +106,8 @@ export function runFlow(key: string = RUN_KEY): FlowView {
         count: 4,
         from: 'code-review',
         to: 'implement',
+        why: 'The task stays unmet while implement changes nothing. It first runs the whole server suite the way CI does, under seeds 1, 20260101 and 987654321, and fixes a test that fails in the full run but passes alone. Only when nothing turns red does it report that it found no cause.',
+        at: '2026-01-01T09:06:00.000Z',
         words: 'Code review sent it back: requirements, code',
       },
     ],
@@ -117,7 +120,10 @@ export function runFiles(): RunFilesView {
   const own = (path: string | undefined): string | undefined => path?.replace('/files/run-1/', `/files/${RUN_KEY}/`);
   return {
     ...view,
-    images: view.images.map((image) => ({ ...image, path: own(image.path) ?? image.path })),
+    // The running implement step has not drawn a screenshot yet, so its Status shows no picture block.
+    images: view.images
+      .filter((image) => image.step !== 'implement')
+      .map((image) => ({ ...image, path: own(image.path) ?? image.path })),
     attachments: view.attachments.map((file) => ({ ...file, path: own(file.path) })),
   };
 }

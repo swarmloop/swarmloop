@@ -59,7 +59,7 @@ export function StepNotice({
         >
           <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
             <Undo aria-hidden sx={{ fontSize: 18, color: 'error.main', alignSelf: 'center' }} />
-            <Typography sx={{ fontWeight: 600 }}>{title}</Typography>
+            <Typography sx={{ fontWeight: 600, fontSize: 14 }}>{title}</Typography>
             {sentBack.at ? (
               <Typography variant="caption" color="text.secondary">
                 {localTime(sentBack.at)}
@@ -75,13 +75,13 @@ export function StepNotice({
                 component="button"
                 type="button"
                 onClick={() => go({ path: runPath(runKey, { step: sentBack.from }) })}
-                sx={{ ml: 'auto', flexShrink: 0 }}
+                sx={{ ml: 'auto', flexShrink: 0, fontSize: 13 }}
               >
                 {`${SENDER_LINK[sentBack.from]} →`}
               </Link>
             ) : null}
           </Box>
-          {sentBack.why ? <Typography sx={{ mt: 1 }}>{sentBack.why}</Typography> : null}
+          {sentBack.why ? <Typography sx={{ mt: 1, fontSize: 14 }}>{sentBack.why}</Typography> : null}
         </Box>
       ) : null}
       {cause ? (

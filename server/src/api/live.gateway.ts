@@ -16,6 +16,7 @@ import { EventWindow } from './live-event-window';
 import { appendPartOf } from '../contract/views/live-parts';
 import type { StepEvent } from '../contract/steps/step-events';
 import { RunQueriesService } from './run-queries/run-queries.service';
+import { movesStepView } from './run-queries/watches/step-watch';
 import { LiveFlowRooms, room } from './live-flow-rooms';
 import { DoneLatelyService } from './done-lately/done-lately.service';
 import { BacklogLive } from './backlogs/backlog-live';
@@ -274,8 +275,8 @@ export class LiveGateway
 
   /**
    * The events a run appended in one window: one `events` message per step to the run room, and the transcript watches
-   * of the attempts they belong to take what is new. The step watches of the steps they belong to read their view
-   * again, so a live visit shows the command it runs now: the events after the view's cursor still arrive as these parts.
+   * of the attempts they belong to take what is new. The step watches of the steps with a command that started or
+   * finished, or an attempt that started, read their view again, so a live visit shows the command it runs now.
    */
   private sendEvents(key: string, events: StepEvent[]): void {
     const bySeq = [...events].sort((left, right) => left.seq - right.seq);
@@ -290,10 +291,11 @@ export class LiveGateway
       }
     }
     const attempts = new Set(bySeq.map((event) => `${event.step}\u0000${event.attemptId}`));
+    const moved = new Set<string>(bySeq.filter(movesStepView).map((event) => event.step));
     this.track(
       this.watches.refresh('step', (query) => {
         const { key: queryKey, step } = query as { key: string; step: string };
-        return queryKey === key && steps.has(step);
+        return queryKey === key && moved.has(step);
       }),
     );
     this.track(

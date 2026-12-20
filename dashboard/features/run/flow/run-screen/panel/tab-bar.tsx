@@ -35,7 +35,9 @@ function Counted({ word, count }: { word: string; count: string | null }): React
 const tabSx = {
   textTransform: 'none',
   fontSize: 14,
-  fontWeight: 500,
+  fontWeight: 400,
+  color: 'text.secondary',
+  '&.Mui-selected': { color: 'text.primary', fontWeight: 500 },
   minHeight: 40,
   minWidth: 0,
   px: 0,

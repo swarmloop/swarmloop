@@ -6,7 +6,7 @@ import Typography from '@mui/material/Typography';
 import type { commandSummary } from '../../check-commands';
 import type { StepView } from '@contract/api';
 import { checksStatusWord } from '../../check-commands';
-import { Description, StepActions, VisitMetrics, VisitSelector } from './step-header-parts';
+import { Description, ModelFigures, StepActions, VisitMetrics, VisitSelector } from './step-header-parts';
 
 export function StepHeader({
   runKey,
@@ -77,9 +77,7 @@ export function StepHeader({
           shownDuration={shownDuration}
           lead={
             server || !(view.descriptor.agent || view.descriptor.reviewers) ? null : (
-              <Box component="span">
-                <Description descriptor={view.descriptor} visit={visit} />
-              </Box>
+              <ModelFigures descriptor={view.descriptor} visit={visit} />
             )
           }
         />

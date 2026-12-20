@@ -2,6 +2,7 @@ import { useEffect, type ReactElement } from 'react';
 import type { FlowView } from '@contract/api';
 import { runPath, runViewOf } from '../../../../../lib/view-paths';
 import { useViewUrl } from '../../../../../lib/view-url';
+import { outputCountOf } from '../../../transcript/model/output-filters';
 import { useVisitLog } from '../../../logs/use-visit-log';
 import { documentsOf, useStepEvidence } from '../../step-detail/data';
 import { LoadEarlier } from '../../step-detail/parts';
@@ -38,7 +39,7 @@ function StepOutput({
   const loaded: LoadedStep | null = scope.loaded;
   const stored = useVisitLog(flow.key, step, loaded?.visit);
   const { events, eventsError, retryEvents, problems, issues } = useStepEvidence(flow.key, step, loaded?.view ?? null);
-  useEffect(() => onCount(events?.length ?? null), [events, onCount]);
+  useEffect(() => onCount(events ? outputCountOf(events) : null), [events, onCount]);
   // The latest plan change marks the added and changed items of the plan checklist.
   const planRevision = step === 'plan' ? (flow.planRevision ?? null) : undefined;
   const shown = loaded

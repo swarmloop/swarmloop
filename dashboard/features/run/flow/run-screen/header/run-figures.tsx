@@ -159,11 +159,7 @@ function Started({ flow, startedAt }: { flow: FlowView; startedAt: string | null
         <Box>
           {by}
           {by && red ? ' · ' : null}
-          {red ? (
-            <Box component="span" sx={{ color: 'error.main' }}>
-              main was red
-            </Box>
-          ) : null}
+          {red ? 'main was red' : null}
         </Box>
       ) : null}
     </Figure>

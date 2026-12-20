@@ -69,7 +69,7 @@ function chartSentence(samples: Sample[]): string {
   return `The agent took ${cores(mean((item) => item.cpu))} cores and ${memory(mean((item) => item.memory))} on average; the rest is the commands it ran.`;
 }
 
-/** The `Resources` card of a visit: its title with the averages and peaks and the legend on one row, the CPU and memory chart and one sentence under it; a click on the title folds the chart. */
+/** The `Resources` card of a visit: its title with the averages and peaks and the legend on one row, the CPU and memory chart and one sentence under it; a click on the title folds the chart, and its arrow shows on hover and focus. */
 function Resources({
   visit,
   samples,
@@ -90,10 +90,16 @@ function Resources({
         <ButtonBase
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
-          sx={{ gap: 0.5, fontSize: 14, fontWeight: 600 }}
+          sx={{
+            gap: 0.5,
+            fontSize: 14,
+            fontWeight: 600,
+            '& svg': { opacity: 0 },
+            '&:hover svg, &.Mui-focusVisible svg': { opacity: 1 },
+          }}
         >
-          <DisclosureIcon open={open} />
           Resources
+          <DisclosureIcon open={open} />
         </ButtonBase>
         <Typography color="text.secondary" sx={{ fontSize: 13 }}>
           {`${cores(visit.cpuAvg)} cores avg · ${cores(visit.cpuPeak)} peak · ${memory(visit.memPeak)} peak`}

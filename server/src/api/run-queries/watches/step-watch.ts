@@ -1,4 +1,5 @@
 import type { StepView } from '../../../contract/api';
+import type { StepEvent } from '../../../contract/steps/step-events';
 import { viewRead } from '../../../contract/views/live-parts';
 import { isSpendOnly, type LiveChange } from '../../../live/change';
 import type { WatchDefinition } from '../../../live/watch-registry';
@@ -27,6 +28,11 @@ function moves(change: LiveChange, query: { key: string; step: string }): boolea
     case 'loop':
       return false;
   }
+}
+
+/** True for a stored step event that moves the step view: a command that started or finished changes the command running now, and an attempt that started opens a visit. Any other event shows through the `events` and `transcript` messages. */
+export function movesStepView(event: StepEvent): boolean {
+  return event.kind === 'command.started' || event.kind === 'command.finished' || event.kind === 'attempt.started';
 }
 
 /** The watched step view: the whole view first, then the keys of the step route's answer that differ. */

@@ -64,6 +64,35 @@ describe('LiveWatches', () => {
     expect(watches.watching('signIn')).toBe(true);
   });
 
+  it('keeps one read waiting behind a slow one, however many refreshes are asked for', async () => {
+    const { watches, sent, join } = setup();
+    const answer = { value: 1 };
+    const reads: Array<() => void> = [];
+    const slow = counter(answer);
+    watches.define('step', {
+      ...slow,
+      next: (query, login, state) =>
+        new Promise((resolve) => {
+          reads.push(() => resolve(slow.next(query, login, state)));
+        }),
+    });
+    join('a', null);
+    await watches.watch('a', 'step', { key: 'run-1' });
+    answer.value = 2;
+    const running = watches.refresh('step');
+    await Promise.resolve();
+    expect(reads).toHaveLength(1);
+    const waiting = [watches.refresh('step'), watches.refresh('step'), watches.refresh('step')];
+    reads[0]();
+    await running;
+    await Promise.resolve();
+    expect(reads).toHaveLength(2);
+    reads[1]();
+    await Promise.all(waiting);
+    expect(reads).toHaveLength(2);
+    expect(sent).toHaveLength(2);
+  });
+
   it('refreshes with only a non-null part', async () => {
     const { watches, sent, join } = setup();
     const answer = { value: 1 };
@@ -215,6 +244,7 @@ describe('LiveWatches', () => {
     join('a', null);
     await watches.watch('a', 'step', {});
     const slow = watches.refresh('step');
+    await Promise.resolve();
     const fast = watches.refresh('step');
     release();
     await Promise.all([slow, fast]);

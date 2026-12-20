@@ -104,12 +104,7 @@ function PanelFrame(frame: Frame): ReactElement {
   return (
     <Paper sx={{ mt: 3, p: 2.5, border: 1, borderColor: 'divider', minWidth: 0, width: '100%' }}>
       <PanelHeader {...frame} />
-      <TabBar
-        flow={flow}
-        tab={tab}
-        outputCount={frame.outputCount ?? frame.scope?.loaded?.view.eventsCursor ?? null}
-        onTab={frame.onTab}
-      />
+      <TabBar flow={flow} tab={tab} outputCount={frame.outputCount} onTab={frame.onTab} />
       {TABS.map((id) => (
         <Box key={id} role="tabpanel" hidden={tab !== id} sx={{ minWidth: 0 }}>
           {opened.has(id) || tab === id ? bodyOf(id, frame) : null}

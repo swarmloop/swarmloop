@@ -26,10 +26,6 @@ function header(overrides: Partial<ComponentProps<typeof StepHeader>> = {}, them
   return props;
 }
 
-/** Matches the line of a step's runtime, model and effort, whose model id sits in its own element. */
-const modelLine = (text: string) => (_: string, element: Element | null) =>
-  element?.tagName === 'SPAN' && element.textContent === text;
-
 describe('StepHeader', () => {
   it('shows the step label', () => {
     header();
@@ -191,7 +187,8 @@ describe('StepHeader', () => {
       }),
     });
 
-    expect(screen.getByText(modelLine('claude · opus'))).toBeInTheDocument();
+    expect(screen.getByText('model')).toBeInTheDocument();
+    expect(screen.getByText('opus')).toHaveStyle({ fontFamily: 'var(--font-mono)' });
     expect(screen.queryByText(/agent/)).not.toBeInTheDocument();
   });
 
@@ -216,19 +213,21 @@ describe('StepHeader', () => {
     it('shows the effort after the model', () => {
       shown({ effort: 'high' });
 
-      expect(screen.getByText(modelLine('claude · claude-opus-5-5 · high'))).toBeInTheDocument();
+      expect(screen.getByText('effort')).toBeInTheDocument();
+      expect(screen.getByText('high')).toBeInTheDocument();
     });
 
     it('marks an effort the epic raised', () => {
       shown({ effort: 'xhigh', effortNote: 'epic' });
 
-      expect(screen.getByText(modelLine('claude · claude-opus-5-5 · xhigh (epic)'))).toBeInTheDocument();
+      expect(screen.getByText('xhigh (epic)')).toBeInTheDocument();
     });
 
     it('adds nothing for a capped note', () => {
       shown({ effort: 'max', effortNote: 'capped:max' });
 
-      expect(screen.getByText(modelLine('claude · claude-opus-5-5 · max'))).toBeInTheDocument();
+      expect(screen.getByText('max')).toBeInTheDocument();
+      expect(screen.queryByText(/capped/)).not.toBeInTheDocument();
     });
   });
 
@@ -276,14 +275,14 @@ describe('StepHeader', () => {
     expect(screen.queryByRole('button', { name: /Retry|Run again/ })).toBeNull();
   });
 
-  it('shows a returned attempt number in the error color, with no state icon', () => {
+  it('shows a returned attempt number as a neutral button, with no state icon', () => {
     const view = stepView({
       visits: [visitView({ id: 1, attempt: 1, status: 'waiting' }), visitView({ id: 2, attempt: 2, status: 'done' })],
     });
     header({ step: 'checks', view, visit: view.visits[0], attempt: 0, label: 'returned' });
 
     const first = screen.getByRole('button', { name: '1' });
-    expect(first).toHaveStyle({ color: createTheme().palette.error.main });
+    expect(first).not.toHaveStyle({ color: createTheme().palette.error.main });
     expect(first.querySelector('svg')).toBeNull();
   });
 

@@ -39,14 +39,21 @@ function NowLine({ running, now }: { running: NonNullable<VisitView['now']>; now
         aria-hidden
         sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'var(--chart-active)', flexShrink: 0 }}
       />
-      <Typography color="text.secondary">Now</Typography>
+      <Typography color="text.secondary" sx={{ fontSize: 13 }}>
+        Now
+      </Typography>
       <Typography noWrap sx={{ fontFamily: 'var(--font-mono)', fontSize: 13, flex: '1 1 auto', minWidth: 0 }}>
         {running.command}
       </Typography>
       <Typography color="text.secondary" sx={{ fontFamily: 'var(--font-mono)', fontSize: 13, flexShrink: 0 }}>
         {duration(Math.max(0, now - Date.parse(running.since)))}
       </Typography>
-      <Link component="button" type="button" onClick={() => go({ words: tabWords('output') })} sx={{ flexShrink: 0 }}>
+      <Link
+        component="button"
+        type="button"
+        onClick={() => go({ words: tabWords('output') })}
+        sx={{ flexShrink: 0, fontSize: 13 }}
+      >
         Output →
       </Link>
     </Box>

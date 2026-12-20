@@ -206,7 +206,13 @@ for (const size of SIZES) {
       await started.focus();
       await expect(page.getByRole('tooltip')).toBeVisible();
       await page.goto('/runs/run-working/checks');
-      await expect(page.getByRole('tab', { name: /^Output/ }).locator('[data-count-chip]')).toBeVisible();
+      const chip = page.getByRole('tab', { name: /^Output/ }).locator('[data-count-chip]');
+      await expect(page.getByRole('tab', { name: 'Status' })).toBeVisible();
+      await expect(chip).toHaveCount(0);
+      await page.goto('/runs/run-working?tab=output');
+      await expect(chip).toBeVisible();
+      const all = await page.getByRole('button', { name: /^All \d+$/ }).textContent();
+      expect(await chip.textContent()).toBe(all?.replace(/^All\s*/, ''));
       expect(await failedAnswers(responses)).toEqual([]);
     });
 
