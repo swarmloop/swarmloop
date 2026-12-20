@@ -1,7 +1,8 @@
 'use client';
 
+import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { useTheme } from '@mui/material/styles';
+import { useTheme, type SxProps, type Theme } from '@mui/material/styles';
 import { cores, memory } from '../../../lib/format/format';
 
 interface Point {
@@ -77,23 +78,79 @@ function GridRows({
 
 const COLORS = ['#2f5d73', '#8a5a2a', '#5a7a3a', '#6a6a3a', '#3a6a7a', '#7a5a3a'];
 
+function lineColor(index: number): string {
+  return COLORS[index % COLORS.length];
+}
+
+/** One line alone draws CPU and memory in the two colours of the plain chart; with several lines each source keeps one colour. */
+function memoryColor(index: number, lineCount: number): string {
+  return lineCount === 1 ? COLORS[1] : lineColor(index);
+}
+
+/** The legend of a chart: one entry per source when it has several, else the cores and memory pair (solid and dashed). */
+export function SeriesLegend({
+  samples,
+  lines,
+  sx,
+}: {
+  samples: Point[];
+  lines?: SeriesLine[];
+  sx?: SxProps<Theme>;
+}): React.ReactElement {
+  const last = samples.at(-1);
+  return (
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, fontSize: 12, color: 'text.secondary', ...sx }}>
+      {lines && lines.length > 1 ? (
+        lines.map((line, index) => (
+          <span key={line.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <i style={{ width: 18, height: 3, background: lineColor(index), display: 'inline-block' }} />
+            {line.label}
+            {line.samples.length > 0 ? ` ${legendValue(line.samples[line.samples.length - 1])}` : ''}
+          </span>
+        ))
+      ) : (
+        <>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <i style={{ width: 18, height: 3, background: lineColor(0), display: 'inline-block' }} />
+            {lines ? 'cores' : `CPU${last ? ` ${cores(last.cpu)} cores` : ''}`}
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <i style={{ width: 18, height: 0, borderTop: `3px dashed ${COLORS[1]}`, display: 'inline-block' }} />
+            {lines ? 'memory' : `memory${last ? ` ${memory(last.memory)}` : ''}`}
+          </span>
+        </>
+      )}
+    </Box>
+  );
+}
+
 /** CPU and memory over time: CPU in cores on the left axis, scaled to the peak, memory on the right (dashed). With `lines` each line has its own colour and the x axis is time; else one line by sample. */
 export function SeriesChart({
   samples,
   lines,
   filesRemoved = false,
+  legend = true,
 }: {
   samples: Point[];
   lines?: SeriesLine[];
+  /** Draw the legend above the plot; a card that places `SeriesLegend` itself leaves it out. */
+  legend?: boolean;
   /** The run's old files were removed: a chart with no samples says so. */
   filesRemoved?: boolean;
 }): React.ReactElement {
   const none = (lines ?? [{ samples }]).every((line) => line.samples.length === 0);
-  return filesRemoved && none ? <SamplesRemoved /> : <Chart samples={samples} lines={lines} />;
+  return filesRemoved && none ? <SamplesRemoved /> : <Chart samples={samples} lines={lines} legend={legend} />;
 }
 
-function Chart({ samples, lines }: { samples: Point[]; lines?: SeriesLine[] }): React.ReactElement {
-  const theme = useTheme();
+function Chart({
+  samples,
+  lines,
+  legend,
+}: {
+  samples: Point[];
+  lines?: SeriesLine[];
+  legend: boolean;
+}): React.ReactElement {
   const width = 640;
   const height = 160;
   const left = 44;
@@ -119,42 +176,9 @@ function Chart({ samples, lines }: { samples: Point[]; lines?: SeriesLine[] }): 
   const points = (line: SeriesLine, y: (value: number) => number, pick: (sample: Point) => number): string =>
     line.samples.map((sample, index) => `${x(index, line.samples.length, sample)},${y(pick(sample))}`).join(' ');
   const mark = samples.length === 1 ? samples[0] : null;
-  const last = samples.at(-1);
-  const legend = theme.vars?.palette.text.secondary ?? theme.palette.text.secondary;
-  const color = (index: number): string => COLORS[index % COLORS.length];
   return (
     <div>
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 16,
-          marginBottom: 6,
-          fontSize: 12,
-          color: legend,
-        }}
-      >
-        {lines ? (
-          drawn.map((line, index) => (
-            <span key={line.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <i style={{ width: 18, height: 3, background: color(index), display: 'inline-block' }} />
-              {line.label}
-              {line.samples.length > 0 ? ` ${legendValue(line.samples[line.samples.length - 1])}` : ''}
-            </span>
-          ))
-        ) : (
-          <>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <i style={{ width: 18, height: 3, background: '#2f5d73', display: 'inline-block' }} />
-              CPU{last ? ` ${cores(last.cpu)} cores` : ''}
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <i style={{ width: 18, height: 0, borderTop: '3px dashed #8a5a2a', display: 'inline-block' }} />
-              memory{last ? ` ${memory(last.memory)}` : ''}
-            </span>
-          </>
-        )}
-      </div>
+      {legend ? <SeriesLegend samples={samples} lines={lines} sx={{ mb: 0.75 }} /> : null}
       <svg
         viewBox={`0 0 ${width} ${height}`}
         role="img"
@@ -172,13 +196,13 @@ function Chart({ samples, lines }: { samples: Point[]; lines?: SeriesLine[] }): 
                 <g key={line.label}>
                   <polyline
                     fill="none"
-                    stroke={color(index)}
+                    stroke={lineColor(index)}
                     strokeWidth="2"
                     points={points(line, yCpu, (item) => item.cpu)}
                   />
                   <polyline
                     fill="none"
-                    stroke={color(index)}
+                    stroke={memoryColor(index, drawn.length)}
                     strokeWidth="1.5"
                     strokeDasharray="7 4"
                     points={points(line, yMem, (item) => item.memory)}
@@ -187,8 +211,13 @@ function Chart({ samples, lines }: { samples: Point[]; lines?: SeriesLine[] }): 
               ) : (
                 line.samples.map((sample, point) => (
                   <g key={`${line.label}-${point}`}>
-                    <circle cx={x(0, 1, sample)} cy={yCpu(sample.cpu)} r="4" fill={color(index)} />
-                    <circle cx={x(0, 1, sample)} cy={yMem(sample.memory)} r="4" fill={color(index)} />
+                    <circle cx={x(0, 1, sample)} cy={yCpu(sample.cpu)} r="4" fill={lineColor(index)} />
+                    <circle
+                      cx={x(0, 1, sample)}
+                      cy={yMem(sample.memory)}
+                      r="4"
+                      fill={memoryColor(index, drawn.length)}
+                    />
                   </g>
                 ))
               ),

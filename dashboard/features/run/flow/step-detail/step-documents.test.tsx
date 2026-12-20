@@ -207,7 +207,7 @@ describe('StepDocuments', () => {
       documents({ shownChecks: [], visit: finished, commands: rows, events: [serverChecks] });
 
       expect(screen.getByTestId('transcript-feed')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /^Resources:/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Resources' })).toBeNull();
       expect(screen.queryByRole('list', { name: 'Check commands' })).toBeNull();
     });
 

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { flowView } from '../../../../../test/fixtures/fixtures';
@@ -102,22 +102,29 @@ describe('RunFigures', () => {
     expect(screen.queryByText(/main was red/)).not.toBeInTheDocument();
   });
 
-  it('says who owns the run and since when only after a takeover', () => {
+  it('says who owns the run and since when only after a takeover, in the Started tooltip', async () => {
+    const user = userEvent.setup({ delay: null });
     figures({ startedBy: 'octocat', ownerSince: '2026-11-12T10:30:00.000Z' });
 
+    expect(cell('Started')).not.toHaveTextContent(/Owned by/);
+    await user.hover(cell('Started'));
     expect(
-      screen.getByText(/^Owned by octocat since Nov 12, .+, before personal tokens it ran as machine$/),
+      await screen.findByText(/^Owned by octocat since Nov 12, .+, before personal tokens it ran as machine$/),
     ).toBeInTheDocument();
   });
 
-  it('names a run that a machine started as from before personal tokens', () => {
+  it('names a run that a machine started as from before personal tokens, with no tooltip', async () => {
+    const user = userEvent.setup({ delay: null });
     figures({ startedBy: 'machine' });
 
     expect(cell('Started')).toHaveTextContent('by machine (before personal tokens)');
-    expect(screen.queryByText(/Owned by/)).not.toBeInTheDocument();
+    await user.hover(cell('Started'));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(cell('Started')).not.toHaveAttribute('tabindex');
   });
 
-  it('says main was red, with what each main was at the start', () => {
+  it('says main was red in one caption line, with what each main was at the start in the tooltip on hover and focus', async () => {
+    const user = userEvent.setup({ delay: null });
     figures({
       startedBy: 'inshop',
       mainAtStart: [
@@ -127,7 +134,15 @@ describe('RunFigures', () => {
     });
 
     expect(cell('Started')).toHaveTextContent('by inshop · main was red');
-    expect(screen.getByText('main of web was red at the start')).toBeInTheDocument();
+    expect(cell('Started')).not.toHaveTextContent('at the start');
+    await user.hover(cell('Started'));
+    expect(await screen.findByText('main of web was red at the start')).toBeInTheDocument();
     expect(screen.getByText('main of api was green at the start')).toBeInTheDocument();
+    await user.unhover(cell('Started'));
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+
+    await user.tab();
+    expect(cell('Started')).toHaveFocus();
+    expect(await screen.findByText('main of web was red at the start')).toBeInTheDocument();
   });
 });

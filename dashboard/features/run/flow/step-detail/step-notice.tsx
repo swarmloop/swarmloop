@@ -81,11 +81,7 @@ export function StepNotice({
               </Link>
             ) : null}
           </Box>
-          {sentBack.why ? (
-            <Typography color="text.secondary" sx={{ mt: 1 }}>
-              {sentBack.why}
-            </Typography>
-          ) : null}
+          {sentBack.why ? <Typography sx={{ mt: 1 }}>{sentBack.why}</Typography> : null}
         </Box>
       ) : null}
       {cause ? (

@@ -6,13 +6,25 @@ import type { FlowView } from '@contract/api';
 import type { RunTab } from '../../../../../lib/view-paths';
 import { openQuestionCount } from './opening';
 
-/** The tab's own count, in the mono font so figures line up. */
+/** The tab's own count as a small chip in the mono font, one style for every tab that counts. */
 function Counted({ word, count }: { word: string; count: string | null }): ReactElement {
   return (
-    <Box component="span" sx={{ display: 'inline-flex', gap: 1, alignItems: 'baseline' }}>
+    <Box component="span" sx={{ display: 'inline-flex', gap: 1, alignItems: 'center' }}>
       {word}
       {count ? (
-        <Box component="span" sx={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'text.secondary' }}>
+        <Box
+          component="span"
+          data-count-chip=""
+          sx={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: 11,
+            lineHeight: 1.6,
+            px: 0.75,
+            borderRadius: 1,
+            bgcolor: 'surface.selected',
+            color: 'text.secondary',
+          }}
+        >
           {count}
         </Box>
       ) : null}
