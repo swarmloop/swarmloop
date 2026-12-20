@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
+
+const proseExtensions = new Set(['.md', '.markdown', '.mdx', '.txt', '.rst', '.adoc']);
 
 const sentenceBreak = /[.!?][*_)"'\]]*\s+[*_("[`]?[\p{Lu}\d]/u;
 
@@ -52,12 +54,19 @@ function covers(entry, path) {
   return path === base || path.startsWith(`${base}/`);
 }
 
-/** Violations `<path>:<line>: two sentences on one line` in the files the `docs` list of the repository names. */
+/** Whether a file is a prose document by its extension: images and other files that are not prose are not read. */
+function isProse(path) {
+  return proseExtensions.has(extname(path).toLowerCase());
+}
+
+/**
+ * Violations `<path>:<line>: two sentences on one line` in the prose documents the `docs` list of the repository names.
+ */
 export function docSentenceViolations(root, files) {
   const entries = docEntries(root);
   const violations = [];
   for (const rel of files) {
-    if (!entries.some((entry) => covers(entry, rel)) || !existsSync(join(root, rel))) {
+    if (!entries.some((entry) => covers(entry, rel)) || !isProse(rel) || !existsSync(join(root, rel))) {
       continue;
     }
     for (const number of sentenceLines(readFileSync(join(root, rel), 'utf8'))) {
