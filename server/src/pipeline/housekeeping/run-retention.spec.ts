@@ -209,7 +209,7 @@ describe('RunRetention', () => {
       .putDocument(await freshRun(world), 'merge_request', renderMergeRequest([record]));
     jest
       .spyOn(world.app.get(MergeRequestLookup), 'state')
-      .mockResolvedValue({ state: 'merged', sha: 'abc', by: 'queue', at: '2026-05-01T10:00:00Z', httpCalls: [] });
+      .mockResolvedValue({ state: 'merged', sha: 'abc', by: 'queue', at: '2026-05-01T10:00:00Z' });
 
     await world.app.get(MergeWatch).run();
 

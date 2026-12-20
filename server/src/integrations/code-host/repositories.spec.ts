@@ -123,7 +123,7 @@ describe('github repositories', () => {
     expect((failure as Error).message).toBe(
       'Resource not accessible by personal access token (needs repo scope (public_repo for public repositories only))',
     );
-    expect(JSON.stringify((failure as FetchFailed).httpCalls)).not.toContain(TOKEN);
+    expect((failure as FetchFailed).status).toBe(403);
   });
 
   it('clones from a url without the token and authenticates through env', () => {

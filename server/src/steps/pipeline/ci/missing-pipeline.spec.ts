@@ -21,7 +21,7 @@ const ORIGINS = {
   originOf: async (repo: string) => (repo === 'demo' ? 'https://gitlab.example/group/demo.git' : null),
 };
 const HOST_TEXT = 'merge request has a conflict with its base';
-const CONFLICT: PipelineDiagnosis = { reason: HOST_TEXT, code: 'merge-conflict', httpCalls: [] };
+const CONFLICT: PipelineDiagnosis = { reason: HOST_TEXT, code: 'merge-conflict' };
 
 interface World {
   root: string;
@@ -135,7 +135,7 @@ describe('missingPipeline', () => {
   it('waits with the next look for a diagnosis with no code', async () => {
     const w = world();
 
-    const result = await look(w, { reason: null, httpCalls: [] });
+    const result = await look(w, { reason: null });
 
     expect(result.route).toMatchObject({ to: 'wait', code: ERROR_CODES.CI_NOT_STARTED });
     expect(result.route).toMatchObject({ reason: expect.stringContaining('next look at') });
@@ -145,7 +145,7 @@ describe('missingPipeline', () => {
   it('hands a diagnosis with no cause to the draft hand-off, and waits for CI only when it gives none', async () => {
     const handed = { route: { to: 'wait', reason: 'draft ready' } } as unknown as StepResult;
 
-    const result = await look(world(), { reason: null, httpCalls: [] }, 6, () => Promise.resolve(handed));
+    const result = await look(world(), { reason: null }, 6, () => Promise.resolve(handed));
 
     expect(result).toBe(handed);
   });

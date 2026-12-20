@@ -17,9 +17,7 @@ import { recordStepEvent, runActivity, runInStepScope } from '../core/output/ste
 import type { RunEntity } from '../history/entities';
 import type { OpenedStep } from '../steps/step-run';
 import { closeStep, openStep, preparedMs } from '../steps/step-run';
-import type { HttpCallDraft } from '../core/errors/swarmloop-error';
 import { reportFailure } from './shared/visits/step-failure';
-import { FetchFailed, isHostOutage } from '../core/errors/swarmloop-error';
 import { errorEnd } from './step-error-end';
 import { recordHandoff } from './shared/visits/handoff';
 import { recordEnd, stepEventSink } from './shared/visits/step-event-recording';
@@ -55,7 +53,6 @@ export interface StepEnd {
 export interface StepContext {
   opened: OpenedStep;
   options: StepOptions;
-  calls: HttpCallDraft[];
   clock: Clock;
   /** The latest stored value of a kind, read through the input reader. Null when nothing is stored. */
   reread<T>(artifact: Artifact<T>): Promise<T | null>;
@@ -175,12 +172,10 @@ export abstract class StepCore implements Step {
     snapshot: StepSnapshot | undefined,
     options: StepOptions,
   ): Promise<PipelineResult> {
-    const calls: HttpCallDraft[] = [];
     let closed = false;
     const ctx: StepContext = {
       opened,
       options,
-      calls,
       clock: this.clock,
       reread: (artifact) => this.reader.reread(key, artifact),
       write: (artifact, value) => this.store(opened.run, artifact, value),
@@ -188,7 +183,7 @@ export abstract class StepCore implements Step {
       activity: runActivity,
       end: (input) => {
         closed = true;
-        return this.close(opened, calls, input, snapshot);
+        return this.close(opened, input, snapshot);
       },
     };
     try {
@@ -206,9 +201,6 @@ export abstract class StepCore implements Step {
       }
       if (closed) {
         throw error;
-      }
-      if (error instanceof FetchFailed || isHostOutage(error)) {
-        calls.push(...error.httpCalls);
       }
       const ending = errorEnd(error, opened.startedAt, this.clock, this.config.env);
       if (ending) {
@@ -242,12 +234,7 @@ export abstract class StepCore implements Step {
     return {};
   }
 
-  private async close(
-    opened: OpenedStep,
-    calls: HttpCallDraft[],
-    input: StepEnd,
-    snapshot?: StepSnapshot,
-  ): Promise<PipelineResult> {
+  private async close(opened: OpenedStep, input: StepEnd, snapshot?: StepSnapshot): Promise<PipelineResult> {
     const finishedAt = this.clock.iso();
     const visit: VisitDraft = {
       step: this.name,
@@ -263,7 +250,6 @@ export abstract class StepCore implements Step {
       tokensOut: 0,
       usd: 0,
       samples: [sampleSelf(finishedAt)],
-      httpCalls: calls,
       document: null,
       resumed: false,
       preparedMs: await preparedMs(this.visits, opened.run.id, opened.startedAt),

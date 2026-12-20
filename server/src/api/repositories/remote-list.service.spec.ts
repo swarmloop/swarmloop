@@ -15,10 +15,10 @@ const repository = { host: 'github', owner: 'acme', name: 'one', visibility: 'pr
 /** A command service that stores the commands and lets the spec run their handlers when it chooses. */
 function harness(names = ['github']) {
   const clock = new FakeClock();
-  const listRepositories = jest.fn(async () => ({ repositories: [repository], more: false, httpCalls: [] }));
+  const listRepositories = jest.fn(async () => ({ repositories: [repository], more: false }));
   const host = {
     listRepositories,
-    listOwners: async () => ({ owners: [], httpCalls: [] }),
+    listOwners: async () => ({ owners: [] }),
   } as unknown as CodeHost;
   const hosts = {
     forRun: () => Promise.resolve(hosts),

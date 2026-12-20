@@ -98,7 +98,6 @@
       ],
       "exchanges": [],
       "exitCode": 1,
-      "httpCalls": [],
       "killReason": null,
       "mode": "agent",
       "model": "grok-4.7",

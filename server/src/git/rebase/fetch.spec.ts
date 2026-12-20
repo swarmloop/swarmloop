@@ -7,17 +7,6 @@ import { copyMainWithOrigin, git } from '../../testing/git-fixture';
 import { fetchBranch, storedBase } from './fetch';
 import type { RebaseHosts } from './types';
 
-const answers = (status: number) => [
-  {
-    provider: 'github',
-    method: 'GET',
-    url: 'https://api.github.com/repos/x/y',
-    statusCode: status,
-    durationMs: 1,
-    error: null,
-  },
-];
-
 function hostsReading(read: (() => Promise<unknown>) | null): RebaseHosts {
   return {
     GITLAB_BASE_URL: '',
@@ -63,7 +52,7 @@ describe('storedBase fetch through the git host policy', () => {
 
   it('fails with the host reason when the API refuses the token', async () => {
     const { clone, origin } = await checkoutWithoutOrigin();
-    const read = () => Promise.reject(new FetchFailed('GITHUB_TOKEN was rejected', answers(401)));
+    const read = () => Promise.reject(new FetchFailed('GITHUB_TOKEN was rejected', 401));
     await expect(storedBase(clone, 'demo', origin, null, hostsReading(read), 'prepare')).rejects.toThrow(
       'GITHUB_TOKEN was rejected',
     );
@@ -71,7 +60,7 @@ describe('storedBase fetch through the git host policy', () => {
 
   it('fails saying there is no such repository when the API answers 404', async () => {
     const { clone, origin } = await checkoutWithoutOrigin();
-    const read = () => Promise.reject(new FetchFailed('read failed: HTTP 404', answers(404)));
+    const read = () => Promise.reject(new FetchFailed('read failed: HTTP 404', 404));
     await expect(storedBase(clone, 'demo', origin, null, hostsReading(read), 'prepare')).rejects.toThrow(
       'has no such repository',
     );

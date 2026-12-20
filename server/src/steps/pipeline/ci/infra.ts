@@ -49,7 +49,7 @@ interface InfraCase {
  */
 export async function infraRoute(deps: InfraDeps, infra: InfraCase): Promise<StepResult> {
   const { ctx, env, scope, seen, code, host, reruns } = infra;
-  const { opened, calls } = ctx;
+  const { opened } = ctx;
   const finished = finishedRuns(seen);
   const unstarted = unstartedRuns(seen);
   const pause = unstarted.length > 0 ? undefined : RERUN_PAUSES_MS[reruns];
@@ -57,7 +57,7 @@ export async function infraRoute(deps: InfraDeps, infra: InfraCase): Promise<Ste
   if (pause !== undefined) {
     await delay(pause);
     assertNotStopped(deps.runStop, opened.run.key);
-    errors.push(...(await rerunJobs(host, finished, calls)));
+    errors.push(...(await rerunJobs(host, finished)));
     if (errors.length === 0) {
       const watched = await deps.watch(ctx, scope.records, env, host);
       return deps.route(ctx, env, scope, watched.seen, watched.verdict, host, reruns + 1);
@@ -65,7 +65,6 @@ export async function infraRoute(deps: InfraDeps, infra: InfraCase): Promise<Ste
   }
   return infraBlockedEnd({
     opened,
-    calls,
     host,
     code,
     seen,

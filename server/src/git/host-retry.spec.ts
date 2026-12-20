@@ -1,5 +1,4 @@
 import { FetchFailed, GitCommandFailed, HostUnavailable, SwarmloopError } from '../core/errors/swarmloop-error';
-import type { HttpCallDraft } from '../core/errors/swarmloop-error';
 import { withGitHostRetries } from './host-retry';
 
 const clock = { now: () => Date.parse('2026-11-12T10:00:00.000Z'), iso: () => '2026-11-12T10:00:00.000Z' };
@@ -7,21 +6,9 @@ const timing = { sleep: () => Promise.resolve(), random: () => 0 };
 const remote = 'https://github.com/x/y.git';
 const TLS = 'fetch failed: fatal: gnutls_handshake() failed: The TLS connection was non-properly terminated';
 
-const answers = (status: number): HttpCallDraft[] => [
-  {
-    provider: 'github',
-    method: 'GET',
-    url: 'https://api.github.com/repos/x/y',
-    statusCode: status,
-    durationMs: 1,
-    error: `HTTP ${status}`,
-  },
-];
 const answered = () => Promise.resolve();
 const refused = (status: number) => () =>
-  Promise.reject(
-    new FetchFailed(status === 404 ? 'read failed: HTTP 404' : 'GITHUB_TOKEN was rejected', answers(status)),
-  );
+  Promise.reject(new FetchFailed(status === 404 ? 'read failed: HTTP 404' : 'GITHUB_TOKEN was rejected', status));
 
 function failing(exitCode: number | null, text = TLS, timedOut = false): GitCommandFailed {
   return new GitCommandFailed(text, exitCode, timedOut);

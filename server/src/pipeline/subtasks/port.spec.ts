@@ -379,7 +379,7 @@ describe('SubtaskPort merge requests', () => {
       const none = { listStats: async () => [], activePhases: async () => ['ci'], list: async () => [] };
       const clock = new FakeClock();
       const report = new RunReport(docs as never, none as never, none as never, none as never, runs as never, clock);
-      const update = jest.fn(async () => ({ httpCalls: [] }));
+      const update = jest.fn(async () => undefined);
       const host = {
         findMergeRequest: async () => ({
           record: {
@@ -389,7 +389,6 @@ describe('SubtaskPort merge requests', () => {
             summary: '<!-- swarmloop:report -->\nold\n<!-- /swarmloop:report -->',
             draft: true,
           },
-          httpCalls: [],
         }),
         updateMergeRequest: update,
       };

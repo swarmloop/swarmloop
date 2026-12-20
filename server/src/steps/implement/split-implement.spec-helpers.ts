@@ -139,7 +139,7 @@ export class FakeHost {
 
   readMergeRequest(_project: string, iid: number) {
     const sha = this.merged.get(iid) ?? null;
-    return Promise.resolve({ state: sha ? 'merged' : 'open', sha, conflicts: this.conflicts.has(iid), httpCalls: [] });
+    return Promise.resolve({ state: sha ? 'merged' : 'open', sha, conflicts: this.conflicts.has(iid) });
   }
 
   /** The head commit of a request, as the gate and the pipeline of the host name it. */
@@ -156,7 +156,6 @@ export class FakeHost {
       head: FakeHost.headOf(iid),
       mergeability: this.conflicts.has(iid) ? 'conflicting' : 'clean',
       blockedBy: null,
-      httpCalls: [],
     });
   }
 
@@ -190,11 +189,11 @@ export class FakeHost {
       runs: [],
       checks,
     };
-    return Promise.resolve({ snapshot, httpCalls: [] });
+    return Promise.resolve({ snapshot });
   }
 
   readMergeMethods() {
-    return Promise.resolve({ methods: ['squash'], httpCalls: [] });
+    return Promise.resolve({ methods: ['squash'] });
   }
 
   mergeMergeRequest(_project: string, iid: number, guard?: string) {
@@ -210,18 +209,18 @@ export class FakeHost {
     git(this.clone, ['push', 'origin', `${sha}:refs/heads/${FEATURE}`]);
     this.merged.set(iid, sha);
     this.merges.push(iid);
-    return Promise.resolve({ sha, httpCalls: [] });
+    return Promise.resolve({ sha });
   }
 
   closeMergeRequest(_project: string, iid: number) {
     if (this.failClose) return Promise.reject(new Error('close refused'));
     this.closed.push(iid);
-    return Promise.resolve({ httpCalls: [] });
+    return Promise.resolve();
   }
 
   deleteBranch(_project: string, branch: string) {
     this.deleted.push(branch);
-    return Promise.resolve({ httpCalls: [] });
+    return Promise.resolve();
   }
 }
 
