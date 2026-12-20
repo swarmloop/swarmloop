@@ -58,7 +58,7 @@ async function round(key: string, scripts: Record<string, string[]> = {}, chat =
   }
 }
 
-const CODE_SECTIONS = { quality: 'checked', security: 'checked' };
+const CODE_SECTIONS = { quality: 'checked', security: 'checked', architecture: 'checked' };
 const BEHAVIOR_SECTIONS = { regressions: 'checked', performance: 'checked' };
 
 const block = (decision: string, review = 'notes') =>
@@ -88,6 +88,7 @@ describe('code-review step result blocks', () => {
       review: SUMMARY_REVIEW,
       summary: ['the parser keeps the segment'],
       sections: CODE_SECTIONS,
+      notes: [],
     });
   });
 

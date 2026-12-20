@@ -1,3 +1,4 @@
+import { isChecked } from '../../../agent-result/definitions/review';
 import type { ReviewResult } from '../../../agent-result/definitions/review';
 import type { ReviewReportResult } from '../../../agent-result/definitions/review-report';
 import type { DocumentDraft } from '../../../history/visits/visit';
@@ -25,7 +26,7 @@ function markLines(result: ReviewResult): string {
 /** One `<section>: <findings>` line for each section that found something, so implement and the report read it. */
 function sectionLines(result: ReviewResult): string {
   return Object.entries(result.sections ?? {})
-    .filter(([, findings]) => findings.trim() !== 'checked')
+    .filter(([, findings]) => !isChecked(findings))
     .map(([section, findings]) => `${section}: ${findings.trim()}\n`)
     .join('');
 }
