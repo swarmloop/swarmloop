@@ -218,6 +218,7 @@ describe('artifact catalog', () => {
       summary: ['why'],
       plan: ['a - files: b: c'],
       covers: [],
+      mechanism: [],
       questions: [],
       contract: [],
       tasks: [],
