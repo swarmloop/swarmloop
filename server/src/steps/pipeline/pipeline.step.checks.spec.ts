@@ -14,7 +14,7 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 
 import { PipelineService } from '../../pipeline/pipeline.service';
 
-import { appCheck, boot, call, fakeWait, seed, withChecks } from './pipeline.step.spec-helpers';
+import { appCheck, boot, fakeWait, seed, withChecks } from './pipeline.step.spec-helpers';
 
 const TIMING = 'TICK_MS=15000\nPIPELINE_TIMEOUT_MS=1800000\nPIPELINE_START_TIMEOUT_MS=180000\n';
 const NOTES = [
@@ -35,10 +35,10 @@ async function stepWith(key: string, answer: (poll: number) => PipelineSnapshot,
   let polls = 0;
   const read = jest.fn(() => {
     polls += 1;
-    return Promise.resolve({ snapshot: answer(polls), httpCalls: [call('GET')] });
+    return Promise.resolve({ snapshot: answer(polls) });
   });
-  const cancel = jest.fn(() => Promise.resolve({ httpCalls: [] }));
-  const trace = jest.fn(() => Promise.resolve({ trace: 'log\n', httpCalls: [] }));
+  const cancel = jest.fn(() => Promise.resolve());
+  const trace = jest.fn(() => Promise.resolve({ trace: 'log\n' }));
   const app = await boot(root, read, trace, extra, cancel, clock);
   try {
     await seed(app, key);

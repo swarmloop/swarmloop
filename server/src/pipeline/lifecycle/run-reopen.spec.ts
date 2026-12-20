@@ -17,7 +17,7 @@ const ready = renderMergeRequest([
 
 /** A code host that accepts every draft change. */
 const registry = {
-  hostFor: () => Promise.resolve({ setDraft: () => Promise.resolve({ httpCalls: [] }) }),
+  hostFor: () => Promise.resolve({ setDraft: () => Promise.resolve() }),
 } as unknown as CodeHostRegistry;
 
 describe('RunReopen', () => {

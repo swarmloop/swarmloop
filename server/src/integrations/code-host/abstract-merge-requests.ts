@@ -1,4 +1,3 @@
-import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 import { GitRuleRefused } from '../../core/errors/git-rule-refused';
 import { FetchFailed, MergeConflict, NothingToMerge } from '../../core/errors/swarmloop-error';
 import { HostCalls, type HostCall } from './calls/host-calls';
@@ -17,40 +16,40 @@ import type {
 
 /** The merge-request half of every code host: find, open, update, read, gate, state, merge and close, over the hooks an adapter gives. */
 export abstract class AbstractMergeRequests extends HostCalls {
-  async findMergeRequest(
-    query: MergeRequestQuery,
-  ): Promise<{ record: MergeRequestRecord | null; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async findMergeRequest(query: MergeRequestQuery): Promise<{ record: MergeRequestRecord | null }> {
     try {
       const { root, headers } = this.credentials();
       const url = this.findUrl(root, query);
-      const body = await this.readJson(url, headers, calls);
+      const body = await this.readJson(url, headers);
       const row = this.match(body, query.source);
-      return { record: row ? this.record(query.project, row) : null, httpCalls: calls };
+      return { record: row ? this.record(query.project, row) : null };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
   async openMergeRequest(
     draft: MergeRequestDraft,
-  ): Promise<{ record: MergeRequestRecord; draftsUnavailable: boolean; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  ): Promise<{ record: MergeRequestRecord; draftsUnavailable: boolean }> {
     try {
       const { root, headers } = this.credentials();
       const create = async (asked: MergeRequestDraft): Promise<unknown> => {
         const { url, payload } = this.openRequest(root, asked);
-        const response = await this.hostRequest(url, { ...headers, 'Content-Type': 'application/json' }, calls, {
-          method: 'POST',
-          body: payload,
-        });
+        const response = await this.hostRequest(
+          url,
+          { ...headers, 'Content-Type': 'application/json' },
+          {
+            method: 'POST',
+            body: payload,
+          },
+        );
         if (response.status === 401 || response.status === 403) {
-          this.assertStatus(response, calls, this.failure);
+          this.assertStatus(response, this.failure);
         }
         if (response.status < 200 || response.status >= 300) {
-          throw this.openRefusal(response, calls, asked.title);
+          throw this.openRefusal(response, asked.title);
         }
-        return this.parse(response.body, calls);
+        return this.parse(response.body);
       };
       let body: unknown;
       let refused = false;
@@ -60,7 +59,7 @@ export abstract class AbstractMergeRequests extends HostCalls {
         if (error instanceof NothingToMerge) {
           throw error;
         }
-        const reused = await this.reuse(draft, error, calls);
+        const reused = await this.reuse(draft, error);
         if (reused) {
           return { ...reused, draftsUnavailable: false };
         }
@@ -71,96 +70,87 @@ export abstract class AbstractMergeRequests extends HostCalls {
         body = await create({ ...draft, draft: false });
       }
       const record = this.record(draft.project, body, draft.summary);
-      return { record, draftsUnavailable: draft.draft && (refused || !record.draft), httpCalls: calls };
+      return { record, draftsUnavailable: draft.draft && (refused || !record.draft) };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async updateMergeRequest(project: string, iid: number, summary: string): Promise<{ httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async updateMergeRequest(project: string, iid: number, summary: string): Promise<void> {
     try {
       const { root, headers } = this.credentials();
       const { url, method, payload } = this.updateRequest(root, project, iid, summary);
-      const response = await this.hostRequest(url, { ...headers, 'Content-Type': 'application/json' }, calls, {
-        method,
-        body: payload,
-      });
-      this.assertStatus(response, calls, this.failure);
-      return { httpCalls: calls };
+      const response = await this.hostRequest(
+        url,
+        { ...headers, 'Content-Type': 'application/json' },
+        {
+          method,
+          body: payload,
+        },
+      );
+      this.assertStatus(response, this.failure);
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readMergeRequest(project: string, iid: number): Promise<MergeRequestView & { httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readMergeRequest(project: string, iid: number): Promise<MergeRequestView> {
     try {
       const { root, headers } = this.credentials();
-      const body = await this.readJson(this.mergeRequestUrl(root, project, iid), headers, calls);
-      return { ...this.view(body), httpCalls: calls };
+      const body = await this.readJson(this.mergeRequestUrl(root, project, iid), headers);
+      return this.view(body);
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readMergeGate(project: string, iid: number): Promise<MergeGate & { httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readMergeGate(project: string, iid: number): Promise<MergeGate> {
     try {
       const { root, headers } = this.credentials();
-      const body = await this.readJson(this.mergeRequestUrl(root, project, iid), headers, calls);
-      return { ...this.gate(body), httpCalls: calls };
+      const body = await this.readJson(this.mergeRequestUrl(root, project, iid), headers);
+      return this.gate(body);
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async mergeRequestState(project: string, iid: number): Promise<MergeRequestState & { httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async mergeRequestState(project: string, iid: number): Promise<MergeRequestState> {
     try {
       const { root, headers } = this.credentials();
       const url = this.mergeRequestUrl(root, project, iid);
-      const state = await requestState(this.states, url, this.clock.iso(), (at) => this.readJson(at, headers, calls));
-      return { ...state, httpCalls: calls };
+      const state = await requestState(this.states, url, this.clock.iso(), (at) => this.readJson(at, headers));
+      return state;
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async mergeMergeRequest(
-    project: string,
-    iid: number,
-    head?: string,
-    how?: MergeHow,
-  ): Promise<{ sha: string; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async mergeMergeRequest(project: string, iid: number, head?: string, how?: MergeHow): Promise<{ sha: string }> {
     try {
       const { root, headers } = this.credentials();
-      const response = await this.send(this.mergeCall(root, project, iid, head, how), headers, calls);
+      const response = await this.send(this.mergeCall(root, project, iid, head, how), headers);
       if (response.status < 200 || response.status >= 300) {
-        throw this.refusal(response, calls);
+        throw this.refusal(response);
       }
-      const sha = this.mergedSha(this.parse(response.body, calls));
+      const sha = this.mergedSha(this.parse(response.body));
       if (!sha) {
-        throw new FetchFailed(this.failure, calls);
+        throw new FetchFailed(this.failure, response.status);
       }
-      return { sha, httpCalls: calls };
+      return { sha };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async closeMergeRequest(project: string, iid: number): Promise<{ httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async closeMergeRequest(project: string, iid: number): Promise<void> {
     try {
       const { root, headers } = this.credentials();
-      const current = this.view(await this.readJson(this.mergeRequestUrl(root, project, iid), headers, calls));
+      const current = this.view(await this.readJson(this.mergeRequestUrl(root, project, iid), headers));
       if (current.state === 'open') {
-        this.assertStatus(await this.send(this.closeCall(root, project, iid), headers, calls), calls, this.failure);
+        this.assertStatus(await this.send(this.closeCall(root, project, iid), headers), this.failure);
       }
-      return { httpCalls: calls };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
@@ -195,39 +185,31 @@ export abstract class AbstractMergeRequests extends HostCalls {
 
   protected abstract record(project: string, row: unknown, summary?: string): MergeRequestRecord;
 
-  protected abstract conflict(error: unknown, calls: HttpCallDraft[]): boolean;
+  protected abstract conflict(error: unknown): boolean;
 
   /** The refusal of a merge, with the host's own message. */
-  protected refusal(response: { status: number; body: Buffer }, calls: HttpCallDraft[]): FetchFailed {
+  protected refusal(response: { status: number; body: Buffer }): FetchFailed {
     const message = providerMessage(response.body) || `${this.failure}: HTTP ${response.status}`;
     return this.mergeConflicts(response.status, message)
-      ? new MergeConflict(message, calls)
-      : new FetchFailed(message, calls);
+      ? new MergeConflict(message, response.status)
+      : new FetchFailed(message, response.status);
   }
 
   /**
    * The refusal of an open request: a 422 with a message from the host says it in the host's words, and a message
    * that a rule refuses the title makes it a `GitRuleRefused` of that title.
    */
-  protected openRefusal(
-    response: { status: number; body: Buffer },
-    calls: HttpCallDraft[],
-    title: string,
-  ): FetchFailed | GitRuleRefused {
+  protected openRefusal(response: { status: number; body: Buffer }, title: string): FetchFailed | GitRuleRefused {
     const said = providerMessage(response.body);
     if (said && this.titleRefused(response.status, said)) {
       return new GitRuleRefused(said, title, 'title');
     }
     const message = response.status === 422 ? said : '';
-    return new FetchFailed(message || `${this.failure}: HTTP ${response.status}`, calls);
+    return new FetchFailed(message || `${this.failure}: HTTP ${response.status}`, response.status);
   }
 
-  private async reuse(
-    draft: MergeRequestDraft,
-    error: unknown,
-    calls: HttpCallDraft[],
-  ): Promise<{ record: MergeRequestRecord; httpCalls: HttpCallDraft[] } | null> {
-    if (!this.conflict(error, calls)) {
+  private async reuse(draft: MergeRequestDraft, error: unknown): Promise<{ record: MergeRequestRecord } | null> {
+    if (!this.conflict(error)) {
       return null;
     }
     try {
@@ -235,14 +217,11 @@ export abstract class AbstractMergeRequests extends HostCalls {
       if (!found.record) {
         return null;
       }
-      const updated = await this.updateMergeRequest(draft.project, found.record.iid, draft.summary);
-      return {
-        record: { ...found.record, summary: draft.summary },
-        httpCalls: [...calls, ...found.httpCalls, ...updated.httpCalls],
-      };
+      await this.updateMergeRequest(draft.project, found.record.iid, draft.summary);
+      return { record: { ...found.record, summary: draft.summary } };
     } catch (foundError) {
       if (foundError instanceof FetchFailed) {
-        throw new FetchFailed(foundError.message, [...calls, ...foundError.httpCalls]);
+        throw new FetchFailed(foundError.message, foundError.status);
       }
       throw foundError;
     }

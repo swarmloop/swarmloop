@@ -1,4 +1,3 @@
-import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 import type { Effort } from '../../contract/steps/effort';
 
 export interface SampleDraft {
@@ -50,7 +49,6 @@ export interface VisitDraft {
   samples: SampleDraft[];
   /** The rows of the call log this visit links: every call its launches wrote. */
   callIds?: number[];
-  httpCalls: HttpCallDraft[];
   document: DocumentDraft | null;
   documents?: DocumentDraft[];
   resumed: boolean;

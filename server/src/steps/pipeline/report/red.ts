@@ -35,10 +35,10 @@ export async function red(
   note = '',
   traces = true,
 ): Promise<StepResult> {
-  const { opened, calls } = ctx;
+  const { opened } = ctx;
   // A run swarmloop canceled itself (it comes with a note) has canceled jobs that are its failure; otherwise only failed jobs are.
   const counted = note ? ['failed', 'canceled', 'timed_out'] : ['failed'];
-  const failures = traces ? await readFailures(seen, calls, host, counted) : [];
+  const failures = traces ? await readFailures(seen, host, counted) : [];
   const unreadable = renderUnreadable(failures);
   if (unreadable) {
     return stopEnd(report(opened, 'pipeline log unavailable', unreadable), REASON.ciLogUnavailable, unreadable);

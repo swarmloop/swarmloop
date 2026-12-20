@@ -5,7 +5,6 @@ import type { StepName } from '../../../contract/steps/steps';
 import { effortFields } from '../../../contract/steps/effort';
 import type { EffortFields } from '../../../contract/steps/effort';
 import type { KillReason } from '../../../core/errors/kill-reason';
-import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import type { AgentRunResult } from '../../../agent/run/runner';
 
 /** How a visit killed by its agent's own limit is stored. */
@@ -49,7 +48,6 @@ export function modelVisit(
     exitCode: number;
     document?: DocumentDraft;
     documents?: DocumentDraft[];
-    httpCalls?: HttpCallDraft[];
   },
 ): VisitDraft {
   const now = new Date(input.now).toISOString();
@@ -70,7 +68,6 @@ export function modelVisit(
     ...agentPart(agent),
     callIds: input.callIds,
     samples: [...(input.samples ?? []), ...(agent?.samples ?? [])],
-    httpCalls: input.httpCalls ?? [],
     document: null,
     documents: documents.length > 0 ? documents : undefined,
   };

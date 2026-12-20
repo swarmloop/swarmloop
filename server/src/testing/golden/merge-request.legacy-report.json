@@ -204,18 +204,6 @@
       ],
       "exchanges": [],
       "exitCode": 0,
-      "httpCalls": [
-        {
-          "method": "GET",
-          "statusCode": 200,
-          "url": "https://gitlab.example/api/v4/projects/group%2Fdemo/merge_requests"
-        },
-        {
-          "method": "POST",
-          "statusCode": 200,
-          "url": "https://gitlab.example/api/v4/projects/group%2Fdemo/merge_requests"
-        }
-      ],
       "killReason": null,
       "mode": null,
       "model": null,

@@ -139,7 +139,6 @@
         }
       ],
       "exitCode": 0,
-      "httpCalls": [],
       "killReason": null,
       "mode": "plan",
       "model": "opus-5.5-extra-high",

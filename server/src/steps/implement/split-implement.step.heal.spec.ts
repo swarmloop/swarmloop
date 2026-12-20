@@ -133,7 +133,7 @@ describe('split implement, subtasks that heal or block', () => {
     }
     const host = {
       readMergeRequest: (_project: string, iid: number) =>
-        Promise.resolve({ state: 'open', sha: null, conflicts: iid !== 1, httpCalls: [] }),
+        Promise.resolve({ state: 'open', sha: null, conflicts: iid !== 1 }),
       readMergeGate: () =>
         Promise.resolve({
           state: 'open',
@@ -142,13 +142,12 @@ describe('split implement, subtasks that heal or block', () => {
           head: 'head',
           mergeability: 'clean',
           blockedBy: null,
-          httpCalls: [],
         }),
       ciEnabled: () => Promise.resolve(true),
-      readBranchPipeline: () => Promise.resolve({ snapshot: null, httpCalls: [] }),
-      readMergeMethods: () => Promise.resolve({ methods: ['squash'], httpCalls: [] }),
-      mergeMergeRequest: () => Promise.resolve({ sha: 'abc', httpCalls: [] }),
-      deleteBranch: () => Promise.resolve({ httpCalls: [] }),
+      readBranchPipeline: () => Promise.resolve({ snapshot: null }),
+      readMergeMethods: () => Promise.resolve({ methods: ['squash'] }),
+      mergeMergeRequest: () => Promise.resolve({ sha: 'abc' }),
+      deleteBranch: () => Promise.resolve(),
     };
     jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue(host as unknown as CodeHost);
     jest.spyOn(RunHosts.prototype, 'requiredCredentials').mockReturnValue({} as never);

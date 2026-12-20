@@ -1,6 +1,5 @@
 import type { CodeHost } from '../../../integrations/code-host/code-host';
-import { FetchFailed, isHostOutage, type HttpCallDraft } from '../../../core/errors/swarmloop-error';
-import { noteCalls } from '../../shared/ci-outage/rerun-jobs';
+import { isHostOutage } from '../../../core/errors/swarmloop-error';
 import { checkTrace, appChecks, runRows, type Failure, type RunRow, type Seen } from '../report/report';
 
 /** The runs of a red pipeline that the host can still act on. */
@@ -9,27 +8,21 @@ export function finishedRuns(seen: Seen[]): RunRow[] {
 }
 
 /** What the host says about runs that did not run, as one text. A read that fails adds nothing. */
-export async function readNotes(host: CodeHost, runs: RunRow[], calls: HttpCallDraft[]): Promise<string> {
+export async function readNotes(host: CodeHost, runs: RunRow[]): Promise<string> {
   const notes: string[] = [];
   for (const item of runs) {
     try {
       const read = await host.readRunNotes(item.project, item.id);
-      calls.push(...read.httpCalls);
       notes.push(read.notes);
-    } catch (error) {
-      noteCalls(error, calls);
+    } catch {
+      // A read that fails adds nothing.
     }
   }
   return notes.filter(Boolean).join(' ');
 }
 
 /** The jobs whose status is in `counted`, with their logs, or why a log could not be read. */
-export async function readFailures(
-  seen: Seen[],
-  calls: HttpCallDraft[],
-  host: CodeHost,
-  counted: string[],
-): Promise<Failure[]> {
+export async function readFailures(seen: Seen[], host: CodeHost, counted: string[]): Promise<Failure[]> {
   const wanted = finishedRuns(seen).flatMap((item) =>
     item.jobs
       .filter((job) => counted.includes(job.status) && !job.allowFailure)
@@ -39,19 +32,18 @@ export async function readFailures(
     wanted.map(async (item) => {
       try {
         const trace = await host.readJobTrace(item.project, item.job.id);
-        return { item, trace: trace.trace, calls: trace.httpCalls };
+        return { item, trace: trace.trace };
       } catch (error) {
         if (isHostOutage(error)) {
           throw error;
         }
         const message = error instanceof Error ? error.message : 'pipeline failed';
-        return { item, trace: '', unavailable: message, calls: error instanceof FetchFailed ? error.httpCalls : [] };
+        return { item, trace: '', unavailable: message };
       }
     }),
   );
   const failures: Failure[] = [];
   for (const row of loaded) {
-    calls.push(...row.calls);
     failures.push({
       project: row.item.project,
       pipelineId: row.item.pipelineId,

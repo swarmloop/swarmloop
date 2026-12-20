@@ -6,8 +6,6 @@ export interface CodeHostRules {
   readonly mergeRequestTemplates: readonly string[];
   /** The line of a git error that explains a refused push. */
   pushRejection(lines: string[]): string | undefined;
-  /** The provider label for a call of this host's API, or null for any other url. */
-  classifyCall(url: string): string | null;
 }
 
 /** The generic rule: the first line where the remote rejected the push. */

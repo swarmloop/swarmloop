@@ -1,13 +1,7 @@
 import type { CodeHostServerEnv } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';
 import { GitRuleRefused } from '../../../core/errors/git-rule-refused';
-import {
-  FetchFailed,
-  HostUnavailable,
-  isHostOutage,
-  SwarmloopError,
-  type HttpCallDraft,
-} from '../../../core/errors/swarmloop-error';
+import { FetchFailed, HostUnavailable, isHostOutage, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { nextTryAt } from '../../../contract/states/waits';
 import { HOST_RETRY_MS, request } from '../../http';
 import { configuredHost } from './provider-message';
@@ -30,7 +24,7 @@ function rateLimited(headers: { get(name: string): string | null }): boolean {
   );
 }
 
-/** The HTTP plumbing every code host shares: credentials, calls, status checks and error mapping. */
+/** The HTTP plumbing every code host shares: credentials, status checks and error mapping. */
 export abstract class HostCalls {
   constructor(
     protected readonly env: CodeHostEnv,
@@ -38,9 +32,6 @@ export abstract class HostCalls {
     protected readonly failure: string,
     private readonly rejectedToken: string,
   ) {}
-
-  /** The provider label this host gives a call of its own API, or null for a url that is not its API. */
-  abstract classifyCall(url: string): string | null;
 
   protected credentials(): { root: string; headers: Record<string, string> } {
     const missing = this.credentialKeys().find((name) => !this.env[name]);
@@ -57,22 +48,20 @@ export abstract class HostCalls {
   protected hostRequest(
     url: string,
     headers: Record<string, string>,
-    calls: HttpCallDraft[],
     init: { method?: string; body?: string; hostError?: (body: Buffer) => string | null } = {},
   ): ReturnType<typeof request> {
-    return request(this.clock, url, headers, calls, { ...init, classify: (at) => this.classifyCall(at) });
+    return request(this.clock, url, headers, init);
   }
 
   protected async readJson(
     url: string,
     headers: Record<string, string>,
-    calls: HttpCallDraft[],
     body?: string,
     failure = this.failure,
   ): Promise<unknown> {
-    const response = await this.hostRequest(url, headers, calls, body === undefined ? {} : { method: 'POST', body });
-    this.assertStatus(response, calls, failure);
-    return this.parse(response.body, calls, failure);
+    const response = await this.hostRequest(url, headers, body === undefined ? {} : { method: 'POST', body });
+    this.assertStatus(response, failure);
+    return this.parse(response.body, failure);
   }
 
   /** The access the host's token needs to read a project's CI, as the wait for a refusal names it. */
@@ -82,12 +71,11 @@ export abstract class HostCalls {
    * The wait for a host that does not show a project's CI: a person fixes the token's access, and the next try reads
    * it again.
    */
-  protected ciRefused(cause: string, project: string, calls: HttpCallDraft[]): HostUnavailable {
+  protected ciRefused(cause: string, project: string): HostUnavailable {
     return new HostUnavailable(
       this.apiHost(),
       `${cause}: the token may not read the CI of ${project} (needs ${this.ciAccess})`,
       nextTryAt(this.clock.now(), HOST_RETRY_MS),
-      calls,
     );
   }
 
@@ -99,30 +87,33 @@ export abstract class HostCalls {
     project: string,
     url: string,
     headers: Record<string, string>,
-    calls: HttpCallDraft[],
     failure: string,
   ): Promise<unknown> {
-    const response = await this.hostRequest(url, headers, calls);
+    const response = await this.hostRequest(url, headers);
     if ((response.status === 403 && !rateLimited(response.headers)) || response.status === 404) {
-      throw this.ciRefused(`HTTP ${response.status}`, project, calls);
+      throw this.ciRefused(`HTTP ${response.status}`, project);
     }
-    this.assertStatus(response, calls, failure);
-    return this.parse(response.body, calls, failure);
+    this.assertStatus(response, failure);
+    return this.parse(response.body, failure);
   }
 
-  protected parse(body: Buffer, calls: HttpCallDraft[], failure = this.failure): unknown {
+  protected parse(body: Buffer, failure = this.failure): unknown {
     try {
       return JSON.parse(body.toString('utf8')) as unknown;
     } catch {
-      throw new FetchFailed(failure, calls);
+      throw new FetchFailed(failure);
     }
   }
 
-  protected send(call: HostCall, headers: Record<string, string>, calls: HttpCallDraft[]): ReturnType<typeof request> {
-    return this.hostRequest(call.url, { ...headers, 'Content-Type': 'application/json' }, calls, {
-      method: call.method,
-      body: call.payload,
-    });
+  protected send(call: HostCall, headers: Record<string, string>): ReturnType<typeof request> {
+    return this.hostRequest(
+      call.url,
+      { ...headers, 'Content-Type': 'application/json' },
+      {
+        method: call.method,
+        body: call.payload,
+      },
+    );
   }
 
   protected remoteOnBase(origin: string, baseUrl: string): { host: string; project: string } | null {
@@ -142,28 +133,28 @@ export abstract class HostCalls {
     return new URL(this.endpoint(this.env).root).hostname;
   }
 
-  protected assertStatus(response: { status: number; url: string }, calls: HttpCallDraft[], failure: string): void {
+  protected assertStatus(response: { status: number; url: string }, failure: string): void {
     const { status } = response;
     if (status === 401 || status === 403) {
       const host = new URL(response.url).hostname;
       throw new FetchFailed(
         host === this.apiHost() ? this.rejectedToken : `job log unavailable: HTTP ${status} from ${host}`,
-        calls,
+        status,
       );
     }
     if (status < 200 || status >= 300) {
-      throw new FetchFailed(`${failure}: HTTP ${status}`, calls);
+      throw new FetchFailed(`${failure}: HTTP ${status}`, status);
     }
   }
 
-  protected rethrow(error: unknown, calls: HttpCallDraft[]): never {
+  protected rethrow(error: unknown): never {
     if (error instanceof FetchFailed || isHostOutage(error) || error instanceof GitRuleRefused) {
       throw error;
     }
     const message = error instanceof Error ? error.message : this.failure;
-    if (error instanceof SwarmloopError && calls.length === 0) {
+    if (error instanceof SwarmloopError) {
       throw error;
     }
-    throw new FetchFailed(message, calls);
+    throw new FetchFailed(message);
   }
 }

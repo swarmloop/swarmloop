@@ -50,7 +50,7 @@ async function nudge(
     const ref = refs.find((item) => sourceOf(item) === wait.source)!;
     try {
       const why = `CI has not started for ${ref.sha ?? 'this commit'} after ${minutes(CI_NUDGE_AFTER_MS)} minutes, so the host is asked to start it.`;
-      input.ctx.calls.push(...(await input.host.startPipeline(ref, why)).httpCalls);
+      await input.host.startPipeline(ref, why);
       wait.nudge = `asked the host to start the pipeline of ${wait.source}`;
     } catch (error) {
       if (isHostOutage(error)) throw error;

@@ -4,14 +4,7 @@ import { StepKernel } from '../step-kernel';
 import { runDir } from '../../history/files/run-paths';
 import { RunEntity } from '../../history/entities';
 import { SampleDraft, sampleSelf } from '../../history/visits/visit';
-import {
-  FetchFailed,
-  isHostOutage,
-  HttpCallDraft,
-  IssueNotFound,
-  SwarmloopError,
-  PasteNeeded,
-} from '../../core/errors/swarmloop-error';
+import { IssueNotFound, SwarmloopError, PasteNeeded } from '../../core/errors/swarmloop-error';
 import { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import type { ErrorCode } from '../../contract/reasons/error-codes';
@@ -141,11 +134,10 @@ export class RequirementsStep extends BaseStep<typeof INPUTS> {
       samples.push(...written.samples, sampleSelf(this.clock.iso()));
       const stopped = stopReason(key, written);
       if (stopped) {
-        return finish({ written, calls: fetched.httpCalls, ...stopped, exitCode: 1, body: null });
+        return finish({ written, ...stopped, exitCode: 1, body: null });
       }
       return finish({
         written,
-        calls: fetched.httpCalls,
         outcome: 'ok',
         exitCode: 0,
         message: 'requirements done',
@@ -157,7 +149,6 @@ export class RequirementsStep extends BaseStep<typeof INPUTS> {
       if (error instanceof PasteNeeded) {
         return finish({
           written: emptyWrite(),
-          calls: error.httpCalls,
           outcome: 'waiting',
           exitCode: 0,
           message: error.message,
@@ -169,7 +160,6 @@ export class RequirementsStep extends BaseStep<typeof INPUTS> {
       if (waiting) {
         return finish({
           written: emptyWrite(),
-          calls: isHostOutage(error) ? error.httpCalls : [],
           outcome: 'waiting',
           exitCode: 0,
           message: waiting.message,
@@ -181,7 +171,6 @@ export class RequirementsStep extends BaseStep<typeof INPUTS> {
       if (error instanceof SwarmloopError && error.code === ERROR_CODES.INPUT_MISSING) {
         return finish({
           written: emptyWrite(),
-          calls: [],
           outcome: 'failed',
           code: error.code,
           exitCode: 1,
@@ -191,7 +180,6 @@ export class RequirementsStep extends BaseStep<typeof INPUTS> {
       }
       return finish({
         written: emptyWrite(),
-        calls: error instanceof FetchFailed ? error.httpCalls : [],
         outcome: 'failed',
         exitCode: 1,
         message: this.failureText(error),
@@ -222,10 +210,9 @@ export class RequirementsStep extends BaseStep<typeof INPUTS> {
     issueKeys: string[],
     resume: boolean,
     login: string | null,
-  ): Promise<{ bundle: IssueBundle; bundles: IssueBundle[]; httpCalls: HttpCallDraft[]; missing: string[] }> {
+  ): Promise<{ bundle: IssueBundle; bundles: IssueBundle[]; missing: string[] }> {
     const progress = resume ? parseProgress(await ctx.reread(ARTIFACTS.requirementsProgress)) : { issues: {} };
     const bundles: IssueBundle[] = [];
-    const httpCalls: HttpCallDraft[] = [];
     const missing: string[] = [];
     for (const issueKey of issueKeys) {
       const cached = progress.issues[issueKey];
@@ -238,21 +225,18 @@ export class RequirementsStep extends BaseStep<typeof INPUTS> {
         fetched = await this.tracker.fetch(issueKey, runDir, login);
       } catch (error) {
         if (error instanceof IssueNotFound) {
-          httpCalls.push(...error.httpCalls);
           missing.push(issueKey);
           continue;
         }
         throw error;
       }
       bundles.push(fetched.bundle);
-      httpCalls.push(...fetched.httpCalls);
       progress.issues[issueKey] = fetched.bundle;
       await ctx.write(ARTIFACTS.requirementsProgress, `${JSON.stringify(progress)}\n`);
     }
     return {
       bundle: bundles[0] ?? promptBundle(key, prompt ?? ''),
       bundles,
-      httpCalls,
       missing,
     };
   }

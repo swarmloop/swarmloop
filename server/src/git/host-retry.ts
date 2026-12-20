@@ -30,9 +30,9 @@ function withoutAnswer(error: unknown): boolean {
   return code === GIT_FATAL || killed === true;
 }
 
-/** The status of the last call a failed read recorded. */
+/** The HTTP status of the answer a failed read got, or null when it got none. */
 function statusOf(error: unknown): number | null {
-  return error instanceof FetchFailed ? (error.httpCalls.at(-1)?.statusCode ?? null) : null;
+  return error instanceof FetchFailed ? error.status : null;
 }
 
 /** The host name of a remote, never its credentials. */

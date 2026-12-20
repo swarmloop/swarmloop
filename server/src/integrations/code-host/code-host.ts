@@ -1,5 +1,4 @@
 import type { RemoteRepository, RepositoryOwner } from '../../contract/api';
-import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 
 /** How a request may merge: its commits squashed into one, rebased onto the target, or joined by a merge commit. */
 export type MergeMethod = 'squash' | 'rebase' | 'merge';
@@ -149,7 +148,6 @@ export interface PipelineSnapshot {
 export interface PipelineDiagnosis {
   reason: string | null;
   code?: 'merge-conflict' | 'closed';
-  httpCalls: HttpCallDraft[];
 }
 
 export interface CreateRepositoryDraft {
@@ -172,56 +170,45 @@ export interface CodeHost {
   readonly label: string;
   /** The line of a git error that explains a refused push, when there is one. */
   pushRejection(lines: string[]): string | undefined;
-  /** The provider label of a call to this host's API, or null for any other url. */
-  classifyCall(url: string): string | null;
   matchesOrigin(origin: string): boolean;
   pushUrl(origin: string): string | null;
   selected(): SelectedHost;
   /** The secrets this host holds: its token. */
   secrets(): string[];
-  findMergeRequest(
-    query: MergeRequestQuery,
-  ): Promise<{ record: MergeRequestRecord | null; httpCalls: HttpCallDraft[] }>;
+  findMergeRequest(query: MergeRequestQuery): Promise<{ record: MergeRequestRecord | null }>;
   /**
    * `draftsUnavailable` is true when the host refused a draft and the request was opened as a normal one.
    * A refusal for a branch with no commit ahead of its target is a `NothingToMerge`; any other refusal is a
    * `FetchFailed` with the host's own message. A refusal of the title by a rule of the repository is a
    * `GitRuleRefused` with the host's message and the title.
    */
-  openMergeRequest(
-    draft: MergeRequestDraft,
-  ): Promise<{ record: MergeRequestRecord; draftsUnavailable: boolean; httpCalls: HttpCallDraft[] }>;
+  openMergeRequest(draft: MergeRequestDraft): Promise<{ record: MergeRequestRecord; draftsUnavailable: boolean }>;
   /** Turns a request into a draft or marks it ready for review. A request already in that state stays as it is. */
-  setDraft(project: string, iid: number, draft: boolean): Promise<{ httpCalls: HttpCallDraft[] }>;
-  updateMergeRequest(project: string, iid: number, summary: string): Promise<{ httpCalls: HttpCallDraft[] }>;
-  readMergeRequest(project: string, iid: number): Promise<MergeRequestView & { httpCalls: HttpCallDraft[] }>;
+  setDraft(project: string, iid: number, draft: boolean): Promise<void>;
+  updateMergeRequest(project: string, iid: number, summary: string): Promise<void>;
+  readMergeRequest(project: string, iid: number): Promise<MergeRequestView>;
   /** Whether the request is open, merged (by anyone, on the host or elsewhere) or closed without a merge. */
-  mergeRequestState(project: string, iid: number): Promise<MergeRequestState & { httpCalls: HttpCallDraft[] }>;
+  mergeRequestState(project: string, iid: number): Promise<MergeRequestState>;
   /** The request's state, draft flag, head commit and mergeability, as the host reports them now. */
-  readMergeGate(project: string, iid: number): Promise<MergeGate & { httpCalls: HttpCallDraft[] }>;
+  readMergeGate(project: string, iid: number): Promise<MergeGate>;
   /** The default branch of a project and its tip commit. */
-  readDefaultHead(project: string): Promise<{ branch: string; sha: string; httpCalls: HttpCallDraft[] }>;
+  readDefaultHead(project: string): Promise<{ branch: string; sha: string }>;
   /** The commit the branch `ref.ref` of `ref.project` has on the host now. */
-  readBranchHead(ref: PipelineRef): Promise<{ sha: string; httpCalls: HttpCallDraft[] }>;
+  readBranchHead(ref: PipelineRef): Promise<{ sha: string }>;
   /** The merge methods the repository allows, in the order squash, rebase, merge. */
-  readMergeMethods(project: string): Promise<{ methods: MergeMethod[]; httpCalls: HttpCallDraft[] }>;
+  readMergeMethods(project: string): Promise<{ methods: MergeMethod[] }>;
   /** The name and the no-reply address of an account. A value is null when the host gives none; the caller then uses the connection's. */
-  readAuthor(login: string): Promise<{ name: string | null; email: string | null; httpCalls: HttpCallDraft[] }>;
+  readAuthor(login: string): Promise<{ name: string | null; email: string | null }>;
   /**
    * Merges the request into the target branch it already has: by squash when `how` is absent, else by `how.method`
    * with `how.title` as the title of the commit made. `head` is the merge guard: the host refuses the
    * merge when the request's head is another commit. A refusal for a conflict is a `MergeConflict`; any other refusal is a `FetchFailed` with the host's message.
    */
-  mergeMergeRequest(
-    project: string,
-    iid: number,
-    head?: string,
-    how?: MergeHow,
-  ): Promise<{ sha: string; httpCalls: HttpCallDraft[] }>;
+  mergeMergeRequest(project: string, iid: number, head?: string, how?: MergeHow): Promise<{ sha: string }>;
   /** Closes an open request. One that is already merged or closed stays as it is. */
-  closeMergeRequest(project: string, iid: number): Promise<{ httpCalls: HttpCallDraft[] }>;
+  closeMergeRequest(project: string, iid: number): Promise<void>;
   /** Deletes a branch on origin. A branch that is already gone is not an error. */
-  deleteBranch(project: string, branch: string): Promise<{ httpCalls: HttpCallDraft[] }>;
+  deleteBranch(project: string, branch: string): Promise<void>;
   /**
    * Whether the project has CI, by its host's own API. A host that cannot answer (no access, an outage) rejects with its
    * outage wait that names the project and the access the token lacks, never a guess.
@@ -231,40 +218,35 @@ export interface CodeHost {
    * The pipeline of a branch, or of one commit of it. A host that refuses to show the project's CI (HTTP 403 that no
    * rate limit gave, or 404) rejects with the CI-access wait.
    */
-  readBranchPipeline(
-    ref: PipelineRef,
-    jobs?: boolean,
-  ): Promise<{ snapshot: PipelineSnapshot | null; httpCalls: HttpCallDraft[] }>;
+  readBranchPipeline(ref: PipelineRef, jobs?: boolean): Promise<{ snapshot: PipelineSnapshot | null }>;
   /**
    * Whether the branch has a pipeline, a check or a status on any of its commits. It answers for a branch whose tip has
    * none yet: it tells a branch whose CI has not started from one where CI never runs. A host that refuses to show the
    * project's CI rejects with the CI-access wait.
    */
-  readBranchHasPipeline(ref: PipelineRef): Promise<{ found: boolean; httpCalls: HttpCallDraft[] }>;
+  readBranchHasPipeline(ref: PipelineRef): Promise<{ found: boolean }>;
   diagnoseMissingPipeline(ref: PipelineRef): Promise<PipelineDiagnosis>;
   /**
    * Nudges the host to start the CI of a request's head that never started, and puts `reason` on the request's
    * timeline as a comment. Nothing is sent when the host has no open request for the ref.
    */
-  startPipeline(ref: PipelineRef, reason: string): Promise<{ httpCalls: HttpCallDraft[] }>;
+  startPipeline(ref: PipelineRef, reason: string): Promise<void>;
   /** One page of the repositories the token can push to. `more` is true when a next page may exist. */
-  listRepositories(
-    page: number,
-  ): Promise<{ repositories: RemoteRepository[]; more: boolean; httpCalls: HttpCallDraft[] }>;
+  listRepositories(page: number): Promise<{ repositories: RemoteRepository[]; more: boolean }>;
   /** The accounts, organizations and groups the token may create a repository in. */
-  listOwners(): Promise<{ owners: RepositoryOwner[]; httpCalls: HttpCallDraft[] }>;
+  listOwners(): Promise<{ owners: RepositoryOwner[] }>;
   /** Creates a repository with an initial commit, so it has a default branch. A refusal is a `FetchFailed` with the host's message and the permission needed. */
-  createRepository(draft: CreateRepositoryDraft): Promise<{ repository: RemoteRepository; httpCalls: HttpCallDraft[] }>;
+  createRepository(draft: CreateRepositoryDraft): Promise<{ repository: RemoteRepository }>;
   /** The HTTPS url to clone a project from. It holds no token. */
   cloneUrl(project: string): string;
   /** The env that lets one git command authenticate with the token, so the token stays out of argv and out of `.git/config`. */
   cloneEnv(): NodeJS.ProcessEnv;
   /** A read-only call that proves the token works. */
-  readCurrentUser(): Promise<{ httpCalls: HttpCallDraft[] }>;
-  readJobTrace(project: string, jobId: number): Promise<{ trace: string; httpCalls: HttpCallDraft[] }>;
-  cancelPipeline(project: string, id: number): Promise<{ httpCalls: HttpCallDraft[] }>;
+  readCurrentUser(): Promise<void>;
+  readJobTrace(project: string, jobId: number): Promise<{ trace: string }>;
+  cancelPipeline(project: string, id: number): Promise<void>;
   /** Re-runs the failed and never-started jobs of a run on the same commit. */
-  rerunFailedJobs(project: string, id: number): Promise<{ httpCalls: HttpCallDraft[] }>;
+  rerunFailedJobs(project: string, id: number): Promise<void>;
   /** The text the host gives for a run that did not run: check annotations or the pipeline's failure reason. */
-  readRunNotes(project: string, id: number): Promise<{ notes: string; httpCalls: HttpCallDraft[] }>;
+  readRunNotes(project: string, id: number): Promise<{ notes: string }>;
 }

@@ -81,24 +81,6 @@ async function finishedRun(flow: FlowHarness): Promise<void> {
     tokensOut: 0,
     usd: 0,
     samples: [{ sampledAt: at, cpuPercent: 80, rssBytes: 500 * MB, source: '0' }],
-    httpCalls: [
-      {
-        provider: 'gitlab',
-        method: 'GET',
-        url: 'https://gitlab.example/api/v4/projects',
-        statusCode: 200,
-        durationMs: 40,
-        error: null,
-      },
-      {
-        provider: 'gitlab',
-        method: 'POST',
-        url: 'https://gitlab.example/api/v4/pipelines',
-        statusCode: 500,
-        durationMs: 90,
-        error: 'server error',
-      },
-    ],
     document: null,
     resumed: false,
     callIds: [checkCall],
@@ -163,7 +145,7 @@ describe('retention of a finished run', () => {
       writeFileSync(join(folder, 'logs', 'checks-a-command-0-log.txt'), 'out\n');
       const runs = flow.app.app.get(RunRepository);
       expectGolden('run-figures', await figuresOf(flow.app, KEY), RECORDED);
-      const heavy = ['step_events', 'resource_samples', 'http_calls', 'agent_exchange_texts'];
+      const heavy = ['step_events', 'resource_samples', 'agent_exchange_texts'];
       const counts = async () => Promise.all(heavy.map((table) => rows(flow, table)));
       const kept = await counts();
       expect(kept.every((count) => count > 0)).toBe(true);
@@ -186,7 +168,7 @@ describe('retention of a finished run', () => {
       const passed = await dailyPass(flow, 41);
       expect(existsSync(folder)).toBe(false);
       expect((await runs.findRun(KEY))?.filesRemovedAt).toBe(passed);
-      expect(await counts()).toEqual([0, 0, 0, 0]);
+      expect(await counts()).toEqual([0, 0, 0]);
       // The pass removes the heavy rows only: every figure is as recorded.
       expectGolden('run-figures', await figuresOf(flow.app, KEY), RECORDED);
     } finally {

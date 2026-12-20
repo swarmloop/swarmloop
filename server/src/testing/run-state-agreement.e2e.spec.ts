@@ -209,7 +209,7 @@ describe('every reader of a run state agrees with the stored state', () => {
     await app.get(DocumentRepository).putDocument(run, 'merge_request', renderMergeRequest([request]));
     expect(storedState((await runs.findRun(run.key))!).state).toBe('stopped');
     const lookup = {
-      state: async () => ({ state: 'merged', sha: 'abc', by: null, at: '2026-05-01T10:00:00Z', httpCalls: [] }),
+      state: async () => ({ state: 'merged', sha: 'abc', by: null, at: '2026-05-01T10:00:00Z' }),
       label: () => 'GitHub',
     };
     const events = app.get(EventRepository);

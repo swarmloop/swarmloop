@@ -442,7 +442,7 @@ describe('crash matrix', () => {
     const lookups: unknown[] = [];
     const findMergeRequest = jest.fn((query: unknown) => {
       lookups.push(query);
-      return Promise.resolve({ record: found, httpCalls: [] });
+      return Promise.resolve({ record: found });
     });
     jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue({ findMergeRequest, openMergeRequest } as never);
     jest.spyOn(RunHosts.prototype, 'requiredCredentials').mockReturnValue({} as never);
@@ -503,7 +503,7 @@ describe('crash matrix', () => {
 
   it('a merge request step that died after the push has its merge request stored before the relaunch', async () => {
     const found = { project: 'group/app', iid: 7, url: 'https://code.example/group/app/-/merge_requests/7' };
-    const findMergeRequest = jest.fn().mockResolvedValue({ record: found, httpCalls: [] });
+    const findMergeRequest = jest.fn().mockResolvedValue({ record: found });
     jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue({ findMergeRequest } as never);
     jest.spyOn(RunHosts.prototype, 'requiredCredentials').mockReturnValue({} as never);
     app = await createTestApp();

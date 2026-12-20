@@ -1,5 +1,4 @@
 import type { Clock } from '../../../core/clock';
-import type { HttpCallDraft } from '../../../core/errors/swarmloop-error';
 import { FetchFailed, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { gitlabRules } from './rules';
 import { remoteProject } from '../remote-project';
@@ -16,10 +15,6 @@ export class GitlabCodeHost extends GitlabCi {
 
   pushRejection(lines: string[]): string | undefined {
     return gitlabRules.pushRejection(lines);
-  }
-
-  classifyCall(url: string): string | null {
-    return gitlabRules.classifyCall(url);
   }
 
   /** `bearer` is true for the OAuth token of a connected person: GitLab takes it as a Bearer header, not as `PRIVATE-TOKEN`. */
@@ -67,65 +62,59 @@ export class GitlabCodeHost extends GitlabCi {
   }
 
   async diagnoseMissingPipeline(ref: PipelineRef): Promise<PipelineDiagnosis> {
-    const calls: HttpCallDraft[] = [];
     try {
       const { root, headers } = this.credentials();
       const url = `${root}/api/v4/projects/${encodeURIComponent(ref.project)}/merge_requests`;
       const list = await this.readJson(
         `${url}?state=all&source_branch=${encodeURIComponent(ref.ref)}&with_merge_status_recheck=true&per_page=100`,
         headers,
-        calls,
       );
       if (!Array.isArray(list)) throw new SwarmloopError('gitlab pipeline diagnosis failed');
       const found = (list as GitlabMergeRequest[]).find(
         (mr) => mr.source_branch === ref.ref && (!ref.sha || mr.sha === ref.sha),
       );
-      if (!found?.iid) return { reason: null, httpCalls: calls };
-      const mr = (await this.readJson(`${url}/${found.iid}`, headers, calls)) as GitlabMergeRequest;
-      if (mr.source_branch !== ref.ref || (ref.sha && mr.sha !== ref.sha)) return { reason: null, httpCalls: calls };
+      if (!found?.iid) return { reason: null };
+      const mr = (await this.readJson(`${url}/${found.iid}`, headers)) as GitlabMergeRequest;
+      if (mr.source_branch !== ref.ref || (ref.sha && mr.sha !== ref.sha)) return { reason: null };
       const link = mr.web_url ?? `MR !${found.iid}`;
-      if (mr.state === 'closed' || mr.state === 'merged')
-        return { reason: `${link} is ${mr.state}.`, code: 'closed', httpCalls: calls };
+      if (mr.state === 'closed' || mr.state === 'merged') return { reason: `${link} is ${mr.state}.`, code: 'closed' };
       if (ref.sha && mr.state === 'opened' && (mr.has_conflicts === true || mr.detailed_merge_status === 'conflict')) {
         return {
           reason: `${link} has merge conflicts with its target branch.`,
           code: 'merge-conflict',
-          httpCalls: calls,
         };
       }
-      return { reason: null, httpCalls: calls };
+      return { reason: null };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readJobTrace(project: string, jobId: number): Promise<{ trace: string; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readJobTrace(project: string, jobId: number): Promise<{ trace: string }> {
     try {
       const { root: base, headers } = this.credentials();
       const url = `${base}/api/v4/projects/${encodeURIComponent(project)}/jobs/${jobId}/trace`;
-      const trace = await this.readText(url, { ...headers, Accept: 'text/plain' }, calls, 'gitlab pipeline failed');
-      return { trace, httpCalls: calls };
+      const trace = await this.readText(url, { ...headers, Accept: 'text/plain' }, 'gitlab pipeline failed');
+      return { trace };
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
-  async readAuthor(login: string): Promise<{ name: string | null; email: string | null; httpCalls: HttpCallDraft[] }> {
-    const calls: HttpCallDraft[] = [];
+  async readAuthor(login: string): Promise<{ name: string | null; email: string | null }> {
     try {
       const { root, headers } = this.credentials();
       const host = new URL(root).hostname.toLowerCase();
-      const read = (url: string): Promise<unknown> => this.readJson(url, headers, calls);
+      const read = (url: string): Promise<unknown> => this.readJson(url, headers);
       const own = (url: string): Promise<unknown> =>
         read(url).catch((error: unknown) => {
           if (error instanceof FetchFailed) return null;
           throw error;
         });
       const author = await gitlabAuthor(read, own, root, login, host);
-      return { ...author, httpCalls: calls };
+      return author;
     } catch (error) {
-      this.rethrow(error, calls);
+      this.rethrow(error);
     }
   }
 
@@ -149,14 +138,9 @@ export class GitlabCodeHost extends GitlabCi {
     return `${root}/api/v4/user`;
   }
 
-  private async readText(
-    url: string,
-    headers: Record<string, string>,
-    calls: HttpCallDraft[],
-    failure: string,
-  ): Promise<string> {
-    const response = await this.hostRequest(url, headers, calls);
-    this.assertStatus(response, calls, failure);
+  private async readText(url: string, headers: Record<string, string>, failure: string): Promise<string> {
+    const response = await this.hostRequest(url, headers);
+    this.assertStatus(response, failure);
     return response.body.toString('utf8');
   }
 }

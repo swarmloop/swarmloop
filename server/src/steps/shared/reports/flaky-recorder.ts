@@ -39,7 +39,7 @@ async function updateMergeRequests(ctx: StepContext, hostFor: () => Promise<Code
   }));
   // The host description is replaced whole, so a record with no stored prose is not sent: it would lose the real text.
   for (const record of updated.filter((_, index) => summaries[index])) {
-    ctx.calls.push(...(await host.updateMergeRequest(record.project, record.iid, record.summary)).httpCalls);
+    await host.updateMergeRequest(record.project, record.iid, record.summary);
   }
   await ctx.write(ARTIFACTS.mergeRequest, renderMergeRequest(updated));
 }

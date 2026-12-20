@@ -82,7 +82,6 @@ export class MainReruns {
       refused = await rerunJobs(
         host,
         runs.map((run) => ({ project: main.project, id: run.id })),
-        [],
       );
     } catch (error) {
       reruns.taken.delete(key);

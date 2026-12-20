@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 import type { RunEntity } from '../../history/entities';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
@@ -8,19 +7,18 @@ import { parseMergeRequests } from './record';
 
 /**
  * Puts every merge request of a `merge_request` body into the given draft state, through the run's code host.
- * One that is already there is left alone. Returns the new body and the host calls; the caller stores the body.
+ * One that is already there is left alone. Returns the new body; the caller stores the body.
  */
 export async function setMergeRequestsDraft(
   registry: CodeHostRegistry,
   run: { codeHost: string; startedBy: string | null },
   body: string,
   draft: boolean,
-): Promise<{ body: string; httpCalls: HttpCallDraft[] }> {
+): Promise<{ body: string }> {
   const host = await registry.hostFor(run);
-  const httpCalls: HttpCallDraft[] = [];
   for (const record of parseMergeRequests(body)) {
     if (record.draft !== draft) {
-      httpCalls.push(...(await host.setDraft(record.project, record.iid, draft)).httpCalls);
+      await host.setDraft(record.project, record.iid, draft);
     }
   }
   const lines = body
@@ -28,7 +26,7 @@ export async function setMergeRequestsDraft(
     .flatMap((line) =>
       line.startsWith('draft: ') ? [] : line.startsWith('url: ') ? [line, `draft: ${draft}`] : [line],
     );
-  return { body: lines.join('\n'), httpCalls };
+  return { body: lines.join('\n') };
 }
 
 /** Work resumes on a run that may be `done`: its merge requests are drafts again before any of it starts. */
