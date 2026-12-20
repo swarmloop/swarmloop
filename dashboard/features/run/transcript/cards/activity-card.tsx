@@ -51,8 +51,3 @@ export function ActivityCard({
     </Bubble>
   );
 }
-
-/** A run of read-only git queries that no activity holds, as one card. */
-export function ReadsCard({ reads }: { reads: number }): ReactElement {
-  return <Bubble side="left" title="Git">{`${reads} git reads`}</Bubble>;
-}

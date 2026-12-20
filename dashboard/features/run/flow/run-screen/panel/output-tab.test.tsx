@@ -1,7 +1,7 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { receive } from '../../../../../test/environment/fake-socket';
+import { emitted, receive } from '../../../../../test/environment/fake-socket';
 import { getRunLogPage, getRunTranscript, getStep, getStepEvents } from '../../../../../lib/endpoints/endpoints';
 import { stepView, transcriptMessage, transcriptPage, visitView } from '../../../../../test/fixtures/fixtures';
 import { commandEvents, stepEvent } from '../../../../../test/fixtures/step-events';
@@ -17,13 +17,15 @@ vi.mock('../../../../../lib/live', async () =>
   (await import('../../../../../test/environment/fake-socket')).fakeLive(),
 );
 
-import { renderPanel, type PanelOptions } from '../../../../../test/render/panel-render';
+import { PanelWrapper, panelProps, renderPanel, type PanelOptions } from '../../../../../test/render/panel-render';
+import { StepPanel } from './step-panel';
 
 function detail(options: PanelOptions = {}) {
   return renderPanel({ tab: 'output', ...options });
 }
 
 beforeEach(() => {
+  emitted.mockClear();
   vi.mocked(getStepEvents).mockResolvedValue({ events: [], next: null });
   vi.mocked(getStep).mockResolvedValue(stepView());
 });
@@ -268,5 +270,138 @@ describe('OutputTab', () => {
     });
 
     expect(await screen.findByText('New in this plan')).toBeInTheDocument();
+  });
+  describe('the rows of the transcript', () => {
+    const launch = { runtime: 'claude', model: 'opus', tools: 'write' as const, chatId: null, resumed: false };
+
+    it('opens the whole command and output of a row', async () => {
+      vi.mocked(getStep).mockResolvedValue(stepView({ eventsCursor: 2, visits: [visitView()] }));
+      vi.mocked(getStepEvents).mockResolvedValue({
+        events: commandEvents(1, 's', { executable: 'make', args: ['test'], output: 'all green' }),
+        next: null,
+      });
+      detail();
+
+      const row = await screen.findByRole('button', { name: /make test/ });
+      expect(screen.queryByText('all green')).not.toBeInTheDocument();
+      await userEvent.setup({ delay: null }).click(row);
+
+      expect(screen.getByText('all green')).toBeInTheDocument();
+    });
+
+    it('counts the filters and writes the chosen one to the URL', async () => {
+      vi.mocked(getStep).mockResolvedValue(stepView({ eventsCursor: 4, visits: [visitView()] }));
+      vi.mocked(getStepEvents).mockResolvedValue({
+        events: [
+          stepEvent(1, { kind: 'agent.launched', ...launch }),
+          stepEvent(2, { kind: 'agent.message', text: 'Looking around', chars: 14 }),
+          stepEvent(3, {
+            kind: 'agent.tool',
+            tool: 'Edit',
+            target: 'a.ts',
+            status: 'ok',
+            durationMs: 5,
+            resultLine: '',
+          }),
+          ...commandEvents(4, 's', { executable: 'make' }),
+        ],
+        next: null,
+      });
+      detail();
+
+      await userEvent.setup({ delay: null }).click(await screen.findByRole('button', { name: 'Notes 1' }));
+
+      expect(window.location.search).toContain('filter=notes');
+      expect(screen.getByText('Looking around')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /make/ })).not.toBeInTheDocument();
+    });
+
+    it('opens the launch context from Prompt and context', async () => {
+      vi.mocked(getStep).mockResolvedValue(stepView({ eventsCursor: 3, visits: [visitView()] }));
+      vi.mocked(getStepEvents).mockResolvedValue({
+        events: [
+          stepEvent(1, {
+            kind: 'context.manifest',
+            sections: [{ heading: 'prompt', size: 2283 }],
+            artifacts: ['/work/swarmloop'],
+            cut: [],
+          }),
+          stepEvent(2, { kind: 'agent.launched', ...launch }),
+        ],
+        next: null,
+      });
+      detail();
+
+      await userEvent.setup({ delay: null }).click(await screen.findByRole('button', { name: 'Prompt and context' }));
+
+      const dialog = screen.getByRole('dialog', { name: 'Prompt and context' });
+      expect(within(dialog).getByText('Context: prompt 2.3k chars, workspace: swarmloop')).toBeInTheDocument();
+    });
+
+    it('keeps the newest row in view while Follow is on', async () => {
+      vi.mocked(getStep).mockResolvedValue(stepView({ eventsCursor: 2, visits: [visitView({ status: 'running' })] }));
+      const all = [
+        ...commandEvents(1, 'a', { executable: 'cmd-one' }),
+        ...commandEvents(3, 'b', { executable: 'cmd-two' }),
+      ];
+      vi.mocked(getStepEvents).mockImplementation((_key, name) =>
+        Promise.resolve({ events: name === null ? [] : all.filter((event) => event.seq <= 2), next: null }),
+      );
+      detail();
+      await screen.findByText(/cmd-one/);
+      const box = screen.getByTestId('transcript-feed');
+      Object.defineProperty(box, 'scrollHeight', { configurable: true, value: 1000 });
+      Object.defineProperty(box, 'clientHeight', { configurable: true, value: 100 });
+      box.scrollTop = 0;
+
+      act(() =>
+        receive('events', { key: 'run-1', step: 'implement', part: { appended: all.filter((e) => e.seq > 2) } }),
+      );
+
+      expect(await screen.findByText(/cmd-two/)).toBeInTheDocument();
+      expect(box.scrollTop).toBe(1000);
+    });
+  });
+
+  describe('when it reads', () => {
+    it('reads the events and the transcript once when opened, watches the transcript of a running attempt, and reads nothing on a switch back', async () => {
+      vi.mocked(getStep).mockResolvedValue(
+        stepView({
+          eventsCursor: 1,
+          visits: [visitView({ status: 'running', attemptId: 'att-1', model: 'claude-opus', logBytes: 0 })],
+        }),
+      );
+      vi.mocked(getRunTranscript).mockResolvedValue(transcriptPage([transcriptMessage(1, 'reading the plan')]));
+      vi.mocked(getStepEvents).mockResolvedValue({
+        events: [
+          stepEvent(1, {
+            kind: 'agent.launched',
+            runtime: 'claude',
+            model: 'opus',
+            tools: 'write',
+            chatId: null,
+            resumed: false,
+          }),
+        ],
+        next: null,
+      });
+      const props = panelProps({ runStatus: 'running' });
+      const { rerender } = render(<StepPanel {...props} urlTab="status" />, { wrapper: PanelWrapper });
+      await screen.findByText('running');
+      expect(getStepEvents).not.toHaveBeenCalled();
+      expect(getRunTranscript).not.toHaveBeenCalled();
+      expect(emitted).not.toHaveBeenCalledWith('transcript', expect.anything());
+
+      rerender(<StepPanel {...props} urlTab="output" />);
+
+      await waitFor(() => expect(getStepEvents).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(getRunTranscript).toHaveBeenCalledTimes(1));
+      expect(emitted).toHaveBeenCalledWith('transcript', { key: 'run-1', step: 'implement', attempt: 'att-1' });
+
+      rerender(<StepPanel {...props} urlTab="status" />);
+      rerender(<StepPanel {...props} urlTab="output" />);
+      expect(getStepEvents).toHaveBeenCalledTimes(1);
+      expect(getRunTranscript).toHaveBeenCalledTimes(1);
+    });
   });
 });
