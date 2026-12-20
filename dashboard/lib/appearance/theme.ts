@@ -50,6 +50,9 @@ export const theme = createTheme({
   components: {
     MuiCssBaseline: {
       styleOverrides: {
+        // The page always has its vertical scrollbar space. MUI locks the page's scroll on html when html scrolls, and
+        // it pads the page by the scrollbar's width only while a scrollbar is there, so a modal's lock keeps the page's width.
+        html: { overflowY: 'scroll' },
         '@keyframes swarmloop-pulse': {
           '0%, 100%': { opacity: 1 },
           '50%': { opacity: 0.35 },
