@@ -223,11 +223,14 @@ for (const size of SIZES) {
       await page.emulateMedia({ colorScheme: scheme });
       await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
       await expect(page.getByRole('tab', { name: 'Status', selected: true })).toBeVisible();
+      // The step's header is one line until its read is in and taller after it, so both reads wait for that read.
+      await expect(page.getByLabel('Loading the step')).toHaveCount(0);
       const before = await page.getByRole('tablist', { name: 'Step panel' }).boundingBox();
 
       await page.goto('/runs/run-working?planner=');
       await expect(page.getByText('Plan the checkout')).toBeVisible();
       await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+      await expect(page.getByLabel('Loading the step')).toHaveCount(0);
       // The drawer slides in: measure it once its box has stopped moving between two reads.
       const dialog = page.getByRole('dialog', { name: 'Planner' });
       let previous = '';
