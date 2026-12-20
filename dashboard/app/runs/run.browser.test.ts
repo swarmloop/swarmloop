@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { collectApiAnswers, failedAnswers } from '../../test/api-answers.spec-helpers';
 import { test } from '../../test/renderer.spec-helpers';
 import { scrollOffsets, scrollToEnd } from '../../test/scroll-box.spec-helpers';
+import { settledTabBar, stableBox } from '../../test/settled-layout.spec-helpers';
 import { gotoAtSize } from '../../test/worker-start.spec-helpers';
 
 test('the run page shows its steps and the events of a step', async ({ page }) => {
@@ -223,9 +224,9 @@ for (const size of SIZES) {
       await page.emulateMedia({ colorScheme: scheme });
       await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
       await expect(page.getByRole('tab', { name: 'Status', selected: true })).toBeVisible();
-      // The step's header is one line until its read is in and taller after it, so both reads wait for that read.
+      // Both reads wait for the step to be read, then for its fonts and for the tab bar's box to stop moving.
       await expect(page.getByLabel('Loading the step')).toHaveCount(0);
-      const before = await page.getByRole('tablist', { name: 'Step panel' }).boundingBox();
+      const before = await settledTabBar(page);
 
       await page.goto('/runs/run-working?planner=');
       await expect(page.getByText('Plan the checkout')).toBeVisible();
@@ -233,17 +234,7 @@ for (const size of SIZES) {
       await expect(page.getByLabel('Loading the step')).toHaveCount(0);
       // The drawer slides in: measure it once its box has stopped moving between two reads.
       const dialog = page.getByRole('dialog', { name: 'Planner' });
-      let previous = '';
-      await expect
-        .poll(async () => {
-          const box = JSON.stringify(await dialog.boundingBox());
-          const still = box === previous;
-          previous = box;
-          return still;
-        })
-        .toBe(true);
-
-      const drawer = await dialog.boundingBox();
+      const drawer = await stableBox(dialog);
       expect(drawer).not.toBeNull();
       expect(drawer!.x + drawer!.width).toBeLessThanOrEqual(size.width + 1);
       expect(drawer!.y).toBeLessThanOrEqual(1);
@@ -253,11 +244,11 @@ for (const size of SIZES) {
         expect(drawer!.width).toBeCloseTo(size.width, -1);
       }
       await expect(page.locator('.MuiBackdrop-root')).toBeVisible();
-      const behind = page.getByRole('tablist', { name: 'Step panel', includeHidden: true });
-      const after = await behind.boundingBox();
+      const after = await settledTabBar(page);
       expect(after).not.toBeNull();
-      expect(Math.abs(after!.x - before!.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
+      const boxes = `tab bar before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`;
+      expect(Math.abs(after!.x - before!.x), boxes).toBeLessThanOrEqual(1);
+      expect(Math.abs(after!.y - before!.y), boxes).toBeLessThanOrEqual(1);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow).toBeLessThanOrEqual(0);
       expect(await failedAnswers(responses)).toEqual([]);
