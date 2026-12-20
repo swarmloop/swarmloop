@@ -159,6 +159,57 @@ for (const size of SIZES) {
       expect(await failedAnswers(responses)).toEqual([]);
     });
 
+    test(`the run page places the board card, the count chip, the returned card, Resources and Started as drawn on a ${size.name} in ${scheme}`, async ({
+      page,
+    }) => {
+      const responses = collectApiAnswers(page);
+      await page.emulateMedia({ colorScheme: scheme });
+      await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
+      await expect(page.getByRole('region', { name: 'Resources' })).toBeVisible();
+      await expectNothingCut(page, size);
+
+      const card = page.getByTestId('board-card');
+      const cardBox = await card.boundingBox();
+      expect(await card.evaluate((element) => getComputedStyle(element).borderTopWidth)).toBe('1px');
+      for (const inner of [page.locator('[data-phase-grid]'), page.locator('[data-testid="return-lines"] path')]) {
+        const box = await inner.first().boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.x).toBeGreaterThanOrEqual(cardBox!.x);
+        expect(box!.y).toBeGreaterThanOrEqual(cardBox!.y);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
+        expect(box!.y + box!.height).toBeLessThanOrEqual(cardBox!.y + cardBox!.height);
+      }
+
+      const title = await page.getByText('Code review sent it back', { exact: true }).boundingBox();
+      const link = await page.getByRole('button', { name: 'Open the review →' }).boundingBox();
+      expect(title).not.toBeNull();
+      expect(link).not.toBeNull();
+      expect(Math.abs(title!.y + title!.height / 2 - (link!.y + link!.height / 2))).toBeLessThanOrEqual(
+        size.name === 'desktop' ? 8 : 60,
+      );
+
+      const resources = page.getByRole('region', { name: 'Resources' });
+      const heading = await resources.getByRole('button', { name: 'Resources' }).boundingBox();
+      const chart = await resources.getByRole('img', { name: 'CPU and memory' }).boundingBox();
+      expect(heading!.y + heading!.height).toBeLessThanOrEqual(chart!.y);
+      if (await page.getByRole('region', { name: 'Images' }).count()) {
+        const strip = await page.getByRole('region', { name: 'Images' }).boundingBox();
+        const now = await page.getByText('Now', { exact: true }).boundingBox();
+        const box = await resources.boundingBox();
+        expect(strip!.y).toBeGreaterThanOrEqual(now!.y);
+        expect(strip!.y + strip!.height).toBeLessThanOrEqual(box!.y + 1);
+      }
+
+      const started = page.getByLabel('Figures of the run').locator('div[tabindex="0"]').filter({ hasText: 'Started' });
+      const caption = await started.getByText(/^by /).boundingBox();
+      expect(caption!.height).toBeLessThan(24);
+      await started.focus();
+      await expect(page.getByRole('tooltip')).toBeVisible();
+      await page.goto('/runs/run-working/checks');
+      await expect(page.getByRole('tab', { name: /^Output/ }).locator('[data-count-chip]')).toBeVisible();
+      expect(await failedAnswers(responses)).toEqual([]);
+    });
+
     test(`the Planner opens as a drawer over the run page on a ${size.name} in ${scheme}, and the page behind does not move`, async ({
       page,
     }) => {

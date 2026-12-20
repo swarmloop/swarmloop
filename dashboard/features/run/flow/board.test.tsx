@@ -38,6 +38,18 @@ describe('FlowBoard', () => {
     expect(screen.getByText('Waiting for a place')).toBeInTheDocument();
   });
 
+  it('draws the phase columns and the return lines in one bordered card', () => {
+    const returns: FlowView['returns'] = [
+      { counter: 'review', from: 'code-review', to: 'implement', count: 2, words: 'Code review sent it back' },
+    ];
+    const { container } = render(<FlowBoard phases={phases} returns={returns} selected={null} onSelect={vi.fn()} />);
+
+    const card = screen.getByTestId('board-card');
+    expect(card).toContainElement(container.querySelector('[data-phase-grid]'));
+    expect(card).toContainElement(screen.getByText('implementation'));
+    expect(getComputedStyle(card).borderTopWidth).toBe('1px');
+  });
+
   it('shows the phase headings', () => {
     render(<FlowBoard phases={phases} returns={[]} selected={null} onSelect={vi.fn()} />);
 
