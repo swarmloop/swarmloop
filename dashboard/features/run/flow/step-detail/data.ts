@@ -1,47 +1,29 @@
 import { useMemo } from 'react';
 import type { StepView } from '@contract/api';
 import type { StepEvent } from '@contract/steps/step-events';
-import { slowestBeforeAttempt } from '../../transcript/model/prepared-wait';
 import { issueLinks, problemSummary, type IssueLinks } from '../../transcript/model/model';
 import { useStepEvents } from '../../transcript/use-step-events';
 import { stepText, visitChecks, windowLabel } from '../../status/step-view';
 
 type Visit = StepView['visits'][number];
 
-/** A wait before a visit is read from the events of the whole run from this long on. */
-const WAITED_MS = 30_000;
-
 interface StepEvidence {
   events: StepEvent[] | null;
   eventsError: string | null;
   retryEvents: () => void;
-  run: { events: StepEvent[] | null };
-  waited: boolean;
   problems: { firstId: string | null; count: number } | null;
   issues: IssueLinks;
 }
 
-/** The events of the step, and the events of the whole run when the step needs them: problems and issue links come from them. */
-export function useStepEvidence(runKey: string, step: string, view: StepView | null, attempt: number): StepEvidence {
+/** The events of the step, and the events of the whole run when the step took a handoff: problems and issue links come from them. */
+export function useStepEvidence(runKey: string, step: string, view: StepView | null): StepEvidence {
   const { events, error: eventsError, retry: retryEvents } = useStepEvents(runKey, step, view?.eventsCursor ?? null);
   // The source of a returned issue is another step, so its events are read only when this step took a handoff.
   const received = events?.some((event) => event.kind === 'handoff.received') ?? false;
-  const waited = (view?.visits[attempt]?.preparedMs ?? 0) > WAITED_MS;
-  const run = useStepEvents(runKey, null, received || waited ? (view?.eventsCursor ?? null) : null);
+  const run = useStepEvents(runKey, null, received ? (view?.eventsCursor ?? null) : null);
   const problems = useMemo(() => (events ? problemSummary(events) : null), [events]);
   const issues = useMemo(() => issueLinks(run.events ?? []), [run.events]);
-  return { events, eventsError, retryEvents, run, waited, problems, issues };
-}
-
-/** The slowest server command before the visit, when the wait before it was long enough to be read. */
-export function slowestPreparedOf(
-  waited: boolean,
-  visit: Visit | undefined,
-  runEvents: StepEvent[] | null,
-): { command: string; ms: number } | null {
-  return waited && visit?.attemptId && runEvents
-    ? slowestBeforeAttempt(runEvents, visit.attemptId, visit.preparedMs ?? 0)
-    : null;
+  return { events, eventsError, retryEvents, problems, issues };
 }
 
 interface DocumentsOf {
