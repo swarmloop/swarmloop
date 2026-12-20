@@ -11,9 +11,9 @@ function reasonOf(task: TaskEntry, word: StateWord): string {
   return needsReason ? (task.run?.stateReason?.message ?? task.note ?? '') : '';
 }
 
-function waitCaption(task: TaskEntry, unmet: string[]): string {
-  if (!task.waitsFor) return '';
-  return task.waitsFor.length > 0 ? `after ${unmet.join(', ')}` : 'waiting for a free slot';
+/** A task that waits on no other task waits for a free slot; the tasks it waits for show as its dependencies. */
+function waitCaption(task: TaskEntry): string {
+  return task.waitsFor?.length === 0 ? 'waiting for a free slot' : '';
 }
 
 /**
@@ -21,12 +21,12 @@ function waitCaption(task: TaskEntry, unmet: string[]): string {
  * interruption the server started again by itself, and the task's note. `caption` is the short second line, only when
  * the task waits, needs the person, or was interrupted and not started again.
  */
-export function taskNotes(task: TaskEntry, word: StateWord, unmet: string[]): { tip: string; caption: string } {
+export function taskNotes(task: TaskEntry, word: StateWord): { tip: string; caption: string } {
   const interruption = task.run?.interruption ? interruptionSentence(task.run.interruption, localTime) : '';
   const relaunched = task.run?.interruption?.relaunched === true;
   const reason = reasonOf(task, word);
   const note = task.note && !task.waitsFor && reason === '' ? task.note : '';
   const tip = [word.tip, relaunched ? interruption : '', note].filter((part) => part !== '').join(' ');
-  const caption = waitCaption(task, unmet) || reason || (relaunched ? '' : interruption);
+  const caption = waitCaption(task) || reason || (relaunched ? '' : interruption);
   return { tip, caption };
 }
