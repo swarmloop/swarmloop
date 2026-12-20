@@ -85,8 +85,9 @@ function nextStepNumber(parentStep: string, table: EtaTable): number {
 
 /**
  * The estimate of an epic parent in `parentStep` with its own estimate `own`: the longer of the longest chain of its tasks
- * and their load over `parallel`, plus the parent's next step. A task that waits for a person gives `WAITS_FOR_YOU`; a
- * longest chain that holds a task that has run longer than every earlier run gives `TAKES_LONGER`.
+ * and their load over `parallel`, plus the parent's next step. While a task remains, `own` is not read: the parent's own
+ * estimate is what it shows only when no task is left. A task that waits for a person gives `WAITS_FOR_YOU`; a longest
+ * chain that holds a task that has run longer than every earlier run gives `TAKES_LONGER`.
  */
 export function epicEta(
   parentStep: string,
@@ -97,7 +98,7 @@ export function epicEta(
   now: string,
 ): RunEta | undefined {
   const remaining = tasks.filter((task) => task.status !== 'merged' && task.status !== 'skipped');
-  if (!own || own.leftMs === null || remaining.length === 0) {
+  if (remaining.length === 0) {
     return own;
   }
   const known = taskLefts(remaining, table, now);

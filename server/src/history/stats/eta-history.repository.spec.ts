@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
-import { EtaHistoryRepository } from './eta-history.repository';
+import { EtaHistoryRepository, finishedRunOf } from './eta-history.repository';
+import type { FigureRun, FinalFigures } from '../figures/final-figures';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunEntity } from '../runs/run.entity';
 import { RunRepository } from '../runs/run.repository';
@@ -81,5 +82,37 @@ describe('EtaHistoryRepository', () => {
     } finally {
       await db.close();
     }
+  });
+});
+
+describe('finishedRunOf', () => {
+  const figures = { steps: [], waits: [] } as unknown as FinalFigures;
+  const row = (extra: Partial<FigureRun>): FigureRun =>
+    ({
+      id: 1,
+      key: 'run-1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      parentRunId: null,
+      epicAt: null,
+      backlogId: null,
+      mergeOk: false,
+      mergeOutcome: MERGED,
+      ...extra,
+    }) as FigureRun;
+
+  it('ends a backlog task at its merge into main', () => {
+    expect(finishedRunOf('plain', row({ backlogId: 7 }), figures).mergedAt).toBe('2026-01-01T03:00:00.000Z');
+  });
+
+  it('ends a backlog task that a person gave the OK for at its last finished step, so the wait for the OK is left out', () => {
+    expect(finishedRunOf('plain', row({ backlogId: 7, mergeOk: true }), figures).mergedAt).toBeNull();
+  });
+
+  it('ends a subtask at its merge into its epic', () => {
+    expect(finishedRunOf('subtask', row({ parentRunId: 3 }), figures).mergedAt).toBe('2026-01-01T03:00:00.000Z');
+  });
+
+  it('gives a run a person merges no merge time, so it ends at its last finished step', () => {
+    expect(finishedRunOf('plain', row({}), figures).mergedAt).toBeNull();
   });
 });

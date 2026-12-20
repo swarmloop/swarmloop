@@ -62,6 +62,15 @@ describe('stepNumbers', () => {
     expect(table.epic.steps).toEqual({});
   });
 
+  it('ends a run that merges through a queue at its merge, and any other run at its last finished step', () => {
+    expect(stepNumbers([finishedRun(0, { mergedAt: at(-5) })]).plain.steps.implement).toEqual([25 * MIN]);
+    expect(stepNumbers([finishedRun(0)]).plain.steps.implement).toEqual([30 * MIN]);
+  });
+
+  it('gives a subtask that never merged no end', () => {
+    expect(stepNumbers([finishedRun(0, { parentRunId: 'p' })]).subtask.steps).toEqual({});
+  });
+
   it('skips runs without an end', () => {
     expect(stepNumbers([finishedRun(0, { lastFinishedAt: null })]).plain.steps).toEqual({});
   });

@@ -7,7 +7,7 @@ import { RunEtaStore } from '../history/kept-figures/run-eta.store';
 import { RunEntity } from '../history/runs/run.entity';
 import { RunRepository } from '../history/runs/run.repository';
 import { RunWaitLog } from '../history/waits/run-wait.log';
-import { writeRunState } from '../history/run-state';
+import { markEpic, writeRunState } from '../history/run-state';
 import { RunEtaKeeper } from '../pipeline/run-eta-keeper';
 import { storeRun } from './store-run.spec-helpers';
 import type { ShownBacklog } from './shown-backlog.spec-helpers';
@@ -32,7 +32,12 @@ describe('the estimate of a run', () => {
     app = await createTestApp({ socket: true });
     pages = new LivePages(app);
     await buildScenario(app);
+    // The split marks the epic's run as an epic, as it does when the plan of its tasks is made.
+    const epic = (await app.app.get(RunRepository).findRun(EPIC))!;
+    markEpic(epic, app.app.get(Clock).iso());
+    await storeRun(app.app.get(RunRepository), epic);
     await pages.open();
+    await settle();
   });
 
   afterEach(async () => {
@@ -80,9 +85,8 @@ describe('the estimate of a run', () => {
     await stepSubtask(app, 'review');
     await settle();
 
-    const run = (await app.app.get(RunRepository).findRun(SUBTASK))!;
-    await app.app.get(RunEtaStore).keep(run, TAKES_LONGER);
-    await settle();
+    // The subtask has been in its step far past every earlier run: the keeper stores that, and its epic follows.
+    await begunAgo(SUBTASK, 600);
 
     expect(await storedOf(SUBTASK)).toEqual(TAKES_LONGER);
     expect(rowOf(SUBTASK)?.eta).toEqual(TAKES_LONGER);
@@ -164,12 +168,23 @@ describe('the estimate of a run', () => {
 
     await begunAgo(FAILED_RUN, 600);
     await begunAgo(EPIC, 600);
-    expect(milestoneEta()).toBeNull();
-    expect(JSON.stringify(pages.held().overview)).toContain('takes longer than usual');
+    // The epic's own time in implement has passed every sample, but its tasks still run: they say the time left.
+    expect(rowOf(EPIC)?.eta).not.toEqual(TAKES_LONGER);
+    expect(pages.epic.held()?.eta).not.toEqual(TAKES_LONGER);
+    expect(milestoneEta()).toBeGreaterThan(0);
+    // One number on every page: the epic's stored estimate, counted down to now, is what the run list, the run page and the backlog show.
+    const epicStored = (await storedOf(EPIC))!;
+    const timeLeft = Date.parse(epicStored.doneAt!) - app.app.get(Clock).now();
+    expect(timeLeft).toBeGreaterThan(0);
+    expect(rowOf(EPIC)?.eta?.doneAt).toBe(epicStored.doneAt);
+    expect(pages.epic.held()?.eta?.doneAt).toBe(epicStored.doneAt);
+    expect(taskEta('epic')).toBe(timeLeft);
 
     await begunAgo(SUBTASK, 600);
     expect(taskLine('a')?.eta).toEqual(TAKES_LONGER);
     expect(rowOf(EPIC)?.eta).toEqual(TAKES_LONGER);
+    expect(milestoneEta()).toBeNull();
+    expect(JSON.stringify(pages.held().overview)).toContain('takes longer than usual');
     const { held, shown } = await pages.compare('subtask step');
     expect(held).toEqual(shown);
   });
