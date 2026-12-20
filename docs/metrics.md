@@ -18,8 +18,9 @@ The same figures show up in four places:
 - **The run header** shows the run's running totals: its time, its spend (**Session spend**) and its tokens (`N tok`, **Session tokens**).
 - **The run list** on the left shows each run's cost and duration.
 
-A run's page **All history** has a **Metrics** part: one line per visit (step, attempt, duration, dollars, CPU and memory peaks), the tokens by model (`model: N in, N out`), the CPU and memory chart of the chosen visit, and the list of every call swarmloop made to the code host and the tracker: the method, the status, the duration and the address without credentials.
-The `Authorization` header is never stored.
+A step's figures line on the run page shows its model, time, cost and the tokens in and out of the chosen attempt.
+The **Status** tab of the step draws the CPU and memory chart of the chosen attempt.
+The run header's **Cost** figure shows the run's tokens under its spend.
 
 Dollars come from the vendor's published price list.
 Each visit stores only its own cost and tokens, so a resumed chat does not count twice.

@@ -5,7 +5,7 @@ import type { RunsPage } from '@contract/views/run-list';
 import type { ReadinessView } from '@contract/views/readiness';
 import type { BacklogSubtaskView, BacklogView } from '@contract/backlog/backlog';
 import type { BacklogFiguresView } from '@contract/backlog/figures';
-import type { FlowView, HistoryView, StepView } from '@contract/api';
+import type { FlowView, StepView } from '@contract/api';
 import type { StepEventPage } from '@contract/steps/step-events';
 import { STEPS } from '@contract/steps/steps';
 import { answer } from './fixture-api';
@@ -56,7 +56,7 @@ describe('the fixture API', () => {
   it('answers the page and the chat of a listed run and of a listed backlog', async () => {
     const flow = (await answer(`/runs/${LISTED_RUN_KEYS[17]}`)).body as FlowView;
     expect(flow).toMatchObject({ key: 'run-listed-18', sentence: 'Title of run-listed-18 is running.' });
-    for (const path of ['events', 'files', 'history', 'steps/implement', 'steps/implement/log']) {
+    for (const path of ['events', 'files', 'steps/implement', 'steps/implement/log']) {
       expect((await answer(`/runs/${LISTED_RUN_KEYS[0]}/${path}`)).status).toBe(200);
     }
     const backlog = (await answer(`/backlogs/${LISTED_BACKLOG_NAMES[14]}`)).body as BacklogView;
@@ -231,9 +231,7 @@ describe('the fixture API', () => {
     expect((await answer('/runs/run-working/steps/nonsense/transcript')).status).toBe(404);
   });
 
-  it('answers the files, the history and the settings of the pages', async () => {
-    const history = (await answer('/runs/run-working/history')).body as HistoryView;
-    expect(history.launches.length).toBeGreaterThan(0);
+  it('answers the files and the settings of the pages', async () => {
     expect((await answer('/runs/run-working/files')).body).toMatchObject({ images: expect.any(Array) });
     expect((await answer('/settings')).body).toMatchObject({ runtimes: expect.any(Array) });
   });
