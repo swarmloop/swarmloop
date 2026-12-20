@@ -12,7 +12,6 @@ import { MilestonePanel } from '../features/backlogs';
 import { usePhone } from '../lib/appearance/use-phone';
 import { ReadinessProvider, ReadinessStatus, useReadiness } from '../features/readiness';
 import { PlannerPanel } from '../features/planner';
-import { BriefPanel } from '../features/brief';
 import { NewRunDialog } from '../features/run';
 import { RemoveRunDialog, RunColumn, RunHandover, RunsListProvider, useRuns } from '../features/runs';
 import {
@@ -189,7 +188,6 @@ function DashboardFrame({
       </Box>
       <SidePanelHost />
       <PlannerPanel />
-      <BriefPanel />
       <RemoveRunDialog run={pendingRemove} onClose={() => setPendingRemove(null)} onConfirm={confirmRemove} />
       <NewRunDialog
         open={open}

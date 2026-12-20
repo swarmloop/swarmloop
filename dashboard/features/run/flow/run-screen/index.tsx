@@ -3,7 +3,10 @@
 import type { ReactElement, ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
+import type { FlowView } from '@contract/api';
 import { useDocumentTitle } from '../../../../lib/appearance/document-title';
+import { briefTabWords } from '../../../../lib/view-paths';
+import { useViewUrl } from '../../../../lib/view-url';
 import { usePanelPage } from '../../../shell';
 import { useRunFlow } from '../../use-run-flow';
 import { expandReviewPhases } from '../../status/phases';
@@ -15,7 +18,7 @@ import { RunHeader } from './header/run-header';
 import { StepPanel } from './panel/step-panel';
 import { MissingFlow, ParentLink, ReplayDialog, replayFacts } from './parts';
 
-export function RunScreen({ runKey, brief }: { runKey: string; brief?: ReactNode }): ReactElement {
+export function RunScreen({ runKey, brief }: { runKey: string; brief?: (flow: FlowView) => ReactNode }): ReactElement {
   const {
     flow,
     setFlow,
@@ -40,6 +43,7 @@ export function RunScreen({ runKey, brief }: { runKey: string; brief?: ReactNode
     resumeRun,
   } = useRunFlow(runKey);
 
+  const { go } = useViewUrl();
   useDocumentTitle(flow?.title ?? null);
   usePanelPage({ backlog: flow?.backlog?.name ?? null, task: flow?.backlog?.task ?? null });
 
@@ -62,7 +66,7 @@ export function RunScreen({ runKey, brief }: { runKey: string; brief?: ReactNode
         now={now}
         onRebase={rebaseRun}
         onStop={() => setConfirmStop(true)}
-        onOpenRequirements={() => selectTab('brief')}
+        onOpenRequirements={() => go({ words: briefTabWords() })}
       />
       {error ? (
         <Typography color="error" variant="body2" sx={{ mt: 1 }}>

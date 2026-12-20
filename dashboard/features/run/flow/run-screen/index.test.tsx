@@ -352,10 +352,10 @@ describe('RunScreen', () => {
     expect(screen.queryByRole('region', { name: 'Summary' })).toBeNull();
   });
 
-  it('opens the brief tab from the title and keeps the chosen step', async () => {
+  it('opens the brief tab on its Brief part from the title and keeps the chosen step', async () => {
     const user = userEvent.setup({ delay: null });
-    window.history.pushState(null, '', '/runs/run-1/implement');
-    render(<RunScreen runKey="run-1" />, { wrapper: Wrapper });
+    window.history.pushState(null, '', '/runs/run-1/implement?tab=status&part=plan');
+    render(<RunScreen runKey="run-1" brief={(flow) => <p>brief of {flow.key}</p>} />, { wrapper: Wrapper });
 
     await user.click(await screen.findByRole('button', { name: 'Run one' }));
 
@@ -363,6 +363,7 @@ describe('RunScreen', () => {
     expect(window.location.pathname).toBe('/runs/run-1/implement');
     expect(getStep).not.toHaveBeenCalledWith('run-1', 'requirements');
     expect(await screen.findByRole('tab', { name: 'Brief & plan', selected: true })).toBeInTheDocument();
+    expect(await screen.findByText('brief of run-1')).toBeInTheDocument();
   });
 
   it('opens the step the path names, and a picked step is a history entry that Back undoes', async () => {
