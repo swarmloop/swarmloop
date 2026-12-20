@@ -82,7 +82,7 @@ describe('PlannerPanel', () => {
     await open();
 
     expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'swarmloop' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'swarmloop' })).not.toBeInTheDocument();
     expect(screen.queryByText(/^about /)).not.toBeInTheDocument();
   });
 
@@ -184,6 +184,7 @@ describe('PlannerPanel', () => {
     await open();
 
     expect(await screen.findByText('There is no backlog to talk to yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'No backlog' })).not.toBeInTheDocument();
   });
 
   it("keeps the owner's start buttons under a message that offers a milestone", async () => {

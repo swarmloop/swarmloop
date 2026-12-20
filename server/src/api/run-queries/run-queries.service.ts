@@ -27,7 +27,7 @@ import type { RawLogPage } from '../../contract/readable-log/raw-page';
 import type { StepEventPage } from '../../contract/steps/step-events';
 import { DocumentView, FlowView, StepView } from '../../contract/api';
 import type { ConversationView } from '../../contract/backlog/plan-chat';
-import type { RunBrief, RunBriefView } from '../../contract/views/run-brief';
+import type { RunBriefView } from '../../contract/views/run-brief';
 import { BRIEF_VIEW_KINDS, briefViewOf } from '../run-view/flow/brief';
 import { conversationWatch } from './watches/conversation-watch';
 import { briefWatch } from './watches/brief-watch';
@@ -46,7 +46,14 @@ import { RunListRows } from './run-list/rows';
 import { EtaSummary } from '../../pipeline/eta-summary';
 import { storedLines, type StoredLine } from '../run-view/flow/task-runs';
 import { sectionOf, type TaskSection, type TaskSources } from './tasks';
-import { buildFlowPage, buildFlowParts, type BuiltFlowParts, type FlowSources } from './flow-page';
+import {
+  buildBrief,
+  buildConversation,
+  buildFlowPage,
+  buildFlowParts,
+  type BuiltFlowParts,
+  type FlowSources,
+} from './flow-page';
 import type { FlowPartName } from './flow-parts';
 import { pageOf } from './run-list/page';
 import { runsWatch } from './run-list/runs-watch';
@@ -143,18 +150,17 @@ export class RunQueriesService {
     return buildFlowParts(this.flowSources(), key, parts);
   }
 
-  /** The conversation of a run, built as the run page builds its conversation part. */
-  async conversation(key: string): Promise<ConversationView> {
-    const { values } = await this.flowParts(key, new Set<FlowPartName>(['conversation']));
-    return values.conversation as ConversationView;
+  /** The conversation of a run with its planner and the person. */
+  conversation(key: string): Promise<ConversationView> {
+    return buildConversation(this.flowSources(), key);
   }
 
   /** The brief of a run with its plan, the plan's latest revision and, for an epic, the contract's decisions. */
   async brief(key: string): Promise<RunBriefView> {
     const run = await requireRun(this.runs, key);
-    const { values } = await this.flowParts(key, new Set<FlowPartName>(['brief']));
+    const brief = await buildBrief(this.flowSources(), key);
     const documents = await this.documents.latestDocuments([run.id], [...BRIEF_VIEW_KINDS]);
-    return briefViewOf(values.brief as RunBrief, documents);
+    return briefViewOf(brief, documents);
   }
 
   /** The latest stored document of one kind of a run; a missing run or kind is not found. */
