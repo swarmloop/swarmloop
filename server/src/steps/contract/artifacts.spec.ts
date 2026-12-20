@@ -198,7 +198,7 @@ describe('artifact catalog', () => {
       summary: ['one'],
       ...(reviewer in sections ? { sections: sections[reviewer as 'code'] } : {}),
     };
-    expect(entry.parse(entry.format(value))).toEqual(value);
+    expect(entry.parse(entry.format(value))).toEqual({ ...value, notes: [] });
     expect(() => entry.parse('{"decision":"approve","review":"x","summary":[]}')).toThrow(
       `review_${reviewer}_result is not valid`,
     );
