@@ -19,8 +19,8 @@
     {
       "cost": {
         "plannerUsd": 0,
-        "tasksUsd": 0.84,
-        "usd": 0.84
+        "tasksUsd": 1.26,
+        "usd": 1.26
       },
       "etaMs": null,
       "goal": "Ship it.",
@@ -190,9 +190,14 @@
       "slug": "epic",
       "status": "running",
       "step": "implement",
-      "subtaskCounts": null,
+      "subtaskCounts": {
+        "merged": 0,
+        "running": 2,
+        "total": 2,
+        "waiting": 0
+      },
       "title": "Task epic",
-      "usd": 0,
+      "usd": 0.42,
       "waitsForOk": false
     }
   ]
