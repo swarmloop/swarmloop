@@ -309,7 +309,6 @@ export class RunSettler {
       usd: charge.usd,
       samples: [],
       callIds: charge.callIds,
-      httpCalls: [],
       document: null,
       documents: [
         { kind: 'error', fileName: '', body: 'process died\n' },

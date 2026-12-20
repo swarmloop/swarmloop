@@ -217,7 +217,6 @@ export async function recordAngle(deps: ReviewDeps, opened: OpenedStep, item: Fi
     usd: result.usd,
     samples: result.samples,
     callIds: result.callIds,
-    httpCalls: [],
     document: null,
     documents: [
       ...(parsed ? reviewDocuments(parsed) : []),
@@ -294,7 +293,6 @@ export function closeReview(
       usd: usage.usd,
       samples: usage.samples,
       callIds: call?.callIds,
-      httpCalls: [],
       document: null,
       documents,
       resumed: false,

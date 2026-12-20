@@ -92,7 +92,6 @@ function visit(step: string, status: string, callIds: number[], documents: Visit
     usd: 0.42,
     samples: [{ sampledAt: AT, cpuPercent: 12.5, rssBytes: 2048, source: 'agent' }],
     callIds,
-    httpCalls: [],
     document: null,
     documents,
     resumed: false,

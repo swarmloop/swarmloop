@@ -55,7 +55,7 @@ async function requirements(fetch: Fetch) {
   return { golden, step };
 }
 
-const found = (key: string): ReturnType<Fetch> => Promise.resolve({ bundle: bundle(key), httpCalls: [] });
+const found = (key: string): ReturnType<Fetch> => Promise.resolve({ bundle: bundle(key) });
 /** The first issue is fetched and stored; the second one fails. */
 const failing =
   (error: Error): Fetch =>
@@ -81,7 +81,7 @@ describe('requirements step golden traces', () => {
 
   it('questions-open: a page needs a paste, so the run waits', async () => {
     const { golden, step } = await requirements((key) =>
-      key === SECOND ? Promise.reject(new PasteNeeded('https://wiki.example/page', [])) : found(key),
+      key === SECOND ? Promise.reject(new PasteNeeded('https://wiki.example/page')) : found(key),
     );
     try {
       await step.execute(KEY, { prompt: TWO });
@@ -94,7 +94,7 @@ describe('requirements step golden traces', () => {
   it('answered: the paste is given, so the run resumes from the stored progress', async () => {
     let answered = false;
     const { golden, step } = await requirements((key) =>
-      key === SECOND && !answered ? Promise.reject(new PasteNeeded('https://wiki.example/page', [])) : found(key),
+      key === SECOND && !answered ? Promise.reject(new PasteNeeded('https://wiki.example/page')) : found(key),
     );
     try {
       await step.execute(KEY, { prompt: TWO });

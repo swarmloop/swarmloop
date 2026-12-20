@@ -17,7 +17,7 @@ import { join } from 'path';
 import type { Repository } from 'typeorm';
 import { DataSource } from 'typeorm';
 
-import { AgentExchangeEntity, DocumentEntity, HttpCallEntity, StepStatEntity } from '../../history/entities';
+import { AgentExchangeEntity, DocumentEntity, StepStatEntity } from '../../history/entities';
 
 import { REQUIREMENTS_SOURCE } from '../../integrations/requirements-source/requirements-source.module';
 import type { RequirementsSource } from '../../integrations/requirements-source/requirements-source';
@@ -97,9 +97,6 @@ describe('requirements step', () => {
       expect(existsSync(join(runDir, 'state.json'))).toBe(false);
       const exchanges = await app.get<Repository<AgentExchangeEntity>>(getRepositoryToken(AgentExchangeEntity)).find();
       expect(exchanges).toHaveLength(0);
-      const calls = await app.get<Repository<HttpCallEntity>>(getRepositoryToken(HttpCallEntity)).find();
-      expect(calls.length).toBeGreaterThan(0);
-      expect(calls.every((call) => !call.url.includes(TOKEN) && !(call.error ?? '').includes(TOKEN))).toBe(true);
       expect(await tablesHolding(app.get(DataSource), TOKEN)).toEqual([]);
       const run = await app.get(RunRepository).findRun('PROJ-2');
       expect(run?.status).toBe('waiting');
@@ -387,8 +384,6 @@ describe('requirements step', () => {
       expect(record.pages).toEqual([]);
       expect(existsSync(join(root, 'runs', 'widget', 'sources'))).toBe(false);
       expect(existsSync(join(root, 'runs', 'widget', 'requirements.json'))).toBe(false);
-      const calls = await app.get<Repository<HttpCallEntity>>(getRepositoryToken(HttpCallEntity)).find();
-      expect(calls).toHaveLength(0);
       const run = await app.get(RunRepository).findRun('widget');
       expect(run?.status).toBe('waiting');
       expect(run?.currentStep).toBe('prepare');
@@ -502,8 +497,6 @@ describe('requirements step', () => {
       const result = await app.get(PipelineService).run('widget', { prompt: 'Store UTF-8 text, hash with SHA-256' });
       expect(result.exitCode).toBe(0);
       expect(await requirementsBody(app, 'widget')).toContain('UTF-8');
-      const calls = await app.get<Repository<HttpCallEntity>>(getRepositoryToken(HttpCallEntity)).find();
-      expect(calls).toHaveLength(0);
     } finally {
       await app.close();
     }

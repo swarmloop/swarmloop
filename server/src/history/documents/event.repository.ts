@@ -6,14 +6,13 @@ import { LiveHub } from '../../live/live.hub';
 import { write } from '../database/raw-query';
 import { transaction } from '../database/transaction';
 import { isReturn } from '../visits/loop-detail';
-import { LoopEventEntity, HttpCallEntity, RunEntity } from '../entities';
+import { LoopEventEntity, RunEntity } from '../entities';
 
 @Injectable()
 export class EventRepository {
   constructor(
     private readonly clock: Clock,
     @InjectRepository(LoopEventEntity) private readonly loops: Repository<LoopEventEntity>,
-    @InjectRepository(HttpCallEntity) private readonly httpCalls: Repository<HttpCallEntity>,
     @InjectDataSource() private readonly dataSource: DataSource,
     @Optional() private readonly live?: LiveHub,
   ) {}
@@ -41,9 +40,5 @@ export class EventRepository {
 
   async listLoops(runId: number): Promise<LoopEventEntity[]> {
     return this.loops.find({ where: { runId }, order: { id: 'ASC' } });
-  }
-
-  async listHttpCalls(runId: number): Promise<HttpCallEntity[]> {
-    return this.httpCalls.find({ where: { runId }, order: { id: 'ASC' } });
   }
 }

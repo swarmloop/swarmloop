@@ -3,11 +3,11 @@ import { RunAuthor } from './run-author';
 
 type Row = { id: number; startedBy: string | null; parentRunId: number | null; codeHost: string };
 
-const NO_REPLY = { name: 'Ann Lee', email: '1+ann@users.noreply.gitlab.example', httpCalls: [] };
+const NO_REPLY = { name: 'Ann Lee', email: '1+ann@users.noreply.gitlab.example' };
 
 function authorOf(
   rows: Row[],
-  answer: () => Promise<{ name: string | null; email: string | null; httpCalls: never[] }>,
+  answer: () => Promise<{ name: string | null; email: string | null }>,
   registered = true,
 ) {
   const asked: string[] = [];
@@ -39,7 +39,7 @@ describe('RunAuthor', () => {
   });
 
   it('gives null when the host gives no address', async () => {
-    const { author } = authorOf([ann], async () => ({ name: 'Ann Lee', email: null, httpCalls: [] }));
+    const { author } = authorOf([ann], async () => ({ name: 'Ann Lee', email: null }));
     expect(await author.of(ann)).toBeNull();
   });
 

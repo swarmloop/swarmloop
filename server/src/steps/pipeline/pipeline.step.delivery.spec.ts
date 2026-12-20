@@ -8,14 +8,14 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { RunRepository } from '../../history/runs/run.repository';
 import type { PipelineRef } from '../../integrations/code-host/code-host';
 import { PipelineService } from '../../pipeline/pipeline.service';
-import { boot, call, one, seed, shot } from './pipeline.step.spec-helpers';
+import { boot, one, seed, shot } from './pipeline.step.spec-helpers';
 
 const KEY = 'PROJ-340';
 const PASSED = shot('success', [{ id: 1, name: 'test', stage: 'test', status: 'success', allowFailure: false }]);
 
 async function bootRun(prefix: string, delivery: string, body = one) {
   const root = await mkdtemp(join(tmpdir(), prefix));
-  const read = jest.fn((_ref: PipelineRef) => Promise.resolve({ snapshot: PASSED, httpCalls: [call('GET')] }));
+  const read = jest.fn((_ref: PipelineRef) => Promise.resolve({ snapshot: PASSED }));
   const app = await boot(root, read, jest.fn());
   await seed(app, KEY, body);
   const run = await app.get(RunRepository).findRun(KEY);

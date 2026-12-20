@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { SwarmloopError, type HttpCallDraft } from '../../core/errors/swarmloop-error';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { baseBranch } from '../../git/base-ref';
 import { commitIdentity, type CommitAuthor } from '../../git/git';
 import { withWorktree } from '../../git/worktree-lock';
@@ -74,17 +74,17 @@ export class CommitPublish {
       );
     }
     if (again) {
-      await this.rerunFailedJobs(run, await ctx.reread(ARTIFACTS.pipelineRef), ctx.calls);
+      await this.rerunFailedJobs(run, await ctx.reread(ARTIFACTS.pipelineRef));
     }
     return heads.length > 0;
   }
 
   /** The host runs the failed jobs of the recorded branches again. A host outage is a wait, a refusal is an error with the host's text. */
-  private async rerunFailedJobs(run: RunEntity, refs: string | null, calls: HttpCallDraft[]): Promise<void> {
+  private async rerunFailedJobs(run: RunEntity, refs: string | null): Promise<void> {
     const host = await this.registry.hostFor(run);
-    const records = await atBranchHeads(host, parsePipelineRefs(refs ?? ''), calls);
-    const seen = await loadSeen(records, calls, host, false);
-    const errors = await rerunJobs(host, finishedRuns(seen), calls);
+    const records = await atBranchHeads(host, parsePipelineRefs(refs ?? ''));
+    const seen = await loadSeen(records, host, false);
+    const errors = await rerunJobs(host, finishedRuns(seen));
     if (errors.length > 0) {
       throw new SwarmloopError(`CI re-run refused: ${errors.join('; ')}`);
     }

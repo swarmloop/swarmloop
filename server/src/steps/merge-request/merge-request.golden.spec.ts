@@ -13,7 +13,6 @@ import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpe
 import { AppConfig } from '../../config/env/env';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { Clock } from '../../core/clock';
-import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 import { runGit } from '../../git/repo.spec-helpers';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { storeOrigins } from '../../testing/stored-origins.spec-helpers';
@@ -40,17 +39,6 @@ const MR_URL = 'https://gitlab.example/group/demo/-/merge_requests/12';
 const NOTES = { requirements: 'a', code: 'b', behavior: 'c' };
 const PARTS = { line: 'Ships the field.', done: ['x'], worthALook: [], notes: NOTES, risk: 'low', riskReason: 'small' };
 
-function call(method: string): HttpCallDraft {
-  return {
-    provider: 'gitlab',
-    method,
-    url: 'https://gitlab.example/api/v4/projects/group%2Fdemo/merge_requests',
-    statusCode: 200,
-    durationMs: 1,
-    error: null,
-  };
-}
-
 describe('merge-request step golden traces', () => {
   let root: string;
   let app: Awaited<ReturnType<typeof boot>>;
@@ -61,13 +49,12 @@ describe('merge-request step golden traces', () => {
     app = await boot(root);
     host = { findMergeRequest: jest.fn(), openMergeRequest: jest.fn(), updateMergeRequest: jest.fn() };
     jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue(host as never);
-    host.findMergeRequest.mockResolvedValue({ record: null, httpCalls: [call('GET')] });
+    host.findMergeRequest.mockResolvedValue({ record: null });
     host.openMergeRequest.mockResolvedValue({
       record: { project: 'group/demo', iid: 12, url: MR_URL, summary: '', draft: true },
       draftsUnavailable: false,
-      httpCalls: [call('POST')],
     });
-    host.updateMergeRequest.mockResolvedValue({ httpCalls: [call('PUT')] });
+    host.updateMergeRequest.mockResolvedValue(undefined);
   });
 
   afterEach(async () => {
@@ -136,7 +123,6 @@ describe('merge-request step golden traces', () => {
         summary: 'Already open.',
         draft: true,
       },
-      httpCalls: [call('GET')],
     });
     await trace('reused', { report: true });
   });

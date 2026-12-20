@@ -32,9 +32,8 @@ function setup(report: string | null, hostBody: string, mergeRequest: string | n
   });
   const find = jest.fn(async () => ({
     record: { project: 'group/demo', iid: 9, url: URL, summary: hostBody, draft: true },
-    httpCalls: [],
   }));
-  const update = jest.fn(async () => ({ httpCalls: [] }));
+  const update = jest.fn(async () => undefined);
   const stored = { latestBody: async (_key: string, kind: string) => documents[kind] ?? null, putDocument: put };
   const refresh = new ReportRefresh(
     { findRun: async () => RUN } as never,

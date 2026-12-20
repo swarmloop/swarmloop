@@ -33,7 +33,7 @@ function fakeHost(name: 'github' | 'gitlab', remotes: string, repositories: Remo
     sh(work, 'commit', '-m', 'initial');
     sh(work, 'clone', '--bare', work, bare(project));
   };
-  const list = jest.fn(async () => ({ repositories, more: false, httpCalls: [] }));
+  const list = jest.fn(async () => ({ repositories, more: false }));
   const create = jest.fn(async (draft: { owner: RepositoryOwner; name: string; isPublic: boolean }) => {
     seed(`${draft.owner.login}/${draft.name}`);
     return {
@@ -44,10 +44,9 @@ function fakeHost(name: 'github' | 'gitlab', remotes: string, repositories: Remo
         visibility: draft.isPublic ? ('public' as const) : ('private' as const),
         defaultBranch: 'main',
       },
-      httpCalls: [],
     };
   });
-  const read = jest.fn(async (_project: string) => ({ branch: 'main', sha: 'a', httpCalls: [] }));
+  const read = jest.fn(async (_project: string) => ({ branch: 'main', sha: 'a' }));
   const host = {
     name,
     selected: () => ({
@@ -57,7 +56,7 @@ function fakeHost(name: 'github' | 'gitlab', remotes: string, repositories: Remo
       baseUrl: `https://${name}.example`,
     }),
     listRepositories: list,
-    listOwners: async () => ({ owners, httpCalls: [] }),
+    listOwners: async () => ({ owners }),
     createRepository: create,
     readDefaultHead: read,
     cloneUrl: bare,
@@ -126,15 +125,6 @@ function harness(options: {
   );
   return { service, checkouts, remotes, clock, github, gitlab, saveCheckout, origins, lists, watches };
 }
-
-const call = (statusCode: number) => ({
-  provider: 'github',
-  method: 'GET',
-  url: 'https://api.github.example/repos/acme/demo',
-  statusCode,
-  durationMs: 1,
-  error: null,
-});
 
 const repo = (host: 'github' | 'gitlab', owner: string, name: string): RemoteRepository => ({
   host,
@@ -438,12 +428,8 @@ describe('RemoteRepositories', () => {
     });
 
     it.each([
-      [
-        'refuses the token',
-        () => new FetchFailed('GITHUB_TOKEN was rejected', [call(401)]),
-        'GITHUB_TOKEN was rejected',
-      ],
-      ['has no such repository', () => new FetchFailed('read failed: HTTP 404', [call(404)]), 'has no such repository'],
+      ['refuses the token', () => new FetchFailed('GITHUB_TOKEN was rejected', 401), 'GITHUB_TOKEN was rejected'],
+      ['has no such repository', () => new FetchFailed('read failed: HTTP 404', 404), 'has no such repository'],
     ])('fails with the host reason when the clone keeps failing and the API %s', async (_name, refusal, reason) => {
       jest.useFakeTimers();
       const { service, github, checkouts } = harness({ github: [repo('github', 'acme', 'demo')] });
@@ -552,7 +538,7 @@ describe('RemoteRepositories', () => {
       await service.refreshDue();
       expect(github.list).toHaveBeenCalledTimes(2);
       expect(await lists.find('ann', 'github')).not.toBeNull();
-      github.list.mockResolvedValue({ repositories: [repo('github', 'acme', 'private')], more: false, httpCalls: [] });
+      github.list.mockResolvedValue({ repositories: [repo('github', 'acme', 'private')], more: false });
       await service.refresh('ann', 'github');
       expect((await service.cachedList('ann')).repositories.map((entry) => entry.name)).toEqual(['private']);
       expect((await service.cachedList('bob')).repositories.map((entry) => entry.name)).toEqual(['one']);

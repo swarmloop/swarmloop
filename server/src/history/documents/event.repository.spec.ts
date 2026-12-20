@@ -2,13 +2,12 @@ import { LiveHub } from '../../live/live.hub';
 import type { LiveChange } from '../../live/change';
 import { EventRepository } from './event.repository';
 import { readLoopDetail } from '../visits/loop-detail';
-import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
+import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunRepository } from '../runs/run.repository';
-import { VisitRepository } from '../visits/visit.repository';
 import { DataSource } from 'typeorm';
 
 describe('EventRepository', () => {
-  it('records and reads loops, then appends the next attempt and reads visit HTTP calls', async () => {
+  it('records and reads loops, then appends the next attempt', async () => {
     const db = await repositoryDatabase();
     try {
       const events = db.app.get(EventRepository);
@@ -19,19 +18,6 @@ describe('EventRepository', () => {
       ]);
       await events.recordLoop(run, 'review', 2, 'updated');
       expect((await events.listLoops(run.id)).map((row) => row.attempt)).toEqual([1, 2]);
-      const visit = repositoryVisit();
-      visit.httpCalls.push({
-        provider: 'other',
-        method: 'GET',
-        url: 'https://example.test',
-        statusCode: 200,
-        durationMs: 10,
-        error: null,
-      });
-      const stat = await db.app.get(VisitRepository).finishVisit(run, visit);
-      expect(await events.listHttpCalls(run.id)).toEqual([
-        expect.objectContaining({ runId: run.id, stepStatId: stat.id, statusCode: 200 }),
-      ]);
     } finally {
       await db.close();
     }

@@ -179,7 +179,6 @@ export function visit(step: string, status: string): VisitDraft {
     tokensOut: 0,
     usd: 0,
     samples: [],
-    httpCalls: [],
     document: null,
     resumed: false,
   };

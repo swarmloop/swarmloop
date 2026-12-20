@@ -12,7 +12,7 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { featureWorktree, git, visit } from '../../testing/runs.spec-helpers';
-import { boot, call, job, seed, shot } from './pipeline.step.spec-helpers';
+import { boot, job, seed, shot } from './pipeline.step.spec-helpers';
 
 const PROJECT = 'group/demo';
 
@@ -26,13 +26,11 @@ async function returned(
   git(tree, ['remote', 'set-url', 'origin', `https://gitlab.example/${PROJECT}.git`]);
   const sha = git(tree, ['rev-parse', 'HEAD']).trim();
   const content = git(tree, ['rev-parse', 'HEAD^{tree}']).trim();
-  const read = jest.fn(() =>
-    Promise.resolve({ snapshot: shot('failed', [job(7, 'docker', false)]), httpCalls: [call('GET')] }),
-  );
+  const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'docker', false)]) }));
   const app = await boot(
     root,
     read,
-    jest.fn(() => Promise.resolve({ trace: 'log\n', httpCalls: [call('GET')] })),
+    jest.fn(() => Promise.resolve({ trace: 'log\n' })),
   );
   try {
     await seed(app, key, `project: ${PROJECT}\nref: feature/${key}\nsha: ${sha}\n`);

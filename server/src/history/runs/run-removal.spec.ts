@@ -21,7 +21,6 @@ const COUNTED = [
   'agent_exchange_texts',
   'agent_exchanges',
   'resource_samples',
-  'http_calls',
   'step_stats',
   'documents',
 ];
@@ -35,16 +34,13 @@ async function counts(data: DataSource): Promise<Record<string, number>> {
   return result;
 }
 
-/** One run with a finished visit: a call with its text, a sample, an HTTP call, a document, and a tool event with its output. */
+/** One run with a finished visit: a call with its text, a sample, a document, and a tool event with its output. */
 async function seed(db: Database, key: string): Promise<RunEntity> {
   const runs = db.app.get(RunRepository);
   const run = await runs.openWaiting(key, '/target');
   const callId = await repositoryCall(db.app);
   const visit = repositoryVisit();
   visit.callIds = [callId];
-  visit.httpCalls = [
-    { provider: 'other', method: 'GET', url: 'http://x', statusCode: 200, durationMs: 1, error: null },
-  ];
   const stat = await db.app.get(VisitRepository).finishVisit(run, visit);
   await db.app.get(AgentCallRepository).linkVisit([callId], stat.id);
   const event = {
@@ -120,7 +116,6 @@ describe('RunRemoval', () => {
         agent_exchange_texts: 1,
         agent_exchanges: before.agent_exchanges,
         resource_samples: 1,
-        http_calls: 1,
         step_stats: before.step_stats,
         documents: before.documents,
       });

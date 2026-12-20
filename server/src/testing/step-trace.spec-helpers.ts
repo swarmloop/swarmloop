@@ -9,7 +9,6 @@ import {
   AgentExchangeEntity,
   DocumentEntity,
   FlowEntity,
-  HttpCallEntity,
   LoopEventEntity,
   RunEntity,
   StepEventEntity,
@@ -86,11 +85,6 @@ export async function traceRun(dataSource: DataSource, key: string, reads: Recor
       usd: stat.usd,
       resumed: stat.resumed === 1,
       documents: documents.filter((d) => d.stepStatId === stat.id).map(({ kind, body }) => ({ kind, body })),
-      httpCalls: (await dataSource.getRepository(HttpCallEntity).find(byStat)).map(({ method, url, statusCode }) => ({
-        method,
-        url,
-        statusCode,
-      })),
       exchanges: await storedExchanges(dataSource, byStat),
     });
   }

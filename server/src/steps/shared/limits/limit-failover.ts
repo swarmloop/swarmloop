@@ -216,7 +216,6 @@ export class LimitFailover {
       usd: result.usd,
       samples: result.samples,
       callIds: result.callIds,
-      httpCalls: [],
       document: null,
       documents: [],
       resumed: result.resumed,

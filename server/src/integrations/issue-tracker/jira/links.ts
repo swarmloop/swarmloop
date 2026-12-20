@@ -1,4 +1,4 @@
-import { FetchFailed, type HttpCallDraft } from '../../../core/errors/swarmloop-error';
+import { FetchFailed } from '../../../core/errors/swarmloop-error';
 import type { Clock } from '../../../core/clock';
 import type { LinkedPagesService } from '../../linked-pages/linked-pages';
 import type { PageReadContext } from '../../linked-pages/page-reader';
@@ -28,18 +28,12 @@ export interface JiraComment {
   body?: unknown;
 }
 
-type ReadIssue = (
-  base: string,
-  headers: Record<string, string>,
-  key: string,
-  calls: HttpCallDraft[],
-) => Promise<JiraIssue>;
+type ReadIssue = (base: string, headers: Record<string, string>, key: string) => Promise<JiraIssue>;
 
 type ReadComments = (
   base: string,
   headers: Record<string, string>,
   key: string,
-  calls: HttpCallDraft[],
   urls: Set<string>,
 ) => Promise<JiraComment[]>;
 
@@ -59,14 +53,13 @@ export class JiraLinks {
     base: string,
     headers: Record<string, string>,
     runKey: string,
-    calls: HttpCallDraft[],
     acceptanceId: string | null,
     login?: string | null,
   ): Promise<void> {
     const attachmentUrls = new Set(
       (issue.fields.attachment ?? []).map((item) => item.content).filter((url): url is string => Boolean(url)),
     );
-    const context: PageReadContext = { runKey, calls, headers, base, clock: this.clock, login };
+    const context: PageReadContext = { runKey, headers, base, clock: this.clock, login };
     const seen = new Set<string>([issue.key, bundle.epic?.key].filter((key): key is string => Boolean(key)));
     const direct: string[] = [];
     const remember = (key: string): void => {
@@ -92,12 +85,12 @@ export class JiraLinks {
       bundle.links.push(...(await this.linkedPages.external(url, context)));
     }
     for (const key of direct) {
-      const loaded = await this.relatedIssue(bundle, key, base, headers, calls, acceptanceId, seen);
+      const loaded = await this.relatedIssue(bundle, key, base, headers, acceptanceId, seen);
       if (!loaded) {
         continue;
       }
       for (const child of subtaskKeys(loaded)) {
-        await this.relatedIssue(bundle, child, base, headers, calls, acceptanceId, seen);
+        await this.relatedIssue(bundle, child, base, headers, acceptanceId, seen);
       }
     }
   }
@@ -107,7 +100,6 @@ export class JiraLinks {
     key: string,
     base: string,
     headers: Record<string, string>,
-    calls: HttpCallDraft[],
     acceptanceId: string | null,
     seen: Set<string>,
   ): Promise<JiraIssue | null> {
@@ -116,8 +108,8 @@ export class JiraLinks {
     }
     seen.add(key);
     try {
-      const linked = await this.readIssue(base, headers, key, calls);
-      const body = await this.relatedText(linked, base, headers, calls, acceptanceId);
+      const linked = await this.readIssue(base, headers, key);
+      const body = await this.relatedText(linked, base, headers, acceptanceId);
       bundle.links.push({
         url: `${base}/browse/${linked.key}`,
         path: '',
@@ -138,10 +130,9 @@ export class JiraLinks {
     linked: JiraIssue,
     base: string,
     headers: Record<string, string>,
-    calls: HttpCallDraft[],
     acceptanceId: string | null,
   ): Promise<string> {
-    const comments = await this.readComments(base, headers, linked.key, calls, new Set());
+    const comments = await this.readComments(base, headers, linked.key, new Set());
     const lines = [linked.key];
     const summary = (linked.fields.summary ?? '').trim();
     if (summary) {

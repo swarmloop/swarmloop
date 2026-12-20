@@ -31,8 +31,8 @@ function stubHost(answers: { ci?: boolean; pipeline?: PipelineSnapshot | null; e
     readBranchPipeline: () =>
       answers.ci === false
         ? Promise.reject(new Error('a pipeline of a project without CI was read'))
-        : Promise.resolve({ snapshot: answers.pipeline ?? null, httpCalls: [] }),
-    readBranchHasPipeline: () => Promise.resolve({ found: answers.ever ?? false, httpCalls: [] }),
+        : Promise.resolve({ snapshot: answers.pipeline ?? null }),
+    readBranchHasPipeline: () => Promise.resolve({ found: answers.ever ?? false }),
   } as unknown as CodeHost;
 }
 
@@ -53,7 +53,7 @@ describe('readCi', () => {
   it('gives the snapshot of the ref and the calls of the read', async () => {
     const host = stubHost({ pipeline: snapshot('success', true) });
 
-    await expect(readCi(host, ref)).resolves.toMatchObject({ snapshot: { status: 'success' }, httpCalls: [] });
+    await expect(readCi(host, ref)).resolves.toMatchObject({ snapshot: { status: 'success' } });
   });
 
   it('lets a failure of the read through', async () => {
