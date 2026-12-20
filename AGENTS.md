@@ -144,4 +144,4 @@ One approach for every test, whoever writes it:
   Any other removed capability is a stop, not a silent change.
 - Code, comments, commit messages and agent output are in English.
 - `docs/` holds swarmloop's public documentation, which `README.md` links.
-- Documentation (the files the `docs` list of `.swarmloop.json` names) is written one sentence per line, and the structure check fails a line with two sentences outside a code span.
+- Documentation (the text documents of the files and folders the `docs` list of `.swarmloop.json` names, never an image or another file that is not prose) is written one sentence per line, and the structure check fails a line with two sentences outside a code span.
