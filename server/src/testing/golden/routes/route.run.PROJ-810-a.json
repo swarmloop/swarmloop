@@ -1,19 +1,7 @@
 {
   "actions": ["stop", "replay"],
   "brief": {
-    "instructions": [],
-    "planned": false,
-    "plannerChange": null,
-    "task": null,
-    "text": ""
-  },
-  "conversation": {
-    "composer": "subtask",
-    "entries": [],
-    "parentKey": "PROJ-810",
-    "questions": [],
-    "replying": false,
-    "revisions": []
+    "planned": false
   },
   "currentStep": "implement",
   "delivery": [],

@@ -1,20 +1,19 @@
 import type { AgentCallView } from './steps/agent-call';
 import type { Effort } from './steps/effort';
 import type { RunEta } from './views/eta';
-import type { DecisionView, RunBrief, RunDependencyChip } from './views/run-brief';
+import type { RunDependencyChip } from './views/run-brief';
 import type { MergeOutcome, RunAction, RunOutcome, RunState, StateReason } from './states/run-state';
 import type { InterruptionNote } from './states/interruption';
 import type { TaskEntry } from './steps/task-entry';
 import type { RunBacklog } from './backlog/backlog';
 import type { Role } from './people/people';
-import type { ConversationView, PlanRevision } from './backlog/plan-chat';
+import type { PlanRevision } from './backlog/plan-chat';
 import type { RelaunchView } from './commands/relaunch';
 import type { DeliveryView } from './documents/delivery';
 import type { AttachmentRef } from './documents/attachments';
 import type { RunFilesView } from './documents/run-files';
 import type { LastPassFailure } from './views/run-summary';
 
-export type { DecisionView };
 export type { SettingsBody, StoredAgents } from './views/settings';
 export type { ConnectionView, ConnectionsView, TokenSignInView, ProvidersView } from './people/host-login';
 export type {
@@ -152,20 +151,16 @@ export interface FlowView {
   taskLine?: string;
   /** The tasks that are done with green CI and wait for their merge, in plan order. */
   mergeQueue?: { id: string; title: string }[];
-  /** The `decisions:` the planner gave in the contract, one entry each. Missing when there are none. */
-  decisions?: DecisionView[];
   /** The latest revision of the plan chat's plan, beside the tasks it marks. Missing when the plan has none. */
   planRevision?: PlanRevision;
-  /** The plan chat, always filled by the server. */
-  conversation?: ConversationView;
   /** The runs this run waits for. */
   dependsOn: RunDependencyChip[];
   /** The runs that wait for this run. */
   neededBy: RunDependencyChip[];
   /** Set while the run's last pass failed; null or absent when it did not. */
   lastPassFailure?: LastPassFailure | null;
-  /** What the run was asked to do, always filled. */
-  brief: RunBrief;
+  /** Of what the run was asked to do, only whether it is planned; the brief and plan have their own read. */
+  brief: { planned: boolean };
   resume: 'ready' | 'need-answers' | 'running' | 'blocked' | 'done';
   state: RunState;
   stateReason: StateReason | null;

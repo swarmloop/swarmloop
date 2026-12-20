@@ -6,7 +6,6 @@ import { isSpendOnly, type LiveChange } from '../../live/change';
 import { PARKED_CONFLICT_KINDS } from '../../pipeline/commands/parked-conflict';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { OPEN_ITEM_KINDS } from '../../steps/shared/questions/open-items';
-import { INSTRUCTIONS_PREFIX } from '../run-view/flow/brief';
 
 /** The top-level parts of the run page, each rebuilt from its own sources. */
 export const FLOW_PARTS = [
@@ -14,7 +13,6 @@ export const FLOW_PARTS = [
   'delivery',
   'brief',
   'tasks',
-  'conversation',
   'state',
   'metrics',
   'phases',
@@ -25,7 +23,7 @@ export const FLOW_PARTS = [
 export type FlowPartName = (typeof FLOW_PARTS)[number];
 
 /** What a part of the run page is built from. A change that touches none of it leaves the part as it is. */
-interface PartSources {
+export interface PartSources {
   /** The keys of the page the part builds. A key the part leaves out is absent from the page. */
   keys: ReadonlyArray<keyof FlowView>;
   /** The run columns whose write moves the part; `any` for every column. */
@@ -61,9 +59,9 @@ const VISIT_KINDS: readonly string[] = [
 ];
 
 /** The kinds that tell when a question was asked. */
-const ASKING_KINDS = ['questions', 'subtask_questions', 'review_questions', 'pending'];
+export const ASKING_KINDS = ['questions', 'subtask_questions', 'review_questions', 'pending'];
 
-const NONE: PartSources = {
+export const NO_SOURCES: PartSources = {
   keys: [],
   columns: [],
   latest: [],
@@ -80,7 +78,7 @@ const NONE: PartSources = {
 
 export const PART_SOURCES: Record<FlowPartName, PartSources> = {
   identity: {
-    ...NONE,
+    ...NO_SOURCES,
     keys: [
       'key',
       'name',
@@ -105,48 +103,28 @@ export const PART_SOURCES: Record<FlowPartName, PartSources> = {
     label: true,
   },
   delivery: {
-    ...NONE,
+    ...NO_SOURCES,
     keys: ['mergeRequests', 'delivery'],
     columns: ['mergeOutcome'],
     latest: [ARTIFACTS.mergeRequest.kind, ARTIFACTS.delivery.kind, ARTIFACTS.repos.kind],
   },
   brief: {
-    ...NONE,
+    ...NO_SOURCES,
     keys: ['brief'],
-    columns: [
-      'prompt',
-      'state',
-      'stateReason',
-      'status',
-      'currentStep',
-      'mergeOutcome',
-      'taskId',
-      'taskRevision',
-      'backlogId',
-    ],
-    prefixes: [INSTRUCTIONS_PREFIX],
+    columns: ['state', 'stateReason', 'status', 'currentStep', 'mergeOutcome'],
     state: true,
-    label: true,
   },
   tasks: {
-    ...NONE,
-    keys: ['tasks', 'taskLine', 'mergeQueue', 'decisions', 'planRevision', 'eta', 'epic'],
+    ...NO_SOURCES,
+    keys: ['tasks', 'taskLine', 'mergeQueue', 'planRevision', 'eta', 'epic'],
     columns: 'any',
-    latest: ['requirements', SUBTASKS_KIND, 'contract', ARTIFACTS.planChat.kind],
+    latest: ['requirements', SUBTASKS_KIND, ARTIFACTS.planChat.kind],
     state: true,
     visits: true,
     agents: true,
   },
-  conversation: {
-    ...NONE,
-    keys: ['conversation'],
-    columns: ['status', 'currentStep', 'state', 'stateReason', 'mergeOutcome', 'workspace', 'parentRunId'],
-    latest: [SUBTASKS_KIND, ARTIFACTS.planChat.kind],
-    every: ASKING_KINDS,
-    state: true,
-  },
   state: {
-    ...NONE,
+    ...NO_SOURCES,
     keys: ['resume', 'state', 'stateReason', 'outcome', 'merge', 'actions', 'revision', 'items', 'sentence', 'reason'],
     columns: 'any',
     latest: ['loop_mark', 'spend', SUBTASKS_KIND, 'ci_skip'],
@@ -154,9 +132,9 @@ export const PART_SOURCES: Record<FlowPartName, PartSources> = {
     state: true,
     visits: true,
   },
-  metrics: { ...NONE, keys: ['metrics'], columns: 'any', visits: true, agents: true },
+  metrics: { ...NO_SOURCES, keys: ['metrics'], columns: 'any', visits: true, agents: true },
   phases: {
-    ...NONE,
+    ...NO_SOURCES,
     keys: ['phases', 'returns', 'relaunches', 'checkCommands'],
     columns: 'any',
     every: VISIT_KINDS,
@@ -167,7 +145,7 @@ export const PART_SOURCES: Record<FlowPartName, PartSources> = {
     agents: true,
   },
   launches: {
-    ...NONE,
+    ...NO_SOURCES,
     keys: ['launches', 'projects', 'paths'],
     columns: ['projects', 'currentStep', 'workspace'],
     latest: [ARTIFACTS.commit.kind, ARTIFACTS.pendingRepos.kind],
@@ -175,7 +153,7 @@ export const PART_SOURCES: Record<FlowPartName, PartSources> = {
     agents: true,
   },
   files: {
-    ...NONE,
+    ...NO_SOURCES,
     keys: ['files'],
     columns: 'any',
     visits: true,
@@ -195,7 +173,7 @@ function kindsOf(part: PartSources): { latest: string[]; every: string[] } {
 const SPEND_KEYS: ReadonlyArray<keyof FlowView> = ['metrics', 'epic'];
 
 /** True when a change of the run moves what the part is built from. */
-function touches(part: PartSources, change: LiveChange): boolean {
+export function touches(part: PartSources, change: LiveChange): boolean {
   switch (change.kind) {
     case 'run':
       // A write of the cost alone, as an in-flight spend makes, moves only the keys that show the spend.
@@ -239,13 +217,12 @@ export function partsTouched(changes: readonly LiveChange[]): Set<FlowPartName> 
   return touched;
 }
 
-/** The kinds of document to read for a set of parts, and the prefixes of the kinds of which to read every document. */
-export function documentKinds(parts: ReadonlySet<FlowPartName>): {
+/** The kinds of document to read for what a set of parts is built from, and the prefixes of the kinds of which to read every document. */
+export function documentKinds(chosen: readonly PartSources[]): {
   latest: string[];
   every: string[];
   prefixes: string[];
 } {
-  const chosen = [...parts].map((name) => PART_SOURCES[name]);
   const every = new Set(chosen.flatMap((part) => kindsOf(part).every));
   const latest = new Set(chosen.flatMap((part) => kindsOf(part).latest));
   return {
@@ -253,9 +230,4 @@ export function documentKinds(parts: ReadonlySet<FlowPartName>): {
     every: [...every],
     prefixes: [...new Set(chosen.flatMap((part) => part.prefixes))],
   };
-}
-
-/** True when a change of a run moves what the part is built from. */
-export function partMoves(name: FlowPartName, change: LiveChange): boolean {
-  return touches(PART_SOURCES[name], change);
 }

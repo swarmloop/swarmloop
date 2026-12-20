@@ -28,8 +28,9 @@ Its screens:
   Every figure is the server's.
   The page reads its view when it opens, when its view changes and after a reconnect, and the parts of that view keep its rows, counts and cursors current; an open epic watches its own subtask view the same way.
   A pick goes through the shell's one `openRun`, so it starts the page hold as in the run column; the title stays a link for a new tab;
-- **Run page:** a header with one card of figures (time, cost, left, returns, started), and the flow board by phase (above the board, a line for each return from the section that sent work back to implement, tagged with the step and how many times, with why on hover), and one panel for the chosen step with its tabs Status, Output, Planner and Brief & plan;
-  an epic has a first tab, Subtasks;
+- **Run page:** a header with one card of figures (time, cost, left, returns, started), and the flow board by phase (above the board, a line for each return from the section that sent work back to implement, tagged with the step and how many times, with why on hover), and one panel for the chosen step with its tabs Status, Output, Planner and Brief & plan, each read on its first open and kept current by its watch;
+  an epic has a first tab, Subtasks, which shows the page's own tasks and reads nothing more;
+  the page read carries no conversation and, of the brief, only whether the run is planned: the Planner tab reads the conversation and the Brief & plan tab reads the brief, the plan and, for an epic, the decisions;
   there is no history of visits, documents and logs: each part of it is in the step it belongs to;
   the reference images, the plan's mockups and each round's screenshots as thumbnails next to the step that made them, and the run's attachments, each opening full size;
 - **Live messages of every page:** one rule holds for every page.
@@ -66,22 +67,24 @@ Its screens:
   the Tasks tab holds the three sections Running, Up next (three shown, in order, put in order by dragging with mouse, touch or keyboard, with Run now or `waits for <slug>`) and Merged (five shown, latest first), every task, epic and subtask row opening its run, then the folded Requirements and the folded milestones' order, where queued and proposed milestones are put in order by dragging;
   the list on the left holds the backlog's milestones in the milestone order (active, queued, proposed), each with its status icon, and its `+ New` opens the Planner;
   picking a milestone in the list opens it without scrolling the list or the page, and the Planner chat's message box takes no focus on its own;
-- **Planner panel:** the backlog's chat and events, opened from the `Planner` button in the header on every screen, on one conversation; a task's or a run's page adds that task to the message as a chip; the chat shows a turn at work and where each of the person's messages stands, and each decision as a small grey `planner decided:` line among the messages;
+- **Planner panel:** the backlog's chat and events, opened from the `Planner` button in the header on every screen as a drawer over the page, on one conversation; a task's or a run's page adds that task to the message as a chip; the chat shows a turn at work and where each of the person's messages stands, and each decision as a small grey `planner decided:` line among the messages;
 - **Stats, Settings, Connections:** Stats opens with the At a glance section (the header with its range, what needs a person, the parts and the readiness line), whose range is the `period` word of the URL, above the statistics, which keep their own `range` word.
   Settings' Server section is read only except its Retention choice, which an admin changes; its groups, order and descriptions are those of `defaults.env`, read once through `DefaultsLayout`.
 
-**Brief.**
-Every run page, planned, running or finished, has `Brief` in its header.
-It opens in the right panel, as markdown at reading width: the prompt the run started with (the task's description while it is planned) and, under it, the instructions a person added later with their time and author. `Edit` and the planner's change of the description, shown as a diff with `Keep` and `Undo` (the text it replaced and the text it wrote, both recorded with the change; a later change of the description by a person replaces it, so a diff and Undo never cover text the planner did not write), exist only while the run is planned; once it has started the brief is read only.
+**Brief & plan.**
+Every run page, planned, running or finished, has the tab `Brief & plan`.
+Its Brief part shows, as markdown at reading width, the prompt the run started with (the task's description while it is planned) and, under it, the instructions a person added later with their time and author.
+`Edit` and the planner's change of the description, shown as a diff with `Keep` and `Undo` (the text it replaced and the text it wrote, both recorded with the change; a later change of the description by a person replaces it, so a diff and Undo never cover text the planner did not write), exist only while the run is planned; once it has started the brief is read only.
+Its Plan part shows what the planner made of it, and its Decisions part, for an epic only, what the plan and the subtasks agreed on for the other subtasks and the review.
 The server gives the page the brief, `Depends on` and `Needed by` chips (`dependsOn`, `neededBy` of the flow view) from the run's own record and its dependency rows.
 
 **Planned runs.**
 A backlog task that has not started is a run in `waiting` with the reason `NOT_STARTED`.
-Its page is the run page: the same header, board of steps and conversation, with `Waiting to start` and what it waits for, and the chips that link to the runs it depends on and the runs that need it.
+Its page is the run page: the same header, board of steps and step panel, with `Waiting to start` and what it waits for, and the chips that link to the runs it depends on and the runs that need it.
 It offers no person action: no Replay or Stop, and a replay command on it is refused with a 409; only the backlog scheduler starts it, and Delete and Skip stay the task's own actions.
 
 **Phones.**
-Below 900 px these screens use the layout of the shell: the board shows a task as a two-line card (also on a wide screen when a panel is open and the board's own column is narrower than a row, so no page scrolls sideways), the `Planner` and `Brief` panels are full-screen sheets closed by the back gesture, and every touch target is at least 40 px.
+Below 900 px these screens use the layout of the shell: the board shows a task as a two-line card, the `Planner` drawer is a full-screen sheet closed by the back gesture, and every touch target is at least 40 px.
 
 **Files.**
 One route serves every picture and attachment: `GET /files/<owner>/<folder>/<name>`, behind the same login as every route, from the owner's `attachments` or `images` folder in its folder `data/runs/<owner>/`, beside its agent state, and nothing outside that folder.

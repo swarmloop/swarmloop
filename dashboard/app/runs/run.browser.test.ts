@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { collectApiAnswers, failedAnswers } from '../../test/api-answers.spec-helpers';
 import { test } from '../../test/renderer.spec-helpers';
 import { scrollOffsets, scrollToEnd } from '../../test/scroll-box.spec-helpers';
@@ -23,8 +23,7 @@ const SIZES = [
   { name: 'desktop', width: 1440, height: 900 },
   { name: 'phone', width: 390, height: 844 },
 ];
-const CHECKS_LINE = 'checks → implement · once · Checks sent it back: dashboard tests';
-const REVIEW_LINE = 'code review → implement · 2 times · Code review sent it back: requirements, quality';
+const REVIEW_LINE = 'code review → implement · 4 times · Code review sent it back: requirements, code';
 
 for (const size of SIZES) {
   test(`the run page draws a line for each return inside its board on a ${size.name}`, async ({ page }) => {
@@ -32,7 +31,7 @@ for (const size of SIZES) {
     await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
 
     const lines = page.locator('[data-testid="return-lines"] path[data-return]');
-    await expect(lines).toHaveCount(2);
+    await expect(lines).toHaveCount(1);
     const board = await page.locator('[data-phase-grid]').locator('..').boundingBox();
     const firstCard = await page.locator('[data-phase] button').first().boundingBox();
     expect(board).not.toBeNull();
@@ -48,8 +47,7 @@ for (const size of SIZES) {
         expect(box!.y + box!.height).toBeLessThanOrEqual(firstCard!.y);
       }
     }
-    await expect(page.getByLabel(CHECKS_LINE)).toHaveText('checks sent it back×1');
-    await expect(page.getByLabel(REVIEW_LINE)).toHaveText('code review sent it back×2');
+    await expect(page.getByLabel(REVIEW_LINE)).toHaveText('code review sent it back×4');
     if (size.name === 'desktop') {
       const label = await page.getByLabel(REVIEW_LINE).boundingBox();
       const bracket = await page.locator('path[data-return="review"]').boundingBox();
@@ -92,3 +90,106 @@ test('picking a run on the left leaves the page and the list where they were, wi
   await expect(picked).toBeFocused();
   expect(await failedAnswers(responses)).toEqual([]);
 });
+
+const SCHEMES = ['light', 'dark'] as const;
+
+/** What a state of the run page shows once it has read, and the words that say so. */
+const STATES = [
+  { name: 'Status', url: '/runs/run-working?tab=status', ready: (page: Page) => page.getByText('npx jest').first() },
+  { name: 'Output', url: '/runs/run-working?tab=output', ready: (page: Page) => page.getByText('npm').first() },
+  {
+    name: 'Planner',
+    url: '/runs/run-working?tab=planner',
+    ready: (page: Page) => page.getByText('The plan is ready and implement is working on it.'),
+  },
+  {
+    name: 'a checks step',
+    url: '/runs/run-working/checks',
+    ready: (page: Page) => page.getByText('All checks passed'),
+  },
+  {
+    name: 'Brief',
+    url: '/runs/run-working?tab=brief',
+    ready: (page: Page) => page.getByRole('group', { name: 'Part of the brief and plan' }),
+  },
+  {
+    name: 'Plan',
+    url: '/runs/run-working?tab=brief&part=plan',
+    ready: (page: Page) => page.getByRole('list', { name: 'Plan checklist' }),
+  },
+  {
+    name: 'Decisions',
+    url: '/runs/run-epic?tab=brief&part=decisions',
+    ready: (page: Page) => page.getByText('Store times in UTC').first(),
+  },
+  { name: 'Subtasks', url: '/runs/run-epic', ready: (page: Page) => page.getByRole('region', { name: 'Tasks' }) },
+];
+
+/** The page reads and draws nothing cut: it is as wide as the window, and its steps board sits above its panel. */
+async function expectNothingCut(page: Page, size: (typeof SIZES)[number]): Promise<void> {
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  const { overflow, tall } = await page.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth - window.innerWidth,
+    tall: document.documentElement.scrollHeight > window.innerHeight,
+  }));
+  expect(overflow).toBeLessThanOrEqual(0);
+  if (size.name === 'phone') {
+    expect(tall).toBe(true);
+  }
+  const board = await page.locator('[data-phase-grid]').boundingBox();
+  const tabs = await page.getByRole('tablist', { name: 'Step panel' }).boundingBox();
+  expect(board).not.toBeNull();
+  expect(tabs).not.toBeNull();
+  expect(tabs!.y).toBeGreaterThanOrEqual(board!.y + board!.height - 1);
+}
+
+for (const size of SIZES) {
+  for (const scheme of SCHEMES) {
+    test(`the run page draws each tab, a checks step, the Brief and plan parts and an epic on a ${size.name} in ${scheme}`, async ({
+      page,
+    }) => {
+      const responses = collectApiAnswers(page);
+      await page.emulateMedia({ colorScheme: scheme });
+      await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
+      for (const state of STATES) {
+        await page.goto(state.url);
+        await expect(state.ready(page), `${state.name} reads its data`).toBeVisible();
+        await expectNothingCut(page, size);
+      }
+      expect(await failedAnswers(responses)).toEqual([]);
+    });
+
+    test(`the Planner opens as a drawer over the run page on a ${size.name} in ${scheme}, and the page behind does not move`, async ({
+      page,
+    }) => {
+      const responses = collectApiAnswers(page);
+      await page.emulateMedia({ colorScheme: scheme });
+      await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
+      await expect(page.getByRole('tab', { name: 'Status', selected: true })).toBeVisible();
+      const before = await page.getByRole('tablist', { name: 'Step panel' }).boundingBox();
+
+      await page.goto('/runs/run-working?planner=');
+      await expect(page.getByText('Plan the checkout')).toBeVisible();
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
+      const drawer = await page.getByRole('dialog', { name: 'Planner' }).boundingBox();
+      expect(drawer).not.toBeNull();
+      expect(drawer!.x + drawer!.width).toBeLessThanOrEqual(size.width + 1);
+      expect(drawer!.y).toBeLessThanOrEqual(1);
+      if (size.name === 'desktop') {
+        expect(drawer!.width / size.width).toBeCloseTo(0.75, 1);
+      } else {
+        expect(drawer!.width).toBeCloseTo(size.width, -1);
+      }
+      await expect(page.locator('.MuiBackdrop-root')).toBeVisible();
+      const behind = page.getByRole('tablist', { name: 'Step panel', includeHidden: true });
+      const after = await behind.boundingBox();
+      expect(after).not.toBeNull();
+      expect(Math.abs(after!.x - before!.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+      expect(await failedAnswers(responses)).toEqual([]);
+    });
+  }
+}

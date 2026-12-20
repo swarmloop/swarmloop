@@ -47,6 +47,8 @@ async function loadAllFixtures(): Promise<void> {
     fixtures(),
     import('./fixtures/backlog-fixtures'),
     import('./fixtures/run-fixtures'),
+    import('./fixtures/run-steps'),
+    import('./fixtures/epic-fixtures'),
     import('./fixtures/settings-fixtures'),
   ]);
 }
@@ -198,17 +200,19 @@ function repositoryAnswer(pathname: string): Answer | undefined {
 
 async function runAnswer(pathname: string, search: URLSearchParams): Promise<Answer | undefined> {
   const run = await import('./fixtures/run-fixtures');
-  const key = [run.RUN_KEY, ...run.LISTED_RUN_KEYS, ...run.ACTIVE_RUN_KEYS].find((one) =>
+  const steps = await import('./fixtures/run-steps');
+  const epic = await import('./fixtures/epic-fixtures');
+  const key = [run.RUN_KEY, epic.EPIC_KEY, ...run.LISTED_RUN_KEYS, ...run.ACTIVE_RUN_KEYS].find((one) =>
     [`/runs/${one}`, `/files/${one}`].some((base) => pathname === base || pathname.startsWith(`${base}/`)),
   );
   if (key === undefined) return undefined;
   const prefix = `/runs/${key}`;
-  if (pathname === prefix) return ok(run.runFlow(key));
-  if (pathname === `${prefix}/events`) return ok(run.runEvents(search.get('step')));
+  if (pathname === prefix) return ok(key === epic.EPIC_KEY ? epic.epicFlow(key) : run.runFlow(key));
+  if (pathname === `${prefix}/events`) return ok(steps.runEvents(search.get('step')));
   if (pathname === `${prefix}/files`) return ok(run.runFiles());
   if (pathname.startsWith(`/files/${key}/`) && pathname.endsWith('.png')) return ok(run.RUN_IMAGE);
   if (pathname === `${prefix}/conversation`) return ok(run.runConversation());
-  if (pathname === `${prefix}/brief`) return ok(run.runBrief(key));
+  if (pathname === `${prefix}/brief`) return ok(key === epic.EPIC_KEY ? epic.epicBrief(key) : run.runBrief(key));
   const stored = new RegExp(`^/runs/${key}/documents/([^/]+)$`).exec(pathname);
   if (stored !== null) {
     const document = run.runDocument(decodeURIComponent(stored[1]));
@@ -217,10 +221,10 @@ async function runAnswer(pathname: string, search: URLSearchParams): Promise<Ans
   const step = new RegExp(`^/runs/${key}/steps/([^/]+)(/log|/transcript)?$`).exec(pathname);
   if (step === null) return undefined;
   const name = decodeURIComponent(step[1]);
-  const view = run.runStep(name);
+  const view = steps.runStep(name);
   if (view === undefined) return undefined;
   if (step[2] === '/transcript') return ok({ events: [], before: null });
-  return ok(step[2] === undefined ? view : run.runLog(name));
+  return ok(step[2] === undefined ? view : steps.runLog(name));
 }
 
 async function settingsAnswer(pathname: string): Promise<Answer | undefined> {
