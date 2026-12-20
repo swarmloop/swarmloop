@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StepPanel } from './step-panel';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getStep, getStepEvents } from '../../../../../lib/endpoints/endpoints';
+import { getConversation, getStep, getStepEvents } from '../../../../../lib/endpoints/endpoints';
 import { REASON } from '@contract/states/run-state';
 import { stepView, visitView } from '../../../../../test/fixtures/fixtures';
 import { commandEvents, stepEvent } from '../../../../../test/fixtures/step-events';
@@ -16,6 +16,7 @@ const input = stepEvent(1, {
 });
 
 vi.mock('../../../../../lib/endpoints/endpoints', () => ({
+  getConversation: vi.fn(),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
   getRunLogPage: vi.fn(),
@@ -247,10 +248,14 @@ describe('StepPanel', () => {
 
   it('keeps an opened tab body, with its state, when the run finishes and no step is chosen', async () => {
     const user = userEvent.setup({ delay: null });
-    const props = panelProps({
-      runStatus: 'running',
-      flow: { conversation: { composer: 'plan', replying: false, entries: [], revisions: [], questions: [] } },
+    vi.mocked(getConversation).mockResolvedValue({
+      composer: 'plan',
+      replying: false,
+      entries: [],
+      revisions: [],
+      questions: [],
     });
+    const props = panelProps({ runStatus: 'running' });
     const { rerender } = render(<StepPanel {...props} urlTab="planner" />, { wrapper: PanelWrapper });
     const box = await screen.findByRole('textbox', { name: 'Message to the planner' });
     await user.click(box);

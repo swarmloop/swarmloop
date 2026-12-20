@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FlowView } from '@contract/api';
-import type { PlanChatEntry, PlanRevision } from '@contract/backlog/plan-chat';
+import type { ConversationView, PlanChatEntry, PlanRevision } from '@contract/backlog/plan-chat';
 import { flowView } from '../../../test/fixtures/fixtures';
 import { feedTimeline } from './feed-timeline';
 
@@ -21,7 +20,7 @@ const revision = (version: number, time: string): PlanRevision => ({
   dropped: [],
   at: at(time),
 });
-const conversation = (extra: Partial<NonNullable<FlowView['conversation']>>) => ({
+const conversation = (extra: Partial<ConversationView> = {}): ConversationView => ({
   composer: 'plan' as const,
   replying: false,
   entries: [],
@@ -34,16 +33,16 @@ describe('feedTimeline', () => {
   it('orders entries, revisions and questions by time, a question without a time at the update time', () => {
     const flow = flowView({
       updatedAt: at('13:00'),
-      conversation: conversation({
-        revisions: [revision(1, '12:30')],
-        questions: [{ kind: 'question', id: 'q1', text: 'q1', answer: '', askedAt: at('12:10') }],
-      }),
       items: [
         { kind: 'question', id: 'q1', label: 'q1', answer: '' },
         { kind: 'question', id: 'q2', label: 'q2', answer: '' },
       ],
     });
-    const rows = feedTimeline(flow, [entry('b', '12:40'), entry('a', '12:20')]);
+    const view = conversation({
+      revisions: [revision(1, '12:30')],
+      questions: [{ kind: 'question', id: 'q1', text: 'q1', answer: '', askedAt: at('12:10') }],
+    });
+    const rows = feedTimeline(flow, view, [entry('b', '12:40'), entry('a', '12:20')]);
     expect(rows.map((row) => row.key)).toEqual(['question:q1', 'a', 'revision:1', 'b', 'question:q2']);
   });
 
@@ -69,7 +68,7 @@ describe('feedTimeline', () => {
         { counter: 'pipeline', count: 1, from: 'pipeline', to: 'implement', at: at('12:50') },
       ],
     });
-    const rows = feedTimeline(flow, [entry('between', '12:30')]);
+    const rows = feedTimeline(flow, conversation(), [entry('between', '12:30')]);
     expect(rows.map((row) => row.key)).toEqual(['return:review', 'between', 'return:checks']);
     expect(rows.map((row) => (row.type === 'info' ? row.sentence : null))).toEqual([
       'Code review sent it back: quality',
@@ -100,7 +99,7 @@ describe('feedTimeline', () => {
         },
       ],
     });
-    const rows = feedTimeline(flow, []);
+    const rows = feedTimeline(flow, conversation(), []);
     expect(rows.map((row) => row.key)).toEqual(['return:checks', `relaunch:${at('12:40')}`]);
     expect(rows.map((row) => (row.type === 'info' ? row.sentence : null))).toEqual([
       'Checks sent it back: lint',
@@ -109,21 +108,24 @@ describe('feedTimeline', () => {
   });
 
   it('puts a revision after the reply of its version on a tie, and lists revisions without entries', () => {
-    const flow = flowView({ conversation: conversation({ revisions: [revision(1, '12:30')] }) });
-    expect(feedTimeline(flow, [entry('reply', '12:30', 'planner')]).map((row) => row.key)).toEqual([
+    const flow = flowView();
+    const view = conversation({ revisions: [revision(1, '12:30')] });
+    expect(feedTimeline(flow, view, [entry('reply', '12:30', 'planner')]).map((row) => row.key)).toEqual([
       'reply',
       'revision:1',
     ]);
-    expect(feedTimeline(flow, []).map((row) => row.type)).toEqual(['revision']);
+    expect(feedTimeline(flow, view, []).map((row) => row.type)).toEqual(['revision']);
   });
 
   it('puts the problem at the update time and the streaming reply last', () => {
     const flow = flowView({
       status: 'failed',
       updatedAt: at('12:00'),
-      conversation: conversation({ replying: true }),
     });
-    const rows = feedTimeline(flow, [entry('late', '12:50'), entry('early', '11:00')]);
+    const rows = feedTimeline(flow, conversation({ replying: true }), [
+      entry('late', '12:50'),
+      entry('early', '11:00'),
+    ]);
     expect(rows.map((row) => row.type)).toEqual(['message', 'problem', 'message', 'streaming']);
   });
 });

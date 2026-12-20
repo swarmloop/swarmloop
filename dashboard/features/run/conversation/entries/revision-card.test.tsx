@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { PlanChatEntry, PlanRevision } from '@contract/backlog/plan-chat';
+import type { ConversationView, PlanChatEntry, PlanRevision } from '@contract/backlog/plan-chat';
 import { LiveBridgeProvider } from '../../../shell';
 import { flowView } from '../../../../test/fixtures/fixtures';
 import { QueryWrapper } from '../../../../test/render/query-wrapper';
@@ -63,16 +63,16 @@ describe('RevisionCard', () => {
       entry('reply-one', 'planner', 3),
       { ...entry('message-two', 'person'), at: '2026-11-15T07:12:00.000Z' },
     ];
-    const flow = flowView({
-      conversation: {
-        composer: 'plan',
-        replying: false,
-        entries,
-        revisions: [revision({ at: '2026-11-15T07:11:43.444Z' })],
-        questions: [],
-      },
+    const view: ConversationView = {
+      composer: 'plan',
+      replying: false,
+      entries,
+      revisions: [revision({ at: '2026-11-15T07:11:43.444Z' })],
+      questions: [],
+    };
+    render(<ConversationFeed flow={flowView()} view={view} entries={entries} onResume={vi.fn()} />, {
+      wrapper: Wrapper,
     });
-    render(<ConversationFeed flow={flow} entries={entries} onResume={vi.fn()} />, { wrapper: Wrapper });
 
     const reply = screen.getByText('reply-one');
     const card = screen.getByRole('region', { name: 'Plan v3' });
