@@ -7,7 +7,7 @@ import { storedState } from '../../history/run-state';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import type { PipelineRef } from '../../integrations/code-host/code-host';
-import { shot, job, call, boot, fakeWait, seed, restore, gitRepo } from './pipeline.step.spec-helpers';
+import { shot, job, boot, fakeWait, seed, restore, gitRepo } from './pipeline.step.spec-helpers';
 
 const recorded = (sha: string): string => `project: group/demo\nref: feature/PROJ-300-ship\nsha: ${sha}\n`;
 
@@ -16,10 +16,9 @@ function headMoved(next: string, headSnapshot: ReturnType<typeof shot> | null) {
   const read = jest.fn((ref: PipelineRef) =>
     Promise.resolve({
       snapshot: ref.sha === next ? headSnapshot : shot('success', []),
-      httpCalls: [call('GET')],
     }),
   );
-  const readBranchHead = jest.fn(() => Promise.resolve({ sha: next, httpCalls: [call('GET')] }));
+  const readBranchHead = jest.fn(() => Promise.resolve({ sha: next }));
   return { read, readBranchHead };
 }
 
@@ -29,7 +28,7 @@ describe('pipeline step on a branch whose head moved', () => {
   it('judges the CI of the branch head and not the green of an older sha', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-head-red-'));
     const { read, readBranchHead } = headMoved('new', shot('failed', [job(7, 'lint', false)]));
-    const trace = jest.fn(() => Promise.resolve({ trace: 'lint failed\n', httpCalls: [call('GET')] }));
+    const trace = jest.fn(() => Promise.resolve({ trace: 'lint failed\n' }));
     const app = await boot(root, read, trace, undefined, undefined, undefined, { readBranchHead });
     try {
       await seed(app, 'PROJ-320', recorded('old'));

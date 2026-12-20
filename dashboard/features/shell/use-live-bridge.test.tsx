@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { emitted, fakeSocket, receive } from '../../test/environment/fake-socket';
 import { flowView, runSummary } from '../../test/fixtures/fixtures';
 import { doneItem, overviewView } from '../../test/fixtures/overview-fixtures';
-import { runsPage } from '../../test/fixtures/runs-page';
 import { statsView } from '../../test/fixtures/stats-fixtures';
 import {
   LiveBridgeProvider,
@@ -12,28 +11,28 @@ import {
   useBacklogLastMessage,
   useLiveActions,
   useLiveBridge,
+  useLiveMessage,
+  useLiveWatch,
 } from './use-live-bridge';
-import { useActiveList, useActiveRuns } from './index';
+import { ACTIVE, wholeRuns } from './use-live-bridge.spec-helpers';
+import { useActiveRuns } from './index';
 import type { RunSummary } from '@contract/api';
 
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 let watch: (key: string | null) => void = () => undefined;
-let setList: (runs: RunSummary[]) => void = () => undefined;
 
 function Probe() {
-  const { runs, loaded, flow, logs, events, connected, paused, statusStamp } = useLiveBridge((snapshot) => snapshot);
+  const { runs, loaded, flow, logs, connected, paused } = useLiveBridge((snapshot) => snapshot);
   const shopLast = useBacklogLastMessage('shop');
-  const { watchRun, setRuns } = useLiveActions();
+  const { watchRun } = useLiveActions();
   useEffect(() => {
     watch = watchRun;
-    setList = setRuns;
-  }, [watchRun, setRuns]);
+  }, [watchRun]);
   return (
     <div>
       <p>{connected ? 'live' : 'offline'}</p>
       <p>{paused ? 'paused' : 'running'}</p>
-      <p>stamp {statusStamp}</p>
       <p>shop last {shopLast ?? 'none'}</p>
       <p>{loaded ? 'loaded' : 'not loaded'}</p>
       {runs.map((run) => (
@@ -41,7 +40,6 @@ function Probe() {
       ))}
       {flow ? <p>flow {flow.name}</p> : null}
       {flow ? <p>status {flow.status}</p> : null}
-      {events ? <p>events {events.seq}</p> : null}
       {logs.map((entry) => (
         <p key={`${entry.step}${entry.command ?? ''}`} data-testid={`log-${entry.step}`}>
           {entry.body.replaceAll('\n', ' ').trim()}
@@ -61,8 +59,11 @@ describe('useLiveBridge', () => {
     act(() => receive('connect'));
     act(() => receive('connect'));
 
-    expect(emitted).toHaveBeenNthCalledWith(2, 'watch', 'r1');
-    expect(emitted).toHaveBeenNthCalledWith(3, 'watch', 'r1');
+    expect(emitted.mock.calls.filter(([name]) => name === 'watch')).toEqual([
+      ['watch', 'r1'],
+      ['watch', 'r1'],
+      ['watch', 'r1'],
+    ]);
   });
 
   it('counts every connect in the snapshot', () => {
@@ -81,20 +82,21 @@ describe('useLiveBridge', () => {
     expect(screen.getByText('connects 2')).toBeInTheDocument();
   });
 
-  it('moves commandEnds on each command event', () => {
-    function Ends() {
-      return <p>ends {useLiveBridge((snapshot) => snapshot.commandEnds)}</p>;
+  it('hands a command message to the listeners of `command`', () => {
+    const heard: unknown[] = [];
+    function Hears() {
+      useLiveMessage('command', (message) => heard.push(message));
+      return null;
     }
-    render(<Ends />, { wrapper: LiveBridgeProvider });
-    expect(screen.getByText('ends 0')).toBeInTheDocument();
+    render(<Hears />, { wrapper: LiveBridgeProvider });
+    const message = { commandId: 'c1', part: { view: { commandId: 'c1' } } };
 
-    act(() => receive('command', { commandId: 'c1', state: 'succeeded' }));
-    act(() => receive('command', { commandId: 'c2', state: 'failed' }));
+    act(() => receive('command', message));
 
-    expect(screen.getByText('ends 2')).toBeInTheDocument();
+    expect(heard).toEqual([message]);
   });
 
-  it('sends nothing on connect once no run is watched', () => {
+  it('sends only the plain active view on connect once no run is watched', () => {
     render(<Probe />, { wrapper: LiveBridgeProvider });
     act(() => watch('r1'));
     act(() => watch(null));
@@ -102,41 +104,40 @@ describe('useLiveBridge', () => {
 
     act(() => receive('connect'));
 
-    expect(emitted).not.toHaveBeenCalled();
+    expect(emitted.mock.calls).toEqual([['runs', [ACTIVE]]]);
   });
 
-  it('keeps whether the server is paused from the server event', () => {
+  it('keeps whether the server is paused from the parts of the server message: the whole view, then a changed part', () => {
     render(<Probe />, { wrapper: LiveBridgeProvider });
     expect(screen.getByText('running')).toBeInTheDocument();
 
-    act(() => receive('server', { paused: true }));
+    act(() => receive('server', { part: { view: { paused: true } } }));
     expect(screen.getByText('paused')).toBeInTheDocument();
 
-    act(() => receive('server', { paused: false }));
+    act(() => receive('server', { part: { changed: { paused: false }, removed: [] } }));
+    expect(screen.getByText('running')).toBeInTheDocument();
+
+    act(() => receive('server', { part: { changed: { paused: true }, removed: [] } }));
+    expect(screen.getByText('paused')).toBeInTheDocument();
+    act(() => receive('server', { part: { view: { paused: false } } }));
     expect(screen.getByText('running')).toBeInTheDocument();
   });
 
-  it('replaces the runs with a runs event', () => {
+  it('replaces the runs with the whole message of the shown view', () => {
     render(<Probe />, { wrapper: LiveBridgeProvider });
 
-    act(() => receive('runs', runsPage([runSummary()], { part: 'active' })));
+    act(() => receive('runs', wholeRuns([runSummary()])));
     expect(screen.getByText('Run one')).toBeInTheDocument();
 
-    act(() => receive('runs', runsPage([{ ...runSummary(), key: 'run-2', name: 'Run two' }], { part: 'active' })));
+    act(() => receive('runs', wholeRuns([{ ...runSummary(), key: 'run-2', name: 'Run two' }])));
     expect(screen.getByText('Run two')).toBeInTheDocument();
     expect(screen.queryByText('Run one')).not.toBeInTheDocument();
   });
 
-  it('is loaded after the first runs list from the socket or from the API', () => {
-    const socket = render(<Probe />, { wrapper: LiveBridgeProvider });
-    expect(screen.getByText('not loaded')).toBeInTheDocument();
-    act(() => receive('runs', runsPage([], { part: 'active' })));
-    expect(screen.getByText('loaded')).toBeInTheDocument();
-    socket.unmount();
-
+  it('is loaded after the first whole message of the shown view', () => {
     render(<Probe />, { wrapper: LiveBridgeProvider });
     expect(screen.getByText('not loaded')).toBeInTheDocument();
-    act(() => setList([]));
+    act(() => receive('runs', wholeRuns([])));
     expect(screen.getByText('loaded')).toBeInTheDocument();
   });
 
@@ -209,13 +210,27 @@ describe('useLiveBridge', () => {
 
     unmount();
 
-    for (const event of ['connect', 'disconnect', 'runs', 'run', 'flow', 'log', 'backlog', 'done', 'overview']) {
+    for (const event of [
+      'connect',
+      'disconnect',
+      'runs',
+      'flow',
+      'log',
+      'backlog',
+      'done',
+      'overview',
+      'step',
+      'transcript',
+      'readiness',
+      'figures',
+      'signIn',
+      'remote',
+    ]) {
       expect(fakeSocket.listenerCount(event)).toBe(0);
     }
   });
 
-  it('a run event replaces its rows in the held list and the list renders as after a full runs', () => {
-    const counts = { active: 2, 'needs-you': 0, working: 2, done: 0, planned: 0, all: 2 };
+  it('a rows part replaces its rows in the held list and the list renders as after a whole message', () => {
     const row = (key: string, name: string, createdAt: string): RunSummary => ({
       ...runSummary(),
       key,
@@ -225,53 +240,53 @@ describe('useLiveBridge', () => {
     });
     const first = row('r-1', 'First', '2026-11-02T10:00:00.000Z');
     const second = row('r-2', 'Second', '2026-11-01T10:00:00.000Z');
+    const renamed = { ...second, name: 'Second renamed', title: 'Second renamed' };
     const { unmount } = render(<Probe />, { wrapper: LiveBridgeProvider });
-    act(() => receive('runs', { runs: [first, second], counts, otherMatches: 0, next: null, previous: null }));
+    act(() => receive('runs', wholeRuns([first, second])));
 
-    act(() =>
-      receive('run', { rows: [{ ...second, name: 'Second renamed', title: 'Second renamed' }], removed: [], counts }),
-    );
-    const afterRun = screen.getAllByText(/^(First|Second)/).map((node) => node.textContent);
+    act(() => receive('runs', { query: ACTIVE, rows: { changed: [renamed], removed: [], order: ['r-1', 'r-2'] } }));
+    const afterPart = screen.getAllByText(/^(First|Second)/).map((node) => node.textContent);
     unmount();
 
     render(<Probe />, { wrapper: LiveBridgeProvider });
-    act(() =>
-      receive('runs', {
-        runs: [first, { ...second, name: 'Second renamed', title: 'Second renamed' }],
-        counts,
-        otherMatches: 0,
-        next: null,
-        previous: null,
-      }),
+    act(() => receive('runs', wholeRuns([first, renamed])));
+    const afterWhole = screen.getAllByText(/^(First|Second)/).map((node) => node.textContent);
+
+    expect(afterPart).toEqual(['First', 'Second renamed']);
+    expect(afterPart).toEqual(afterWhole);
+  });
+
+  it('removes a row a part names, and ignores a part while no whole message came', () => {
+    render(<Probe />, { wrapper: LiveBridgeProvider });
+    const second = { ...runSummary(), key: 'r-2', name: 'Run two' };
+    act(() => receive('runs', { query: ACTIVE, rows: { changed: [second], removed: [], order: ['r-2'] } }));
+    expect(screen.queryByText('Run two')).not.toBeInTheDocument();
+
+    act(() => receive('runs', wholeRuns([runSummary(), second])));
+    act(() => receive('runs', { query: ACTIVE, rows: { changed: [], removed: ['r-2'], order: ['run-1'] } }));
+
+    expect(screen.queryByText('Run two')).not.toBeInTheDocument();
+    expect(screen.getByText('Run one')).toBeInTheDocument();
+  });
+
+  it('hands an events message to the listeners of useLiveMessage', () => {
+    const heard: unknown[] = [];
+    function Hear() {
+      useLiveMessage('events', (message) => heard.push(message));
+      return null;
+    }
+    render(
+      <>
+        <Probe />
+        <Hear />
+      </>,
+      { wrapper: LiveBridgeProvider },
     );
-    const afterRuns = screen.getAllByText(/^(First|Second)/).map((node) => node.textContent);
-
-    expect(afterRun).toEqual(['First', 'Second renamed']);
-    expect(afterRun).toEqual(afterRuns);
-  });
-
-  it('moves the status stamp when a run the list does not hold changes status', () => {
-    const counts = { active: 1, 'needs-you': 0, working: 1, done: 0, planned: 0, all: 1 };
-    const outside = { ...runSummary(), key: 'r-9', status: 'running' as const };
-    render(<Probe />, { wrapper: LiveBridgeProvider });
-    act(() => receive('runs', { runs: [], counts, otherMatches: 0, next: null, previous: null }));
-    act(() => receive('run', { rows: [outside], removed: [], counts }));
-    const before = screen.getByText(/^stamp/).textContent;
-    act(() => receive('run', { rows: [outside], removed: [], counts }));
-    expect(screen.getByText(/^stamp/).textContent).toBe(before);
-    act(() => receive('run', { rows: [{ ...outside, status: 'failed' }], removed: [], counts }));
-    expect(screen.getByText(/^stamp/).textContent).not.toBe(before);
-  });
-
-  it('keeps the last events message of the watched run and ignores another run', () => {
-    render(<Probe />, { wrapper: LiveBridgeProvider });
     act(() => watch('r1'));
 
-    act(() => receive('events', { key: 'r2', step: 'implement', seq: 9 }));
-    expect(screen.queryByText(/^events/)).not.toBeInTheDocument();
-
-    act(() => receive('events', { key: 'r1', step: 'implement', seq: 4 }));
-    expect(screen.getByText('events 4')).toBeInTheDocument();
+    const entry = { key: 'r1', step: 'implement', part: { appended: [] } };
+    act(() => receive('events', entry));
+    expect(heard).toEqual([entry]);
   });
 
   it('keeps the time of the newest message a backlog event carries, and leaves it when an event has none', () => {
@@ -303,13 +318,12 @@ describe('useLiveBridge', () => {
     expect(heard).toEqual(['shop:1', 'api:none', 'shop:2']);
   });
 
-  it('stops handing events to a subscriber that unmounted, and moves nothing for a run change of a labelled run', () => {
+  it('stops handing events to a subscriber that unmounted, and moves nothing for a rows part of a labelled run', () => {
     const heard: string[] = [];
     function Subscriber() {
       useBacklogEvents((entry) => heard.push(entry.backlog));
       return null;
     }
-    const counts = { active: 1, 'needs-you': 0, working: 1, done: 0, planned: 0, all: 1 };
     const { unmount } = render(
       <>
         <Probe />
@@ -318,9 +332,7 @@ describe('useLiveBridge', () => {
       { wrapper: LiveBridgeProvider },
     );
 
-    act(() =>
-      receive('run', { rows: [{ ...runSummary(), backlog: { name: 'shop', milestone: 3 } }], removed: [], counts }),
-    );
+    act(() => receive('runs', wholeRuns([{ ...runSummary(), backlog: { name: 'shop', milestone: 3 } }])));
     expect(heard).toEqual([]);
 
     unmount();
@@ -328,29 +340,30 @@ describe('useLiveBridge', () => {
     expect(heard).toEqual([]);
   });
 
-  it('applies a usage event to the held row and keeps the latest entry per run', () => {
+  it('applies the spend of a run as a rows part to the held row, with no message of its own', () => {
     function Usage() {
       const runs = useLiveBridge((snapshot) => snapshot.runs);
-      const usage = useLiveBridge((snapshot) => snapshot.usage);
       return (
         <div>
           {runs.map((run) => (
             <p key={run.key}>usd {run.usd}</p>
           ))}
-          <p>tokens {usage['run-1']?.tokens ?? 'none'}</p>
         </div>
       );
     }
     render(<Usage />, { wrapper: LiveBridgeProvider });
-    act(() => receive('runs', runsPage([{ ...runSummary(), usd: 1 }], { part: 'active' })));
+    act(() => receive('runs', wholeRuns([{ ...runSummary(), usd: 1 }])));
     expect(screen.getByText('usd 1')).toBeInTheDocument();
-    expect(screen.getByText('tokens none')).toBeInTheDocument();
 
-    act(() => receive('usage', { key: 'run-1', tokens: 5, usd: 2, cpuPeak: 0, memPeak: 0 }));
-    act(() => receive('usage', { key: 'run-1', tokens: 9, usd: 2.5, cpuPeak: 0, memPeak: 0 }));
+    act(() =>
+      receive('runs', {
+        query: ACTIVE,
+        rows: { changed: [{ ...runSummary(), usd: 2.5 }], removed: [], order: ['run-1'] },
+      }),
+    );
 
     expect(screen.getByText('usd 2.5')).toBeInTheDocument();
-    expect(screen.getByText('tokens 9')).toBeInTheDocument();
+    expect(fakeSocket.listenerCount('usage')).toBe(0);
   });
 
   it('holds the items of a done event, null before the first one', () => {
@@ -503,7 +516,7 @@ describe('useLiveBridge parts', () => {
     expect(emitted).not.toHaveBeenCalledWith('stats', expect.anything());
   });
 
-  it('keeps the active rows from the runs page and the run events while the list shows another view', () => {
+  it('keeps the active rows from the parts of the active view while the list shows another view', () => {
     function Active() {
       const keys = useActiveRuns().map((run) => run.key);
       return <p>active {keys.join(',') || 'none'}</p>;
@@ -511,6 +524,7 @@ describe('useLiveBridge parts', () => {
     function Shown() {
       const { showList } = useLiveActions();
       useEffect(() => showList('done', ''), [showList]);
+      useLiveWatch('runs', { part: 'done', q: '' });
       return null;
     }
     render(
@@ -521,184 +535,98 @@ describe('useLiveBridge parts', () => {
       { wrapper: LiveBridgeProvider },
     );
 
-    act(() => receive('runs', runsPage([runSummary()], { part: 'active' })));
+    act(() => receive('runs', wholeRuns([runSummary()])));
     expect(screen.getByText('active run-1')).toBeInTheDocument();
 
     const second = { ...runSummary(), key: 'run-2' };
-    act(() => receive('run', { rows: [second], removed: ['run-1'], counts: runsPage([], { part: 'active' }).counts }));
+    act(() => receive('runs', { query: ACTIVE, rows: { changed: [second], removed: ['run-1'], order: ['run-2'] } }));
     expect(screen.getByText('active run-2')).toBeInTheDocument();
   });
 });
 
-describe('useLiveBridge held query', () => {
-  const filters = { backlog: 'shop', outcome: 'merged' as const };
-  let actions: ReturnType<typeof useLiveActions>;
-
-  function QueryProbe() {
-    const view = useLiveBridge((snapshot) => snapshot.view);
-    const { runs, previous, next, listStamp, listing, counts } = useLiveBridge((snapshot) => snapshot);
-    actions = useLiveActions();
-    return (
-      <div>
-        <p>view {JSON.stringify(view)}</p>
-        <p>done count {counts.done}</p>
-        <p>
-          {listing ? 'listing' : 'listed'} previous {previous ?? 'none'} next {next ?? 'none'} stamp {listStamp}
-        </p>
-        {runs.map((run) => (
-          <p key={run.key}>{run.name}</p>
-        ))}
-      </div>
-    );
+describe('useLiveBridge watched reads', () => {
+  function Watch({ query }: { query: { tz: number } | null }) {
+    useLiveWatch('figures', query);
+    return null;
   }
-  const finishedRun = { ...runSummary(), state: 'done' as const, outcome: 'merged' as const };
-  const page = (rows: RunSummary[]) => ({ ...runsPage(rows, { part: 'done' }), previous: 'newer', next: 'older' });
 
-  it('holds the filters and the cursor, and stores both cursors of the answer', () => {
-    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
-    act(() => actions.showList('done', 'one', filters, 'c1'));
-    expect(screen.getByText(/^listing/)).toBeInTheDocument();
+  function Hear({ heard }: { heard: unknown[] }) {
+    useLiveMessage('figures', (message) => heard.push(message));
+    return null;
+  }
 
-    act(() => actions.setPage(page([finishedRun]), { part: 'done', q: 'one', cursor: 'c1', ...filters }));
+  it('sends its query, sends it again on every connect, and stops on a null query', () => {
+    const { rerender } = render(<Watch query={{ tz: -60 }} />, { wrapper: LiveBridgeProvider });
+    expect(emitted).toHaveBeenLastCalledWith('figures', { tz: -60 });
 
-    expect(
-      screen.getByText(`view ${JSON.stringify({ part: 'done', q: 'one', cursor: 'c1', ...filters })}`),
-    ).toBeInTheDocument();
-    expect(screen.getByText('listed previous newer next older stamp 0')).toBeInTheDocument();
-    expect(screen.getByText('Run one')).toBeInTheDocument();
+    emitted.mockClear();
+    act(() => receive('connect'));
+    expect(emitted).toHaveBeenCalledWith('figures', { tz: -60 });
+
+    rerender(<Watch query={{ tz: 0 }} />);
+    expect(emitted).toHaveBeenLastCalledWith('figures', { tz: 0 });
+
+    emitted.mockClear();
+    rerender(<Watch query={null} />);
+    expect(emitted).toHaveBeenCalledWith('figures', null);
+    emitted.mockClear();
+    act(() => receive('connect'));
+    expect(emitted).not.toHaveBeenCalledWith('figures', expect.anything());
   });
 
-  it('drops an answer for another filter or cursor, and an identical showList changes nothing', () => {
-    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
-    act(() => actions.showList('done', '', filters));
-
-    act(() => actions.setPage(page([finishedRun]), { part: 'done', q: '', backlog: 'blog', outcome: 'merged' }));
-    act(() => actions.setPage(page([finishedRun]), { part: 'done', q: '', cursor: 'c1', ...filters }));
-    expect(screen.queryByText('Run one')).not.toBeInTheDocument();
-
-    act(() => actions.setPage(page([finishedRun]), { part: 'done', q: '', ...filters }));
-    act(() => actions.showList('done', '', { ...filters }));
-    expect(screen.getByText('Run one')).toBeInTheDocument();
-  });
-
-  it('takes a runs event only for the plain active view', () => {
-    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
-    act(() => receive('runs', runsPage([runSummary()], { part: 'active' })));
-    expect(screen.getByText('Run one')).toBeInTheDocument();
-
-    act(() => actions.showList('active', '', { backlog: 'shop' }));
-    act(() => receive('runs', runsPage([runSummary()], { part: 'active' })));
-
-    expect(screen.queryByText('Run one')).not.toBeInTheDocument();
-  });
-
-  it('keeps the filtered counts when the socket sends its unfiltered counts after the filtered page', () => {
-    const everything = { ...page([finishedRun]).counts, done: 463 };
-    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
-    act(() => actions.showList('done', '', { backlog: 'shop' }));
-    act(() =>
-      actions.setPage(
-        { ...page([finishedRun]), counts: { ...everything, done: 3 } },
-        { part: 'done', q: '', backlog: 'shop' },
-      ),
+  it('keeps one watch for two pages with the same query until the last of them goes', () => {
+    const { unmount } = render(
+      <>
+        <Watch query={{ tz: 5 }} />
+        <Watch query={{ tz: 5 }} />
+      </>,
+      { wrapper: LiveBridgeProvider },
     );
-
-    act(() => receive('runs', { ...runsPage([runSummary()], { part: 'active' }), counts: everything }));
-    act(() => receive('run', { rows: [], removed: [], counts: everything }));
-
-    expect(screen.getByText('done count 3')).toBeInTheDocument();
+    expect(emitted).toHaveBeenCalledTimes(1);
+    expect(emitted).toHaveBeenCalledWith('figures', { tz: 5 });
+    unmount();
+    expect(emitted).toHaveBeenLastCalledWith('figures', null);
   });
 
-  it('takes the counts of the socket for a view with no backlog, outcome or ended filter', () => {
-    const everything = { ...page([finishedRun]).counts, done: 463 };
-    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
-    act(() => actions.showList('done', 'one'));
-    act(() => receive('runs', { ...runsPage([runSummary()], { part: 'active' }), counts: everything }));
-
-    expect(screen.getByText('done count 463')).toBeInTheDocument();
+  it('keeps the watch of a page that stays when another page with the same query goes', () => {
+    const { rerender } = render(
+      <>
+        <Watch query={{ tz: 5 }} />
+        <Watch query={{ tz: 5 }} />
+      </>,
+      { wrapper: LiveBridgeProvider },
+    );
+    emitted.mockClear();
+    rerender(<Watch query={{ tz: 5 }} />);
+    expect(emitted).not.toHaveBeenCalled();
+    act(() => receive('connect'));
+    expect(emitted).toHaveBeenCalledWith('figures', { tz: 5 });
   });
 
-  it('moves the list stamp on a run event and keeps the filtered view filtered', () => {
-    const shop = { name: 'shop', task: 'task', milestone: null };
-    const mine = { ...runSummary(), state: 'done' as const, outcome: 'merged' as const, backlog: shop };
-    const elsewhere = { ...mine, key: 'r-2', name: 'Run two', backlog: { ...shop, name: 'blog' } };
-    render(<QueryProbe />, { wrapper: LiveBridgeProvider });
-    act(() => actions.showList('done', '', { backlog: 'shop' }));
-    act(() => actions.setPage(page([mine]), { part: 'done', q: '', backlog: 'shop' }));
-
-    act(() => receive('run', { rows: [elsewhere], removed: [], counts: page([mine]).counts }));
-
-    expect(screen.getByText(/stamp 1/)).toBeInTheDocument();
-    expect(screen.queryByText('Run two')).not.toBeInTheDocument();
-    expect(screen.getByText('Run one')).toBeInTheDocument();
+  it('sends nothing again for an equal query of a new render', () => {
+    const { rerender } = render(<Watch query={{ tz: 5 }} />, { wrapper: LiveBridgeProvider });
+    emitted.mockClear();
+    rerender(<Watch query={{ tz: 5 }} />);
+    expect(emitted).not.toHaveBeenCalled();
   });
-  describe('the active list', () => {
-    function ActiveProbe() {
-      const { runs, counts, loaded } = useActiveList();
-      actions = useLiveActions();
-      return (
-        <p>
-          {loaded ? 'loaded' : 'waiting'} active {counts.active} done {counts.done} rows{' '}
-          {runs.map((run) => run.key).join(',')}
-        </p>
-      );
-    }
 
-    it('takes the socket pages and run changes with their unfiltered counts while a filtered view is held', () => {
-      const everything = { ...page([finishedRun]).counts, active: 5, done: 463 };
-      render(
-        <>
-          <QueryProbe />
-          <ActiveProbe />
-        </>,
-        { wrapper: LiveBridgeProvider },
-      );
-      act(() => actions.showList('done', '', { backlog: 'shop' }));
-      act(() =>
-        actions.setPage(
-          { ...page([finishedRun]), counts: { ...everything, done: 3 } },
-          { part: 'done', q: '', backlog: 'shop' },
-        ),
-      );
-      expect(screen.getByText(/^waiting active 0/)).toBeInTheDocument();
+  it('stops its watch on unmount', () => {
+    const { unmount } = render(<Watch query={{ tz: 1 }} />, { wrapper: LiveBridgeProvider });
+    emitted.mockClear();
+    unmount();
+    expect(emitted).toHaveBeenCalledWith('figures', null);
+  });
 
-      act(() => receive('runs', { ...runsPage([runSummary()], { part: 'active' }), counts: everything }));
-      expect(screen.getByText('loaded active 5 done 463 rows run-1')).toBeInTheDocument();
+  it('sends a null query nothing when nothing was watched', () => {
+    render(<Watch query={null} />, { wrapper: LiveBridgeProvider });
+    expect(emitted).not.toHaveBeenCalledWith('figures', null);
+  });
 
-      act(() => receive('run', { rows: [], removed: ['run-1'], counts: { ...everything, active: 4 } }));
-      expect(screen.getByText('loaded active 4 done 463 rows')).toBeInTheDocument();
-      expect(screen.getByText('done count 3')).toBeInTheDocument();
-    });
-
-    it('takes an API page of the plain active view while another view is held, and leaves the held view alone', () => {
-      render(
-        <>
-          <QueryProbe />
-          <ActiveProbe />
-        </>,
-        { wrapper: LiveBridgeProvider },
-      );
-      act(() => actions.showList('done', ''));
-
-      act(() => actions.setPage(runsPage([runSummary()], { part: 'active' }), { part: 'active', q: '' }));
-
-      expect(screen.getByText(/^loaded active 1 /)).toBeInTheDocument();
-      expect(screen.getByText(/^listing/)).toBeInTheDocument();
-      expect(screen.queryByText('Run one')).not.toBeInTheDocument();
-    });
-
-    it('takes an API page of the plain active view and no page of another view', () => {
-      const counts = { ...page([finishedRun]).counts, active: 2 };
-      render(<ActiveProbe />, { wrapper: LiveBridgeProvider });
-      act(() => actions.showList('done', ''));
-      act(() => actions.setPage({ ...page([finishedRun]), counts }, { part: 'done', q: '' }));
-      expect(screen.getByText(/^waiting active 0/)).toBeInTheDocument();
-
-      act(() => actions.showList('active', ''));
-      act(() =>
-        actions.setPage({ ...runsPage([runSummary()], { part: 'active' }), counts }, { part: 'active', q: '' }),
-      );
-      expect(screen.getByText('loaded active 2 done 1 rows run-1')).toBeInTheDocument();
-    });
+  it('hands a message to the listeners of its name only', () => {
+    const heard: unknown[] = [];
+    render(<Hear heard={heard} />, { wrapper: LiveBridgeProvider });
+    act(() => receive('figures', { tz: 0, part: { view: {} } }));
+    act(() => receive('readiness', { part: { view: {} } }));
+    expect(heard).toEqual([{ tz: 0, part: { view: {} } }]);
   });
 });

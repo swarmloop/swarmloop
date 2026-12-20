@@ -18,7 +18,7 @@ interface File {
 }
 
 /** The requirements document of a run, read for a person. */
-interface RequirementsView {
+export interface RequirementsView {
   /** The ticket key and summary, or the first line of the prompt without markdown. */
   title: string;
   /** `2 tickets · 1 pages · plan: 9 items`, only the parts that are present. */

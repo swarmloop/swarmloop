@@ -6,13 +6,12 @@ import type { VisitDraft } from './visit';
 import { holdAttemptCalls, writeVisitSums } from '../kept-figures/visit-sums';
 import { write } from '../database/raw-query';
 import { activeMsOfRuns } from '../runs/reads/run-durations';
-import { StepStatEntity, ResourceSampleEntity, HttpCallEntity, DocumentEntity } from '../entities';
+import { StepStatEntity, ResourceSampleEntity, DocumentEntity } from '../entities';
 import type { RunEntity } from '../entities';
 
 interface VisitTables {
   stepStats: Repository<StepStatEntity>;
   samples: Repository<ResourceSampleEntity>;
-  httpCalls: Repository<HttpCallEntity>;
   documents: Repository<DocumentEntity>;
 }
 
@@ -20,7 +19,6 @@ export function tablesOf(manager: EntityManager): VisitTables {
   return {
     stepStats: manager.getRepository(StepStatEntity),
     samples: manager.getRepository(ResourceSampleEntity),
-    httpCalls: manager.getRepository(HttpCallEntity),
     documents: manager.getRepository(DocumentEntity),
   };
 }
@@ -38,7 +36,7 @@ export async function nextAttempt(stepStats: Repository<StepStatEntity>, runId: 
 
 /** Stores a visit; `stepStats` and the other tables belong to the transaction it runs in. */
 export async function insertVisit(
-  { stepStats, samples, httpCalls, documents }: VisitTables,
+  { stepStats, samples, documents }: VisitTables,
   calls: AgentCallRepository,
   run: RunEntity,
   visit: VisitDraft,
@@ -92,21 +90,6 @@ export async function insertVisit(
   await holdAttemptCalls(manager, [stat.id]);
   await writeVisitSums(manager, [stat.id]);
   await keepRunFigures(manager, run.id, stats);
-  for (const call of visit.httpCalls) {
-    await httpCalls.save(
-      httpCalls.create({
-        runId: run.id,
-        stepStatId: stat.id,
-        provider: call.provider,
-        method: call.method,
-        url: call.url,
-        statusCode: call.statusCode,
-        durationMs: call.durationMs,
-        error: call.error,
-        createdAt: now,
-      }),
-    );
-  }
   for (const document of visit.documents ?? (visit.document ? [visit.document] : [])) {
     const latest = await documents.findOne({
       where: { runId: run.id, kind: document.kind },

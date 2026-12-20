@@ -26,10 +26,10 @@ describe('the parts of the run page a change touches', () => {
       'delivery',
       'brief',
       'tasks',
-      'conversation',
       'state',
       'metrics',
       'phases',
+      'files',
     ]);
     expect(touched({ kind: 'run', key: KEY, columns: ['projects'] })).toEqual([
       'identity',
@@ -38,11 +38,12 @@ describe('the parts of the run page a change touches', () => {
       'metrics',
       'phases',
       'launches',
+      'files',
     ]);
   });
 
   it('rebuilds the parts that show a document kind, and none for a kind the page does not show', () => {
-    expect(touched({ kind: 'document', key: KEY, document: 'instructions:implement' })).toEqual(['brief']);
+    expect(touched({ kind: 'document', key: KEY, document: 'instructions:implement' })).toEqual([]);
     expect(touched({ kind: 'document', key: KEY, document: 'merge_request' })).toEqual(['delivery']);
     expect(touched({ kind: 'document', key: KEY, document: 'review_residual' })).toEqual(['state', 'phases']);
     expect(touched({ kind: 'document', key: KEY, document: 'implement_log' })).toEqual([]);
@@ -55,18 +56,25 @@ describe('the parts of the run page a change touches', () => {
       'metrics',
       'phases',
       'launches',
+      'files',
     ]);
     expect(touched({ kind: 'loop', key: KEY })).toEqual(['phases']);
     expect(touched({ kind: 'review-round', key: KEY, step: 'code-review' })).toEqual(['phases']);
-    expect(touched({ kind: 'check', key: KEY, step: 'checks' })).toEqual(['phases']);
-    expect(touched({ kind: 'agent', key: KEY, step: 'implement' })).toEqual(['tasks', 'metrics', 'phases', 'launches']);
-    expect(touched({ kind: 'label', key: KEY })).toEqual(['identity', 'brief']);
+    expect(touched({ kind: 'check', key: KEY, step: 'checks' })).toEqual(['phases', 'files']);
+    expect(touched({ kind: 'agent', key: KEY, step: 'implement' })).toEqual([
+      'tasks',
+      'metrics',
+      'phases',
+      'launches',
+      'files',
+    ]);
+    expect(touched({ kind: 'label', key: KEY })).toEqual(['identity']);
   });
 
   it('rebuilds every part for a run that is gone, and the union of the parts of several changes', () => {
     expect(touched({ kind: 'removed', key: KEY })).toEqual([...FLOW_PARTS]);
-    expect(touched({ kind: 'loop', key: KEY }, { kind: 'document', key: KEY, document: 'instructions:plan' })).toEqual([
-      'brief',
+    expect(touched({ kind: 'loop', key: KEY }, { kind: 'document', key: KEY, document: 'merge_request' })).toEqual([
+      'delivery',
       'phases',
     ]);
   });
@@ -84,12 +92,12 @@ describe('the page built from the parts a change touches', () => {
       for (const n of [1, 2, 3]) {
         await documents.putDocument(run, 'implement_log', `other document ${n}`);
       }
-      await documents.putDocument(run, 'instructions:implement', 'Mind the edge case');
+      await documents.putDocument(run, 'merge_request', 'https://host.test/mr/1');
 
       const changes: Array<[LiveChange, () => Promise<unknown>]> = [
         [
-          { kind: 'document', key: KEY, document: 'instructions:implement' },
-          () => documents.putDocument(run, 'instructions:implement', 'Mind the other edge case'),
+          { kind: 'document', key: KEY, document: 'merge_request' },
+          () => documents.putDocument(run, 'merge_request', 'https://host.test/mr/2'),
         ],
         [
           { kind: 'visit', key: KEY, step: 'implement' },

@@ -12,7 +12,6 @@ interface SidePanelApi {
   panel: Panel | null;
   /** Opens the planner; `backlog` and `about` default to the page's own. */
   openPlanner: (target?: { backlog?: string | null; about?: string | null }, options?: { replace?: boolean }) => void;
-  openBrief: (runKey: string) => void;
   close: () => void;
 }
 
@@ -77,11 +76,10 @@ export function useSidePanelState(): SidePanelState {
     },
     [page, go, replace],
   );
-  const openBrief = useCallback((runKey: string) => go({ words: panelWords({ kind: 'brief', runKey }) }), [go]);
   const close = useCallback(() => go({ words: panelWords(null) }), [go]);
   return useMemo(
-    () => ({ panel, openPlanner, openBrief, close, setPage, container, setContainer }),
-    [panel, openPlanner, openBrief, close, container],
+    () => ({ panel, openPlanner, close, setPage, container, setContainer }),
+    [panel, openPlanner, close, container],
   );
 }
 
@@ -94,8 +92,8 @@ function useProvided(): SidePanelState {
 }
 
 export function useSidePanel(): SidePanelApi {
-  const { panel, openPlanner, openBrief, close } = useProvided();
-  return { panel, openPlanner, openBrief, close };
+  const { panel, openPlanner, close } = useProvided();
+  return { panel, openPlanner, close };
 }
 
 /** The element the open panel draws into, for the host and the slot. */

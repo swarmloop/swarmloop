@@ -6,7 +6,6 @@ import { DataSource } from 'typeorm';
 import { runLogPath } from '../../core/output/run-logs';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { DocumentRepository } from '../../history/documents/document.repository';
-import { EventRepository } from '../../history/documents/event.repository';
 import { queryPlan } from '../../history/database/query-plan.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
@@ -60,7 +59,6 @@ describe('a run with a 10 MB log', () => {
       const answers = [
         await queries.list(),
         await queries.flow('proj-big'),
-        await queries.readHistory('proj-big'),
         await queries.stepEventPage('proj-big', {}),
         await queries.step('proj-big', 'implement'),
         await queries.step('proj-big', 'checks'),
@@ -84,7 +82,6 @@ describe('a run with a 10 MB log', () => {
         ['step_stats', 'run_id'],
         ['agent_exchanges', 'step_stat_id'],
         ['resource_samples', 'step_stat_id'],
-        ['http_calls', 'run_id'],
         ['loop_events', 'run_id'],
         ['flows', 'run_id'],
       ];
@@ -135,31 +132,14 @@ describe('a run with a 10 MB log', () => {
         );
       const step = await queries.step('proj-merged', 'implement');
       expect(step.visits[0]).toMatchObject({ usd: 1.5, tokensIn: 10, tokensOut: 5 });
-      const history = await queries.readHistory('proj-merged');
-      expect(history.documents.map((item) => item.kind)).toEqual(['report']);
       expect(await app.get(DocumentRepository).listDocuments(run.id)).toEqual([
         expect.objectContaining({ kind: 'report' }),
       ]);
     });
   });
 
-  it('marks a pipeline return that no check covers in the history', async () => {
-    await withBigRun(async (queries, app) => {
-      const run = await save(app.get(RunRepository), 'proj-ci', 'implement', 'waiting');
-      const events = app.get(EventRepository);
-      await events.recordLoop(run, 'pipeline', 1, 'CI job docker failed; no check covers it', {
-        ciOnly: true,
-        jobs: ['docker'],
-      });
-      await events.recordLoop(run, 'pipeline', 2, 'g/p lint', { ciOnly: false, jobs: ['lint'] });
-      await events.recordLoop(run, 'checks', 1, 'required checks failed');
-      const history = await queries.readHistory('proj-ci');
-      expect(history.loops.map((loop) => loop.ciOnly)).toEqual([true, undefined, undefined]);
-    });
-  });
-
   it.each(['code-review-quality', 'code-review-security'])(
-    'sizes the stored %s visit by its stored messages and lists it in the history by its attempt',
+    'sizes the stored %s visit by its stored messages and gives it its attempt',
     async (step) => {
       await withBigRun(async (queries, app) => {
         const run = await save(app.get(RunRepository), 'proj-angle', 'implement', 'waiting');
@@ -169,8 +149,6 @@ describe('a run with a 10 MB log', () => {
         const visit = (await queries.step('proj-angle', step)).visits[0];
         // The size is that of the stored messages: no output file is read.
         expect(visit).toMatchObject({ attemptId: 'att-9', logBytes: 13 });
-        const history = await queries.readHistory('proj-angle');
-        expect(history.stats.find((stat) => stat.step === step)).toMatchObject({ attemptId: 'att-9' });
       });
     },
   );

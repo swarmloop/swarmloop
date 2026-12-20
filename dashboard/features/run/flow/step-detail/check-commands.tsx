@@ -6,17 +6,18 @@ import Typography from '@mui/material/Typography';
 import type { CheckCommandView, StepView } from '@contract/api';
 import { skippedLast, skipKey, skipReasons } from '../../check-commands';
 import { CheckCommandLine } from './check-command-line';
+import type { RunFilesView } from '@contract/documents/run-files';
 
 /** The commands of one checks visit, a line each. The repositories are group headings only when the run has more than one. */
 export function CheckCommands({
   runKey,
-  revision,
+  files,
   commands,
   visit,
   now,
 }: {
   runKey: string;
-  revision: string;
+  files: RunFilesView;
   commands: CheckCommandView[];
   visit: StepView['visits'][number] | undefined;
   now: number;
@@ -32,6 +33,9 @@ export function CheckCommands({
   }
   return (
     <Box sx={{ mt: 2, minWidth: 0, overflowX: 'auto' }}>
+      <Typography variant="overline" color="text.secondary" sx={{ display: 'block' }}>
+        {`Checks of attempt ${visit?.attempt ?? 1} · ${commands.length}`}
+      </Typography>
       {repos.map((repo) => (
         <Box key={repo} component="ul" aria-label={repos.length > 1 ? repo : 'Check commands'} sx={{ m: 0, p: 0 }}>
           {repos.length > 1 ? (
@@ -47,7 +51,7 @@ export function CheckCommands({
             <CheckCommandLine
               key={command.index}
               runKey={runKey}
-              revision={revision}
+              files={files}
               command={command}
               visit={visit}
               now={now}

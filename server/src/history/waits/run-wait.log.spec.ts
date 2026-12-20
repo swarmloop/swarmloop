@@ -222,8 +222,17 @@ describe('RunWaitLog', () => {
       await dataSource
         .getRepository(RunEntity)
         .update({ key: run.key }, { status: 'waiting', stateReason: '{"code":"NEEDS_ANSWERS","message":"x"}' });
+      // The write of the change is held until the spec lets it go, so what the log has written before is not a matter of timing.
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const record = (log as unknown as { record: (...args: unknown[]) => Promise<unknown> }).record.bind(log);
+      jest.spyOn(log as unknown as { record: () => Promise<unknown> }, 'record').mockImplementation(async (...args) => {
+        await held;
+        return record(...args);
+      });
       hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
       expect(await stretches()).toEqual([]);
+      release();
       await log.idle();
       expect(await stretches()).toHaveLength(1);
       await log.onModuleDestroy();

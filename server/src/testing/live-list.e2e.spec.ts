@@ -12,6 +12,9 @@ import { createTestApp, type TestApp } from './test-app';
 import { BlockAgentRunner, DEFAULT_RESEARCH } from './result-answer';
 import { connect, fakeBatchTimer, HeldList, open, pass } from './live-clients.spec-helpers';
 import { remember } from './runs.spec-helpers';
+import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
+import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
+import { LiveHub } from '../live/live.hub';
 
 const KEY = 'PROJ-900';
 
@@ -180,6 +183,31 @@ describe('the run list follows a run to the end', () => {
     expect(all.keys()).toEqual([]);
     const counts = ((await (await fetch(`${app.url}/runs?part=all`, { headers: app.auth })).json()) as RunsPage).counts;
     expect(counts).toEqual({ active: 0, 'needs-you': 0, working: 0, done: 0, planned: 1, all: 0 });
+  });
+
+  it('(g) a spend of a run reaches a held list as a part of its rows, with no read and no event of its own', async () => {
+    await start();
+    const active = new HeldList(app, 'active', '');
+    const socket = await open(app, sockets, active);
+    const seen: string[] = [];
+    socket.onAny((event: string) => seen.push(event));
+    expect(active.runs.map((run) => run.usd)).toEqual([0]);
+
+    await seedCall(app.app.get(AgentCallRepository), {
+      runKey: KEY,
+      step: 'implement',
+      usd: 0.75,
+      input: 10,
+      output: 5,
+    });
+    app.app
+      .get(LiveHub)
+      .log({ key: KEY, step: 'implement', at: 0, text: 'working\n', usage: { tokensIn: 10, tokensOut: 5, usd: 0.75 } });
+    await pass();
+
+    expect(active.runs.map((run) => run.usd)).toEqual([0.75]);
+    expect(seen).not.toContain('usage');
+    expect(seen).not.toContain('run');
   });
 
   it('(f) part, search, the three filters and both cursors meet on real rows', async () => {

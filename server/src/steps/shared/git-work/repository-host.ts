@@ -125,7 +125,7 @@ export class RepositoryHost {
   /** A merge request's gate, with the names of its failing and pending checks on the head. */
   async gate(run: HostRun, request: MergeRequestRef, branch: string): Promise<GateReading> {
     const host = await this.hosts.hostFor(run);
-    const { httpCalls: _calls, ...gate } = await host.readMergeGate(request.project, request.iid);
+    const gate = await host.readMergeGate(request.project, request.iid);
     const { snapshot } = (await projectHasCi(host, request.project))
       ? await readCi(host, { project: request.project, ref: branch, sha: gate.head })
       : { snapshot: null };

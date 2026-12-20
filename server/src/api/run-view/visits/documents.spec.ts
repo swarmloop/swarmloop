@@ -198,9 +198,8 @@ describe('taskView', () => {
   });
   const approved = doc('requirements', JSON.stringify({ plan: { items: ['x'], decision: 'approve' } }));
 
-  it('adds the own run of a task, the merge queue in plan order and the decisions', () => {
+  it('adds the own run of a task, the merge queue in plan order', () => {
     const subtasks = doc('subtasks', JSON.stringify([task('a', 'green'), task('b', 'running'), task('c', 'green')]));
-    const contract = doc('contract', 'decisions:\n- subtask b: store UTC\n');
     const run: TaskRuns extends Map<string, infer R> ? R : never = {
       key: 'p-1-b',
       state: 'working',
@@ -211,7 +210,7 @@ describe('taskView', () => {
     const green = (key: string): typeof run => ({ ...run, key, state: 'waiting', stateReason: READY });
 
     const view = taskView(
-      [approved, subtasks, contract],
+      [approved, subtasks],
       'implement',
       new Map([
         ['a', green('p-1-a')],
@@ -225,14 +224,12 @@ describe('taskView', () => {
       { id: 'a', title: 'A' },
       { id: 'c', title: 'C' },
     ]);
-    expect(view.decisions).toEqual([{ task: 'B', at: null, text: 'store UTC', taskId: 'b', item: null }]);
   });
 
-  it('leaves the merge queue and the decisions out when there are none', () => {
+  it('leaves the merge queue out when there is none', () => {
     const view = taskView([approved, doc('subtasks', JSON.stringify([task('a', 'running')]))], 'implement');
 
     expect(view).not.toHaveProperty('mergeQueue');
-    expect(view).not.toHaveProperty('decisions');
   });
 
   it('shows the own state of the run, not the stored copy', () => {

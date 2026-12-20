@@ -13,12 +13,12 @@ export class ConfluencePageReader implements PageReader {
   async read(url: string, context: PageReadContext): Promise<IssuePage> {
     const pageId = confluenceId(url, this.base);
     if (!pageId) {
-      throw new FetchFailed(`confluence is not readable: ${url}`, context.calls);
+      throw new FetchFailed(`confluence is not readable: ${url}`);
     }
     const contentUrl = `${this.base}/wiki/rest/api/content/${pageId}?expand=body.storage`;
-    const response = await request(context.clock, contentUrl, context.headers, context.calls);
+    const response = await request(context.clock, contentUrl, context.headers);
     if (response.status < 200 || response.status >= 300) {
-      throw new FetchFailed(`confluence is not readable: ${url}`, context.calls);
+      throw new FetchFailed(`confluence is not readable: ${url}`, response.status);
     }
     const raw = response.body.toString('utf8');
     const page = JSON.parse(raw) as { title?: string; body?: { storage?: { value?: string } } };

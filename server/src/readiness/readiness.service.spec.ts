@@ -20,6 +20,7 @@ import { IntegrationSecretRepository } from '../history/accounts/integration-sec
 import { repositoryDatabase } from '../history/repository.spec-helpers';
 import { UserSettingRepository } from '../history/accounts/user-setting.repository';
 import { fakeConnection } from '../testing/fakes/fake-connection';
+import { LiveWatches } from '../live/watch-registry';
 import { ReadinessModelCredential } from './model-credential';
 import type { ConnectionsService } from '../auth/connections/connections.service';
 import { ReadinessPaths } from './paths';
@@ -73,6 +74,7 @@ describe('ReadinessService', () => {
     person?: (config: AppConfig) => ReadinessModelCredential,
     stallRows: StallRow[] = [],
     connections?: ConnectionsService,
+    watches?: LiveWatches,
   ): ReadinessService {
     const home = mkdtempSync(join(tmpdir(), 'readiness-'));
     dirs.push(home);
@@ -113,6 +115,7 @@ describe('ReadinessService', () => {
       person?.(config),
       stalls,
       new ReadinessBacklogPass(passHealth),
+      watches,
     );
   }
 
@@ -485,6 +488,82 @@ describe('ReadinessService', () => {
     expect(set).toMatchObject({
       status: 'ok',
       line: 'CURSOR_API_KEY is set for cursor; ANTHROPIC_API_KEY is set for claude',
+    });
+  });
+
+  describe('watched readiness', () => {
+    type Message = { part: { view?: ReadinessView; changed?: Partial<ReadinessView> } };
+
+    /** A service with one watcher; `next()` waits for the next message the watcher gets. */
+    function watched(): {
+      service: ReadinessService;
+      watches: LiveWatches;
+      sent: Message[];
+      next: () => Promise<void>;
+    } {
+      const watches = new LiveWatches();
+      const sent: Message[] = [];
+      let wake: (() => void) | null = null;
+      watches.connect({
+        id: 'a',
+        login: 'ann',
+        emit: (_event, payload) => {
+          sent.push(payload as Message);
+          wake?.();
+        },
+      });
+      const next = (): Promise<void> => new Promise<void>((done) => (wake = done));
+      const service = setup({}, 50 * GB, undefined, [], undefined, watches);
+      return { service, watches, sent, next };
+    }
+
+    beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }));
+    afterEach(() => jest.useRealTimers());
+
+    it('sends the whole report, then after each minute only the keys that changed', async () => {
+      const { service, watches, sent, next } = watched();
+      const first = next();
+      await watches.watch('a', 'readiness', {});
+      await first;
+      expect(sent[0].part.view?.items.length).toBeGreaterThan(0);
+
+      const second = next();
+      clock.advance(60_000);
+      await jest.advanceTimersByTimeAsync(60_000);
+      await second;
+      expect(sent[1].part).toEqual({ changed: { checkedAt: clock.iso() }, removed: [] });
+      service.onModuleDestroy();
+    });
+
+    it('sends the built report to a watcher that got an empty one', async () => {
+      const { service, watches, sent, next } = watched();
+      const release: (() => void)[] = [];
+      docker.mockImplementation((args: string[]) =>
+        args[0] === 'info' ? new Promise<string>((done) => release.push(() => done(''))) : Promise.resolve(''),
+      );
+      const watching = watches.watch('a', 'readiness', {});
+      await jest.advanceTimersByTimeAsync(1000);
+      await watching;
+      expect(sent[0].part.view).toEqual({ items: [], checkedAt: null });
+
+      const filled = next();
+      release.splice(0).forEach((done) => done());
+      await filled;
+      expect(sent[1].part.changed?.items?.length).toBeGreaterThan(0);
+      service.onModuleDestroy();
+    });
+
+    it('rebuilds nothing with no watch, and stops its timer on destroy', async () => {
+      const { service, watches, next } = watched();
+      const first = next();
+      await watches.watch('a', 'readiness', {});
+      await first;
+      const calls = docker.mock.calls.length;
+      watches.forget('a');
+      await jest.advanceTimersByTimeAsync(180_000);
+      expect(docker.mock.calls.length).toBe(calls);
+      expect(jest.getTimerCount()).toBe(0);
+      service.onModuleDestroy();
     });
   });
 

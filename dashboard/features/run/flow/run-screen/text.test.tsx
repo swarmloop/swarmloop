@@ -16,7 +16,6 @@ import { RunScreen } from './index';
 
 vi.mock('../../../../lib/endpoints/endpoints', () => ({
   getFlow: vi.fn(),
-  getRunFiles: vi.fn(() => Promise.resolve({ images: [], attachments: [] })),
   getStep: vi.fn(),
   getStepEvents: vi.fn(),
   listProjects: vi.fn(),
@@ -90,7 +89,7 @@ describe('the run screen text', () => {
 
     await screen.findByRole('heading', { name: 'Run one' });
     await waitFor(() => expect(getStep).toHaveBeenCalled());
-    await screen.findByText(/\d+ in$/);
+    await screen.findByText('tokens in');
     expect(container.textContent).not.toMatch(/\d\s*%|\bcpu\b|\bmem\b/i);
     expect(container.textContent).not.toMatch(/\btotal\b|this run/);
     expect(screen.queryByText('planning')).not.toBeInTheDocument();

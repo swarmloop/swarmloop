@@ -30,7 +30,7 @@ describe('gitlab host', () => {
 
   it("creates the merge request's pipeline to start CI that never started", async () => {
     const seen = mockFetch([opened(), { id: 3 }, { id: 7 }]);
-    const result = await service().startPipeline(
+    await service().startPipeline(
       { project: 'group/demo', ref: 'feature/PROJ-1-ship', sha: 'abc' },
       'CI did not start',
     );
@@ -38,7 +38,6 @@ describe('gitlab host', () => {
     expect(seen[1]?.url).toBe('https://gitlab.example/api/v4/projects/group%2Fdemo/merge_requests/12/notes');
     expect(JSON.parse(seen[1]?.body ?? '{}')).toEqual({ body: 'CI did not start' });
     expect(seen[2]?.url).toBe('https://gitlab.example/api/v4/projects/group%2Fdemo/merge_requests/12/pipelines');
-    expect(JSON.stringify(result.httpCalls)).not.toContain(TOKEN);
   });
 
   it('creates no pipeline when no merge request is open for the ref', async () => {
@@ -61,8 +60,6 @@ describe('gitlab host', () => {
     expect(seen[0]?.method).toBe('GET');
     expect(seen[0]?.url).toContain('/api/v4/projects/group%2Fdemo/merge_requests');
     expect(seen[0]?.url).toContain('source_branch=feature%2FPROJ-1-ship');
-    expect(JSON.stringify(result.httpCalls)).not.toContain(TOKEN);
-    expect(result.httpCalls[0]?.provider).toBe('gitlab');
   });
 
   it('creates a merge request when none is open', async () => {
@@ -97,17 +94,14 @@ describe('gitlab host', () => {
     expect(seen[0]?.headers['PRIVATE-TOKEN']).toBe(TOKEN);
     expect(seen[0]?.url).not.toContain(TOKEN);
     expect(seen[0]?.body).not.toContain(TOKEN);
-    expect(JSON.stringify(result.httpCalls)).not.toContain(TOKEN);
   });
 
   it('replaces the description of an open merge request', async () => {
     const seen = mockFetch([opened()]);
-    const result = await service().updateMergeRequest('group/demo', 12, 'Ships the field.');
+    await service().updateMergeRequest('group/demo', 12, 'Ships the field.');
     expect(seen[0]?.method).toBe('PUT');
     expect(seen[0]?.url).toContain('/merge_requests/12');
     expect(JSON.parse(seen[0]?.body ?? '{}')).toEqual({ description: 'Ships the field.' });
-    expect(result.httpCalls).toHaveLength(1);
-    expect(JSON.stringify(result.httpCalls)).not.toContain(TOKEN);
   });
 
   it('ignores an open merge request for another branch', async () => {
@@ -143,8 +137,6 @@ describe('gitlab host', () => {
     expect(result.record.iid).toBe(12);
     expect(result.record.summary).toBe('Ships the field.');
     expect(seen.map((item) => item.method)).toEqual(['POST', 'GET', 'PUT']);
-    expect(result.httpCalls).toHaveLength(3);
-    expect(JSON.stringify(result.httpCalls)).not.toContain(TOKEN);
   });
 
   it('finds a pipeline of the branch on any commit, and none on a branch without one', async () => {
@@ -181,7 +173,6 @@ describe('gitlab host', () => {
     expect(seen[0]?.url).toContain('sort=desc');
     expect(seen[2]?.url).toContain('include_retried=false');
     expect(seen.some((item) => item.url.includes('/jobs/'))).toBe(false);
-    expect(JSON.stringify(result.httpCalls)).not.toContain(TOKEN);
   });
 
   it('says whether a failed job failed on the host or in its script', async () => {
@@ -389,20 +380,16 @@ describe('gitlab host', () => {
 
   it('cancels a pipeline', async () => {
     const seen = mockFetch([{}]);
-    const result = await service().cancelPipeline('group/demo', 9);
+    await service().cancelPipeline('group/demo', 9);
     expect(seen[0]?.method).toBe('POST');
     expect(seen[0]?.url).toBe('https://gitlab.example/api/v4/projects/group%2Fdemo/pipelines/9/cancel');
-    expect(result.httpCalls[0]?.method).toBe('POST');
-    expect(result.httpCalls[0]?.url).toContain('/pipelines/9/cancel');
-    expect(JSON.stringify(result.httpCalls)).not.toContain(TOKEN);
   });
 
   it('retries a pipeline', async () => {
     const seen = mockFetch([{}]);
-    const result = await service().rerunFailedJobs('group/demo', 9);
+    await service().rerunFailedJobs('group/demo', 9);
     expect(seen[0]?.method).toBe('POST');
     expect(seen[0]?.url).toBe('https://gitlab.example/api/v4/projects/group%2Fdemo/pipelines/9/retry');
-    expect(JSON.stringify(result.httpCalls)).not.toContain(TOKEN);
   });
 
   it('reads the failure reason and yaml errors of a pipeline', async () => {
@@ -472,7 +459,6 @@ describe('gitlab host', () => {
     expect(seen[0]?.url).toContain('/jobs/7/trace');
     expect(seen[0]?.headers.Accept).toBe('text/plain');
     expect(seen[0]?.url).not.toContain(TOKEN);
-    expect(JSON.stringify(result.httpCalls)).not.toContain(TOKEN);
   });
 
   it('follows the job list and drops a retried failure', async () => {
@@ -508,7 +494,7 @@ describe('gitlab host', () => {
     expect(fetched).toEqual([]);
   });
 
-  it('names a rejected token and keeps the call off the secret', async () => {
+  it('names a rejected token and keeps its status', async () => {
     mockFetch([], 401);
     try {
       await service().findMergeRequest({ project: 'group/demo', source: 'feature/x' });
@@ -516,7 +502,7 @@ describe('gitlab host', () => {
     } catch (error) {
       expect(error).toBeInstanceOf(FetchFailed);
       expect((error as Error).message).toBe('GITLAB_TOKEN was rejected');
-      expect(JSON.stringify((error as FetchFailed).httpCalls)).not.toContain(TOKEN);
+      expect((error as FetchFailed).status).toBe(401);
     }
   });
 
@@ -621,7 +607,7 @@ describe('gitlab host', () => {
         'https://gitlab.example/api/v4/projects/group%2Fdemo/repository/branches/feature%2FPROJ-1-ship',
       );
       mockFetch([{ message: '404 Branch Not Found' }], 404);
-      await expect(service().deleteBranch('group/demo', 'feature/PROJ-1-ship')).resolves.toBeDefined();
+      await expect(service().deleteBranch('group/demo', 'feature/PROJ-1-ship')).resolves.toBeUndefined();
     });
   });
 });

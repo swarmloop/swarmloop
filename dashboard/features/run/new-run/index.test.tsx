@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createRepository,
   createRun,
-  getCommand,
   listProjects,
   listRemote,
   ticketKeys,
   uploadFile,
 } from '../../../lib/endpoints/endpoints';
+import { receive } from '../../../test/environment/fake-socket';
 import { LiveBridgeProvider } from '../../shell';
 import { mediaWidth } from '../../../test/environment/viewport';
 import { NewRunDialog, PREVIEW_DELAY_MS } from './index';
@@ -19,7 +19,6 @@ vi.mock('../../../lib/endpoints/endpoints', () => ({
   listProjects: vi.fn(),
   listRemote: vi.fn(),
   createRepository: vi.fn(),
-  getCommand: vi.fn(),
   refreshRemote: vi.fn(),
   createRun: vi.fn(),
   setRunProjects: vi.fn(),
@@ -231,15 +230,16 @@ describe('NewRunDialog', () => {
         defaultBranch: 'main',
         cloned: true,
       });
+      act(() =>
+        receive('command', {
+          commandId,
+          part: {
+            view: { commandId, type: 'create-repository', state: 'succeeded', value: made.get(commandId), error: null },
+          },
+        }),
+      );
       return { commandId };
     });
-    vi.mocked(getCommand).mockImplementation(async (id) => ({
-      commandId: id,
-      type: 'create-repository',
-      state: 'succeeded',
-      value: made.get(id),
-      error: null,
-    }));
     render(<NewRunDialog open onClose={onClose} />);
 
     for (const name of ['first', 'second']) {

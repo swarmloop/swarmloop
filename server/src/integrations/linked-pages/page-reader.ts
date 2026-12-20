@@ -1,10 +1,8 @@
 import type { IssuePage } from '../issue-tracker/issue-bundle';
 import type { Clock } from '../../core/clock';
-import type { HttpCallDraft } from '../../core/errors/swarmloop-error';
 
 export interface PageReadContext {
   runKey: string;
-  calls: HttpCallDraft[];
   clock: Clock;
   headers: Record<string, string>;
   base: string;

@@ -1,7 +1,7 @@
 import type { Clock } from '../core/clock';
 import { nextTryAt } from '../contract/states/waits';
 import { recordStepEvent } from '../core/output/step-event-scope';
-import { HostUnavailable, type HttpCallDraft } from '../core/errors/swarmloop-error';
+import { HostUnavailable } from '../core/errors/swarmloop-error';
 
 const TRANSIENT = new Set([408, 425, 429, 500, 502, 503, 504]);
 const HOST_TRIES = 5;
@@ -56,17 +56,6 @@ export function isReadable(contentType: string | null, body: Buffer): boolean {
     type.includes('yaml') ||
     type.includes('html')
   );
-}
-
-function providerFor(url: string, classify?: (url: string) => string | null): string {
-  const path = new URL(url).pathname;
-  if (path.includes('/wiki/')) {
-    return 'confluence';
-  }
-  if (path.startsWith('/rest/api/')) {
-    return 'jira';
-  }
-  return classify?.(url) ?? 'other';
 }
 
 export async function withRetries<T>(
@@ -169,11 +158,9 @@ export async function request(
   clock: Clock,
   url: string,
   headers: Record<string, string>,
-  calls: HttpCallDraft[],
   init: {
     method?: string;
     body?: string;
-    classify?: (url: string) => string | null;
     /** Names a 2xx answer as the host's own server error (its detail), so it is retried like an HTTP 5xx. */
     hostError?: (body: Buffer) => string | null;
   } = {},
@@ -196,14 +183,6 @@ export async function request(
       timing,
     );
     const body = read ?? Buffer.from(await response.arrayBuffer());
-    calls.push({
-      provider: providerFor(response.url || url, init.classify),
-      method,
-      url: safeUrl(response.url || url),
-      statusCode: response.status,
-      durationMs: clock.now() - started,
-      error: response.ok ? null : `HTTP ${response.status}`,
-    });
     recordStepEvent({
       kind: 'http.call',
       method,
@@ -221,18 +200,10 @@ export async function request(
   } catch (error) {
     const status = error instanceof HttpStatusError || error instanceof HostAnswerError ? error.status : null;
     const message = error instanceof Error ? error.message : 'request failed';
-    calls.push({
-      provider: providerFor(url, init.classify),
-      method,
-      url: safe,
-      statusCode: status,
-      durationMs: clock.now() - started,
-      error: message,
-    });
     recordStepEvent({ kind: 'http.call', method, url: safe, statusCode: status, durationMs: clock.now() - started });
     if (isTransient(error)) {
       const detail = error instanceof HostAnswerError || status === null ? message : `HTTP ${status}`;
-      throw new HostUnavailable(new URL(url).hostname, detail, nextTryAt(clock.now(), HOST_RETRY_MS), calls);
+      throw new HostUnavailable(new URL(url).hostname, detail, nextTryAt(clock.now(), HOST_RETRY_MS));
     }
     throw error;
   }

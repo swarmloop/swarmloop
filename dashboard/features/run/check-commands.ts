@@ -103,6 +103,18 @@ export function commandMs(command: CheckCommandView, now: number): number | null
   return Math.max(0, end - Date.parse(command.startedAt));
 }
 
+/** How long the attempt's checks ran: from the first start to the last end, counted up to `now` while one runs. Null before any started. */
+export function commandsRanMs(commands: CheckCommandView[], now: number): number | null {
+  const started = commands.flatMap((command) => (command.startedAt ? [Date.parse(command.startedAt)] : []));
+  if (started.length === 0) {
+    return null;
+  }
+  const ends = commands.flatMap((command) =>
+    command.startedAt ? [command.endedAt ? Date.parse(command.endedAt) : now] : [],
+  );
+  return Math.max(0, Math.max(...ends) - Math.min(...started));
+}
+
 /** `passed/total` over the commands that run: a skipped command is counted apart. */
 export function commandSummary(
   commands: CheckCommandView[],
@@ -112,21 +124,14 @@ export function commandSummary(
   total: number;
   skipped: number;
   waitsForSlot: boolean;
-  slowest: { command: string; ms: number } | null;
+  ranMs: number | null;
 } {
-  let slowest: { command: string; ms: number } | null = null;
-  for (const command of commands) {
-    const ms = commandMs(command, now);
-    if (ms !== null && (!slowest || ms > slowest.ms)) {
-      slowest = { command: commandLabel(command), ms };
-    }
-  }
   const counts = commandCounts(commands);
   return {
     passed: counts.passed,
     total: counts.total - counts.skipped,
     skipped: counts.skipped,
     waitsForSlot: waitsForSlot(commands),
-    slowest,
+    ranMs: commandsRanMs(commands, now),
   };
 }

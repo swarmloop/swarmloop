@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
 import { getRunLogPage, getStep } from '../../lib/endpoints/endpoints';
-import { receive } from '../../test/environment/fake-socket';
+import { emitted, receive } from '../../test/environment/fake-socket';
 import { stepView, visitView } from '../../test/fixtures/fixtures';
 import { LiveBridgeProvider, useLiveActions } from '../shell';
 import { useStep } from './use-step';
@@ -29,7 +29,7 @@ function Wrapper({ children }: { children: ReactNode }) {
 }
 
 function Probe({ step }: { step: string }) {
-  const { view, error } = useStep('run-1', step, false, 'revision', 0, null);
+  const { view, error } = useStep('run-1', step, null);
   const log = view?.visits.at(-1)?.documents.find((item) => item.kind === 'log')?.body;
   return (
     <div>
@@ -40,7 +40,7 @@ function Probe({ step }: { step: string }) {
 }
 
 function Used() {
-  const { view } = useStep('run-1', 'implement', true, '1:running', 1, null);
+  const { view } = useStep('run-1', 'implement', null);
   const visit = view?.visits.at(-1);
   return view ? (
     <p data-testid="used">
@@ -49,13 +49,13 @@ function Used() {
   ) : null;
 }
 
-function Counting({ revision }: { revision: string }) {
-  const { view } = useStep('run-1', 'implement', false, revision, 0, null);
+function Counting() {
+  const { view } = useStep('run-1', 'implement', null);
   return <p>{view ? `attempts ${view.visits.map((item) => item.attempt).join(',')}` : 'loading'}</p>;
 }
 
-function Choosing({ chosen, revision = 'r1' }: { chosen: number | null; revision?: string }) {
-  const { view, attempt } = useStep('run-1', 'implement', false, revision, 0, chosen);
+function Choosing({ chosen }: { chosen: number | null }) {
+  const { view, attempt } = useStep('run-1', 'implement', chosen);
   return <p>{view ? `index ${attempt} of ${view.visits.length}` : 'loading'}</p>;
 }
 
@@ -98,16 +98,70 @@ describe('useStep', () => {
     expect(await screen.findByText('index 1 of 3')).toBeInTheDocument();
   });
 
-  it('follows the latest visit as visits arrive while no attempt is chosen', async () => {
+  it('follows the latest visit as a step part brings it, while no attempt is chosen', async () => {
     vi.mocked(getStep).mockResolvedValueOnce(stepView({ visits: [visitView({ id: 1, attempt: 1 })] }));
-    const { rerender } = render(<Choosing chosen={null} />, { wrapper: Wrapper });
+    render(<Choosing chosen={null} />, { wrapper: Wrapper });
     expect(await screen.findByText('index 0 of 1')).toBeInTheDocument();
 
-    vi.mocked(getStep).mockResolvedValueOnce(
-      stepView({ visits: [visitView({ id: 1, attempt: 1 }), visitView({ id: 2, attempt: 2 })] }),
-    );
-    rerender(<Choosing chosen={null} revision="r2" />);
+    const visits = [visitView({ id: 1, attempt: 1 }), visitView({ id: 2, attempt: 2 })];
+    act(() => receive('step', { key: 'run-1', step: 'implement', part: { changed: { visits }, removed: [] } }));
+
     expect(await screen.findByText('index 1 of 2')).toBeInTheDocument();
+    expect(getStep).toHaveBeenCalledTimes(1);
+  });
+
+  it('watches its step, ignores the parts of another step and applies a part that came during the read to its answer', async () => {
+    let finish: (value: ReturnType<typeof stepView>) => void = () => undefined;
+    vi.mocked(getStep).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    render(<Choosing chosen={null} />, { wrapper: Wrapper });
+    expect(emitted).toHaveBeenCalledWith('step', [{ key: 'run-1', step: 'implement' }]);
+
+    const visits = [visitView({ id: 1, attempt: 1 }), visitView({ id: 2, attempt: 2 })];
+    act(() => receive('step', { key: 'run-1', step: 'plan', part: { view: stepView({ visits: [] }) } }));
+    act(() => receive('step', { key: 'run-1', step: 'implement', part: { changed: { visits }, removed: [] } }));
+    await act(async () => finish(stepView({ visits: [visitView({ id: 1, attempt: 1 })] })));
+
+    expect(await screen.findByText('index 1 of 2')).toBeInTheDocument();
+  });
+
+  it('keeps a watch of its own for each step, so each hook applies only the parts of its step', async () => {
+    function Two() {
+      const review = useStep('run-1', 'code-review', null).view;
+      const implement = useStep('run-1', 'implement', null).view;
+      return (
+        <p>
+          review {review?.visits.length ?? 'none'} implement {implement?.visits.length ?? 'none'}
+        </p>
+      );
+    }
+    vi.mocked(getStep).mockResolvedValue(stepView({ visits: [visitView({ id: 1, attempt: 1 })] }));
+    render(<Two />, { wrapper: Wrapper });
+    await screen.findByText('review 1 implement 1');
+    expect(emitted.mock.calls.filter(([name]) => name === 'step').at(-1)).toEqual([
+      'step',
+      [
+        { key: 'run-1', step: 'code-review' },
+        { key: 'run-1', step: 'implement' },
+      ],
+    ]);
+
+    const visits = [visitView({ id: 1, attempt: 1 }), visitView({ id: 2, attempt: 2 })];
+    act(() => receive('step', { key: 'run-1', step: 'implement', part: { changed: { visits }, removed: [] } }));
+
+    expect(await screen.findByText('review 1 implement 2')).toBeInTheDocument();
+  });
+
+  it('reads once on open, and again only after a reconnect', async () => {
+    vi.mocked(getStep).mockResolvedValue(stepView({ visits: [visitView({ id: 1, attempt: 1 })] }));
+    render(<Choosing chosen={null} />, { wrapper: Wrapper });
+    await screen.findByText('index 0 of 1');
+    act(() => receive('connect'));
+    await act(async () => {});
+    expect(getStep).toHaveBeenCalledTimes(1);
+
+    act(() => receive('disconnect'));
+    act(() => receive('connect'));
+    await waitFor(() => expect(getStep).toHaveBeenCalledTimes(2));
   });
 
   it('shows the step from GET on mount', async () => {
@@ -157,12 +211,13 @@ describe('useStep', () => {
 
   it('shows no next attempt when a refetch already holds the attempt of a stale log', async () => {
     vi.mocked(getStep).mockResolvedValueOnce(runningStep('first line'));
-    const { rerender } = render(<Counting revision="1" />, { wrapper: Wrapper });
+    render(<Counting />, { wrapper: Wrapper });
     await screen.findByText('attempts 1');
 
     let finish: (value: ReturnType<typeof stepView>) => void = () => undefined;
     vi.mocked(getStep).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
-    rerender(<Counting revision="2" />);
+    act(() => receive('disconnect'));
+    act(() => receive('connect'));
     act(() => receive('log', { key: 'run-1', step: 'implement', at: 0, text: 'last output' }));
     await act(async () => finish(stepView({ visits: [visitView({ status: 'done' })] })));
 
@@ -206,7 +261,7 @@ describe('useStep', () => {
 });
 
 function Shown({ name }: { name: string }) {
-  const { view } = useStep('run-1', 'implement', true, '1:running', 1, null);
+  const { view } = useStep('run-1', 'implement', null);
   const visit = view?.visits.at(-1);
   const log = visit?.documents.find((item) => item.kind === 'log')?.body ?? '';
   return view ? (

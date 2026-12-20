@@ -157,40 +157,6 @@ export class PasteEntity {
   body!: string;
 }
 
-@Entity('http_calls')
-@Index('IDX_http_calls_run_id', ['runId'])
-export class HttpCallEntity {
-  @PrimaryGeneratedColumn()
-  id!: number;
-
-  @Column({ name: 'run_id', type: 'integer' })
-  runId!: number;
-
-  @Column({ name: 'step_stat_id', type: 'integer' })
-  stepStatId!: number;
-
-  @Column()
-  provider!: string;
-
-  @Column()
-  method!: string;
-
-  @Column()
-  url!: string;
-
-  @Column({ name: 'status_code', type: 'integer', nullable: true })
-  statusCode!: number | null;
-
-  @Column({ name: 'duration_ms', type: 'integer' })
-  durationMs!: number;
-
-  @Column({ type: 'text', nullable: true })
-  error!: string | null;
-
-  @Column({ name: 'created_at' })
-  createdAt!: string;
-}
-
 @Entity('flows')
 @Index('IDX_flows_run_id', ['runId'])
 export class FlowEntity {
@@ -342,7 +308,6 @@ export const entities = [
   AgentExchangeEntity,
   AgentExchangeTextEntity,
   LoopEventEntity,
-  HttpCallEntity,
   PasteEntity,
   CheckoutEntity,
   FlowEntity,

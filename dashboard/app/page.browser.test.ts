@@ -20,13 +20,32 @@ async function openOverview(page: Page, path: string, size: { width: number; hei
   await answered;
 }
 
-async function expectOverviewFits(page: Page): Promise<void> {
-  const title = page.getByRole('heading', { level: 1 });
+/** The heading and the progress card: side by side when the page's own area is wide, stacked and apart when it is narrow. */
+async function expectHeadingAndProgress(page: Page, size: { width: number; beside: boolean }): Promise<void> {
+  const heading = page.getByRole('region', { name: 'Milestone heading', includeHidden: true });
+  const progress = page.getByRole('region', { name: 'Milestone progress', includeHidden: true });
+  await expect(heading).toBeVisible();
+  await expect(progress).toBeVisible();
+  const [headingBox, progressBox] = [await heading.boundingBox(), await progress.boundingBox()];
+  expect(headingBox).not.toBeNull();
+  expect(progressBox).not.toBeNull();
+  if (size.beside) {
+    expect(progressBox!.x).toBeGreaterThanOrEqual(headingBox!.x + headingBox!.width - 1);
+  } else {
+    expect(progressBox!.y).toBeGreaterThanOrEqual(headingBox!.y + headingBox!.height - 1);
+  }
+  expect(progressBox!.x + progressBox!.width).toBeLessThanOrEqual(size.width);
+}
+
+async function expectOverviewFits(page: Page, size: { width: number; beside: boolean }): Promise<void> {
+  const title = page.getByRole('heading', { level: 1, includeHidden: true });
   await expect(title).toBeVisible();
   // The rest of the page draws from its other API answers, so it is judged once they have all arrived.
   await page.waitForLoadState('networkidle');
   // The fixture API's active milestone of its first backlog.
   await expect(title).toHaveText('Record what the legacy system does');
+  await expectHeadingAndProgress(page, size);
+  await expect(page.getByRole('heading', { name: /^Working now/, includeHidden: true })).toHaveCount(1);
   expect(await clippedBlocks(page)).toEqual([]);
 }
 
@@ -35,13 +54,23 @@ test('the overview heading is the milestone title and nothing is clipped at 1440
 }) => {
   const responses = collectApiAnswers(page);
   await openOverview(page, '/?planner=', { width: 1440, height: 900 });
-  await expectOverviewFits(page);
+  // The open planner is a drawer over the page: the page does not move, so the card stays beside the heading.
+  await expectOverviewFits(page, { width: 1440, beside: true });
   expect(await failedAnswers(responses)).toEqual([]);
 });
 
-test('the overview heading is the milestone title and nothing is clipped at phone width', async ({ page }) => {
+test('the overview heading is the milestone title, over its progress card, and nothing is clipped at phone width', async ({
+  page,
+}) => {
   const responses = collectApiAnswers(page);
   await openOverview(page, '/', { width: 390, height: 844 });
-  await expectOverviewFits(page);
+  await expectOverviewFits(page, { width: 390, beside: false });
+  expect(await failedAnswers(responses)).toEqual([]);
+});
+
+test('the overview heading sits beside its progress card at 1440x900 and nothing is clipped', async ({ page }) => {
+  const responses = collectApiAnswers(page);
+  await openOverview(page, '/', { width: 1440, height: 900 });
+  await expectOverviewFits(page, { width: 1440, beside: true });
   expect(await failedAnswers(responses)).toEqual([]);
 });

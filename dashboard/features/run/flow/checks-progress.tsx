@@ -8,6 +8,13 @@ import { commandCounts } from '../check-commands';
 /** How far the checks are: a thin bar split into passed, skipped, failed, running and queued, and `passed/run`, over the commands that run, or `N failed`. */
 export function ChecksProgress({ commands }: { commands: CheckCommandView[] }): ReactElement {
   const counts = commandCounts(commands);
+  if (counts.total === counts.skipped) {
+    return (
+      <Box component="span" sx={{ flexBasis: '100%', fontSize: 11, color: 'text.secondary' }}>
+        skipped
+      </Box>
+    );
+  }
   const parts = [
     { key: 'passed', count: counts.passed, color: statusColor('done') },
     { key: 'skipped', count: counts.skipped, color: statusColor('skipped') },

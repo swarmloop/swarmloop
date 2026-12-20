@@ -4,12 +4,14 @@ import { createTheme } from '@mui/material/styles';
 import { describe, expect, it, vi } from 'vitest';
 import type { ReadinessItem } from '@contract/views/readiness';
 import { getReadiness } from '../../lib/endpoints/endpoints';
+import { LiveBridgeProvider } from '../shell';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth } from '../../test/environment/viewport';
 import { ReadinessStatus } from './status';
 import { ReadinessProvider } from './use-readiness';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({ getReadiness: vi.fn() }));
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 const { palette } = createTheme();
 
@@ -24,9 +26,11 @@ const item = (id: ReadinessItem['id'], status: ReadinessItem['status']): Readine
 function renderStatus(items: ReadinessItem[]): void {
   vi.mocked(getReadiness).mockResolvedValue({ items, checkedAt: '2026-01-01T00:00:00.000Z' });
   render(
-    <ReadinessProvider>
-      <ReadinessStatus />
-    </ReadinessProvider>,
+    <LiveBridgeProvider>
+      <ReadinessProvider>
+        <ReadinessStatus />
+      </ReadinessProvider>
+    </LiveBridgeProvider>,
     { wrapper: QueryWrapper },
   );
 }
@@ -59,9 +63,11 @@ describe('ReadinessStatus', () => {
     cleanup();
     vi.mocked(getReadiness).mockReturnValue(new Promise(() => undefined));
     render(
-      <ReadinessProvider>
-        <ReadinessStatus />
-      </ReadinessProvider>,
+      <LiveBridgeProvider>
+        <ReadinessProvider>
+          <ReadinessStatus />
+        </ReadinessProvider>
+      </LiveBridgeProvider>,
       { wrapper: QueryWrapper },
     );
     expect(screen.queryByRole('link')).not.toBeInTheDocument();

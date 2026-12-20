@@ -39,6 +39,7 @@ export function TaskEditorDialog({
             owner={owner}
             onView={onView}
             onDone={onClose}
+            onUnchanged={onClose}
           />
         )}
       </DialogContent>

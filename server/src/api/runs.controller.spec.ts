@@ -101,6 +101,30 @@ describe('RunsController', () => {
     expect(queries.callTexts).toHaveBeenCalledWith('proj-1', 7);
   });
 
+  it('passes the run key, and the kind of a document, to the tab reads', async () => {
+    const queries = {
+      conversation: jest.fn().mockResolvedValue({ composer: 'plan' }),
+      brief: jest.fn().mockResolvedValue({ decisions: [] }),
+      document: jest.fn().mockResolvedValue({ kind: 'requirements', body: 'b', createdAt: 't' }),
+    };
+    const controller = new RunsController(
+      queries as unknown as RunQueriesService,
+      {} as RunCommandsService,
+      {} as CommandService,
+      {} as UserSettingRepository,
+    );
+    expect(await controller.conversation('proj-1')).toEqual({ composer: 'plan' });
+    expect(await controller.brief('proj-1')).toEqual({ decisions: [] });
+    expect(await controller.document('proj-1', 'requirements')).toEqual({
+      kind: 'requirements',
+      body: 'b',
+      createdAt: 't',
+    });
+    expect(queries.conversation).toHaveBeenCalledWith('proj-1');
+    expect(queries.brief).toHaveBeenCalledWith('proj-1');
+    expect(queries.document).toHaveBeenCalledWith('proj-1', 'requirements');
+  });
+
   it('answers the keys a prompt would fetch', async () => {
     const runs = { ticketKeys: jest.fn().mockResolvedValue({ keys: ['PROJ-12'] }) };
     expect(await controllerWith(runs).ticketKeys({ prompt: 'Do PROJ-12' }, 'octocat')).toEqual({ keys: ['PROJ-12'] });

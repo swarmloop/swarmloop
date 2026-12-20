@@ -324,8 +324,8 @@ test('a second table from a state to an icon fails, split over lines too, and ru
   await assertAllowed(
     'state-icon-table',
     [
-      'dashboard/features/run/status/state-word.tsx',
-      'dashboard/features/run/status/state-word.test.tsx',
+      'dashboard/components/ui/status/state-icon.tsx',
+      'dashboard/components/ui/status/state-icon.test.tsx',
       'dashboard/test/look.ts',
     ],
     table,

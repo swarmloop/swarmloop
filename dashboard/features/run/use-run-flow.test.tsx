@@ -124,6 +124,38 @@ describe('useRunFlow', () => {
     expect(await screen.findByText('selected: requirements')).toBeInTheDocument();
   });
 
+  describe('the tab word', () => {
+    function TabProbe() {
+      const { flow, tab, selectTab, selectStep } = useRunFlow('run-1');
+      return (
+        <div>
+          <p>{flow ? `tab: ${tab ?? 'none'}` : 'Loading'}</p>
+          <button onClick={() => selectTab('output')}>output</button>
+          <button onClick={() => selectStep('checks')}>pick checks</button>
+        </div>
+      );
+    }
+
+    it('reads the tab from the URL and writes a picked tab as a new history entry that keeps the step', async () => {
+      vi.mocked(getFlow).mockResolvedValue(flowView());
+      window.history.pushState(null, '', '/runs/run-1/implement');
+      render(<TabProbe />, { wrapper: LiveBridgeProvider });
+      expect(await screen.findByText('tab: none')).toBeInTheDocument();
+
+      act(() => screen.getByRole('button', { name: 'output' }).click());
+
+      expect(await screen.findByText('tab: output')).toBeInTheDocument();
+      expect(window.location.pathname + window.location.search).toBe('/runs/run-1/implement?tab=output');
+
+      act(() => screen.getByRole('button', { name: 'pick checks' }).click());
+
+      expect(window.location.pathname + window.location.search).toBe('/runs/run-1/checks?tab=output');
+      act(() => window.history.back());
+      await vi.waitFor(() => expect(window.location.pathname).toBe('/runs/run-1/implement'));
+      expect(window.location.search).toBe('?tab=output');
+    });
+  });
+
   describe('the open step in the path', () => {
     function PathProbe() {
       const { flow, selected, selectStep, startReplay, resumeRun: resume } = useRunFlow('run-1');
@@ -196,11 +228,11 @@ describe('useRunFlow', () => {
       await screen.findByText('selected: requirements');
 
       act(() => screen.getByRole('button', { name: 'resume' }).click());
-      act(() => window.history.pushState(null, '', '/runs/run-1/requirements?brief=run-1'));
+      act(() => window.history.pushState(null, '', '/runs/run-1/requirements?tab=output'));
       await act(async () => finish?.());
 
       expect(window.location.pathname).toBe('/runs/run-1');
-      expect(window.location.search).toBe('?brief=run-1');
+      expect(window.location.search).toBe('?tab=output');
     });
   });
 
@@ -309,7 +341,7 @@ describe('useRunFlow', () => {
     }
   });
 
-  it('applies a usage event to its own flow once, for its run and for a task run, never to another run', async () => {
+  it("takes the run's figures and its task runs' cost from flow parts, with no request, and never from another run's part", async () => {
     const withTask = flowView({
       tasks: [
         {
@@ -335,60 +367,52 @@ describe('useRunFlow', () => {
     }
     render(<Numbers />, { wrapper: LiveBridgeProvider });
     await screen.findByText('0/0/1');
+    act(() => receive('flow', { key: 'run-1', view: withTask }));
+    vi.mocked(getFlow).mockClear();
 
-    act(() => receive('usage', { key: 'run-1', tokens: 40, usd: 2, cpuPeak: 0, memPeak: 0 }));
+    act(() =>
+      receive('flow', { key: 'run-1', changed: { metrics: { ...withTask.metrics, usd: 2, tokens: 40 } }, removed: [] }),
+    );
     expect(await screen.findByText('2/40/1')).toBeInTheDocument();
-    act(() => receive('usage', { key: 'run-1-a', tokens: 5, usd: 4, cpuPeak: 0, memPeak: 0 }));
+    const task = withTask.tasks?.[0];
+    const spent = { ...task, run: { ...task?.run, usd: 4 } };
+    act(() => receive('flow', { key: 'run-1', changed: { tasks: [spent] }, removed: [] }));
     expect(await screen.findByText('2/40/4')).toBeInTheDocument();
-    act(() => receive('usage', { key: 'other', tokens: 1, usd: 9, cpuPeak: 0, memPeak: 0 }));
+    act(() => receive('flow', { key: 'other', changed: { metrics: { ...withTask.metrics, usd: 9 } }, removed: [] }));
 
     expect(screen.getByText('2/40/4')).toBeInTheDocument();
+    expect(getFlow).not.toHaveBeenCalled();
   });
 
-  it('does not lay a usage entry held before the load over the fetched numbers, and still applies a later one', async () => {
-    const task = {
-      id: 'a',
-      index: 0,
-      title: 'a',
-      files: [],
-      proof: '',
-      depends: [],
-      status: 'running' as const,
-      run: { key: 'run-1-a', state: 'working' as const, currentStep: 'implement', usd: 9, durationMs: 0 },
-    };
-    const fetched = flowView({ tasks: [task] });
+  it('keeps the fetched figures after a Retry until a flow part of the run changes them', async () => {
+    const fetched = flowView();
     vi.mocked(getFlow).mockResolvedValue({ ...fetched, metrics: { ...fetched.metrics, usd: 7, tokens: 700 } });
-    function Numbers({ show }: { show: boolean }) {
-      return show ? <Page /> : <p>held</p>;
-    }
     function Page() {
       const { flow, reload } = useRunFlow('run-1');
       return (
         <div>
           {flow ? (
             <p>
-              {flow.metrics.usd}/{flow.metrics.tokens}/{flow.tasks?.[0]?.run?.usd}
+              {flow.metrics.usd}/{flow.metrics.tokens}
             </p>
           ) : null}
           <button onClick={reload}>Retry</button>
         </div>
       );
     }
-    const view = render(<Numbers show={false} />, { wrapper: LiveBridgeProvider });
-    act(() => receive('usage', { key: 'run-1', tokens: 40, usd: 2, cpuPeak: 0, memPeak: 0 }));
-    act(() => receive('usage', { key: 'run-1-a', tokens: 5, usd: 4, cpuPeak: 0, memPeak: 0 }));
-
-    view.rerender(<Numbers show />);
-    await screen.findByText(/\/\d+\/9/);
-    await act(async () => {});
-    expect(screen.getByText('7/700/9')).toBeInTheDocument();
+    render(<Page />, { wrapper: LiveBridgeProvider });
+    await screen.findByText('7/700');
 
     act(() => screen.getByText('Retry').click());
-    await screen.findByText(/\/\d+\/9/);
     await act(async () => {});
-    expect(screen.getByText('7/700/9')).toBeInTheDocument();
+    expect(screen.getByText('7/700')).toBeInTheDocument();
 
-    act(() => receive('usage', { key: 'run-1', tokens: 800, usd: 8, cpuPeak: 0, memPeak: 0 }));
-    expect(await screen.findByText('8/800/9')).toBeInTheDocument();
+    act(() =>
+      receive('flow', { key: 'run-1', view: { ...fetched, metrics: { ...fetched.metrics, usd: 7, tokens: 700 } } }),
+    );
+    act(() =>
+      receive('flow', { key: 'run-1', changed: { metrics: { ...fetched.metrics, usd: 8, tokens: 800 } }, removed: [] }),
+    );
+    expect(await screen.findByText('8/800')).toBeInTheDocument();
   });
 });

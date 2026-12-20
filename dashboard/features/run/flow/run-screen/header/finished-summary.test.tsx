@@ -49,4 +49,20 @@ describe('FinishedSummary', () => {
     expect(await screen.findByText('First report.')).toBeInTheDocument();
     expect(screen.queryByText('Second report.')).toBeNull();
   });
+
+  it('shows the cost of a finished epic and no list of its tasks', async () => {
+    vi.mocked(getStep).mockResolvedValue(
+      stepView({ step: 'code-review', report: 'Ready.', visits: [visitView({ status: 'done' })] }),
+    );
+    const tasks = [
+      { id: 'a', index: 0, title: 'Add the column', files: [], proof: 'a', depends: [], status: 'merged' as const },
+    ];
+    render(<FinishedSummary flow={flowView({ status: 'done', tasks, epic: { usd: 9, durationMs: 1000 } })} />, {
+      wrapper: Wrapper,
+    });
+
+    expect(await screen.findByText('Ready.')).toBeInTheDocument();
+    expect(screen.getByText('Cost $9.00')).toBeInTheDocument();
+    expect(screen.queryByText('Add the column')).toBeNull();
+  });
 });

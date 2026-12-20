@@ -13,16 +13,10 @@ import { RunOpenItems } from '../runs/run-open-items';
 import { releasedColumns, stampWaitSince } from '../run-state';
 import { transaction } from '../database/transaction';
 import type { VisitDraft } from './visit';
+import { touchBacklog } from '../backlog/rows/change-times';
 import { isUniqueViolation } from '../database/driver-errors';
 import { insertVisit, nextAttempt, tablesOf } from './visit-insert';
-import {
-  StepStatEntity,
-  ResourceSampleEntity,
-  AgentExchangeEntity,
-  HttpCallEntity,
-  DocumentEntity,
-  RunEntity,
-} from '../entities';
+import { StepStatEntity, ResourceSampleEntity, AgentExchangeEntity, DocumentEntity, RunEntity } from '../entities';
 
 export { LIMIT_VISIT } from './visit-insert';
 
@@ -56,7 +50,6 @@ export class VisitRepository {
     @InjectRepository(StepStatEntity) private readonly stepStats: Repository<StepStatEntity>,
     @InjectRepository(ResourceSampleEntity) private readonly samples: Repository<ResourceSampleEntity>,
     @InjectRepository(AgentExchangeEntity) private readonly exchanges: Repository<AgentExchangeEntity>,
-    @InjectRepository(HttpCallEntity) private readonly httpCalls: Repository<HttpCallEntity>,
     @InjectRepository(DocumentEntity) private readonly documents: Repository<DocumentEntity>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly calls: AgentCallRepository,
@@ -114,6 +107,7 @@ export class VisitRepository {
         .where('id = :id AND active_attempt IS NOT DISTINCT FROM :attemptId', { id, attemptId })
         .execute();
       if (!moved.affected) return null;
+      await touchBacklog(manager, run.backlogId, visit.finishedAt);
       if (command) {
         await insertAcceptedCommand(manager, {
           runId: id,
@@ -162,6 +156,7 @@ export class VisitRepository {
         .where('id = :id AND revision = :revision', { id, revision: run.revision })
         .execute();
       if (!moved.affected) return false;
+      await touchBacklog(manager, run.backlogId, at);
       await manager
         .getRepository(DocumentEntity)
         .update({ stepStatId: stat.id, kind: 'interruption' }, { body: JSON.stringify(note) });

@@ -12,7 +12,8 @@ import { isPlanned } from '@contract/states/planned';
 import { BacklogLabel } from '../../../components/ui/backlog-label';
 import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
 import { hoursMinutes, localTime, money } from '../../../lib/format/format';
-import { PassFailureNote, RunStateIcon, runWord } from '../../run';
+import { PassFailureNote, runWord } from '../../run';
+import { RunStateIcon } from '../../../components/ui/status/state-icon';
 import { isEpicRow } from '../epics/epic-tasks';
 import { useEpicTasks } from '../epics/use-epic-tasks';
 import { RowDelete, useRowReveal } from '../rows/row-delete';
@@ -88,7 +89,15 @@ function RunTableRow({
               event.stopPropagation();
             }
           }}
-          sx={{ color: 'text.primary', fontSize: 14, fontWeight: 600, textDecoration: 'none', overflowWrap: 'anywhere' }}
+          sx={{
+            display: 'block',
+            color: 'text.primary',
+            fontSize: 14,
+            textDecoration: 'none',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
         >
           {run.title}
         </Box>

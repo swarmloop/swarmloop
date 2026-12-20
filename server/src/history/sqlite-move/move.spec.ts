@@ -127,6 +127,13 @@ function sortedRows(rows: Record<string, Normalized>[]): string[] {
   return rows.map((row) => JSON.stringify(Object.entries(row).sort(([a], [b]) => a.localeCompare(b)))).sort();
 }
 
+/** The tables the move copies and the PostgreSQL migration 1800900000000 then drops, so none is left to read. */
+const DROPPED_AFTER_MOVE = ['http_calls'];
+
+function keptRows(install: { rows: Record<string, InstallRow[]> }): [string, InstallRow[]][] {
+  return Object.entries(install.rows).filter(([table]) => !DROPPED_AFTER_MOVE.includes(table));
+}
+
 describe('the move of an install into PostgreSQL', () => {
   it('copies every table with the same row counts and values', async () => {
     const install = await oldInstall(root);
@@ -135,7 +142,7 @@ describe('the move of an install into PostgreSQL', () => {
 
     expect(Object.keys(install.rows)).toEqual(expect.arrayContaining(['agent_steps', 'step_event_outputs', 'runs']));
     expect(Object.keys(install.rows.runs[0])).toContain('files_removed_at');
-    for (const [table, expectedRows] of Object.entries(install.rows)) {
+    for (const [table, expectedRows] of keptRows(install)) {
       expect(expectedRows.length).toBeGreaterThan(0);
       const stored = await query<Record<string, unknown>>(`SELECT * FROM "${table}"`);
       const shared = Object.keys(expectedRows[0]);
@@ -235,7 +242,7 @@ describe('the move of an install into PostgreSQL', () => {
 
     await migrate(postgresMigrations(root));
 
-    for (const [table, rows] of Object.entries(install.rows)) {
+    for (const [table, rows] of keptRows(install)) {
       expect(await count(table)).toBe(rows.length);
     }
     expect(await moveRecords()).toBe(1);

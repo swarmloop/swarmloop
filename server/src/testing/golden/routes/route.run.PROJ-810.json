@@ -6,22 +6,7 @@
     "task": "epic"
   },
   "brief": {
-    "instructions": [],
-    "planned": false,
-    "plannerChange": null,
-    "task": {
-      "backlog": "swarmloop",
-      "revision": 0,
-      "slug": "epic"
-    },
-    "text": "Line 0 of epic: change the field and prove it.\nLine 1 of epic: change the field and prove it.\nLine 2 of epic: change the field and prove it.\nLine 3 of epic: change the field and prove it.\nLine 4 of epic: change the field and prove it.\nLine 5 of epic: change the field and prove it.\nLine 6 of epic: change the field and prove it.\nLine 7 of epic: change the field and prove it.\nLine 8 of epic: change the field and prove it.\nLine 9 of epic: change the field and prove it.\nLine 10 of epic: change the field and prove it.\nLine 11 of epic: change the field and prove it.\nLine 12 of epic: change the field and prove it.\nLine 13 of epic: change the field and prove it.\nLine 14 of epic: change the field and prove it.\nLine 15 of epic: change the field and prove it.\nLine 16 of epic: change the field and prove it.\nLine 17 of epic: change the field and prove it.\nLine 18 of epic: change the field and prove it.\nLine 19 of epic: change the field and prove it.\nLine 20 of epic: change the field and prove it.\nLine 21 of epic: change the field and prove it.\nLine 22 of epic: change the field and prove it.\nLine 23 of epic: change the field and prove it.\nLine 24 of epic: change the field and prove it.\nLine 25 of epic: change the field and prove it.\nLine 26 of epic: change the field and prove it.\nLine 27 of epic: change the field and prove it.\nLine 28 of epic: change the field and prove it.\nLine 29 of epic: change the field and prove it.\nLine 30 of epic: change the field and prove it.\nLine 31 of epic: change the field and prove it.\nLine 32 of epic: change the field and prove it.\nLine 33 of epic: change the field and prove it.\nLine 34 of epic: change the field and prove it.\nLine 35 of epic: change the field and prove it.\nLine 36 of epic: change the field and prove it.\nLine 37 of epic: change the field and prove it.\nLine 38 of epic: change the field and prove it.\nLine 39 of epic: change the field and prove it."
-  },
-  "conversation": {
-    "composer": "add-tasks",
-    "entries": [],
-    "questions": [],
-    "replying": false,
-    "revisions": []
+    "planned": false
   },
   "currentStep": "implement",
   "delivery": [],
@@ -33,6 +18,11 @@
   "eta": {
     "doneAt": "2026-12-01T00:40:00.000Z",
     "leftMs": 2400000
+  },
+  "files": {
+    "attachments": [],
+    "checkFiles": [],
+    "images": []
   },
   "items": [],
   "key": "PROJ-810",

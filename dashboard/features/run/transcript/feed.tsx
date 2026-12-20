@@ -1,10 +1,6 @@
 'use client';
 
-import { type ReactElement, useMemo } from 'react';
-import { DisclosureIcon } from '../../../components/ui/disclosure-icon';
-import Accordion from '@mui/material/Accordion';
-import AccordionDetails from '@mui/material/AccordionDetails';
-import AccordionSummary from '@mui/material/AccordionSummary';
+import { type ReactElement, useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
@@ -13,7 +9,12 @@ import Typography from '@mui/material/Typography';
 import type { StepEvent } from '@contract/steps/step-events';
 import type { AgentRole } from './cards/agent-card';
 import type { AgentLog } from './agent-log';
-import { foldActions } from './model/action-rows';
+import { outputRows, type OutputRow } from './model/action-rows';
+import { outputCounts, rowsShown } from './model/output-filters';
+import { useOutputFilter } from './filter-url';
+import { ActionRowView } from './rows/action-row';
+import { NoteLine } from './rows/note-line';
+import { OutputToolbar } from './rows/output-toolbar';
 import { Card } from './cards/card-choice';
 import { AttemptDivider } from './attempt-divider';
 import { BubbleLayoutProvider, BubbleProvider, useBubbleLayout } from './bubble';
@@ -68,6 +69,69 @@ function SkeletonBubbles(): ReactElement {
   );
 }
 
+/** The line above the rows: the note, the problems chip that scrolls to the first problem, and the status of the step. */
+function TopBar({
+  note,
+  problems,
+  status,
+}: {
+  note: string | undefined;
+  problems: TranscriptItem[];
+  status: string | null;
+}): ReactElement {
+  return (
+    <Box
+      sx={{
+        position: 'sticky',
+        top: 0,
+        zIndex: 2,
+        height: SIZE.topBar,
+        flexShrink: 0,
+        boxSizing: 'border-box',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: SPACE.part,
+        bgcolor: 'background.paper',
+      }}
+    >
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: SPACE.part, minWidth: 0 }}>
+        {note ? (
+          <Typography variant="caption" color="text.secondary">
+            {note}
+          </Typography>
+        ) : null}
+        {problems.length > 0 ? (
+          <Chip
+            size="small"
+            color="error"
+            variant="outlined"
+            label={problemsLabel(problems.length)}
+            onClick={() =>
+              document.getElementById(problemId(problems[0].event.eventId))?.scrollIntoView({ block: 'center' })
+            }
+          />
+        ) : null}
+      </Box>
+      <Typography variant="caption" color="text.secondary">
+        {status}
+      </Typography>
+    </Box>
+  );
+}
+
+/** One row of an attempt: an action, a note or a card. */
+function rowView(row: OutputRow, cardOf: (item: TranscriptItem) => ReactElement, now: number): ReactElement {
+  if (row.row === 'card') {
+    return cardOf(row.item);
+  }
+  return row.row === 'note' ? (
+    <NoteLine key={row.key} note={row} />
+  ) : (
+    <ActionRowView key={row.key} row={row} now={now} />
+  );
+}
+
 export function TranscriptFeed({
   runKey,
   events,
@@ -106,22 +170,39 @@ export function TranscriptFeed({
   const width = useBubbleWidth();
   const ms = useMotionMs();
   const layout = useMemo(() => ({ width, ms }), [width, ms]);
-  const { box, onScroll, unseen, scrollToBottom } = useFollowBottom(events?.length ?? 0);
+  const [follow, setFollow] = useState(true);
+  const [filter, setFilter] = useOutputFilter();
+  const { box, onScroll, unseen, scrollToBottom } = useFollowBottom(events?.length ?? 0, '', follow);
   const attempts = useMemo(() => groupByAttempt(events ?? [], interruptions), [events, interruptions]);
   const all = useMemo(() => attempts.flatMap((group) => group.items), [attempts]);
   const groups = useMemo(
     () =>
       attempts
-        .map((group) => ({ ...group, rows: foldActions(groupByActor(group.items)) }))
+        .map((group) => ({ ...group, rows: outputRows(groupByActor(group.items)) }))
         .filter((group) => group.rows.length > 0),
     [attempts],
   );
+  const counts = useMemo(() => outputCounts(groups.flatMap((group) => group.rows)), [groups]);
+  const shown = groups
+    .map((group) => ({ ...group, rows: rowsShown(group.rows, filter) }))
+    .filter((group) => group.rows.length > 0);
   const problems = all.filter((item) => item.problem);
-  const lastLaunch = useMemo(() => all.filter((item) => item.bubble).at(-1)?.event.eventId, [all]);
+  const lastLaunch = useMemo(() => all.filter((item) => item.bubble).at(-1), [all]);
   const lastTime = events?.at(-1)?.occurredAt;
 
   return (
     <BubbleLayoutProvider value={layout}>
+      {events !== null ? (
+        <OutputToolbar
+          filter={filter}
+          counts={counts}
+          onFilter={setFilter}
+          follow={follow}
+          onFollow={setFollow}
+          launch={lastLaunch?.bubble}
+          role={role}
+        />
+      ) : null}
       <Box sx={{ mt: 2, minWidth: 0, position: 'relative' }}>
         <Box
           ref={box}
@@ -138,50 +219,14 @@ export function TranscriptFeed({
             flexDirection: 'column',
           }}
         >
-          <Box
-            sx={{
-              position: 'sticky',
-              top: 0,
-              zIndex: 2,
-              height: SIZE.topBar,
-              flexShrink: 0,
-              boxSizing: 'border-box',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: SPACE.part,
-              bgcolor: 'background.paper',
-            }}
-          >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: SPACE.part, minWidth: 0 }}>
-              {note ? (
-                <Typography variant="caption" color="text.secondary">
-                  {note}
-                </Typography>
-              ) : null}
-              {problems.length > 0 ? (
-                <Chip
-                  size="small"
-                  color="error"
-                  variant="outlined"
-                  label={problemsLabel(problems.length)}
-                  onClick={() =>
-                    document.getElementById(problemId(problems[0].event.eventId))?.scrollIntoView({ block: 'center' })
-                  }
-                />
-              ) : null}
-            </Box>
-            <Typography variant="caption" color="text.secondary">
-              {statusLine(live, now, lastTime, waitsForSlot)}
-            </Typography>
-          </Box>
+          <TopBar note={note} problems={problems} status={statusLine(live, now, lastTime, waitsForSlot)} />
           {events === null ? <SkeletonBubbles /> : null}
-          {events !== null && groups.length === 0 ? (
+          {events !== null && shown.length === 0 ? (
             <Typography variant="body2" color="text.secondary" sx={{ py: SPACE.divider, textAlign: 'center' }}>
-              Nothing to show yet
+              {groups.length === 0 ? 'Nothing to show yet' : 'Nothing under this filter'}
             </Typography>
           ) : null}
-          {groups.map((group) => {
+          {shown.map((group) => {
             const cardOf = (item: TranscriptItem): ReactElement => (
               <BubbleProvider
                 key={item.event.eventId}
@@ -198,7 +243,7 @@ export function TranscriptFeed({
                   item={item}
                   issues={issues}
                   attempt={group.number}
-                  agent={item.event.eventId === lastLaunch ? agent : null}
+                  agent={item.event.eventId === lastLaunch?.event.eventId ? agent : null}
                   role={role}
                   live={live}
                   activities={activities}
@@ -208,20 +253,7 @@ export function TranscriptFeed({
             return (
               <Box key={group.attemptId} sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                 <AttemptDivider group={group} />
-                {group.rows.map((row) =>
-                  'run' in row ? (
-                    <Accordion key={row.run.key} disableGutters elevation={0} sx={{ bgcolor: 'transparent' }}>
-                      <AccordionSummary
-                        expandIcon={<DisclosureIcon />}
-                      >{`${row.run.items.length} actions`}</AccordionSummary>
-                      <AccordionDetails sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                        {row.run.items.map(cardOf)}
-                      </AccordionDetails>
-                    </Accordion>
-                  ) : (
-                    cardOf(row.item)
-                  ),
-                )}
+                {group.rows.map((row) => rowView(row, cardOf, now))}
               </Box>
             );
           })}

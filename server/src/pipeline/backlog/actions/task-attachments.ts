@@ -3,6 +3,7 @@ import type { AttachmentRef } from '../../../contract/documents/attachments';
 import { backlogMessageKey } from '../../../history/backlog/message-key';
 import type { BacklogTaskRecord } from '../../../history/backlog/writers';
 import { AttachmentStore } from '../../../history/files/attachment-store';
+import { RunRepository } from '../../../history/runs/run.repository';
 
 /** The key that holds a task's files: its file owner, else its own key. */
 function ownerOf(task: Pick<BacklogTaskRecord, 'attachmentsOwner' | 'key'>): string {
@@ -12,7 +13,10 @@ function ownerOf(task: Pick<BacklogTaskRecord, 'attachmentsOwner' | 'key'>): str
 /** The files of a backlog task that has not started: they are kept under the task's file owner until its run takes them. */
 @Injectable()
 export class TaskAttachments {
-  constructor(private readonly store: AttachmentStore) {}
+  constructor(
+    private readonly store: AttachmentStore,
+    private readonly runs: RunRepository,
+  ) {}
 
   /**
    * The list a task holds once the given ids are on it, in their order. A file the task holds stays as it is, a file
@@ -24,6 +28,10 @@ export class TaskAttachments {
     const wanted = [...new Set(ids.filter((id) => typeof id === 'string'))];
     const fresh = wanted.filter((id) => !held.has(id));
     const claimed = await this.store.claim(ownerOf(task), fresh, backlogMessageKey(task.backlogId));
+    if (claimed.length > 0) {
+      // The files of a run's own key are part of its view; the write is no run write, so it says so itself.
+      this.runs.notify(task.key);
+    }
     const refs = new Map([...held, ...claimed.map((ref) => [ref.id, ref] as const)]);
     return wanted.map((id) => refs.get(id) as AttachmentRef);
   }

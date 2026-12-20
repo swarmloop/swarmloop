@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { RunSummary, TaskEntry } from '@contract/api';
 import type { RunState } from '@contract/states/run-state';
 import type { SubtaskStatus } from '@contract/steps/subtask';
-import { localTime, when } from '../../../../../lib/format/format';
+import { nested } from '@contract/views/run-list';
+import { runPath } from '../../../../../lib/view-paths';
+import { localTime } from '../../../../../lib/format/format';
 import { RunList } from '../../../../runs';
 import { LiveBridgeProvider } from '../../../../shell';
 import { runSummary } from '../../../../../test/fixtures/fixtures';
@@ -44,19 +46,20 @@ const tasks: TaskEntry[] = [
   task('t7', { depends: ['t4'] }),
 ];
 
-const openSettled = async (): Promise<void> =>
-  userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: /^\d+ tasks, .*merged/ }));
-
 function renderRunList(runs: RunSummary[]): void {
   render(
     <RunList
-      runs={runs}
-      counts={{ active: runs.length, 'needs-you': 0, working: runs.length, done: 0, planned: 0, all: runs.length }}
+      tops={nested(runs).tops}
+      subtasks={nested(runs).children}
+      backlog={null}
+      planned={null}
+      done={null}
       selected=""
       now={0}
       loaded
       error={null}
       onRetry={vi.fn()}
+      onNew={vi.fn()}
       onOpen={vi.fn()}
       onRemove={vi.fn()}
     />,
@@ -65,18 +68,24 @@ function renderRunList(runs: RunSummary[]): void {
 }
 
 describe('TaskLayers', () => {
-  it('shows per task its step, own cost, time and a link to its run', async () => {
+  it('shows per task its id, state, step, dependencies, time, cost and a link to its run', () => {
     render(<TaskLayers now={0} tasks={tasks} onSkip={vi.fn()} />);
-    await openSettled();
 
     const region = screen.getByRole('region', { name: 'Tasks' });
     for (let id = 1; id <= 7; id += 1) {
       expect(region).toHaveTextContent(`Title t${id}`);
     }
-    expect(region).toHaveTextContent('Working · code review');
-    expect(region).toHaveTextContent('after t3');
-    expect(region).toHaveTextContent('5s · $0.25');
-    expect(within(region).getByRole('link', { name: 'Open run Title t3' })).toHaveAttribute('href', '/runs/run-1-t3');
+    const row = screen.getByText('Title t3').closest('li')!;
+    expect(row).toHaveTextContent('t3');
+    expect(row).toHaveTextContent('Working · code review');
+    expect(row).toHaveTextContent('after t1');
+    expect(within(row).getByText('t1')).toHaveStyle({ fontFamily: 'var(--font-mono)' });
+    expect(row).toHaveTextContent('5s · $0.25');
+    expect(screen.getByText('Title t1').closest('li')).toHaveTextContent('first');
+    expect(within(region).getByRole('link', { name: 'Open run Title t3' })).toHaveAttribute(
+      'href',
+      runPath('run-1-t3'),
+    );
     expect(within(region).queryByRole('link', { name: 'Open run Title t5' })).not.toBeInTheDocument();
   });
 
@@ -102,9 +111,8 @@ describe('TaskLayers', () => {
     expect(region.textContent?.match(/Interrupted at/g)).toHaveLength(1);
   });
 
-  it('lists blocked, running, waiting, then settled tasks, in plan order inside a group', async () => {
+  it('lists every task in one order: needs a person, running, waiting, then merged and skipped', () => {
     render(<TaskLayers now={0} tasks={tasks} onSkip={vi.fn()} />);
-    await openSettled();
 
     const titles = within(screen.getByRole('region', { name: 'Tasks' }))
       .getAllByText(/^Title t\d$/)
@@ -112,26 +120,51 @@ describe('TaskLayers', () => {
     expect(titles).toEqual(['Title t5', 'Title t3', 'Title t6', 'Title t1', 'Title t2', 'Title t4', 'Title t7']);
   });
 
-  it('sums the subtasks in one summary line', () => {
+  it("says how many tasks are merged, running and waiting, and the money in tasks against the epic's own", () => {
     render(<TaskLayers now={0} tasks={tasks} epic={{ usd: 9, durationMs: 1000 }} ownUsd={2.75} onSkip={vi.fn()} />);
 
-    expect(screen.getByRole('region', { name: 'Tasks' })).toHaveTextContent('7 tasks, 4 merged · $6.25');
-    expect(screen.getByRole('progressbar', { name: 'Merged' })).toBeInTheDocument();
+    const region = screen.getByRole('region', { name: 'Tasks' });
+    expect(region).toHaveTextContent('7 tasks4 merged · 1 running · 2 waiting');
+    expect(region).toHaveTextContent("$6.25 in tasks, $2.75 the epic's own");
+    expect(region).not.toHaveTextContent('skipped');
   });
 
-  it('says `all merged` in one line and draws no second merged line', () => {
+  it('draws the bar with one part per state above zero, and counts skipped tasks', () => {
+    const mixed = [
+      task('t1'),
+      task('t2', { status: 'skipped', run: undefined }),
+      task('t3', { status: 'running' }),
+      task('t4', { status: 'waiting', run: undefined }),
+    ];
+    render(<TaskLayers now={0} tasks={mixed} onSkip={vi.fn()} />);
+
+    const bar = screen.getByRole('img', { name: /^Subtasks: / });
+    expect(bar).toHaveAccessibleName('Subtasks: merged 1, running 1, skipped 1, waiting 1');
+    expect(screen.getByRole('region', { name: 'Tasks' })).toHaveTextContent(
+      '1 merged · 1 running · 1 waiting · 1 skipped',
+    );
+  });
+
+  it('shows every task as a row with none folded, and no button that folds them', () => {
     const merged = ['a', 'b', 'c', 'd'].map((id, index) => ({ ...task(id), index }));
     render(<TaskLayers now={0} tasks={merged} epic={{ usd: 9, durationMs: 1000 }} ownUsd={1.19} onSkip={vi.fn()} />);
 
     const region = screen.getByRole('region', { name: 'Tasks' });
-    expect(within(region).getByText('4 tasks, all merged · $7.81')).toBeInTheDocument();
-    expect(within(region).queryByText(/^✓/)).toBeNull();
-    expect(screen.getByRole('progressbar', { name: 'Merged' })).toBeInTheDocument();
+    expect(within(region).getAllByRole('listitem')).toHaveLength(4);
+    expect(within(region).queryByRole('button', { name: /tasks/ })).toBeNull();
+    expect(region).toHaveTextContent('4 tasks4 merged · 0 running · 0 waiting');
+  });
+
+  it('shows when the epic should be done on the tasks line', () => {
+    const now = Date.parse('2026-11-12T12:00:00.000Z');
+    const eta = { leftMs: 25 * 60_000, doneAt: new Date(now + 25 * 60_000).toISOString() };
+    render(<TaskLayers now={now} tasks={tasks} eta={eta} onSkip={vi.fn()} />);
+
+    expect(screen.getByRole('region', { name: 'Tasks' })).toHaveTextContent(`done about ${localTime(eta.doneAt)}`);
   });
 
   it('keeps files and proof closed until the row is opened', async () => {
     render(<TaskLayers now={0} tasks={tasks} onSkip={vi.fn()} />);
-    await openSettled();
 
     expect(screen.queryByText('file-0.ts')).not.toBeInTheDocument();
     expect(screen.queryByText(/passes/)).not.toBeInTheDocument();
@@ -143,7 +176,7 @@ describe('TaskLayers', () => {
     expect(screen.getByText('parse').tagName).toBe('CODE');
   });
 
-  it('shows the f54 shape: running, waiting, then one folded line for merged and skipped, with real waits', async () => {
+  it('lists a running, waiting and settled plan in one list, with the dependencies of each', () => {
     const run = (id: string, state: RunState, step: string, outcome?: 'merged' | 'skipped') => ({
       key: `run-1-${id}`,
       state,
@@ -165,29 +198,22 @@ describe('TaskLayers', () => {
     render(<TaskLayers now={0} tasks={f54} epic={{ usd: 20, durationMs: 1000 }} ownUsd={5} onSkip={vi.fn()} />);
 
     const region = screen.getByRole('region', { name: 'Tasks' });
-    expect(region).not.toHaveTextContent('Stage');
-    expect(within(region).getByText('13 tasks, 6 merged, 1 skipped · $15.00')).toBeInTheDocument();
-    expect(region).toHaveTextContent('after r1');
+    expect(region).toHaveTextContent('13 tasks6 merged · 3 running · 3 waiting · 1 skipped');
+    expect(region).toHaveTextContent('after m1, r1');
     expect(region).toHaveTextContent('after r2, r3');
     expect(region).toHaveTextContent('waiting for a free slot');
-    expect(region).not.toHaveTextContent('after m');
-    const titles = () =>
-      within(region)
-        .getAllByText(/^Title [rwms]\d$/)
-        .map((node) => node.textContent);
-    expect(titles()).toEqual(['Title r1', 'Title r2', 'Title r3', 'Title w1', 'Title w2', 'Title w3']);
-
-    await userEvent
-      .setup({ delay: null })
-      .click(screen.getByRole('button', { name: '13 tasks, 6 merged, 1 skipped · $15.00' }));
-
-    expect(titles().slice(6)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 's1'].map((id) => `Title ${id}`));
+    const titles = within(region)
+      .getAllByText(/^Title [rwms]\d$/)
+      .map((node) => node.textContent);
+    expect(titles).toEqual(
+      ['r1', 'r2', 'r3', 'w1', 'w2', 'w3', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 's1'].map((id) => `Title ${id}`),
+    );
   });
 
-  it('puts the agent time in the tooltip of the summary', async () => {
+  it('puts the agent time in the tooltip of the money in tasks', async () => {
     render(<TaskLayers now={0} tasks={tasks} epic={{ usd: 9, durationMs: 1000 }} ownUsd={2.75} onSkip={vi.fn()} />);
 
-    await userEvent.setup({ delay: null }).hover(screen.getByText('7 tasks, 4 merged · $6.25'));
+    await userEvent.setup({ delay: null }).hover(screen.getByText('$6.25'));
 
     expect(await screen.findByRole('tooltip')).toHaveTextContent('agents worked 4m 25s');
   });
@@ -259,7 +285,7 @@ describe('TaskLayers', () => {
     expect(sentence.parentElement).not.toBe(screen.getByText('Title t3').parentElement);
   });
 
-  it('says once which tasks a waiting task waits for, by id and without titles', () => {
+  it('says once which tasks a task depends on, by id and without titles', () => {
     const waiting = task('t6', { depends: ['t3', 't1'], status: 'waiting', waitsFor: ['Title t3'], run: undefined });
     render(<TaskLayers now={0} tasks={[tasks[0], tasks[2], waiting]} onSkip={vi.fn()} />);
 
@@ -312,55 +338,16 @@ describe('TaskLayers', () => {
     expect(onSkip).toHaveBeenCalledWith('t5');
   });
 
-  it('shows the merge queue and the decisions, and hides them when empty', () => {
+  it('shows the merge queue, and hides it when empty', () => {
     const { rerender } = render(
-      <TaskLayers
-        now={0}
-        tasks={tasks}
-        mergeQueue={[{ id: 't3', title: 'Send it' }]}
-        decisions={[
-          {
-            task: 'Store times',
-            at: '2026-11-21T08:18:04.107Z',
-            text: 'use `UTC`',
-            taskId: 'a',
-            item: 'r1',
-          },
-        ]}
-        onSkip={vi.fn()}
-      />,
+      <TaskLayers now={0} tasks={tasks} mergeQueue={[{ id: 't3', title: 'Send it' }]} onSkip={vi.fn()} />,
     );
 
     expect(within(screen.getByRole('region', { name: 'Merge queue' })).getByText('Send it')).toBeInTheDocument();
-    const decisions = screen.getByRole('region', { name: 'Decisions' });
-    expect(decisions).toHaveTextContent('Decisions');
-    expect(within(decisions).getByText('UTC').tagName).toBe('CODE');
-    expect(decisions).toHaveTextContent(`Store times · ${when('2026-11-21T08:18:04.107Z')} · use UTC`);
-    expect(decisions).not.toHaveTextContent('2026-11-21T08');
-    expect(decisions).not.toHaveTextContent('r1');
-    expect(within(decisions).getByLabelText('task a · decision r1 · 2026-11-21T08:18:04.107Z')).toBeInTheDocument();
 
     rerender(<TaskLayers now={0} tasks={tasks} onSkip={vi.fn()} />);
 
     expect(screen.queryByRole('region', { name: 'Merge queue' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Decisions' })).not.toBeInTheDocument();
-  });
-
-  it('leaves the time out of a decision with none, and folds more than six decisions', async () => {
-    const decisions = Array.from({ length: 7 }, (_, index) => ({
-      task: 'Plan',
-      at: null,
-      text: `choice ${index}`,
-      taskId: '',
-      item: null,
-    }));
-    render(<TaskLayers now={0} tasks={tasks} decisions={decisions} onSkip={vi.fn()} />);
-    const region = screen.getByRole('region', { name: 'Decisions' });
-
-    expect(region).toHaveTextContent('Plan · choice 0');
-    expect(region).not.toHaveTextContent('choice 6');
-    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'Show all' }));
-    expect(region).toHaveTextContent('choice 6');
   });
 
   it('gives the same task order in the run list and in the Tasks section', async () => {
@@ -411,7 +398,6 @@ describe('TaskLayers', () => {
       status: run.task.status,
     });
     render(<TaskLayers now={0} tasks={[planned(third), planned(second, ['A']), planned(merged)]} onSkip={vi.fn()} />);
-    await openSettled();
 
     expect(inList).toEqual(['Task B', 'Task C', 'Task A']);
     expect(titles()).toEqual(inList);
@@ -509,7 +495,6 @@ describe('TaskLayers', () => {
     const waiting = task('t6', { status: 'waiting', waitsFor: [], run: undefined, eta: eta(45) });
     const merged = task('t2', { eta: eta(10) });
     render(<TaskLayers tasks={[merged, running, waiting]} now={now} onSkip={vi.fn()} />);
-    await openSettled();
 
     const rows = screen.getAllByRole('listitem');
     const rowOf = (title: string) => rows.find((row) => row.textContent?.includes(title))!;

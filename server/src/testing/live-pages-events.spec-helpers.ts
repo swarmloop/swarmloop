@@ -61,7 +61,7 @@ export function repeatedItems(first: DoneLatelyItem[], parts: ListPart<DoneLatel
   for (const part of parts) {
     if ('items' in part) {
       found.push('a whole list');
-    } else {
+    } else if ('changed' in part) {
       const held = new Map(items.map((item) => [item.key, JSON.stringify(item)]));
       for (const item of part.changed) {
         if (held.get(item.key) === JSON.stringify(item)) found.push(`${item.key} unchanged`);

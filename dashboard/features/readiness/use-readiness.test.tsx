@@ -1,12 +1,14 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReadinessItem } from '@contract/views/readiness';
-import { ApiError } from '../../lib/api';
 import { getReadiness } from '../../lib/endpoints/endpoints';
+import { receive } from '../../test/environment/fake-socket';
 import { QueryWrapper } from '../../test/render/query-wrapper';
+import { LiveBridgeProvider } from '../shell';
 import { ReadinessProvider, useReadiness } from './use-readiness';
 
 vi.mock('../../lib/endpoints/endpoints', () => ({ getReadiness: vi.fn() }));
+vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 const item = (id: ReadinessItem['id'], status: ReadinessItem['status']): ReadinessItem => ({
   id,
@@ -32,9 +34,11 @@ function Probe() {
 
 function renderProbe(): void {
   render(
-    <ReadinessProvider>
-      <Probe />
-    </ReadinessProvider>,
+    <LiveBridgeProvider>
+      <ReadinessProvider>
+        <Probe />
+      </ReadinessProvider>
+    </LiveBridgeProvider>,
     { wrapper: QueryWrapper },
   );
 }
@@ -74,30 +78,69 @@ describe('useReadiness', () => {
     expect(screen.getByText('blocker: none')).toBeInTheDocument();
   });
 
-  it('refreshes every minute and on window focus, and keeps the last report when a refresh fails', async () => {
+  it('reads once on mount and asks for no request in the next minutes', async () => {
     vi.useFakeTimers();
     vi.mocked(getReadiness).mockReset();
-    const disk = item('disk', 'fail');
-    vi.mocked(getReadiness)
-      .mockResolvedValueOnce({ items: [disk], checkedAt: CHECKED_AT })
-      .mockResolvedValueOnce({ items: [disk, item('docker', 'ok')], checkedAt: CHECKED_AT })
-      .mockResolvedValueOnce({ items: [disk, item('docker', 'ok'), item('images', 'ok')], checkedAt: CHECKED_AT });
+    vi.mocked(getReadiness).mockResolvedValue({ items: [item('disk', 'fail')], checkedAt: CHECKED_AT });
     renderProbe();
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(screen.getByText('items: 1')).toBeInTheDocument();
-    await act(() => vi.advanceTimersByTimeAsync(59_000));
-    expect(screen.getByText('items: 1')).toBeInTheDocument();
-    await act(() => vi.advanceTimersByTimeAsync(2_000));
-    expect(screen.getByText('items: 2')).toBeInTheDocument();
-    await act(async () => {
-      fireEvent.focus(window);
+    await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
       window.dispatchEvent(new Event('visibilitychange'));
-      await vi.advanceTimersByTimeAsync(0);
     });
-    expect(screen.getByText('items: 3')).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(getReadiness).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies the parts of the report that the socket sends', async () => {
+    vi.mocked(getReadiness).mockReset();
+    vi.mocked(getReadiness).mockResolvedValue({ items: [item('disk', 'ok')], checkedAt: CHECKED_AT });
+    renderProbe();
+    expect(await screen.findByText('blocker: none')).toBeInTheDocument();
+
+    const later = '2026-01-01T00:01:00.000Z';
+    act(() =>
+      receive('readiness', {
+        part: { changed: { items: [item('disk', 'fail'), item('docker', 'ok')], checkedAt: later }, removed: [] },
+      }),
+    );
+    expect(await screen.findByText('blocker: disk')).toBeInTheDocument();
+    expect(screen.getByText('items: 2')).toBeInTheDocument();
+    expect(screen.getByText(`checkedAt: ${later}`)).toBeInTheDocument();
+    expect(getReadiness).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the built report when a part fills the empty first one', async () => {
+    vi.mocked(getReadiness).mockReset();
+    vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: null });
+    renderProbe();
+    expect(await screen.findByText('loading: true')).toBeInTheDocument();
+
+    act(() =>
+      receive('readiness', {
+        part: { changed: { items: [item('docker', 'fail')], checkedAt: CHECKED_AT }, removed: [] },
+      }),
+    );
+    expect(await screen.findByText('items: 1')).toBeInTheDocument();
+    expect(screen.getByText('loading: false')).toBeInTheDocument();
+    expect(getReadiness).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads again after a reconnect, and keeps the last report when that read fails', async () => {
+    vi.mocked(getReadiness).mockReset();
+    vi.mocked(getReadiness).mockResolvedValueOnce({ items: [item('disk', 'fail')], checkedAt: CHECKED_AT });
+    renderProbe();
+    expect(await screen.findByText('blocker: disk')).toBeInTheDocument();
+    act(() => receive('connect'));
+    expect(getReadiness).toHaveBeenCalledTimes(1);
+
     vi.mocked(getReadiness).mockRejectedValue(new Error('boom'));
-    await act(() => vi.advanceTimersByTimeAsync(61_000));
-    expect(screen.getByText('refreshFailed: true')).toBeInTheDocument();
+    act(() => receive('disconnect'));
+    act(() => receive('connect'));
+    expect(await screen.findByText('refreshFailed: true')).toBeInTheDocument();
+    expect(getReadiness).toHaveBeenCalledTimes(2);
     expect(screen.getByText('blocker: disk')).toBeInTheDocument();
     expect(screen.getByText(`checkedAt: ${CHECKED_AT}`)).toBeInTheDocument();
     expect(screen.queryByText('error: boom')).not.toBeInTheDocument();
@@ -114,34 +157,6 @@ describe('useReadiness', () => {
     vi.mocked(getReadiness).mockResolvedValue({ items: [item('docker', 'ok')], checkedAt: null });
     renderProbe();
     expect(await screen.findByText('items: 1')).toBeInTheDocument();
-    expect(screen.getByText('loading: false')).toBeInTheDocument();
-  });
-
-  it('retries sooner than a minute while the server is busy', async () => {
-    vi.useFakeTimers();
-    vi.mocked(getReadiness).mockReset();
-    vi.mocked(getReadiness)
-      .mockRejectedValueOnce(new ApiError(503, 'The server is busy, retrying', true))
-      .mockResolvedValue({ items: [item('docker', 'ok')], checkedAt: CHECKED_AT });
-    renderProbe();
-    await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(screen.getByText('error: The server is busy, retrying')).toBeInTheDocument();
-    await act(() => vi.advanceTimersByTimeAsync(5_000));
-    expect(screen.getByText('items: 1')).toBeInTheDocument();
-    expect(screen.queryByText('error: The server is busy, retrying')).not.toBeInTheDocument();
-  });
-
-  it('asks again within seconds after the first empty report, then shows the built one', async () => {
-    vi.useFakeTimers();
-    vi.mocked(getReadiness).mockReset();
-    vi.mocked(getReadiness)
-      .mockResolvedValueOnce({ items: [], checkedAt: null })
-      .mockResolvedValue({ items: [item('docker', 'fail')], checkedAt: '2026-11-13T10:00:00Z' });
-    renderProbe();
-    await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(screen.getByText('loading: true')).toBeInTheDocument();
-    await act(() => vi.advanceTimersByTimeAsync(5_000));
-    expect(screen.getByText('items: 1')).toBeInTheDocument();
     expect(screen.getByText('loading: false')).toBeInTheDocument();
   });
 });

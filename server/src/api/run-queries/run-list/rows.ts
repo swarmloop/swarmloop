@@ -17,6 +17,7 @@ import type { LiveChange } from '../../../live/change';
 import { PipelineService } from '../../../pipeline/pipeline.service';
 import { EtaSummary } from '../../../pipeline/eta-summary';
 import { ALL_PARTS, CLAIM_PARTS, parentPartsOf, partsOf, touchesParent, type RowPart } from './change-parts';
+import { newestFirst } from './changes';
 import { RowAssembly } from './row-assembly';
 import type { KeptRun } from './row-parts';
 
@@ -41,6 +42,8 @@ export class RunListRows implements OnModuleDestroy {
   private readonly moved = new Set<string>();
   /** Runs any re-read forgot; only `update` reports and drains them, so a page read cannot swallow a removal. */
   private readonly gone = new Set<string>();
+  /** The rows as the last read or update left them, by key. */
+  private readonly current = new Map<string, RunSummary>();
   private built = false;
   private tail: Promise<unknown> = Promise.resolve();
   private stop: (() => void) | undefined;
@@ -82,10 +85,18 @@ export class RunListRows implements OnModuleDestroy {
       const table = await this.etaSummary.table();
       await this.refresh(phases);
       await this.refreshSpend();
-      return { view: { runs: this.assembly.rowsOf([...this.assembly.kept.values()], table) } };
+      const runs = this.assembly.rowsOf([...this.assembly.kept.values()], table);
+      this.current.clear();
+      for (const row of runs) this.current.set(row.key, row);
+      return { view: { runs } };
     });
     this.tail = next.catch(() => undefined);
     return next;
+  }
+
+  /** The rows as the last read or update left them, newest first, with no read; null before the list was built. */
+  latest(): RunSummary[] | null {
+    return this.built ? [...this.current.values()].sort(newestFirst) : null;
   }
 
   /**
@@ -110,6 +121,8 @@ export class RunListRows implements OnModuleDestroy {
       }
       const entries = [...wanted].map((key) => this.assembly.kept.get(key) as KeptRun);
       const rows = await phases.time('assemble', () => Promise.resolve(this.assembly.rowsOf(entries, table)));
+      for (const key of removed) this.current.delete(key);
+      for (const row of rows) this.current.set(row.key, row);
       this.moved.clear();
       this.touched.clear();
       this.gone.clear();
@@ -119,10 +132,21 @@ export class RunListRows implements OnModuleDestroy {
     return next;
   }
 
+  /** Hears the changes of runs, and a spend as the write of the run's cost, which re-reads its figures and touches its parent's row. */
+  private listen(): (() => void) | undefined {
+    const live = this.live;
+    if (!live) return undefined;
+    const stops = [
+      live.onChanged((change) => this.mark(change)),
+      live.onSpend((key) => this.mark({ kind: 'run', key, columns: ['spentUsd'] })),
+    ];
+    return () => stops.forEach((stop) => stop());
+  }
+
   private async refresh(phases: PhaseTimes): Promise<void> {
     if (!this.built) {
       // Changes are heard from the first read on: that read builds every row, so nothing earlier matters.
-      this.stop ??= this.live?.onChanged((change) => this.mark(change));
+      this.stop ??= this.listen();
       this.dirty.clear();
       this.touching.clear();
       this.feeding.clear();

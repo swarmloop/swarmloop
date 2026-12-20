@@ -4,10 +4,9 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
-import type { RunCheckFileView } from '@contract/documents/run-files';
+import type { RunCheckFileView, RunFilesView } from '@contract/documents/run-files';
 import { fileUrl } from '../../../../../components/images/file-url';
 import { ImageThumbs } from '../../../../../components/images/image-thumbs';
-import { useRunFiles } from './use-run-files';
 
 const WORD: Record<RunCheckFileView['kind'], string> = { image: 'Screenshot', video: 'Video', trace: 'Trace' };
 
@@ -15,20 +14,17 @@ const label = (file: RunCheckFileView): string => `${WORD[file.kind]}: ${file.na
 
 /** The screenshots, videos and traces one check command kept as files of the run; nothing when it kept none. */
 export function CheckFiles({
-  runKey,
-  revision,
+  files,
   attempt,
   repo,
   command,
 }: {
-  runKey: string;
-  revision: string;
+  files: RunFilesView;
   attempt: number;
   repo: string;
   command: string;
 }): ReactElement | null {
-  const files = useRunFiles(runKey, revision);
-  const mine = (files?.checkFiles ?? []).filter(
+  const mine = files.checkFiles.filter(
     (file) => file.attempt === attempt && file.repo === repo && file.command === command,
   );
   if (mine.length === 0) {

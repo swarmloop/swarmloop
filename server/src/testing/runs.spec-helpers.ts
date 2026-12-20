@@ -41,6 +41,7 @@ import { RunAnswersService } from '../api/run-commands/run-answers.service';
 import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { RunSubtaskCommandsService } from '../api/run-commands/run-subtask-commands.service';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
+import { RunFiles } from '../api/files/run-files';
 import { RunListRows } from '../api/run-queries/run-list/rows';
 import { EtaSummary } from '../pipeline/eta-summary';
 import { RunReport } from '../steps/shared/reports/run-report';
@@ -86,6 +87,7 @@ export async function boot(
     imports: [SwarmloopConfigModule.forRoot(join(root, '.env')), HistoryModule, LiveModule, AuthModule],
     providers: [
       RunQueriesService,
+      RunFiles,
       QuestionHolds,
       QuestionPassOn,
       RunListRows,
@@ -177,7 +179,6 @@ export function visit(step: string, status: string): VisitDraft {
     tokensOut: 0,
     usd: 0,
     samples: [],
-    httpCalls: [],
     document: null,
     resumed: false,
   };

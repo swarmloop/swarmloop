@@ -18,6 +18,7 @@ import {
   RequirementEntity,
 } from './backlog.entities';
 import { messageWritersOn, type BacklogMessageRecord, type BacklogTurnRecord } from './rows/message-writers';
+import { touchBacklog } from './rows/change-times';
 import { saveRow } from './rows/save-row';
 import { taskFilesKey } from './task-files-key';
 import { TASK_RUN_COLUMNS } from './rows/task-run-columns';
@@ -44,7 +45,14 @@ export interface BacklogRecord {
   mergeMode: MergeMode;
   paused: boolean;
   createdAt: string;
+  /** When the backlog, one of its runs or one of its milestones last changed; the writes of those move it, never `saveBacklog`. */
+  changedAt: string;
+  /** When the newest message of its planner chat was written; null while there is none. */
+  lastMessageAt: string | null;
 }
+
+/** What `saveBacklog` takes: the record without the change times, which only the writes that move them set. */
+export type BacklogInput = Omit<BacklogRecord, 'changedAt' | 'lastMessageAt'>;
 
 export interface MilestoneRecord {
   id?: number;
@@ -86,7 +94,7 @@ export interface BacklogEventRecord {
 
 /** The writes of a backlog, and the reads its actions use; the same ones run alone or inside one transaction. */
 export interface BacklogWriters {
-  saveBacklog(record: BacklogRecord): Promise<BacklogRecord>;
+  saveBacklog(record: BacklogInput): Promise<BacklogRecord>;
   saveMilestone(record: MilestoneRecord): Promise<MilestoneRecord>;
   saveRequirement(record: RequirementRecord): Promise<RequirementRecord>;
   saveTask(record: BacklogTaskInput): Promise<BacklogTaskRecord>;
@@ -107,11 +115,21 @@ export interface BacklogWriters {
 }
 
 export function toBacklog(row: BacklogEntity): BacklogRecord {
-  return { ...row, repositories: JSON.parse(row.repositories) as string[], mergeMode: row.mergeMode as MergeMode };
+  return {
+    ...row,
+    repositories: JSON.parse(row.repositories) as string[],
+    mergeMode: row.mergeMode as MergeMode,
+    changedAt: row.changedAt ?? row.createdAt,
+  };
 }
 
-function fromBacklog(record: BacklogRecord): BacklogEntity {
-  return { id: record.id as number, ...record, repositories: JSON.stringify(record.repositories) };
+/** The columns `saveBacklog` writes: the change times are left to `touchBacklog` and `noteMessage`, so a stale record never moves them back. */
+function fromBacklog(
+  record: BacklogInput & Partial<BacklogRecord>,
+): Omit<BacklogEntity, 'changedAt' | 'lastMessageAt'> {
+  // A record read earlier carries the times it read; they are never written back.
+  const { changedAt: _changed, lastMessageAt: _message, ...fields } = record;
+  return { id: record.id as number, ...fields, repositories: JSON.stringify(record.repositories) };
 }
 
 export function toMilestone(row: MilestoneEntity): MilestoneRecord {
@@ -251,6 +269,7 @@ async function saveTaskRun(
     });
     writeRunState(run, { status: 'waiting', currentStep: 'requirements', reason: plannedReason(record.note), at });
     run = await manager.save(RunEntity, run);
+    await touchBacklog(manager, run.backlogId, run.updatedAt);
     await manager.insert(FlowEntity, {
       runId: run.id,
       phases: JSON.stringify(normalizePhases()),
@@ -287,16 +306,23 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
     (await manager.find(MilestoneEntity, { where: { backlogId }, order: { number: 'ASC' } })).map(toMilestone);
   return {
     async saveBacklog(record) {
-      return toBacklog(await saveRow(manager, BacklogEntity, fromBacklog(record)));
+      const saved = await saveRow<BacklogEntity, 'changedAt' | 'lastMessageAt'>(
+        manager,
+        BacklogEntity,
+        fromBacklog(record),
+      );
+      // A new backlog starts changed when it was created.
+      if (!record.id) await touchBacklog(manager, saved.id, record.createdAt);
+      return toBacklog(await manager.findOneByOrFail(BacklogEntity, { id: saved.id }));
     },
     async saveMilestone(record) {
-      return toMilestone(
-        await saveRow(manager, MilestoneEntity, {
-          ...record,
-          queuedAfterId: record.queuedAfterId ?? null,
-          id: record.id as number,
-        }),
-      );
+      const saved = await saveRow(manager, MilestoneEntity, {
+        ...record,
+        queuedAfterId: record.queuedAfterId ?? null,
+        id: record.id as number,
+      });
+      if (!record.id) await touchBacklog(manager, record.backlogId, record.createdAt);
+      return toMilestone(saved);
     },
     async saveRequirement(record) {
       return toRequirement(await saveRow(manager, RequirementEntity, { ...record, id: record.id as number }));

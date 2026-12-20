@@ -1,39 +1,27 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { overviewScopes } from '../../test/fixtures/overview-scopes';
-import {
-  Links,
-  MilestoneHeading,
-  MoneyTiles,
-  SeeAllLink,
-  SentBack,
-  StateChips,
-  TaskRing,
-  TimeBlock,
-  useScope,
-  WorkingNow,
-} from './index';
-import { BacklogSwitch } from '../../components/ui/progress/backlog-switch';
-import { MilestoneSwitch } from '../../components/ui/progress/milestone-switch';
+import { Links, MoneyTiles, ScopeCounts, SeeAllLink, SentBack, TimeBlock, useScope, WorkingNow } from './index';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/',
   useSearchParams: () => new URLSearchParams('backlog=swarmloop'),
 }));
 
+vi.mock('../shell/use-selected-backlog', () => ({
+  useSelectedBacklog: () => ({ name: 'swarmloop', backlogs: [], select: vi.fn() }),
+}));
+
 const scopes = overviewScopes();
 
 function Overview() {
-  const { scope, milestone, setBacklog, setMilestone } = useScope(scopes);
+  const { scope, milestone } = useScope(scopes);
   if (scope === null) return null;
   const block = milestone?.block ?? scope.all;
   return (
     <>
-      <BacklogSwitch scopes={scopes} selected={scope} onSelect={setBacklog} />
-      <MilestoneSwitch scope={scope} selected={milestone} onSelect={setMilestone} />
-      <MilestoneHeading scope={scope} milestone={milestone} />
-      <StateChips scope={scope} />
-      <TaskRing tasks={block.tasks} />
+      <h1>{milestone?.title ?? scope.backlog}</h1>
+      <ScopeCounts tasks={block.tasks} />
       <TimeBlock time={block.time} />
       <MoneyTiles money={block.money} />
       <SentBack sentBack={block.sentBack} />
@@ -46,8 +34,7 @@ describe('the Overview parts together', () => {
   it('show the backlog and milestone the URL selects, from one scope', () => {
     render(<Overview />);
     expect(screen.getByRole('heading', { level: 1, name: 'One look' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'swarmloop 85%' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('17 of 20 merged')).toBeInTheDocument();
+    expect(screen.getByText(/of them epics with/)).toHaveTextContent('20 tasks, 3 of them epics with 14 subtasks');
     expect(screen.getByRole('heading', { name: 'Sent back before main' })).toBeInTheDocument();
     expect(screen.getByText('Sync the deal stages')).toBeInTheDocument();
   });

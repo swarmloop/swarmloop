@@ -3,7 +3,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBacklog } from '../../lib/endpoints/backlog-endpoints';
-import { createRepository, getCommand, listProjects, listRemote, refreshRemote } from '../../lib/endpoints/endpoints';
+import { createRepository, listProjects, listRemote, refreshRemote } from '../../lib/endpoints/endpoints';
 import { backlogView } from '../../test/fixtures/backlog-fixtures';
 import { receive } from '../../test/environment/fake-socket';
 import { LiveBridgeProvider } from '../shell';
@@ -12,7 +12,6 @@ import { NewBacklogDialog } from './new-backlog-dialog';
 vi.mock('../../lib/endpoints/backlog-endpoints', () => ({ createBacklog: vi.fn() }));
 vi.mock('../../lib/endpoints/endpoints', () => ({
   createRepository: vi.fn(),
-  getCommand: vi.fn(),
   listProjects: vi.fn(),
   listRemote: vi.fn(),
   refreshRemote: vi.fn(),
@@ -65,20 +64,29 @@ describe('NewBacklogDialog', () => {
       loading: false,
       error: null,
     });
-    vi.mocked(createRepository).mockResolvedValue({ commandId: 'c1' });
-    vi.mocked(getCommand).mockResolvedValue({
-      commandId: 'c1',
-      type: 'create-repository',
-      state: 'succeeded',
-      error: null,
-      value: {
-        host: 'github',
-        owner: 'acme',
-        name: 'payments',
-        visibility: 'private',
-        defaultBranch: 'main',
-        cloned: true,
-      },
+    vi.mocked(createRepository).mockImplementation(async () => {
+      act(() =>
+        receive('command', {
+          commandId: 'c1',
+          part: {
+            view: {
+              commandId: 'c1',
+              type: 'create-repository',
+              state: 'succeeded',
+              error: null,
+              value: {
+                host: 'github',
+                owner: 'acme',
+                name: 'payments',
+                visibility: 'private',
+                defaultBranch: 'main',
+                cloned: true,
+              },
+            },
+          },
+        }),
+      );
+      return { commandId: 'c1' };
     });
     vi.mocked(createBacklog).mockResolvedValue(backlogView({ name: 'checkout' }));
     render(<NewBacklogDialog open onClose={vi.fn()} />);
@@ -143,8 +151,7 @@ describe('NewBacklogDialog', () => {
       visibility: 'private' as const,
       defaultBranch: 'main',
     };
-    vi.mocked(listRemote).mockResolvedValue({ ...list, repositories: [{ ...created, cloned: true }] });
-    act(() => receive('command', { commandId: 'c1', state: 'succeeded' }));
+    act(() => receive('remote', { part: { changed: { repositories: [{ ...created, cloned: true }] }, removed: [] } }));
 
     expect(await screen.findByText('payments already exists')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();

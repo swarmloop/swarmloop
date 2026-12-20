@@ -125,14 +125,14 @@ export class FakeCodeHost {
 
   readMergeMethods(): Answer<'readMergeMethods'> {
     this.guard();
-    return Promise.resolve({ methods: [...(this.settings.mergeMethods ?? DEFAULT_MERGE_METHODS)], httpCalls: [] });
+    return Promise.resolve({ methods: [...(this.settings.mergeMethods ?? DEFAULT_MERGE_METHODS)] });
   }
 
   readAuthor(login: string): Answer<'readAuthor'> {
     this.guard();
     const { author } = this.settings;
     const answer = author === 'none' ? { name: null, email: null } : (author ?? noReply(login));
-    return Promise.resolve({ ...answer, httpCalls: [] });
+    return Promise.resolve({ ...answer });
   }
 
   matchesOrigin(origin: string): boolean {
@@ -146,7 +146,7 @@ export class FakeCodeHost {
   findMergeRequest(query: MergeRequestQuery): Answer<'findMergeRequest'> {
     this.guard();
     const found = [...this.requests.values()].find((item) => item.source === query.source);
-    return Promise.resolve({ record: found ? this.record(found) : null, httpCalls: [] });
+    return Promise.resolve({ record: found ? this.record(found) : null });
   }
 
   openMergeRequest(draft: MergeRequestDraft): Answer<'openMergeRequest'> {
@@ -169,19 +169,19 @@ export class FakeCodeHost {
       source: draft.source,
     };
     this.requests.set(iid, record);
-    return Promise.resolve({ record: this.record(record), draftsUnavailable: false, httpCalls: [] });
+    return Promise.resolve({ record: this.record(record), draftsUnavailable: false });
   }
 
   setDraft(_project: string, iid: number, draft: boolean): Answer<'setDraft'> {
     this.guard();
     this.request(iid).draft = draft;
-    return Promise.resolve({ httpCalls: [] });
+    return Promise.resolve();
   }
 
   updateMergeRequest(_project: string, iid: number, summary: string): Answer<'updateMergeRequest'> {
     this.guard();
     this.request(iid).summary = summary;
-    return Promise.resolve({ httpCalls: [] });
+    return Promise.resolve();
   }
 
   readMergeRequest(
@@ -192,7 +192,6 @@ export class FakeCodeHost {
     sha: string | null;
     conflicts: boolean;
     draft: boolean;
-    httpCalls: [];
   }> {
     this.guard();
     const sha = this.merged.get(iid) ?? null;
@@ -201,7 +200,6 @@ export class FakeCodeHost {
       sha,
       conflicts: this.conflicting || this.mergeTree(iid) === null,
       draft: this.requests.get(iid)?.draft ?? false,
-      httpCalls: [],
     });
   }
 
@@ -216,7 +214,6 @@ export class FakeCodeHost {
       head: source && this.onOrigin(source) ? git(this.clone, ['rev-parse', `origin/${source}`]) : '',
       mergeability: this.conflicting || this.mergeTree(iid) === null ? 'conflicting' : 'clean',
       blockedBy: null,
-      httpCalls: [],
     });
   }
 
@@ -226,12 +223,12 @@ export class FakeCodeHost {
     const branch = this.defaultBranch ?? this.feature;
     const sha = git(this.clone, ['rev-parse', `origin/${branch}`]);
     if (this.mainPasses) this.ci.pass(sha);
-    return Promise.resolve({ branch, sha, httpCalls: [] });
+    return Promise.resolve({ branch, sha });
   }
 
   readBranchHead(ref: PipelineRef): Answer<'readBranchHead'> {
     this.guard();
-    return Promise.resolve({ sha: this.originHead(ref.ref) ?? ref.sha ?? '', httpCalls: [] });
+    return Promise.resolve({ sha: this.originHead(ref.ref) ?? ref.sha ?? '' });
   }
 
   mergeRequestState(_project: string, iid: number): Answer<'mergeRequestState'> {
@@ -243,7 +240,7 @@ export class FakeCodeHost {
       : this.closed.has(iid)
         ? { state: 'closed' as const, by: null, at }
         : { state: 'open' as const };
-    return Promise.resolve({ ...state, httpCalls: [] });
+    return Promise.resolve({ ...state });
   }
 
   /**
@@ -267,7 +264,7 @@ export class FakeCodeHost {
     this.merged.set(iid, sha);
     if (this.mainPasses) this.ci.pass(sha);
     this.recordLanding(iid, tip);
-    return Promise.resolve({ sha, httpCalls: [] });
+    return Promise.resolve({ sha });
   }
 
   /** The tree of the request's branch merged onto the feature tip. The tip's tree when the branch is not on origin, null on a conflict. */
@@ -324,17 +321,17 @@ export class FakeCodeHost {
 
   closeMergeRequest(): Answer<'closeMergeRequest'> {
     this.guard();
-    return Promise.resolve({ httpCalls: [] });
+    return Promise.resolve();
   }
 
   deleteBranch(): Answer<'deleteBranch'> {
     this.guard();
-    return Promise.resolve({ httpCalls: [] });
+    return Promise.resolve();
   }
 
   readBranchPipeline(ref: { sha?: string; ref?: string }): Answer<'readBranchPipeline'> {
     this.guard();
-    return Promise.resolve({ snapshot: this.ci.snapshot(ref.sha, ref.ref), httpCalls: [] });
+    return Promise.resolve({ snapshot: this.ci.snapshot(ref.sha, ref.ref) });
   }
 
   ciEnabled(): Promise<boolean> {
@@ -344,7 +341,7 @@ export class FakeCodeHost {
 
   readBranchHasPipeline(ref: { ref?: string }): Answer<'readBranchHasPipeline'> {
     this.guard();
-    return Promise.resolve({ found: this.ci.snapshot(undefined, ref.ref) !== null, httpCalls: [] });
+    return Promise.resolve({ found: this.ci.snapshot(undefined, ref.ref) !== null });
   }
 
   /** What a host says when no run started: a closed request or a merge conflict, else nothing. */
@@ -356,7 +353,7 @@ export class FakeCodeHost {
         ? 'merge-conflict'
         : undefined;
     const reason = code === 'closed' ? 'merge request is closed' : 'merge request has a conflict';
-    return Promise.resolve(code ? { reason, code, httpCalls: [] } : { reason: null, httpCalls: [] });
+    return Promise.resolve(code ? { reason, code } : { reason: null });
   }
 
   startPipeline(ref: PipelineRef, reason: string): Answer<'startPipeline'> {
@@ -364,28 +361,28 @@ export class FakeCodeHost {
     this.nudged.push(ref);
     this.nudgeNotes.push(reason);
     this.ci.nudge(ref.sha);
-    return Promise.resolve({ httpCalls: [] });
+    return Promise.resolve();
   }
 
   readJobTrace(): Answer<'readJobTrace'> {
     this.guard();
-    return Promise.resolve({ trace: this.ci.trace(), httpCalls: [] });
+    return Promise.resolve({ trace: this.ci.trace() });
   }
 
   rerunFailedJobs(project: string, id: number): Answer<'rerunFailedJobs'> {
     this.guard();
     this.reruns.push({ project, id });
-    return Promise.resolve({ httpCalls: [] });
+    return Promise.resolve();
   }
 
   cancelPipeline(): Answer<'cancelPipeline'> {
     this.guard();
-    return Promise.resolve({ httpCalls: [] });
+    return Promise.resolve();
   }
 
   readRunNotes(): Answer<'readRunNotes'> {
     this.guard();
-    return Promise.resolve({ notes: this.ci.notes, httpCalls: [] });
+    return Promise.resolve({ notes: this.ci.notes });
   }
 
   private guard(): void {

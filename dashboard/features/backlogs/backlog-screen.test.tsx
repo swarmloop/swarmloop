@@ -49,18 +49,23 @@ vi.mock('../../lib/live', async () => (await import('../../test/environment/fake
 vi.mock('../shell', async () => {
   const bridge = await import('../shell/use-live-bridge');
   const { useOnReconnect } = await import('../shell/live/use-on-reconnect');
+  const { useSession } = await import('../shell/account/use-session');
   const { useCommandOutcome } = await import('../shell/live/use-command-outcome');
   const { ConfirmDialog } = await import('../shell/confirm-dialog');
   const panel = await import('../shell/side-panel/use-side-panel');
   const { SidePanelProvider } = await import('../shell/side-panel/side-panel');
+  const { useBacklogFigures } = await import('../shell/use-backlog-figures');
   return {
     ConfirmDialog,
+    useBacklogFigures,
     SidePanelProvider,
     useSidePanel: panel.useSidePanel,
     usePanelPage: panel.usePanelPage,
     useOnReconnect,
+    useSession,
     useCommandOutcome,
-    useCommandEnds: bridge.useCommandEnds,
+    useLiveMessage: bridge.useLiveMessage,
+    useLiveWatch: bridge.useLiveWatch,
     LiveBridgeProvider: bridge.LiveBridgeProvider,
     useLiveBridge: bridge.useLiveBridge,
     useBacklogEvents: bridge.useBacklogEvents,
@@ -105,13 +110,15 @@ beforeEach(() => {
 describe('BacklogScreen', () => {
   mediaWidth(1280);
 
-  it('shows the switches, the heading beside the card and the Tasks tab with the three sections', async () => {
+  it('shows the milestone switch, the heading beside the card and the Tasks tab with the three sections', async () => {
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
 
     expect(await screen.findByRole('heading', { name: 'One look' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Backlog' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Backlog' })).toBeNull();
     expect(screen.getByRole('group', { name: 'Milestone' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Milestone state' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Milestone heading' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Milestone progress' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Repositories' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /^Tasks/, selected: true })).toBeInTheDocument();
     for (const section of ['RUNNING', 'UP NEXT', 'MERGED']) {
       expect(screen.getByRole('region', { name: section })).toBeInTheDocument();
@@ -196,8 +203,9 @@ describe('BacklogScreen scenario', () => {
     render(<BacklogScreen name={CRM} />, { wrapper: Wrapper });
 
     expect(await screen.findByRole('heading', { name: 'Sales pipeline' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `${CRM} 45%` })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '+ New backlog' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `${CRM} 45%` })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'All backlogs' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '+ New backlog' })).toBeNull();
     expect(screen.getByText(/of 22 merged/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Requirements (7)' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Milestones' order/ })).toBeInTheDocument();
@@ -207,7 +215,7 @@ describe('BacklogScreen scenario', () => {
     expect(window.location.search).toBe('?milestone=2');
     expect(await screen.findByRole('heading', { name: 'Reports' })).toBeInTheDocument();
     expect(screen.getByText('Rebuild the monthly reports.')).toBeInTheDocument();
-    expect(screen.getByText('Not started')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Not started' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Tasks 9' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'All milestones' }));
@@ -230,19 +238,6 @@ describe('BacklogScreen scenario', () => {
     expect(window.location.pathname).toBe(`/backlogs/${CRM}/chat`);
     expect(await screen.findByText('planner decided: Use cards only')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Decisions/ })).not.toBeInTheDocument();
-  });
-
-  it('opens All backlogs on the Overview and another backlog on its own page', async () => {
-    vi.mocked(getBacklog).mockResolvedValue(crmView());
-    const user = userEvent.setup({ delay: null });
-    render(<BacklogScreen name={CRM} />, { wrapper: Wrapper });
-    await screen.findByRole('heading', { name: 'Sales pipeline' });
-
-    await user.click(screen.getByRole('button', { name: 'billing 0%' }));
-    expect(window.location.pathname).toBe('/backlogs/billing');
-
-    await user.click(screen.getByRole('button', { name: 'All backlogs' }));
-    expect(window.location.pathname + window.location.search).toBe('/?backlog=all');
   });
 });
 

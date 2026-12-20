@@ -169,7 +169,6 @@ export class SplitRoute {
       tokensOut: 0,
       usd: 0,
       samples: [sampleSelf(finishedAt)],
-      httpCalls: [],
       document: null,
       resumed: false,
     });

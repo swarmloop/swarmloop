@@ -3,7 +3,9 @@ import type { OverviewMoneyTiles } from '@contract/api';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { money, plural, spanWords } from '../../../lib/format/format';
-import { cardSx, overlineSx } from '../card-style';
+import { CardLabel } from '../../../components/ui/cards/card-label';
+import { FigureCard } from '../../../components/ui/cards/figure-card';
+import { FigureText } from '../../../components/ui/cards/figure-text';
 import { figureSx } from '../figure-style';
 
 interface TileProps {
@@ -16,27 +18,17 @@ interface TileProps {
 
 function Tile({ name, usd, time, sentence }: TileProps): ReactElement {
   return (
-    <Box component="li" sx={{ ...cardSx, overflowWrap: 'anywhere' }}>
-      <Typography component="p" sx={overlineSx}>
-        {name}
-      </Typography>
+    <FigureCard component="li" sx={{ overflowWrap: 'anywhere' }}>
+      <CardLabel>{name}</CardLabel>
       {usd === null ? null : (
-        <Typography
-          component="p"
-          sx={{ ...figureSx, color: 'secondary.main', fontSize: '2.5rem', fontWeight: 500, lineHeight: 1.3, mt: 1 }}
-        >
-          {money(usd)}
-        </Typography>
-      )}
-      {usd === null ? null : (
-        <Typography variant="body2" sx={{ fontWeight: 500, mt: 0.5 }}>
-          {time ?? 'no time yet'}
-        </Typography>
+        <Box sx={{ mt: 1 }}>
+          <FigureText figure={money(usd)} words={time ?? 'no time yet'} color="secondary.main" stacked />
+        </Box>
       )}
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
         {sentence}
       </Typography>
-    </Box>
+    </FigureCard>
   );
 }
 

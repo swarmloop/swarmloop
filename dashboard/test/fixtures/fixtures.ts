@@ -1,5 +1,5 @@
 import type { ConnectionCard, SignInView } from '@contract/people/connections';
-import type { FlowView, HistoryView, RunSummary, StepView } from '@contract/api';
+import type { FlowView, RunSummary, StepView } from '@contract/api';
 import { actionsFor } from '@contract/commands/run-actions';
 import type { RunFilesView, RunImageView } from '@contract/documents/run-files';
 import type { RunState } from '@contract/states/run-state';
@@ -68,7 +68,7 @@ export function flowView(overrides: Partial<FlowView> = {}): FlowView {
     revision: 0,
     dependsOn: [],
     neededBy: [],
-    brief: { text: '', planned: false, instructions: [], task: null, plannerChange: null },
+    brief: { planned: false },
     sentence: 'Run one is running.',
     metrics: {
       status: 'running',
@@ -92,6 +92,7 @@ export function flowView(overrides: Partial<FlowView> = {}): FlowView {
     launches: [],
     projects: [],
     workspace: null,
+    files: { images: [], attachments: [], checkFiles: [] },
     ...overrides,
   };
 }
@@ -179,21 +180,6 @@ export function runFilesView(overrides: Partial<RunFilesView> = {}): RunFilesVie
       { id: 'brief.pdf', name: 'brief.pdf', size: 10, path: '/files/run-1/attachments/brief.pdf' },
     ],
     checkFiles: [],
-    ...overrides,
-  };
-}
-
-export function historyView(overrides: Partial<HistoryView> = {}): HistoryView {
-  return {
-    launches: [],
-    documents: [],
-    files: [],
-    exchanges: [],
-    loops: [],
-    calls: [],
-    samples: [],
-    stats: [],
-    filesRemoved: false,
     ...overrides,
   };
 }

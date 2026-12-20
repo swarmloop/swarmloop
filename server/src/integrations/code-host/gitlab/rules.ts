@@ -7,7 +7,4 @@ export const gitlabRules = {
   pushRejection(lines: string[]): string | undefined {
     return lines.find((line) => line.includes('remote rejected') || line.startsWith('remote: GitLab'));
   },
-  classifyCall(url: string): string | null {
-    return new URL(url).pathname.startsWith('/api/v4/') ? 'gitlab' : null;
-  },
 } satisfies CodeHostRules;

@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { SignInView } from '@contract/people/connections';
+import { applyViewPart } from '@contract/views/live-parts';
 import { getSignIn, startSignIn } from '../../../lib/endpoints/endpoints';
+import { useLiveMessage, useLiveWatch, useOnReconnect } from '../../shell';
 import { messageOf } from './flow-types';
 
-export const SIGN_IN_POLL_MS = 2000;
-
-/** Starts the sign-in once and polls it until it is done or failed. */
+/** Starts the sign-in once and keeps it current with the parts the socket sends until it is done or failed. */
 export function useSignIn(id: string): {
   view: SignInView | null;
   error: string | null;
@@ -27,22 +27,22 @@ export function useSignIn(id: string): {
 
   const session = view?.id;
   const running = view !== null && (view.state === 'waiting' || view.state === 'code');
-  useEffect(() => {
-    if (!session || !running) {
+  useLiveWatch('signIn', session && running ? { id, session } : null);
+  useLiveMessage('signIn', (message) => {
+    if (message.id === id && message.session === session) {
+      setView((held) => (held ? applyViewPart(held, message.part) : null));
+    }
+  });
+  // A reconnect may follow a missed end: read the session once.
+  const reread = useCallback(() => {
+    if (!session) {
       return;
     }
-    let live = true;
-    const timer = setInterval(() => {
-      getSignIn(id, session).then(
-        (next) => live && setView(next),
-        (cause: unknown) => live && setError(messageOf(cause, 'the sign-in could not be read')),
-      );
-    }, SIGN_IN_POLL_MS);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [id, session, running]);
+    getSignIn(id, session).then(setView, (cause: unknown) =>
+      setError(messageOf(cause, 'the sign-in could not be read')),
+    );
+  }, [id, session]);
+  useOnReconnect(reread);
 
   return { view, error, setView };
 }

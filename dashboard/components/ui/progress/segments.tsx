@@ -19,11 +19,14 @@ interface SegmentsProps {
   children?: ReactNode;
   /** The words of the whole, put before the parts in the aria-label. */
   label?: string;
+  /** The height of a bar: thin for the rows of a list. */
+  size?: 'regular' | 'thin';
 }
 
 const RADIUS = 47;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const GAP = 4;
+const BAR_HEIGHT = { regular: 6, thin: 3 } as const;
 
 function wordsOf(label: string | undefined, segments: Segment[]): string {
   const parts = segments.map((segment) => segment.text ?? `${segment.label} ${segment.value}`).join(', ');
@@ -72,14 +75,14 @@ function Ring({ segments, total }: { segments: Segment[]; total: number }): Reac
 }
 
 /** A thin row of parts set apart by a gap; with no part above 0 it shows one divider-coloured track. */
-function Bar({ segments }: { segments: Segment[] }): ReactElement {
+function Bar({ segments, size }: { segments: Segment[]; size: keyof typeof BAR_HEIGHT }): ReactElement {
   return (
     <Box
       data-testid="segments-track"
       sx={{
         display: 'flex',
         width: '100%',
-        height: 6,
+        height: BAR_HEIGHT[size],
         borderRadius: 1,
         bgcolor: segments.length === 0 ? 'divider' : 'transparent',
       }}
@@ -104,7 +107,7 @@ function Bar({ segments }: { segments: Segment[] }): ReactElement {
 }
 
 /** The one ring and bar of the Overview: one segment per state with a value above 0, one gap between states. */
-export function Segments({ shape, segments, children, label }: SegmentsProps): ReactElement {
+export function Segments({ shape, segments, children, label, size = 'regular' }: SegmentsProps): ReactElement {
   const shown = segments.filter((segment) => segment.value > 0);
   const total = shown.reduce((sum, segment) => sum + segment.value, 0);
   return (
@@ -134,7 +137,7 @@ export function Segments({ shape, segments, children, label }: SegmentsProps): R
           ) : null}
         </>
       ) : (
-        <Bar segments={shown} />
+        <Bar segments={shown} size={size} />
       )}
     </Box>
   );

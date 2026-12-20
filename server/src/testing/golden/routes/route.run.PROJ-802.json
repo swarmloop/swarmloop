@@ -6,22 +6,7 @@
     "task": "working"
   },
   "brief": {
-    "instructions": [],
-    "planned": false,
-    "plannerChange": null,
-    "task": {
-      "backlog": "swarmloop",
-      "revision": 0,
-      "slug": "working"
-    },
-    "text": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
-  },
-  "conversation": {
-    "composer": "amend",
-    "entries": [],
-    "questions": [],
-    "replying": false,
-    "revisions": []
+    "planned": false
   },
   "currentStep": "implement",
   "delivery": [],
@@ -29,6 +14,11 @@
   "eta": {
     "doneAt": "2026-01-01T00:45:42.857Z",
     "leftMs": 0
+  },
+  "files": {
+    "attachments": [],
+    "checkFiles": [],
+    "images": []
   },
   "items": [],
   "key": "PROJ-802",

@@ -24,7 +24,7 @@ const route = (counter: string, x: number, lane: number): ReturnRoute => ({
   path: `M${x} 78V${lane}H300V77`,
   start: { x, y: 78 },
   end: { x: 300, y: 77 },
-  tag: { right: x - 10, y: lane },
+  tag: { y: lane },
 });
 const routes = [route('checks', 500, 68), route('review', 700, 52)];
 
@@ -39,19 +39,26 @@ describe('ReturnLines', () => {
     }
   });
 
-  it('notes each return with its step and times, never the target, and names it in full words', () => {
+  it('labels each bracket with its section, "sent it back" and the count, never the target, and names it in full words', () => {
     render(<ReturnLines returns={returns} routes={routes} phone={false} />);
 
     const checks = screen.getByLabelText(CHECKS_LINE);
-    expect(checks).toHaveTextContent(/^checks×1$/);
-    expect(screen.getByLabelText(REVIEW_LINE)).toHaveTextContent(/^code review×2$/);
+    expect(checks).toHaveTextContent(/^checks sent it back×1$/);
+    expect(screen.getByLabelText(REVIEW_LINE)).toHaveTextContent(/^code review sent it back×2$/);
     expect(checks).not.toHaveTextContent('implement');
   });
 
-  it('places a note on the lane of its line, right edge at the tag position', () => {
+  it('centres the label on its bracket, between the sender and the target, in the returns colour', () => {
     render(<ReturnLines returns={returns} routes={routes} phone={false} />);
 
-    expect(screen.getByLabelText(REVIEW_LINE)).toHaveStyle({ position: 'absolute', left: '690px', top: '52px' });
+    const label = screen.getByLabelText(REVIEW_LINE);
+    expect(label).toHaveStyle({
+      position: 'absolute',
+      left: '500px',
+      top: '52px',
+      transform: 'translate(-50%, -50%)',
+      color: 'var(--chart-returns)',
+    });
   });
 
   it('opens the full words and marks the line active when its note is hovered', async () => {

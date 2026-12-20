@@ -151,7 +151,7 @@ describe('pipeline service', () => {
         'merge_request',
         renderMergeRequest([{ project: 'group/demo', iid: 3, url, draft: false, summary: 'Ships it.' }]),
       );
-      const setDraft = jest.fn().mockResolvedValue({ httpCalls: [] });
+      const setDraft = jest.fn().mockResolvedValue(undefined);
       jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue({ setDraft } as never);
       jest.spyOn(RunHosts.prototype, 'requiredCredentials').mockReturnValue({} as never);
       await pipeline.replay('PROJ-65', 'prepare', 'Narrow the scope');
@@ -227,7 +227,7 @@ describe('pipeline service', () => {
         'merge_request',
         renderMergeRequest([{ project: 'group/demo', iid: 3, url, draft: false, summary: '' }]),
       );
-      const setDraft = jest.fn().mockRejectedValue(new FetchFailed('gitlab merge request failed', []));
+      const setDraft = jest.fn().mockRejectedValue(new FetchFailed('gitlab merge request failed'));
       jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue({ setDraft } as never);
       jest.spyOn(RunHosts.prototype, 'requiredCredentials').mockReturnValue({} as never);
       await documents.putDocument(seeded, 'questions', '- which one?\n');

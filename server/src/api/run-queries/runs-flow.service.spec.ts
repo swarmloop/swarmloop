@@ -49,6 +49,9 @@ describe('runs api', () => {
       expect(await queries.flow('proj-w1')).toEqual(built.values);
       expect((await queries.flowWithNotes('proj-w1')).notes).toEqual(built.notes);
       expect(built.notes).not.toBeNull();
+      expect(built.values).not.toHaveProperty('conversation');
+      expect(built.values).not.toHaveProperty('decisions');
+      expect(built.values.brief).toEqual({ planned: false });
     } finally {
       now.mockRestore();
       await app.close();

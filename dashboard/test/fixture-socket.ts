@@ -5,6 +5,7 @@ import type { OverviewRange } from '@contract/api';
 import { listedRuns } from './fixtures/listed-runs';
 import { overviewPictureView } from './fixtures/overview-picture';
 import { runsPage } from './fixtures/runs-page';
+import type { RunsQuery } from '@contract/views/run-list';
 
 const WEBSOCKET_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
@@ -76,15 +77,27 @@ function overviewAnswer(packet: string): string | null {
   return `${OVERVIEW_EVENT}${JSON.stringify({ ...overviewPictureView(), range: query.range })}]`;
 }
 
-/** The `runs` event the server sends on every connect: the active part of the fixture runs, as live.gateway.ts sends it. */
-function runsEvent(): string {
-  return `42${JSON.stringify(['runs', runsPage(listedRuns(), { part: 'active' })])}`;
+const RUNS_EVENT = '42["runs",';
+
+/**
+ * The `runs` messages that answer a `runs` query list, as live.gateway.ts and the runs watch send them: for each query
+ * the whole page, its rows as a list part and the rest of the page as a view part. The server sends no run list on connect.
+ */
+function runsAnswers(packet: string): string[] {
+  const queries = JSON.parse(packet.slice(RUNS_EVENT.length, -1)) as RunsQuery[];
+  return queries.map((query) => {
+    const { runs, ...page } = runsPage(listedRuns(), query);
+    return `42${JSON.stringify(['runs', { query, rows: { items: runs }, page: { view: page } }])}`;
+  });
 }
 
-/** The packets that answer one a client sent: a Socket.IO connect gets its connect and then the active `runs` page, a ping a pong, an `overview` query the fixture view, any other event none. */
+/** The packets that answer one a client sent: a Socket.IO connect gets its connect, a ping a pong, an `overview` query the fixture view, a `runs` query list the whole page of each query, any other event none. */
 export function answerPackets(packet: string): string[] {
   if (packet.startsWith('40')) {
-    return [`40${JSON.stringify({ sid: 'fixture-socket' })}`, runsEvent()];
+    return [`40${JSON.stringify({ sid: 'fixture-socket' })}`];
+  }
+  if (packet.startsWith(RUNS_EVENT)) {
+    return runsAnswers(packet);
   }
   const answer = packet.startsWith(OVERVIEW_EVENT) ? overviewAnswer(packet) : packet === '2' ? '3' : null;
   return answer === null ? [] : [answer];
@@ -119,7 +132,7 @@ function accept(request: IncomingMessage, connection: Duplex): void {
   connection.on('error', () => connection.destroy());
 }
 
-/** Answers the WebSocket upgrade of the dashboard's live socket, so that its header says live. Every event the page sends is ignored but the `overview` query. */
+/** Answers the WebSocket upgrade of the dashboard's live socket, so that its header says live. Every event the page sends is ignored but the `overview` and `runs` queries. */
 export function attachSocket(server: Server): void {
   server.on('upgrade', accept);
 }

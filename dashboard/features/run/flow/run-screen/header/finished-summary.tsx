@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Skeleton from '@mui/material/Skeleton';
@@ -9,7 +9,6 @@ import type { FlowView, StepView } from '@contract/api';
 import { epicFigures } from '@contract/steps/epic-figures';
 import { MarkdownBody } from '../../../../../components/ui/markdown-body';
 import { duration, money } from '../../../../../lib/format/format';
-import { visitMarkOf } from '../../../status/phases';
 import { useStep } from '../../../use-step';
 
 /** The review report of a finished run: the one rendered from its state, else the latest stored one. */
@@ -26,16 +25,9 @@ function reportOf(view: StepView): string | null {
   return null;
 }
 
-/** What a finished run shows in place of a step: its review report and its cost, with `tasks` for a split run. */
-export function FinishedSummary({ flow, tasks }: { flow: FlowView; tasks?: ReactNode }): ReactElement {
-  const { view, error, loading, retry } = useStep(
-    flow.key,
-    'code-review',
-    false,
-    visitMarkOf(flow, 'code-review'),
-    0,
-    null,
-  );
+/** What a finished run shows in place of a step: its review report and its cost. */
+export function FinishedSummary({ flow }: { flow: FlowView }): ReactElement {
+  const { view, error, loading, retry } = useStep(flow.key, 'code-review', null);
   const cost = flow.epic
     ? epicFigures(
         {
@@ -66,7 +58,6 @@ export function FinishedSummary({ flow, tasks }: { flow: FlowView; tasks?: React
       ) : (
         <Typography color="text.secondary">The review report is not available.</Typography>
       )}
-      {tasks}
     </Box>
   );
 }

@@ -5,7 +5,7 @@ import type { CodeHostRegistry } from '../../integrations/code-host/code-host.re
 const person = { codeHost: 'gitlab', startedBy: 'alice' };
 
 function setup() {
-  const setDraft = jest.fn().mockResolvedValue({ httpCalls: [] });
+  const setDraft = jest.fn().mockResolvedValue(undefined);
   const registry = {
     hostFor: async (run: { codeHost: string; startedBy: string | null }) => {
       if (run.startedBy !== 'alice') throw new Error('GITLAB_TOKEN is missing');
