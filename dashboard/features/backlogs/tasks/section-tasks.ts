@@ -12,13 +12,22 @@ interface SectionTasks {
   merged: Task[];
 }
 
+/** What the Backlog page lists: one milestone's number, the tasks with no milestone (`items`), or every task (`all`). */
+export type TaskSelection = number | 'all' | 'items';
+
 function byPlace(a: Task, b: Task): number {
   return (a.milestone ?? Infinity) - (b.milestone ?? Infinity) || a.position - b.position;
 }
 
-/** The tasks of one milestone, or of all of them (those without a milestone too), split into the page's sections. */
-export function sectionTasks(view: BacklogView, milestone: number | 'all'): SectionTasks {
-  const tasks = view.tasks.filter((task) => milestone === 'all' || task.milestone === milestone).sort(byPlace);
+function isSelected(task: Task, selection: TaskSelection): boolean {
+  if (selection === 'all') return true;
+  if (selection === 'items') return task.milestone === null;
+  return task.milestone === selection;
+}
+
+/** The tasks of the selection, split into the page's sections. */
+export function sectionTasks(view: BacklogView, selection: TaskSelection): SectionTasks {
+  const tasks = view.tasks.filter((task) => isSelected(task, selection)).sort(byPlace);
   const mergedAt = (task: Task): number => (task.mergedAt === null ? 0 : Date.parse(task.mergedAt));
   return {
     running: tasks.filter((task) => task.runKey !== null && !settled(task)),

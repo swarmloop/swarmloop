@@ -8,7 +8,8 @@ import { FigureCard } from '../../../components/ui/cards/figure-card';
 import { boardGroups, taskGroupKey, type Task } from '../drag/milestone-groups';
 import { useBoardOrder } from '../drag/use-board-order';
 import { AddTaskButton } from '../task-editing/task-editor';
-import { sectionTasks } from './section-tasks';
+import { milestoneWord } from '../milestones/backlog-items';
+import { sectionTasks, type TaskSelection } from './section-tasks';
 import { TaskLine, type TaskLineProps } from './task-line';
 
 const UP_NEXT_SHOWN = 3;
@@ -57,12 +58,12 @@ function Fold({ hidden, label, onShow }: { hidden: number; label: string; onShow
 interface TaskSectionsProps {
   view: BacklogView;
   owner: boolean;
-  /** The milestone's number, or 'all' for every task, those without a milestone included. */
-  milestone: number | 'all';
+  /** The milestone's number, 'items' for the tasks with no milestone, or 'all' for every task. */
+  milestone: TaskSelection;
   onView: (view: BacklogView) => void;
 }
 
-/** The Running, Up next and Merged cards of the tasks of one milestone, or of all of them. */
+/** The Running, Up next and Merged cards of the tasks of the selection; All milestones names each row's milestone. */
 export function TaskSections({ view, owner, milestone, onView }: TaskSectionsProps): ReactElement {
   const [upNextAll, setUpNextAll] = useState(false);
   const [mergedAll, setMergedAll] = useState(false);
@@ -78,7 +79,15 @@ export function TaskSections({ view, owner, milestone, onView }: TaskSectionsPro
     };
   };
   const line = (task: Task, extra: Pick<TaskLineProps, 'place' | 'onDrop'> = {}): ReactElement => (
-    <TaskLine key={task.key} view={view} task={task} owner={owner} onView={onView} {...extra} />
+    <TaskLine
+      key={task.key}
+      view={view}
+      task={task}
+      owner={owner}
+      onView={onView}
+      milestone={milestone === 'all' ? milestoneWord(task.milestone) : undefined}
+      {...extra}
+    />
   );
   const upNextShown = upNextAll ? upNext : upNext.slice(0, UP_NEXT_SHOWN);
   const mergedShown = mergedAll ? merged : merged.slice(0, MERGED_SHOWN);
@@ -96,7 +105,7 @@ export function TaskSections({ view, owner, milestone, onView }: TaskSectionsPro
             <Typography variant="caption" color="text.secondary">
               drag to change the order
             </Typography>
-            <AddTaskButton view={view} milestone={milestone === 'all' ? null : milestone} onView={onView} />
+            <AddTaskButton view={view} milestone={typeof milestone === 'number' ? milestone : null} onView={onView} />
           </>
         }
       >

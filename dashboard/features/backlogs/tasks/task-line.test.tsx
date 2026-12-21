@@ -19,7 +19,7 @@ const working = { state: 'working' as const, stateReason: null, outcome: null };
 
 function line(
   overrides: Parameters<typeof task>[0],
-  others: Partial<Pick<TaskLineProps, 'place' | 'onDrop'>> & { before?: ReturnType<typeof task>[] } = {},
+  others: Partial<Pick<TaskLineProps, 'place' | 'onDrop' | 'milestone'>> & { before?: ReturnType<typeof task>[] } = {},
   owner = true,
 ): HTMLElement {
   const { before = [], ...props } = others;
@@ -63,6 +63,20 @@ describe('TaskLine', () => {
     expect(new Set(colors).size).toBe(3);
     expect(row.getByText('checks')).toHaveAttribute('data-current', 'true');
     expect(row.getByText('plan')).not.toHaveAttribute('data-current');
+  });
+
+  it('names the milestone of a row given one, after its slug', () => {
+    const row = within(line({ runKey: null, status: 'waiting' }, { milestone: 'M8' }));
+
+    expect(row.getByText('pay-by-card').compareDocumentPosition(row.getByText('M8'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it('names no milestone on a row given none', () => {
+    line({ runKey: null, status: 'waiting' });
+
+    expect(screen.queryByText(/^M\d+$/)).not.toBeInTheDocument();
   });
 
   it('draws no step bar for a task that has not started', () => {

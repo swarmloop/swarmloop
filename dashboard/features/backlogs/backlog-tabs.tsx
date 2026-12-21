@@ -13,6 +13,7 @@ import { BacklogChat } from './chat/backlog-chat';
 import { useDecisions } from './data/use-decisions';
 import { BacklogSections } from './panel/backlog-sections';
 import { MilestoneOrder } from './panel/milestone-order';
+import type { TaskSelection } from './tasks/section-tasks';
 import { TaskSections } from './tasks/task-sections';
 
 interface BacklogTabsProps {
@@ -20,9 +21,9 @@ interface BacklogTabsProps {
   chat: BacklogChatView;
   login: string | null;
   owner: boolean;
-  /** The picked milestone's number, or 'all'. */
-  milestone: number | 'all';
-  /** The server's count of the tasks of the picked milestone. */
+  /** The picked milestone's number, 'items' for the tasks with no milestone, or 'all'. */
+  milestone: TaskSelection;
+  /** The count of the tasks the selection lists, merged ones included. */
   count: number;
   onView: (view: BacklogView) => void;
   onChat: (chat: BacklogChatView) => void;
