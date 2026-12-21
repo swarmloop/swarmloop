@@ -3,22 +3,20 @@ import { dirname } from 'path';
 import { chromium } from 'playwright-core';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { ColorScheme } from '../../contract/documents/run-files';
+import { watchAnswers } from '../../contract/settled/answers';
+import { pageFailure, type SettledPage } from '../../contract/settled/page';
 import { RENDER_PROXY_IP, type Egress } from '../containers/egress';
-import { loadingFailure, type BusyPage } from './busy-page';
 import { CdpRelay } from './relay/cdp-relay';
-import { missingFonts, type FontFace } from './font-check';
-import { watchLoadAnswers, type LoadPage } from './load-answers';
 import { submitSignIn, type SignInForm, type SignInPage, type StorageState } from './sign-in-form';
 import { RendererUnavailable } from './renderer-unavailable';
 import { makeSteady, steadyContextOptions } from './steady-page';
 import { checkTarget } from './target-check';
 
 /** The part of a browser page the client uses. A fake of it stands in for Chromium in specs. */
-interface RenderPage extends SignInPage, LoadPage, BusyPage {
+interface RenderPage extends SignInPage, SettledPage {
   setViewportSize(size: { width: number; height: number }): Promise<void>;
   goto(url: string, options: { waitUntil: 'load' | 'networkidle' }): Promise<unknown>;
   setContent(html: string, options: { waitUntil: 'load' }): Promise<void>;
-  evaluate(script: () => Promise<FontFace[]>): Promise<FontFace[]>;
   screenshot(options: { fullPage: boolean; type: 'png' }): Promise<Buffer>;
   close(): Promise<void>;
 }
@@ -93,30 +91,6 @@ interface Lease {
 }
 
 const defaultConnect: ConnectBrowser = (cdpUrl) => chromium.connectOverCDP(cdpUrl);
-
-/** Waits until the faces the page asked for settled, then reports each declared face's own status. */
-async function declaredFaces(): Promise<FontFace[]> {
-  await document.fonts.ready;
-  const unquoted = (family: string): string => family.replace(/^["']|["']$/g, '');
-  // A face whose source names no file (a `local()` fallback, as next/font declares) is not something the project ships.
-  const local = new Set<string>();
-  for (const sheet of document.styleSheets) {
-    try {
-      for (const rule of sheet.cssRules) {
-        if (rule instanceof CSSFontFaceRule && !rule.style.getPropertyValue('src').includes('url(')) {
-          local.add(unquoted(rule.style.getPropertyValue('font-family')));
-        }
-      }
-    } catch {
-      // A sheet of another origin cannot be read; its faces are judged by their status alone.
-    }
-  }
-  return [...document.fonts].map((face) => ({
-    family: face.family,
-    status: face.status,
-    local: local.has(unquoted(face.family)),
-  }));
-}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -290,19 +264,13 @@ export class RendererClient {
       }
       for (const size of request.sizes) {
         await page.setViewportSize({ width: size.width, height: size.height });
-        const watch = 'url' in request.source ? watchLoadAnswers(page, new URL(request.source.url).origin) : null;
+        if ('url' in request.source) {
+          watchAnswers(page, new URL(request.source.url).origin);
+        }
         await open(page, request.source);
-        const unanswered = (await watch?.failures()) ?? [];
-        if (unanswered.length > 0) {
-          return { ok: false, log: unanswered.join('\n') };
-        }
-        const loading = 'url' in request.source ? await loadingFailure(page, size) : null;
-        if (loading) {
-          return { ok: false, log: loading };
-        }
-        const missing = missingFonts(await page.evaluate(declaredFaces));
-        if (missing.length > 0) {
-          return { ok: false, log: `font did not load: ${missing.join(', ')} (at ${size.width}x${size.height})` };
+        const failure = await pageFailure(page, { size, app: 'url' in request.source });
+        if (failure !== null) {
+          return { ok: false, log: failure };
         }
         await mkdir(dirname(size.output), { recursive: true });
         await writeFile(size.output, await page.screenshot({ fullPage: true, type: 'png' }));
