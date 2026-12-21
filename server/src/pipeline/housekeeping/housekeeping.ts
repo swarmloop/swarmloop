@@ -5,6 +5,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { markedInterval } from '../../core/output/entered-marks';
 import { Clock } from '../../core/clock';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { git, originUrl } from '../../git/git';
 import { RuntimeModelRefresh } from '../../agent/models/runtime-model-refresh';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
@@ -28,7 +29,7 @@ export class Housekeeping implements OnModuleDestroy {
   private freeTimer: NodeJS.Timeout | null = null;
   /** The remote list refreshes that were started and not yet ended, one after another. */
   private remoteRefresh: Promise<void> = Promise.resolve();
-  private readonly passes = new Set<Promise<void>>();
+  private readonly work = backgroundWork.owner('Housekeeping');
   private freeing = false;
 
   constructor(
@@ -102,14 +103,11 @@ export class Housekeeping implements OnModuleDestroy {
    * slow to list holds no run or backlog pass. A failure is logged.
    */
   private refreshRemotes(): Promise<void> {
-    this.remoteRefresh = this.remoteRefresh.then(() =>
-      this.attempt('remote repository lists were not refreshed', () => this.remotes.refreshDue()),
+    this.remoteRefresh = this.work.track(
+      this.remoteRefresh.then(() =>
+        this.attempt('remote repository lists were not refreshed', () => this.remotes.refreshDue()),
+      ),
     );
-    return this.remoteRefresh;
-  }
-
-  /** Waits for the remote list refreshes that were started and not yet ended. */
-  remoteRefreshed(): Promise<void> {
     return this.remoteRefresh;
   }
 
@@ -158,11 +156,11 @@ export class Housekeeping implements OnModuleDestroy {
     this.timer = markedInterval(
       'housekeeping prune',
       () => {
-        this.track(this.disk.pruneDocker());
-        this.track(this.sweepUploads());
-        this.track(this.applyRetention());
-        this.track(this.attempt('runtime models were not refreshed', () => this.runtimeModels.refreshDue()));
-        this.track(this.refreshRemotes());
+        void this.work.track(this.disk.pruneDocker());
+        void this.work.track(this.sweepUploads());
+        void this.work.track(this.applyRetention());
+        void this.work.track(this.attempt('runtime models were not refreshed', () => this.runtimeModels.refreshDue()));
+        void this.refreshRemotes();
       },
       DAY_MS,
     );
@@ -173,20 +171,9 @@ export class Housekeeping implements OnModuleDestroy {
     );
   }
 
-  /** A pass the timers started: the module waits for it, so no pass reads or writes after it closes. */
-  private track(pass: Promise<unknown>): void {
-    const tracked = pass.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.passes.add(tracked);
-    void tracked.then(() => this.passes.delete(tracked));
-  }
-
   /** Resolves when every pass the timers started has ended, those they start meanwhile included. */
-  async idle(): Promise<void> {
-    while (this.passes.size > 0) await Promise.all([...this.passes]);
-    await this.remoteRefresh;
+  idle(): Promise<void> {
+    return this.work.settled();
   }
 
   /** Removes the staged uploads that no message or run took within a day. */
@@ -202,7 +189,7 @@ export class Housekeeping implements OnModuleDestroy {
   private freeSettledPass(): void {
     if (this.freeing) return;
     this.freeing = true;
-    this.track(this.everyFewMinutes().finally(() => (this.freeing = false)));
+    void this.work.track(this.everyFewMinutes().finally(() => (this.freeing = false)));
   }
 
   private async everyFewMinutes(): Promise<void> {
@@ -251,7 +238,7 @@ export class Housekeeping implements OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     this.stop();
-    await this.idle();
+    await this.work.settled();
   }
 
   private stop(): void {
