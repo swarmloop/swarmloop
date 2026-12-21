@@ -180,6 +180,34 @@ test('a lease port allows exactly its hosts over CONNECT and plain http and logs
   }
 });
 
+test('a lease port takes a CONNECT to an address its policy names on any port, and a host name on 443 only', async () => {
+  const echo = echoServer();
+  const echoPort = await listen(echo);
+  const lease = await leaseProxy({ hosts: ['127.0.0.1', 'localhost'] });
+  const plain = createProxyServer({ policyDir: policies({ hosts: ['127.0.0.1', 'localhost'] }) });
+  const plainPort = await listen(plain);
+  const on = { host: RENDER_ADDRESS };
+  try {
+    assert.match(await tunnelWith(lease.port, `127.0.0.1:${echoPort}`, on), /^HTTP\/1.1 200/);
+    assert.match(await tunnelWith(lease.port, `localhost:${echoPort}`, on), /^HTTP\/1.1 403/);
+    assert.match(await tunnelWith(lease.port, `127.0.0.9:${echoPort}`, on), /^HTTP\/1.1 403/);
+    // The sandbox proxy has no lease, so the same address on another port stays refused there.
+    assert.match(await tunnelWith(plainPort, `127.0.0.1:${echoPort}`), /^HTTP\/1.1 403/);
+    assert.deepEqual(
+      lease.lines().map((line) => [line.method, line.host, line.verdict, line.run]),
+      [
+        ['CONNECT', `127.0.0.1:${echoPort}`, 'allowed', 'run-7'],
+        ['CONNECT', `localhost:${echoPort}`, 'refused', 'run-7'],
+        ['CONNECT', `127.0.0.9:${echoPort}`, 'refused', 'run-7'],
+      ],
+    );
+  } finally {
+    lease.proxy.close();
+    plain.close();
+    echo.close();
+  }
+});
+
 /** One plain http request through a lease port, with the type of the answer. */
 function plainGetTyped(proxyPort, url, headers = {}) {
   return new Promise((done) =>

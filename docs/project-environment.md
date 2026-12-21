@@ -149,6 +149,8 @@ The screens may name `schemes`, `light` and `dark`, and every page and mockup is
 A check with `"browser": true` needs `screens`.
 It runs with the app served by `screens` and with swarmloop's browser attached, and gets two variables: `SWARMLOOP_CDP_URL`, the CDP endpoint of a browser context of its own, and `SWARMLOOP_APP_URL`, the address of the app.
 It needs no browser of its own.
+The browser of a check or a capture reaches the app it serves on every port, a WebSocket included.
+It reaches other hosts only over HTTPS on port 443, or over plain HTTP.
 After each check, its `artifacts` folder is moved into the run, so the screenshots, videos and traces become files of the run.
 
 - Playwright Test: a fixture attaches to the browser, and `baseURL` comes from the app address.
