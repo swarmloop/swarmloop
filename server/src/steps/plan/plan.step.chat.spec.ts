@@ -16,6 +16,7 @@ import { boot, planBlock, result, seed, writeChat, writeEnv } from './plan.step.
 const KEY = 'PROJ-60';
 const OLD = ['add the field - files: a.ts - proof: a.spec.ts'];
 const NEW = ['add the field and its index - files: a.ts - proof: a.spec.ts'];
+const MECHANISM = { name: 'backlog', owner: ['server/src/a.ts'], rule: 'one path', reuse: [], new: false };
 
 const reply = (value: Record<string, unknown>) => result(resultAnswer('Done.', value));
 const message = (text: string, key = 'message-1', at = '2026-11-17T09:00:00.000Z') => ({
@@ -137,6 +138,26 @@ describe('plan step with a person message', () => {
         { id: 'R2', text: 'keep the old rows' },
       ]);
       expect((await flow.planBody())?.items).toHaveLength(2);
+    } finally {
+      await flow.app.close();
+    }
+  });
+
+  it('refuses a replaced plan whose item names no listed mechanism, and resumes the planner with the Mechanisms section', async () => {
+    const flow = await planned([
+      reply({ reply: 'Added an index.', summary: ['index'], plan: NEW, covers: [['R1']] }),
+      reply({ reply: 'Added an index.', summary: ['index'], plan: NEW, covers: [['R1']], mechanism: ['backlog'] }),
+    ]);
+    try {
+      const run = (await flow.runs.findRun(KEY))!;
+      const research = { summary: ['why'], questions: [], impact: [], mechanisms: [MECHANISM] };
+      await flow.documents.putDocument(run, 'research_result', `${JSON.stringify(research)}\n`);
+      await flow.store.appendEntry(KEY, message('Please add an index too'));
+      await flow.step();
+      expect(flow.agent).toHaveBeenCalledTimes(2);
+      expect(flow.launched(0).prompt).toContain('Mechanisms:');
+      expect(flow.launched(1).prompt).toContain('plan item 1 names no mechanism');
+      expect((await flow.planBody())?.items).toEqual(NEW);
     } finally {
       await flow.app.close();
     }

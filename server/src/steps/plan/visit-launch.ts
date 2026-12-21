@@ -4,7 +4,7 @@ import type { SwarmloopEnv } from '../../config/env/env';
 import type { StepName } from '../../contract/steps/steps';
 import type { ModelStepContext } from '../agent-step';
 import { projectRules } from '../shared/git-work/project-rules';
-import { appendImpact } from '../shared/visits/handoff';
+import { appendImpact, appendMechanisms } from '../shared/visits/handoff';
 import { skillPrompt } from '../shared/prompts/skill-prompt';
 import { appendAgents, plannerAgentsSection } from '../shared/planning/planner-agents';
 import { askedAgain, type AnsweredQuestion } from '../shared/questions/question-parts';
@@ -13,7 +13,7 @@ import { requirementsSection } from '../shared/planning/coverage-correction';
 import type { Requirement } from '../../contract/documents/requirement-list';
 import { completePlan, type PlanResult } from '../../agent-result/definitions/plan/plan';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import { planErrors } from '../shared/planning/plan-errors';
+import { planErrors } from '../shared/planning/answer-checks/plan-errors';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
 import { looksErrors, type LooksDeps } from './mockups/approved-image';
@@ -46,6 +46,7 @@ function promptsOf(
     names,
     mounts,
     impact,
+    mechanismsText,
     sections,
     session,
     limits,
@@ -71,7 +72,10 @@ function promptsOf(
     ].join('\n\n');
   const chosen = session.goesOn
     ? appendAgents(
-        appendImpact(planFollowUp(reads.answers, resultPromptFor(asked, session.received)), impact),
+        appendMechanisms(
+          appendImpact(planFollowUp(reads.answers, resultPromptFor(asked, session.received)), impact),
+          mechanismsText,
+        ),
         deps.env,
         ctx.opened.run,
         limits.maySplit,
@@ -101,7 +105,7 @@ export async function launchPlan(
   const check = async (value: unknown): Promise<string[]> => {
     const read = completePlan(value as Partial<PlanResult>);
     const errors = [
-      ...planErrors(read, limits, subtask),
+      ...planErrors(read, limits, subtask, visit.mechanisms),
       ...exchange.check(ctx.opened.run, read, contract),
       ...(subtask ? [] : askedAgain(read.questions, record, deps.step)),
       ...(await looksErrors(read, ctx.opened.run, deps.looks, visit.environment?.screens)),

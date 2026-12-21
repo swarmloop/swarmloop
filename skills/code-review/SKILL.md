@@ -7,3 +7,5 @@ Do not edit the checkout. Do not run git. Do not run tests, a service, a databas
 Before the decision, write a `summary` list. On `decision: ok`, say what you checked. On `decision: return`, name one broken behavior in this diff. Order of authority: the input says what must be true, the plan says how, implement's account says why it was done this way. A plan or an account never makes a requirement of the input go away. On a later pass, check again every finding you returned before and everything the new changes touch. `decision: ok` when the behavior is fixed, or when the tree is unchanged and the required behavior is already in it and the summary says where. "Nothing changed since my last decision" is never the reason on its own. "The plan said to stop" and "the plan asks nothing more" are never a reason. Do not ask for a new subsystem the input does not ask for. Do not give only a decision.
 
 A decision of return means a critical finding, or a small fix that should be made before the run continues.
+
+A result cannot be `ok` while a section holds a finding.

@@ -52,7 +52,7 @@ import { modelVisit } from '../prompts/model-visit';
 import { HOST_VISIT, isModelOutage, ModelHostUnavailable } from '../limits/model-host-unavailable';
 import { ResultInvalid } from '../questions/answer-errors';
 import { answerErrorsDocument } from '../questions/stored-answer-errors';
-import { planErrors } from './plan-errors';
+import { planErrors } from './answer-checks/plan-errors';
 import { buildRevision, keepGoneRevisions } from './plan-revision';
 import type { KeepLine } from '../prompts/keep-lines';
 import { withAdditions } from '../requirement-reads/requirement-additions';
@@ -313,14 +313,15 @@ export class PlanConversation {
     const coverage = (await ctx.reread(ARTIFACTS.requirementCoverage)) ?? [];
     const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
     const docs = await this.docs.ofRun(run.key);
+    const mechanisms = (await ctx.reread(ARTIFACTS.researchResult))?.mechanisms ?? [];
     return correctCoverage(
       ctx,
       {
         mounts: mountsForStep(root(this.config), run.key, names, run.targetPath),
         result: planReplyFor({ split: limits.maySplit, subtask, ...(stored ? { addTasksOnly: true } : {}) }),
         check: stored
-          ? addTasksCheck(stored, limits, docs)
-          : (value) => planErrors(completePlan(value as Partial<PlanResult>), limits, subtask),
+          ? addTasksCheck(stored, limits, docs, mechanisms)
+          : (value) => planErrors(completePlan(value as Partial<PlanResult>), limits, subtask, mechanisms),
         read: (value) => ({ ...(value as PlanReplyResult), requirements: reply.requirements }),
         listOf: () => grown,
         unitsOf: (value) =>

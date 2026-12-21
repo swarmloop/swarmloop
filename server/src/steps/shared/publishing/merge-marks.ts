@@ -2,7 +2,7 @@ import type { DocumentRepository } from '../../../history/documents/document.rep
 import { parsePaths } from '../../../git/commit-paths';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { currentPlan } from '../planning/current-plan';
-import { itemFiles } from '../planning/item-files';
+import { itemFiles } from '../planning/answer-checks/item-files';
 import { handoffText } from '../visits/handoff';
 import { mergedFilesOf } from './merged-files';
 

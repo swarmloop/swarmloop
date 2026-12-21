@@ -7,9 +7,9 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { RunRepository } from '../../history/runs/run.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { ARTIFACTS } from '../contract/artifacts';
-import { storedImpact } from '../shared/requirement-reads/research-reads';
+import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
 import { answer, boot, research, result, seed, writeEnv } from './research.step.spec-helpers';
-import { renderImpact } from './record';
+import { renderImpact, renderMechanisms } from './record';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 
 const IMPACT = [
@@ -124,5 +124,24 @@ describe('storedImpact', () => {
   it('keeps the old document for a run that has no result', () => {
     expect(storedImpact(null, '- old | f | kept\n')).toBe('- old | f | kept\n');
     expect(storedImpact(null, null)).toBeNull();
+  });
+});
+
+describe('storedMechanisms', () => {
+  const MECHANISMS = [{ name: 'stored results', owner: ['reads.ts'], rule: 'one reader' }];
+
+  it('renders the mechanisms of the result, whatever the old document says', () => {
+    expect(storedMechanisms(research({ mechanisms: MECHANISMS }) as never, '- old | f | rule | none\n')).toBe(
+      renderMechanisms(MECHANISMS),
+    );
+  });
+
+  it('gives nothing for a stored result that has no mechanisms, and the document is not used', () => {
+    expect(storedMechanisms(research() as never, '- old | f | rule | none\n')).toBe('');
+  });
+
+  it('keeps the old document for a run that has no result', () => {
+    expect(storedMechanisms(null, '- old | f | rule | none\n')).toBe('- old | f | rule | none\n');
+    expect(storedMechanisms(null, null)).toBeNull();
   });
 });
