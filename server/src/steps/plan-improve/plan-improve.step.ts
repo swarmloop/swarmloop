@@ -45,7 +45,7 @@ import { resultPromptFor } from '../../agent-result/result-prompt';
 import { currentPlan } from '../shared/planning/current-plan';
 import { renderKeep } from '../shared/prompts/keep-lines';
 import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
-import { mechanismErrors } from '../shared/planning/plan-errors';
+import { mechanismErrors } from '../shared/planning/answer-checks/mechanism-errors';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { Requirement } from '../../contract/documents/requirement-list';
 import { correctCoverage, gapLines, requirementsSection } from '../shared/planning/coverage-correction';

@@ -10,6 +10,7 @@ import { isPartId, PART_ID_MAX_LENGTH } from '../../core/errors/pipeline-result'
 import type { SwarmloopEnv } from '../../config/env/env';
 import { keepAfter, keepErrors, type KeepLine } from '../shared/prompts/keep-lines';
 import { sharedFiles } from '../shared/subtasks/file-overlap';
+import { mechanismErrors, type MechanismName } from '../shared/planning/answer-checks/mechanism-errors';
 
 interface TaskGraph {
   contract: string;
@@ -163,16 +164,25 @@ export function withTasksOf<T extends { tasks: SplitTask[] }>(result: T, tasks: 
   };
 }
 
-/** The check of a reply that adds tasks to a stored graph: no error means the merged graph is valid. */
+/**
+ * The check of a reply that adds tasks to a stored graph: no error means the merged graph is valid, and the added
+ * tasks name only listed mechanisms.
+ */
 export function addTasksCheck(
   stored: StoredGraph,
   limits: TaskLimits,
   docs: readonly string[],
+  mechanisms: MechanismName[],
 ): (value: unknown) => string[] {
   return (value) => {
     const given = value as Partial<SplitFields> & { plan?: string[] };
     const refused = given.plan?.length ? ['plan is not allowed: give only the tasks to add in `tasks`'] : [];
-    return [...refused, ...withAddedTasks(stored, completeSplit(given), unbounded(limits), docs).errors];
+    const added = completeSplit(given);
+    return [
+      ...refused,
+      ...withAddedTasks(stored, added, unbounded(limits), docs).errors,
+      ...mechanismErrors({ plan: [], mechanism: [], tasks: added.tasks }, mechanisms),
+    ];
   };
 }
 

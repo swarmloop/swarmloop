@@ -13,7 +13,7 @@ import { requirementsSection } from '../shared/planning/coverage-correction';
 import type { Requirement } from '../../contract/documents/requirement-list';
 import { completePlan, type PlanResult } from '../../agent-result/definitions/plan/plan';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import { planErrors } from '../shared/planning/plan-errors';
+import { planErrors } from '../shared/planning/answer-checks/plan-errors';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
 import { looksErrors, type LooksDeps } from './mockups/approved-image';

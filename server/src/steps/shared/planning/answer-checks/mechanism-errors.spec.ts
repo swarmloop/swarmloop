@@ -1,9 +1,7 @@
-import { completePlan } from '../../../agent-result/definitions/plan/plan';
-import type { TaskLimits } from '../../plan/tasks';
-import { mechanismErrors, planErrors, type MechanismName } from './plan-errors';
+import { completePlan } from '../../../../agent-result/definitions/plan/plan';
+import { mechanismErrors, type MechanismName } from './mechanism-errors';
 
 const LISTED: MechanismName[] = [{ name: 'backlog' }, { name: 'cache', new: true }];
-const LIMITS: TaskLimits = { maySplit: true, maxTasks: 10 };
 const CONTRACT = [{ id: 'api', text: 'one rule', owner: 'a' }];
 const ITEM = 'add it - files: src/a.ts - proof: a.spec.ts';
 const CACHE_ITEM = 'add the cache - files: src/cache.ts - proof: cache.spec.ts';
@@ -59,6 +57,11 @@ describe('mechanism check on a checklist', () => {
     const value = completePlan({ summary: ['why'], plan: [ITEM], mechanism: ['backlog'] });
     expect(mechanismErrors(value, LISTED)).toEqual([]);
   });
+
+  it('refuses nothing for an empty list', () => {
+    const value = completePlan({ summary: ['why'], plan: [ITEM] });
+    expect(mechanismErrors(value, [])).toEqual([]);
+  });
 });
 
 describe('mechanism check on a split', () => {
@@ -89,21 +92,5 @@ describe('mechanism check on a split', () => {
       tasks: [{ ...TASK, mechanisms: ['cache'], files: ['src/a.ts', 'architecture/cache.md'] }],
     });
     expect(mechanismErrors(architecture, LISTED)).toEqual([]);
-  });
-});
-
-describe('planErrors with the mechanism list', () => {
-  it('returns the lines of mechanismErrors on top of the lines of the three-argument call', () => {
-    const value = completePlan({ summary: ['why'], plan: [ITEM], mechanism: ['payments'] });
-    const lines = planErrors(value, LIMITS, false, LISTED);
-    expect(lines).toEqual(mechanismErrors(value, LISTED));
-    expect(lines).toHaveLength(1);
-    expect(planErrors(value, LIMITS, false)).toEqual([]);
-  });
-
-  it('refuses nothing for an empty list', () => {
-    const value = completePlan({ summary: ['why'], plan: [ITEM] });
-    expect(planErrors(value, LIMITS, false, [])).toEqual([]);
-    expect(mechanismErrors(value, [])).toEqual([]);
   });
 });
