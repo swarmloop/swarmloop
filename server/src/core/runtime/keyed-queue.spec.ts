@@ -1,3 +1,4 @@
+import { backgroundWork } from './background-work';
 import { KeyedQueue } from './keyed-queue';
 
 describe('KeyedQueue', () => {
@@ -57,7 +58,7 @@ describe('KeyedQueue', () => {
       events.push('a');
     });
     const failed = queue.run('b', () => Promise.reject(new Error('no')));
-    const idle = queue.idle().then(() => events.push('idle'));
+    const idle = backgroundWork.settled().then(() => events.push('idle'));
     await expect(failed).rejects.toThrow('no');
     expect(events).toEqual([]);
     release();
@@ -135,13 +136,32 @@ describe('KeyedQueue', () => {
       expect(events).toEqual(['other start', 'other end', 'detached']);
     });
 
+    it('keeps the register waiting for a nested run that outlives its held section', async () => {
+      const queue = new KeyedQueue({ reentrant: true });
+      const events: string[] = [];
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      await queue.run('a', async () => {
+        void queue.run('a', async () => {
+          await gate;
+          events.push('nested');
+        });
+      });
+      const idle = backgroundWork.settled().then(() => events.push('idle'));
+      for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+      expect(events).toEqual([]);
+      release();
+      await idle;
+      expect(events).toEqual(['nested', 'idle']);
+    });
+
     it('releases the key when its work throws, and keeps no record', async () => {
       const queue = new KeyedQueue({ reentrant: true });
       const failed = queue.run('a', () => Promise.reject(new Error('boom')));
       const next = queue.run('a', () => Promise.resolve('next'));
       await expect(failed).rejects.toThrow('boom');
       await expect(next).resolves.toBe('next');
-      await queue.idle();
+      await backgroundWork.settled();
       expect(queue.pending()).toBe(0);
     });
   });

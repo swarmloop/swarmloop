@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
-import { PROCESS_EXCEPTIONS } from '../eslint.spec-rules.mjs';
+import { PROCESS_EXCEPTIONS, WAIT_EXCEPTIONS } from '../eslint.spec-rules.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const eslint = new ESLint({ cwd: root });
@@ -81,6 +81,17 @@ test('lists exactly the specs and helpers that keep a real process, and each exi
 
 test('still reports the clock in a testing file', async () => {
   assert.equal((await found('server/src/testing/fakes/fake-ci.ts', 'export const at = new Date();\n')).length, 1);
+});
+
+test('lifts the wait rule only for the listed test support, and keeps its clock rule', async () => {
+  const timer = 'export const t = setTimeout(() => {}, 1);\n';
+  assert.equal(WAIT_EXCEPTIONS.length, 1);
+  for (const filePath of WAIT_EXCEPTIONS) {
+    assert.ok(existsSync(join(root, filePath)), filePath);
+    assert.deepEqual(await found(filePath, timer), [], filePath);
+    assert.equal((await found(filePath, 'export const at = new Date();\n')).length, 1, filePath);
+  }
+  assert.equal((await found('server/src/testing/fakes/fake-ci.ts', timer)).length, 1);
 });
 
 test('keeps the dashboard socket and visit-key rules in test files', async () => {
