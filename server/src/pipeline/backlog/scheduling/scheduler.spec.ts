@@ -5,6 +5,7 @@ import { isPlannedRun } from '../../../history/backlog/task-rows';
 import { storedState } from '../../../history/run-state';
 import { OPEN_ITEM_KINDS, openItems } from '../../../steps/shared/questions/open-items';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
+import { backgroundWork } from '../../../core/runtime/background-work';
 import { backlogHarness } from '../main/backlog.spec-helpers';
 
 type Harness = Awaited<ReturnType<typeof backlogHarness>>;
@@ -470,8 +471,8 @@ describe('BacklogScheduler', () => {
         scheduler.schedule();
         await h.seedTask(id, 'a', { milestoneId });
         await jest.advanceTimersByTimeAsync(h.db.config.env.RECONCILE_MS);
-        // The timer started a pass; a tick while one runs gives that pass, so this waits on the promise the pass returns.
-        await scheduler.tick();
+        // The timer's pass is work of the scheduler's owner from the moment the timer starts it: the register waits for it.
+        await backgroundWork.settled();
         expect(h.started()).toEqual(['a']);
         await scheduler.onModuleDestroy();
         await h.seedTask(id, 'b', { milestoneId });
