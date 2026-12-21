@@ -74,6 +74,8 @@
     ["delivered", null],
     ["delivered", null],
     ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
     ["delivered", null]
   ],
   "all": [
@@ -148,6 +150,8 @@
         }
       }
     ],
+    ["delivered", null],
+    ["delivered", null],
     ["delivered", null],
     ["delivered", null],
     ["delivered", null],
@@ -228,6 +232,8 @@
     ["delivered", null],
     ["delivered", null],
     ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
     ["delivered", null]
   ],
   "backlogs": [
@@ -302,6 +308,8 @@
         }
       }
     ],
+    ["delivered", null],
+    ["delivered", null],
     ["delivered", null],
     ["delivered", null],
     ["delivered", null],
@@ -382,6 +390,8 @@
     ["delivered", null],
     ["delivered", null],
     ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
     ["delivered", null]
   ],
   "epic": [
@@ -456,6 +466,8 @@
         }
       }
     ],
+    ["delivered", null],
+    ["delivered", null],
     ["delivered", null],
     ["delivered", null],
     ["delivered", null],
@@ -536,6 +548,8 @@
     ["delivered", null],
     ["delivered", null],
     ["delivered", null],
+    ["delivered", null],
+    ["delivered", null],
     ["delivered", null]
   ],
   "stats": [
@@ -610,6 +624,8 @@
         }
       }
     ],
+    ["delivered", null],
+    ["delivered", null],
     ["delivered", null],
     ["delivered", null],
     ["delivered", null],

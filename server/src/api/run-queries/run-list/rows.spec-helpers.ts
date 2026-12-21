@@ -1,6 +1,5 @@
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import type { TestingModule } from '@nestjs/testing';
-import { AppConfig } from '../../../config/env/env';
 import { Clock } from '../../../core/clock';
 import type { Subtask } from '../../../contract/steps/subtask';
 import { SUBTASKS_KIND } from '../../../contract/steps/subtask';
@@ -14,7 +13,6 @@ import { RunRepository } from '../../../history/runs/run.repository';
 import { writeRunState } from '../../../history/run-state';
 import { LiveHub } from '../../../live/live.hub';
 import { PipelineService } from '../../../pipeline/pipeline.service';
-import { EtaSummary } from '../../../pipeline/eta-summary';
 import { RunListRows } from './rows';
 
 /** The run list as a freshly constructed `RunListRows` reads it: every row built from the database. */
@@ -26,8 +24,6 @@ export async function freshView(app: TestingModule) {
     app.get(BacklogRepository),
     app.get(PipelineService),
     app.get(Clock),
-    app.get(EtaSummary),
-    app.get(AppConfig),
     app.get(AgentCallRepository),
     app.get(FinalFiguresStore),
     app.get(LiveHub),

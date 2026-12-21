@@ -15,7 +15,10 @@ export interface FinishedRun {
   id: number;
   kind: RunKind;
   createdAt: string;
-  /** When the run's merge into its parent happened; null for a run that is not a subtask. */
+  /**
+   * When the run's merge happened, which ends its samples: into its epic for a subtask, into main for a backlog task
+   * that no person gave the OK for. Null for any other run, which ends at its last finished step.
+   */
   mergedAt: string | null;
   steps: FinalFigures['steps'];
   waits: FinalFigures['waits'];
@@ -39,13 +42,22 @@ export function countsForEstimates(kind: RunKind, run: Pick<RunEntity, 'mergeOut
   return kind === 'subtask' ? outcome !== null && 'merged' in outcome : !outcome || 'merged' in outcome;
 }
 
+/**
+ * Whether a run's merge ends its samples. A subtask ends at its merge into its epic. A backlog task ends at its merge into
+ * main unless a person gave the OK for it: that wait is for the person and is not measured, so the run ends at its last
+ * finished step.
+ */
+function endsAtMerge(kind: RunKind, run: Pick<FigureRun, 'backlogId' | 'mergeOk'>): boolean {
+  return kind === 'subtask' || (run.backlogId !== null && !run.mergeOk);
+}
+
 /** The run as the estimate reads it, from its row and its final figures. */
 export function finishedRunOf(kind: RunKind, run: FigureRun, figures: FinalFigures): FinishedRun {
   return {
     id: run.id,
     kind,
     createdAt: run.createdAt,
-    mergedAt: kind === 'subtask' ? mergedAt(run.mergeOutcome) : null,
+    mergedAt: endsAtMerge(kind, run) ? mergedAt(run.mergeOutcome) : null,
     steps: figures.steps,
     waits: figures.waits,
   };

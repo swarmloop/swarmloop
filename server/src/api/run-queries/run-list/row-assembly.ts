@@ -1,6 +1,3 @@
-import type { RunEta } from '../../../contract/views/eta';
-import type { TaskRunState } from '../../../contract/steps/subtask';
-import type { EtaTable } from '../../../eta/eta.types';
 import type { RunSummary } from '../../../contract/api';
 import type { PhaseTimes } from '../../../core/output/phase-times';
 import type { Subtask } from '../../../contract/steps/subtask';
@@ -15,7 +12,6 @@ import type { OwnState } from '../../run-view/own-state';
 import { viewTitle } from '../../run-view/run-title';
 import { listExtras } from '../../run-view/status';
 import { stepProgress } from '../run-list-figures';
-import { runViewEta } from '../../run-view/run-eta';
 import { ALL_PARTS, type RowPart } from './change-parts';
 import { holdsPlan, readParts, type AssemblyDeps, type KeptRun } from './row-parts';
 
@@ -112,7 +108,7 @@ export class RowAssembly {
   }
 
   /** Puts the rows of these entries together from the kept facts and the indexes, in memory, newest first. */
-  rowsOf(entries: KeptRun[], table: EtaTable): RunSummary[] {
+  rowsOf(entries: KeptRun[]): RunSummary[] {
     const sorted = [...entries].sort((a, b) => newestFirst(a.run, b.run));
     const runs = sorted.map((entry) => entry.run);
     const childrenOf = new Map<number, ListedRun[]>();
@@ -137,7 +133,7 @@ export class RowAssembly {
     return sorted.map((entry) => {
       const { run, durationMs, requirements, label } = entry;
       const children = childrenOf.get(run.id) ?? [];
-      const eta = this.etaOf(entry, children, table);
+      const eta = storedEta(run.eta, this.deps.clock.now());
       return {
         key: run.key,
         name: runName(run.key, run.briefHead),
@@ -162,30 +158,5 @@ export class RowAssembly {
         ...(eta ? { eta } : {}),
       };
     });
-  }
-
-  /** The estimate of a run, from the stored estimates of the run and of its tasks' runs; `undefined` when it has none. */
-  private etaOf(entry: KeptRun, children: ListedRun[], table: EtaTable): RunEta | undefined {
-    const now = this.deps.clock.now();
-    const states = new Map<string, TaskRunState>();
-    const etas = new Map<string, RunEta>();
-    for (const child of children) {
-      const kept = this.kept.get(child.key);
-      if (!child.taskId || !kept) continue;
-      states.set(child.taskId, { ...kept.own, currentStep: child.currentStep });
-      const eta = storedEta(child.eta, now);
-      if (eta) etas.set(child.taskId, eta);
-    }
-    const { run } = entry;
-    return runViewEta(
-      storedEta(run.eta, now),
-      run.currentStep,
-      entry.plan,
-      states,
-      etas,
-      table,
-      this.deps.config.env.SUBTASKS_PARALLEL,
-      now,
-    );
   }
 }

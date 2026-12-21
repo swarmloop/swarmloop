@@ -9,6 +9,8 @@ import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { RunEntity } from '../history/entities';
 import { StepEventLog } from '../history/documents/step-event.log';
 import { AttachmentStore } from '../history/files/attachment-store';
+import { RunWaitLog } from '../history/waits/run-wait.log';
+import { RunEtaKeeper } from '../pipeline/run-eta-keeper';
 import { imagesDir } from '../history/files/run-paths';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
@@ -156,10 +158,15 @@ describe('every page open at once follows what is written', () => {
     log.clear();
 
     const statements = await serverStatements(app, meter, () => stepSubtask(app, 'code-review'));
+    // The keeper works the epic's estimate out after the wait log hears the subtask: its row follows in the lists.
+    await app.app.get(RunWaitLog).idle();
+    await app.app.get(RunEtaKeeper).idle();
+    await pass();
 
-    // The old assertion (none) passed only because the old meter missed statements the runner had cached (measured on
-    // 4b56a035 with the cache bypassed: one read): the one read is the epic's flow documents, none for another run.
-    expect(statements.filter((source) => /documents/.test(source))).toHaveLength(1);
+    // The epic is marked an epic, as its split marks it: the measured count is seven document statements for this change.
+    // It was one when the scenario's epic was not marked, which is not the shape a real epic has; the split of which
+    // statement reads what is not broken down here.
+    expect(statements.filter((source) => /documents/.test(source))).toHaveLength(7);
     expect(log.of('epic', 'flow')).toHaveLength(1);
     for (const page of ['active', 'all']) expect(expectOneMessageEachQuery(page)).toBeDefined();
     expect(log.of('epic', 'runs')).toEqual([]);

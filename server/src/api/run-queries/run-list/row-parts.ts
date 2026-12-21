@@ -1,6 +1,5 @@
 import type { PhaseTimes } from '../../../core/output/phase-times';
 import type { Clock } from '../../../core/clock';
-import type { AppConfig } from '../../../config/env/env';
 import type { RunBacklog } from '../../../contract/backlog/backlog';
 import type { Subtask } from '../../../contract/steps/subtask';
 import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
@@ -24,7 +23,6 @@ export interface AssemblyDeps {
   backlogs: BacklogRepository;
   pipeline: PipelineService;
   clock: Clock;
-  config: AppConfig;
   calls: AgentCallRepository;
   figures: FinalFiguresStore;
 }
