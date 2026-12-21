@@ -4,8 +4,9 @@ import type { ReactElement, ReactNode } from 'react';
 import { createElement, useEffect, useState } from 'react';
 import { getRunLogPage } from '../../lib/endpoints/endpoints';
 import { liveSocket } from '../../lib/live';
+import { reportRead } from '../../lib/reads-busy';
 import type { LiveBacklog } from '@contract/backlog/chat';
-import type { ListPart, LiveFlow, LiveLog, LiveStats, ViewPart } from '@contract/views/live';
+import type { ListPart, LiveFlow, LiveLog, LiveStats, ViewPart, WatchAck } from '@contract/views/live';
 import { applyFlowPart, applyViewPart } from '@contract/views/live-parts';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { OverviewRange, OverviewView } from '@contract/views/overview/period';
@@ -15,6 +16,7 @@ import { LiveContext, type LiveSnapshot, type LiveStore } from './live/bridge-ho
 import { onBacklog } from './live/backlog-live';
 import { HeldWatches, runsQueryKey, WATCH_MESSAGES } from './live/held-watches';
 import { LogFollower } from './live/log-follower';
+import { PendingWatches } from './live/pending-watches';
 import { ACTIVE_VIEW, RunRowsLive, type RunsParts } from './live/run-rows-live';
 import { onDone, onOverview, onStats } from './live/views-live';
 
@@ -31,13 +33,22 @@ export {
 
 /** The socket as the watched reads use it: by message name, the typed events of each being those of the contract. */
 interface LooseSocket {
-  emit(event: string, query: unknown): void;
+  emit(event: string, query: unknown, ack?: (ack: WatchAck) => void): void;
   on(event: string, listener: (message: unknown) => void): void;
   off(event: string, listener: (message: unknown) => void): void;
 }
 
 function loose(socket: ReturnType<typeof liveSocket>): LooseSocket {
   return socket as unknown as LooseSocket;
+}
+
+/** Sends a watch message with its acknowledgement callback when it has one; a message that asks for none goes alone. */
+function emitWatch(socket: LooseSocket, name: string, message: unknown, ack?: (ack: WatchAck) => void): void {
+  if (ack) {
+    socket.emit(name, message, ack);
+  } else {
+    socket.emit(name, message);
+  }
 }
 
 function createStore(): LiveStore {
@@ -69,6 +80,11 @@ function createStore(): LiveStore {
   let statsQuery: { days: number; tz: number } | null = null;
   const watches = new HeldWatches();
   const rows = new RunRowsLive((query) => watches.holds('runs', query));
+  // The watches asked for and not answered yet: the document stays busy while any is left.
+  const pending = new PendingWatches((count) => reportRead('watches', { level: count }));
+  // Every watch message goes through here, so it is counted from the moment it is asked for, connected or not.
+  const send = (name: string, message: unknown): void =>
+    emitWatch(loose(liveSocket()), name, message, pending.ask(name, message));
   // The left list always watches the plain active view, whatever page is open.
   watches.hold('runs', ACTIVE_VIEW);
   const listeners = new Set<() => void>();
@@ -112,33 +128,35 @@ function createStore(): LiveStore {
         return;
       }
       watched = key;
-      if (key !== null) {
-        liveSocket().emit('watch', key);
+      if (key === null) {
+        pending.ask('watch', null);
+      } else {
+        send('watch', key);
       }
       follower.reset();
       update({ flow: null, logs: [] });
     },
     watchOverview(range, tz) {
       overviewQuery = { range, tz };
-      liveSocket().emit('overview', overviewQuery);
+      send('overview', overviewQuery);
     },
     unwatchOverview() {
       overviewQuery = null;
-      liveSocket().emit('overview', null);
+      send('overview', null);
     },
     watchStats(days, tz) {
       statsQuery = { days, tz };
       update({ statsFailed: null });
-      liveSocket().emit('stats', statsQuery);
+      send('stats', statsQuery);
     },
     unwatchStats() {
       statsQuery = null;
-      liveSocket().emit('stats', null);
+      send('stats', null);
     },
     watch(name, query) {
       // Pages that watch the same read share one watch.
       if (watches.hold(name, query)) {
-        loose(liveSocket()).emit(name, watches.message(name));
+        send(name, watches.message(name));
       }
     },
     unwatch(name, query) {
@@ -147,7 +165,7 @@ function createStore(): LiveStore {
         if (name === 'runs') {
           rows.forget(query as RunsQuery);
         }
-        loose(liveSocket()).emit(name, watches.message(name));
+        send(name, watches.message(name));
       }
     },
     listen: (name, listener) => watches.listen(name, listener),
@@ -156,22 +174,25 @@ function createStore(): LiveStore {
       const onConnect = (): void => {
         update({ connected: true, connects: snapshot.connects + 1 });
         if (watched !== null) {
-          socket.emit('watch', watched);
+          send('watch', watched);
         }
         if (overviewQuery !== null) {
-          socket.emit('overview', overviewQuery);
+          send('overview', overviewQuery);
         }
         if (statsQuery !== null) {
-          socket.emit('stats', statsQuery);
+          send('stats', statsQuery);
         }
         for (const [name, message] of watches.held()) {
-          loose(socket).emit(name, message);
+          send(name, message);
         }
       };
       const onDisconnect = (): void => update({ connected: false });
-      const onRuns = (entry: { query: RunsQuery } & RunsParts): void =>
+      const onRuns = (entry: { query: RunsQuery } & RunsParts): void => {
+        pending.answer('runs', entry.query);
         update(rows.onParts(snapshot, entry.query, entry));
+      };
       const onFlow = (part: LiveFlow): void => {
+        pending.answer('watch', part.key);
         if (part.key === watched) {
           update({ flow: applyFlowPart(snapshot.flow, part) });
         }
@@ -186,9 +207,14 @@ function createStore(): LiveStore {
         backlogListeners.forEach((listener) => listener(entry));
       };
       const onDoneLately = (part: ListPart<DoneLatelyItem>): void => update(onDone(snapshot, part));
-      const onOverviewPart = (entry: { range: OverviewRange; part: ViewPart<OverviewView> }): void =>
+      const onOverviewPart = (entry: { range: OverviewRange; part: ViewPart<OverviewView> }): void => {
+        pending.answer('overview', entry);
         update(onOverview(snapshot, entry));
-      const onStatsPart = (entry: LiveStats): void => update(onStats(snapshot, entry));
+      };
+      const onStatsPart = (entry: LiveStats): void => {
+        pending.answer('stats', entry);
+        update(onStats(snapshot, entry));
+      };
       const onServer = (entry: { part: ViewPart<ServerState> }): void => {
         const state = applyViewPart<ServerState>({ paused: snapshot.paused }, entry.part);
         update({ paused: state?.paused ?? snapshot.paused });
@@ -204,13 +230,18 @@ function createStore(): LiveStore {
       socket.on('stats', onStatsPart);
       socket.on('server', onServer);
       const watchOffs = WATCH_MESSAGES.map((name) => {
-        const onWatched = (message: unknown): void => watches.dispatch(name, message);
+        const onWatched = (message: unknown): void => {
+          pending.answer(name, message);
+          watches.dispatch(name, message);
+        };
         loose(socket).on(name, onWatched);
         return () => loose(socket).off(name, onWatched);
       });
+      // The run list is the one watch asked for here: it is counted now, and sent when the socket is already connected.
+      const runsAck = pending.ask('runs', watches.message('runs'));
       if (socket.connected) {
         update({ connected: true, connects: snapshot.connects + 1 });
-        loose(socket).emit('runs', watches.message('runs'));
+        emitWatch(loose(socket), 'runs', watches.message('runs'), runsAck);
       }
       return () => {
         socket.off('connect', onConnect);
@@ -224,6 +255,7 @@ function createStore(): LiveStore {
         socket.off('stats', onStatsPart);
         socket.off('server', onServer);
         watchOffs.forEach((off) => off());
+        pending.clear();
       };
     },
   };

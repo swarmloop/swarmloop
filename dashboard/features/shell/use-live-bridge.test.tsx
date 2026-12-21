@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { emitted, fakeSocket, receive } from '../../test/environment/fake-socket';
+import { acknowledge, emitted, fakeSocket, receive } from '../../test/environment/fake-socket';
 import { flowView, runSummary } from '../../test/fixtures/fixtures';
 import { doneItem, overviewView } from '../../test/fixtures/overview-fixtures';
 import { statsView } from '../../test/fixtures/stats-fixtures';
@@ -628,5 +628,39 @@ describe('useLiveBridge watched reads', () => {
     act(() => receive('figures', { tz: 0, part: { view: {} } }));
     act(() => receive('readiness', { part: { view: {} } }));
     expect(heard).toEqual([{ tz: 0, part: { view: {} } }]);
+  });
+});
+
+describe('the busy mark of the watches', () => {
+  it('stays on for a watch from the moment it is asked, across a disconnect and reconnect, until its answer or its acknowledgement', () => {
+    const busy = (): string | null => document.documentElement.getAttribute('aria-busy');
+    const { unmount } = render(<Probe />, { wrapper: LiveBridgeProvider });
+    // The run list is asked when the bridge attaches, before the socket connects.
+    expect(busy()).toBe('true');
+    act(() => watch('run-1'));
+    expect(busy()).toBe('true');
+
+    act(() => receive('connect'));
+    act(() => receive('disconnect'));
+    expect(busy()).toBe('true');
+    act(() => receive('connect'));
+    act(() => acknowledge('runs'));
+    expect(busy()).toBe('true');
+
+    act(() => receive('flow', { key: 'run-1', view: flowView({ name: 'Flow one' }) }));
+    expect(busy()).toBeNull();
+
+    act(() => watch('run-2'));
+    expect(busy()).toBe('true');
+    act(() => acknowledge('watch', { answered: false }));
+    expect(busy()).toBeNull();
+
+    act(() => watch(null));
+    expect(busy()).toBeNull();
+
+    act(() => watch('run-3'));
+    expect(busy()).toBe('true');
+    unmount();
+    expect(busy()).toBeNull();
   });
 });
