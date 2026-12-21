@@ -66,41 +66,83 @@ export function decodeFrames(bytes: Buffer): { frames: Frame[]; rest: Buffer } {
 /** The Engine.IO packet a server sends first. */
 export const OPEN_PACKET = `0${JSON.stringify({ sid: 'fixture', upgrades: [], pingInterval: 3_600_000, pingTimeout: 3_600_000, maxPayload: 1_000_000 })}`;
 
-const OVERVIEW_EVENT = '42["overview",';
+/** An EVENT packet a client sent: its name, its arguments, and the id of the acknowledgement it asks for (null when it asks for none). */
+interface EventPacket {
+  name: string;
+  args: unknown[];
+  ack: string | null;
+}
+
+/** `42`, the optional acknowledgement id, then the JSON array of the event's name and arguments. */
+const EVENT_PACKET = /^42(\d*)(\[[\s\S]*\])$/;
+
+function parseEvent(packet: string): EventPacket | null {
+  const match = EVENT_PACKET.exec(packet);
+  if (match === null) {
+    return null;
+  }
+  const [name, ...args] = JSON.parse(match[2]) as [string, ...unknown[]];
+  return { name, args, ack: match[1] === '' ? null : match[1] };
+}
 
 /** The `overview` event that answers an `overview` query: the fixture view for the range asked, none for a client that asks no more. */
-function overviewAnswer(packet: string): string | null {
-  const query = JSON.parse(packet.slice(OVERVIEW_EVENT.length, -1)) as { range: OverviewRange } | null;
+function overviewAnswer(query: { range: OverviewRange } | null): string | null {
   if (query === null) {
     return null;
   }
-  return `${OVERVIEW_EVENT}${JSON.stringify({ ...overviewPictureView(), range: query.range })}]`;
+  return `42${JSON.stringify(['overview', { ...overviewPictureView(), range: query.range }])}`;
 }
-
-const RUNS_EVENT = '42["runs",';
 
 /**
  * The `runs` messages that answer a `runs` query list, as live.gateway.ts and the runs watch send them: for each query
  * the whole page, its rows as a list part and the rest of the page as a view part. The server sends no run list on connect.
  */
-function runsAnswers(packet: string): string[] {
-  const queries = JSON.parse(packet.slice(RUNS_EVENT.length, -1)) as RunsQuery[];
+function runsAnswers(queries: RunsQuery[]): string[] {
   return queries.map((query) => {
     const { runs, ...page } = runsPage(listedRuns(), query);
     return `42${JSON.stringify(['runs', { query, rows: { items: runs }, page: { view: page } }])}`;
   });
 }
 
-/** The packets that answer one a client sent: a Socket.IO connect gets its connect, a ping a pong, an `overview` query the fixture view, a `runs` query list the whole page of each query, any other event none. */
+/** The messages that answer an event: an `overview` query its view, a `runs` query list the whole page of each query; any other event none. */
+function partsOf(event: EventPacket): string[] {
+  if (event.name === 'runs') {
+    return runsAnswers(event.args[0] as RunsQuery[]);
+  }
+  if (event.name === 'overview') {
+    const view = overviewAnswer(event.args[0] as { range: OverviewRange } | null);
+    return view === null ? [] : [view];
+  }
+  return [];
+}
+
+/**
+ * The acknowledgement of an event that asks for one, as the live gateway sends it: answered when a part was sent for it,
+ * or when it asks for none (a null message, or an empty list of runs), and not answered otherwise.
+ */
+function acknowledgement(event: EventPacket, parts: string[]): string[] {
+  if (event.ack === null) {
+    return [];
+  }
+  const [query] = event.args;
+  const asksNothing = query === null || (Array.isArray(query) && query.length === 0);
+  return [`43${event.ack}${JSON.stringify([{ answered: parts.length > 0 || asksNothing }])}`];
+}
+
+/** The packets that answer one a client sent: a Socket.IO connect gets its connect, a ping a pong, an event its parts, and an event that asks for an acknowledgement its acknowledgement. */
 export function answerPackets(packet: string): string[] {
   if (packet.startsWith('40')) {
     return [`40${JSON.stringify({ sid: 'fixture-socket' })}`];
   }
-  if (packet.startsWith(RUNS_EVENT)) {
-    return runsAnswers(packet);
+  if (packet === '2') {
+    return ['3'];
   }
-  const answer = packet.startsWith(OVERVIEW_EVENT) ? overviewAnswer(packet) : packet === '2' ? '3' : null;
-  return answer === null ? [] : [answer];
+  const event = parseEvent(packet);
+  if (event === null) {
+    return [];
+  }
+  const parts = partsOf(event);
+  return [...parts, ...acknowledgement(event, parts)];
 }
 
 function accept(request: IncomingMessage, connection: Duplex): void {
@@ -132,7 +174,7 @@ function accept(request: IncomingMessage, connection: Duplex): void {
   connection.on('error', () => connection.destroy());
 }
 
-/** Answers the WebSocket upgrade of the dashboard's live socket, so that its header says live. Every event the page sends is ignored but the `overview` and `runs` queries. */
+/** Answers the WebSocket upgrade of the dashboard's live socket, so that its header says live. Every event the page sends is ignored but the `overview` and `runs` queries, which it answers, and every event that asks for an acknowledgement, which it acknowledges. */
 export function attachSocket(server: Server): void {
   server.on('upgrade', accept);
 }
