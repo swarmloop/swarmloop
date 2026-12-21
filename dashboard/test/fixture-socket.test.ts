@@ -71,6 +71,24 @@ describe('the fixture socket', () => {
     expect(answerPackets('42["overview",null]')).toEqual([]);
   });
 
+  it('answers an overview with an acknowledgement id with its view, then the acknowledgement as answered', () => {
+    const [view, ack] = answerPackets('421["overview",{"range":"day","tz":-60}]');
+    expect(view.startsWith('42["overview",')).toBe(true);
+    expect(ack).toBe('431[{"answered":true}]');
+  });
+
+  it('acknowledges a watch the fixture sends no part for as not answered, and a null message as answered', () => {
+    expect(answerPackets('420["step",{"key":"run-1","step":"plan"}]')).toEqual(['430[{"answered":false}]']);
+    expect(answerPackets('421["overview",null]')).toEqual(['431[{"answered":true}]']);
+  });
+
+  it('answers a runs query list with an acknowledgement id, and acknowledges it as answered', () => {
+    const packets = answerPackets('421["runs",[{"part":"active","q":""}]]');
+    expect(packets).toHaveLength(2);
+    expect(JSON.parse(packets[0].slice(2))[0]).toBe('runs');
+    expect(packets[1]).toBe('431[{"answered":true}]');
+  });
+
   it('answers a ping with a pong and ignores an event', () => {
     expect(answerPackets('2')).toEqual(['3']);
     expect(answerPackets('42["watch","run-1"]')).toEqual([]);

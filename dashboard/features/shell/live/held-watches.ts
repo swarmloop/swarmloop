@@ -44,7 +44,7 @@ export function runsQueryKey(query: RunsQuery): string {
   return JSON.stringify([part, q, cursor, backlog, outcome, ended, parent]);
 }
 
-function keyOf(name: WatchName, query: unknown): string {
+export function keyOf(name: WatchName, query: unknown): string {
   if (name === 'runs') {
     return runsQueryKey(query as RunsQuery);
   }

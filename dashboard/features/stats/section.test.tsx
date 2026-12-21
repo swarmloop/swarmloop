@@ -53,7 +53,7 @@ describe('StatsSection', () => {
       await screen.findByText(/Statistics are not available: the report could not be worked out/),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText('Runs: 4')).not.toBeInTheDocument();
-    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(document.body.querySelector('[aria-busy="true"]')).toBeNull();
 
     await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'Retry' }));
     watched(30);
@@ -202,11 +202,11 @@ describe('StatsSection', () => {
 
   it('shows a skeleton until the first answer, and applies the parts that follow without reading again', async () => {
     render(<StatsSection />, { wrapper: PartsWrapper });
-    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(document.body.querySelector('[aria-busy="true"]')).not.toBeNull();
 
     act(() => receive('stats', { days: 30, part: { view: statsView() } }));
     expect(await screen.findByLabelText('Runs: 4')).toBeInTheDocument();
-    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(document.body.querySelector('[aria-busy="true"]')).toBeNull();
 
     act(() =>
       receive('stats', { days: 30, part: { changed: { totals: { ...statsView().totals, runs: 9 } }, removed: [] } }),

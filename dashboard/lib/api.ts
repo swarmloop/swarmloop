@@ -1,4 +1,5 @@
 import { SERVER_BUSY_MESSAGE } from '@contract/states/server-pause';
+import { reportRead } from './reads-busy';
 import { apiBaseUrl } from './runtime-config';
 
 /** The address of an API path: through the dashboard's proxy in the browser, straight to the API on the server. */
@@ -32,7 +33,21 @@ function signedOut(response: Response): void {
   }
 }
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+/** Counts a read in flight until it ends: its body is read, or it throws (a 401 redirect and a busy retry end it too). */
+async function counted<T>(read: () => Promise<T>): Promise<T> {
+  reportRead('api', { delta: 1 });
+  try {
+    return await read();
+  } finally {
+    reportRead('api', { delta: -1 });
+  }
+}
+
+export function api<T>(path: string, init?: RequestInit): Promise<T> {
+  return counted(() => request<T>(path, init));
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(apiUrl(path), {
     ...init,
     cache: 'no-store',
@@ -103,11 +118,20 @@ export interface LogPage {
 }
 
 /** One part of a log, with where it starts and where the whole log ends; null when the answer is not ok. */
-export async function runLogPage(
+export function runLogPage(
   runKey: string,
   name: string,
   attempt?: string,
   paging: LogPaging = {},
+): Promise<LogPage | null> {
+  return counted(() => readLogPage(runKey, name, attempt, paging));
+}
+
+async function readLogPage(
+  runKey: string,
+  name: string,
+  attempt: string | undefined,
+  paging: LogPaging,
 ): Promise<LogPage | null> {
   const response = await logResponse(runKey, name, attempt, paging);
   if (!response) {
