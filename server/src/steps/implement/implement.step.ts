@@ -1,7 +1,7 @@
 import { agentFor } from '../../config/agents/agents';
 import type { RunEntity } from '../../history/entities';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import type { AgentProfile, InputSpec, StepInput, StepResult } from '../contract/step-contract';
+import type { AgentProfile, StepInput, StepResult } from '../contract/step-contract';
 import { StepKernel } from '../step-kernel';
 import { SwarmloopEnv } from '../../config/env/env';
 import { root } from '../../history/files/run-paths';
@@ -15,34 +15,36 @@ import { RunNames } from '../shared/reports/run-names';
 import { RunAuthor } from '../shared/reports/run-author';
 import { GitRulesWriter } from '../shared/git-work/git-rules-writer';
 import { isPipelineReturn, withAddedRepos } from '../follow-up';
-import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
+import { AgentStep, ModelStepContext } from '../agent-step';
 import { AgentDoor } from '../shared/agent-start/agent-door';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import {
   pipelineAnswers,
   returnedNotes,
-  textDocument,
+  appendMechanisms,
+  withMechanisms,
   withContract,
   withHandoff,
   withSubtasks,
 } from '../shared/visits/handoff';
 import { currentPlan } from '../shared/planning/current-plan';
-import { correctedPlan, renderSummary, requireApprovedPlan } from '../plan/record';
+import { requireApprovedPlan } from '../plan/record';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { EnvironmentService } from '../../environment/environment.service';
 import { storedPlan } from '../step';
+import { storedMechanisms } from '../shared/requirement-reads/research-reads';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import { settleRebase } from './conflicts/rebase';
 import type { RebaseDeps } from './conflicts/rebase-resolved';
-import { assertUncommitted, worktreeStatus } from '../../git/worktree-git';
+import { assertUncommitted } from '../../git/worktree-git';
 import { unchangedSincePipeline } from '../pipeline/report/report';
 import { implementAsk, implementFollowUp, planAmendment, resultTextFor } from './implement.prompts';
 import { amendmentOf } from '../shared/planning/amendment';
-import { implementExchange, withAssumptions } from './asking/asks';
+import { implementExchange } from './asking/asks';
 import { answerFollowUp, answerSection, readAnswer } from './asking/question';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
-import { gitRulesNoteOutputs, renderCause, renderImplementation, withReturnNotes } from './state/record';
+import { withReturnNotes } from './state/record';
 import { retryUnchangedPipeline } from './returns/pipeline-return';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { StepSnapshot } from '../step';
@@ -57,24 +59,8 @@ import { launchFirst } from './visit-launch';
 import { referenceImages, renderOffer } from './screen-renders';
 import { judgedLooks } from '../shared/screens/look-judgement';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
-
-const INPUTS = {
-  requirements: REQUIREMENTS_INPUT,
-  planResult: lateInput(ARTIFACTS.planResult),
-  planImproveResult: lateInput(ARTIFACTS.planImproveResult),
-  // Shown as an input card of the window; the prompt does not carry the coverage.
-  requirementCoverage: { artifact: ARTIFACTS.requirementCoverage, need: 'optional' },
-  implementationResult: lateInput(ARTIFACTS.implementationResult),
-  implementationImproveResult: lateInput(ARTIFACTS.implementationImproveResult),
-  returns: lateInput(ARTIFACTS.issues),
-  checksTree: lateInput(ARTIFACTS.checksTree),
-  checkPages: lateInput(ARTIFACTS.checkPages),
-  repos: lateInput(ARTIFACTS.repos),
-  rebaseConflict: lateInput(ARTIFACTS.rebaseConflict),
-  addedRepos: lateInput(ARTIFACTS.addedRepos),
-  pipelineRef: lateInput(ARTIFACTS.pipelineRef),
-  instructions: instructionsInput('implement'),
-} as const satisfies InputSpec;
+import { INPUTS } from './inputs';
+import { concluded } from './conclusion';
 
 @Injectable()
 export class ImplementStep extends AgentStep<typeof INPUTS> {
@@ -186,7 +172,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     if ('stop' in followed) {
       return followed.stop;
     }
-    return this.concluded(input, ctx, start, followed, asks.assumed);
+    return concluded(this.gitRules, input, ctx, start, followed, asks.assumed);
   }
 
   private async startOf(ctx: ModelStepContext): Promise<VisitStart> {
@@ -197,10 +183,14 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     const mounts = mountsForStep(root(this.config), key, names, ctx.opened.run.targetPath);
     const notes = await returnedNotes(this.documents, ctx.opened.run.id);
     const merged = await this.mergedSections(ctx);
+    const mechanisms = storedMechanisms(
+      await ctx.reread(ARTIFACTS.researchResult),
+      await ctx.reread(ARTIFACTS.mechanisms),
+    );
     const handoff = await ctx.reread(ARTIFACTS.handoff);
     const branch = await this.runNames.branchOf(ctx.opened.run, names);
     const { runtime } = this.profile(this.config.env, ctx.opened.run);
-    return { key, current, plan, names, mounts, notes, merged, handoff, branch, runtime };
+    return { key, current, plan, names, mounts, notes, merged, mechanisms, handoff, branch, runtime };
   }
 
   /** The subtask list and contract of a split run, then the amendment its answers made. */
@@ -237,11 +227,14 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
   ): Promise<VisitPrompt> {
     const { key } = start;
     const answer = await readAnswer(this.planChat, key, this.name);
-    const sections = [
-      ...withHandoff(withReturnNotes([{ heading: 'Plan', body: start.plan }], start.notes), start.handoff),
-      ...start.merged,
-      ...(answer ? [answerSection(answer)] : []),
-    ];
+    const sections = withMechanisms(
+      [
+        ...withHandoff(withReturnNotes([{ heading: 'Plan', body: start.plan }], start.notes), start.handoff),
+        ...start.merged,
+        ...(answer ? [answerSection(answer)] : []),
+      ],
+      start.mechanisms,
+    );
     const subtask = isSubtask(ctx.opened.run);
     const pages = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
     const renders = await renderOffer(
@@ -272,9 +265,12 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     const added = await ctx.reread(ARTIFACTS.addedRepos);
     const continued = await resumableChat(this.door.agentSteps, root(this.config), key, 'implement', start.runtime);
     const received = receivedOf(continued);
-    const followUp = answer
-      ? answerFollowUp(answer, resultTextFor(ask, received))
-      : implementFollowUp(start.plan, start.notes, start.merged, received, subtask, renders);
+    const followUp = appendMechanisms(
+      answer
+        ? answerFollowUp(answer, resultTextFor(ask, received))
+        : implementFollowUp(start.plan, start.notes, start.merged, received, subtask, renders),
+      start.mechanisms,
+    );
     const basePrompt = withAddedRepos(continued?.chatId ? followUp : full, added);
     return { answer, ask, fullFor, full, added, continued, basePrompt, renders };
   }
@@ -322,35 +318,6 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
       state = { value: outcome.value, corrected: outcome.plan };
     }
     return rerunChecks(this.environments, ctx, start, first, state, pipelineReturn);
-  }
-
-  private async concluded(
-    input: StepInput<typeof INPUTS>,
-    ctx: ModelStepContext,
-    start: VisitStart,
-    { value, corrected }: Followed,
-    assumed: string[],
-  ): Promise<StepResult> {
-    const { current, mounts } = start;
-    const body = renderImplementation(value.implementation);
-    const change = correctedPlan(input.requirements, corrected, current?.items ?? []);
-    const reasons = renderSummary(value.summary, value.implementation);
-    const why = change ? `${reasons.trimEnd()}\n${change.handoff}` : reasons;
-    const note = await this.gitRules.write(mounts, value.gitRules);
-    const summary = withAssumptions(value.cause?.length ? `${renderCause(value.cause)}${why}` : why, assumed);
-    const status = await worktreeStatus(mounts);
-    return {
-      route: { to: 'next' },
-      summary: `${ctx.opened.startedAt} implement done\n${body.trimEnd()}\n${status}`,
-      outputs: [
-        { artifact: ARTIFACTS.implementation, value: body },
-        // The checklist in force goes with the result, so a later result without a correction keeps it for `currentPlan`.
-        { artifact: ARTIFACTS.implementationResult, value: { ...value, plan: corrected ?? current?.items } },
-        ...gitRulesNoteOutputs(note),
-      ],
-      handoff: summary,
-      visit: change ? { documents: [textDocument(ARTIFACTS.requirements.kind, change.requirements)] } : undefined,
-    };
   }
 
   private rebaseDeps(runtime: RuntimeName): RebaseDeps {

@@ -2,7 +2,7 @@ import Joi from 'joi';
 import { defineResult, type ResultDefinition } from '../../result-definition';
 import type { Requirement } from '../../../contract/documents/requirement-list';
 import { CHANGE_KEY, type GitChange } from '../implementation/git-change';
-import { coversKey, keysFor, splitKeys, storedContractKey, type SplitFields } from './split-fields';
+import { coversKey, keysFor, mechanismKey, splitKeys, storedContractKey, type SplitFields } from './split-fields';
 
 /** What plan-improve hands to the server: the checked checklist or the checked split. An empty plan keeps the stored one. */
 export interface PlanImproveResult extends SplitFields {
@@ -10,6 +10,8 @@ export interface PlanImproveResult extends SplitFields {
   plan: string[];
   /** One list of requirement ids per plan item, in the order of the plan. */
   covers?: string[][];
+  /** The mechanism each plan item works in, in the order of the plan. */
+  mechanism?: string[];
   /** What the change means, for its branch, commit and merge request title; a stored result may have none. */
   change?: GitChange;
   /** The requirements added or corrected, with the reason in the summary. */
@@ -23,6 +25,7 @@ const keys = {
     .default([])
     .description('The full corrected checklist, one per entry; [] keeps the plan, or when you split'),
   covers: coversKey(),
+  mechanism: mechanismKey(),
   change: CHANGE_KEY,
   requirements: Joi.array()
     .items(
@@ -60,5 +63,15 @@ export function planImproveFor(split: boolean): ResultDefinition {
 /** An answer read through `planImproveFor`, with the fields it was not asked for as empty as the stored result has them. */
 export function completePlanImprove(value: Partial<PlanImproveResult>): PlanImproveResult {
   const known = Object.fromEntries(Object.entries(value).filter(([name]) => Object.hasOwn(keys, name)));
-  return { summary: [], plan: [], covers: [], requirements: [], contract: [], tasks: [], keep: [], ...known };
+  return {
+    summary: [],
+    plan: [],
+    covers: [],
+    mechanism: [],
+    requirements: [],
+    contract: [],
+    tasks: [],
+    keep: [],
+    ...known,
+  };
 }
