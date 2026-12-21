@@ -86,6 +86,6 @@ export async function restartThenRecover(flow: Flow): Promise<void> {
   parents.mockRestore();
   const reconciler = flow.app.app.get(Reconciler);
   await reconciler.reconcileCommands();
-  await flow.app.app.get(CommandService).idle();
+  await flow.app.settled();
   await reconciler.resumeSubtaskParents();
 }

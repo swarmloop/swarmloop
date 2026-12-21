@@ -257,7 +257,11 @@ describe('one blocked task holds only its dependents', () => {
 
     // The relaunch is held behind the gate: its command executes and no step has taken the run. Every parent pass and
     // every reconciler tick reads the subtask as queued, with nothing to press, and never as blocked.
-    for (const pass of [() => flow.tick(), () => flow.app.pipeline.step('implement', KEY), () => flow.tick()]) {
+    for (const pass of [
+      () => flow.reconcile(),
+      () => flow.app.pipeline.step('implement', KEY),
+      () => flow.reconcile(),
+    ]) {
       await pass();
       await expectNotBlocked();
       expect(await subtaskView('a')).toMatchObject({ state: 'waiting', stateReason: { code: 'QUEUED' }, actions: [] });
