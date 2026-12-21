@@ -165,7 +165,7 @@ export const ARTIFACTS = {
   }),
   researchResult: artifact(research.kind, {
     writers: ['research'],
-    readers: ['plan', 'plan-improve', 'code-review'],
+    readers: ['plan', 'plan-improve', 'implement', 'code-review'],
     codec: resultArtifactCodec<ResearchResult>(research),
     summarize: (result) => `${listSummary(result.questions.length, 'questions', result.questions[0])}`,
   }),

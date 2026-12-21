@@ -281,6 +281,8 @@
       "implementation_improve_result",
       "repos",
       "*",
+      "research_result",
+      "mechanisms",
       "handoff",
       "rebase_conflict",
       "check_pages",

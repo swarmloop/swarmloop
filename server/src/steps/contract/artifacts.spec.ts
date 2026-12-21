@@ -171,7 +171,7 @@ describe('artifact catalog', () => {
     const entry = ARTIFACTS.researchResult;
     expect(entry.kind).toBe('research_result');
     expect(entry.writers).toEqual(['research']);
-    expect(entry.readers).toEqual(['plan', 'plan-improve', 'code-review']);
+    expect(entry.readers).toEqual(['plan', 'plan-improve', 'implement', 'code-review']);
     const value = {
       summary: ['why'],
       questions: ['a: b?'],
