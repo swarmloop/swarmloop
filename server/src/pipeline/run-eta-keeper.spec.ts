@@ -3,6 +3,7 @@ import { STEPS } from '../contract/steps/steps';
 import { SUBTASKS_KIND, type Subtask } from '../contract/steps/subtask';
 import { TAKES_LONGER, WAITS_FOR_YOU, type RunEta } from '../contract/views/eta';
 import { AppConfig } from '../config/env/env';
+import { backgroundWork } from '../core/runtime/background-work';
 import { SEED_RUN_MS, seedFor } from '../eta/seed';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { FlowRepository } from '../history/documents/flow.repository';
@@ -92,7 +93,7 @@ async function setup(samples: number[] = [10, 20, 30]) {
   };
   const hearId = async (id: number) => {
     await fire(id);
-    await keeper.idle();
+    await backgroundWork.settled();
   };
   const heard = () => hearId(run.id);
   const moveRun = async (target: Pick<RunEntity, 'id'>, change: Partial<RunEntity>) => {
@@ -127,7 +128,7 @@ async function setup(samples: number[] = [10, 20, 30]) {
   const pass = async (minutes: number) => {
     db.clock.advance(minutes * MIN);
     await jest.advanceTimersByTimeAsync(minutes * MIN);
-    await keeper.idle();
+    await backgroundWork.settled();
   };
   const storedOf = async (target: Pick<RunEntity, 'id'>): Promise<RunEta | null> => {
     const row = await source.getRepository(RunEntity).findOneByOrFail({ id: target.id });
@@ -157,7 +158,7 @@ async function setup(samples: number[] = [10, 20, 30]) {
       stepStartedAt: null,
     } as SeenRun;
     listeners.forEach((listener) => listener(row, { steps: done.steps, waits: [] } as unknown as FinalFigures));
-    return keeper.idle();
+    return backgroundWork.settled();
   };
   const at = (minutes: number) => new Date(db.clock.now() + minutes * MIN).toISOString();
   return {
@@ -410,7 +411,7 @@ describe('RunEtaKeeper', () => {
       }
     });
 
-    it("waits in idle() for the epic's second pass that a subtask's new estimate queues", async () => {
+    it("waits for the epic's second pass that a subtask's new estimate queues", async () => {
       const { db, source, keeper, run, planEpic, workingRun, fire, storedOf } = await setup();
       const store = db.app.get(RunEtaStore);
       const tasksOf = store.tasksOf.bind(store);
@@ -439,16 +440,52 @@ describe('RunEtaKeeper', () => {
 
         await fire(subtask.id);
         let settled = false;
-        const idle = keeper.idle().then(() => {
+        const waited = backgroundWork.settled().then(() => {
           settled = true;
         });
         await reached;
 
         expect(settled).toBe(false);
         openGate();
-        await idle;
+        await waited;
         expect(await storedOf(run)).toEqual(estimate(db, seedLeft + next));
         await keeper.onModuleDestroy();
+      } finally {
+        openGate();
+        await db.close();
+      }
+    });
+
+    it('closing the keeper waits for its queued pass', async () => {
+      const { db, source, keeper, run, workingRun, fire, storedOf } = await setup();
+      const store = db.app.get(RunEtaStore);
+      const factsOf = store.factsOf.bind(store);
+      let reachedFacts!: () => void;
+      const reached = new Promise<void>((resolve) => (reachedFacts = resolve));
+      let openGate!: () => void;
+      const gate = new Promise<void>((resolve) => (openGate = resolve));
+      try {
+        await workingRun(run);
+        // A sentinel estimate: the queued pass must replace it once it runs.
+        await store.keep((await db.app.get(RunRepository).findRun('run-1'))!, TAKES_LONGER);
+        jest.spyOn(store, 'factsOf').mockImplementation(async (runId) => {
+          reachedFacts();
+          await gate;
+          return factsOf(runId);
+        });
+        await source.getRepository(RunEntity).update({ id: run.id }, { currentStep: 'checks' });
+        await fire(run.id);
+        await reached;
+
+        let closed = false;
+        const close = keeper.onModuleDestroy().then(() => {
+          closed = true;
+        });
+        expect(closed).toBe(false);
+        expect(backgroundWork.left()).toContain('RunEtaKeeper');
+        openGate();
+        await close;
+        expect(await storedOf(run)).not.toEqual(TAKES_LONGER);
       } finally {
         openGate();
         await db.close();

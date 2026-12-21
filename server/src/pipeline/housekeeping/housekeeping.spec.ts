@@ -24,6 +24,7 @@ import type { Repository } from 'typeorm';
 import { RunEntity } from '../../history/entities';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { uploadsDir } from '../../history/files/run-paths';
 import { RetentionSetting } from '../../history/accounts/retention-setting';
@@ -390,7 +391,7 @@ describe('Housekeeping schedule', () => {
     expect(existsSync(files.state)).toBe(true);
 
     await jest.advanceTimersByTimeAsync(86_400_000 - 5 * 60_000);
-    await housekeeping.idle();
+    await backgroundWork.settled();
     expect(existsSync(files.state)).toBe(false);
     await housekeeping.onModuleDestroy();
   });
@@ -405,6 +406,34 @@ describe('Housekeeping schedule', () => {
 
     await housekeeping.onModuleDestroy();
     expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('closing waits for a pass a timer started', async () => {
+    world = await makeWorld('PROJ-13');
+    let openGate!: () => void;
+    const gate = new Promise<void>((resolve) => (openGate = resolve));
+    const freeSettled = jest.spyOn(world.app.get(RunRetention), 'freeSettled').mockImplementation(async () => {
+      await gate;
+      return [];
+    });
+    const housekeeping = world.app.get(Housekeeping);
+    const { MERGE_WATCH_MIN } = world.app.get(AppConfig).env;
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+
+    housekeeping.schedule();
+    await jest.advanceTimersByTimeAsync(MERGE_WATCH_MIN * 60_000);
+    expect(freeSettled).toHaveBeenCalledTimes(1);
+    let closed = false;
+    const close = housekeeping.onModuleDestroy().then(() => {
+      closed = true;
+    });
+
+    expect(closed).toBe(false);
+    expect(backgroundWork.left()).toContain('Housekeeping');
+    openGate();
+    await close;
+    await jest.advanceTimersByTimeAsync(MERGE_WATCH_MIN * 60_000);
+    expect(freeSettled).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -473,7 +502,7 @@ describe('Housekeeping refreshes', () => {
 
     await housekeeping.prepare();
     await housekeeping.startup();
-    await housekeeping.remoteRefreshed();
+    await backgroundWork.settled();
 
     expect(await app.get(CheckoutRepository).originOf('demo')).toBe('https://github.com/acme/demo.git');
     expect(await app.get(RuntimeModelsRepository).find('cursor')).toMatchObject({ failure: null });
@@ -499,7 +528,7 @@ describe('Housekeeping refreshes', () => {
 
     expect(await app.get(RemoteRepositories).cachedList(null)).toMatchObject({ repositories: [] });
     release();
-    await housekeeping.remoteRefreshed();
+    await backgroundWork.settled();
     expect((await app.get(RemoteRepositories).cachedList(null)).repositories).toHaveLength(2);
   });
 
@@ -507,7 +536,7 @@ describe('Housekeeping refreshes', () => {
     const housekeeping = app.get(Housekeeping);
     await housekeeping.prepare();
     await housekeeping.startup();
-    await housekeeping.remoteRefreshed();
+    await backgroundWork.settled();
     hostDown = true;
     pageDown = true;
     fetches = 0;
@@ -520,7 +549,7 @@ describe('Housekeeping refreshes', () => {
     housekeeping.schedule();
     await jest.advanceTimersByTimeAsync(86_400_000);
     await jest.advanceTimersByTimeAsync(0);
-    await housekeeping.idle();
+    await backgroundWork.settled();
 
     expect(await app.get(RuntimeModelsRepository).find('cursor')).toMatchObject({ failure: expect.any(String) });
     expect(fetches).toBeGreaterThan(0);
@@ -531,7 +560,7 @@ describe('Housekeeping refreshes', () => {
     hostCalls = 0;
 
     await housekeeping.startup();
-    await housekeeping.remoteRefreshed();
+    await backgroundWork.settled();
 
     expect([fetches, hostCalls]).toEqual([0, 0]);
     await housekeeping.onModuleDestroy();
