@@ -9,6 +9,7 @@ import { StepStopped } from '../run/step-stopped';
 import type { LiveHub } from '../../live/live.hub';
 import type { Clock } from '../../core/clock';
 import { AwakeTime, SAMPLE_MS } from '../../core/runtime/awake-time';
+import { backgroundWork } from '../../core/runtime/background-work';
 import type { AgentRuntime, AgentTools } from '../../integrations/agent-runtime/agent-runtime';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { modelApiHosts } from '../../sandbox/launch/launch';
@@ -158,7 +159,8 @@ export class AgentLaunch {
       input.onFinal,
     );
     const log = new AttemptLog(input.runKey, step, () => meter.billed(), live);
-    const sessionWrites = new SessionWrites(scope.sessionFile);
+    const writes = backgroundWork.owner('SessionWrites');
+    const sessionWrites = new SessionWrites(scope.sessionFile, writes);
     try {
       await scope.countLaunch(step);
       log.begin();
@@ -314,7 +316,7 @@ export class AgentLaunch {
     } finally {
       await process.end();
       log.close();
-      await sessionWrites.settled();
+      await writes.settled();
     }
   }
 }
