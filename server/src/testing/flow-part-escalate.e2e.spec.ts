@@ -15,8 +15,6 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { storedState, writeRunState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
-import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
-import { CommandService } from '../pipeline/commands/command.service';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { assertInvariants } from './flow-invariants';
 import { createFlowHarness } from './flow-harness';
@@ -68,8 +66,7 @@ describe('the planner of an epic escalates the question of a part', () => {
   afterEach(async () => {
     jest.restoreAllMocks();
     if (!flow) return;
-    await flow.app.app.get(CommandService).idle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await assertInvariants(flow.app);
   });
 
@@ -152,7 +149,7 @@ describe('the planner of an epic escalates the question of a part', () => {
 
   async function epicPass(): Promise<void> {
     await flow.app.pipeline.step('implement', KEY);
-    await get(CommandService).idle();
+    await flow.app.settled();
   }
 
   const state = async () => storedState((await get(RunRepository).findRun(KEY))!);
@@ -184,8 +181,7 @@ describe('the planner of an epic escalates the question of a part', () => {
       reason: 'The requirements name numeric ids.',
     });
     await flow.backlog().scheduler.tick();
-    await get(BacklogPlanner).whenIdle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await epicPass();
 
     expect(await documents().latestBody(child, 'answers')).toContain('answer: The planner decided: Ids are numbers.');

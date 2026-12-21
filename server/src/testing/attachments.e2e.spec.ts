@@ -98,7 +98,7 @@ describe('files with a message or a new run', () => {
         null,
       );
     expect(sent.key).toBe(KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect(blocks.prompts.length).toBeGreaterThan(0);
     for (const { prompt } of blocks.prompts) {

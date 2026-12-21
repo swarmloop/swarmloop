@@ -37,13 +37,17 @@ class BackgroundWork {
   }
 
   /**
-   * Drops every counted promise, for a process that died with work still running: the waits pending on it end, and a
-   * promise that settles later changes nothing. Returns the owners that held work, as `left()` gives them.
+   * Drops the counted promises of the named owners, or of every owner when none is named, for a process that died with
+   * work still running: the waits pending on them end, and a promise that settles later changes nothing. Returns the
+   * owners that held work, as `left()` gives them.
    */
-  abandon(): string[] {
-    const names = this.left();
-    for (const entry of this.entries) entry.release();
-    this.entries.clear();
+  abandon(owners?: readonly string[]): string[] {
+    const matches: Matches = (entry) => owners === undefined || owners.includes(entry.owner.name);
+    const names = this.namesWhere(matches);
+    for (const entry of this.entriesWhere(matches)) {
+      entry.release();
+      this.entries.delete(entry);
+    }
     return names;
   }
 

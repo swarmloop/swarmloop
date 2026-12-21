@@ -62,7 +62,7 @@ describe('a task that needs a sibling waits for it', () => {
   /** The invariants do not know a run that waits for a person at implement: they read its state without the open questions. */
   async function pass(invariants = true): Promise<void> {
     await flow.app.pipeline.step('implement', KEY);
-    await flow.app.app.get(CommandService).idle();
+    await flow.app.settled();
     if (invariants) await assertInvariants(flow.app);
   }
 
@@ -295,8 +295,7 @@ describe('a task that needs a sibling waits for it', () => {
       answers: [{ kind: 'question', id: asked.items[0].id, body: 'Build it in a.' }],
       source: 'person',
     });
-    await flow.app.app.get(CommandService).idle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect(relaunched('a')).toHaveLength(2);
     expect(await handoff()).toContain('Build it in a.');
@@ -380,8 +379,7 @@ describe('a task that needs a sibling waits for it', () => {
       answers: [{ kind: 'question', id: asked.items[0].id, body: 'Keep it.' }],
       source: 'person',
     });
-    await flow.app.app.get(CommandService).idle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect(await documents().latestBody(`${KEY}-a`, 'answers')).toBe(
       `question: ${REVIEW_QUESTION}\nanswer: The person answered: Keep it.\n`,

@@ -41,8 +41,7 @@ describe('a run that needs a person ends in a state the person clears', () => {
 
   async function tick(): Promise<void> {
     await flow.tick();
-    await flow.app.app.get(CommandService).idle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await assertInvariants(flow.app);
   }
 
@@ -172,7 +171,7 @@ describe('research answers in result blocks', () => {
     await start([{ block: research(IMPACT_BAD) }, { block: research() }]);
 
     await flow.app.pipeline.step('research', KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect(researchPrompts()).toHaveLength(2);
     expect(researchPrompts()[1].prompt).toContain('impact.0.status');
@@ -184,7 +183,7 @@ describe('research answers in result blocks', () => {
     await start([{ block: research(IMPACT_BAD) }, { block: research(IMPACT_BAD) }, { block: research(IMPACT_BAD) }]);
 
     await flow.app.pipeline.step('research', KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     const failed = await stateOf(flow, KEY);
     expect(failed.state).toBe('failed');
@@ -200,7 +199,7 @@ describe('research answers in result blocks', () => {
     await start([{ block: research({ questions: ['Which field is optional?'] }) }]);
 
     await flow.app.pipeline.step('research', KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     expect((await stateOf(flow, KEY)).items.map((item) => item.id)).toEqual(['Which field is optional?']);
     expect((await find()).currentStep).toBe('research');
 
@@ -208,7 +207,7 @@ describe('research answers in result blocks', () => {
       answers: [{ kind: 'question', id: 'Which field is optional?', body: 'the column' }],
       source: 'person',
     });
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect(researchPrompts()).toHaveLength(2);
     expect(researchPrompts()[1].prompt).toContain('the column');
@@ -243,7 +242,7 @@ describe('plan answers in result blocks', () => {
     await start([{ block: { summary: ['stopped'], questions: [QUESTION], change: PLAN_CHANGE } }, { block: PLAN }]);
 
     await flow.app.pipeline.step('plan', KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     const asking = await stateOf(flow, KEY);
     expect(asking.items.map((item) => item.id)).toEqual([QUESTION]);
@@ -254,7 +253,7 @@ describe('plan answers in result blocks', () => {
       answers: [{ kind: 'question', id: QUESTION, body: 'yes, remove it' }],
       source: 'person',
     });
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect(planPrompts()).toHaveLength(2);
     expect(planPrompts()[1].prompt).toContain('yes, remove it');
@@ -270,12 +269,12 @@ describe('plan answers in result blocks', () => {
       },
     ]);
     await flow.app.pipeline.step('plan', KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await flow.person('resume');
     await expectReady(flow);
 
     await flow.app.app.get(CommandService).submit('replay', KEY, { step: 'plan', prompt: 'store it in a column' });
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect(planPrompts()).toHaveLength(2);
     expect(planPrompts()[1].prompt).toContain('store it in a column');

@@ -130,8 +130,7 @@ describe('one blocked task holds only its dependents', () => {
       app,
       {
         research: async () => {
-          await app.app.get(CommandService).idle();
-          await app.pipeline.whenIdle(KEY);
+          await app.settled();
           during = await statuses(app);
           return { outcome: 'waiting', exitCode: 0 };
         },
@@ -158,8 +157,7 @@ describe('one blocked task holds only its dependents', () => {
     expect((await statuses(app)).b).toBe('waiting');
 
     await app.app.get(CommandService).submit('skip', KEY, { taskId: 'a' });
-    await app.app.get(CommandService).idle();
-    await app.pipeline.whenIdle(KEY);
+    await app.settled();
     await app.pipeline.step('implement', KEY);
     await assertInvariants(app);
 
@@ -275,10 +273,9 @@ describe('one blocked task holds only its dependents', () => {
 
     open();
     await flow.tick();
-    await flow.app.app.get(CommandService).idle();
+    await flow.app.settled();
     await Promise.all(starts);
-    await flow.app.pipeline.whenIdle(`${KEY}-a`);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     const { note, visits } = seen;
     expect(launches('a')).toBe(before + 1);
@@ -296,9 +293,7 @@ describe('one blocked task holds only its dependents', () => {
 
     // The scripted steps leave no merge request: the subtask ends green as a real one does.
     // Any parent pass the subtask's end woke has settled before the test writes and runs its own.
-    await flow.app.app.get(CommandService).idle();
-    await flow.app.pipeline.whenIdle(`${KEY}-a`);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await end(flow.app, 'a', 'done', 2);
     await flow.app.pipeline.step('implement', KEY);
     await expectNotBlocked();
@@ -326,10 +321,9 @@ describe('one blocked task holds only its dependents', () => {
 
     await flow.restart();
     jest.spyOn(flow.app.pipeline, 'startDetached').mockImplementation(refused);
-    await flow.app.app.get(CommandService).idle();
+    await flow.app.settled();
     await flow.tick();
-    await flow.app.app.get(CommandService).idle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     const child = (await flow.app.app.get(RunRepository).findRun(`${KEY}-a`))!;
     expect(child.status).toBe('failed');
@@ -364,8 +358,7 @@ describe('one blocked task holds only its dependents', () => {
 
     await flow.restart();
     await flow.tick();
-    await flow.app.app.get(CommandService).idle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     const runs = flow.app.app.get(RunRepository);
     const child = (await runs.findRun(`${KEY}-a`))!;
