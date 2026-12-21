@@ -4,6 +4,7 @@ import type { StateReason } from '../../../contract/states/run-state';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { startWaitColumns } from '../../../history/run-state';
 import { ContainerGate } from '../../../sandbox/containers/container-gate';
+import { backgroundWork } from '../../../core/runtime/background-work';
 
 /** Where a start's wait is stored when its owner is not a run: a backlog planner's turn keeps it on its own row. */
 type WaitStore = (wait: StateReason | null) => Promise<void>;
@@ -17,6 +18,7 @@ type WaitStore = (wait: StateReason | null) => Promise<void>;
 @Injectable()
 export class StartWaits implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(StartWaits.name);
+  private readonly work = backgroundWork.owner('StartWaits');
   /** One entry per start key: the owner's store (none for a run) and whether a wait was written for it. */
   private readonly entries = new Map<string, { store?: WaitStore; written: boolean }>();
   private tail: Promise<void> = Promise.resolve();
@@ -54,23 +56,19 @@ export class StartWaits implements OnModuleInit, OnModuleDestroy {
 
   /** Queues a write of what the agent starts of `key` wait for now. Resolves when it is written. */
   changed(key: string): Promise<void> {
-    this.tail = this.tail.then(() => this.write(key));
+    this.tail = this.work.track(this.tail.then(() => this.write(key)));
     return this.tail;
   }
 
-  /** Resolves when every write queued so far is done. */
-  async settled(): Promise<void> {
-    let seen: Promise<void>;
-    do {
-      seen = this.tail;
-      await seen;
-    } while (seen !== this.tail);
+  /** Resolves when every write queued so far, and any queued by those writes, is done. */
+  settled(): Promise<void> {
+    return this.work.settled();
   }
 
   async onModuleDestroy(): Promise<void> {
     this.stops.forEach((stop) => stop());
     this.stops = [];
-    await this.settled();
+    await this.work.settled();
   }
 
   private async write(key: string): Promise<void> {
