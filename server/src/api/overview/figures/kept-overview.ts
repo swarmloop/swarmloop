@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import type { OverviewRange } from '../../../contract/api';
 import { Clock } from '../../../core/clock';
+import { backgroundWork } from '../../../core/runtime/background-work';
 import type { StatsTaskRow } from '../../../history/stats/milestone-tasks';
 import { StatsRepository, type FamilyRows } from '../../../history/stats/stats.repository';
 import type { StatsTurnRow } from '../../../history/stats/turns';
@@ -50,6 +51,7 @@ export class KeptOverview implements OnModuleDestroy {
   private owed = new Set<string>();
   /** The keys moved while a new socket's figures are counted, one set for each count in flight. */
   private readonly windows = new Set<SeedWindow>();
+  private readonly work = backgroundWork.owner('KeptOverview');
   private tail: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -58,14 +60,14 @@ export class KeptOverview implements OnModuleDestroy {
     private readonly overview: OverviewService,
   ) {}
 
-  /** Resolves when the counts started so far have ended: the end of the chain that closing also awaits. */
-  async idle(): Promise<void> {
-    await this.tail.catch(() => undefined);
+  /** Resolves when the counts started so far have ended, counts they start meanwhile included. */
+  idle(): Promise<void> {
+    return this.work.settled();
   }
 
   /** Ends the count in flight. */
   async onModuleDestroy(): Promise<void> {
-    await this.tail.catch(() => undefined);
+    await this.work.settled();
   }
 
   /** Starts recording the keys of every move, for figures that are about to be counted for a new socket. */
@@ -175,15 +177,17 @@ export class KeptOverview implements OnModuleDestroy {
 
   private startCount(entry: Kept): void {
     entry.counting = true;
-    this.tail = this.tail
-      .catch(() => undefined)
-      .then(() => this.count(entry))
-      .catch((error: unknown) => {
-        entry.counting = false;
-        this.logger.warn(
-          `the Overview figures could not be counted again, the next move tries again: ${String(error)}`,
-        );
-      });
+    this.tail = this.work.track(
+      this.tail
+        .catch(() => undefined)
+        .then(() => this.count(entry))
+        .catch((error: unknown) => {
+          entry.counting = false;
+          this.logger.warn(
+            `the Overview figures could not be counted again, the next move tries again: ${String(error)}`,
+          );
+        }),
+    );
   }
 
   private async count(entry: Kept): Promise<void> {
