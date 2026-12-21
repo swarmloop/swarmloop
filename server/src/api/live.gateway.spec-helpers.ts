@@ -144,6 +144,25 @@ export function runsOf(pages: Record<string, object> = {}, sections: Record<stri
   return { service, built, tasked };
 }
 
+/** A runs service whose `flowWithNotes` throws the error given: a run that is unknown, or a read that breaks. */
+export function runsThrowing(error: Error): RunQueriesService {
+  return {
+    flowWithNotes: async () => {
+      throw error;
+    },
+  } as unknown as RunQueriesService;
+}
+
+/** A Stats push whose watch throws the error given, for a read that breaks. */
+export function statsThrowing(error: Error): StatsPush {
+  return {
+    watch: async () => {
+      throw error;
+    },
+    forget: () => undefined,
+  } as unknown as StatsPush;
+}
+
 /** A socket that joins any room and keeps what it is sent. */
 export function clientOf(told: Array<[string, unknown]> = []) {
   return {
