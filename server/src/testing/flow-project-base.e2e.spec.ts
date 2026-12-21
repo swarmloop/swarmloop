@@ -62,7 +62,7 @@ describe('a new repository gets its base, CI runs, and a later run gets the mani
     const until = flow.app.clock.now() + minutes * MINUTE;
     while (flow.app.clock.now() < until) {
       await flow.tick();
-      await flow.app.pipeline.whenIdle(KEY);
+      await flow.app.settled();
       await assertInvariants(flow.app);
       const run = (await flow.app.app.get(RunRepository).findRun(KEY))!;
       codes.push(storedState(run).reason?.code);
@@ -76,7 +76,7 @@ describe('a new repository gets its base, CI runs, and a later run gets the mani
 
     await flow.begin('plan');
     await flow.app.pipeline.step('plan', KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     const planPrompt = blocks.prompts.filter((entry) => entry.step === 'plan').at(-1)?.prompt;
     expect(planPrompt).toContain('/work/brief/skills/implement/project-base.md');
     const plan = (await documents().latestBody(KEY, 'plan_result')) ?? '';
@@ -103,7 +103,7 @@ describe('a new repository gets its base, CI runs, and a later run gets the mani
 
     await flow.begin('merge-request');
     await flow.app.pipeline.step('merge-request', KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await flow.app.pipeline.runThrough(KEY);
     const codes = await tickFor(62);
     expect(codes).not.toContain(ERROR_CODES.CI_NOT_RUN);

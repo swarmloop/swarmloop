@@ -23,7 +23,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 Rule 23.
 - A spec calls only `app.settled()`, or `backgroundWork.settled()` where there is no app, and no component has a door of its own, such as `idle()`, `settled()` or `whenIdle()`.
 - Work that runs after a call is tracked by its owner through the register in `core/runtime`, so `app.settled()` waits for it.
-- A restart drops the counted work of the process that died, so `app.settled()` on the restarted app does not wait for work a crash left.
+- A restart drops the counted work of the process that died, and a simulated crash drops the counted work of the owner that ran the crashed step, so `app.settled()` does not wait for work a crash left.
 - Every browser test calls `settledPage(page)` after each navigation or action, and before it reads or measures.
 - `settledPage(page)` is the one settled-page rule in `contract/settled` that the capture also uses, as [checks and the project environment](checks-and-the-project-environment.md) describes.
 - It checks that the page has no failed answer, no element marked `aria-busy`, every font face the page asked for loaded or failed, and the boxes of the page's landmarks equal over two animation frames.

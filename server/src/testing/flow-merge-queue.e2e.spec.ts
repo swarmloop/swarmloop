@@ -79,17 +79,13 @@ describe('the feature branch stays green: every merge is of a task tested on top
 
   /** The parent and every task run have no step or rebase left, so closing the app removes no repository in use. */
   async function idleAll(): Promise<void> {
-    await flow.app.app.get(CommandService).idle();
-    for (const key of [KEY, ...(await tasks()).map((item) => `${KEY}-${item.id}`)]) {
-      await flow.app.pipeline.whenIdle(key);
-    }
+    await flow.app.settled();
   }
 
   async function pass(): Promise<void> {
-    await flow.app.app.get(CommandService).idle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await flow.app.pipeline.step('implement', KEY);
-    await flow.app.app.get(CommandService).idle();
+    await flow.app.settled();
     await flow.tick();
     await idleAll();
     await assertInvariants(flow.app);
@@ -177,7 +173,7 @@ describe('the feature branch stays green: every merge is of a task tested on top
     await flow.host.setDraft('demo', second.iid, false);
     await finish('b');
     // The last merge sends the epic on to its checks, which this spec does not run.
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await flow.app.pipeline.step('implement', KEY);
 
     expect([...flow.host.merged.keys()]).toEqual([first.iid, second.iid]);

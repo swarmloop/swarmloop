@@ -6,7 +6,6 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
-import { CommandService } from '../pipeline/commands/command.service';
 import { SubtaskPlannerAnswer } from '../pipeline/subtasks/planner-answer';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { StarterBriefing } from '../steps/shared/starters/starter-briefing';
@@ -52,7 +51,7 @@ describe('a parent and its subtasks talk both ways', () => {
   const statuses = async () => Object.fromEntries((await tasks()).map((item) => [item.id, item.status]));
   const pass = async () => {
     await flow.app.pipeline.step('implement', KEY);
-    await flow.app.app.get(CommandService).idle();
+    await flow.app.settled();
   };
 
   async function merged(id: string, iid: number): Promise<void> {

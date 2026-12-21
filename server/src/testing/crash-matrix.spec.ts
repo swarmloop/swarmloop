@@ -4,6 +4,7 @@ import { gitWorktree } from './git-worktree.spec-helpers';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { join } from 'path';
 import type { Repository } from 'typeorm';
+import { backgroundWork } from '../core/runtime/background-work';
 import { setBarrierHook } from '../core/runtime/barrier';
 import type { BarrierName } from '../core/runtime/barrier';
 import * as delays from '../core/runtime/delay';
@@ -16,8 +17,6 @@ import { StepEventLog } from '../history/documents/step-event.log';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { CommandRepository } from '../history/commands/command.repository';
 import { RunRepository } from '../history/runs/run.repository';
-import { RunWaitLog } from '../history/waits/run-wait.log';
-import { RunEtaKeeper } from '../pipeline/run-eta-keeper';
 import { CommandService } from '../pipeline/commands/command.service';
 import { Reconciler } from '../pipeline/reconciler/reconciler';
 import { BlockAgentRunner } from './result-answer';
@@ -27,12 +26,16 @@ import type { TestApp } from './test-app';
 
 const KEY = 'PROJ-1';
 
-/** The process stops at the barrier for good, as a crash does. The promise settles when it got there. */
-function crashAt(name: BarrierName): Promise<void> {
+/**
+ * The process stops at the barrier for good, as a crash does: the work of the owner that ran it is dropped with it, and
+ * the work the other owners still run is waited for as before. The promise settles when it got there.
+ */
+function crashAt(name: BarrierName, owner: string): Promise<void> {
   return new Promise((reached) => {
     setBarrierHook((at) => {
       if (at !== name) return undefined;
       setBarrierHook(null);
+      backgroundWork.abandon([owner]);
       reached();
       return new Promise<void>(() => undefined);
     });
@@ -81,7 +84,7 @@ const neverEnds = () => new Promise<undefined>(() => undefined);
 
 /** The keys of the relaunch commands stored for the run, once the executor has taken what it was given. */
 async function relaunchKeys(app: TestApp): Promise<string[]> {
-  await app.app.get(CommandService).idle();
+  await app.settled();
   const run = await app.app.get(RunRepository).findRun(KEY);
   const stored = await app.app.get(CommandRepository).listForRun(run!.id);
   const keys = stored.flatMap((command) =>
@@ -129,6 +132,9 @@ describe('crash matrix', () => {
   afterEach(async () => {
     setBarrierHook(null);
     jest.restoreAllMocks();
+    // A case can end with work still held, such as a relaunch the handler never ends: the test's process ends here, so
+    // the next case must not wait for that work.
+    backgroundWork.abandon();
     await app.close();
     jest.useRealTimers();
   });
@@ -140,7 +146,7 @@ describe('crash matrix', () => {
     waiting.currentStep = 'research';
     await storeRun(runs, waiting);
     await app.app.get(DocumentRepository).putDocument(waiting, 'requirements', '{"prompt":"Ship the field"}\n');
-    const crashed = crashAt('after-accept');
+    const crashed = crashAt('after-accept', 'CommandService');
     void app.app.get(CommandService).accept('resume', KEY, {});
     await crashed;
     const commands = app.app.get(CommandRepository);
@@ -148,10 +154,9 @@ describe('crash matrix', () => {
     expect(accepted.state).toBe('accepted');
 
     app = await app.restart();
-    await app.app.get(CommandService).idle();
+    await app.settled();
     await app.app.get(Reconciler).reconcileCommands();
-    await app.app.get(CommandService).idle();
-    await app.pipeline.whenIdle(KEY);
+    await app.settled();
 
     expect((await app.app.get(CommandRepository).find(accepted.id))?.state).toBe('succeeded');
     expect(app.runner.steps.filter((step) => step === 'research')).toHaveLength(1);
@@ -160,7 +165,7 @@ describe('crash matrix', () => {
   it('before-finalize: a step that died before its visit is stored gets an interrupted visit', async () => {
     holdRelaunches(endsAtOnce);
     app = await createTestApp();
-    const crashed = crashAt('before-finalize');
+    const crashed = crashAt('before-finalize', 'RunLifecycle');
     await app.pipeline.startDetached(KEY, {}, 'research');
     await crashed;
     expect(await visits(app)).toHaveLength(0);
@@ -177,14 +182,13 @@ describe('crash matrix', () => {
 
   it('after-finalize: a visit that is stored is left as it is', async () => {
     app = await createTestApp();
-    const crashed = crashAt('after-finalize');
+    const crashed = crashAt('after-finalize', 'RunLifecycle');
     await app.pipeline.startDetached(KEY, {}, 'research');
     await crashed;
     const before = await visits(app);
     expect(before).toHaveLength(1);
     // The keeper stores the estimate of the run's last state on its own turn: it ends before the run is read.
-    await app.app.get(RunWaitLog).idle();
-    await app.app.get(RunEtaKeeper).idle();
+    await app.settled();
     const run = await app.app.get(RunRepository).findRun(KEY);
 
     app = await app.restart();
@@ -518,7 +522,7 @@ describe('crash matrix', () => {
     await documents.putDocument(run, 'pipeline_ref', 'project: group/app\nref: feature/x\nsha: abc\n');
 
     await app.app.get(Reconciler).reconcile(run);
-    await app.app.get(CommandService).idle();
+    await app.settled();
 
     expect(stored).toEqual([expect.stringContaining('iid: 7')]);
   });
