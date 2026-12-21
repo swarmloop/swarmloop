@@ -42,6 +42,11 @@ export function runtimeConnections(): Connection[] {
   return allRuntimes().flatMap((runtime) => (runtime.connection ? [runtime.connection] : []));
 }
 
+/** The text without the signature lines of every runtime: each runtime takes out its own, and a runtime with none leaves the text as it is. */
+export function withoutRuntimeSignatures(text: string): string {
+  return allRuntimes().reduce((kept, runtime) => runtime.withoutSignature(kept), text);
+}
+
 /** The connections of the runtimes whose stream shows no paid use past the plan's limit: a spend cap there belongs at the provider. */
 export function paidUseUnseenConnections(): Connection[] {
   return allRuntimes().flatMap((runtime) => (!runtime.readsPaidUse && runtime.connection ? [runtime.connection] : []));
