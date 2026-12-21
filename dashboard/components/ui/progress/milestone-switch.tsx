@@ -4,10 +4,19 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import { alpha } from '@mui/material/styles';
 
+/** The Backlog items pill: the count of its tasks not merged or skipped, and whether it is picked. Only the Backlog page has it. */
+export interface ItemsPill {
+  count: number;
+  selected: boolean;
+  onSelect: () => void;
+}
+
 interface MilestoneSwitchProps {
   scope: OverviewScope;
+  /** The picked milestone; null is All milestones, or Backlog items when `items` is selected. */
   selected: OverviewMilestonePick | null;
   onSelect: (number: number | 'all') => void;
+  items?: ItemsPill;
 }
 
 /** The words of a pill and its percent, which is drawn in its own colour. */
@@ -61,9 +70,9 @@ function Pill({
   );
 }
 
-/** One pill per milestone with its percent, "not started" or done, then All milestones after a separator. */
-export function MilestoneSwitch({ scope, selected, onSelect }: MilestoneSwitchProps): ReactElement | null {
-  if (scope.milestones.length === 0) return null;
+/** One pill per milestone with its percent, "not started" or done, then the Backlog items pill when given, then All milestones after a separator. */
+export function MilestoneSwitch({ scope, selected, onSelect, items }: MilestoneSwitchProps): ReactElement | null {
+  if (scope.milestones.length === 0 && items === undefined) return null;
   return (
     <Box role="group" aria-label="Milestone" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
       {scope.milestones.map((pick) => (
@@ -74,12 +83,15 @@ export function MilestoneSwitch({ scope, selected, onSelect }: MilestoneSwitchPr
           onClick={() => onSelect(pick.number)}
         />
       ))}
+      {items === undefined ? null : (
+        <Pill words={`Backlog items ${items.count}`} pressed={items.selected} onClick={items.onSelect} />
+      )}
       <Box
         aria-hidden
         data-testid="milestone-separator"
         sx={{ width: '1px', height: 16, bgcolor: 'divider', mx: 0.5 }}
       />
-      <Pill words="All milestones" pressed={selected === null} onClick={() => onSelect('all')} />
+      <Pill words="All milestones" pressed={selected === null && !items?.selected} onClick={() => onSelect('all')} />
     </Box>
   );
 }

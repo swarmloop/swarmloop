@@ -15,6 +15,8 @@ export interface TaskRowProps {
   /** Where the title links to; the link covers the whole row. */
   href: string;
   slug?: string;
+  /** A word after the slug in the same mono style, such as the row's milestone. */
+  tag?: string;
   /** The state icon, drawn by the caller. */
   icon: ReactNode;
   time?: string;
@@ -51,7 +53,15 @@ function Toggle({ title, open, onToggle }: { title: string; open: boolean; onTog
   );
 }
 
-function TitleLine({ title, href, slug }: Pick<TaskRowProps, 'title' | 'href' | 'slug'>): ReactElement {
+function MonoWord({ text }: { text: string }): ReactElement {
+  return (
+    <Typography component="span" variant="caption" color="text.secondary" sx={{ fontFamily: 'var(--font-mono)' }}>
+      {text}
+    </Typography>
+  );
+}
+
+function TitleLine({ title, href, slug, tag }: Pick<TaskRowProps, 'title' | 'href' | 'slug' | 'tag'>): ReactElement {
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1, minWidth: 0, minHeight: 24 }}>
       <Box
@@ -68,11 +78,8 @@ function TitleLine({ title, href, slug }: Pick<TaskRowProps, 'title' | 'href' | 
       >
         {title}
       </Box>
-      {slug === undefined ? null : (
-        <Typography component="span" variant="caption" color="text.secondary" sx={{ fontFamily: 'var(--font-mono)' }}>
-          {slug}
-        </Typography>
-      )}
+      {slug === undefined ? null : <MonoWord text={slug} />}
+      {tag === undefined ? null : <MonoWord text={tag} />}
     </Box>
   );
 }

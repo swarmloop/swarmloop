@@ -57,4 +57,27 @@ describe('sectionTasks', () => {
     expect(slugs(sectionTasks(view, 4).upNext)).toEqual(['b']);
     expect(slugs(sectionTasks(view, 'all').upNext)).toEqual(['a', 'b', 'c']);
   });
+
+  it('keeps only the tasks with no milestone for items, in every section', () => {
+    const view = backlogView({
+      tasks: [
+        task({ slug: 'running-item', milestone: null, status: 'running', runKey: 'r1', position: 0 }),
+        task({ slug: 'waiting-item', milestone: null, status: 'waiting', position: 1 }),
+        task({
+          slug: 'merged-item',
+          milestone: null,
+          status: 'merged',
+          runKey: 'r2',
+          mergedAt: '2026-12-01T10:00:00Z',
+        }),
+        task({ slug: 'm3', milestone: 3, status: 'waiting' }),
+      ],
+    });
+
+    const sections = sectionTasks(view, 'items');
+
+    expect(slugs(sections.running)).toEqual(['running-item']);
+    expect(slugs(sections.upNext)).toEqual(['waiting-item']);
+    expect(slugs(sections.merged)).toEqual(['merged-item']);
+  });
 });

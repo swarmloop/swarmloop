@@ -62,6 +62,9 @@ Its screens:
 - **Backlogs:** the page of one backlog shows its milestone at a glance:
   the backlog switch of the header names the backlog, and the page holds no pill row of backlogs;
   a milestone switch with the pills of the Overview, the proposed milestones included;
+  when a task has no milestone, the switch holds a `Backlog items <n>` pill after the milestone pills and before `All milestones`, with n the tasks not merged or skipped and the URL word `milestone=items`;
+  picking it shows the heading `Backlog items` with the line `Tasks with no milestone. They start only when you start them or move them into a milestone.`, no progress card and no milestone actions, the same three sections for those tasks, and `+ Task` adds a task with no milestone;
+  in All milestones every task row names its milestone (`M8`) or `Backlog items`;
   the milestone's title and goal with three chips (the state in words, the time since the last merge, main) and its repositories, above the same milestone progress card as the Overview's (which holds the running count), which stack on a narrow area;
   the tabs `Tasks <n>` and `Planner chat`, a path segment each (`/backlogs/<name>` and `/backlogs/<name>/chat`);
   the Tasks tab holds the three sections Running, Up next (three shown, in order, put in order by dragging with mouse, touch or keyboard, with Run now or `waits for <slug>`) and Merged (five shown, latest first), every task, epic and subtask row opening its run, then the folded Requirements and the folded milestones' order, where queued and proposed milestones are put in order by dragging;
