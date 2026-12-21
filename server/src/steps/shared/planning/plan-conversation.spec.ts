@@ -299,6 +299,27 @@ describe('PlanConversation.applyReply', () => {
     expect(log.revisions).toMatchObject([{ version: 2, reason: 'also two', added: expect.any(Array) }]);
   });
 
+  it('checks the rewritten plan of a reply that grows the requirements against the Mechanisms list', async () => {
+    const { conversation, ctx, relaunch, stored } = setup();
+    stored[ARTIFACTS.researchResult.kind] = { mechanisms: [{ name: 'backlog' }] };
+    relaunch.mockResolvedValue({
+      resultValue: { reply: 'Covered.', summary: ['s'], plan: NEW, covers: [['R1'], ['R2']] },
+    });
+
+    await conversation.applyReply(
+      ctx,
+      { reply: 'Added.', requirements: ['two'], summary: ['s'], plan: NEW, covers: [['R1']] },
+      'also two',
+    );
+
+    const { check } = relaunch.mock.calls[0][0] as { check: (value: unknown) => string[] };
+    const answer = { reply: 'x', summary: ['s'], plan: NEW, covers: [['R1'], ['R2']] };
+    expect(check({ ...answer, mechanism: ['payments'] })).toEqual([
+      expect.stringContaining('plan item 1 names "payments", which the Mechanisms section does not list'),
+    ]);
+    expect(check({ ...answer, mechanism: ['backlog'] })).toEqual([]);
+  });
+
   it('keeps the stored plan for a reply without a plan or requirements, and records the reply once', async () => {
     const { conversation, ctx, log, relaunch } = setup();
 

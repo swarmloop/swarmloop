@@ -20,7 +20,10 @@ At most 3 places a person should read, each a file or an area and the reason to 
 
 ### Notes
 
-One line for each reviewer: what that review found. Do not give its decision: the server adds it. The checks often say the same problem in different words; name a check only when the checks disagree.
+One line for each reviewer, the architecture review included: what that review found, with its architecture findings named like the others.
+Do not give its decision: the server adds it.
+The checks often say the same problem in different words; name a check only when the checks disagree.
+A reviewer's `notes` are what the diff did not change: do not repeat them here as findings, since the server gives them to the backlog planner.
 
 ### Risk
 

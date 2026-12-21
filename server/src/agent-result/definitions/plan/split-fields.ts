@@ -11,6 +11,8 @@ export interface SplitTask {
   description: string;
   /** The ids of the requirements the task serves. */
   covers?: string[];
+  /** The names of the mechanisms the task works in, from the Mechanisms section. */
+  mechanisms?: string[];
   /** What the task's own change means. */
   change?: GitChange;
 }
@@ -47,6 +49,11 @@ export function coversKey(): Joi.ArraySchema {
     .description('One list of requirement ids per plan item, same order; [] when the plan has no list');
 }
 
+/** The `mechanism` key of a plan answer: the mechanism name each plan item works in. */
+export function mechanismKey(): Joi.ArraySchema {
+  return list().default([]).description('One mechanism name per plan item, same order, from the Mechanisms section');
+}
+
 /** The schema of one task of a split plan. A run asked for its tasks requires the change of each; a stored task may have none. */
 export function taskSchema(asked = false): Joi.ObjectSchema {
   return Joi.object({
@@ -57,6 +64,9 @@ export function taskSchema(asked = false): Joi.ObjectSchema {
     proof: Joi.string().required().description('The test or check that proves it'),
     description: Joi.string().required().description('What the task does, kept whole'),
     covers: list().default([]).description('Ids of the requirements the task serves'),
+    mechanisms: list()
+      .default([])
+      .description('Names of the mechanisms the task works in, from the Mechanisms section'),
     change: asked ? CHANGE_KEY.required() : CHANGE_KEY,
   });
 }

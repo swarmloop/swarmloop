@@ -6,6 +6,7 @@ import type { BacklogEventRecord, Facts } from '../../../../history/backlog/writ
 import { FlakyTestRepository } from '../../../../history/stats/flaky-test.repository';
 import { DocumentRepository } from '../../../../history/documents/document.repository';
 import { ARTIFACTS } from '../../../../steps/contract/artifacts';
+import { latestReview } from '../../../../agent-result/stored-review';
 import { MergeMarks } from '../../../../steps/shared/publishing/merge-marks';
 import type { QuestionParts } from '../../../../contract/api';
 import { readStoredQuestions } from '../../../../steps/shared/questions/question-parts';
@@ -39,6 +40,13 @@ function approvalFacts(parts: QuestionParts[]): Facts {
   if (approvers.length === 0) return {};
   const images = parts.flatMap((item) => (item.attachments ?? []).map((file) => file.path ?? file.name));
   return { approval: approvers.join(', '), ...(images.length > 0 ? { images: images.join('\n') } : {}) };
+}
+
+/** Each note of each reviewer's stored result as `<reviewer>: <note>` on one line, in the order the reviewers are given; a note's line breaks become spaces. */
+function reviewNoteLines(reviews: Record<string, { notes?: string[] } | null>): string[] {
+  return Object.entries(reviews).flatMap(([reviewer, result]) =>
+    (result?.notes ?? []).map((note) => `${reviewer}: ${note.replaceAll('\n', ' ')}`),
+  );
 }
 
 /** The folder the turn's agent reads the whole texts in, read only. */
@@ -152,11 +160,17 @@ export class EventFacts {
     const facts: Facts = {};
     const report = (await this.documents.latestBody(runKey, ARTIFACTS.reviewReport.kind))?.trim();
     if (report) facts.report = report;
-    const body = await this.documents.latestBody(runKey, ARTIFACTS.reviewRequirementsResult.kind);
-    const statuses = body ? ARTIFACTS.reviewRequirementsResult.parse(body).requirements : undefined;
+    const reviews = {
+      code: await latestReview(this.documents, runKey, 'code'),
+      behavior: await latestReview(this.documents, runKey, 'behavior'),
+      requirements: await latestReview(this.documents, runKey, 'requirements'),
+    };
+    const statuses = reviews.requirements?.requirements;
     if (statuses && statuses.length > 0) {
       facts.requirements = statuses.map((mark) => `${mark.id} is ${mark.status}: ${mark.note}`).join('\n');
     }
+    const notes = reviewNoteLines(reviews);
+    if (notes.length > 0) facts.notes = notes.join('\n');
     const marks = await this.marks.taskMarks(runKey, task);
     if (marks.length > 0) facts.marks = marks.join('\n');
     const commit = (await this.documents.latestBody(runKey, ARTIFACTS.commit.kind))?.trim();

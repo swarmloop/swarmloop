@@ -1,4 +1,5 @@
 import type { SandboxMount } from '../../core/files/sandbox-mount';
+import type { Mechanism } from '../../agent-result/definitions/plan/mechanisms';
 import type { Subtask } from '../../contract/steps/subtask';
 import type { Requirement } from '../../contract/documents/requirement-list';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
@@ -15,6 +16,10 @@ export interface ImproveStart {
   runtime: RuntimeName;
   continued: { chatId: string | null; resultName?: string | null } | null;
   impact: string | null;
+  /** The mechanisms research named, the list the plan-improve check reads; [] when it named none. */
+  mechanisms: Mechanism[];
+  /** The rendered Mechanisms section, or null when research named none. */
+  mechanismsText: string | null;
   limits: TaskLimits & { maySplit: boolean };
   tasks: Subtask[];
   contract: string;

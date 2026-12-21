@@ -5,7 +5,7 @@ import type { SplitFields } from '../../../agent-result/definitions/plan/split-f
 import { ARTIFACTS } from '../../contract/artifacts';
 import { planItemsFromTasks } from '../../plan/tasks';
 import { planFields, readPlan } from '../../plan/record';
-import { itemFiles } from './item-files';
+import { itemFiles } from './answer-checks/item-files';
 
 /** The checklist a result holds: its plan, or the items of its tasks. Empty when the result keeps the plan before it. */
 function itemsOf(result: Pick<SplitFields, 'tasks'> & { plan: string[] }): string[] {

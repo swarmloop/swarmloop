@@ -1,4 +1,4 @@
-import { renderImpact, renderQuestions } from './record';
+import { renderImpact, renderMechanisms, renderQuestions } from './record';
 
 describe('renderImpact', () => {
   it('writes one bar-separated bullet per capability', () => {
@@ -19,5 +19,42 @@ describe('renderQuestions', () => {
 
   it('writes nothing when there is no question', () => {
     expect(renderQuestions([])).toBe('');
+  });
+});
+
+describe('renderMechanisms', () => {
+  it('writes one bar-separated bullet per mechanism with its owners, rule and reuse', () => {
+    expect(
+      renderMechanisms([
+        {
+          name: 'stored results',
+          owner: ['a.ts', 'b.ts'],
+          rule: 'one reader per stored result',
+          reuse: [
+            { job: 'render impact', place: 'record.ts' },
+            { job: 'read a body', place: 'reads.ts' },
+          ],
+        },
+      ]),
+    ).toBe(
+      '- stored results | a.ts, b.ts | one reader per stored result | render impact in record.ts; read a body in reads.ts\n',
+    );
+  });
+
+  it('writes none for an empty owner list or an empty reuse list', () => {
+    expect(renderMechanisms([{ name: 'log', owner: [], rule: 'one log', reuse: [] }])).toBe(
+      '- log | none | one log | none\n',
+    );
+  });
+
+  it('appends the reason of a new mechanism', () => {
+    expect(renderMechanisms([{ name: 'audit', owner: [], rule: 'one log', new: true, why: 'no log exists' }])).toBe(
+      '- audit | none | one log | none | new: no log exists\n',
+    );
+  });
+
+  it('writes nothing for an empty or missing list', () => {
+    expect(renderMechanisms([])).toBe('');
+    expect(renderMechanisms()).toBe('');
   });
 });

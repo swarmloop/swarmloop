@@ -22,6 +22,8 @@ import { AppConfig } from '../../config/env/env';
 import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { storeRun } from '../../testing/store-run.spec-helpers';
+import type { Mechanism } from '../../agent-result/definitions/plan/mechanisms';
+import { ARTIFACTS } from '../contract/artifacts';
 
 export function result(responseText: string): AgentRunResult {
   const now = new Date().toISOString();
@@ -128,6 +130,8 @@ export interface SplitOptions {
   rules?: { text: string; chatRuntime: string };
   /** The run's stored choice of agents. */
   agents?: StoredAgents;
+  /** The mechanisms the run's research named, stored as its research result. */
+  mechanisms?: Mechanism[];
 }
 
 export async function runSplit(key: string, answer: string, options: SplitOptions = {}) {
@@ -150,6 +154,12 @@ export async function runSplit(key: string, answer: string, options: SplitOption
     const runs = app.get(RunRepository);
     await seed(app, key, '');
     const seeded = (await runs.findRun(key))!;
+    if (options.mechanisms) {
+      const value = { summary: ['looking'], questions: [], impact: [], mechanisms: options.mechanisms };
+      await app
+        .get(DocumentRepository)
+        .putDocument(seeded, ARTIFACTS.researchResult.kind, ARTIFACTS.researchResult.format(value));
+    }
     const parent = options.subtask ? await runs.openWaiting(`${key}-parent`, '/target') : null;
     await storeRun(runs, {
       ...seeded,

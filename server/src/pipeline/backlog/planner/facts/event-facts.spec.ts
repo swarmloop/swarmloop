@@ -150,6 +150,63 @@ describe('EventFacts', () => {
       });
     }));
 
+  it('gives a merged task the notes of its code, behavior and requirements reviews, one line each naming its reviewer', () =>
+    withFacts(async (h, facts) => {
+      const id = await h.addBacklog();
+      await h.addTask(id, 'a', { runKey: 'a-1' });
+      await h.addRun('a-1', {
+        [ARTIFACTS.reviewCodeResult.kind]: JSON.stringify({
+          decision: 'ok',
+          review: 'code',
+          summary: [],
+          sections: { quality: 'checked', security: 'checked', architecture: 'checked' },
+          notes: ['the old helper stays', 'a note\nover two lines'],
+        }),
+        [ARTIFACTS.reviewBehaviorResult.kind]: JSON.stringify({
+          decision: 'ok',
+          review: 'behavior',
+          summary: [],
+          sections: { regressions: 'checked', performance: 'checked' },
+          notes: ['the cache is unchanged'],
+        }),
+        [ARTIFACTS.reviewRequirementsResult.kind]: JSON.stringify({
+          decision: 'ok',
+          review: 'requirements',
+          summary: [],
+          requirements: [{ id: 'R1', status: 'met', note: 'in x.ts' }],
+          notes: ['the tests are unchanged'],
+        }),
+      });
+      const event = await eventOf(h, id, 'task-merged', { slug: 'a' });
+
+      expect((await facts.of('owner', event, 'turn-1')).notes).toBe(
+        [
+          'code: the old helper stays',
+          'code: a note over two lines',
+          'behavior: the cache is unchanged',
+          'requirements: the tests are unchanged',
+        ].join('\n'),
+      );
+    }));
+
+  it('leaves the notes out of a merged task whose reviews stored none', () =>
+    withFacts(async (h, facts) => {
+      const id = await h.addBacklog();
+      await h.addTask(id, 'a', { runKey: 'a-1' });
+      await h.addRun('a-1', {
+        review_report: 'Ready to merge',
+        [ARTIFACTS.reviewRequirementsResult.kind]: JSON.stringify({
+          decision: 'ok',
+          review: 'requirements',
+          summary: [],
+          requirements: [{ id: 'R1', status: 'met', note: 'in x.ts' }],
+        }),
+      });
+      const event = await eventOf(h, id, 'task-merged', { slug: 'a' });
+
+      expect(await facts.of('owner', event, 'turn-1')).not.toHaveProperty('notes');
+    }));
+
   it('names the files a merged backlog task changed outside its files and its not built lines', () =>
     withFacts(async (h, facts) => {
       const id = await h.addBacklog();
