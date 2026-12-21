@@ -161,6 +161,18 @@ function tunnelTo(socket, head, target, pinned) {
 }
 
 /**
+ * Whether a CONNECT may reach its port. A lease port takes any port of an IP address its policy names, as it takes plain
+ * http to that address (the serve container of a render, whose WebSocket is a CONNECT). Every other target takes only the
+ * ports the proxy is given, 443 when none are.
+ */
+function portOpen(options, policy, target) {
+  if (options.lease && net.isIP(target.host) && allowed(policy, target.host)) {
+    return true;
+  }
+  return (options.ports ?? [443]).includes(target.port);
+}
+
+/**
  * A font file of the lease, answered from its copy; a copy that is gone is a 404. A browser loads a font in CORS mode,
  * so a request that names an origin (a page of another host, or a blank page's `null`) gets that origin allowed.
  */
@@ -230,9 +242,8 @@ export function createProxyServer(options = {}) {
       deny(socket, address, target.host, NO_POLICY);
       return;
     }
-    const ports = options.ports ?? [443];
     let reached = { reason: 'host' };
-    if (ports.includes(target.port) && allowed(policy, target.host)) {
+    if (portOpen(options, policy, target) && allowed(policy, target.host)) {
       reached = await reach(target.host, lookup, networks);
     }
     record(dir, lease, policy, 'CONNECT', `${target.host}:${target.port}`, reached.pinned ? 'allowed' : 'refused');
