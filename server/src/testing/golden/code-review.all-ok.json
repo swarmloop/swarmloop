@@ -226,7 +226,8 @@
       "implementation_improve_result",
       "check_pages",
       "research_result",
-      "impact"
+      "impact",
+      "mechanisms"
     ],
     "code-review-behavior": [
       "implementation_result",
@@ -243,7 +244,8 @@
       "implementation_improve_result",
       "check_pages",
       "research_result",
-      "impact"
+      "impact",
+      "mechanisms"
     ],
     "code-review-code": [
       "implementation_result",
@@ -260,7 +262,8 @@
       "implementation_improve_result",
       "check_pages",
       "research_result",
-      "impact"
+      "impact",
+      "mechanisms"
     ],
     "code-review-report": [
       "implementation_result",
@@ -277,7 +280,8 @@
       "implementation_improve_result",
       "check_pages",
       "research_result",
-      "impact"
+      "impact",
+      "mechanisms"
     ],
     "code-review-requirements": [
       "implementation_result",
@@ -294,7 +298,8 @@
       "implementation_improve_result",
       "check_pages",
       "research_result",
-      "impact"
+      "impact",
+      "mechanisms"
     ]
   },
   "result": {
