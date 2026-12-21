@@ -83,7 +83,11 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The edges the chain makes are marked `chained` in `run_dependencies` and are the chain's, apart from the dependencies a person or the planner wrote: each run drops the chain edges of the tasks that have not started and makes them again from the current order, and each new edge is a decision of the actor, shown on the backlog page.
   An epic's task names the files of its brief and every file its parts name: the backlog scheduler's pass (`EpicFiles`) adds the files of the parts when the epic splits or its plan changes them.
   A task that may start and names no file does not start: its note says it waits for its files, and one `tasks-need-files` event asks the planner to name them for every such task of the turn.
+- **A repository with no architecture map** gets its map first.
+  The backlog planner adds the map task before any other task of that repository, as a task of its own.
+  The map task writes `ARCHITECTURE.md` from the code as it stands, each mechanism with the files that own it, and names each place where the code already does one job two ways as a finding for the backlog planner.
 - **A merged task** closes the requirements it covers.
+  The task-merged facts carry the notes of the run's reviewers, what the diff did not change, and the planner places each note by its mechanism.
   A milestone's work is done when every task is merged or skipped and every requirement is closed (`milestoneWorkDone`, one rule for the server and the dashboard); a milestone with no requirements is included, one with no work at all is not.
   The pass that sees the active milestone's work done raises `milestone-ready` for the planner in the same pass, before the planner wakes.
 - **One active milestone.**

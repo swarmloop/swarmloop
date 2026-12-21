@@ -4,9 +4,15 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 
 **Target.**
 1. A round starts the three reviewers together.
-   Each one reads only its own skill and the diff, the brief, the requirements list, the plan and the decisions.
+   Each one reads only its own skill and the diff, the brief, the requirements list, the Mechanisms section, the plan and the decisions.
 2. Each answers `ok` or `return` with findings, and the server checks the requirements reviewer's answer against the requirements list.
-   The code and behavior reviewers answer each of their named sections (`quality` and `security`; `regressions` and `performance`) as `checked` or with its findings, and the server refuses a result that leaves a section out, as it refuses a missing decision.
+   The code and behavior reviewers answer each of their named sections (`quality`, `security` and `architecture` for the code reviewer; `regressions` and `performance` for the behavior reviewer) as `checked` or with its findings, and the server refuses a result that leaves a section out, as it refuses a missing decision.
+   A result cannot be `ok` while a section holds a finding: the server refuses it and the agent answers again.
+   The code reviewer searches the tree before it writes its `architecture` section for code that already does what each new function, module, route or piece of state of the diff does, by its name and by the calls it makes, and checks the diff against the Mechanisms section and the map.
+   Its findings are a second path for one job, a second copy of shared state, a second read of data the flow already holds, state kept only in memory, or a mechanism change that leaves the map untrue, and each names the new code and the existing path.
+   The behavior reviewer's `performance` section names second reads and recomputations as such findings.
+   What the diff did not change goes in `notes`, and a finding about code older than the change goes to `notes` for the backlog planner instead of into a section.
+   The run's planner can still rule a finding out.
 3. Any `return` sends the run to implement with the findings.
 4. When all three say `ok`, the report visit writes the report for the merge request: what was decided, where to look, and what was refused and why.
    The stored document and the merge request body head it from the facts of the checks and CI; the run page heads it from the run's outcome (`Merged` or `Closed without a merge`, else the same heading) through `RunReport.renderForPage`.
