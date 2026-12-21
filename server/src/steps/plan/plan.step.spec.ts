@@ -27,6 +27,21 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { imageMissing, imageName } from '../../sandbox/images/image-resolver';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
+import type { Mechanism } from '../../agent-result/definitions/plan/mechanisms';
+import { ARTIFACTS } from '../contract/artifacts';
+
+const LIVE_MECHANISM: Mechanism = {
+  name: 'live agent log',
+  owner: ['step-documents.tsx'],
+  rule: 'one stream of the log',
+};
+const NEW_MECHANISM: Mechanism = {
+  name: 'run eta',
+  owner: [],
+  rule: 'stored once per run',
+  new: true,
+  why: 'no owner stores it',
+};
 
 const REFUSED_WRITE = JSON.stringify({
   type: 'system',
@@ -405,6 +420,77 @@ describe('plan step', () => {
     }
   });
 
+  it('puts the Mechanisms section in the full prompt', async () => {
+    const out = await runSplit('PROJ-210', planBlock(['add the field'], { mechanism: ['live agent log'] }), {
+      split: false,
+      mechanisms: [LIVE_MECHANISM],
+    });
+    expect(out.done.exitCode).toBe(0);
+    expect(out.input.prompt).toContain('\nMechanisms:\n- live agent log');
+  });
+
+  it('puts the Mechanisms section in the resumed prompt', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-mechanisms-'));
+    await writeEnv(root);
+    mkdirSync(join(root, 'worktrees', 'PROJ-211', 'billing-api'), { recursive: true });
+    mkdirSync(join(root, 'data'), { recursive: true });
+    const agent = jest.fn().mockResolvedValue(result(planBlock(['add the field'], { mechanism: ['live agent log'] })));
+    const app = await boot(root, agent);
+    try {
+      await writeChat(app, root, 'PROJ-211');
+      await seed(app, 'PROJ-211', '');
+      await storePlanVisit(app, 'PROJ-211');
+      await putResearch(app, 'PROJ-211', [LIVE_MECHANISM]);
+      await app.get(PipelineService).step('plan', 'PROJ-211');
+      expect((agent.mock.calls[0]?.[0] as AgentRunInput).prompt).toContain('\nMechanisms:\n- live agent log');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a plan item that names a mechanism the Mechanisms section does not list', async () => {
+    const out = await runSplit('PROJ-212', planBlock(['add the field'], { mechanism: ['other path'] }), {
+      split: false,
+      mechanisms: [LIVE_MECHANISM],
+    });
+    expect(out.done.exitCode).toBe(1);
+    expect(out.done.message).toContain('plan item 1 names "other path", which the Mechanisms section does not list');
+  });
+
+  it('refuses a new mechanism that no plan item lists an architecture file for', async () => {
+    const item = 'add the field - files: step-documents.tsx - proof: plan.step.spec.ts';
+    const out = await runSplit('PROJ-213', planBlock([item], { mechanism: ['run eta'] }), {
+      split: false,
+      mechanisms: [NEW_MECHANISM],
+    });
+    expect(out.done.exitCode).toBe(1);
+    expect(out.done.message).toContain('mechanism "run eta" is new');
+  });
+
+  it('accepts a new mechanism whose plan item lists the architecture file', async () => {
+    const item = 'add the field - files: ARCHITECTURE.md - proof: plan.step.spec.ts';
+    const out = await runSplit('PROJ-214', planBlock([item], { mechanism: ['run eta'] }), {
+      split: false,
+      mechanisms: [NEW_MECHANISM],
+    });
+    expect(out.done.exitCode).toBe(0);
+  });
+
+  it('does not refuse a plan when research named no mechanisms', async () => {
+    const out = await runSplit('PROJ-215', planBlock(['add the field']), { split: false });
+    expect(out.done.exitCode).toBe(0);
+  });
+
+  it('refuses a subtask plan that names a mechanism its research did not list', async () => {
+    const out = await runSplit('PROJ-216', planBlock(['add the field'], { mechanism: ['other path'] }), {
+      split: false,
+      subtask: true,
+      mechanisms: [LIVE_MECHANISM],
+    });
+    expect(out.done.exitCode).toBe(1);
+    expect(out.done.message).toContain('names "other path", which the Mechanisms section does not list');
+  });
+
   it('waits and writes the questions document when the answer has questions and no plan', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-ask-'));
     await writeEnv(root);
@@ -613,6 +699,15 @@ async function storePlanVisit(app: Awaited<ReturnType<typeof boot>>, key: string
 async function putImpact(app: Awaited<ReturnType<typeof boot>>, key: string, body: string): Promise<void> {
   const run = await app.get(RunRepository).findRun(key);
   await app.get(DocumentRepository).putDocument(run!, 'impact', body);
+}
+
+/** Stores the research result of a run with these mechanisms, as the research step does. */
+async function putResearch(app: Awaited<ReturnType<typeof boot>>, key: string, mechanisms: Mechanism[]): Promise<void> {
+  const run = await app.get(RunRepository).findRun(key);
+  const value = { summary: ['looking'], questions: [], impact: [], mechanisms };
+  await app
+    .get(DocumentRepository)
+    .putDocument(run!, ARTIFACTS.researchResult.kind, ARTIFACTS.researchResult.format(value));
 }
 
 async function bootLive(root: string, spawn: jest.Mock): ReturnType<typeof boot> {
