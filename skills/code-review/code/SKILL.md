@@ -2,7 +2,7 @@
 
 The working directory is named at the top of this prompt. Read only that path. The Diff section names the complete diff. Read that file. It is the whole change. Then read the changed files, their tests, and the code they call. Do not infer the change from file modification times.
 
-This review has two sections, Quality and Security. Check both, each by its own checks below. Give one `sections` entry for each section, `quality` and `security`: `checked` when the section found nothing, else its findings. A finding in either section is a return. The result is refused when it leaves a section out.
+This review has three sections, Quality, Security and Architecture. Check each, by its own checks below. Give one `sections` entry for each section, `quality`, `security` and `architecture`, in that order: `checked` when the section found nothing, else its findings. A finding in any section is a return. The result is refused when it leaves a section out.
 
 ## Quality
 
@@ -18,11 +18,10 @@ Code that reads structured data out of an agent's prose is a return: data goes t
 
 Code that shortens text an agent or a person reads must mark the cut and point to the whole; a silent cut is a return.
 
-When the repository has an `ARCHITECTURE.md`, a change that adds a second way to do something that file does once is a return: a second path for a mechanism, a new state or reason of a run, or a new kind of run. So is a change to a rule or the design of a mechanism that leaves that mechanism's architecture file (`ARCHITECTURE.md` or the process file its index links) untrue, and a change that carries out a rule as written but edits an architecture file.
-
 A new file outside the folder of its responsibility, a folder pushed past the project's structure rules, or a file name that repeats its folder is a return.
 
 The quality decision is ok when the requested behavior is clear, the change left no unused component, file, export, import, comment, or commented-out code, and the last return of this angle is fixed. The quality decision is return only when that behavior is still broken, that leftover remains, a function is over its complexity limit as above, code was squeezed to pass a rule (joined lines, shortened names, branches moved into tables to pass a count), or new logic duplicates existing code. For the last two, name the file in the diff, and for a duplicate also the path of the existing code.
+A second path for one job is an architecture finding, named in the Architecture section, and not a quality one.
 
 ## Security
 
@@ -34,11 +33,27 @@ Every package the diff adds or swaps in, and every change to the environment def
 
 The security part of the `summary` says what you checked and lists every outside value and where it goes; a return names the first unchecked use and the summary names the rest, so implement fixes them in one pass. The security decision is ok when you find no critical issue. The security decision is return when a critical finding needs a fix.
 
+## Architecture
+
+Before writing this section, search the tree for code that already does what each new function, module, route or piece of state of the diff does.
+Search by its name and by the calls it makes.
+Check the diff against the Mechanisms section of your prompt and against the repository's architecture map, `ARCHITECTURE.md`.
+
+A finding is one of these: a second path for one job, including a new state or reason of a run or a new kind of run; a second copy of shared state; a second read of data the flow already holds; state the flow needs that lives only in memory; or a mechanism change that leaves the map untrue.
+Each finding names the new code and the existing path it duplicates or bypasses.
+A change to a rule or to the design of a mechanism that does not update its architecture file (`ARCHITECTURE.md` or the process file its index links) leaves the map untrue.
+A change that carries out a rule as written touches no architecture file, so an edit to one is a finding.
+
+The architecture decision is ok when no architecture finding is found; the summary then says what was searched and where the existing code is.
+It is return when a finding is named.
+
 ## The decision
 
 Do not edit files. Do not run git. Do not run tests, a service, a database, or the application. Do not call Jira or GitLab.
 
 Give a `summary` list and the decision. `summary` says what you checked. On `decision: return`, name one broken behavior in this diff. Order of authority: the input says what must be true, the plan says how, implement's account says why it was done this way. A plan or an account never makes a requirement of the input go away. On a later pass, check again every finding you returned before and everything the new changes touch. `decision: ok` when the behavior is fixed, or when the tree is unchanged and the required behavior is already in it and the summary says where. "Nothing changed since my last decision" is never the reason on its own. "The plan said to stop" and "the plan asks nothing more" are never a reason. Do not ask for a new subsystem.
+A result cannot be `ok` while a section holds a finding.
+What the diff did not change is no finding of a section: write it in `notes`, one line per item.
 
 [reading with a reader]
 
