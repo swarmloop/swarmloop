@@ -23,6 +23,19 @@ describe('TaskRow', () => {
     expect(screen.getByText('icon')).toBeInTheDocument();
   });
 
+  it('shows the tag after the slug in the mono style, and no tag when none is given', () => {
+    row({ slug: 'pay-by-card', tag: 'M8' });
+    expect(getComputedStyle(screen.getByText('M8')).fontFamily).toContain('--font-mono');
+    expect(screen.getByText('pay-by-card').compareDocumentPosition(screen.getByText('M8'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it('shows no tag without one', () => {
+    row({ slug: 'pay-by-card' });
+    expect(screen.queryByText('M8')).not.toBeInTheDocument();
+  });
+
   it('shows only the figures it is given and an empty cell where there is no toggle', () => {
     row();
     expect(screen.queryByText('$1.50')).not.toBeInTheDocument();

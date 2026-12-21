@@ -3,15 +3,15 @@
 import { type ReactElement, useEffect, useRef } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import { MilestoneHeading } from '../../components/ui/milestone/heading';
-import { MilestoneProgress } from '../../components/ui/milestone/progress';
 import { BacklogTabs } from './backlog-tabs';
 import { BoardPlaceholder } from './first-paint';
 import { BacklogHeading } from './head/backlog-heading';
-import { MilestoneActions } from './head/milestone-actions';
+import { MilestoneHead } from './head/milestone-head';
 import { useMilestoneWord } from './head/use-milestone-word';
+import { backlogItems } from './milestones/backlog-items';
 import { milestonesByNumber } from './milestones/milestone-words';
 import { useBacklog } from './data/use-backlog';
+import type { TaskSelection } from './tasks/section-tasks';
 import { useBacklogFigures, usePanelPage, useSidePanel } from '../shell';
 
 /** The page lays the heading and the card side by side by the width of its own area, so the side panel's narrowed area stacks like a phone. */
@@ -35,7 +35,12 @@ export function BacklogScreen({ name }: { name: string }): ReactElement {
   usePanelPage({ backlog: name, task: null });
   const entry = figures?.backlogs.find((item) => item.backlog === name) ?? null;
   const milestones = milestonesByNumber(entry);
-  const { pick, setMilestone } = useMilestoneWord(milestones, entry?.scope.activeMilestone ?? null);
+  const itemCounts = backlogItems(view);
+  const {
+    pick,
+    items: selectedItems,
+    setMilestone,
+  } = useMilestoneWord(milestones, entry?.scope.activeMilestone ?? null, itemCounts !== null);
   // The Planner panel opens by itself only on the first visit, when the backlog has no tasks to show.
   const decided = useRef<string | null>(null);
   const empty = view !== null && view.tasks.length === 0;
@@ -60,28 +65,29 @@ export function BacklogScreen({ name }: { name: string }): ReactElement {
   }
   const scope = { ...entry.scope, milestones };
   const owner = login !== null && login === view.owner;
-  const block = pick?.block ?? scope.all;
+  const shown: TaskSelection = selectedItems ? 'items' : (pick?.number ?? 'all');
+  const shownCount = itemCounts !== null && selectedItems ? itemCounts.total : (pick?.block ?? scope.all).tasks.total;
   return (
     <Box sx={PAGE_SX}>
-      <Box className="backlog-heading">
-        <MilestoneHeading scope={scope} pick={pick} onSelect={setMilestone} />
-        <MilestoneProgress
-          block={block}
-          mergeMode={view.mergeMode}
-          paused={view.paused}
-          actions={
-            <MilestoneActions view={view} block={block} pick={pick} owner={owner} login={login} onView={onView} />
-          }
-        />
-      </Box>
+      <MilestoneHead
+        view={view}
+        scope={scope}
+        pick={pick}
+        owner={owner}
+        login={login}
+        onView={onView}
+        items={itemCounts}
+        itemsPicked={selectedItems}
+        onSelect={setMilestone}
+      />
       <BacklogHeading view={view} owner={owner} onView={onView} />
       <BacklogTabs
         view={view}
         chat={chat}
         login={login}
         owner={owner}
-        milestone={pick?.number ?? 'all'}
-        count={(pick?.block ?? scope.all).tasks.total}
+        milestone={shown}
+        count={shownCount}
         onView={onView}
         onChat={onChat}
       />

@@ -17,7 +17,8 @@ export function MilestonePanel({ onPick }: { onPick?: () => void }): ReactElemen
   const { go } = useViewUrl();
   const entry = backlogs.find((item) => item.backlog === name) ?? null;
   const milestones = milestonesByNumber(entry);
-  const { pick } = useMilestoneWord(milestones, entry?.scope.activeMilestone ?? null);
+  // The list holds milestones only: the word items highlights no row, as the page shows Backlog items then.
+  const { pick } = useMilestoneWord(milestones, entry?.scope.activeMilestone ?? null, true);
   return (
     <LeftPanel title="Milestones" count={entry ? milestones.length : null} onNew={() => openPlanner({ backlog: name })}>
       <List component="nav" aria-label="Milestones" disablePadding sx={{ px: 0.5, py: 0.5 }}>

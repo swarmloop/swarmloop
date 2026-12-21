@@ -55,4 +55,48 @@ describe('MilestoneSwitch', () => {
     const { container } = render(<MilestoneSwitch scope={scopes[2]} selected={null} onSelect={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('shows the Backlog items pill with its count after the milestone pills and before All milestones', () => {
+    render(
+      <MilestoneSwitch
+        scope={scopes[0]}
+        selected={null}
+        onSelect={vi.fn()}
+        items={{ count: 5, selected: false, onSelect: vi.fn() }}
+      />,
+    );
+    expect(pills()).toEqual(['M0 · done', 'M1 · 45%', 'M2 · not started', 'Backlog items 5', 'All milestones']);
+  });
+
+  it('shows no Backlog items pill without items', () => {
+    render(<MilestoneSwitch scope={scopes[0]} selected={null} onSelect={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /Backlog items/ })).not.toBeInTheDocument();
+  });
+
+  it('presses the Backlog items pill when selected, and a click calls its onSelect', async () => {
+    const onSelect = vi.fn();
+    render(
+      <MilestoneSwitch
+        scope={scopes[0]}
+        selected={null}
+        onSelect={vi.fn()}
+        items={{ count: 5, selected: true, onSelect }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Backlog items 5' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Backlog items 5' }));
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('does not press All milestones while Backlog items is selected', () => {
+    render(
+      <MilestoneSwitch
+        scope={scopes[0]}
+        selected={null}
+        onSelect={vi.fn()}
+        items={{ count: 5, selected: true, onSelect: vi.fn() }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'All milestones' })).toHaveAttribute('aria-pressed', 'false');
+  });
 });

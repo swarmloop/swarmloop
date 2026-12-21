@@ -47,6 +47,14 @@ describe('MilestonePanel', () => {
     expect(selected[0]).toHaveAttribute('href', '/backlogs/inshop-crm-legacy-rewrite?milestone=1');
   });
 
+  it('marks no milestone while the word items names Backlog items', async () => {
+    window.history.pushState(null, '', '/backlogs/inshop-crm-legacy-rewrite?milestone=items');
+    renderPanel();
+
+    const rows = await screen.findAllByRole('link');
+    expect(rows.filter((row) => row.getAttribute('aria-current') === 'page')).toHaveLength(0);
+  });
+
   it('opens the Planner for the backlog from + New', async () => {
     renderPanel();
     await screen.findAllByRole('link');
