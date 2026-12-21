@@ -446,5 +446,41 @@ describe('task editing', () => {
 
       expect(changeBacklogTask).toHaveBeenLastCalledWith('swarmloop', 'pay', { attachments: [], expectedRevision: 5 });
     });
+
+    it('waits for an upload to end before Save, then saves the file and closes after it', async () => {
+      let finishUpload: () => void = () => undefined;
+      vi.mocked(uploadFile).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => (finishUpload = () => resolve({ id: 'id-card.png', name: 'card.png', size: 3 }))),
+      );
+      const onClose = vi.fn();
+      dialog(plain, onClose);
+      const input = (await screen.findByText('Add files')).querySelector('input') as HTMLInputElement;
+      await user.upload(input, new File(['png'], 'card.png', { type: 'image/png' }));
+      await user.click(screen.getByLabelText('Title'));
+      await user.paste(' now');
+
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      expect(changeBacklogTask).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+
+      finishUpload();
+      await waitFor(() =>
+        expect(changeBacklogTask).toHaveBeenCalledWith('swarmloop', 'pay', {
+          attachments: ['id-card.png'],
+          expectedRevision: 4,
+        }),
+      );
+      expect(onClose).not.toHaveBeenCalled();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).not.toBeDisabled());
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(changeBacklogTask).toHaveBeenLastCalledWith('swarmloop', 'pay', {
+        title: 'Pay by card now',
+        expectedRevision: 5,
+      });
+    });
   });
 });

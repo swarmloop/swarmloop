@@ -14,12 +14,31 @@ import { MilestoneSelect } from './milestone-select';
 import { TaskFiles } from './task-files';
 import { saveTask } from './save-task';
 import { useTaskRevision } from './use-task-revision';
+import { useAttachments } from '../../../components/composer/use-attachments';
 
 type Task = BacklogView['tasks'][number];
 
 /** The milestones a task may sit in: every one that is not accepted. */
 export function openMilestones(view: BacklogView): BacklogView['milestones'] {
   return view.milestones.filter((item) => item.status !== 'accepted');
+}
+
+/**
+ * Whether Save is off: while the dialog writes, while a file uploads or a finished file is not yet saved (so the dialog
+ * never closes without it), and while the title is empty.
+ */
+function saveBlocked({
+  busy,
+  writing,
+  title,
+  uploads,
+}: {
+  busy: boolean;
+  writing: boolean;
+  title: string;
+  uploads: ReturnType<typeof useAttachments>;
+}): boolean {
+  return busy || writing || uploads.busy || uploads.files.length > 0 || title.trim() === '';
 }
 
 /** The files a person typed, one path per line: trimmed, with the empty lines left out. */
@@ -66,6 +85,7 @@ export function TaskEditorForm({
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState('');
   const { writing, change } = useTaskRevision(view.name, opened, openedDetail, onView);
+  const uploads = useAttachments();
   const others = view.tasks.filter((item) => item.slug !== task?.slug);
   const save = async (): Promise<void> => {
     setBusy(true);
@@ -163,7 +183,7 @@ export function TaskEditorForm({
               {task.note}
             </Typography>
           ) : null}
-          <TaskFiles task={task} owner={owner} change={change} writing={writing} />
+          <TaskFiles task={task} owner={owner} change={change} writing={writing} uploads={uploads} />
         </Box>
       ) : null}
       {refusal !== '' ? (
@@ -175,7 +195,11 @@ export function TaskEditorForm({
         <Button onClick={onDone} disabled={busy}>
           Cancel
         </Button>
-        <Button variant="contained" disabled={busy || writing || title.trim() === ''} onClick={() => void save()}>
+        <Button
+          variant="contained"
+          disabled={saveBlocked({ busy, writing, title, uploads })}
+          onClick={() => void save()}
+        >
           Save
         </Button>
       </Box>
