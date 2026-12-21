@@ -19,7 +19,7 @@ import { designRulesOf, projectRules } from '../shared/git-work/project-rules';
 import { AgentDoor } from '../shared/agent-start/agent-door';
 import { RepositoryDocs } from '../shared/subtasks/repository-docs';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
-import { appendImpact, withHandoff, withImpact } from '../shared/visits/handoff';
+import { appendImpact, appendMechanisms, withHandoff, withImpact, withMechanisms } from '../shared/visits/handoff';
 import { PLAN_EXECUTION_RULE, skillPrompt } from '../shared/prompts/skill-prompt';
 import { appendAgents, plannerAgentsSection } from '../shared/planning/planner-agents';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
@@ -44,19 +44,22 @@ import {
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import { currentPlan } from '../shared/planning/current-plan';
 import { renderKeep } from '../shared/prompts/keep-lines';
-import { storedImpact } from '../shared/requirement-reads/research-reads';
+import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
+import { mechanismErrors } from '../shared/planning/plan-errors';
 import { ARTIFACTS } from '../contract/artifacts';
 import type { Requirement } from '../../contract/documents/requirement-list';
 import { correctCoverage, gapLines, requirementsSection } from '../shared/planning/coverage-correction';
 import { coverageOf, mergeRequirements, type CoverageUnit } from '../shared/requirement-reads/requirement-coverage';
 import { improveUnits, mergedList } from './coverage';
 import { addedTasksErrors, keepStored } from './tasks';
+import type { Mechanism } from '../../agent-result/definitions/plan/mechanisms';
 import type { ImproveStart } from './visit-state';
 
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,
   repos: lateInput(ARTIFACTS.repos),
   impact: lateInput(ARTIFACTS.impact),
+  mechanisms: lateInput(ARTIFACTS.mechanisms),
   researchResult: lateInput(ARTIFACTS.researchResult),
   addedRepos: lateInput(ARTIFACTS.addedRepos),
   subtasks: lateInput(ARTIFACTS.subtasks),
@@ -111,11 +114,15 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
 
   protected async produce(input: StepInput<typeof INPUTS>, ctx: ModelStepContext): Promise<StepResult> {
     const start = await this.startOf(ctx);
-    const { tasks, contract, limits, list } = start;
+    const { tasks, contract, limits, list, mechanisms } = start;
     const asked = planImproveFor(limits.maySplit);
     const prompts = await this.promptsOf(input, ctx, start, asked);
     const check = (raw: unknown): string[] =>
-      improveErrors(completePlanImprove(raw as Partial<PlanImproveResult>), limits, list, { tasks, contract });
+      improveErrors(completePlanImprove(raw as Partial<PlanImproveResult>), limits, list, {
+        tasks,
+        contract,
+        mechanisms,
+      });
     const agentResult = await ctx.launch({
       prompt: prompts.first,
       briefFor: prompts.briefFor,
@@ -155,7 +162,9 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const prior = await ctx.reread(ARTIFACTS.handoff);
     const { runtime } = this.profile(this.config.env, ctx.opened.run);
     const continued = await resumableChat(this.door.agentSteps, root(this.config), key, 'plan-improve', runtime);
-    const impact = storedImpact(await ctx.reread(ARTIFACTS.researchResult), await ctx.reread(ARTIFACTS.impact));
+    const researched = await ctx.reread(ARTIFACTS.researchResult);
+    const impact = storedImpact(researched, await ctx.reread(ARTIFACTS.impact));
+    const mechanismsText = storedMechanisms(researched, await ctx.reread(ARTIFACTS.mechanisms));
     // A plan amended after implement started may not split, as a subtask's plan may not.
     const base = splitLimits(ctx.opened.run, this.config.env);
     const limits = (await planAmended(this.documents, this.visits, ctx.opened.run))
@@ -165,7 +174,23 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const contract = tasks.length > 0 ? ((await ctx.reread(ARTIFACTS.contract)) ?? '') : '';
     const keep = tasks.length > 0 ? ((await ctx.reread(ARTIFACTS.keep)) ?? []) : [];
     const list = await ctx.reread(ARTIFACTS.requirementList);
-    return { plan, names, mounts, prior, runtime, continued, impact, limits, tasks, contract, keep, list };
+    const mechanisms = researched?.mechanisms ?? [];
+    return {
+      plan,
+      names,
+      mounts,
+      prior,
+      runtime,
+      continued,
+      impact,
+      mechanisms,
+      mechanismsText,
+      limits,
+      tasks,
+      contract,
+      keep,
+      list,
+    };
   }
 
   /** The first prompt of the visit and the full prompt for another runtime, both ending with the added repos. */
@@ -175,7 +200,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     start: ImproveStart,
     asked: ReturnType<typeof planImproveFor>,
   ): Promise<{ first: string; briefFor: (target: string) => string }> {
-    const { names, mounts, prior, impact, limits, list, continued, runtime } = start;
+    const { names, mounts, prior, impact, mechanismsText, limits, list, continued, runtime } = start;
     const { maySplit } = limits;
     const splitSections = splitSectionsOf(start);
     const design = await designRulesOf(mounts);
@@ -185,17 +210,20 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
           'plan-improve',
           input.requirements,
           names,
-          withImpact(
-            withHandoff(
-              [
-                { heading: 'Plan', body: JSON.stringify(start.plan, null, 2) },
-                ...splitSections,
-                ...(list && !resumed ? [requirementsSection(list)] : []),
-                plannerAgentsSection(this.config.env, ctx.opened.run, maySplit),
-              ],
-              prior,
+          withMechanisms(
+            withImpact(
+              withHandoff(
+                [
+                  { heading: 'Plan', body: JSON.stringify(start.plan, null, 2) },
+                  ...splitSections,
+                  ...(list && !resumed ? [requirementsSection(list)] : []),
+                  plannerAgentsSection(this.config.env, ctx.opened.run, maySplit),
+                ],
+                prior,
+              ),
+              impact,
             ),
-            impact,
+            mechanismsText,
           ),
           mounts,
           { split: maySplit, rules: projectRules(names, mounts, target, resumed, design) },
@@ -208,7 +236,10 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const chosen =
       continued?.chatId && !maySplit
         ? appendAgents(
-            appendImpact(planImproveFollowUp(resultPromptFor(asked, received)), impact),
+            appendMechanisms(
+              appendImpact(planImproveFollowUp(resultPromptFor(asked, received)), impact),
+              mechanismsText,
+            ),
             this.config.env,
             ctx.opened.run,
             maySplit,
@@ -291,11 +322,12 @@ function improveErrors(
   value: PlanImproveResult,
   limits: TaskLimits,
   list: Requirement[] | null | undefined,
-  stored: { tasks: Subtask[]; contract: string },
+  stored: { tasks: Subtask[]; contract: string; mechanisms: Mechanism[] },
 ): string[] {
   return [
     ...addedTasksErrors(stored.tasks, stored.contract, value),
     ...(isSplit(value) ? taskErrors(value, limits) : []),
+    ...mechanismErrors(value, stored.mechanisms),
     ...(list ? mergeRequirements(list, value.requirements ?? []).problems : []),
   ];
 }
