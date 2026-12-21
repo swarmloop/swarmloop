@@ -12,8 +12,9 @@ interface Ended {
   end: string;
 }
 
+/** When a run's samples end: at its merge when it has one, else at its last finished step; a subtask that never merged has no end. */
 function endOf(run: FinishedRunInput, kind: RunKind): string | null {
-  return kind === 'subtask' ? run.mergedAt : run.lastFinishedAt;
+  return run.mergedAt ?? (kind === 'subtask' ? null : run.lastFinishedAt);
 }
 
 function firstEntries(run: FinishedRunInput): Map<string, string> {

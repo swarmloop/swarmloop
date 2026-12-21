@@ -1,8 +1,10 @@
 import { DataSource } from 'typeorm';
 import { STEPS } from '../contract/steps/steps';
-import { TAKES_LONGER, WAITS_FOR_YOU } from '../contract/views/eta';
+import { SUBTASKS_KIND, type Subtask } from '../contract/steps/subtask';
+import { TAKES_LONGER, WAITS_FOR_YOU, type RunEta } from '../contract/views/eta';
+import { AppConfig } from '../config/env/env';
 import { SEED_RUN_MS, seedFor } from '../eta/seed';
-import type { RunEta } from '../contract/views/eta';
+import { DocumentRepository } from '../history/documents/document.repository';
 import { FlowRepository } from '../history/documents/flow.repository';
 import type { FinalFigures, SeenRun } from '../history/figures/final-figures';
 import type { FinalFiguresStore } from '../history/figures/final-figures.store';
@@ -35,6 +37,26 @@ function finished(id: number, minutes: number): FinishedRun {
   };
 }
 
+/** A merge outcome into the epic, at `at`. */
+const mergedAt = (at: string): string => JSON.stringify({ merged: { app: { sha: 'a', by: null, at, url: null } } });
+
+/** A task of an epic's plan. */
+const task = (id: string, depends: string[] = [], status: Subtask['status'] = 'waiting'): Subtask => ({
+  id,
+  title: `Task ${id}`,
+  description: '',
+  depends,
+  files: [],
+  proof: '',
+  status,
+});
+
+/** The estimate that is `ms` left from now. */
+const estimate = (db: { clock: { now(): number } }, ms: number): RunEta => ({
+  leftMs: ms,
+  doneAt: new Date(db.clock.now() + ms).toISOString(),
+});
+
 async function setup(samples: number[] = [10, 20, 30]) {
   const db = await repositoryDatabase();
   const source = db.app.get(DataSource);
@@ -54,24 +76,30 @@ async function setup(samples: number[] = [10, 20, 30]) {
     db.app.get(FlowRepository),
     db.app.get(VisitRepository),
     db.clock,
+    db.app.get(DocumentRepository),
+    db.app.get(AppConfig),
   );
-  const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
-  const notices: string[][] = [];
+  const runs = db.app.get(RunRepository);
+  const run = await runs.openWaiting('run-1', '/target');
+  const notices: { key: string; columns: string[] }[] = [];
   db.app.get(LiveHub).onChanged((change) => {
-    if (change.kind === 'run') notices.push([...change.columns]);
+    if (change.kind === 'run') notices.push({ key: change.key, columns: [...change.columns] });
   });
-  const heard = async () => {
-    const row = await source.getRepository(RunEntity).findOneByOrFail({ id: run.id });
+  /** Hears a run as the wait log hears it, after its change is stored. */
+  const hearId = async (id: number) => {
+    const row = await source.getRepository(RunEntity).findOneByOrFail({ id });
     listeners.forEach((listener) => listener(row, null));
     await keeper.idle();
   };
-  const move = async (change: Partial<RunEntity>) => {
-    await source.getRepository(RunEntity).update({ id: run.id }, change);
-    await heard();
+  const heard = () => hearId(run.id);
+  const moveRun = async (target: Pick<RunEntity, 'id'>, change: Partial<RunEntity>) => {
+    await source.getRepository(RunEntity).update({ id: target.id }, change);
+    await hearId(target.id);
   };
-  const working = (extra: Partial<RunEntity> = {}) => {
-    const { state, stateReason } = stateColumns(run, { status: 'running' });
-    return move({
+  const move = (change: Partial<RunEntity>) => moveRun(run, change);
+  const workingRun = (target: RunEntity, extra: Partial<RunEntity> = {}) => {
+    const { state, stateReason } = stateColumns(target, { status: 'running' });
+    return moveRun(target, {
       status: 'running',
       state,
       stateReason,
@@ -80,18 +108,31 @@ async function setup(samples: number[] = [10, 20, 30]) {
       ...extra,
     });
   };
+  const working = (extra: Partial<RunEntity> = {}) => workingRun(run, extra);
+  /** The run of a task of `parent`, started: the run is made as the pipeline makes a subtask, and begins its step. */
+  const startTask = async (parent: RunEntity, taskId: string) => {
+    const subtask = await runs.openSubtask(`${parent.key}-${taskId}`, parent.id, taskId);
+    await workingRun(subtask);
+    return subtask;
+  };
+  /** Makes `target` an epic whose plan lists these tasks. */
+  const planEpic = async (target: RunEntity, tasks: Subtask[]) => {
+    await source.getRepository(RunEntity).update({ id: target.id }, { epicAt: db.clock.iso() });
+    await db.app.get(DocumentRepository).putDocument(target, SUBTASKS_KIND, JSON.stringify(tasks));
+  };
   /** Time passes: the clock and the timers of the keeper move together. */
   const pass = async (minutes: number) => {
     db.clock.advance(minutes * MIN);
     await jest.advanceTimersByTimeAsync(minutes * MIN);
     await keeper.idle();
   };
-  const stored = async (): Promise<RunEta | null> => {
-    const row = await source.getRepository(RunEntity).findOneByOrFail({ id: run.id });
+  const storedOf = async (target: Pick<RunEntity, 'id'>): Promise<RunEta | null> => {
+    const row = await source.getRepository(RunEntity).findOneByOrFail({ id: target.id });
     return row.eta === null ? null : (JSON.parse(row.eta) as RunEta);
   };
-  /** The store tells of a done run that spent `minutes` in implement: the windows of the step numbers change. */
-  const hearDone = (id: number, minutes: number) => {
+  const stored = () => storedOf(run);
+  /** The store tells of a done run that spent `minutes` in implement: the windows of the step numbers change. A subtask of `epic` merges into it. */
+  const hearDone = (id: number, minutes: number, epic: number | null = null) => {
     const done = finished(id, minutes);
     const row = {
       id,
@@ -100,9 +141,9 @@ async function setup(samples: number[] = [10, 20, 30]) {
       createdAt: done.createdAt,
       updatedAt: done.createdAt,
       doneAt: done.createdAt,
-      parentRunId: null,
+      parentRunId: epic,
       epicAt: null,
-      mergeOutcome: null,
+      mergeOutcome: epic === null ? null : mergedAt(done.steps[0].lastFinishedAt),
       finalFigures: null,
       spentUsd: 0,
       activeMs: 0,
@@ -116,7 +157,25 @@ async function setup(samples: number[] = [10, 20, 30]) {
     return keeper.idle();
   };
   const at = (minutes: number) => new Date(db.clock.now() + minutes * MIN).toISOString();
-  return { db, source, run, keeper, notices, move, working, pass, stored, heard, hearDone, at };
+  return {
+    db,
+    source,
+    run,
+    keeper,
+    notices,
+    move,
+    moveRun,
+    working,
+    workingRun,
+    startTask,
+    planEpic,
+    pass,
+    stored,
+    storedOf,
+    heard,
+    hearDone,
+    at,
+  };
 }
 
 describe('RunEtaKeeper', () => {
@@ -295,5 +354,123 @@ describe('RunEtaKeeper', () => {
     } finally {
       await db.close();
     }
+  });
+
+  describe('an epic', () => {
+    const next = seedFor(STEPS[STEPS.indexOf('implement') + 1]);
+    const seed = seedFor('implement');
+    /** The left time a fresh task of `implement` stores: its estimate is kept in whole milliseconds. */
+    const seedLeft = Math.floor(seed);
+
+    it("stores the longest chain of its tasks' stored estimates plus its next step, never its own step-table estimate", async () => {
+      const { db, keeper, run, working, pass, planEpic, startTask, stored } = await setup();
+      try {
+        await planEpic(run, [task('a'), task('b', ['a'])]);
+        await working();
+        // The epic's time in implement passes every sample of the step; no task has started yet.
+        await pass(120);
+        expect(await stored()).not.toEqual(TAKES_LONGER);
+
+        await startTask(run, 'a');
+        expect(await stored()).toEqual(estimate(db, seedLeft + SEED_RUN_MS + next));
+
+        await startTask(run, 'b');
+        expect(await stored()).toEqual(estimate(db, 2 * seedLeft + next));
+        await keeper.onModuleDestroy();
+      } finally {
+        await db.close();
+      }
+    });
+
+    it("works out only its own epic again when a subtask's estimate changes: a second epic's row and notices stay as they are", async () => {
+      const { db, keeper, run, notices, planEpic, startTask, workingRun, storedOf } = await setup();
+      try {
+        const second = await db.app.get(RunRepository).openWaiting('run-2', '/target');
+        await planEpic(run, [task('a')]);
+        await planEpic(second, [task('c')]);
+        await workingRun(run);
+        await workingRun(second);
+        const a = await startTask(run, 'a');
+        await startTask(second, 'c');
+        await db.app.get(RunEtaStore).keep((await db.app.get(RunRepository).findRun('run-2'))!, TAKES_LONGER);
+        notices.length = 0;
+
+        await workingRun(a, { currentStep: 'checks' });
+
+        expect(await storedOf(second)).toEqual(TAKES_LONGER);
+        expect(notices.map((notice) => notice.key)).toContain('run-1');
+        expect(notices.map((notice) => notice.key)).not.toContain('run-2');
+        await keeper.onModuleDestroy();
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('is worked out again when a subtask merges: the merged task leaves the chain', async () => {
+      const { db, keeper, run, planEpic, startTask, workingRun, moveRun, stored } = await setup();
+      try {
+        await planEpic(run, [task('a'), task('b', ['a'])]);
+        await workingRun(run);
+        const a = await startTask(run, 'a');
+        expect(await stored()).toEqual(estimate(db, seedLeft + SEED_RUN_MS + next));
+
+        await db.app
+          .get(DocumentRepository)
+          .putDocument(run, SUBTASKS_KIND, JSON.stringify([task('a', [], 'merged'), task('b', ['a'])]));
+        await moveRun(a, { status: 'done', state: 'done', stateReason: null, mergeOutcome: mergedAt(db.clock.iso()) });
+
+        expect(await stored()).toEqual(estimate(db, SEED_RUN_MS + next));
+        await keeper.onModuleDestroy();
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('waits for you while one of its tasks is blocked', async () => {
+      const { db, keeper, run, working, planEpic, startTask, moveRun, stored } = await setup();
+      try {
+        await planEpic(run, [task('a'), task('b')]);
+        const a = await startTask(run, 'a');
+        await working();
+        expect(await stored()).not.toEqual(WAITS_FOR_YOU);
+
+        const failed = stateColumns(a, { status: 'failed', reason: { code: 'STEP_FAILED', message: 'x' } });
+        await moveRun(a, { status: 'failed', state: failed.state, stateReason: failed.stateReason });
+
+        expect(await stored()).toEqual(WAITS_FOR_YOU);
+        await keeper.onModuleDestroy();
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('stores its own estimate once no task is left', async () => {
+      const { db, keeper, run, working, planEpic, stored } = await setup();
+      try {
+        await planEpic(run, [task('a', [], 'merged')]);
+        await working();
+
+        expect(await stored()).toEqual(estimate(db, seed));
+        await keeper.onModuleDestroy();
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('is worked out again when the step numbers change, as its tasks without a run take the median of the subtask runs', async () => {
+      const { db, keeper, run, working, planEpic, hearDone, stored } = await setup();
+      try {
+        await planEpic(run, [task('a'), task('b', ['a'])]);
+        await working();
+        expect(await stored()).toEqual(estimate(db, 2 * SEED_RUN_MS + next));
+
+        await hearDone(9, 40, run.id);
+
+        expect(await stored()).toEqual(estimate(db, 2 * 40 * MIN + next));
+        await keeper.onModuleDestroy();
+      } finally {
+        await db.close();
+      }
+    });
   });
 });

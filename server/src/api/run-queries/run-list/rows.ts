@@ -1,6 +1,5 @@
 import { Injectable, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { In } from 'typeorm';
-import { AppConfig } from '../../../config/env/env';
 import { Clock } from '../../../core/clock';
 import type { RunsView, RunSummary } from '../../../contract/api';
 import { PhaseTimes } from '../../../core/output/phase-times';
@@ -15,7 +14,6 @@ import { runOver } from '../../../history/runs/reads/run-over';
 import { LiveHub } from '../../../live/live.hub';
 import type { LiveChange } from '../../../live/change';
 import { PipelineService } from '../../../pipeline/pipeline.service';
-import { EtaSummary } from '../../../pipeline/eta-summary';
 import { ALL_PARTS, CLAIM_PARTS, parentPartsOf, partsOf, touchesParent, type RowPart } from './change-parts';
 import { newestFirst } from './changes';
 import { RowAssembly } from './row-assembly';
@@ -55,8 +53,6 @@ export class RunListRows implements OnModuleDestroy {
     backlogs: BacklogRepository,
     private readonly pipeline: PipelineService,
     private readonly clock: Clock,
-    private readonly etaSummary: EtaSummary,
-    config: AppConfig,
     private readonly calls: AgentCallRepository,
     figures: FinalFiguresStore,
     @Optional() private readonly live?: LiveHub,
@@ -68,7 +64,6 @@ export class RunListRows implements OnModuleDestroy {
       backlogs,
       pipeline,
       clock,
-      config,
       calls,
       figures,
     });
@@ -82,10 +77,9 @@ export class RunListRows implements OnModuleDestroy {
   read(): Promise<{ view: RunsView }> {
     const next = this.tail.then(async () => {
       const phases = new PhaseTimes(this.clock);
-      const table = await this.etaSummary.table();
       await this.refresh(phases);
       await this.refreshSpend();
-      const runs = this.assembly.rowsOf([...this.assembly.kept.values()], table);
+      const runs = this.assembly.rowsOf([...this.assembly.kept.values()]);
       this.current.clear();
       for (const row of runs) this.current.set(row.key, row);
       return { view: { runs } };
@@ -110,7 +104,6 @@ export class RunListRows implements OnModuleDestroy {
   ): Promise<{ rows: RunSummary[]; removed: string[]; read: string[] }> {
     const keys = changes.map((change) => change.key);
     const next = this.tail.then(async () => {
-      const table = await phases.time('eta table', () => this.etaSummary.table());
       const building = !this.built;
       await this.refresh(phases);
       const read = building ? [...this.assembly.kept.keys()] : [...this.moved];
@@ -120,7 +113,7 @@ export class RunListRows implements OnModuleDestroy {
         if (this.assembly.kept.has(key)) wanted.add(key);
       }
       const entries = [...wanted].map((key) => this.assembly.kept.get(key) as KeptRun);
-      const rows = await phases.time('assemble', () => Promise.resolve(this.assembly.rowsOf(entries, table)));
+      const rows = await phases.time('assemble', () => Promise.resolve(this.assembly.rowsOf(entries)));
       for (const key of removed) this.current.delete(key);
       for (const row of rows) this.current.set(row.key, row);
       this.moved.clear();

@@ -6,7 +6,7 @@ import { BacklogChatRepository } from '../history/backlog/chat.repository';
 import type { BacklogTaskInput } from '../history/backlog/task-rows';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
-import { writeRunState } from '../history/run-state';
+import { markEpic, writeRunState } from '../history/run-state';
 import { LiveHub } from '../live/live.hub';
 import { messageView, turnView } from '../pipeline/backlog/planner/views';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
@@ -109,6 +109,9 @@ async function startEpic(app: TestApp): Promise<void> {
   await startRun(app, EPIC, 'running', 'implement');
   const runs = app.app.get(RunRepository);
   const parent = (await runs.findRun(EPIC))!;
+  // The split of a plan marks its run an epic, as the flow does: the keeper works its estimate out from its tasks.
+  markEpic(parent, AT);
+  await storeRun(runs, parent);
   await app.app
     .get(DocumentRepository)
     .putDocument(parent, 'requirements', JSON.stringify({ prompt: 'x', plan: { items: ['x'], decision: 'approve' } }));

@@ -70,11 +70,21 @@ describe('epicEta', () => {
     expect(leftOf(tasks, 3)).toBe(2 * 10 * MIN + 7 * MIN);
   });
 
-  it('reads the parent alone when no task is left, and none when it waits, takes longer or ended', () => {
+  it('reads the parent alone when no task is left, whatever its own estimate says', () => {
     expect(leftOf([task('a', [], 'merged'), task('b', [], 'skipped')])).toBe(5 * MIN);
-    expect(epicEta('implement', WAITS_FOR_YOU, [task('a')], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
-    expect(epicEta('implement', TAKES_LONGER, [task('a')], table(), 3, NOW)).toEqual(TAKES_LONGER);
-    expect(epicEta('implement', undefined, [task('a')], table(), 3, NOW)).toBeUndefined();
+    expect(epicEta('implement', WAITS_FOR_YOU, [task('a', [], 'merged')], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
+    expect(epicEta('implement', TAKES_LONGER, [task('a', [], 'skipped')], table(), 3, NOW)).toEqual(TAKES_LONGER);
+  });
+
+  it('does not read the parent own estimate while a task remains', () => {
+    const tasks = [task('a'), task('b', ['a'])];
+    expect(epicEta('implement', WAITS_FOR_YOU, tasks, table(), 3, NOW)).toEqual(
+      epicEta('implement', OWN, tasks, table(), 3, NOW),
+    );
+    expect(epicEta('implement', TAKES_LONGER, tasks, table(), 3, NOW)).toEqual(
+      epicEta('implement', OWN, tasks, table(), 3, NOW),
+    );
+    expect(leftOf(tasks)).toBe(2 * 10 * MIN + 7 * MIN);
   });
 
   it('adds the median of the next step and nothing after the last step, and survives a cycle and unknown ids', () => {

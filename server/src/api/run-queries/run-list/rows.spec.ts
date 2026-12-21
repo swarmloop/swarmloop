@@ -326,7 +326,7 @@ describe('RunListRows', () => {
           .line()
           .split(', ')
           .map((part) => part.replace(/ \d+ ms$/, ''));
-        expect(named).toEqual(['eta table', 're-read', 'documents', 'figures', 'states', 'spend', 'assemble']);
+        expect(named).toEqual(['re-read', 'documents', 'figures', 'states', 'spend', 'assemble']);
       }));
 
     it('returns a removed run and the parent row without it', () =>

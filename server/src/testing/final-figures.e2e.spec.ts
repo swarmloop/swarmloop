@@ -24,7 +24,7 @@ import { createTestApp, type TestApp } from './test-app';
 
 type App = TestApp['app'];
 
-const MERGED = { merged: { shop: { sha: null, by: null, at: '2026-02-01T10:00:00.000Z', url: null } } };
+const MERGED = { merged: { shop: { sha: null, by: null, at: '2026-02-02T10:00:00.000Z', url: null } } };
 
 async function withApp(body: (app: App, test: TestApp) => Promise<void>): Promise<void> {
   const test = await createTestApp({ root: await mkdtemp(join(tmpdir(), 'swarmloop-final-figures-')) });
@@ -127,7 +127,8 @@ describe('the final figures of a run', () => {
           fresh.onModuleDestroy();
         }
       };
-      expect((await etas.table()).plain.steps.implement).toEqual([3_600_000]);
+      // plain-1 is a backlog task: its samples end at its merge at 10:00, two hours after its implement began at 08:00.
+      expect((await etas.table()).plain.steps.implement).toEqual([7_200_000]);
       expect(await etas.table()).toEqual(await freshTable());
 
       await app.get(RunCommandsService).replay('plain-1', 'implement', 'Once more');
@@ -146,7 +147,7 @@ describe('the final figures of a run', () => {
       const shown = await costsShown(app);
       expect(shown.page['plain-1']).toBe(7);
       expect(shown.done['shop/1']).toMatchObject({ usd: 13 });
-      expect((await etas.table()).plain.steps.implement).toEqual([3_600_000]);
+      expect((await etas.table()).plain.steps.implement).toEqual([7_200_000]);
       expect(await etas.table()).toEqual(await freshTable());
     }));
 });

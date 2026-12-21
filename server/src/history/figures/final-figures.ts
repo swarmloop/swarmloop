@@ -30,6 +30,8 @@ export type FigureRun = Pick<
   | 'doneAt'
   | 'parentRunId'
   | 'epicAt'
+  | 'backlogId'
+  | 'mergeOk'
   | 'mergeOutcome'
   | 'finalFigures'
   | 'spentUsd'
@@ -49,6 +51,8 @@ export const FIGURE_RUN_COLUMNS: FindOptionsSelect<RunEntity> = {
   doneAt: true,
   parentRunId: true,
   epicAt: true,
+  backlogId: true,
+  mergeOk: true,
   mergeOutcome: true,
   finalFigures: true,
   spentUsd: true,
