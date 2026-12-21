@@ -84,6 +84,12 @@ export interface LiveCommand {
   part: ViewPart<CommandView>;
 }
 
+/** The acknowledgement of a watch: `answered` means a part was sent to the socket for it. */
+export type WatchAck = { answered: boolean };
+
+/** The callback a watch event gets last from a client that wants its acknowledgement. */
+type WatchAcknowledge = (ack: WatchAck) => void;
+
 /** Type aliases, not interfaces: socket.io's EventsMap needs an index signature that interfaces lack. */
 export type ServerToClientEvents = {
   /** A watched run list view: the whole page first, then only the rows and the rest of the page that changed. */
@@ -117,22 +123,22 @@ export type ServerToClientEvents = {
 };
 
 export type ClientToServerEvents = {
-  watch: (key: string) => void;
+  watch: (key: string, ack?: WatchAcknowledge) => void;
   /** The range and time zone offset (`getTimezoneOffset()`) of the Overview the client shows; null when it shows none any more. */
-  overview: (query: { range: OverviewRange; tz: number } | null) => void;
+  overview: (query: { range: OverviewRange; tz: number } | null, ack?: WatchAcknowledge) => void;
   /** The days and time zone offset of the Stats the client shows; null when it shows none any more. */
-  stats: (query: { days: number; tz: number } | null) => void;
+  stats: (query: { days: number; tz: number } | null, ack?: WatchAcknowledge) => void;
   /** Every step view the client shows; an empty list stops them. */
-  step: (queries: { key: string; step: string }[]) => void;
-  transcript: (query: { key: string; step: string; attempt: string } | null) => void;
+  step: (queries: { key: string; step: string }[], ack?: WatchAcknowledge) => void;
+  transcript: (query: { key: string; step: string; attempt: string } | null, ack?: WatchAcknowledge) => void;
   /** The key of the run whose conversation the client shows; null when it shows none any more. */
-  conversation: (key: string | null) => void;
+  conversation: (key: string | null, ack?: WatchAcknowledge) => void;
   /** The key of the run whose brief and plan the client shows; null when it shows none any more. */
-  brief: (key: string | null) => void;
-  readiness: (query: Record<string, never> | null) => void;
-  figures: (query: { tz: number } | null) => void;
-  signIn: (query: { id: string; session: string } | null) => void;
-  remote: (query: Record<string, never> | null) => void;
+  brief: (key: string | null, ack?: WatchAcknowledge) => void;
+  readiness: (query: Record<string, never> | null, ack?: WatchAcknowledge) => void;
+  figures: (query: { tz: number } | null, ack?: WatchAcknowledge) => void;
+  signIn: (query: { id: string; session: string } | null, ack?: WatchAcknowledge) => void;
+  remote: (query: Record<string, never> | null, ack?: WatchAcknowledge) => void;
   /** Every runs view the client shows; an empty list stops them. */
-  runs: (queries: RunsQuery[]) => void;
+  runs: (queries: RunsQuery[], ack?: WatchAcknowledge) => void;
 };

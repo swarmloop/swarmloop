@@ -11,7 +11,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { ClientToServerEvents, LiveCommand, LiveEvents, ServerToClientEvents } from '../contract/views/live';
+import { ClientToServerEvents, LiveCommand, LiveEvents, ServerToClientEvents, WatchAck } from '../contract/views/live';
 import { EventWindow } from './live-event-window';
 import { appendPartOf } from '../contract/views/live-parts';
 import type { StepEvent } from '../contract/steps/step-events';
@@ -222,18 +222,33 @@ export class LiveGateway
     }
   }
 
+  /**
+   * Runs the read of a watch and acknowledges it: answered when the read sent a part. A read that throws is logged and
+   * acknowledged as not answered, so the client's acknowledgement always comes.
+   */
+  private async acknowledge(name: string, read: () => Promise<boolean>): Promise<WatchAck> {
+    try {
+      return { answered: await read() };
+    } catch (error) {
+      this.logger.error(error instanceof Error ? error.message : `${name} failed`);
+      return { answered: false };
+    }
+  }
+
   @SubscribeMessage('watch')
   async watch(
     @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
     @MessageBody(input(Joi.string().min(1).required())) key: string,
-  ): Promise<void> {
-    for (const name of client.rooms) {
-      if (name.startsWith('run:')) {
-        await client.leave(name);
+  ): Promise<WatchAck> {
+    return this.acknowledge('watch', async () => {
+      for (const name of client.rooms) {
+        if (name.startsWith('run:')) {
+          await client.leave(name);
+        }
       }
-    }
-    await client.join(room(key));
-    await this.flows.watch(client, key);
+      await client.join(room(key));
+      return this.flows.watch(client, key);
+    });
   }
 
   /**
@@ -244,17 +259,16 @@ export class LiveGateway
   async overview(
     @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
     @MessageBody(input(overviewMessage)) query: { range: OverviewRange; tz: number } | null,
-  ): Promise<void> {
+  ): Promise<WatchAck> {
     if (query === null) {
       this.overviewPush.forget(client.id);
-      return;
+      return { answered: true };
     }
-    try {
-      const { range, tz } = query;
+    const { range, tz } = query;
+    return this.acknowledge('overview', async () => {
       await this.overviewPush.watch(client, { range, tz }, (await this.rows.read()).view);
-    } catch (error) {
-      this.logger.error(error instanceof Error ? error.message : 'overview failed');
-    }
+      return true;
+    });
   }
 
   /**
@@ -265,12 +279,15 @@ export class LiveGateway
   async statsOf(
     @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
     @MessageBody(input(statsMessage)) query: { days: number; tz: number } | null,
-  ): Promise<void> {
+  ): Promise<WatchAck> {
     if (query === null) {
       this.stats.forget(client.id);
-      return;
+      return { answered: true };
     }
-    await this.stats.watch(client, query);
+    return this.acknowledge('stats', async () => {
+      await this.stats.watch(client, query);
+      return true;
+    });
   }
 
   /**

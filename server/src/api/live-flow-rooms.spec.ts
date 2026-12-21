@@ -86,7 +86,7 @@ describe('LiveFlowRooms', () => {
     const { flows, told, joiner, client } = setup({ 'run-1': view('b') });
     flows.send('run-1', view('a'));
     told.length = 0;
-    await flows.watch(client, 'run-1');
+    expect(await flows.watch(client, 'run-1')).toBe(true);
     expect(told).toEqual([['run:run-1', 'flow', { key: 'run-1', changed: { name: 'b' }, removed: [] }]]);
     expect(joiner).toEqual([['joiner', 'flow', { key: 'run-1', view: view('b') }]]);
   });
@@ -102,7 +102,7 @@ describe('LiveFlowRooms', () => {
 
   it('sends nothing for a run that is gone', async () => {
     const { flows, told, joiner, client } = setup({});
-    await flows.watch(client, 'run-1');
+    expect(await flows.watch(client, 'run-1')).toBe(false);
     await flows.publish('run-1', []);
     expect(told).toEqual([]);
     expect(joiner).toEqual([]);

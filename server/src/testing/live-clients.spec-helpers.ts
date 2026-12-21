@@ -28,7 +28,7 @@ import { LivePush } from '../api/overview/live-push';
 import type { TestApp } from './test-app';
 
 /** The background work of the gateway: the batches it publishes, the pages it sends to a watcher and the Overview it counts for one. */
-let background: jest.SpyInstance<Promise<void>>[] = [];
+let background: jest.SpyInstance<Promise<unknown>>[] = [];
 /** The app the sockets of the spec connect to, and the sockets it opened: the ones a pass waits for. */
 let served: TestApp | undefined;
 const clients = new Set<Socket>();

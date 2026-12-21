@@ -48,17 +48,21 @@ export class LiveFlowRooms {
     }
   }
 
-  /** The joiner gets the whole page of a run; the rest of its room gets only the parts that changed since the room's last. */
-  async watch(client: LiveClient, key: string): Promise<void> {
+  /**
+   * The joiner gets the whole page of a run; the rest of its room gets only the parts that changed since the room's last.
+   * Resolves true when the joiner was sent the page, false for a run that is gone.
+   */
+  async watch(client: LiveClient, key: string): Promise<boolean> {
     const page = await this.flowOf(key);
     if (!page) {
-      return;
+      return false;
     }
     const part = this.record(key, page.view, page.notes);
     if (part) {
       client.to(room(key)).emit('flow', part);
     }
     client.emit('flow', { key, view: page.view });
+    return true;
   }
 
   /**
