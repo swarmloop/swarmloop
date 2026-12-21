@@ -302,10 +302,27 @@ export class CommandService {
     void next.finally(() => this.stops.delete(next));
   }
 
+  /**
+   * A replayed call can hold a snapshot older than the execution that ended, so its start is refused. Its waiters then
+   * read the outcome the executor stored; only a superseded or missing command is a conflict.
+   */
+  private async refuseStart(command: CommandEntity, key: string): Promise<void> {
+    let stored: CommandEntity | null;
+    try {
+      stored = await this.commands.find(command.id);
+    } catch (error) {
+      // A failed read writes nothing: the command may have ended, and execute's catch would mark it failed.
+      this.outcomes.settle(command.id, { ok: false, error });
+      return;
+    }
+    if (stored && ['executing', 'succeeded', 'failed'].includes(stored.state)) return;
+    this.outcomes.settle(command.id, { ok: false, error: new ConflictException(`${key} command was superseded`) });
+  }
+
   private async execute(command: CommandEntity, key: string): Promise<void> {
     try {
       if (!(await this.commands.start(command.id))) {
-        this.outcomes.settle(command.id, { ok: false, error: new ConflictException(`${key} command was superseded`) });
+        await this.refuseStart(command, key);
         return;
       }
       const handler = this.handlers.get(command.type as CommandType);
