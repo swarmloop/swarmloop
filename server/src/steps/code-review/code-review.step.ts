@@ -41,7 +41,7 @@ import { ReviewPlannerAnswers } from './round/review-planner-answers';
 import { ReviewSettle } from './round/review-settle';
 import { prepareReview, type PrepareDeps } from './input/review-prepare';
 import { renderImplementation } from '../implement/state/record';
-import { storedImpact } from '../shared/requirement-reads/research-reads';
+import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
 import { ARTIFACTS, REVIEW_RESULTS } from '../contract/artifacts';
 import { CODE_REVIEWERS } from '../../contract/steps/steps';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
@@ -61,6 +61,7 @@ const INPUTS = {
   repos: lateInput(ARTIFACTS.repos),
   checkPages: lateInput(ARTIFACTS.checkPages),
   impact: lateInput(ARTIFACTS.impact),
+  mechanisms: lateInput(ARTIFACTS.mechanisms),
   researchResult: lateInput(ARTIFACTS.researchResult),
   rebaseConflict: lateInput(ARTIFACTS.rebaseConflict),
 } as const satisfies InputSpec;
@@ -175,7 +176,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
     }
   }
 
-  /** What the reviewers of this round read besides the diff: the handoff, plan, impact and, for a split parent, its epic. */
+  /** What the reviewers of this round read besides the diff: the handoff, plan, impact, mechanisms and, for a split parent, its epic. */
   private async roundReads(ctx: StepContext) {
     const { run } = ctx.opened;
     const handoff = await ctx.reread(ARTIFACTS.handoff);
@@ -190,6 +191,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       plan,
       coveredPlan: coverage ? await approvedPlan(this.documents, run.key, coverage) : plan,
       impact: storedImpact(await ctx.reread(ARTIFACTS.researchResult), await ctx.reread(ARTIFACTS.impact)),
+      mechanisms: storedMechanisms(await ctx.reread(ARTIFACTS.researchResult), await ctx.reread(ARTIFACTS.mechanisms)),
       contract: split ? await ctx.reread(ARTIFACTS.contract) : null,
       starter: await this.briefing.fullText(run),
       keep: split ? await ctx.reread(ARTIFACTS.keep) : null,
@@ -244,7 +246,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
     }
     const admitted: ReviewDeps = { ...deps, start: { ...deps.start, round: true } };
     writeReviewDiff(root(this.config), key, diff.patch);
-    const { handoff, pages, list, plan, coveredPlan, impact, contract, starter, keep, subtasks, round } =
+    const { handoff, pages, list, plan, coveredPlan, impact, mechanisms, contract, starter, keep, subtasks, round } =
       await this.roundReads(ctx);
     const finished = await runRound(admitted, {
       opened,
@@ -274,6 +276,7 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
       coveredPlan,
       list,
       impact,
+      mechanisms,
       contract,
       starter,
       subtasks,
