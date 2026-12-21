@@ -45,7 +45,7 @@ describe('a run that stopped moving with no reason', () => {
     holds.splice(0).forEach((release) => release());
     app.app.get(ContainerGate).resume();
     await app.app.get(Reconciler).start(() => false);
-    await app.app.get(CommandService).idle();
+    await app.settled();
     const runs = app.app.get(RunRepository);
     for (const run of await runs.listRuns()) {
       if (run.status === 'done') continue;
@@ -81,7 +81,7 @@ describe('a run that stopped moving with no reason', () => {
   async function after(ms: number): Promise<void> {
     app.clock.advance(ms);
     await app.app.get(Reconciler).resumeStalled();
-    await app.app.get(CommandService).idle();
+    await app.settled();
   }
 
   const commandsOf = async () => app.app.get(CommandRepository).listForRun((await find()).id);
@@ -96,7 +96,7 @@ describe('a run that stopped moving with no reason', () => {
   async function personResumes(): Promise<void> {
     app.clock.advance(MINUTE);
     await app.app.get(CommandService).accept('resume', KEY, { ...PERSON_RESUME });
-    await app.app.get(CommandService).idle();
+    await app.settled();
   }
 
   it('is resumed after 15 minutes and not before, with a line in its events', async () => {
@@ -197,7 +197,7 @@ describe('a run that stopped moving with no reason', () => {
       await after(wait * MINUTE);
     }
     await app.app.get(CommandService).accept('resume', KEY, {});
-    await app.app.get(CommandService).idle();
+    await app.settled();
 
     await stalledAt('implement');
     await after(15 * MINUTE);
@@ -297,7 +297,7 @@ describe('a run that stopped moving with no reason', () => {
     app.clock.advance(before - app.clock.now());
     app.app.get(CommandService).register('resume', () => Promise.resolve(undefined));
     await app.app.get(Reconciler).resumeStalled();
-    await app.app.get(CommandService).idle();
+    await app.settled();
 
     expect(await tries()).toHaveLength(1);
     expect((await tries())[0].idempotencyKey).toMatch(/^stall-PROJ-87\d+-attempt-\d+-1$/);
@@ -308,7 +308,7 @@ describe('a run that stopped moving with no reason', () => {
     app.clock.advance(15 * MINUTE);
 
     await app.app.get(Reconciler).reconcileAll();
-    await app.app.get(CommandService).idle();
+    await app.settled();
 
     expect(await tries()).toHaveLength(1);
   });
