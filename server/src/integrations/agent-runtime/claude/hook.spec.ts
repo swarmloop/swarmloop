@@ -47,4 +47,10 @@ describe('deny-background hook', () => {
     ]);
     expect(files.find((file) => file.path === '.claude/deny-background.sh')?.mode).toBe(0o755);
   });
+
+  it('turns off the Claude Code signature of commits and pull requests in the CLI home', () => {
+    const files = new ClaudeRuntime().homeFiles();
+    const settings = JSON.parse(files.find((file) => file.path === '.claude/settings.json')?.content ?? '{}');
+    expect(settings.attribution).toEqual({ commit: '', pr: '' });
+  });
 });

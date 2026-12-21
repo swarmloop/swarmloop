@@ -67,6 +67,16 @@ describe('merge request template', () => {
     expect(errors).toEqual([]);
   });
 
+  it('gives the filled template without the Claude Code signature line', async () => {
+    const filled = '## Summary\n- [x] tested\n- [ ] documented\n\n## Checklist\n- [x] the change does one thing';
+    template('- [ ] tested\n- [ ] documented');
+    answer = { value: { text: `${filled}\n🤖 Generated with [Claude Code](https://claude.com/claude-code)` } };
+    const { trees, errors } = await new MergeRequestTemplate(chat, config).bodies(RUN, [tree()], built, null);
+    expect(trees[0]?.summary).toBe(`${filled}\n\n${foldedReport(REPORT)}`);
+    expect(trees[0]?.summary).not.toContain('Generated with');
+    expect(errors).toEqual([]);
+  });
+
   it('falls back to the report body and names the reason when the agent fails or answers badly', async () => {
     template('- [ ] tested');
     answer = { error: 'implement failed: usage' };

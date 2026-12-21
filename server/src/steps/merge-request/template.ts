@@ -8,6 +8,7 @@ import { codeHostAdapter } from '../../integrations/code-host/adapters';
 import { REPORT_START, foldedReport, spliceReport } from '../shared/reports/report-markers';
 import { ImplementChat } from '../shared/visits/implement-chat';
 import { screensSection, withoutScreens, withScreens } from './screens-section';
+import { withoutSignature } from './signature';
 import type { Tree } from './trees';
 
 /** The text of the body, and whether it is the rendered report, which goes between the markers. */
@@ -94,7 +95,8 @@ export class MergeRequestTemplate {
       return built.report ? spliceReport(existing, built.text) : built.text;
     }
     const answer = await this.chat.ask(run, [tree.repo], templatePrompt(template, built.text), mergeRequestText);
-    const text = 'value' in answer ? (answer.value as { text?: unknown }).text : undefined;
+    const raw = 'value' in answer ? (answer.value as { text?: unknown }).text : undefined;
+    const text = typeof raw === 'string' ? withoutSignature(raw) : undefined;
     if (typeof text === 'string' && text.trim()) {
       return `${text.trim()}\n\n${foldedReport(built.text)}`;
     }
