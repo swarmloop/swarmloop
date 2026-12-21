@@ -8,7 +8,12 @@ describe('storedReview', () => {
       { kind: 'review_quality', body: 'text\ndecision: ok\n' },
       { kind: 'review_quality_result', body: result('return') },
     ];
-    expect(storedReview('quality', documents)).toEqual({ decision: 'return', review: 'from result', summary: [] });
+    expect(storedReview('quality', documents)).toEqual({
+      decision: 'return',
+      review: 'from result',
+      summary: [],
+      notes: [],
+    });
   });
 
   it('takes the latest result of the reviewer and no other reviewer', () => {

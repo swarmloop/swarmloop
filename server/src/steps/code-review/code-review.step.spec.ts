@@ -162,7 +162,7 @@ describe('code-review step', () => {
     expect((await app.get(RunRepository).findRun('PROJ-80'))?.currentStep).toBe('commit');
   });
 
-  it('puts the Impact section in every reviewer prompt and the report prompt, and leaves it out without a list', async () => {
+  it('puts the Impact and Mechanisms sections in every reviewer prompt, and leaves them out without a list', async () => {
     gitWorktree(join(root, 'worktrees', 'PROJ-86', 'billing-api'));
     gitWorktree(join(root, 'worktrees', 'PROJ-87', 'billing-api'));
     const agent = jest.fn(async (input: AgentRunInput) =>
@@ -173,6 +173,7 @@ describe('code-review step', () => {
     await seed(app, 'PROJ-87');
     const run = await app.get(RunRepository).findRun('PROJ-87');
     await app.get(DocumentRepository).putDocument(run!, 'impact', '- live agent log | step-documents.tsx | kept\n');
+    await app.get(DocumentRepository).putDocument(run!, 'mechanisms', 'review log | review-round.ts | one path\n');
     await app.get(PipelineService).step('code-review', 'PROJ-86');
     const before = agent.mock.calls.length;
     await app.get(PipelineService).step('code-review', 'PROJ-87');
@@ -180,9 +181,16 @@ describe('code-review step', () => {
     const listed = agent.mock.calls.slice(before).map((call) => call[0]);
     expect(plain).toHaveLength(4);
     expect(plain.some((call) => call.prompt.includes('\nImpact:\n'))).toBe(false);
+    expect(plain.some((call) => call.prompt.includes('\nMechanisms:\n'))).toBe(false);
     expect(listed).toHaveLength(4);
     for (const call of listed) {
       expect(call.prompt).toContain('\nImpact:\n- live agent log | step-documents.tsx | kept');
+    }
+    // The report visit is not given the Mechanisms section; only the reviewers are.
+    const reviewers = listed.filter((call) => !call.step.endsWith('report'));
+    expect(reviewers).toHaveLength(3);
+    for (const call of reviewers) {
+      expect(call.prompt).toContain('\nMechanisms:\nreview log | review-round.ts | one path');
     }
   });
 

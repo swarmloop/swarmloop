@@ -21,6 +21,8 @@ export interface VisitStart {
   mounts: SandboxMount[];
   notes: string | null;
   merged: Section[];
+  /** The mechanisms the research of the run names and their owners, or null when there are none. */
+  mechanisms: string | null;
   handoff: string | null;
   branch: PerRepo<string>;
   runtime: RuntimeName;

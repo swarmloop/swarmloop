@@ -16,13 +16,14 @@ import type { ModelStepContext } from '../model-step-context';
 import { ARTIFACTS } from '../contract/artifacts';
 import { withAddedRepos } from '../follow-up';
 import { implementedWithoutTasks } from '../shared/planning/amendment';
-import { planErrors } from '../shared/planning/plan-errors';
+import { planErrors } from '../shared/planning/answer-checks/plan-errors';
+import type { MechanismName } from '../shared/planning/answer-checks/mechanism-errors';
 import type { PlanConversation } from '../shared/planning/plan-conversation';
 import { replyEscalation } from '../shared/planning/reply-escalation';
 import { PLAN_EXECUTION_RULE } from '../shared/prompts/skill-prompt';
-import { storedImpact } from '../shared/requirement-reads/research-reads';
+import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
 import { storedGraph } from '../shared/subtasks/stored-graph';
-import { appendImpact } from '../shared/visits/handoff';
+import { appendImpact, appendMechanisms } from '../shared/visits/handoff';
 import type { StarterExchange } from '../shared/starters/starter-exchange';
 import { addTasksCheck, startedTasks, type TaskLimits } from './tasks';
 import { planChatAddsTasks, planChatAmends, planChatFollowUp } from './plan.prompts';
@@ -63,6 +64,7 @@ async function replyRoute(
   subtask: boolean,
   contract: string | null,
   docs: readonly string[],
+  mechanisms: MechanismName[],
 ) {
   const { run } = ctx.opened;
   const graph = await storedGraph(ctx);
@@ -80,11 +82,21 @@ async function replyRoute(
     followUp,
     implemented,
     check: adding
-      ? addTasksCheck(graph, limits, docs)
+      ? addTasksCheck(graph, limits, docs, mechanisms)
       : (value: unknown) => {
           const read = completePlan(value as Partial<PlanResult>);
-          return [...planErrors(read, limits, subtask), ...deps.exchange.check(run, read, contract)];
+          return [...planErrors(read, limits, subtask, mechanisms), ...deps.exchange.check(run, read, contract)];
         },
+  };
+}
+
+/** The stored research result's Impact and Mechanisms sections, and the mechanism list the plan check refuses names outside of. */
+async function researchSections(ctx: ModelStepContext) {
+  const research = await ctx.reread(ARTIFACTS.researchResult);
+  return {
+    mechanisms: research?.mechanisms ?? [],
+    impact: storedImpact(research, await ctx.reread(ARTIFACTS.impact)),
+    mechanismsText: storedMechanisms(research, await ctx.reread(ARTIFACTS.mechanisms)),
   };
 }
 
@@ -125,6 +137,7 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
   const limits = await conversation.limits(run);
   const subtask = isSubtask(run);
   const parent = subtask ? await deps.parentOf(run) : null;
+  const sections = await researchSections(ctx);
   const { asked, followUp, check, implemented } = await replyRoute(
     deps,
     ctx,
@@ -132,15 +145,18 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
     subtask,
     parent?.contract ?? null,
     await conversation.docs.ofRun(run.key),
+    sections.mechanisms,
   );
   const received = chat.resultName ?? null;
-  const impact = storedImpact(await ctx.reread(ARTIFACTS.researchResult), await ctx.reread(ARTIFACTS.impact));
   const reason = pending.map((message) => message.text.trim()).join('\n\n');
   // The reply streams to the person while the planner writes it, until its stored entry takes its place.
   const answered = await conversation.whileReplying(run.key, async () => {
     const launched = await ctx.launch({
       prompt: finished(
-        appendImpact(followUp(pending, resultPromptFor(asked, received)), impact),
+        appendMechanisms(
+          appendImpact(followUp(pending, resultPromptFor(asked, received)), sections.impact),
+          sections.mechanismsText,
+        ),
         await ctx.reread(ARTIFACTS.addedRepos),
       ),
       mounts,
@@ -149,7 +165,7 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
       call: { purpose: 'answer-person' },
     });
     const reply = launched.resultValue as PlanReplyResult;
-    return { reply, applied: await conversation.applyReply(ctx, reply, reason) };
+    return { reply, applied: await conversation.applyReply(ctx, reply, reason, sections.mechanisms) };
   });
   const { reply, applied } = answered;
   await takeMessages(deps, run.key, pending, reply, parent !== null);

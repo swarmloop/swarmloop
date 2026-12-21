@@ -5,6 +5,8 @@ import { REVIEW_SECTIONS } from '../../../agent-result/definitions/review';
 import { reviewKinds } from '../../../agent-result/stored-review';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import {
+  appendImpact,
+  appendMechanisms,
   composedReturn,
   handoffSection,
   handoffText,
@@ -18,6 +20,8 @@ import {
   returnNotes,
   withDecision,
   withHandoff,
+  withImpact,
+  withMechanisms,
 } from './handoff';
 
 describe('issueOf', () => {
@@ -278,5 +282,37 @@ describe('pipelineAnswers', () => {
   it('does not count a mark with no stamp', async () => {
     const answers = await pipelineAnswers(documents({ stamp: null }), { id: 1, generation: 2 });
     expect(answers.unfixed.size).toBe(0);
+  });
+});
+
+describe('Impact and Mechanisms sections', () => {
+  const SECTIONS = [{ heading: 'Requirements', body: 'R1' }];
+
+  it('adds a Mechanisms section to the sections, and nothing when the text is empty', () => {
+    expect(withMechanisms(SECTIONS, '- stored | a.ts | one reader | none\n')).toEqual([
+      ...SECTIONS,
+      { heading: 'Mechanisms', body: '- stored | a.ts | one reader | none\n' },
+    ]);
+    expect(withMechanisms(SECTIONS, '')).toEqual(SECTIONS);
+    expect(withMechanisms(SECTIONS, null)).toEqual(SECTIONS);
+  });
+
+  it('appends a Mechanisms section to a prompt, and leaves the prompt as it is when the text is empty', () => {
+    expect(appendMechanisms('Plan it.', '- stored | a.ts | one reader | none\n')).toBe(
+      'Plan it.\n\nMechanisms:\n- stored | a.ts | one reader | none',
+    );
+    expect(appendMechanisms('Plan it.', ' ')).toBe('Plan it.');
+  });
+
+  it('keeps the Impact section as it was', () => {
+    expect(withImpact(SECTIONS, '- stop | stop.tsx | kept\n')).toEqual([
+      ...SECTIONS,
+      { heading: 'Impact', body: '- stop | stop.tsx | kept\n' },
+    ]);
+    expect(withImpact(SECTIONS, null)).toEqual(SECTIONS);
+    expect(appendImpact('Plan it.', '- stop | stop.tsx | kept\n')).toBe(
+      'Plan it.\n\nImpact:\n- stop | stop.tsx | kept',
+    );
+    expect(appendImpact('Plan it.', null)).toBe('Plan it.');
   });
 });

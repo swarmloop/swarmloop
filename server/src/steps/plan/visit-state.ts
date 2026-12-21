@@ -1,5 +1,6 @@
 import type { EnvironmentConfig } from '../../environment/image/manifest-types';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
+import type { Mechanism } from '../../agent-result/definitions/plan/mechanisms';
 import type { PlanMockup, PlanResult, planFor } from '../../agent-result/definitions/plan/plan';
 import type { RunImageView } from '../../contract/documents/run-files';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
@@ -24,6 +25,10 @@ export interface PlanVisit {
   names: string[];
   mounts: SandboxMount[];
   impact: string | null;
+  /** The mechanisms research named, the list the plan's mechanism check reads; [] when it named none. */
+  mechanisms: Mechanism[];
+  /** The rendered Mechanisms section, or null when research named none. */
+  mechanismsText: string | null;
   sections: { heading: string; body: string }[];
   session: { runtime: RuntimeName; chat: { chatId: string | null } | null; received: string | null; goesOn: boolean };
   limits: ReturnType<typeof splitLimits>;

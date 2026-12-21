@@ -27,8 +27,8 @@ When the requirements name no stack, the plan picks one and says why.
 ```
 
 - One CI workflow for the repository's code host. It runs on every push to every branch, with no path filter and no branch filter, and it runs exactly the commands of the checks, in the same order.
-- `ARCHITECTURE.md`, written from the requirements as `Proving the work` in your prompt says: its parts, the one path data takes through them and which part owns which state.
-- `AGENTS.md` (part c).
+- `ARCHITECTURE.md`, written from the requirements as `Proving the work` in your prompt says: its parts, the one path data takes through them and which part owns which state. The same base serves every repository; an existing repository gets its map from the map task its backlog planner adds first, not from this base.
+- `AGENTS.md` (part c), with the one-path rule: every project keeps one path per mechanism, and a change that adds a second way to do a job the map does once is returned.
 
 ## (b) Checks
 
@@ -52,6 +52,7 @@ Rules for every change. Each is checked by a check or by a reviewer reading the 
 - Size and shape: before a file passes about 85% of its limit, split it by responsibility in a move-only change. Never squeeze code under a limit. A new responsibility goes in its own file, named for it, in the folder of that responsibility. Search for an existing helper before writing one. Remove what a change leaves unused.
 - Tests: a test fails when the change is reverted. It checks behavior through the public interface, with no private calls, no mock call counts, no large snapshots, and fake time instead of sleeping. Product code never imports a test library. Never loosen, skip or delete a test, or raise a timeout or a retry count, to make a check pass.
 - Changes: the smallest change that does the task. Fix the cause, not the symptom. One general rule, no special case for one input or one name. A capability goes away only when the task says so. No new dependency unless the task needs it.
+- Architecture: every project keeps one path per mechanism. A change that adds a second way to do a job the map does once, a second copy of shared state, or a second read of data the flow already holds is returned, and a mechanism change that leaves the map untrue is returned with it.
 - Code: an external service sits behind an interface of its kind. Time, configuration and logs each go through one place. No value that belongs in the settings is written in the code. A secret is never logged, put in a URL or sent to a client.
 - Database changes are migrations, and a migration never edits an older one.
 - Code, comments and commit messages are in one language, English unless the requirements say otherwise.

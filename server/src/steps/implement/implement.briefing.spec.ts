@@ -134,3 +134,53 @@ describe('what a subtask is told in implement', () => {
     expect(await app.get(DocumentRepository).latestBody('PROJ-1903', 'starter_briefing')).toBeNull();
   });
 });
+
+const MECHANISM = { name: 'tool', owner: ['b.ts'], rule: 'one tool path', reuse: [], new: false };
+
+/** Stores the research result of a run, the way research writes it, with one mechanism. */
+async function storeResearch(app: ReturnType<typeof once.app>, key: string): Promise<void> {
+  const run = (await app.get(RunRepository).findRun(key))!;
+  const body = { summary: ['why'], questions: [], impact: [], mechanisms: [MECHANISM], needs: [] };
+  await app.get(DocumentRepository).putDocument(run, 'research_result', JSON.stringify(body));
+}
+
+describe('what the research tells implement about mechanisms', () => {
+  it('carries the Mechanisms section in the first prompt of a new chat', async () => {
+    const app = once.app();
+    const worktree = once.tree('PROJ-1904', 'billing-api');
+    once.use(async () => {
+      writeFileSync(join(worktree, 'field.ts'), 'export const field = 2;\n');
+      return result(reply);
+    });
+    await seed(app, 'PROJ-1904', 'approve');
+    await storeResearch(app, 'PROJ-1904');
+
+    await app.get(PipelineService).step('implement', 'PROJ-1904');
+
+    expect(promptOf()).toContain('Mechanisms:\n- tool | b.ts | one tool path | none');
+  });
+
+  it('carries no Mechanisms section when the run has no research result', async () => {
+    const app = once.app();
+    const worktree = once.tree('PROJ-1905', 'billing-api');
+    once.use(async () => {
+      writeFileSync(join(worktree, 'field.ts'), 'export const field = 2;\n');
+      return result(reply);
+    });
+    await seed(app, 'PROJ-1905', 'approve');
+
+    await app.get(PipelineService).step('implement', 'PROJ-1905');
+
+    expect(promptOf()).not.toContain('Mechanisms:');
+  });
+
+  it('carries the Mechanisms section in the follow-up prompt of a resumed chat', async () => {
+    const { app } = await subtask('PROJ-1906');
+    await storeResearch(app, 'PROJ-1906');
+    await resumeChat(app, 'PROJ-1906');
+
+    await app.get(PipelineService).step('implement', 'PROJ-1906');
+
+    expect(promptOf()).toContain('Mechanisms:\n- tool | b.ts | one tool path | none');
+  });
+});

@@ -163,6 +163,14 @@ The tables of allowed returns and jumps are the only place a route is decided.
     A wrong, missing or unknown field is refused with 400 naming it, and nothing is written.
     `BacklogActions` checks the planner's turns with the same schemas, and the backlog turn's result reads its action fields from them.
     A lint rule fails a parameter without its schema.
+22. **One path per mechanism.**
+    Every repository has an architecture map, and a repository with none gets its map first, in a task of its own.
+    The architecture rules of the skills hold in every repository, and a run in a repository with no map reads the mechanisms from the tree.
+    Research names the mechanisms a task touches, each with its owner (the files that do the job today) and the map's rule for it.
+    A job the code already does is named as its place, so no task builds it a second time.
+    The plan names the mechanism of each item and changes its owner, and a plan that builds a second path is refused, whether it comes as the first plan, as a planner's reply or from plan-improve.
+    Implement works in those owners and calls the code of a job that already exists.
+    A review that finds a second path, a second copy of shared state, a second read of data the flow already holds, or state kept only in memory returns the run.
 
 ---
 
@@ -210,12 +218,12 @@ The ESLint boundaries enforce these layers: input and output â†’ orchestration â
 Each process has its own file under `architecture/` with its target and its rules; this index gives the rule of each in one line.
 
 - [3.1 Starting a run](architecture/starting-a-run.md): a run starts from one of three sources (the New run dialog, a backlog task, an epic), all through the one start command, and its key follows one rule.
-- [3.2 Steps one by one](architecture/steps-one-by-one.md): each step of the flow runs as an agent or as server code, does one job and ends by a route, and one clone path places every repository in its checkout folder.
+- [3.2 Steps one by one](architecture/steps-one-by-one.md): each step of the flow runs as an agent or as server code, does one job and ends by a route, research names the mechanisms a task touches with their owners, and one clone path places every repository in its checkout folder.
 - [3.3 An agent visit](architecture/an-agent-visit.md): every agent start goes through the one door, then a launch, a logged stream, a limit failover, a result block checked against the step's schema and one row of the call log.
 - [3.4 Documents, gates and generations](architecture/documents-gates-and-generations.md): a step reads and writes only the document kinds it declares, and a gate counts only for the generation and files it judged.
 - [3.5 Returns and loops](architecture/returns-and-loops.md): checks, code review, commit and pipeline return to implement with the reason, and a loop past its limits stops in a wait for the planner.
 - [3.6 Checks and the project environment](architecture/checks-and-the-project-environment.md): a check runs from the project's `.swarmloop.json` in the project's image, only when the change touches its paths and once per tree, and the tests run once in full, in CI.
-- [3.7 Code review](architecture/code-review.md): three reviewers judge the change together, any return sends the run to implement, and when all say ok a report visit writes the merge request report.
+- [3.7 Code review](architecture/code-review.md): three reviewers judge the change together, the code reviewer also judges its architecture, a result cannot be ok while a section holds a finding, any return sends the run to implement, and when all say ok a report visit writes the merge request report.
 - [3.8 Commit, merge request and CI](architecture/commit-merge-request-and-ci.md): the server commits only the planned paths, opens the merge request with the report and reads CI on the exact head commit, and a run writes only to the projects it changed.
 - [3.9 Merge](architecture/merge.md): one merge rule with one queue per target branch, children into the epic's branch and backlog tasks into `main` in order, and every merge stores the files it changed.
 - [3.10 Epics](architecture/epics.md): an epic is a run whose plan splits the work into tasks and whose implement step is the split pass that answers, merges and starts them.
@@ -225,7 +233,7 @@ Each process has its own file under `architecture/` with its target and its rule
 - [3.14 Commands and a person's actions](architecture/commands-and-a-persons-actions.md): a person acts by a message, an answer, Stop and Resume or a confirmed dangerous action, each a command with an idempotency key that names its event and an expected revision.
 - [3.15 Waits, places and timers](architecture/waits-places-and-timers.md): a run waits only on a named thing, stored as one record with its next try and woken by one rule, and a place is held only while work is in flight.
 - [3.16 Recovery after a crash or restart](architecture/recovery-after-a-crash-or-restart.md): one reconciler looks at every run and command after a crash or restart, and a stall watch and a planned pause cover the rest, so nothing needs a person to edit data.
-- [3.17 Backlog](architecture/backlog.md): each tick the scheduler merges the done tasks, starts the ready ones and says what every waiting task waits for, and tasks that share a file go one after another.
+- [3.17 Backlog](architecture/backlog.md): each tick the scheduler merges the done tasks, starts the ready ones and says what every waiting task waits for, and tasks that share a file go one after another, a repository with no architecture map gets its map task first, and a merged run's notes reach the backlog planner.
 - [3.18 Limits, cost and estimates](architecture/limits-cost-and-estimates.md): money, step and agent limits stop a run in a wait that names the limit, the run's one budget is `MAX_RUN_USD`, and every call is one row of the log.
 - [3.19 Storage and housekeeping](architecture/storage-and-housekeeping.md): one PostgreSQL database with additive migrations, documents appended and never rewritten, one door to change a run's row, a disk guard and retention.
 - [3.20 People, access and connections](architecture/people-access-and-connections.md): sign-in through a code host or a token, each person's own encrypted connections, a guard on every mutating request, and secrets never logged or sent to the browser.
@@ -237,7 +245,7 @@ Each process has its own file under `architecture/` with its target and its rule
 
 ---
 
-# Part 4. Decisions (24.11)
+# Part 4. Decisions (24.11, 20.12)
 
 1. **An epic is a run with child runs**, not a separate concept (rule 1).
 2. **`blocked` goes.**
@@ -252,3 +260,7 @@ Each process has its own file under `architecture/` with its target and its rule
 7. **PostgreSQL replaces SQLite** (15.12).
    Every statement of the SQLite driver ran on the main thread, and the stall watch recorded gaps of seconds that began in the backlog reads and the reconciler pass.
    The database now runs as its own service with a pool, so no database work blocks the main loop.
+8. **Second paths are refused before merge (20.12).**
+   Reviewers named second paths and still said ok: in the 30 days to 20.12, 36 of 325 merged runs passed their last review with a finding called minor or non-blocking, among them a re-run loop that repeated another and a value read twice.
+   Other second paths no review named: a figure computed in two places and a failed job's log read twice.
+   So research names each mechanism with its owner, the plan refuses a second path, and the review returns a second path before merge (rule 22).

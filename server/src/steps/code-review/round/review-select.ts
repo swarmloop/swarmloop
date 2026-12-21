@@ -1,4 +1,4 @@
-import { reviewStoredDefinition } from '../../../agent-result/definitions/review';
+import { reviewRecoveredDefinition } from '../../../agent-result/definitions/review';
 import type { ReviewResult } from '../../../agent-result/definitions/review';
 import { readResult } from '../../../agent-result/read-result';
 import { latestReview } from '../../../agent-result/stored-review';
@@ -44,7 +44,7 @@ async function recoveredOpinion(
     return null;
   }
   const said = await events.agentText(runId, `code-review-${reviewer.name}`, attemptId);
-  const read = readResult(reviewStoredDefinition(reviewer.name), said.join('\n'));
+  const read = readResult(reviewRecoveredDefinition(reviewer.name), said.join('\n'));
   return read.ok ? opinionOf(reviewer.kind, read.value as ReviewResult) : null;
 }
 

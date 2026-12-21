@@ -5,6 +5,8 @@ import { mkdirSync } from 'fs';
 import { mkdtemp, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import type { Mechanism } from '../../agent-result/definitions/plan/mechanisms';
+import { putResearch } from '../research/research.step.spec-helpers';
 import { SwarmloopConfigModule } from '../../config/config.module';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -117,7 +119,14 @@ export async function writeEnv(root: string, split: 'auto' | 'off' = 'off'): Pro
 export async function improveSplit(
   key: string,
   answers: string[],
-  options: { split?: boolean; tasks?: boolean; stored?: unknown[]; keep?: string; received?: string } = {},
+  options: {
+    split?: boolean;
+    tasks?: boolean;
+    stored?: unknown[];
+    keep?: string;
+    received?: string;
+    mechanisms?: Mechanism[];
+  } = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-improve-split-'));
   await writeEnv(root, (options.split ?? true) ? 'auto' : 'off');
@@ -140,6 +149,7 @@ export async function improveSplit(
     const runs = app.get(RunRepository);
     const run = (await runs.findRun(key))!;
     const documents = app.get(DocumentRepository);
+    if (options.mechanisms) await putResearch(app, key, options.mechanisms);
     if (options.tasks ?? true) {
       await documents.putDocument(run, 'subtasks', `${JSON.stringify(options.stored ?? storedTasks)}\n`);
       await documents.putDocument(run, 'contract', '- the column is called `split`\n');
