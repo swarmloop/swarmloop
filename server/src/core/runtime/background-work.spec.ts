@@ -76,4 +76,55 @@ describe('backgroundWork', () => {
     await expect(failed).rejects.toThrow('boom');
     expect(backgroundWork.left()).toEqual([]);
   });
+
+  it('abandon() drops a tracked promise that never settles, and names its owner', () => {
+    const crashed = backgroundWork.owner('Crashed');
+    void crashed.track(gate().passed);
+    expect(backgroundWork.abandon()).toEqual(['Crashed']);
+    expect(backgroundWork.left()).toEqual([]);
+  });
+
+  it('abandon() ends a settled() of the register and of an owner that were already waiting', async () => {
+    const crashed = backgroundWork.owner('Crashed');
+    void crashed.track(gate().passed);
+    const waits = [backgroundWork.settled(), crashed.settled()];
+    backgroundWork.abandon();
+    await Promise.all(waits);
+  });
+
+  it('abandon() on an empty register returns no owner', () => {
+    expect(backgroundWork.abandon()).toEqual([]);
+  });
+
+  it('abandon() returns each owner that held work once, in the order left() gives them', () => {
+    const first = backgroundWork.owner('First');
+    const second = backgroundWork.owner('Second');
+    void first.track(gate().passed);
+    void second.track(gate().passed);
+    void first.track(gate().passed);
+    expect(backgroundWork.left()).toEqual(['First', 'Second']);
+    expect(backgroundWork.abandon()).toEqual(['First', 'Second']);
+  });
+
+  it('counts work tracked after abandon() again, and a dropped promise that settles later changes nothing', async () => {
+    const crashed = backgroundWork.owner('Crashed');
+    const dropped = gate();
+    void crashed.track(dropped.passed);
+    backgroundWork.abandon();
+    const late = backgroundWork.owner('Late');
+    const lateDone = gate();
+    void late.track(lateDone.passed);
+    expect(backgroundWork.left()).toEqual(['Late']);
+    const waiting = late.settled().then(() => 'settled');
+    dropped.open();
+    await flushPromises();
+    expect(backgroundWork.left()).toEqual(['Late']);
+    const events: string[] = [];
+    void waiting.then((event) => events.push(event));
+    await flushPromises();
+    expect(events).toEqual([]);
+    lateDone.open();
+    await waiting;
+    expect(backgroundWork.left()).toEqual([]);
+  });
 });

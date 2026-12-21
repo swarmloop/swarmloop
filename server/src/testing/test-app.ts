@@ -371,6 +371,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       }
     },
     restart: async () => {
+      // A restart is a new process: the work the process that died still counts is not owed to the new one.
+      backgroundWork.abandon();
       await app.close();
       return createTestApp({ ...options, root, runner, blocks, ownsRoot });
     },
