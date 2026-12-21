@@ -104,11 +104,25 @@ const GROUPS = [
   },
 ];
 
-export const specRuleBlocks = GROUPS.flatMap(({ files, ignores, extra }) => [
-  { files, ignores, rules: { 'no-restricted-syntax': ['error', ...extra, ...WAIT_SYNTAX] } },
+// Test support that keeps a real timer on purpose: only its wait rule is lifted, and the other rules of its group stay.
+export const WAIT_EXCEPTIONS = [
+  // The give-up of TestApp.settled(): a real timer just under the test timeout, which fires only when a wait never ends,
+  // so the register can name the owners left.
+  'server/src/testing/test-app.ts',
+];
+
+export const specRuleBlocks = [
+  ...GROUPS.flatMap(({ files, ignores, extra }) => [
+    { files, ignores, rules: { 'no-restricted-syntax': ['error', ...extra, ...WAIT_SYNTAX] } },
+    {
+      files,
+      ignores: [...ignores, ...PROCESS_IGNORES],
+      rules: { 'no-restricted-syntax': ['error', ...extra, ...WAIT_SYNTAX, ...PROCESS_SYNTAX] },
+    },
+  ]),
+  // The testing group's extra rules, without the wait rule, for the files that WAIT_EXCEPTIONS names.
   {
-    files,
-    ignores: [...ignores, ...PROCESS_IGNORES],
-    rules: { 'no-restricted-syntax': ['error', ...extra, ...WAIT_SYNTAX, ...PROCESS_SYNTAX] },
+    files: WAIT_EXCEPTIONS,
+    rules: { 'no-restricted-syntax': ['error', DATE_SYNTAX, RUN_STATE_WRITE, ...PROCESS_SYNTAX] },
   },
-]);
+];
