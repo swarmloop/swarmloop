@@ -1,4 +1,4 @@
-import { roleOf } from '../../config/agents/agents';
+import { agentFor, roleOf } from '../../config/agents/agents';
 import { NotFoundException } from '@nestjs/common';
 import type { SwarmloopEnv } from '../../config/env/env';
 import type { FlowItem, FlowView, StepView } from '../../contract/api';
@@ -71,7 +71,7 @@ export async function stepMeta(
       ? {
           name: found.name,
           kind: found.kind,
-          agent: found.agent && { ...found.agent, ...roleOf(run, name) },
+          agent: found.agent && { ...found.agent, ...agentFor(env, run, step), ...roleOf(run, name) },
           reviewers: found.reviewers,
         }
       : { name: step, kind: 'server' },
