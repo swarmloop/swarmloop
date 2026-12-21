@@ -54,7 +54,7 @@ describe('an epic whose part is held when the person answers its question', () =
 
   async function epicPass(): Promise<void> {
     await flow.app.pipeline.step('implement', KEY);
-    await flow.app.app.get(CommandService).idle();
+    await flow.app.settled();
   }
 
   /** The part's step ended with `needs:`, as the step leaves it: waiting at that step, nothing committed. */
@@ -133,8 +133,7 @@ describe('an epic whose part is held when the person answers its question', () =
       answers: [{ kind: 'question', id: asked.items[0].id, body: 'Build it in a.' }],
       source: 'person',
     });
-    await flow.app.app.get(CommandService).idle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     const waiting = await epicState();
     expect(waiting.state).toBe('waiting');

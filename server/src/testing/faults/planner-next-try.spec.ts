@@ -40,12 +40,12 @@ describe('a planner turn whose next try comes while other work of its backlog ru
     };
     boot.answers.push({ text: resultAnswer('On it.', { say: 'On it.', actions: [hi] }) }, LIMIT, LIMIT);
     await boot.say('tell it to say hi');
-    await boot.idle();
+    await boot.flow.app.settled();
     expect((await turns()).map((turn) => turn.status)).toEqual(['applied']);
 
     boot.flow.app.clock.advance(1000);
     await boot.say('second message');
-    await boot.idle();
+    await boot.flow.app.settled();
     expect((await turns()).map((turn) => turn.status)).toEqual(['applied', 'waiting']);
 
     let release = (): void => undefined;
@@ -74,7 +74,7 @@ describe('a planner turn whose next try comes while other work of its backlog ru
     // The new process starts its clock at the epoch, so the timer of the waiting turn counts the whole wait.
     await jest.advanceTimersByTimeAsync(PAST_THE_LIMIT);
     release();
-    await boot.idle();
+    await boot.flow.app.settled();
 
     await expectWaitingTurnRan(launchesBefore);
   });
@@ -86,7 +86,7 @@ describe('a planner turn whose next try comes while other work of its backlog ru
     boot.flow.app.clock.advance(PAST_THE_LIMIT);
     await jest.advanceTimersByTimeAsync(PAST_THE_LIMIT);
     release();
-    await boot.idle();
+    await boot.flow.app.settled();
 
     await expectWaitingTurnRan(launchesBefore);
   });

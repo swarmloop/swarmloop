@@ -6,9 +6,7 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
 import { StartGate } from '../pipeline/commands/start-gate';
-import { CommandService } from '../pipeline/commands/command.service';
 import { PlannerRunPort } from '../pipeline/backlog/planner/run-port';
-import { PlannerTurns } from '../pipeline/planner/turns';
 import { createFlowHarness } from './flow-harness';
 import { gapEpic, missing } from './gap-epic.spec-helpers';
 import { PLAN_CHANGE, BlockAgentRunner, type ScriptedAnswer } from './result-answer';
@@ -135,10 +133,9 @@ describe('a backlog planner turn sends its commands to a run that waits on a que
     await send({ type: 'answer', run: KEY, answers: [{ body: 'Out of scope.' }], source: 'planner' }, 'turn-0');
     await send({ type: 'planChat', run: KEY, message: 'Also add d' }, 'turn-1');
     release();
-    await flow.app.app.get(PlannerTurns).idle();
-    await flow.app.app.get(CommandService).idle();
+    await flow.app.settled();
     await flow.settle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect(await documents().latestBody(KEY, 'answers')).toContain('answer: The planner decided: Out of scope.');
     // The answer started the epic, and its planner took the message before the epic's next step: plan, then plan-improve, then task d.

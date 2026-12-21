@@ -7,7 +7,6 @@ import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { writeRunState } from '../../history/run-state';
 import { remoteProject } from '../../integrations/code-host/remote-project';
-import { BacklogPlanner } from '../../pipeline/backlog/planner/backlog-planner';
 import { FAKE_MODEL_KEY } from '../env.spec-helpers';
 import { createFlowHarness, setOrigin } from '../flow-harness';
 import { BlockAgentRunner, type ScriptedAnswer } from '../result-answer';
@@ -60,8 +59,6 @@ export interface PlannerBoot extends PlannerLaunches {
   say(text: string): Promise<unknown>;
   /** The conversation of the backlog as the dashboard reads it. */
   chat(): ReturnType<BacklogChatService['chat']>;
-  /** The planner finished everything that runs. */
-  idle(): Promise<void>;
 }
 
 /**
@@ -134,7 +131,7 @@ export async function bootPlanner(scripts: Record<string, ScriptedAnswer[]> = {}
   async function blockedTask(): Promise<string> {
     const id = await backlogWithTask();
     const runKey = await startRun(id);
-    await flow.app.pipeline.whenIdle(runKey);
+    await flow.app.settled();
     const runs = get(RunRepository);
     const run = (await runs.findRun(runKey))!;
     writeRunState(run, {
@@ -160,6 +157,22 @@ export async function bootPlanner(scripts: Record<string, ScriptedAnswer[]> = {}
     blockedTask,
     say: (text) => get(BacklogChatService).post(OWNER, BACKLOG, text, `m-${text}`),
     chat: () => get(BacklogChatService).chat(BACKLOG),
-    idle: () => get(BacklogPlanner).whenIdle(),
   };
+}
+
+/** Event-loop turns a wait for a message's state gives up after; each turn lets the queued work take one step. */
+const STATE_TURNS = 1000;
+
+/**
+ * Yields until the planner chat shows the message as read, for a case that must read the message while a held turn is
+ * open, where a wait for all work would wait for that turn too. It throws the state the message was left in.
+ */
+export async function untilRead(boot: PlannerBoot, text: string): Promise<void> {
+  let state: string | undefined;
+  for (let turn = 0; turn < STATE_TURNS; turn += 1) {
+    state = (await boot.chat()).messages.find((message) => message.text === text)?.state;
+    if (state === 'read') return;
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  throw new Error(`message "${text}" is still "${state ?? 'not in the chat'}" after ${STATE_TURNS} turns, not read`);
 }
