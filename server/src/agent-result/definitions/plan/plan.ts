@@ -4,7 +4,7 @@ import { defineResult, type ResultDefinition } from '../../result-definition';
 import type { Need } from './research';
 import { CHANGE_KEY, type GitChange } from '../implementation/git-change';
 import { starterKeys, type OutOfScope, type StarterDecision } from '../starter/fields';
-import { coversKey, keysFor, splitKeys, storedContractKey, type SplitFields } from './split-fields';
+import { coversKey, keysFor, mechanismKey, splitKeys, storedContractKey, type SplitFields } from './split-fields';
 
 /**
  * A screen the plan draws: its name, how far it changes the screen and the page as one HTML file; or a committed
@@ -19,6 +19,8 @@ export interface PlanResult extends SplitFields {
   plan: string[];
   /** One list of requirement ids per plan item, in the order of the plan. */
   covers?: string[][];
+  /** The mechanism each plan item works in, in the order of the plan. */
+  mechanism?: string[];
   /** What the change means, for its branch, commit and merge request title; a stored plan may have none. */
   change?: GitChange;
   questions: string[];
@@ -95,6 +97,7 @@ const keys = {
       'The pictures the person gave as the approved look of a page (a file attached to the task or to its epic), by their path in the Attachments section, each with the page it shows; such a page gets no mockup: the picture is its mockup.',
     ),
   covers: coversKey(),
+  mechanism: mechanismKey(),
   change: CHANGE_KEY,
   ...starterKeys(),
   ...splitKeys(),
@@ -147,5 +150,15 @@ export function planFor(shape: { split: boolean; subtask: boolean; screens?: boo
 /** An answer read through `planFor`, with the fields it was not asked for as empty as the stored result has them. */
 export function completePlan(value: Partial<PlanResult>): PlanResult {
   const known = Object.fromEntries(Object.entries(value).filter(([name]) => Object.hasOwn(keys, name)));
-  return { summary: [], plan: [], covers: [], questions: [], contract: [], tasks: [], keep: [], ...known };
+  return {
+    summary: [],
+    plan: [],
+    covers: [],
+    mechanism: [],
+    questions: [],
+    contract: [],
+    tasks: [],
+    keep: [],
+    ...known,
+  };
 }

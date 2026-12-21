@@ -11,21 +11,20 @@ import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
 import { AgentDoor } from '../shared/agent-start/agent-door';
-import { assumptions, withHandoff, withImpact } from '../shared/visits/handoff';
+import { assumptions, withHandoff, withImpact, withMechanisms } from '../shared/visits/handoff';
 import { unanswered } from '../shared/questions/answers';
-import { storedImpact } from '../shared/requirement-reads/research-reads';
+import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { planFields, readPlan, renderSummary, withPlan } from './record';
 import { renderQuestions } from '../research/record';
 import { buildGraph, isSplit, planItemsFromTasks, splitLimits, splitOutputs } from './tasks';
 import { withNamedFileLines } from './named-file-lines';
-import { completePlan, planFor, type PlanResult } from '../../agent-result/definitions/plan/plan';
-import { planContinue } from './plan.prompts';
+import { planFor, type PlanResult } from '../../agent-result/definitions/plan/plan';
 import { ARTIFACTS } from '../contract/artifacts';
-import type { Requirement } from '../../contract/documents/requirement-list';
 import { correctCoverage, gapLines } from '../shared/planning/coverage-correction';
 import { coverageOf } from '../shared/requirement-reads/requirement-coverage';
-import { coverageUnits } from './coverage';
+import { checkedCoverage } from './coverage';
+import { waitingForAnswers } from './waiting';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { RepositoryDocs } from '../shared/subtasks/repository-docs';
 import { PlanConversation } from '../shared/planning/plan-conversation';
@@ -39,7 +38,7 @@ import { repositoryScreens } from '../../environment/screens/repository-screens'
 import { mockupApproval, references } from './mockups/visit-mockups';
 import { approvedLooks, withLookPages, type ApprovedLook } from '../shared/screens/approved-looks';
 import type { LooksDeps } from './mockups/approved-image';
-import type { PlanLaunch, PlanReads, PlanVisit } from './visit-state';
+import type { PlanReads, PlanVisit } from './visit-state';
 import { launchPlan, type PlanLaunchDeps } from './visit-launch';
 
 const INPUTS = {
@@ -47,6 +46,7 @@ const INPUTS = {
   questions: lateInput(ARTIFACTS.questions),
   answers: lateInput(ARTIFACTS.answers),
   impact: lateInput(ARTIFACTS.impact),
+  mechanisms: lateInput(ARTIFACTS.mechanisms),
   researchResult: lateInput(ARTIFACTS.researchResult),
   planResult: lateInput(ARTIFACTS.planResult),
   requirementList: lateInput(ARTIFACTS.requirementList),
@@ -108,7 +108,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     if (outcome?.wait) {
       return outcome.wait;
     }
-    const waiting = this.waitingForAnswers(ctx, visit, launch.result);
+    const waiting = waitingForAnswers(ctx, visit, launch.result);
     if (waiting) {
       return waiting;
     }
@@ -116,7 +116,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     if (approval) {
       return approval;
     }
-    const coverage = visit.list ? await this.checkedCoverage(ctx, visit, launch, visit.list) : null;
+    const coverage = visit.list ? await checkedCoverage(ctx, visit, launch, visit.list) : null;
     return this.done(input, ctx, visit, coverage, launch.result, outcome?.assumed ?? []);
   }
 
@@ -161,10 +161,14 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const mounts = mountsForStep(root(this.config), ctx.opened.run.key, names, ctx.opened.run.targetPath);
     const prior = await ctx.reread(ARTIFACTS.handoff);
     const impact = storedImpact(reads.researched, await ctx.reread(ARTIFACTS.impact));
+    const mechanismsText = storedMechanisms(reads.researched, await ctx.reread(ARTIFACTS.mechanisms));
     const { answers } = reads;
     const sections = withNamedFileLines(
-      withImpact(withHandoff(answers.trim() ? [{ heading: 'Answers', body: answers }] : [], prior), impact),
-      [input.requirements, answers, prior, impact].join('\n'),
+      withMechanisms(
+        withImpact(withHandoff(answers.trim() ? [{ heading: 'Answers', body: answers }] : [], prior), impact),
+        mechanismsText,
+      ),
+      [input.requirements, answers, prior, impact, mechanismsText].join('\n'),
       mounts,
     );
     const session = await this.sessionFor(ctx.opened.run);
@@ -182,6 +186,8 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       names,
       mounts,
       impact,
+      mechanisms: reads.researched?.mechanisms ?? [],
+      mechanismsText,
       sections,
       session,
       limits,
@@ -229,41 +235,6 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       answeredQuestions: (run, answers) => this.answeredQuestions(run, answers),
       looks: this.looksDeps(),
     };
-  }
-
-  /** The wait of a run that is not a subtask and has questions for a person. */
-  private waitingForAnswers(ctx: ModelStepContext, visit: PlanVisit, result: PlanResult): StepResult | null {
-    const questionText = visit.subtask ? '' : renderQuestions(result.questions);
-    if (!questionText) return null;
-    return {
-      route: { to: 'wait', reason: 'questions are open' },
-      summary: `${ctx.opened.startedAt} plan waiting\n${questionText.trimEnd()}`,
-      outputs: [
-        { artifact: ARTIFACTS.questions, value: questionText },
-        { artifact: ARTIFACTS.planResult, value: result },
-      ],
-    };
-  }
-
-  private checkedCoverage(
-    ctx: ModelStepContext,
-    visit: PlanVisit,
-    launch: PlanLaunch,
-    list: Requirement[],
-  ): ReturnType<typeof correctCoverage<PlanResult>> {
-    return correctCoverage(
-      ctx,
-      {
-        mounts: visit.mounts,
-        result: visit.asked,
-        check: launch.check,
-        continuePrompt: planContinue(),
-        read: (value) => completePlan(value as Partial<PlanResult>),
-        listOf: () => list,
-        unitsOf: coverageUnits,
-      },
-      launch.result,
-    );
   }
 
   private async done(

@@ -58,7 +58,7 @@ async function round(key: string, scripts: Record<string, string[]> = {}, chat =
   }
 }
 
-const CODE_SECTIONS = { quality: 'checked', security: 'checked' };
+const CODE_SECTIONS = { quality: 'checked', security: 'checked', architecture: 'checked' };
 const BEHAVIOR_SECTIONS = { regressions: 'checked', performance: 'checked' };
 
 const block = (decision: string, review = 'notes') =>
@@ -88,6 +88,7 @@ describe('code-review step result blocks', () => {
       review: SUMMARY_REVIEW,
       summary: ['the parser keeps the segment'],
       sections: CODE_SECTIONS,
+      notes: [],
     });
   });
 
@@ -119,6 +120,21 @@ describe('code-review step result blocks', () => {
     expect(code[1].prompt).toContain('The result block of your last answer was not accepted');
     expect(code[1].prompt).toContain('no result block');
     expect(code[1].prompt).toContain('Answer with the result block only');
+  });
+
+  it('refuses an ok whose section holds a finding, and asks the agent again', async () => {
+    const withFinding = resultAnswer('Checked the parser.', {
+      decision: 'ok',
+      review: 'Checked the parser.',
+      summary: [],
+      sections: { ...CODE_SECTIONS, architecture: 'The parser repeats the split of parse.ts.' },
+    });
+    const { done, calls, body } = await round('PROJ-413', { code: [withFinding, block('ok')] });
+    expect(done.exitCode).toBe(0);
+    const code = calls.filter((call) => call.step === 'code-review-code');
+    expect(code).toHaveLength(2);
+    expect(code[1].prompt).toContain('architecture holds a finding');
+    expect(JSON.parse(body('review_code_result') ?? '{}')).toMatchObject({ decision: 'ok', sections: CODE_SECTIONS });
   });
 
   it('fails the step after a third invalid answer and names the errors', async () => {

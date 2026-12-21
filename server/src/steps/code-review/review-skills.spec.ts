@@ -46,7 +46,7 @@ describe('code-review skills', () => {
   });
 
   it('has each merged skill ask for one `sections` entry per section', () => {
-    expect(skill('code')).toContain('one `sections` entry for each section, `quality` and `security`');
+    expect(skill('code')).toContain('one `sections` entry for each section, `quality`, `security` and `architecture`');
     expect(skill('behavior')).toContain('one `sections` entry for each section, `regressions` and `performance`');
   });
 

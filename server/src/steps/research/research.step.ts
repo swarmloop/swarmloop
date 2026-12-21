@@ -27,7 +27,9 @@ import { skillPrompt } from '../shared/prompts/skill-prompt';
 import { resumableChat } from '../../agent/run/session';
 import { designRulesOf, projectRules } from '../shared/git-work/project-rules';
 import { mountsForStep } from '../../git/repo-names';
-import { renderImpact, renderQuestions } from './record';
+import { renderImpact, renderMechanisms, renderQuestions } from './record';
+import { partMechanismErrors } from './part-mechanisms';
+import type { Mechanism } from '../../agent-result/definitions/plan/mechanisms';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { researchContinue } from './research.prompts';
 import { researchFor, type ResearchResult } from '../../agent-result/definitions/plan/research';
@@ -56,6 +58,7 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     ARTIFACTS.questions,
     ARTIFACTS.repos,
     ARTIFACTS.impact,
+    ARTIFACTS.mechanisms,
     ARTIFACTS.needs,
     ARTIFACTS.researchResult,
     ARTIFACTS.requirementList,
@@ -98,6 +101,7 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     await ctx.write(ARTIFACTS.repos, ARTIFACTS.repos.parse(repos));
     const results = [
       { artifact: ARTIFACTS.impact, value: renderImpact(result.impact) },
+      { artifact: ARTIFACTS.mechanisms, value: renderMechanisms(result.mechanisms) },
       { artifact: ARTIFACTS.researchResult, value: result },
       ...(list && JSON.stringify(list) !== JSON.stringify(storedList)
         ? [{ artifact: ARTIFACTS.requirementList, value: list }]
@@ -160,6 +164,7 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     const exchange = new StarterExchange(undefined, this.clock);
     const record = await this.answeredQuestions(ctx.opened.run, answers);
     const contract = subtask ? await this.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
+    const epic = subtask ? await this.parentMechanisms(ctx.opened.run) : [];
     const parentPages = subtask ? await this.parentPages(ctx.opened.run) : null;
     const agentResult = await ctx.launch({
       prompt: promptFor(runtime, received, Boolean(chat?.chatId)),
@@ -171,7 +176,10 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
       check: (raw) => [
         ...checkPageErrors((raw as ResearchResult).checkPages, pages, parentPages),
         ...(subtask
-          ? exchange.check(ctx.opened.run, raw as ResearchResult, contract)
+          ? [
+              ...exchange.check(ctx.opened.run, raw as ResearchResult, contract),
+              ...partMechanismErrors(epic, (raw as ResearchResult).mechanisms ?? []),
+            ]
           : [
               ...requirementErrors(storedList, (raw as ResearchResult).requirements),
               // A question the person answered before is not asked again: the agent is told the answer.
@@ -188,6 +196,12 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
   private async parentPages(run: RunEntity): Promise<string[]> {
     const stored = await this.parentDocument(run, ARTIFACTS.checkPages.kind);
     return stored === null ? [] : ARTIFACTS.checkPages.parse(stored);
+  }
+
+  /** The mechanisms the epic lists; none when the run has no parent or the epic stored no research result. */
+  private async parentMechanisms(run: RunEntity): Promise<Mechanism[]> {
+    const stored = await this.parentDocument(run, ARTIFACTS.researchResult.kind);
+    return stored === null ? [] : (ARTIFACTS.researchResult.parse(stored).mechanisms ?? []);
   }
 
   /** The requirements list the visit writes: the answer of the agent merged with the stored one and the parent's. */

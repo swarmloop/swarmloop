@@ -259,6 +259,7 @@ describe('PlanConversation.applyReply', () => {
       ctx,
       { reply: 'ok', requirements: ['two'], summary: [], plan: NEW, covers: [['R1']] },
       'why',
+      [],
     );
 
     const request = relaunch.mock.calls[0][0] as {
@@ -287,6 +288,7 @@ describe('PlanConversation.applyReply', () => {
       ctx,
       { reply: 'Added.', requirements: ['two'], summary: ['s'], plan: NEW, covers: [['R1']] },
       'also two',
+      [],
     );
 
     expect((relaunch.mock.calls[0][0] as { prompt: string }).prompt).toContain('R2 is not covered: two');
@@ -299,11 +301,32 @@ describe('PlanConversation.applyReply', () => {
     expect(log.revisions).toMatchObject([{ version: 2, reason: 'also two', added: expect.any(Array) }]);
   });
 
+  it('checks the rewritten plan of a reply that grows the requirements against the Mechanisms list', async () => {
+    const { conversation, ctx, relaunch } = setup();
+    relaunch.mockResolvedValue({
+      resultValue: { reply: 'Covered.', summary: ['s'], plan: NEW, covers: [['R1'], ['R2']] },
+    });
+
+    await conversation.applyReply(
+      ctx,
+      { reply: 'Added.', requirements: ['two'], summary: ['s'], plan: NEW, covers: [['R1']] },
+      'also two',
+      [{ name: 'backlog' }],
+    );
+
+    const { check } = relaunch.mock.calls[0][0] as { check: (value: unknown) => string[] };
+    const answer = { reply: 'x', summary: ['s'], plan: NEW, covers: [['R1'], ['R2']] };
+    expect(check({ ...answer, mechanism: ['payments'] })).toEqual([
+      expect.stringContaining('plan item 1 names "payments", which the Mechanisms section does not list'),
+    ]);
+    expect(check({ ...answer, mechanism: ['backlog'] })).toEqual([]);
+  });
+
   it('keeps the stored plan for a reply without a plan or requirements, and records the reply once', async () => {
     const { conversation, ctx, log, relaunch } = setup();
 
-    expect(await conversation.applyReply(ctx, { reply: 'It does.' }, 'a question')).toEqual({ outputs: [] });
-    await conversation.applyReply(ctx, { reply: 'It does.' }, 'a question');
+    expect(await conversation.applyReply(ctx, { reply: 'It does.' }, 'a question', [])).toEqual({ outputs: [] });
+    await conversation.applyReply(ctx, { reply: 'It does.' }, 'a question', []);
 
     expect(relaunch).not.toHaveBeenCalled();
     expect(log.entries).toHaveLength(1);
@@ -319,6 +342,7 @@ describe('PlanConversation.applyReply', () => {
       ctx,
       { reply: 'Changed.', summary: ['why'], plan: NEW, covers: [['R1']] },
       'change it',
+      [],
     );
 
     const written = Object.fromEntries(applied.outputs.map((output) => [output.artifact.kind, output.value]));
@@ -367,7 +391,7 @@ describe('PlanConversation.applyReply for a split run whose tasks started', () =
   it('appends the added tasks to the stored ones, and the revision lists only the added item', async () => {
     const { conversation, ctx, log } = started();
 
-    const applied = await conversation.applyReply(ctx, reply, 'also d');
+    const applied = await conversation.applyReply(ctx, reply, 'also d', []);
 
     const written = Object.fromEntries(applied.outputs.map((output) => [output.artifact.kind, output.value]));
     const tasks = written[ARTIFACTS.subtasks.kind] as { id: string; status: string }[];
@@ -389,7 +413,7 @@ describe('PlanConversation.applyReply for a split run whose tasks started', () =
       { capability: 'gone', proof: 'g.spec.ts', tasks: ['dropped'] },
     ];
 
-    const applied = await conversation.applyReply(ctx, reply, 'also d');
+    const applied = await conversation.applyReply(ctx, reply, 'also d', []);
 
     const written = Object.fromEntries(applied.outputs.map((output) => [output.artifact.kind, output.value]));
     const ids = (written[ARTIFACTS.subtasks.kind] as { id: string }[]).map((item) => item.id);
@@ -408,7 +432,7 @@ describe('PlanConversation.applyReply for a split run whose tasks started', () =
   it('still appends added tasks to an epic when the server SPLIT is off', async () => {
     const { conversation, ctx } = started({ split: false, epic: true });
 
-    const applied = await conversation.applyReply(ctx, reply, 'also d');
+    const applied = await conversation.applyReply(ctx, reply, 'also d', []);
 
     const written = Object.fromEntries(applied.outputs.map((output) => [output.artifact.kind, output.value]));
     const tasks = written[ARTIFACTS.subtasks.kind] as { id: string }[];
@@ -418,6 +442,6 @@ describe('PlanConversation.applyReply for a split run whose tasks started', () =
   it('changes nothing for a reply without tasks', async () => {
     const { conversation, ctx } = started();
 
-    expect(await conversation.applyReply(ctx, { reply: 'It does.' }, 'a question')).toEqual({ outputs: [] });
+    expect(await conversation.applyReply(ctx, { reply: 'It does.' }, 'a question', [])).toEqual({ outputs: [] });
   });
 });

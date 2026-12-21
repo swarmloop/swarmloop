@@ -36,6 +36,7 @@ export const DEFAULT_RESEARCH = {
   summary: ['researched the change'],
   questions: [],
   impact: [],
+  mechanisms: [],
   requirements: [{ id: 'R1', text: 'make the change' }],
 };
 

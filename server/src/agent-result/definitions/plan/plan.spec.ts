@@ -23,8 +23,36 @@ describe('plan result', () => {
   it('reads a valid plan block and fills in the fields that were left out', () => {
     expect(readResult(plan, block(PLAN))).toEqual({
       ok: true,
-      value: { ...PLAN, covers: [], questions: [], contract: [], tasks: [], keep: [] },
+      value: { ...PLAN, covers: [], mechanism: [], questions: [], contract: [], tasks: [], keep: [] },
     });
+  });
+
+  it('reads the mechanism of each plan item and of each task, and defaults both to []', () => {
+    const named = readResult(plan, block({ ...PLAN, mechanism: ['backlog'] }));
+    expect(named.ok && (named.value as PlanResult).mechanism).toEqual(['backlog']);
+    const bare = readResult(plan, block(PLAN));
+    expect(bare.ok && (bare.value as PlanResult).mechanism).toEqual([]);
+    const split = readResult(
+      plan,
+      block({ summary: [], contract: ['rule'], tasks: [{ ...TASK, mechanisms: ['backlog'] }] }),
+    );
+    expect(split.ok && (split.value as PlanResult).tasks[0].mechanisms).toEqual(['backlog']);
+    const unnamed = readResult(plan, block({ summary: [], contract: ['rule'], tasks: [TASK] }));
+    expect(unnamed.ok && (unnamed.value as PlanResult).tasks[0].mechanisms).toEqual([]);
+    expect(completePlan(PLAN)).toMatchObject({ mechanism: [] });
+  });
+
+  it('reads the mechanism of each plan-improve item and of each task, and defaults both to []', () => {
+    const named = readResult(planImprove, block({ ...PLAN, mechanism: ['backlog'] }));
+    expect(named.ok && (named.value as PlanImproveResult).mechanism).toEqual(['backlog']);
+    const bare = readResult(planImprove, block(PLAN));
+    expect(bare.ok && (bare.value as PlanImproveResult).mechanism).toEqual([]);
+    const split = readResult(
+      planImprove,
+      block({ summary: [], contract: ['rule'], tasks: [{ ...TASK, mechanisms: ['backlog'] }] }),
+    );
+    expect(split.ok && (split.value as PlanImproveResult).tasks[0].mechanisms).toEqual(['backlog']);
+    expect(completePlanImprove(PLAN)).toMatchObject({ mechanism: [] });
   });
 
   it('reads questions in place of a plan, and a split in place of both', () => {
@@ -241,6 +269,7 @@ describe('an answer read through the result a run was asked for', () => {
       'contract',
       'covers',
       'keep',
+      'mechanism',
       'plan',
       'questions',
       'summary',
@@ -257,6 +286,7 @@ describe('an answer read through the result a run was asked for', () => {
       'contract',
       'covers',
       'keep',
+      'mechanism',
       'plan',
       'requirements',
       'summary',
