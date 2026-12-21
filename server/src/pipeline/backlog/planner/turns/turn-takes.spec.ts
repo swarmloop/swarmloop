@@ -1,3 +1,4 @@
+import { backgroundWork } from '../../../../core/runtime/background-work';
 import { plannerDatabase } from '../planner.spec-helpers';
 import { TurnTakes } from './turn-takes';
 
@@ -17,7 +18,7 @@ describe('TurnTakes', () => {
     withTakes(async (db, takes, id) => {
       await db.addMessage(id, 'waits');
       expect(takes.take(id)).toBe(false);
-      await takes.idle();
+      await backgroundWork.settled();
       expect((await db.chat.waitingItems(id)).messages).toHaveLength(1);
     }));
 
@@ -35,7 +36,7 @@ describe('TurnTakes', () => {
       expect(takes.take(id)).toBe(true);
       expect(takes.take(id)).toBe(true);
       release();
-      await takes.idle();
+      await backgroundWork.settled();
 
       expect(told).toEqual(['taken 1', 'told', 'taken 1', 'told']);
       expect((await db.chat.waitingItems(id)).messages).toEqual([]);
@@ -54,13 +55,30 @@ describe('TurnTakes', () => {
       expect((await db.chat.waitingItems(id)).messages.map((message) => message.text)).toEqual(['late']);
     }));
 
+  it('waits for the takes chained when the module closes', () =>
+    withTakes(async (db, takes, id) => {
+      const ended: string[] = [];
+      let release = (): void => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      takes.open(id, 'turn-1', async () => {
+        await gate;
+        ended.push('taken');
+      });
+      await db.addMessage(id, 'first');
+      takes.take(id);
+      const destroyed = takes.onModuleDestroy().then(() => ended.push('destroyed'));
+      release();
+      await destroyed;
+      expect(ended).toEqual(['taken', 'destroyed']);
+    }));
+
   it('closes only the window of its turn and does nothing for a turn without one', () =>
     withTakes(async (db, takes, id) => {
       takes.open(id, 'turn-1', async () => undefined);
       await takes.close('turn-2');
       await db.addMessage(id, 'first');
       expect(takes.take(id)).toBe(true);
-      await takes.idle();
+      await backgroundWork.settled();
       expect((await db.chat.itemsOfTurn('turn-1')).messages).toHaveLength(1);
     }));
 
