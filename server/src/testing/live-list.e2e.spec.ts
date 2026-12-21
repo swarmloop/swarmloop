@@ -126,7 +126,7 @@ describe('the run list follows a run to the end', () => {
     expect(active.runs.map((item) => item.state)).toEqual(['working']);
 
     letGo();
-    await app.pipeline.whenIdle(KEY);
+    await app.settled();
     await pass();
 
     expect(active.runs.map((item) => [item.state, item.stateReason?.code])).toEqual([['waiting', 'NEEDS_ANSWERS']]);

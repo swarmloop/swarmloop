@@ -225,7 +225,7 @@ describe('an approved mockup is committed by the run that made it, as its HTML s
     // The harness holds the starts of any key but its own; the run drives itself here.
     jest.restoreAllMocks();
     await world.get(CommandService).submit('resume', run, { ...PERSON_RESUME });
-    await world.flow.app.pipeline.whenIdle(run);
+    await world.flow.app.settled();
 
     const after = await world.run(run);
     expect(after.currentStep).not.toBe('branch');
