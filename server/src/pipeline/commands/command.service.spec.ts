@@ -38,6 +38,33 @@ async function app(name: string, env: Record<string, string> = {}) {
 
 const started = { key: 'proj-1', status: 'started' };
 
+/**
+ * Makes the next submit read its command as accepted, as a replayed call does with a copy from before the run ended.
+ * Its schedule is refused by start(), and its first read waits for that refusal, so the refusal lands while the call's
+ * waiter is registered and its read is still pending. `refusalRead` makes the refusal's own read fail.
+ */
+function replayFromBeforeTheRun(repository: CommandRepository, refusalRead?: Error): void {
+  const accept = repository.accept.bind(repository);
+  jest.spyOn(repository, 'accept').mockImplementationOnce(async (input) => {
+    const accepted = await accept(input);
+    return { ...accepted, command: { ...accepted.command, state: 'accepted' } };
+  });
+  const start = repository.start.bind(repository);
+  let refused!: () => void;
+  const refusedDone = new Promise<void>((resolve) => (refused = resolve));
+  jest.spyOn(repository, 'start').mockImplementationOnce(async (id) => {
+    const taken = await start(id);
+    refused();
+    return taken;
+  });
+  const find = repository.find.bind(repository);
+  const firstRead = jest.spyOn(repository, 'find').mockImplementationOnce(async (id) => {
+    await refusedDone;
+    return find(id);
+  });
+  if (refusalRead) firstRead.mockRejectedValueOnce(refusalRead);
+}
+
 describe('CommandService', () => {
   it('finds the newest command of a run by the start of its idempotency key, whatever characters the key holds', async () => {
     const testApp = await app('prefix');
@@ -82,6 +109,65 @@ describe('CommandService', () => {
       expect(again.value).toEqual(started);
       const stored = testApp.get<Repository<CommandEntity>>(getRepositoryToken(CommandEntity));
       expect(await stored.count()).toBe(1);
+    } finally {
+      await closed(testApp);
+    }
+  });
+
+  it('replays the stored outcome to a call that read its command before the run ended', async () => {
+    const testApp = await app('stale');
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      const ran: unknown[][] = [];
+      commands.register('resume', async (...call) => {
+        ran.push(call);
+        return started;
+      });
+      const options = { idempotencyKey: 'once' };
+      const first = await commands.submit('resume', 'proj-1', { prompt: 'go' }, options);
+
+      replayFromBeforeTheRun(testApp.get(CommandRepository));
+      try {
+        const again = await commands.submit('resume', 'proj-1', { prompt: 'go' }, options);
+
+        expect(ran).toHaveLength(1);
+        expect(again.receipt.commandId).toBe(first.receipt.commandId);
+        expect(again.value).toEqual(started);
+        const stored = testApp.get<Repository<CommandEntity>>(getRepositoryToken(CommandEntity));
+        expect(await stored.count()).toBe(1);
+      } finally {
+        jest.restoreAllMocks();
+      }
+    } finally {
+      await closed(testApp);
+    }
+  });
+
+  it('fails a replayed call with the error of its refused start read, and writes nothing to the command', async () => {
+    const testApp = await app('stale-read');
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      const ran: unknown[][] = [];
+      commands.register('resume', async (...call) => {
+        ran.push(call);
+        return started;
+      });
+      const options = { idempotencyKey: 'once' };
+      const first = await commands.submit('resume', 'proj-1', { prompt: 'go' }, options);
+
+      const repository = testApp.get(CommandRepository);
+      const readError = new Error('read lost');
+      replayFromBeforeTheRun(repository, readError);
+      try {
+        await expect(commands.submit('resume', 'proj-1', { prompt: 'go' }, options)).rejects.toBe(readError);
+      } finally {
+        jest.restoreAllMocks();
+      }
+
+      expect(ran).toHaveLength(1);
+      expect((await repository.find(first.receipt.commandId))?.state).toBe('succeeded');
     } finally {
       await closed(testApp);
     }
