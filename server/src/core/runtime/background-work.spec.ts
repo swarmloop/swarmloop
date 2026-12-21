@@ -84,6 +84,20 @@ describe('backgroundWork', () => {
     expect(backgroundWork.left()).toEqual([]);
   });
 
+  it('abandon(owners) drops only the named owners, and leaves the work of another owner counted', async () => {
+    const crashed = backgroundWork.owner('Crashed');
+    const kept = backgroundWork.owner('Kept');
+    void crashed.track(gate().passed);
+    const keptDone = gate();
+    void kept.track(keptDone.passed);
+    expect(backgroundWork.abandon(['Crashed'])).toEqual(['Crashed']);
+    expect(backgroundWork.left()).toEqual(['Kept']);
+    const waiting = kept.settled();
+    keptDone.open();
+    await waiting;
+    expect(backgroundWork.left()).toEqual([]);
+  });
+
   it('abandon() ends a settled() of the register and of an owner that were already waiting', async () => {
     const crashed = backgroundWork.owner('Crashed');
     void crashed.track(gate().passed);

@@ -10,7 +10,6 @@ import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
-import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { RunRebase } from '../steps/run-rebase';
 import { agentStateDir } from '../sandbox/launch/launch';
 import { sessionHome } from '../history/accounts/session-group';
@@ -200,7 +199,7 @@ describe('a conflict that the agent leaves open is a question up the planners', 
 
     await flow.app.pipeline.runThrough(KEY, { auto: true });
     await flow.backlog().scheduler.tick();
-    await get(BacklogPlanner).whenIdle();
+    await flow.app.settled();
     const turn = agent.prompts.find((launch) => launch.step === 'backlog-plan');
     // The run's planner took the question first, with the repository and the files, and passed it on.
     const own = agent.prompts.find((launch) => launch.step === 'plan');

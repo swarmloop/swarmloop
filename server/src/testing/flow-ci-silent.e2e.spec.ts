@@ -42,7 +42,7 @@ describe('a commit whose CI does not start is waited for and nudged, never faile
     while (flow.app.clock.now() < until) {
       await flow.tick();
       await flow.settle();
-      await flow.app.pipeline.whenIdle(KEY);
+      await flow.app.settled();
       await assertInvariants(flow.app);
     }
   }
@@ -53,7 +53,7 @@ describe('a commit whose CI does not start is waited for and nudged, never faile
     const sha = head();
     flow.host.ci.silent(sha, startsOnNudge);
     await flow.app.pipeline.step('merge-request', KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await flow.app.pipeline.runThrough(KEY);
     return sha;
   }
@@ -80,7 +80,7 @@ describe('a commit whose CI does not start is waited for and nudged, never faile
     await flow.tick();
 
     await flow.settle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     expect(flow.host.ci.reads).toBe(reads);
     expect((await stateNow()).reason?.retryAt).toBe(first);
 
