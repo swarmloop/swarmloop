@@ -27,21 +27,7 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { imageMissing, imageName } from '../../sandbox/images/image-resolver';
 import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import type { Mechanism } from '../../agent-result/definitions/plan/mechanisms';
-import { ARTIFACTS } from '../contract/artifacts';
-
-const LIVE_MECHANISM: Mechanism = {
-  name: 'live agent log',
-  owner: ['step-documents.tsx'],
-  rule: 'one stream of the log',
-};
-const NEW_MECHANISM: Mechanism = {
-  name: 'run eta',
-  owner: [],
-  rule: 'stored once per run',
-  new: true,
-  why: 'no owner stores it',
-};
+import { LIVE_MECHANISM, NEW_MECHANISM, putResearch } from '../research/research.step.spec-helpers';
 
 const REFUSED_WRITE = JSON.stringify({
   type: 'system',
@@ -699,15 +685,6 @@ async function storePlanVisit(app: Awaited<ReturnType<typeof boot>>, key: string
 async function putImpact(app: Awaited<ReturnType<typeof boot>>, key: string, body: string): Promise<void> {
   const run = await app.get(RunRepository).findRun(key);
   await app.get(DocumentRepository).putDocument(run!, 'impact', body);
-}
-
-/** Stores the research result of a run with these mechanisms, as the research step does. */
-async function putResearch(app: Awaited<ReturnType<typeof boot>>, key: string, mechanisms: Mechanism[]): Promise<void> {
-  const run = await app.get(RunRepository).findRun(key);
-  const value = { summary: ['looking'], questions: [], impact: [], mechanisms };
-  await app
-    .get(DocumentRepository)
-    .putDocument(run!, ARTIFACTS.researchResult.kind, ARTIFACTS.researchResult.format(value));
 }
 
 async function bootLive(root: string, spawn: jest.Mock): ReturnType<typeof boot> {
