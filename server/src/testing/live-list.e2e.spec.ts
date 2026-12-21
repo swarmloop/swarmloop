@@ -10,7 +10,7 @@ import { writeRunState } from '../history/run-state';
 import { SubtaskPort } from '../pipeline/subtasks/port';
 import { createTestApp, type TestApp } from './test-app';
 import { BlockAgentRunner, DEFAULT_RESEARCH } from './result-answer';
-import { connect, fakeBatchTimer, HeldList, open, pass } from './live-clients.spec-helpers';
+import { connect, fakeBatchTimer, HeldList, open, pass, passWhileHeld } from './live-clients.spec-helpers';
 import { remember } from './runs.spec-helpers';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
@@ -122,7 +122,8 @@ describe('the run list follows a run to the end', () => {
     const active = new HeldList(app, 'active', '');
     await open(app, sockets, active);
 
-    await pass();
+    // The driver is held on purpose, so the server is not settled here: the pass sends the batch without waiting for it.
+    await passWhileHeld();
     expect(active.runs.map((item) => item.state)).toEqual(['working']);
 
     letGo();

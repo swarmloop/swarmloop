@@ -24,7 +24,6 @@ import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { BacklogActions } from '../pipeline/backlog/actions/actions';
 import { BacklogScheduler } from '../pipeline/backlog/scheduling/scheduler';
-import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { RepositoryHost } from '../steps/shared/git-work/repository-host';
 import { BacklogStartPort } from '../pipeline/backlog/scheduling/start-port';
 import type { RunEntity } from '../history/entities';
@@ -250,7 +249,7 @@ async function bootFlowHarness(
       await reconciler.resumeSubtaskParents();
       await reconciler.watchMerges();
       await reconciler.reconcileCommands();
-      await harness.app.app.get(BacklogPlanner).whenIdle();
+      await harness.app.settled();
     },
     settle: () => commandsStarted(harness.app.app.get(CommandRepository), (key) => harness.app.pipeline.claimed(key)),
     backlog: () => {
@@ -273,7 +272,7 @@ async function bootFlowHarness(
     },
     person: async (action) => {
       await harness.app.app.get(CommandService).submit(action, key, { ...PERSON_RESUME });
-      await harness.app.pipeline.whenIdle(key);
+      await harness.app.settled();
     },
     setEnv: async (name, value) => {
       env[name] = value;
@@ -304,8 +303,7 @@ async function openFeature(app: TestApp, key: string, feature: string): Promise<
  * processes, before the app removes the root they write in.
  */
 async function closeFlow(harness: FlowHarness): Promise<void> {
-  await harness.app.app.get(CommandService).idle();
-  for (const run of await harness.app.app.get(RunRepository).listRuns()) await harness.app.pipeline.whenIdle(run.key);
+  await harness.app.settled();
   await harness.app.close();
 }
 

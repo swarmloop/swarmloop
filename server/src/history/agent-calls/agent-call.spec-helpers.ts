@@ -34,7 +34,7 @@ export async function seedTexts(data: DataSource, id: number, request: string, r
   ]);
 }
 
-/** Counts, ends and links an opened row as the launcher does, and returns its id. */
+/** Counts, ends and links an opened row as the launcher does, and returns its id. It does not wait for the background work of a spec, which may hold some on purpose. */
 async function settle(log: AgentCallRepository, id: number, call: Omit<SeededCall, 'runKey'>): Promise<number> {
   await log.addRequest(id, {
     model: COMMON.model,

@@ -9,8 +9,6 @@ import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { RunEntity } from '../history/entities';
 import { StepEventLog } from '../history/documents/step-event.log';
 import { AttachmentStore } from '../history/files/attachment-store';
-import { RunWaitLog } from '../history/waits/run-wait.log';
-import { RunEtaKeeper } from '../pipeline/run-eta-keeper';
 import { imagesDir } from '../history/files/run-paths';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
@@ -159,8 +157,7 @@ describe('every page open at once follows what is written', () => {
 
     const statements = await serverStatements(app, meter, () => stepSubtask(app, 'code-review'));
     // The keeper works the epic's estimate out after the wait log hears the subtask: its row follows in the lists.
-    await app.app.get(RunWaitLog).idle();
-    await app.app.get(RunEtaKeeper).idle();
+    await app.settled();
     await pass();
 
     // The epic is marked an epic, as its split marks it: the measured count is seven document statements for this change.

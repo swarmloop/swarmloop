@@ -10,7 +10,6 @@ import type { FlowItem } from '../contract/api';
 import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
-import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import type { StepName } from '../contract/steps/steps';
 import { RunNames } from '../steps/shared/reports/run-names';
 import type {
@@ -213,7 +212,7 @@ export async function bootMockupFlow(
     },
     async step(name: StepName, runKey: string): Promise<void> {
       await flow.app.pipeline.step(name, runKey);
-      await flow.app.pipeline.whenIdle(runKey);
+      await flow.app.settled();
     },
     commit: (runKey: string) => world.step('commit', runKey),
     committedPaths: (runKey: string) =>
@@ -229,7 +228,7 @@ export async function bootMockupFlow(
     /** The next visit of the plan step of a run that waited, and the passes after it. */
     async again(runKey: string): Promise<void> {
       await flow.app.pipeline.step('plan', runKey);
-      await flow.app.pipeline.whenIdle(runKey);
+      await flow.app.settled();
       await flow.tick();
     },
     async say(words: string): Promise<number> {
@@ -245,7 +244,7 @@ export async function bootMockupFlow(
     /** One scheduler pass and the planner turn it wakes. */
     async plannerPass(): Promise<void> {
       await flow.backlog().scheduler.tick();
-      await get(BacklogPlanner).whenIdle();
+      await flow.app.settled();
     },
     state: async (runKey: string) => storedState((await get(RunRepository).findRun(runKey))!),
     run: async (runKey: string) => (await get(RunRepository).findRun(runKey))!,

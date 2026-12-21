@@ -78,8 +78,7 @@ export async function pass(app: TestApp, options: StepOptions = {}) {
 
 /** Waits for the commands accepted so far and for the pass they started. */
 export async function settle(app: TestApp): Promise<void> {
-  await app.app.get(CommandService).idle();
-  await app.pipeline.whenIdle(KEY);
+  await app.settled();
 }
 
 export async function tasksOf(app: TestApp): Promise<Subtask[]> {
