@@ -1,5 +1,5 @@
 import type { ReviewReportResult } from '../../../agent-result/definitions/review-report';
-import { opinionOf, renderReview, reportDocuments, reviewDocuments, summaryNote } from './record';
+import { opinionOf, renderReview, reportDocuments, reviewDocuments, ruledOutOpinion, summaryNote } from './record';
 import { RETIRED_REVIEWERS } from '../../../contract/steps/steps';
 import { storedReview } from '../../../agent-result/stored-review';
 
@@ -20,7 +20,7 @@ describe('review documents', () => {
         throw new Error('the legacy review is missing');
       }
       const restored = storedReview(name, reviewDocuments(opinionOf(kind, legacy)));
-      expect(restored).toEqual(legacy);
+      expect(restored).toEqual({ ...legacy, notes: [] });
       expect(restored?.summary).toEqual([entry]);
       expect(restored?.met).toEqual(name === 'requirements' ? ['src/parser.ts'] : undefined);
     },
@@ -38,6 +38,16 @@ describe('review documents', () => {
     expect(renderReview({ ...RETURN, sections: { quality: 'checked', security: 'checked' } })).toBe(
       renderReview(RETURN),
     );
+  });
+
+  it('renders a ruled-out result with its findings, and stores it with decision ok', () => {
+    const sections = { quality: 'checked', security: 'The query is built from the request.' };
+    const ruled = ruledOutOpinion('review_code', { ...RETURN, sections }, 'It is fine.');
+    expect(ruled.body).toBe(
+      'summary:\n- The parser drops an empty segment\nsecurity: The query is built from the request.\n' +
+        'decision: ok\nreason: The planner ruled the finding out: It is fine.\n',
+    );
+    expect(storedReview('code', reviewDocuments(ruled))).toMatchObject({ decision: 'ok', sections });
   });
 
   it('writes one line for each requirement mark in id order before the decision line', () => {

@@ -471,12 +471,12 @@ describe('withAddedTasks', () => {
     expect(errors).toEqual([]);
     expect(graph?.keep).toEqual([{ ...line, tasks: ['api'] }]);
     expect(gone).toEqual([orphan]);
-    expect(addTasksCheck(dropped, limits, [])({ reply: 'x', tasks: [test] })).toEqual([]);
+    expect(addTasksCheck(dropped, limits, [], [])({ reply: 'x', tasks: [test] })).toEqual([]);
   });
 
   it('refuses a keep line of the reply that names an unknown task', () => {
     const line = { capability: 'docs work', proof: 'd.spec.ts', tasks: ['zed'] };
-    expect(addTasksCheck(stored(), limits, [])({ reply: 'x', tasks: [test], keep: [line] })).toEqual([
+    expect(addTasksCheck(stored(), limits, [], [])({ reply: 'x', tasks: [test], keep: [line] })).toEqual([
       'keep line names unknown task zed: docs work',
     ]);
   });
@@ -496,12 +496,20 @@ describe('withAddedTasks', () => {
   });
 
   it('gives the errors as the check of a reply and refuses a plan next to the tasks', () => {
-    const check = addTasksCheck(stored(), limits, []);
+    const check = addTasksCheck(stored(), limits, [], []);
     expect(check({ reply: 'x', tasks: [test], contract: [{ id: 'item-1', text: 'c', owner: 'a' }] })).toEqual([]);
     expect(
       check({ reply: 'x', tasks: [{ ...test, id: 'api' }], contract: [{ id: 'item-1', text: 'c', owner: 'a' }] }),
     ).toEqual(['duplicate task id api']);
     expect(check({ reply: 'x', plan: ['one'] })).toEqual([expect.stringContaining('plan is not allowed')]);
+  });
+
+  it('refuses an added task that names an unlisted mechanism, and passes one that names a listed mechanism', () => {
+    const check = addTasksCheck(stored(), limits, [], [{ name: 'backlog' }]);
+    expect(check({ reply: 'x', tasks: [{ ...test, mechanisms: ['payments'] }] })).toEqual([
+      expect.stringContaining('task docs names "payments", which the Mechanisms section does not list'),
+    ]);
+    expect(check({ reply: 'x', tasks: [{ ...test, mechanisms: ['backlog'] }] })).toEqual([]);
   });
 
   it('counts a task as started once its status is not the pending of a plan', () => {

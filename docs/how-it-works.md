@@ -23,7 +23,7 @@ It goes through one fixed flow, the same for a single task, an epic and a task o
    The commands in the project's `.swarmloop.json` run in the project's image, on the change.
    One return lists every failed command.
 6. **The reviewers.**
-   Three reviewers read the diff at the same time, on a read-only mount: *requirements*, *code* (its quality and its security) and *behavior* (its regressions and its performance).
+   Three reviewers read the diff at the same time, on a read-only mount: *requirements*, *code* (its quality, its security and its architecture) and *behavior* (its regressions and its performance).
    Each ends with `ok` or `return`.
    When all say ok, a **report** visit joins their findings into the text a person reads in the merge request.
    A diff that was already reviewed is not returned a second time.

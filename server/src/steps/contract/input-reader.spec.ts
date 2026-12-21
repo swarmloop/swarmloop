@@ -79,7 +79,7 @@ describe('input reader', () => {
   it('reads a late research result through its codec', async () => {
     const value = { summary: ['why'], questions: [], impact: [] };
     const { reader } = store({ research_result: JSON.stringify(value) });
-    expect(await reader.reread('K', ARTIFACTS.researchResult)).toEqual(value);
+    expect(await reader.reread('K', ARTIFACTS.researchResult)).toEqual({ ...value, mechanisms: [] });
     expect(
       await reader.read('K', { result: { artifact: ARTIFACTS.researchResult, need: 'optional', late: true } }),
     ).toEqual({});

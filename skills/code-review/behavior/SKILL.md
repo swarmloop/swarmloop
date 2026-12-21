@@ -21,8 +21,12 @@ The regressions decision is ok when existing behavior still holds. The regressio
 ## Performance
 
 Look for unbounded work, repeated queries, and hot paths that got slower: queries, loops, memory, and blocking work.
+A second read of data the flow already holds, and a recomputation of a value the flow already has, are findings of this section.
+Name each one with the new code and the read or computation it repeats.
 
 The performance decision is ok when the change does not add a cost that should be fixed first. The performance decision is return when it does.
+What the diff did not change is no finding of this section: write it in `notes`, one line per item.
+A result cannot be `ok` while a section holds a finding.
 
 ## The decision
 

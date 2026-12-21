@@ -13,11 +13,12 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import type { AgentRunInput } from '../../agent/run/runner';
 import { PLAN_CHANGE, resultAnswer } from '../../testing/result-answer';
-import { boot, result, seed, storedTasks } from './plan-improve.step.spec-helpers';
+import { boot, improveSplit, result, seed, storedTasks } from './plan-improve.step.spec-helpers';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import type { StoredAgents } from '../../contract/api';
 import { storeRun } from '../../testing/store-run.spec-helpers';
+import { LIVE_MECHANISM, NEW_MECHANISM } from '../research/research.step.spec-helpers';
 
 const improved = (items: string[], extra: Record<string, unknown> = {}): string =>
   resultAnswer('Done.', { summary: ['why'], plan: items, change: PLAN_CHANGE, ...extra });
@@ -100,6 +101,75 @@ describe('plan-improve step', () => {
     } finally {
       await app.close();
     }
+  });
+
+  describe('the Mechanisms section and its check', () => {
+    const live = 'add the field - files: step-documents.tsx - proof: plan-improve.step.spec.ts';
+    const withArchitecture = 'add the field - files: ARCHITECTURE.md - proof: plan-improve.step.spec.ts';
+
+    it('puts the Mechanisms section in the full and the resumed prompt, and leaves it out with no list', async () => {
+      const named = improved(['add the field'], { mechanism: ['live agent log'] });
+      const full = await improveSplit('PROJ-230', [named], {
+        split: false,
+        tasks: false,
+        mechanisms: [LIVE_MECHANISM],
+      });
+      const resumed = await improveSplit('PROJ-231', [named], {
+        split: false,
+        tasks: false,
+        mechanisms: [LIVE_MECHANISM],
+        received: 'plan-result',
+      });
+      const plain = await improveSplit('PROJ-232', [reply], { split: false, tasks: false });
+      expect(full.prompts[0]).toContain('\nMechanisms:\n- live agent log');
+      expect(resumed.prompts[0]).toContain('\nMechanisms:\n- live agent log');
+      expect(plain.prompts[0]).not.toContain('\nMechanisms:\n');
+    });
+
+    it('refuses a checklist item that names a mechanism the Mechanisms section does not list, and asks again', async () => {
+      const out = await improveSplit(
+        'PROJ-233',
+        [improved([live], { mechanism: ['other path'] }), improved([live], { mechanism: ['live agent log'] })],
+        { split: false, tasks: false, mechanisms: [LIVE_MECHANISM] },
+      );
+      expect(out.prompts).toHaveLength(2);
+      expect(out.prompts[1]).toContain('names "other path", which the Mechanisms section does not list');
+      expect(out.done.exitCode).toBe(0);
+    });
+
+    it('refuses a new mechanism that no checklist item lists an architecture file for, and asks again', async () => {
+      const out = await improveSplit(
+        'PROJ-234',
+        [improved([live], { mechanism: ['run eta'] }), improved([withArchitecture], { mechanism: ['run eta'] })],
+        { split: false, tasks: false, mechanisms: [NEW_MECHANISM] },
+      );
+      expect(out.prompts).toHaveLength(2);
+      expect(out.prompts[1]).toContain('mechanism "run eta" is new');
+      expect(out.done.exitCode).toBe(0);
+    });
+
+    it('refuses a split task that names a mechanism the Mechanisms section does not list, and asks again', async () => {
+      const named = correctedTasks.map((task) => ({ ...task, mechanisms: ['live agent log'] }));
+      const out = await improveSplit(
+        'PROJ-236',
+        [splitAnswer({}, [{ ...named[0], mechanisms: ['other path'] }, named[1]]), splitAnswer({}, named)],
+        { mechanisms: [LIVE_MECHANISM] },
+      );
+      expect(out.prompts).toHaveLength(2);
+      expect(out.prompts[1]).toContain('task column names "other path", which the Mechanisms section does not list');
+      expect(out.done.exitCode).toBe(0);
+    });
+
+    it('keeps the stored plan and refuses nothing when the answer has no plan and no tasks', async () => {
+      const out = await improveSplit('PROJ-235', [improved([])], {
+        split: false,
+        tasks: false,
+        mechanisms: [NEW_MECHANISM],
+      });
+      expect(out.done.exitCode).toBe(0);
+      expect(out.prompts).toHaveLength(1);
+      expect(JSON.parse(out.requirements ?? '{}').plan.items).toEqual(['add the field']);
+    });
   });
 
   it('stores a corrected checklist and advances to implementation', async () => {

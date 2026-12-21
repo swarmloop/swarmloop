@@ -2,7 +2,7 @@ import { mkdirSync } from 'fs';
 import { writeFileSync } from 'fs';
 import { writeFile } from 'fs/promises';
 import { join } from 'path';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import { SwarmloopConfigModule } from '../../config/config.module';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -13,6 +13,8 @@ import { SandboxService } from '../../sandbox/sandbox.service';
 import { resultAnswer } from '../../testing/result-answer';
 import { databaseEnvText, seedMigratedDatabase } from '../../testing/migrated-database.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
+import type { Mechanism } from '../../agent-result/definitions/plan/mechanisms';
+import { ARTIFACTS } from '../contract/artifacts';
 import { git } from '../../testing/git-fixture';
 import { gitWorktree } from '../../testing/git-worktree.spec-helpers';
 
@@ -33,6 +35,7 @@ export function research(over: Record<string, unknown> = {}): Record<string, unk
     summary: ['looking'],
     questions: [],
     impact: [],
+    mechanisms: [],
     requirements: [{ id: 'R1', text: 'ship the field' }],
     ...over,
   };
@@ -133,4 +136,27 @@ export function commitScreens(tree: string, ...pages: string[]): void {
   writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify(manifest));
   git(tree, ['add', '.swarmloop.json']);
   git(tree, ['-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-q', '-m', 'manifest']);
+}
+
+export const LIVE_MECHANISM: Mechanism = {
+  name: 'live agent log',
+  owner: ['step-documents.tsx'],
+  rule: 'one stream of the log',
+};
+
+export const NEW_MECHANISM: Mechanism = {
+  name: 'run eta',
+  owner: [],
+  rule: 'stored once per run',
+  new: true,
+  why: 'no owner stores it',
+};
+
+/** Stores the research result of a run with these mechanisms, as the research step does. */
+export async function putResearch(app: TestingModule, key: string, mechanisms: Mechanism[]): Promise<void> {
+  const run = await app.get(RunRepository).findRun(key);
+  const value = { summary: ['looking'], questions: [], impact: [], mechanisms };
+  await app
+    .get(DocumentRepository)
+    .putDocument(run!, ARTIFACTS.researchResult.kind, ARTIFACTS.researchResult.format(value));
 }

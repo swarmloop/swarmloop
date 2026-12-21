@@ -6,6 +6,8 @@ Then check that every requirement is covered by a plan item or, in a split run, 
 
 The plan is already in the prompt. Check it for correctness, logical gaps, and inconsistencies. Fix those in the checklist. Return the full checklist implementation should follow.
 
+Check each item against the `Mechanisms` section of the prompt: it names a listed mechanism in `mechanism`, in the order of `plan`; it changes that mechanism's owner and builds no second path to what the owner does; and a `new` mechanism's item lists an architecture file (`ARCHITECTURE.md`, or a file under an `architecture` folder). Fix an item that does not, because the server refuses an answer that names no listed mechanism or a `new` mechanism with no architecture file.
+
 When an item is already right, keep it. When a choice is open, pick one ordinary path and put that choice in the checklist. The plan in your result replaces the checklist; an empty plan keeps it. The task is the Work tickets together with the Instructions. The Instructions add to the tickets. They do not replace them. A behavior in the tickets stays in scope unless an instruction explicitly leaves it out. Check that the checklist covers every behavior the task requires, and add an item for each one that is missing. Linked tickets are context. They can change how the task is done. They are not a reason to drop a behavior the task requires, and they are not work to implement. Do not add an item that belongs only to another ticket.
 
 The prompt may hold an `Impact` section: the capabilities the task touches, one `- <capability> | <file> | <status>` line each. Every `kept` capability that the checklist touches needs an item `keep: <capability> - files: <paths> - proof: <test>`. Add each one that is missing. A capability marked `removed` or `unreachable` that the requirements do not name in a `Removes` or `Behavior change` section, and that no answer confirmed, is left as the checklist has it. Note it in `summary` as `unnamed removal: <capability>`, because this step cannot ask.
@@ -35,6 +37,7 @@ Check the tasks:
 - tasks are only work that changes the tree: a task that only reruns existing tests and changes no file becomes a `keep` entry, and every task has a file to change;
 - a `keep` entry whose proof test does not exist yet says `new <test>`, and writing that test is in the `proof` of the first task the entry names;
 - every task has a proof;
+- every task names its `mechanisms` from the list of the epic, a part works only in mechanisms its epic listed and adds none of its own, and a change several parts need is a `Contract` item with one owner task;
 - every task is sized so the subtask agents of the `Agents` section do it well in one pass (less for a weaker agent, more for a stronger one), so cut a task that is much more and merge a task that is much less. The first task of shared changes is never merged with feature work;
 - a run whose own implement and review agents can do the whole change well in one pass does not split, whatever the subtask agents are.
 

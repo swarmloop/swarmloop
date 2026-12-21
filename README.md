@@ -64,7 +64,7 @@ A pull request reaches you, or merges by itself in a backlog, only after your ch
   The plan names every file it changes and the requirements each item covers, and a second pass reads it again before any code is written.
 - **Your checks** run in your project's image, only when their answer can change: a check runs when the run's own change touches its paths, and not again on a tree it already passed.
   The check line serves the oldest run first and gives each check the cores it uses.
-- **Three reviewers** read every diff at once, on a read-only mount: requirements, code (quality and security) and behaviour (regressions and performance).
+- **Three reviewers** read every diff at once, on a read-only mount: requirements, code (quality, security and architecture) and behaviour (regressions and performance).
   A finding the agent refuses goes back to the reviewer with its reason, and a disagreement goes to the planner, then to you.
   Their report becomes the merge request's description.
 - **Screens judged by looking:** Pages are drawn in swarmloop's own browser in every colour scheme your app has.

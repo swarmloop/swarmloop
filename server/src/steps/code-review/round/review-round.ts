@@ -16,6 +16,7 @@ import {
   withContract,
   withHandoff,
   withImpact,
+  withMechanisms,
   withSubtasks,
 } from '../../shared/visits/handoff';
 import { reviewAnswerDefinition, reviewDefinition } from '../../../agent-result/definitions/review';
@@ -64,6 +65,7 @@ interface RoundInput {
   coveredPlan: string;
   list: Requirement[] | null;
   impact: string | null;
+  mechanisms: string | null;
   contract: string | null;
   /** What the starter of a subtask holds as it is now: the task map, the contract, the requirement ids. Empty for a run that is not a subtask. */
   starter: string;
@@ -218,23 +220,26 @@ function reviewJob(
   const starterSection = input.starter.trim() ? [{ heading: 'Parent run', body: input.starter.trim() }] : [];
   const listed = withSubtasks(
     withContract(
-      withImpact(
-        withHandoff(
-          withReturnNotes(
-            [
-              { heading: input.diff.heading, body: input.diff.body },
-              ...notesSection,
-              ...listSection,
-              ...planSection,
-              ...(changes ? [changes] : []),
-              ...outsideSection,
-              ...starterSection,
-            ],
-            input.returned,
+      withMechanisms(
+        withImpact(
+          withHandoff(
+            withReturnNotes(
+              [
+                { heading: input.diff.heading, body: input.diff.body },
+                ...notesSection,
+                ...listSection,
+                ...planSection,
+                ...(changes ? [changes] : []),
+                ...outsideSection,
+                ...starterSection,
+              ],
+              input.returned,
+            ),
+            input.handoff,
           ),
-          input.handoff,
+          input.impact,
         ),
-        input.impact,
+        input.mechanisms,
       ),
       input.contract,
     ),
