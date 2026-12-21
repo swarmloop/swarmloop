@@ -41,7 +41,7 @@ Check the diff against the Mechanisms section of your prompt and against the rep
 
 A finding is one of these: a second path for one job, including a new state or reason of a run or a new kind of run; a second copy of shared state; a second read of data the flow already holds; state the flow needs that lives only in memory; or a mechanism change that leaves the map untrue.
 Each finding names the new code and the existing path it duplicates or bypasses.
-A change to a rule or to the design of a mechanism that does not update its architecture file (`ARCHITECTURE.md` or the process file its index links) leaves the map untrue.
+A change to a rule or to the design of a mechanism that does not update that file leaves that mechanism's architecture file (`ARCHITECTURE.md` or the process file its index links) untrue, and the map with it.
 A change that carries out a rule as written touches no architecture file, so an edit to one is a finding.
 
 The architecture decision is ok when no architecture finding is found; the summary then says what was searched and where the existing code is.
