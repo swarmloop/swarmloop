@@ -6,7 +6,7 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
 import { AttachedFiles } from '../../../components/images/attached-files';
-import { useAttachments } from '../../../components/composer/use-attachments';
+import type { useAttachments } from '../../../components/composer/use-attachments';
 
 type Task = BacklogView['tasks'][number];
 
@@ -19,6 +19,7 @@ export function TaskFiles({
   owner,
   change,
   writing,
+  uploads,
 }: {
   task: Task;
   owner: boolean;
@@ -26,8 +27,10 @@ export function TaskFiles({
   change: (body: { attachments: string[] }) => Promise<void>;
   /** Whether the dialog is writing a change now: the next file save waits for it. */
   writing: boolean;
+  /** The dialog's uploads: the files on their way and the finished ones that the next save keeps. */
+  uploads: ReturnType<typeof useAttachments>;
 }): ReactElement | null {
-  const { files: uploaded, busy, problem, add, remove } = useAttachments();
+  const { files: uploaded, busy, problem, add, remove } = uploads;
   const [refusal, setRefusal] = useState('');
   const editable = owner && task.runKey === null;
   const kept = task.attachments.map((file) => file.id);
