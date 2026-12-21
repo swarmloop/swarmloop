@@ -55,7 +55,28 @@
     "shipped": "Line 0 of shipped: change the field and prove it.\nLine 1 of shipped: change the field and prove it.\nLine 2 of shipped: change the field and prove it.\nLine 3 of shipped: change the field and prove it.\nLine 4 of shipped: change the field and prove it.\nLine 5 of shipped: change the field and prove it.\nLine 6 of shipped: change the field and prove it.\nLine 7 of shipped: change the field and prove it.\nLine 8 of shipped: change the field and prove it.\nLine 9 of shipped: change the field and prove it.\nLine 10 of shipped: change the field and prove it.\nLine 11 of shipped: change the field and prove it.\nLine 12 of shipped: change the field and prove it.\nLine 13 of shipped: change the field and prove it.\nLine 14 of shipped: change the field and prove it.\nLine 15 of shipped: change the field and prove it.\nLine 16 of shipped: change the field and prove it.\nLine 17 of shipped: change the field and prove it.\nLine 18 of shipped: change the field and prove it.\nLine 19 of shipped: change the field and prove it.\nLine 20 of shipped: change the field and prove it.\nLine 21 of shipped: change the field and prove it.\nLine 22 of shipped: change the field and prove it.\nLine 23 of shipped: change the field and prove it.\nLine 24 of shipped: change the field and prove it.\nLine 25 of shipped: change the field and prove it.\nLine 26 of shipped: change the field and prove it.\nLine 27 of shipped: change the field and prove it.\nLine 28 of shipped: change the field and prove it.\nLine 29 of shipped: change the field and prove it.\nLine 30 of shipped: change the field and prove it.\nLine 31 of shipped: change the field and prove it.\nLine 32 of shipped: change the field and prove it.\nLine 33 of shipped: change the field and prove it.\nLine 34 of shipped: change the field and prove it.\nLine 35 of shipped: change the field and prove it.\nLine 36 of shipped: change the field and prove it.\nLine 37 of shipped: change the field and prove it.\nLine 38 of shipped: change the field and prove it.\nLine 39 of shipped: change the field and prove it.",
     "working": "Line 0 of working: change the field and prove it.\nLine 1 of working: change the field and prove it.\nLine 2 of working: change the field and prove it.\nLine 3 of working: change the field and prove it.\nLine 4 of working: change the field and prove it.\nLine 5 of working: change the field and prove it.\nLine 6 of working: change the field and prove it.\nLine 7 of working: change the field and prove it.\nLine 8 of working: change the field and prove it.\nLine 9 of working: change the field and prove it.\nLine 10 of working: change the field and prove it.\nLine 11 of working: change the field and prove it.\nLine 12 of working: change the field and prove it.\nLine 13 of working: change the field and prove it.\nLine 14 of working: change the field and prove it.\nLine 15 of working: change the field and prove it.\nLine 16 of working: change the field and prove it.\nLine 17 of working: change the field and prove it.\nLine 18 of working: change the field and prove it.\nLine 19 of working: change the field and prove it.\nLine 20 of working: change the field and prove it.\nLine 21 of working: change the field and prove it.\nLine 22 of working: change the field and prove it.\nLine 23 of working: change the field and prove it.\nLine 24 of working: change the field and prove it.\nLine 25 of working: change the field and prove it.\nLine 26 of working: change the field and prove it.\nLine 27 of working: change the field and prove it.\nLine 28 of working: change the field and prove it.\nLine 29 of working: change the field and prove it.\nLine 30 of working: change the field and prove it.\nLine 31 of working: change the field and prove it.\nLine 32 of working: change the field and prove it.\nLine 33 of working: change the field and prove it.\nLine 34 of working: change the field and prove it.\nLine 35 of working: change the field and prove it.\nLine 36 of working: change the field and prove it.\nLine 37 of working: change the field and prove it.\nLine 38 of working: change the field and prove it.\nLine 39 of working: change the field and prove it."
   },
-  "subtaskLines": {},
+  "subtaskLines": {
+    "epic": [
+      {
+        "elapsedMs": 28857600000,
+        "runKey": "PROJ-810-a",
+        "state": "working",
+        "status": "running",
+        "step": "implement",
+        "title": "a",
+        "usd": 0.42
+      },
+      {
+        "elapsedMs": 28857600000,
+        "runKey": "PROJ-810-b",
+        "state": "waiting",
+        "status": "running",
+        "step": "requirements",
+        "title": "b",
+        "usd": 0
+      }
+    ]
+  },
   "view": {
     "decisionCount": 2,
     "events": [],
@@ -77,8 +98,8 @@
       {
         "cost": {
           "plannerUsd": 0,
-          "tasksUsd": 0.84,
-          "usd": 0.84
+          "tasksUsd": 1.26,
+          "usd": 1.26
         },
         "etaMs": null,
         "goal": "Ship it.",
@@ -248,9 +269,14 @@
         "slug": "epic",
         "status": "running",
         "step": "implement",
-        "subtaskCounts": null,
+        "subtaskCounts": {
+          "merged": 0,
+          "running": 2,
+          "total": 2,
+          "waiting": 0
+        },
         "title": "Task epic",
-        "usd": 0,
+        "usd": 0.42,
         "waitsForOk": false
       }
     ]

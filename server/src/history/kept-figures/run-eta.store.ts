@@ -10,8 +10,12 @@ import { StepStatEntity } from '../stats/step-stat.entity';
 import { waitsOfRuns } from '../waits/wait-stretches';
 
 /** The run columns an estimate is worked out from. */
-type EtaRun = StoredStateColumns &
+export type EtaRun = StoredStateColumns &
   Pick<RunEntity, 'id' | 'key' | 'status' | 'currentStep' | 'stepStartedAt' | 'parentRunId' | 'epicAt' | 'eta'>;
+
+/** A subtask run of an epic, with the columns its task's status and estimate are worked out from. */
+export type EpicTaskRun = StoredStateColumns &
+  Pick<RunEntity, 'id' | 'key' | 'status' | 'taskId' | 'eta' | 'mergeOutcome' | 'currentStep'>;
 
 /** What the estimate of one run is worked out from. */
 interface EtaFacts {
@@ -34,8 +38,9 @@ export function storedEta(column: string | null, now: number): RunEta | undefine
 
 /**
  * The one place a run's estimate is stored, on the run's own row (kept figures, rule 20): the keeper that works it out
- * reads the facts here and keeps the result here. The write is not a change of the run's state; it tells the live side
- * that the `eta` column changed, so the run list, the run page and the backlog page re-read what shows it.
+ * reads the facts here, with an epic's subtask runs, and keeps the result here. The write is not a change of the run's
+ * state; it tells the live side that the `eta` column changed, so the run list, the run page and the backlog page re-read
+ * what shows it.
  */
 @Injectable()
 export class RunEtaStore {
@@ -70,12 +75,34 @@ export class RunEtaStore {
     };
   }
 
-  /** Stores the estimate, or null for a run that has none, when it differs from the one stored, and tells the live side. */
-  async keep(run: Pick<EtaRun, 'id' | 'key' | 'eta'>, eta: RunEta | null): Promise<void> {
+  /**
+   * Stores the estimate, or null for a run that has none, when it differs from the one stored, and tells the live side.
+   * Resolves true when it wrote the estimate, false when the stored one was already the same.
+   */
+  async keep(run: Pick<EtaRun, 'id' | 'key' | 'eta'>, eta: RunEta | null): Promise<boolean> {
     const text = eta === null ? null : JSON.stringify(eta);
-    if (text === run.eta) return;
+    if (text === run.eta) return false;
     await this.dataSource.getRepository(RunEntity).update({ id: run.id }, { eta: text });
     this.runs.notify(run.key, ['eta']);
+    return true;
+  }
+
+  /** The subtask runs of an epic, with what their tasks' status and estimates are worked out from. */
+  async tasksOf(epicId: number): Promise<EpicTaskRun[]> {
+    return this.dataSource.getRepository(RunEntity).find({
+      select: {
+        id: true,
+        key: true,
+        status: true,
+        taskId: true,
+        eta: true,
+        state: true,
+        stateReason: true,
+        mergeOutcome: true,
+        currentStep: true,
+      },
+      where: { parentRunId: epicId },
+    });
   }
 
   /** The earliest entry into the current step among the run's recorded visits, else the start of its current visit. */

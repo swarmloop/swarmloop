@@ -233,7 +233,6 @@ export class RunQueriesService {
       documents: this.documents,
       commands: this.commands,
       pipeline: this.pipeline,
-      config: this.config,
       clock: this.clock,
       etaSummary: this.etaSummary,
     };

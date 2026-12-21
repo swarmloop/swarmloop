@@ -37,6 +37,8 @@ function heardRun(id: number, implementMinutes: number, mergeOutcome: string | n
     doneAt: run.createdAt,
     parentRunId: null,
     epicAt: null,
+    backlogId: null,
+    mergeOk: false,
     mergeOutcome,
     finalFigures: null,
     spentUsd: 0,
