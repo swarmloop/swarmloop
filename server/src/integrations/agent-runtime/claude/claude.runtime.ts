@@ -107,6 +107,13 @@ const CLAUDE_CONTEXT_TOKENS: ReadonlyMap<string, number> = new Map([
   ['claude-haiku-5-5', 1_000_000],
 ]);
 
+/**
+ * A line that Claude Code adds to a description: `Generated with [Claude Code](<url>)` or `Generated with Claude Code`,
+ * with or without the robot sign in front. The line break that ends it goes with it; at the end of the text, the one
+ * before it.
+ */
+const SIGNATURE_LINE = /^[ \t]*(?:\u{1F916}[ \t]*)?Generated with (?:\[Claude Code\]\([^)\s]*\)|Claude Code)[ \t\r]*$/u;
+
 const HOOK_DIR = '.claude';
 
 export class ClaudeRuntime extends AbstractAgentRuntime {
@@ -223,6 +230,14 @@ export class ClaudeRuntime extends AbstractAgentRuntime {
       { path: `${HOOK_DIR}/settings.json`, content: `${JSON.stringify(settings, null, 2)}\n`, mode: 0o644 },
       { path: `${HOOK_DIR}/${DENY_BACKGROUND_HOOK}`, content: DENY_BACKGROUND_SCRIPT, mode: 0o755 },
     ];
+  }
+
+  /** The text without the signature lines, every other line as it is. It does not trim; the caller does. */
+  override withoutSignature(text: string): string {
+    return text
+      .split('\n')
+      .filter((line) => !SIGNATURE_LINE.test(line))
+      .join('\n');
   }
 
   protected override appendPrintFlags(args: string[], input: AgentPrintInput): void {

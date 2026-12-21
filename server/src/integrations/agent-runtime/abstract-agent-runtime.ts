@@ -89,6 +89,10 @@ export abstract class AbstractAgentRuntime implements AgentRuntime {
     return [];
   }
 
+  withoutSignature(text: string): string {
+    return text;
+  }
+
   efforts(_model: string): readonly Effort[] {
     return [];
   }
