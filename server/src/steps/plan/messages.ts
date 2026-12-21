@@ -165,7 +165,7 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
       call: { purpose: 'answer-person' },
     });
     const reply = launched.resultValue as PlanReplyResult;
-    return { reply, applied: await conversation.applyReply(ctx, reply, reason) };
+    return { reply, applied: await conversation.applyReply(ctx, reply, reason, sections.mechanisms) };
   });
   const { reply, applied } = answered;
   await takeMessages(deps, run.key, pending, reply, parent !== null);

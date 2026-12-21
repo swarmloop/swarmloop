@@ -53,6 +53,7 @@ import { HOST_VISIT, isModelOutage, ModelHostUnavailable } from '../limits/model
 import { ResultInvalid } from '../questions/answer-errors';
 import { answerErrorsDocument } from '../questions/stored-answer-errors';
 import { planErrors } from './answer-checks/plan-errors';
+import type { MechanismName } from './answer-checks/mechanism-errors';
 import { buildRevision, keepGoneRevisions } from './plan-revision';
 import type { KeepLine } from '../prompts/keep-lines';
 import { withAdditions } from '../requirement-reads/requirement-additions';
@@ -241,9 +242,15 @@ export class PlanConversation {
 
   /**
    * Checks the plan of a reply as a first plan, adds its requirements, records the reply with the revision it made and
-   * returns what the plan step writes. A reply with no plan and no requirements keeps the stored plan.
+   * returns what the plan step writes. A reply with no plan and no requirements keeps the stored plan. `mechanisms` is the
+   * list of the stored research result, the caller holds it already.
    */
-  async applyReply(ctx: ModelStepContext, reply: PlanReplyResult, reason: string): Promise<AppliedReply> {
+  async applyReply(
+    ctx: ModelStepContext,
+    reply: PlanReplyResult,
+    reason: string,
+    mechanisms: MechanismName[],
+  ): Promise<AppliedReply> {
     const list = await ctx.reread(ARTIFACTS.requirementList);
     const grown = withAdditions(list ?? [], reply.requirements ?? []);
     const grew = grown.length > (list?.length ?? 0);
@@ -252,7 +259,7 @@ export class PlanConversation {
       return { outputs: [] };
     }
     const stored = await this.startedGraph(ctx);
-    const coverage = grown.length > 0 ? await this.checkedCoverage(ctx, reply, grown, stored) : null;
+    const coverage = grown.length > 0 ? await this.checkedCoverage(ctx, reply, grown, stored, mechanisms) : null;
     const final = coverage?.value ?? reply;
     const kept = [
       ...(grew ? [{ artifact: ARTIFACTS.requirementList, value: grown }] : []),
@@ -306,6 +313,7 @@ export class PlanConversation {
     reply: PlanReplyResult,
     grown: Requirement[],
     stored: StoredGraph | null,
+    mechanisms: MechanismName[],
   ) {
     const run = ctx.opened.run;
     const limits = await this.limits(run);
@@ -313,7 +321,6 @@ export class PlanConversation {
     const coverage = (await ctx.reread(ARTIFACTS.requirementCoverage)) ?? [];
     const names = checkedRepoNames((await ctx.reread(ARTIFACTS.repos)) ?? []);
     const docs = await this.docs.ofRun(run.key);
-    const mechanisms = (await ctx.reread(ARTIFACTS.researchResult))?.mechanisms ?? [];
     return correctCoverage(
       ctx,
       {
