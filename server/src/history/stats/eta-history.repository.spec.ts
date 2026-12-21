@@ -4,7 +4,7 @@ import type { FigureRun, FinalFigures } from '../figures/final-figures';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunEntity } from '../runs/run.entity';
 import { RunRepository } from '../runs/run.repository';
-import { RunWaitLog } from '../waits/run-wait.log';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { RunWaitEntity } from '../waits/run-wait.entity';
 import { StepStatEntity } from './step-stat.entity';
 
@@ -18,10 +18,9 @@ describe('EtaHistoryRepository', () => {
       const runs = db.app.get(RunRepository);
       const source = db.app.get(DataSource);
       const patch = (key: string, set: Partial<RunEntity>) => source.getRepository(RunEntity).update({ key }, set);
-      /** The wait log looks at a run once it changed; that must end before the run is made done by hand. */
       const open = async (key: string, target = '/t') => {
         const run = await runs.openWaiting(key, target);
-        await db.app.get(RunWaitLog).idle();
+        await backgroundWork.settled();
         return run;
       };
       const plain = ['old', 'mid', 'new'];

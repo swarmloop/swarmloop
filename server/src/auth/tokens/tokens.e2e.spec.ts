@@ -8,7 +8,6 @@ import { UserSettingRepository } from '../../history/accounts/user-setting.repos
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { writeRunState } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
-import { CommandService } from '../../pipeline/commands/command.service';
 import { createTestApp, type TestApp } from '../../testing/test-app';
 import {
   child,
@@ -33,7 +32,7 @@ describe('personal tokens', () => {
   });
 
   afterEach(async () => {
-    await app.app.get(CommandService).idle();
+    await app.settled();
     await app.close();
   });
 

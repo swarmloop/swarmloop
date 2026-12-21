@@ -6,7 +6,6 @@ import { join } from 'path';
 import { LiveGateway } from '../../api/live.gateway';
 import { ConnectionsService } from '../connections/connections.service';
 import { HostAppsService } from '../oauth/host-apps.service';
-import { CommandService } from '../../pipeline/commands/command.service';
 import { FAKE_MODEL_KEY } from '../../testing/env.spec-helpers';
 import { git } from '../../testing/git-fixture';
 import { createTestApp, type TestApp } from '../../testing/test-app';
@@ -386,8 +385,7 @@ describe('login and the auth guard', () => {
         startedBy?: string;
       };
     expect((await flowOf()).startedBy).toBe('ann');
-    await app.app.get(CommandService).idle();
-    await app.pipeline.whenIdle('proj-1');
+    await app.settled();
   });
 });
 

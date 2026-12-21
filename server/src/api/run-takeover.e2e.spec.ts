@@ -24,6 +24,12 @@ describe('a person takes over a run recorded as machine', () => {
   beforeEach(async () => {
     app = await createTestApp();
     await app.app.get(UserSettingRepository).save('ann', { agents: AGENTS });
+    // The takeover is stored when the command is accepted, whatever its handler answers, so each handler answers at once
+    // and no run is left for app.settled() to wait for.
+    const commands = app.app.get(CommandService);
+    commands.register('resume', () => Promise.resolve(undefined));
+    commands.register('replay', () => Promise.resolve(undefined));
+    commands.register('rebase', () => Promise.resolve(undefined));
   });
 
   afterEach(async () => {
@@ -64,7 +70,7 @@ describe('a person takes over a run recorded as machine', () => {
       headers: { ...(await app.personToken(who)), 'content-type': 'application/json', ...headers },
       body: '{}',
     });
-    await app.app.get(CommandService).idle();
+    await app.settled();
     return response;
   };
 

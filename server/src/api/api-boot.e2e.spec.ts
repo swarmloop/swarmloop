@@ -10,8 +10,7 @@ import { STEPS, type StepName } from '../contract/steps/steps';
 import { CommandEntity } from '../history/entities';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
-import { CommandService } from '../pipeline/commands/command.service';
-import { PipelineService } from '../pipeline/pipeline.service';
+import { backgroundWork } from '../core/runtime/background-work';
 import { SandboxService } from '../sandbox/sandbox.service';
 import { StepKernel } from '../steps/step-kernel';
 import { StepRegistry } from '../steps/step.registry';
@@ -86,8 +85,7 @@ describe('the API server boot', () => {
       await storeRun(runs, run);
 
       await app.init();
-      await module.get(CommandService).idle();
-      await module.get(PipelineService).whenIdle(KEY);
+      await backgroundWork.settled();
 
       const command = await module
         .get(DataSource)

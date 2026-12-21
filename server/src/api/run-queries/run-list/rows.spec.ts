@@ -1,4 +1,3 @@
-import { FinalFiguresStore } from '../../../history/figures/final-figures.store';
 import 'reflect-metadata';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { mkdtemp } from 'fs/promises';
@@ -15,7 +14,7 @@ import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { VisitRepository } from '../../../history/visits/visit.repository';
-import { RunWaitLog } from '../../../history/waits/run-wait.log';
+import { backgroundWork } from '../../../core/runtime/background-work';
 import { LiveHub } from '../../../live/live.hub';
 import { LiveWatches } from '../../../live/watch-registry';
 import type { LiveChange } from '../../../live/change';
@@ -77,10 +76,23 @@ const taskIn = (backlogId: number, milestoneId: number | null, runKey: string | 
   createdAt: NOW,
 });
 
-/** The meter of the app's database, once the wait log has looked at every change so far: its reads are not part of what a spec measures. */
-async function settledMeter(app: { get<T>(token: new (...args: never[]) => T): T }) {
-  await app.get(RunWaitLog).idle();
-  await app.get(FinalFiguresStore).idle();
+/** Yields to the event loop until only the held command's owner is left, bounded as `untilRunningShown` is; its reads are not part of what a spec measures. */
+async function untilOnlyHeldCommandLeft(): Promise<void> {
+  for (let turn = 0; turn < 100_000; turn += 1) {
+    if (backgroundWork.left().every((owner) => owner === 'CommandService')) return;
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  throw new Error(
+    `the background work did not settle around the held command; left: ${backgroundWork.left().join(', ')}`,
+  );
+}
+
+/** The meter of the app's database, once the background work has settled: its reads are not part of what a spec measures. */
+async function settledMeter(
+  app: { get<T>(token: new (...args: never[]) => T): T },
+  wait: () => Promise<void> = () => backgroundWork.settled(),
+) {
+  await wait();
   return meterDatabase(app.get(DataSource));
 }
 
@@ -111,8 +123,8 @@ describe('RunListRows', () => {
       const child = await runOf(app, SEEDED.open);
       await storeRun(app.get(RunRepository), child);
       app.get(LiveHub).changed(runChanged(child.key));
-      // The wait log looks at the change on its own; the update no longer waits for it, so it ends before the measure.
-      await app.get(RunWaitLog).idle();
+      // The background work of the change settles before the measure; the update itself does not wait for it.
+      await backgroundWork.settled();
       return meter.measure(() => rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock))));
     }
 
@@ -274,16 +286,19 @@ describe('RunListRows', () => {
         const commands = app.get(CommandService);
         commands.register('answer', () => held.then(() => null));
         await commands.accept('answer', SEEDED.plain, {});
-        const meter = await settledMeter(app);
-        const update = await meter.measure(() => rows.update([], new PhaseTimes(app.get(Clock))));
-        const fresh = (await freshView(app)).runs;
-        for (const row of update.result.rows) expect(row).toEqual(fresh.find((entry) => entry.key === row.key));
-        expect(update.result.read).toContain(SEEDED.plain);
-        // The old assertion (none) passed only because the old meter missed statements the runner had cached (measured
-        // on 4b56a035 with the cache bypassed: one read): the one read is the requirements of the claimed run.
-        expect(update.sources.filter((source) => source.includes('"documents"'))).toHaveLength(1);
-        release();
-        await commands.idle();
+        try {
+          const meter = await settledMeter(app, untilOnlyHeldCommandLeft);
+          const update = await meter.measure(() => rows.update([], new PhaseTimes(app.get(Clock))));
+          const fresh = (await freshView(app)).runs;
+          for (const row of update.result.rows) expect(row).toEqual(fresh.find((entry) => entry.key === row.key));
+          expect(update.result.read).toContain(SEEDED.plain);
+          // The old assertion (none) passed only because the old meter missed statements the runner had cached (measured
+          // on 4b56a035 with the cache bypassed: one read): the one read is the requirements of the claimed run.
+          expect(update.sources.filter((source) => source.includes('"documents"'))).toHaveLength(1);
+        } finally {
+          release();
+        }
+        await backgroundWork.settled();
       }));
 
     it('runs the same statements when the kept runs double', async () => {
@@ -406,7 +421,7 @@ describe('RunListRows', () => {
   it('reads the cost of an open run on each read, and takes that of a done run from its stored figures', () =>
     withApp(async (app) => {
       await seedRuns(app, 10);
-      await app.get(RunWaitLog).idle();
+      await backgroundWork.settled();
       const rows = app.get(RunListRows);
       const costOf = async (key: string) => (await rows.read()).view.runs.find((run) => run.key === key)?.usd;
       const calls = app.get(AgentCallRepository);
@@ -424,7 +439,7 @@ describe('RunListRows', () => {
   it('works out the figures of a done run that has none when it reads it', () =>
     withApp(async (app) => {
       await seedRuns(app, 10);
-      await app.get(RunWaitLog).idle();
+      await backgroundWork.settled();
       const rows = app.get(RunListRows);
       await seedCall(app.get(AgentCallRepository), { runKey: SEEDED.done, usd: 2 });
       await app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = $1`, [SEEDED.done]);
@@ -458,7 +473,7 @@ describe('RunListRows', () => {
       await commands.accept('answer', SEEDED.plain, {});
       await same();
       release();
-      await commands.idle();
+      await backgroundWork.settled();
       await same();
 
       await app.get(VisitRepository).finishVisit(await runOf(app, SEEDED.plain), {

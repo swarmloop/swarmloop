@@ -6,7 +6,6 @@ import { join } from 'path';
 import { DataSource } from 'typeorm';
 import type { ConnectionsView } from '../../contract/api';
 import { GitAuthError } from '../../core/errors/swarmloop-error';
-import { CommandService } from '../../pipeline/commands/command.service';
 import { Reconciler } from '../../pipeline/reconciler/reconciler';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { RemoteRepositories } from '../../steps/prepare/remote-repositories.service';
@@ -468,8 +467,7 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
       body: JSON.stringify({ key: 'proj-9', prompt: 'Ship it', projects: ['demo'] }),
     });
     expect(created.status).toBeLessThan(300);
-    await app.app.get(CommandService).idle();
-    await app.pipeline.whenIdle('proj-9');
+    await app.settled();
     const stateOf = async () =>
       (await (await fetch(`${app.url}/runs/proj-9`, { headers: { cookie } })).json()) as {
         state: string;
@@ -482,8 +480,7 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
 
     failing = false;
     await app.app.get(Reconciler).resumeWaits();
-    await app.app.get(CommandService).idle();
-    await app.pipeline.whenIdle('proj-9');
+    await app.settled();
     expect((await stateOf()).state).not.toBe('waiting');
   });
 
@@ -496,8 +493,7 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
       headers: { cookie: alice, 'content-type': 'application/json' },
       body: JSON.stringify({ key: 'proj-1', prompt: 'Ship it', projects: ['demo'] }),
     });
-    await app.app.get(CommandService).idle();
-    await app.pipeline.whenIdle('proj-1');
+    await app.settled();
     await (await registry().forRun('alice', 'github')).byName('github').readCurrentUser();
 
     const secrets = [...new Set(fake.secrets)];

@@ -35,6 +35,7 @@ import { REBASE_JOURNAL, parseJournal } from '../../git/rebase';
 import { featureWorktree, git, hostFetch } from '../../testing/runs.spec-helpers';
 import { storeRun } from '../../testing/store-run.spec-helpers';
 import { CommandService } from '../../pipeline/commands/command.service';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { PERSON_RESUME } from '../../pipeline/commands/resume-sender';
 import { writeRunState } from '../../history/run-state';
 import { REASON } from '../../contract/reasons/reason-words';
@@ -157,8 +158,7 @@ describe('pipeline step', () => {
         return { key, status: 'started' };
       });
       await commands.submit('resume', key, { ...PERSON_RESUME });
-      await commands.idle();
-      await app.get(PipelineService).whenIdle(key);
+      await backgroundWork.settled();
       expect(action).toHaveBeenCalledWith(key, false, false, false, false, 'MR has conflicts');
       expect(JSON.parse((await runs.findRun(key))?.stateReason ?? '{}').code).not.toBe(REASON.loopLimit);
     } finally {
