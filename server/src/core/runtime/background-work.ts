@@ -1,7 +1,10 @@
-/** A piece of background work that the register counts until it settles, with the owner that tracks it. */
+/** A piece of background work that the register counts until it settles or is dropped, with the owner that tracks it. */
 interface Entry {
   readonly owner: WorkOwner;
-  readonly done: Promise<unknown>;
+  /** Resolves when the work settles or the register drops it. It never rejects. */
+  readonly gone: Promise<void>;
+  /** Ends the entry's waits. */
+  readonly release: () => void;
 }
 
 type Matches = (entry: Entry) => boolean;
@@ -21,13 +24,27 @@ class BackgroundWork {
 
   /** Counts the promise as work until it settles. The register forgets a rejection; the caller still gets it. */
   track<T>(owner: WorkOwner, promise: Promise<T>): Promise<T> {
-    const entry: Entry = { owner, done: promise };
+    let release: () => void = () => undefined;
+    const gone = new Promise<void>((resolve) => (release = resolve));
+    const entry: Entry = { owner, gone, release };
     this.entries.add(entry);
     const forget = (): void => {
       this.entries.delete(entry);
+      release();
     };
     void promise.then(forget, forget);
     return promise;
+  }
+
+  /**
+   * Drops every counted promise, for a process that died with work still running: the waits pending on it end, and a
+   * promise that settles later changes nothing. Returns the owners that held work, as `left()` gives them.
+   */
+  abandon(): string[] {
+    const names = this.left();
+    for (const entry of this.entries) entry.release();
+    this.entries.clear();
+    return names;
   }
 
   /**
@@ -57,7 +74,7 @@ class BackgroundWork {
   private async drain(matches: Matches): Promise<void> {
     let pending = this.entriesWhere(matches);
     while (pending.length > 0) {
-      await Promise.allSettled(pending.map((entry) => entry.done));
+      await Promise.all(pending.map((entry) => entry.gone));
       pending = this.entriesWhere(matches);
     }
   }
