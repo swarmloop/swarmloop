@@ -231,4 +231,41 @@ describe('ClaudeRuntime', () => {
       expect(runtime.homeFiles().length).toBeGreaterThan(0);
     });
   });
+
+  describe('signature lines', () => {
+    it('drops the signed link line at the end of the text', () => {
+      expect(
+        runtime.withoutSignature('- [x] tested\n🤖 Generated with [Claude Code](https://claude.com/claude-code)'),
+      ).toBe('- [x] tested');
+    });
+
+    it('drops the line in a text with CRLF line ends and keeps the other lines', () => {
+      expect(runtime.withoutSignature('- [x] tested\r\n🤖 Generated with Claude Code\r\n- [ ] documented')).toBe(
+        '- [x] tested\r\n- [ ] documented',
+      );
+    });
+
+    it('drops the plain forms, with or without the robot sign', () => {
+      expect(runtime.withoutSignature('Generated with Claude Code\n- [x] tested')).toBe('- [x] tested');
+      expect(runtime.withoutSignature('🤖 Generated with Claude Code\n- [x] tested')).toBe('- [x] tested');
+      expect(runtime.withoutSignature('🤖 Generated with [Claude Code](https://example.com)\n- [x] tested')).toBe(
+        '- [x] tested',
+      );
+    });
+
+    it('drops the line with surrounding spaces and keeps the other lines as they are', () => {
+      const text = '## Summary\n  🤖  Generated with Claude Code  \n\n- [x] tested\n  indented line';
+      expect(runtime.withoutSignature(text)).toBe('## Summary\n\n- [x] tested\n  indented line');
+    });
+
+    it('keeps a line that only mentions the signature', () => {
+      const text = 'Generated with Claude Code is in the notes.\nSee [the page](https://example.com).';
+      expect(runtime.withoutSignature(text)).toBe(text);
+    });
+
+    it('returns a text without the line as it is', () => {
+      const text = '- [x] tested\n\n- [ ] documented\n';
+      expect(runtime.withoutSignature(text)).toBe(text);
+    });
+  });
 });

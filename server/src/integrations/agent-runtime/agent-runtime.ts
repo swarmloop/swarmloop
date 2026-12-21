@@ -115,6 +115,8 @@ export interface AgentRuntime {
   printArgs(input: AgentPrintInput): string[];
   /** Files written into the CLI home before every print launch. */
   homeFiles(): HomeFile[];
+  /** The text without the runtime's own signature lines, every other line as it is. It does not trim. */
+  withoutSignature(text: string): string;
   /** The levels this CLI supports for a model. None when it has no way to set one. */
   efforts(model: string): readonly Effort[];
   /** The launch with the level applied to arguments that are already built. */
