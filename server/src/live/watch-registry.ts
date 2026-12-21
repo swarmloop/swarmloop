@@ -35,9 +35,9 @@ interface Held {
   ready: boolean;
   gone: boolean;
   /** The calls of this watch run one after another, so its parts keep their order. */
-  tail: Promise<void>;
+  tail: Promise<unknown>;
   /** The call that has not started yet. A call asked for before it starts reads the answer as of its own start, so it is this one. */
-  queued: Promise<void> | null;
+  queued: Promise<boolean> | null;
 }
 
 /** The names whose watches are held for each query; every other name holds one watch for each socket. */
@@ -78,11 +78,14 @@ export class LiveWatches {
     this.definitions.set(name, definition);
   }
 
-  /** Starts a watch, replacing the socket's watch of the same name (and query for `runs` and `step`), and sends the whole view. */
-  watch(socketId: string, name: string, query: unknown): Promise<void> {
+  /**
+   * Starts a watch, replacing the socket's watch of the same name (and query for `runs` and `step`), and sends the whole
+   * view. Resolves true when a part was sent to the socket, false when none was.
+   */
+  watch(socketId: string, name: string, query: unknown): Promise<boolean> {
     const socket = this.sockets.get(socketId);
     if (!socket || !this.definitions.has(name)) {
-      return Promise.resolve();
+      return Promise.resolve(false);
     }
     const watches = this.held.get(socketId) ?? new Map<string, Held>();
     this.held.set(socketId, watches);
@@ -146,7 +149,7 @@ export class LiveWatches {
    * One call of a watch's definition after the calls before it: the whole view until one was sent, then what changed.
    * A call asked for while another waits to start is that one, so a slow read never leaves a queue behind it.
    */
-  private step(watch: Held): Promise<void> {
+  private step(watch: Held): Promise<boolean> {
     if (watch.queued) {
       return watch.queued;
     }
@@ -159,10 +162,10 @@ export class LiveWatches {
     return call;
   }
 
-  private async send(watch: Held): Promise<void> {
+  private async send(watch: Held): Promise<boolean> {
     const definition = this.definitions.get(watch.name);
     if (watch.gone || !definition) {
-      return;
+      return false;
     }
     const { login } = watch.socket;
     try {
@@ -170,7 +173,7 @@ export class LiveWatches {
         ? await definition.next(watch.query, login, watch.kept)
         : await definition.first(watch.query, login);
       if (!result || watch.gone) {
-        return;
+        return false;
       }
       watch.kept = result.state;
       watch.ready = true;
@@ -179,8 +182,10 @@ export class LiveWatches {
         part: result.part,
       };
       watch.socket.emit(watch.name, payload);
+      return true;
     } catch (error) {
       this.logger.error(`watch ${watch.name} failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+      return false;
     }
   }
 }
