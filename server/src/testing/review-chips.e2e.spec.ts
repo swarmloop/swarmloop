@@ -83,7 +83,7 @@ async function playRound(round: ReviewRound, blocks?: BlockAgentRunner): Promise
 
     round.release();
     await finished;
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     return { during, after: await chips() };
   } finally {
     await flow.close();

@@ -2,7 +2,6 @@ import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { CommandService } from '../pipeline/commands/command.service';
 import { parseSubtasks, type Subtask } from '../contract/steps/subtask';
 import { FetchFailed } from '../core/errors/swarmloop-error';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
@@ -61,15 +60,11 @@ describe('a task merges with the method the repository allows', () => {
       );
 
     async function pass(): Promise<void> {
-      await flow.app.app.get(CommandService).idle();
-      await flow.app.pipeline.whenIdle(KEY);
+      await flow.app.settled();
       await flow.app.pipeline.step('implement', KEY);
-      await flow.app.app.get(CommandService).idle();
+      await flow.app.settled();
       await flow.tick();
-      await flow.app.app.get(CommandService).idle();
-      for (const item of parseSubtasks(await documents().latestBody(KEY, 'subtasks'))) {
-        await flow.app.pipeline.whenIdle(`${KEY}-${item.id}`);
-      }
+      await flow.app.settled();
     }
 
     async function start(repoFiles?: Record<string, string>): Promise<void> {
