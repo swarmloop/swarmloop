@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In } from 'typeorm';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { DocumentRepository } from '../documents/document.repository';
 import { MERGE_REQUEST, mergeRequestUrls } from '../documents/merge-request-blocks';
 import { RunEntity } from '../runs/run.entity';
@@ -28,6 +29,7 @@ function waitsClosed(figures: FinalFigures): boolean {
 @Injectable()
 export class FinalFiguresStore implements OnModuleDestroy {
   private readonly listeners: ((run: SeenRun, figures: FinalFigures | null) => void)[] = [];
+  private readonly work = backgroundWork.owner('FinalFiguresStore');
   private tail: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -54,13 +56,13 @@ export class FinalFiguresStore implements OnModuleDestroy {
     for (const listener of [...this.listeners]) listener(run, made);
   }
 
-  /** Resolves when the figures queued so far are worked out and stored: the end of the chain that closing also awaits. */
-  idle(): Promise<unknown> {
-    return this.tail;
+  /** Resolves when the figures queued so far are worked out and stored, figures queued meanwhile included. */
+  idle(): Promise<void> {
+    return this.work.settled();
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.tail;
+    await this.work.settled();
   }
 
   /** The figures of the done runs among `runs`, by run key. A run that is not done has none. */
@@ -81,7 +83,7 @@ export class FinalFiguresStore implements OnModuleDestroy {
 
   private enqueue<T>(work: () => Promise<T>): Promise<T> {
     const next = this.tail.then(work);
-    this.tail = next.catch(() => undefined);
+    this.tail = this.work.track(next.catch(() => undefined));
     return next;
   }
 
