@@ -10,6 +10,7 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { LiveHub } from '../../live/live.hub';
 import { save } from '../../testing/runs.spec-helpers';
 import { CommandService } from './command.service';
+import { backgroundWork } from '../../core/runtime/background-work';
 
 const SCOPE = 'repositories:alice';
 
@@ -32,7 +33,7 @@ describe('CommandService, commands of no run', () => {
       const run = await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
 
       const command = await commands.acceptScoped('create-repository', SCOPE, { name: 'shop' }, { actor: 'alice' });
-      await commands.idle();
+      await backgroundWork.settled();
 
       const stored = await testApp.get(CommandRepository).find(command.id);
       expect(stored).toMatchObject({ runId: null, scope: SCOPE, actor: 'alice', state: 'succeeded' });
@@ -66,7 +67,7 @@ describe('CommandService, commands of no run', () => {
       });
 
       const command = await commands.acceptScoped('remote-refresh', SCOPE, { host: 'gitlab' }, { actor: 'alice' });
-      await commands.idle();
+      await backgroundWork.settled();
 
       expect(ended).toEqual([
         {
@@ -99,7 +100,7 @@ describe('CommandService, commands of no run', () => {
 
       const first = await commands.acceptScoped('create-repository', SCOPE, { name: 'shop' }, options);
       const again = await commands.acceptScoped('create-repository', SCOPE, { name: 'shop' }, options);
-      await commands.idle();
+      await backgroundWork.settled();
 
       expect(again.id).toBe(first.id);
       expect(handler).toHaveBeenCalledTimes(1);
@@ -108,6 +109,8 @@ describe('CommandService, commands of no run', () => {
       ).rejects.toBeInstanceOf(UnprocessableEntityException);
       const elsewhere = await commands.acceptScoped('create-repository', 'repositories:bob', { name: 'shop' }, options);
       expect(elsewhere.id).not.toBe(first.id);
+      // The command of the other scope ends before the app closes, so none queries a closed database.
+      await backgroundWork.settled();
     } finally {
       await testApp.close();
     }
@@ -120,7 +123,7 @@ describe('CommandService, commands of no run', () => {
       commands.register('create-repository', async () => ({ name: 'shop' }));
       const mine = await commands.acceptScoped('create-repository', SCOPE, {}, { actor: 'alice' });
       const open = await commands.acceptScoped('create-repository', 'repositories:', {}, { actor: null });
-      await commands.idle();
+      await backgroundWork.settled();
 
       expect(await commands.view(mine.id, 'alice')).toEqual({
         commandId: mine.id,
@@ -160,7 +163,7 @@ describe('CommandService, commands of no run', () => {
       commands.register('create-repository', jest.fn());
 
       await commands.recover();
-      await commands.idle();
+      await backgroundWork.settled();
 
       const repository = second.get(CommandRepository);
       expect((await repository.find(waitingId))?.state).toBe('succeeded');

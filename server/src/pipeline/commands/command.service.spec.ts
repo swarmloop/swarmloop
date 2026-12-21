@@ -17,6 +17,7 @@ import { writeRunState } from '../../history/run-state';
 import { save } from '../../testing/runs.spec-helpers';
 import { seededBoot } from '../../api/runs-boot.spec-helpers';
 import { CommandService } from './command.service';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { RunStop } from '../../agent/run/stop';
 import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
 import { missingCredential } from '../../config/agents/agents';
@@ -28,7 +29,7 @@ import { fakeConnection } from '../../testing/fakes/fake-connection';
 
 /** The commands the test started end before the app closes, so none queries a closed database. */
 async function closed(testApp: Awaited<ReturnType<typeof app>>): Promise<void> {
-  await testApp.get(CommandService).idle();
+  await backgroundWork.settled();
   await testApp.close();
 }
 
@@ -183,7 +184,7 @@ describe('CommandService', () => {
       commands.register('resume', async () => started);
 
       await commands.submit('resume', 'proj-1', {}, { idempotencyKey: 'quiet' });
-      await commands.idle();
+      await backgroundWork.settled();
 
       expect(ended).toEqual([]);
     } finally {
@@ -205,7 +206,7 @@ describe('CommandService', () => {
       commands.register('resume', jest.fn().mockRejectedValue(error));
       const submitted = commands.submit('resume', 'proj-1', {}, { idempotencyKey: 'failing' });
       await expect(submitted).rejects.toBe(error);
-      await commands.idle();
+      await backgroundWork.settled();
       const stored = await testApp
         .get(CommandRepository)
         .latestByKeyPrefix((await testApp.get(RunRepository).findRun('proj-1'))?.id as number, 'failing');
@@ -243,7 +244,7 @@ describe('CommandService', () => {
       const commands = testApp.get(CommandService);
       commands.register('resume', jest.fn().mockRejectedValue(runBusy('proj-1')));
       const { command } = await commands.accept('resume', 'proj-1', {});
-      await commands.idle();
+      await backgroundWork.settled();
 
       const read = await commands.outcome(command).catch((error: unknown) => error);
 
@@ -464,9 +465,9 @@ describe('CommandService', () => {
       });
 
       await commands.recover();
-      await commands.idle();
+      await backgroundWork.settled();
       await commands.recover();
-      await commands.idle();
+      await backgroundWork.settled();
 
       expect(ran).toEqual([['proj-1', { prompt: 'go' }, { commandId: acceptedId, actor: null }]]);
       expect((await second.get(CommandRepository).find(acceptedId))?.state).toBe('succeeded');
@@ -495,7 +496,7 @@ describe('CommandService', () => {
       commands.register('resume', handler);
 
       await commands.recover();
-      await commands.idle();
+      await backgroundWork.settled();
 
       const stored = await second.get(CommandRepository).find(lostId);
       expect(stored?.state).toBe('failed');
@@ -529,7 +530,7 @@ describe('CommandService', () => {
       });
 
       await commands.recover();
-      await commands.idle();
+      await backgroundWork.settled();
 
       expect(ran).toEqual(['proj-1']);
       expect((await second.get(CommandRepository).find(rebaseId))?.state).toBe('succeeded');
@@ -556,7 +557,7 @@ describe('CommandService', () => {
       const commands = second.get(CommandService);
 
       await commands.recover();
-      await commands.idle();
+      await backgroundWork.settled();
 
       const stored = await second.get(CommandRepository).find(removedId);
       expect(stored?.state).toBe('failed');
@@ -590,7 +591,7 @@ describe('CommandService', () => {
 
       await commands.recover();
       expect(second.get(RunStop).halted('proj-1')).toBe(true);
-      await commands.idle();
+      await backgroundWork.settled();
 
       expect(ran).toHaveLength(1);
       expect((await second.get(CommandRepository).find(stopId))?.state).toBe('succeeded');
@@ -672,7 +673,7 @@ describe('CommandService', () => {
         });
 
         await commands.submit('resume', 'proj-1', { n: 1 }, { idempotencyKey: 'one' });
-        await commands.idle();
+        await backgroundWork.settled();
 
         expect(heldWhileSecondWaits).toEqual(['start 1']);
         expect(events).toEqual(['start 1', 'end 1', 'start 2', 'end 2']);
@@ -707,9 +708,31 @@ describe('CommandService', () => {
         expect(events).toEqual(['resume start', 'stop']);
         release.open();
         await resume;
-        await commands.idle();
+        await backgroundWork.settled();
 
         expect(events).toEqual(['resume start', 'stop', 'resume end']);
+      } finally {
+        await closed(testApp);
+      }
+    });
+
+    it('counts a Stop as background work until it ends, while the queue holds nothing', async () => {
+      const testApp = await app('stop-counted');
+      try {
+        await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+        const commands = testApp.get(CommandService);
+        const release = gate();
+        commands.register('stop', async () => {
+          await release.opened;
+          return { key: 'proj-1', status: 'stopped' };
+        });
+
+        await commands.accept('stop', 'proj-1', {}, { idempotencyKey: 'stop' });
+        expect(backgroundWork.left()).toContain('CommandService');
+        release.open();
+        await backgroundWork.settled();
+
+        expect(backgroundWork.left()).toEqual([]);
       } finally {
         await closed(testApp);
       }
