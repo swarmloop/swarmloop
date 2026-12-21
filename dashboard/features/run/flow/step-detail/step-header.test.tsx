@@ -177,34 +177,52 @@ describe('StepHeader', () => {
   });
 
   it('shows the kind, model and mode of an agent step', () => {
-    header({
-      view: stepView({
-        descriptor: {
-          name: 'implement',
-          kind: 'agent',
-          agent: { runtime: 'claude', model: 'opus', mode: 'agent', tools: 'write', timeLimitMs: 1, session: 'fresh' },
-        },
-      }),
+    const view = stepView({
+      descriptor: {
+        name: 'implement',
+        kind: 'agent',
+        agent: { runtime: 'claude', model: 'opus', mode: 'agent', tools: 'write', timeLimitMs: 1, session: 'fresh' },
+      },
+      visits: [visitView({ model: null })],
     });
+    header({ view, visit: view.visits[0], attempt: 0, attempts: 1 });
 
     expect(screen.getByText('model')).toBeInTheDocument();
     expect(screen.getByText('opus')).toHaveStyle({ fontFamily: 'var(--font-mono)' });
     expect(screen.queryByText(/agent/)).not.toBeInTheDocument();
   });
 
+  const claude = {
+    name: 'implement',
+    kind: 'agent' as const,
+    agent: {
+      runtime: 'claude',
+      model: 'claude-opus-5-5',
+      mode: 'agent' as const,
+      tools: 'write' as const,
+      timeLimitMs: 1,
+      session: 'fresh' as const,
+    },
+  };
+
+  describe('model', () => {
+    it('shows the model the visit ran on before the descriptor model', () => {
+      const view = stepView({ descriptor: claude, visits: [visitView({ model: 'claude-haiku-5-5' })] });
+      header({ view, visit: view.visits[0], attempt: 0, attempts: 1 });
+
+      expect(screen.getByText('claude-haiku-5-5')).toBeInTheDocument();
+      expect(screen.queryByText('claude-opus-5-5')).toBeNull();
+    });
+
+    it('shows the descriptor model while the visit runs and has no model yet', () => {
+      const view = stepView({ descriptor: claude, visits: [visitView({ model: null })] });
+      header({ view, visit: view.visits[0], attempt: 0, attempts: 1 });
+
+      expect(screen.getByText('claude-opus-5-5')).toBeInTheDocument();
+    });
+  });
+
   describe('effort', () => {
-    const claude = {
-      name: 'implement',
-      kind: 'agent' as const,
-      agent: {
-        runtime: 'claude',
-        model: 'claude-opus-5-5',
-        mode: 'agent' as const,
-        tools: 'write' as const,
-        timeLimitMs: 1,
-        session: 'fresh' as const,
-      },
-    };
     const shown = (fields: Parameters<typeof visitView>[0]) => {
       const view = stepView({ descriptor: claude, visits: [visitView(fields)] });
       header({ view, visit: view.visits[0], attempt: 0, attempts: 1 });
@@ -293,6 +311,7 @@ describe('StepHeader', () => {
         kind: 'agent',
         agent: { runtime: 'claude', model: 'opus', mode: 'agent', tools: 'write', timeLimitMs: 1, session: 'fresh' },
       },
+      visits: [visitView({ model: null })],
     });
     header({ view, visit: view.visits[0], attempt: 0, attempts: 1 });
 

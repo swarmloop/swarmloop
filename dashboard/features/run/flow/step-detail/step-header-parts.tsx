@@ -89,7 +89,7 @@ export function Description({
   );
 }
 
-/** The start of the figures line: the model of an agent step with its runtime on hover, its effort and the reviewers of code review. */
+/** The start of the figures line: the model of an agent step with its runtime on hover, its effort and the reviewers of code review. The visit's model comes first: it is the model the visit ran on, and null while the visit runs, so the descriptor's model shows then. */
 export function ModelFigures({
   descriptor: { agent, reviewers },
   visit,
@@ -102,7 +102,7 @@ export function ModelFigures({
     <>
       {agent ? (
         <Tooltip title={`Runs on ${agent.runtime}`}>
-          <Figure word="model" text={agent.model} />
+          <Figure word="model" text={visit?.model ?? agent.model} />
         </Tooltip>
       ) : null}
       {effort ? <Figure word="effort" text={effort} /> : null}

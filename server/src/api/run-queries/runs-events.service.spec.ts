@@ -73,4 +73,25 @@ describe('run events api', () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it('shows a step the model its run resolves: the stored choice first, the env default without one', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-runs-events-'));
+    const app = await seededBoot(root);
+    try {
+      const runs = app.get(RunRepository);
+      await save(runs, 'proj-9', 'commit', 'waiting');
+      const queries = app.get(RunQueriesService);
+      const envModel = (await queries.step('proj-9', 'implement')).descriptor.agent?.model;
+      expect(envModel).toBeTruthy();
+      await runs.change('proj-9', (run) => {
+        run.agents = { main: { implement: [{ runtime: 'claude', model: 'stored-model' }] } };
+      });
+      const stored = await queries.step('proj-9', 'implement');
+      expect(stored.descriptor.agent?.model).toBe('stored-model');
+      expect(stored.descriptor.agent).toMatchObject({ role: 'implement', tier: 'main' });
+    } finally {
+      await app.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
