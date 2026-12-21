@@ -46,6 +46,8 @@ async function world(
   options: Parameters<typeof createFlowHarness>[1] = {},
 ) {
   const flow = await createFlowHarness(KEY, { blocks, ...options });
+  // The pauses of the pipeline's CI watch and of the infra probes are fake time, so a settle does not wait them out.
+  flow.fastWaits();
   const app = flow.app;
   const runs = app.app.get(RunRepository);
   const documents = app.app.get(DocumentRepository);
@@ -80,8 +82,7 @@ async function finish(app: TestApp, id: string, iid: number): Promise<void> {
 }
 
 async function settle(app: TestApp): Promise<void> {
-  await app.app.get(CommandService).idle();
-  await app.pipeline.whenIdle(KEY);
+  await app.settled();
 }
 
 /** Every task of the split run is merged: a, b and c, one after the other as their dependencies allow. */
