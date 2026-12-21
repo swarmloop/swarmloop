@@ -1,7 +1,9 @@
 import { DataSource } from 'typeorm';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { LiveHub } from '../../live/live.hub';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { seedCall } from '../agent-calls/agent-call.spec-helpers';
+import { readFinalFigures } from '../figures/final-figures';
 import { FinalFiguresStore } from '../figures/final-figures.store';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunEntity } from '../runs/run.entity';
@@ -21,7 +23,7 @@ async function setup() {
     const { state, stateReason } = stateColumns(run, { status, reason });
     await dataSource.getRepository(RunEntity).update({ key: run.key }, { status, state, stateReason });
     hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
-    await log.idle();
+    await backgroundWork.settled();
   };
   const stretches = async () => (await waitsOfRuns(dataSource.manager, [run.id])).get(run.id) ?? [];
   return { db, dataSource, hub, log, run, move, stretches };
@@ -106,7 +108,7 @@ describe('RunWaitLog', () => {
         .getRepository(RunEntity)
         .update({ key: run.key }, { status: 'waiting', state, stateReason, currentStep: 'implement', stepStartedAt });
       hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
-      await log.idle();
+      await backgroundWork.settled();
 
       expect(heard.at(-1)).toEqual({ currentStep: 'implement', stepStartedAt, state });
       expect(await stretches()).toHaveLength(1);
@@ -135,7 +137,7 @@ describe('RunWaitLog', () => {
 
         await seedCall(calls, { runKey: run.key, usd: 5 });
         hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
-        await log.idle();
+        await backgroundWork.settled();
 
         expect(await storedOf(dataSource, run.key)).toMatchObject({ usd: 2 });
         await log.onModuleDestroy();
@@ -161,7 +163,7 @@ describe('RunWaitLog', () => {
         expect(await storedOf(dataSource, run.key)).toBeNull();
 
         hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
-        await log.idle();
+        await backgroundWork.settled();
 
         const stored = await dataSource.getRepository(RunEntity).findOneByOrFail({ key: run.key });
         const figures = JSON.parse(stored.finalFigures as string) as { usd: number; waits: { to: string | null }[] };
@@ -189,7 +191,7 @@ describe('RunWaitLog', () => {
         await seedCall(db.app.get(AgentCallRepository), { runKey: run.key, usd: 5 });
         await runs.change(run.key, (row) => writeRunState(row, { status: 'done' }));
         hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
-        await log.idle();
+        await backgroundWork.settled();
 
         expect(await storedOf(dataSource, run.key)).toMatchObject({ usd: 7 });
         await log.onModuleDestroy();
@@ -207,7 +209,7 @@ describe('RunWaitLog', () => {
       const before = await dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id });
       hub.onChanged((change) => notices.push(change.key));
       hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
-      await log.idle();
+      await backgroundWork.settled();
       expect(notices).toEqual([run.key]);
       expect(await dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id })).toEqual(before);
       await log.onModuleDestroy();
@@ -226,15 +228,28 @@ describe('RunWaitLog', () => {
       let release: () => void = () => undefined;
       const held = new Promise<void>((resolve) => (release = resolve));
       const record = (log as unknown as { record: (...args: unknown[]) => Promise<unknown> }).record.bind(log);
+      // The run is done once the first write is in, and the change of that is queued from inside the first change.
+      let changed = false;
       jest.spyOn(log as unknown as { record: () => Promise<unknown> }, 'record').mockImplementation(async (...args) => {
         await held;
-        return record(...args);
+        const seen = await record(...args);
+        if (!changed) {
+          changed = true;
+          const { state, stateReason } = stateColumns(run, { status: 'done' });
+          await dataSource.getRepository(RunEntity).update({ key: run.key }, { status: 'done', state, stateReason });
+          hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
+        }
+        return seen;
       });
       hub.changed({ kind: 'run', key: run.key, columns: ['state'] });
       expect(await stretches()).toEqual([]);
       release();
-      await log.idle();
+      await backgroundWork.settled();
       expect(await stretches()).toHaveLength(1);
+      expect(await stretches()).toMatchObject([{ kind: 'person', endedAt: expect.any(String) }]);
+      expect(
+        readFinalFigures(await dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id })),
+      ).not.toBeNull();
       await log.onModuleDestroy();
     } finally {
       await db.close();
@@ -249,7 +264,7 @@ describe('RunWaitLog', () => {
         .update({ key: run.key }, { status: 'waiting', stateReason: '{"code":"NEEDS_ANSWERS","message":"x"}' });
       const fresh = new RunWaitLog(dataSource, db.clock, db.app.get(FinalFiguresStore));
       fresh.onApplicationBootstrap();
-      await fresh.idle();
+      await backgroundWork.settled();
       expect(await stretches()).toMatchObject([{ kind: 'person', code: 'NEEDS_ANSWERS', endedAt: null }]);
     } finally {
       await db.close();

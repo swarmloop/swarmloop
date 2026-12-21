@@ -5,6 +5,7 @@ import { join } from 'path';
 import { DataSource } from 'typeorm';
 import type { OverviewView, RunsView } from '../../../contract/api';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
+import { backgroundWork } from '../../../core/runtime/background-work';
 import { BacklogTurnEntity } from '../../../history/backlog/planner.entities';
 import { RunEntity } from '../../../history/entities';
 import { RunRepository } from '../../../history/runs/run.repository';
@@ -290,6 +291,20 @@ describe('KeptOverview', () => {
       expect(counts).toBe(1);
       expect(kept.figures(QUERY)?.day).toBe('2026-11-11');
       expect(answer()).toEqual(await fresh());
+
+      // The next day's count ends by moving the kept figures to the day after: that move starts a count from inside it.
+      let nested = false;
+      kept.onCounted(() => {
+        if (nested) return;
+        nested = true;
+        clock.advance(DAY_MS);
+        void kept.move([]);
+      });
+      clock.advance(DAY_MS);
+      await kept.move([]);
+      await backgroundWork.settled();
+
+      expect(kept.figures(QUERY)?.day).toBe('2026-11-13');
     }));
 
   it('keeps the keys of a move whose read failed for the next move, with the figures as they were', () =>
