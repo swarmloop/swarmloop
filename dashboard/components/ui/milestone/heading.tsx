@@ -2,21 +2,27 @@ import type { ReactElement } from 'react';
 import type { OverviewMilestonePick, OverviewScope } from '@contract/api';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { MilestoneSwitch } from '../progress/milestone-switch';
+import { MilestoneSwitch, type ItemsPill } from '../progress/milestone-switch';
 import { StateChips } from './state-chips';
+
+const ITEMS_LINE = 'Tasks with no milestone. They start only when you start them or move them into a milestone.';
 
 interface MilestoneHeadingProps {
   scope: OverviewScope;
   /** The picked milestone; null is All milestones, which shows the backlog's name and no goal. */
   pick: OverviewMilestonePick | null;
   onSelect: (number: number | 'all') => void;
+  /** The Backlog items pill, given on the Backlog page only; when it is picked the heading names the items. */
+  items?: ItemsPill;
 }
 
-/** The milestone pills over the milestone's title and goal (the backlog's name for All milestones), then three state chips. */
-export function MilestoneHeading({ scope, pick, onSelect }: MilestoneHeadingProps): ReactElement {
+/** The milestone pills over the milestone's title and goal (the backlog's name for All milestones, Backlog items when picked), then three state chips. */
+export function MilestoneHeading({ scope, pick, onSelect, items }: MilestoneHeadingProps): ReactElement {
+  const itemsPicked = items?.selected === true;
+  const line = itemsPicked ? ITEMS_LINE : pick?.goal;
   return (
     <Box component="section" aria-label="Milestone heading" sx={{ display: 'grid', gap: 1.5, minWidth: 0 }}>
-      <MilestoneSwitch scope={scope} selected={pick} onSelect={onSelect} />
+      <MilestoneSwitch scope={scope} selected={pick} onSelect={onSelect} items={items} />
       <Typography
         component="h1"
         sx={{
@@ -27,9 +33,9 @@ export function MilestoneHeading({ scope, pick, onSelect }: MilestoneHeadingProp
           overflowWrap: 'anywhere',
         }}
       >
-        {pick?.title ?? scope.backlog}
+        {itemsPicked ? 'Backlog items' : (pick?.title ?? scope.backlog)}
       </Typography>
-      {pick === null ? null : (
+      {line === undefined ? null : (
         <Typography
           color="text.secondary"
           sx={{
@@ -43,7 +49,7 @@ export function MilestoneHeading({ scope, pick, onSelect }: MilestoneHeadingProp
             overflow: 'hidden',
           }}
         >
-          {pick.goal}
+          {line}
         </Typography>
       )}
       <StateChips scope={scope} />

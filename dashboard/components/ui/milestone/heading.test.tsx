@@ -72,6 +72,22 @@ describe('MilestoneHeading', () => {
     expect(unchecked).not.toBe(dotOf({ repositories: 4, red: ['api'], green: 3, unchecked: 0 }));
   });
 
+  it('names Backlog items with its one line, and no goal, while the items pill is picked', () => {
+    render(
+      <MilestoneHeading
+        scope={inshop}
+        pick={null}
+        onSelect={vi.fn()}
+        items={{ count: 2, selected: true, onSelect: vi.fn() }}
+      />,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Backlog items' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Tasks with no milestone. They start only when you start them or move them into a milestone.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Move the deals to the new CRM.')).not.toBeInTheDocument();
+  });
+
   it('shows Blocked with why and main not checked yet', () => {
     const scope: OverviewScope = {
       ...inshop,

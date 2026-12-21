@@ -25,6 +25,8 @@ export interface TaskLineProps {
   /** The task's place in its whole milestone group; given to the Up next rows, which can be dragged. */
   place?: DragTarget & { count: number };
   onDrop?: (id: string, target: DragTarget) => void;
+  /** The milestone's name the row shows after its slug, such as `M8`; given on All milestones only. */
+  milestone?: string;
 }
 
 /** The slug of the first task this one depends on that is not merged or skipped yet. */
@@ -83,6 +85,7 @@ export function TaskLine(props: TaskLineProps): ReactElement {
         title={task.title}
         href={`/runs/${task.key}`}
         slug={task.slug}
+        tag={props.milestone}
         icon={<RowIcon task={task} />}
         time={task.elapsedMs > 0 ? hoursMinutes(task.elapsedMs) : undefined}
         money={task.usd > 0 ? money(task.usd) : undefined}

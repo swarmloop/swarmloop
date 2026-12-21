@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -238,6 +238,62 @@ describe('BacklogScreen scenario', () => {
     expect(window.location.pathname).toBe(`/backlogs/${CRM}/chat`);
     expect(await screen.findByText('planner decided: Use cards only')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Decisions/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('BacklogScreen with Backlog items', () => {
+  mediaWidth(1280);
+
+  beforeEach(() => {
+    window.history.pushState(null, '', `/backlogs/${CRM}`);
+  });
+
+  const itemsView = () =>
+    crmView({
+      tasks: [
+        task({ slug: 'm1-task', key: 'm1-k', title: 'Milestone one task', milestone: 1, status: 'waiting' }),
+        task({ slug: 'open-item', key: 'open-k', title: 'Open item', milestone: null, status: 'waiting', position: 1 }),
+        task({
+          slug: 'merged-item',
+          key: 'merged-k',
+          title: 'Merged item',
+          milestone: null,
+          status: 'merged',
+          runKey: 'merged-run',
+          mergedAt: '2026-12-01T10:00:00Z',
+          position: 2,
+        }),
+      ],
+    });
+
+  it('picks Backlog items from its pill: the heading and its sections, with no progress card', async () => {
+    vi.mocked(getBacklog).mockResolvedValue(itemsView());
+    const user = userEvent.setup({ delay: null });
+    render(<BacklogScreen name={CRM} />, { wrapper: Wrapper });
+
+    await user.click(await screen.findByRole('button', { name: 'Backlog items 1' }));
+
+    expect(window.location.search).toBe('?milestone=items');
+    expect(screen.getByRole('button', { name: 'Backlog items 1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'All milestones' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('heading', { name: 'Backlog items' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Tasks with no milestone. They start only when you start them or move them into a milestone.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Milestone progress' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Accept M/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Tasks 2' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'UP NEXT' })).getByText('Open item')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'MERGED' })).getByText('Merged item')).toBeInTheDocument();
+    expect(screen.queryByText('Milestone one task')).not.toBeInTheDocument();
+  });
+
+  it('has no Backlog items pill for a backlog with no task without a milestone, and the word items falls back', async () => {
+    window.history.pushState(null, '', `/backlogs/${CRM}?milestone=items`);
+    render(<BacklogScreen name={CRM} />, { wrapper: Wrapper });
+
+    expect(await screen.findByRole('heading', { name: 'Sales pipeline' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Backlog items/ })).not.toBeInTheDocument();
   });
 });
 
