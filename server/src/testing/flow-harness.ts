@@ -96,7 +96,9 @@ interface FlowHarness {
   begin(step: 'plan' | 'merge-request' | 'pipeline', options?: { spentUsd?: number }): Promise<RunEntity>;
   /** A new commit on the feature branch, pushed; the run's pipeline ref and review report stand for it. Returns its sha. */
   recommit(): Promise<string>;
-  /** One reconciler pass: the fake clock moves by the reconcile interval, then every pass of a tick runs. */
+  /** One reconciler pass without the wait: the fake clock moves by the reconcile interval, then every pass of a tick runs. A spec that holds work on purpose ticks with this. */
+  reconcile(): Promise<void>;
+  /** One reconciler pass, then the wait until the work it started has ended. */
   tick(): Promise<void>;
   /** Waits until the commands a tick accepted are done or have handed their run to a step. A spec that holds starts does not call it. */
   settle(): Promise<void>;
@@ -239,7 +241,7 @@ async function bootFlowHarness(
       await seedGates(harness, run, feature);
       return git(tree, ['rev-parse', 'HEAD']);
     },
-    tick: async () => {
+    reconcile: async () => {
       harness.app.clock.advance(RECONCILE_MS);
       sandbox.elapse(RECONCILE_MS);
       const reconciler = harness.app.app.get(Reconciler);
@@ -249,6 +251,9 @@ async function bootFlowHarness(
       await reconciler.resumeSubtaskParents();
       await reconciler.watchMerges();
       await reconciler.reconcileCommands();
+    },
+    tick: async () => {
+      await harness.reconcile();
       await harness.app.settled();
     },
     settle: () => commandsStarted(harness.app.app.get(CommandRepository), (key) => harness.app.pipeline.claimed(key)),
