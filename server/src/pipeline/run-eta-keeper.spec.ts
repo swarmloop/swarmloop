@@ -85,10 +85,13 @@ async function setup(samples: number[] = [10, 20, 30]) {
   db.app.get(LiveHub).onChanged((change) => {
     if (change.kind === 'run') notices.push({ key: change.key, columns: [...change.columns] });
   });
-  /** Hears a run as the wait log hears it, after its change is stored. */
-  const hearId = async (id: number) => {
+  /** Hears a run as the wait log hears it, after its change is stored, without waiting for the keeper. */
+  const fire = async (id: number) => {
     const row = await source.getRepository(RunEntity).findOneByOrFail({ id });
     listeners.forEach((listener) => listener(row, null));
+  };
+  const hearId = async (id: number) => {
+    await fire(id);
     await keeper.idle();
   };
   const heard = () => hearId(run.id);
@@ -173,6 +176,7 @@ async function setup(samples: number[] = [10, 20, 30]) {
     stored,
     storedOf,
     heard,
+    fire,
     hearDone,
     at,
   };
@@ -402,6 +406,51 @@ describe('RunEtaKeeper', () => {
         expect(notices.map((notice) => notice.key)).not.toContain('run-2');
         await keeper.onModuleDestroy();
       } finally {
+        await db.close();
+      }
+    });
+
+    it("waits in idle() for the epic's second pass that a subtask's new estimate queues", async () => {
+      const { db, source, keeper, run, planEpic, workingRun, fire, storedOf } = await setup();
+      const store = db.app.get(RunEtaStore);
+      const tasksOf = store.tasksOf.bind(store);
+      let reachedSecond!: () => void;
+      const reached = new Promise<void>((resolve) => (reachedSecond = resolve));
+      let openGate!: () => void;
+      const gate = new Promise<void>((resolve) => (openGate = resolve));
+      let calls = 0;
+      try {
+        await planEpic(run, [task('a')]);
+        await workingRun(run);
+        const subtask = await db.app.get(RunRepository).openSubtask(`${run.key}-a`, run.id, 'a');
+        const working = stateColumns(subtask, { status: 'running' });
+        await source
+          .getRepository(RunEntity)
+          .update({ id: subtask.id }, { ...working, currentStep: 'implement', stepStartedAt: db.clock.iso() });
+        // The first pass of the epic is the one `hear` queues; the second is the one the subtask's new estimate queues.
+        jest.spyOn(store, 'tasksOf').mockImplementation(async (epicId) => {
+          calls += 1;
+          if (calls === 2) {
+            reachedSecond();
+            await gate;
+          }
+          return tasksOf(epicId);
+        });
+
+        await fire(subtask.id);
+        let settled = false;
+        const idle = keeper.idle().then(() => {
+          settled = true;
+        });
+        await reached;
+
+        expect(settled).toBe(false);
+        openGate();
+        await idle;
+        expect(await storedOf(run)).toEqual(estimate(db, seedLeft + next));
+        await keeper.onModuleDestroy();
+      } finally {
+        openGate();
         await db.close();
       }
     });
