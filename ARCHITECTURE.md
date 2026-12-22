@@ -176,7 +176,7 @@ The tables of allowed returns and jumps are the only place a route is decided.
     On the server, every piece of work that runs after the call that started it runs through the register in `core/runtime`.
     `app.settled()` waits until the register is empty, work started by that work included.
     On the dashboard, the one settled-page rule in `contract/settled` is used by the renderer's capture and by the browser tests.
-    The app marks the document `aria-busy` while any read is in flight.
+    The app marks the body `aria-busy` while any read is in flight.
     A spec reads that state and never a component's own door, and [tests, CI and releases](architecture/tests-ci-and-releases.md) says how.
 
 ---

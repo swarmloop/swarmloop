@@ -72,13 +72,13 @@ describe('ThemeRegistry busy mark', () => {
       </ThemeRegistry>,
     );
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(document.documentElement).toHaveAttribute('aria-busy', 'true');
+    expect(document.body).toHaveAttribute('aria-busy', 'true');
 
     answer.resolve('done');
     await act(() => vi.advanceTimersByTimeAsync(0));
 
     expect(screen.getByText('success')).toBeTruthy();
-    expect(document.documentElement).not.toHaveAttribute('aria-busy');
+    expect(document.body).not.toHaveAttribute('aria-busy');
   });
 
   it('clears the mark when the registry unmounts while a query still fetches', async () => {
@@ -88,10 +88,10 @@ describe('ThemeRegistry busy mark', () => {
       </ThemeRegistry>,
     );
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(document.documentElement).toHaveAttribute('aria-busy', 'true');
+    expect(document.body).toHaveAttribute('aria-busy', 'true');
 
     unmount();
 
-    expect(document.documentElement).not.toHaveAttribute('aria-busy');
+    expect(document.body).not.toHaveAttribute('aria-busy');
   });
 });

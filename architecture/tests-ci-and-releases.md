@@ -27,7 +27,7 @@ Rule 23.
 - Every browser test calls `settledPage(page)` after each navigation or action, and before it reads or measures.
 - `settledPage(page)` is the one settled-page rule in `contract/settled` that the capture also uses, as [checks and the project environment](checks-and-the-project-environment.md) describes.
 - It checks that the page has no failed answer, no element marked `aria-busy`, every font face the page asked for loaded or failed, and the boxes of the page's landmarks equal over two animation frames.
-- The app marks the document `aria-busy` while any read is in flight, from the live bridge, `api()` and the QueryClient, so a page with a read in flight is not settled.
+- The app marks the body `aria-busy` while any read is in flight, from the live bridge, `api()` and the QueryClient, so a page with a read in flight is not settled.
 - When the wait runs out, the error names the owners of the work left as `still running: <owners>`, and `app.settled()` gives up on a real timer that counts from the start of each test, just under the test timeout.
 - The lint rules that hold this fail a call of a component's door in a spec, a new `idle`, `settled` or `whenIdle` method in product code, and a `boundingBox` or `screenshot` call in a browser test with no `settledPage` before it in the same test.
 - The wait rules of `eslint/eslint.spec-rules.mjs` keep sleeps and real timers out of specs, except the one in `test-app.ts`.

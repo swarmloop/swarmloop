@@ -72,7 +72,6 @@ export function ConfirmDialog({
         ) : null}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2, justifyContent: 'space-between', flexWrap: phone ? 'wrap' : undefined }}>
-        {/* eslint-disable-next-line jsx-a11y/no-autofocus -- Cancel takes focus first, so Enter never confirms by accident */}
         <Button autoFocus onClick={close} disabled={busy}>
           Cancel
         </Button>
