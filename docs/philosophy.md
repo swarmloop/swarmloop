@@ -33,7 +33,7 @@ When something fails, swarmloop looks for the cause and changes the design that 
 It does not raise a timeout, add a retry or special-case one name to make a failure go away.
 A wait for something outside swarmloop shows its next try, and a failure always ends in a state the flow already handles, so nothing needs a person to edit data.
 
-See [Waits, places and timers](../architecture/waits-places-and-timers.md), [Recovery after a crash or restart](../architecture/recovery-after-a-crash-or-restart.md) and [the decisions the model rests on](../ARCHITECTURE.md#part-4-decisions-2411-2012).
+See [Waits, places and timers](../architecture/waits-places-and-timers.md), [Recovery after a crash or restart](../architecture/recovery-after-a-crash-or-restart.md) and [the decisions the model rests on](../ARCHITECTURE.md#part-4-decisions-2411-2012-2212).
 
 ## Quality before speed
 

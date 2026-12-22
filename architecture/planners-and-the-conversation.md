@@ -7,7 +7,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   It writes the plan, answers a person's messages (a question gets a reply, a change gets a plan revision), and answers the questions of its steps.
   After implement has started, a change amends the plan: done items stay done and the work goes on, and a done run reopens when its plan changes.
 - **An epic's planner** also answers its child runs, looks at each merge, and turns gaps into tasks.
-- **The backlog planner** works in turns, woken by events: a person's message, a run's state, a merge, a milestone whose work is done (`milestone-ready`), `main` going red or green.
+  It also holds the stops of its child runs (its parts included).
+- **The backlog planner** works in turns, woken by events: a person's message, a run's stop, a merge, a milestone whose work is done (`milestone-ready`), `main` going red or green.
   It acts only through the actions and commands a person has: tasks, milestones, requirements, decisions, starting runs, messages to a run's planner.
   A turn that fails does not hold the backlog: its failure stays in the chat, the next message or event starts a new turn that takes over its items, and only Resume runs its own input again.
   One planner of a level runs at a time.
@@ -19,6 +20,16 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A turn writes no file and stores no transcript.
   A turn has its own time limit, and a turn stopped at it says so in the chat with the Resume line.
   A turn hands heavy reading (code, long briefs, logs, diffs) to read-only helpers and decides itself (so does every planner by default): its skill takes the shared text `Reading with a reader`: it hands the reading to the reader, reads itself only to settle a doubt, and checks a fact it acts on by its quote with one search.
+- **A stop has one holder.**
+  The nearest planner holds a run that cannot go on: an epic's part is held by its epic's planner, a backlog task's run by the backlog planner, and any other run by its own planner.
+  The holder gets one stop event per run visit, and its key names that visit, so one visit sends it once.
+  The event names the step, the code, the reason, the end of the failed step's log with how many lines were left out and where the whole is, and the heads of the repositories.
+  For a part and for a run with no backlog it is a chat entry of the kind `stop`; for a backlog task's run it is the backlog event `run-needs-person`, with the same facts.
+- **The holder acts on every run it holds, its parts included, with one set of actions:** resume, replay with an instruction, amend the plan (name a file, change an item), skip, answer, or a fix task.
+  A part's questions, hand-backs and `PIPELINE_UNFIXED` stay with the question chain of rule 8, not with this stop event.
+- **A planner that cannot clear a stop passes it on with its reason.**
+  Only then does the run read *needs you*.
+  A person holds a stop only for `SPEND_LIMIT`, a mockup OK that the person approves, and a pass-on with the planner's reason.
 - **A start only the owner takes is offered with a button.**
   The backlog planner never starts a milestone, the backlog or a task.
   It offers one with `offerRun` (a proposed milestone, whose first proposed one also carries Run backlog, or an idle task, whatever its milestone); the offer puts that start's button on its message and one click is the owner's own start, through the endpoint the button already uses.
