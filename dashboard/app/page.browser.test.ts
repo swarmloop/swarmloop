@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { collectApiAnswers, failedAnswers } from '../test/api-answers.spec-helpers';
+import { settledPage } from '@contract/settled/page';
 import { test } from '../test/renderer.spec-helpers';
 import { gotoAtSize } from '../test/worker-start.spec-helpers';
 
@@ -18,6 +18,7 @@ async function openOverview(page: Page, path: string, size: { width: number; hei
   const answered = page.waitForResponse((response) => response.url().includes('/swarmloop-api/overview'));
   await gotoAtSize(page, path, size);
   await answered;
+  await settledPage(page);
 }
 
 /** The heading and the progress card: side by side when the page's own area is wide, stacked and apart when it is narrow. */
@@ -40,8 +41,6 @@ async function expectHeadingAndProgress(page: Page, size: { width: number; besid
 async function expectOverviewFits(page: Page, size: { width: number; beside: boolean }): Promise<void> {
   const title = page.getByRole('heading', { level: 1, includeHidden: true });
   await expect(title).toBeVisible();
-  // The rest of the page draws from its other API answers, so it is judged once they have all arrived.
-  await page.waitForLoadState('networkidle');
   // The fixture API's active milestone of its first backlog.
   await expect(title).toHaveText('Record what the legacy system does');
   await expectHeadingAndProgress(page, size);
@@ -52,25 +51,22 @@ async function expectOverviewFits(page: Page, size: { width: number; beside: boo
 test('the overview heading is the milestone title and nothing is clipped at 1440x900 with the planner open', async ({
   page,
 }) => {
-  const responses = collectApiAnswers(page);
   await openOverview(page, '/?planner=', { width: 1440, height: 900 });
   // The open planner is a drawer over the page: the page does not move, so the card stays beside the heading.
   await expectOverviewFits(page, { width: 1440, beside: true });
-  expect(await failedAnswers(responses)).toEqual([]);
+  await settledPage(page);
 });
 
 test('the overview heading is the milestone title, over its progress card, and nothing is clipped at phone width', async ({
   page,
 }) => {
-  const responses = collectApiAnswers(page);
   await openOverview(page, '/', { width: 390, height: 844 });
   await expectOverviewFits(page, { width: 390, beside: false });
-  expect(await failedAnswers(responses)).toEqual([]);
+  await settledPage(page);
 });
 
 test('the overview heading sits beside its progress card at 1440x900 and nothing is clipped', async ({ page }) => {
-  const responses = collectApiAnswers(page);
   await openOverview(page, '/', { width: 1440, height: 900 });
   await expectOverviewFits(page, { width: 1440, beside: true });
-  expect(await failedAnswers(responses)).toEqual([]);
+  await settledPage(page);
 });

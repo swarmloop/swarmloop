@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { settledPage } from '@contract/settled/page';
 
 export const SIZES = [
   { name: 'desktop', width: 1440, height: 900 },
@@ -41,7 +42,7 @@ export const STATES = [
 
 /** The page reads and draws nothing cut: it is as wide as the window, and its steps board sits above its panel. */
 export async function expectNothingCut(page: Page, size: (typeof SIZES)[number]): Promise<void> {
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await settledPage(page);
   const { overflow, tall } = await page.evaluate(() => ({
     overflow: document.documentElement.scrollWidth - window.innerWidth,
     tall: document.documentElement.scrollHeight > window.innerHeight,
