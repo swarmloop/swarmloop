@@ -1,8 +1,10 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { SystemClock, Clock } from '../core/clock';
+import { RUNTIME_NAMES, runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';
 import { codeHostAdapters } from '../integrations/code-host/adapters';
-import { AppConfig, readEnv, type HostEnvKeys } from './env/env';
+import { issueTrackerAdapters } from '../integrations/issue-tracker/issue-tracker.registry';
+import { AppConfig, readEnv, type AdapterEnvKeys, type HostEnvKeys, type RuntimeEnv } from './env/env';
 import { DatabaseSecrets } from './env/database-secrets';
 import { DefaultsLayout } from './defaults/layout';
 import { envSchema } from './env/env.schema';
@@ -40,7 +42,7 @@ export class SwarmloopConfigModule {
         { provide: DefaultsLayout, useValue: DefaultsLayout.fromDefaultsFile() },
         {
           provide: AppConfig,
-          useFactory: (config: ConfigService) => new AppConfig(readEnv(config, hostEnvKeys())),
+          useFactory: (config: ConfigService) => new AppConfig(readEnv(config, hostEnvKeys(), adapterEnvKeys())),
           inject: [ConfigService],
         },
         DatabaseSecrets,
@@ -58,5 +60,14 @@ function hostEnvKeys(): HostEnvKeys {
       .sort((a, b) => a.pushOrder - b.pushOrder)
       .flatMap((adapter) => [adapter.baseKey, adapter.tokenKey]),
     login: codeHostAdapters().flatMap(({ clientEnvKeys }) => [clientEnvKeys.clientId, clientEnvKeys.clientSecret]),
+  };
+}
+
+/** The keys of the agent runtimes' credentials and of the issue trackers' connections, as their adapters list them. */
+function adapterEnvKeys(): AdapterEnvKeys {
+  return {
+    // The runtime interface lists its credential names as strings; the schema validates the same names.
+    runtime: RUNTIME_NAMES.flatMap((name) => runtimeFor(name).credentialNames) as (keyof RuntimeEnv)[],
+    tracker: issueTrackerAdapters().flatMap((adapter) => adapter.envKeys),
   };
 }
