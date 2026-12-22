@@ -1,4 +1,3 @@
-import { storeRun } from '../../testing/store-run.spec-helpers';
 import type { BacklogEventKind } from '../../contract/backlog/backlog';
 import { join } from 'path';
 import type { PipelineSnapshot } from '../../integrations/code-host/code-host';
@@ -6,6 +5,8 @@ import { ENVIRONMENT_BUILD } from '../../contract/states/environment-build';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { RunRepository } from '../../history/runs/run.repository';
+import { repositoryVisit } from '../../history/repository.spec-helpers';
+import { VisitRepository } from '../../history/visits/visit.repository';
 import { copyMainWithOrigin, git } from '../../testing/git-fixture';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { askedQuestion } from '../../steps/implement/split/questions';
@@ -30,6 +31,21 @@ async function withHarness(body: (harness: Harness) => Promise<void>): Promise<v
 
 async function events(h: Harness, id: number, kind: BacklogEventKind) {
   return (await h.backlogs.events(id, 100)).filter((event) => event.kind === kind);
+}
+
+/** Seeds the run `key` in the state `change` with a work tree that clones the main of `web`; returns the head the clone has. */
+async function seedEnded(h: Harness, key: string, change: Parameters<Harness['moveRun']>[1]) {
+  await h.seedDoneRun(key, []);
+  await h.moveRun(key, change);
+  const { clone } = copyMainWithOrigin(join(h.db.root, 'worktrees', key), 'web');
+  return `web=${git(clone, ['rev-parse', 'HEAD'])}`;
+}
+
+/** A finished visit of `step` whose error document is `body`, the text the failed step's window shows. */
+async function errorOf(h: Harness, key: string, step: string, body: string) {
+  const run = (await h.runs.findRun(key)) as NonNullable<Awaited<ReturnType<typeof h.runs.findRun>>>;
+  const document = { kind: 'error', fileName: 'error.md', body };
+  await h.db.app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step, document });
 }
 
 /** A failed pipeline of one run whose job `jobId` failed before the project's own steps ran. */
@@ -140,14 +156,87 @@ describe('BacklogEvents', () => {
       ]);
     }));
 
-  describe('the end a run-needs-person event reports', () => {
-    async function seedEnded(h: Harness, key: string, change: Parameters<Harness['moveRun']>[1]) {
-      await h.seedDoneRun(key, []);
-      await h.moveRun(key, change);
-      const { clone } = copyMainWithOrigin(join(h.db.root, 'worktrees', key), 'web');
-      return `web=${git(clone, ['rev-parse', 'HEAD'])}`;
-    }
+  it("sends run-needs-person once each for a task's failed run and its held run, with the end of the failed run", () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedTask(id, 'b', { runKey: 'b-1' });
+      await seedEnded(h, 'a-1', {
+        status: 'failed',
+        currentStep: 'implement',
+        reason: { code: 'GIT_RULES', message: 'the step broke' },
+      });
+      await errorOf(h, 'a-1', 'implement', 'the build broke');
+      await h.seedDoneRun('b-1', []);
+      await h.moveRun('b-1', {
+        status: 'waiting',
+        currentStep: 'plan',
+        reason: { code: 'GIT_RULES', message: 'refused' },
+      });
 
+      await h.tick();
+      await h.tick();
+
+      expect(await events(h, id, 'run-needs-person')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            facts: expect.objectContaining({
+              slug: 'a',
+              state: 'failed',
+              endRun: 'a-1',
+              endStep: 'implement',
+              endCode: 'GIT_RULES',
+              endReason: 'the step broke',
+              endLog: 'the build broke',
+            }),
+          }),
+          expect.objectContaining({ facts: expect.objectContaining({ slug: 'b', state: 'waiting', endRun: 'b-1' }) }),
+        ]),
+      );
+      expect(await events(h, id, 'run-needs-person')).toHaveLength(2);
+    }));
+
+  it('sends no run-needs-person for an epic that is blocked only by its parts', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', []);
+      await h.moveRun('a-1', {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: 'SUBTASK_BLOCKED', message: 'a part is blocked' },
+      });
+
+      await h.tick();
+      await h.tick();
+
+      expect(await events(h, id, 'run-needs-person')).toEqual([]);
+    }));
+
+  it("sends no run-needs-person for a held part, and holds its stop once in its epic's chat", () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', []);
+      await h.moveRun('a-1', {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: 'SUBTASK_BLOCKED', message: 'a part is blocked' },
+      });
+      await h.seedPart('a-1', 'p-1', { status: 'failed', currentStep: 'review' });
+
+      await h.tick();
+      await h.tick();
+
+      expect(await events(h, id, 'run-needs-person')).toEqual([]);
+      const { entries } = await h.db.app.get(PlanChatStore).read('a-1');
+      expect(entries).toMatchObject([{ kind: 'stop', from: 'review', link: 'p-1' }]);
+    }));
+
+  describe('the end a run-needs-person event reports', () => {
     it('names a failed run, its step, no code and the heads of its work trees, and reads them only for a new key', () =>
       withHarness(async (h) => {
         h.setMain('web');
@@ -166,44 +255,6 @@ describe('BacklogEvents', () => {
               endRun: 'a-1',
               endStep: 'implement',
               endCode: '',
-              endHeads: heads,
-            },
-          },
-        ]);
-      }));
-
-    it('names the first part that needs a person for an epic blocked by its parts', () =>
-      withHarness(async (h) => {
-        h.setMain('web');
-        const id = (await h.seedBacklog('one')).id as number;
-        await h.seedTask(id, 'a', { runKey: 'a-1' });
-        await seedEnded(h, 'a-1', {
-          status: 'waiting',
-          currentStep: 'implement',
-          reason: { code: 'SUBTASK_BLOCKED', message: 'a part is blocked' },
-        });
-        const epic = (await h.runs.findRun('a-1')) as NonNullable<Awaited<ReturnType<typeof h.runs.findRun>>>;
-        await h.seedDoneRun('p-1', []);
-        const heads = await seedEnded(h, 'p-2', {
-          status: 'waiting',
-          currentStep: 'code-review',
-          reason: { code: 'GIT_RULES', message: 'refused' },
-        });
-        for (const key of ['p-1', 'p-2']) {
-          const part = (await h.runs.findRun(key)) as NonNullable<Awaited<ReturnType<typeof h.runs.findRun>>>;
-          part.parentRunId = epic.id;
-          await storeRun(h.runs, part);
-        }
-
-        await h.tick();
-
-        expect(await events(h, id, 'run-needs-person')).toMatchObject([
-          {
-            facts: {
-              runKey: 'a-1',
-              endRun: 'p-2',
-              endStep: 'code-review',
-              endCode: 'GIT_RULES',
               endHeads: heads,
             },
           },

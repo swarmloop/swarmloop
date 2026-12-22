@@ -9,6 +9,7 @@ import { attachmentsDir, root } from '../history/files/run-paths';
 import { BacklogChatService } from '../api/backlogs/backlog-chat.service';
 import { BacklogChatRepository } from '../history/backlog/chat.repository';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
+import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { CheckCommandRepository } from '../history/commands/check-command.repository';
 import { CommandRepository } from '../history/commands/command.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
@@ -376,8 +377,8 @@ describe('the planner acts on a run of its backlog that waits for a person', () 
     expect(instructions).toBe('Remove the unused variable lintBroke.');
   });
 
-  it('resumes a blocked part of an epic, and the part goes on', async () => {
-    const { id, run } = await blockedTask('implement');
+  it("leaves a blocked part of an epic to the epic's planner: the backlog planner is not told of it and resumes nothing", async () => {
+    const { run } = await blockedTask('implement');
     run.epicAt = '2026-01-01T00:00:00.000Z';
     writeRunState(run, {
       status: 'waiting',
@@ -401,11 +402,12 @@ describe('the planner acts on a run of its backlog that waits for a person', () 
     await flow.backlog().scheduler.tick();
     await flow.app.settled();
 
-    const refused = (await backlogs().events(id, 100)).filter((event) => event.kind === 'command-refused');
-    expect(refused).toEqual([]);
-    const resumed = await flow.app.app.get(CommandRepository).latestOfType(part.id, 'resume');
-    expect(resumed).toMatchObject({ actor: OWNER, state: 'succeeded' });
-    expect(JSON.parse(resumed?.result ?? 'null')).toEqual({ value: { key: part.key, status: 'started' } });
+    // A part is held by its epic's planner: the backlog planner's turn never names it and no resume is sent for it.
+    expect(prompts.some((prompt) => prompt.includes(part.key))).toBe(false);
+    expect(await flow.app.app.get(CommandRepository).latestOfType(part.id, 'resume')).toBeNull();
+    // Its stop waits in the epic's plan chat, once.
+    const { entries } = await flow.app.app.get(PlanChatStore).read(run.key);
+    expect(entries).toMatchObject([{ kind: 'stop', role: 'planner', link: part.key }]);
   });
 });
 

@@ -64,45 +64,51 @@ describe('an agent that ends before its answer', () => {
   const resume = () => flow.app.app.get(CommandService).submit('resume', KEY, { ...PERSON_RESUME });
   const stored = async () => storedState((await flow.app.app.get(RunRepository).findRun(KEY))!);
 
-  it('exit 143 without a Stop waits as an outside wait, and the run goes on once its next try comes', async () => {
-    let launches = 0;
-    await start((answered) =>
-      Promise.resolve(
-        ++launches > 1
-          ? answered
-          : {
-              ...answered,
-              exitCode: 143,
-              signal: 'SIGTERM',
-              killReason: null,
-              responseText: '',
-              finishedAt: flow.app.clock.iso(),
-            },
-      ),
-    );
+  it.each([
+    ['SIGTERM', 143],
+    ['SIGHUP', 129],
+  ])(
+    'ended by %s (exit %i) without a Stop waits as an outside wait, and the run goes on once its next try comes',
+    async (signal, exitCode) => {
+      let launches = 0;
+      await start((answered) =>
+        Promise.resolve(
+          ++launches > 1
+            ? answered
+            : {
+                ...answered,
+                exitCode,
+                signal,
+                killReason: null,
+                responseText: '',
+                finishedAt: flow.app.clock.iso(),
+              },
+        ),
+      );
 
-    await resume();
-    await settle(flow.app);
+      await resume();
+      await settle(flow.app);
 
-    const run = (await flow.app.app.get(RunRepository).findRun(KEY))!;
-    const [visit] = await flow.app.app.get(VisitRepository).listStats(run.id);
-    expect(visit).toMatchObject({ step: 'implement' });
-    expect(visit.status).not.toBe('done');
-    const waiting = await stored();
-    expect(waiting).toMatchObject({ state: 'waiting', reason: { code: ERROR_CODES.HOST_UNAVAILABLE } });
-    expect(waiting.reason?.message).toContain('stopped from outside by SIGTERM');
-    const view = await flow.app.app.get(RunQueriesService).flow(KEY);
-    expect(view.currentStep).toBe('implement');
-    expect(view.stateReason?.retryAt).toBe(waiting.reason?.retryAt);
-    await assertSettled(flow.app);
+      const run = (await flow.app.app.get(RunRepository).findRun(KEY))!;
+      const [visit] = await flow.app.app.get(VisitRepository).listStats(run.id);
+      expect(visit).toMatchObject({ step: 'implement' });
+      expect(visit.status).not.toBe('done');
+      const waiting = await stored();
+      expect(waiting).toMatchObject({ state: 'waiting', reason: { code: ERROR_CODES.HOST_UNAVAILABLE } });
+      expect(waiting.reason?.message).toContain(`stopped from outside by ${signal}`);
+      const view = await flow.app.app.get(RunQueriesService).flow(KEY);
+      expect(view.currentStep).toBe('implement');
+      expect(view.stateReason?.retryAt).toBe(waiting.reason?.retryAt);
+      await assertSettled(flow.app);
 
-    flow.app.clock.advance(HOST_RETRY_MS);
-    await flow.app.app.get(Reconciler).resumeWaits();
-    await settle(flow.app);
+      flow.app.clock.advance(HOST_RETRY_MS);
+      await flow.app.app.get(Reconciler).resumeWaits();
+      await settle(flow.app);
 
-    expect(waitsOnMerge((await stored()).state, (await stored()).reason)).toBe(true);
-    await assertSettled(flow.app);
-  });
+      expect(waitsOnMerge((await stored()).state, (await stored()).reason)).toBe(true);
+      await assertSettled(flow.app);
+    },
+  );
 
   it('exit 139 ends by another signal: the run fails naming the signal, with Resume offered', async () => {
     await start((answered) =>

@@ -47,7 +47,7 @@ function Joined({ parts }: { parts: Part[] }): ReactElement {
   );
 }
 
-/** The line under the title: a run that needs you says its state in its tone; any other the step, time and cost, the cost in the money colour. An epic puts its task counts between its step and its cost. */
+/** The line under the title: a run that needs you or has failed says its state in its tone; any other the step, time and cost, the cost in the money colour. An epic puts its task counts between its step and its cost. */
 function RowFigures({
   run,
   view,
@@ -63,9 +63,8 @@ function RowFigures({
   totals: { durationMs: number; usd: number };
   extras: Part[];
 }): ReactElement {
-  if (needsYou(run)) {
-    const state = view.tone === 'error' ? `${view.word} · waits for you` : view.word;
-    return <Joined parts={[{ text: state, tip: view.tip, sx: { color: toneColor(view.tone) } }, ...extras]} />;
+  if (needsYou(run) || view.tone === 'error') {
+    return <Joined parts={[{ text: view.word, tip: view.tip, sx: { color: toneColor(view.tone) } }, ...extras]} />;
   }
   const lead = [{ text: step }, ...(figures ? [] : [{ text: hoursMinutes(totals.durationMs) }])];
   const cost = {

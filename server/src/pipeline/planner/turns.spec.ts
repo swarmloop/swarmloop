@@ -8,6 +8,8 @@ import type { PlanConversation } from '../../steps/shared/planning/plan-conversa
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
 import { closeSkippedQuestions } from './skipped-questions';
 import { PlannerTurns, type PlannerTurn } from './turns';
+import type { HeldTurn } from './stops/held-turn';
+import type { PlanReplyResult } from '../../agent-result/definitions/plan/reply';
 import { backgroundWork } from '../../core/runtime/background-work';
 
 const turn = (id: string, at: string): PlannerTurn => ({ id, at, text: `text of ${id}` });
@@ -233,6 +235,7 @@ function asked(
   reply: unknown,
   stored: Record<string, string> = {},
   run: Partial<RunEntity> = {},
+  heldTurn: Partial<HeldTurn> = {},
 ) {
   const held = [...entries];
   const prompts: string[] = [];
@@ -277,7 +280,15 @@ function asked(
     },
   };
   const clock = { now: () => 0, iso: () => '2026-01-01T00:01:00.000Z' };
-  const turns = new PlannerTurns(chat, documents, conversation, runs as unknown as RunRepository, clock);
+  const turns = new PlannerTurns(
+    chat,
+    documents,
+    conversation,
+    runs as unknown as RunRepository,
+    clock,
+    undefined,
+    heldTurn as HeldTurn,
+  );
   return { turns, held, prompts, stored, released, chat, documents };
 }
 
@@ -488,6 +499,96 @@ describe('PlannerTurns answering a step question', () => {
     expect(held.filter((entry) => entry.kind !== 'question')).toEqual([]);
     expect([...declined]).toEqual(['ask-1']);
     expect(turns.replying('run-1')).toBe(false);
+  });
+});
+
+/** A stop the planner of the run holds, for the run `link`, as the planner's plan chat keeps it. */
+const stop = (key: string, at: string): PlanChatEntry => ({
+  key,
+  role: 'planner',
+  kind: 'stop',
+  link: 'part-1',
+  text: `text of ${key}`,
+  at,
+  state: 'pending',
+});
+
+/** A held turn that gives `reply` for each stop, and takes the stop when it gives one, as the real one does. */
+function holderOf(reply: PlanReplyResult | null) {
+  return {
+    ask: jest.fn(async (_key: string, entry: PlanChatEntry) => {
+      if (reply) entry.state = 'taken';
+      return reply;
+    }),
+    act: jest.fn(async () => undefined),
+  };
+}
+
+describe('PlannerTurns holding a stop', () => {
+  const implementing = { currentStep: 'implement', workspace: 'ready', parentRunId: null } as RunEntity;
+
+  it('returns stop for a pending stop, oldest first against a message and a question, and leaves out a declined one', async () => {
+    const { turns } = asked(
+      [
+        question('ask-1', '2026-01-01T00:00:05.000Z'),
+        stop('stop-1', '2026-01-01T00:00:03.000Z'),
+        message('message-1', '2026-01-01T00:00:01.000Z'),
+      ],
+      null,
+      {},
+      {},
+      holderOf({ reply: 'Resuming.', resume: true }),
+    );
+    expect(await turns.next(implementing, new Set())).toBe('message');
+    expect(await turns.next(implementing, new Set(['message-1']))).toBe('stop');
+    expect(await turns.next(implementing, new Set(['message-1', 'stop-1']))).toBe('question');
+  });
+
+  it('acts on the oldest stop, one at a time, and passes over a stop it could not act on', async () => {
+    const holder = holderOf({ reply: 'Resuming.', resume: true });
+    const { turns } = asked(
+      [stop('stop-2', '2026-01-01T00:00:05.000Z'), stop('stop-1', '2026-01-01T00:00:01.000Z')],
+      null,
+      {},
+      {},
+      holder,
+    );
+    const declined = new Set<string>();
+    expect(await turns.hold('run-1', declined)).toBe(true);
+    expect(holder.ask.mock.calls[0]).toMatchObject(['run-1', { key: 'stop-1' }]);
+    expect(holder.act).toHaveBeenCalledWith('run-1', expect.objectContaining({ key: 'stop-1' }), {
+      reply: 'Resuming.',
+      resume: true,
+    });
+    expect(await turns.hold('run-1', declined)).toBe(true);
+    expect(holder.ask.mock.calls[1]).toMatchObject(['run-1', { key: 'stop-2' }]);
+    expect(await turns.hold('run-1', declined)).toBe(false);
+  });
+
+  it('leaves a stop with no usable reply pending, declined for this drive, and acts on nothing', async () => {
+    const holder = holderOf(null);
+    const { turns } = asked([stop('stop-1', '2026-01-01T00:00:01.000Z')], null, {}, {}, holder);
+    const declined = new Set<string>();
+    expect(await turns.hold('run-1', declined)).toBe(false);
+    expect(holder.act).not.toHaveBeenCalled();
+    expect(await turns.next(implementing, declined)).toBeNull();
+  });
+
+  it('declines a stop when no held turn is there, so a drive does not ask for it again', async () => {
+    const chat = { read: async () => ({ entries: [stop('stop-1', '2026-01-01T00:00:01.000Z')], revisions: [] }) };
+    const turns = new PlannerTurns(chat as unknown as PlanChatStore);
+    const declined = new Set<string>();
+    expect(await turns.hold('run-1', declined)).toBe(false);
+    expect(declined.has('stop-1')).toBe(true);
+  });
+
+  it('does not ask for a stop while another turn of the run runs', async () => {
+    const holder = holderOf({ reply: 'Done.' });
+    const { turns } = asked([stop('stop-1', '2026-01-01T00:00:01.000Z')], null, {}, {}, holder);
+    turns.offer('run-1', { id: 'other', at: '2026-01-01T00:00:00.000Z', text: '' });
+    turns.begin('run-1');
+    expect(await turns.hold('run-1', new Set())).toBe(false);
+    expect(holder.ask).not.toHaveBeenCalled();
   });
 });
 

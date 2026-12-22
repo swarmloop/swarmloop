@@ -144,7 +144,7 @@ export class AgentProcessRunner {
           return merged;
         }
         if (this.endedFromOutside(attempt, input.runKey)) {
-          // A container stopped from outside: relaunching into it only burns launches. The caller waits.
+          // A launch ended by a signal from outside: relaunching into it only burns launches. The caller waits.
           return merged;
         }
         const budget = {

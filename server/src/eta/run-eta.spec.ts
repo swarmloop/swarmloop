@@ -1,4 +1,4 @@
-import { TAKES_LONGER, WAITS_FOR_YOU } from '../contract/views/eta';
+import { HELD_BY_PLANNER, TAKES_LONGER, WAITS_FOR_YOU } from '../contract/views/eta';
 import { at, emptyTable, liveRun, MIN, NOW } from './eta.spec-helpers';
 import type { EtaTable } from './eta.types';
 import { leftAfter, recheckAt, runEta } from './run-eta';
@@ -53,6 +53,14 @@ describe('runEta', () => {
     const run = liveRun({ state: 'waiting', reason: { code: 'NEEDS_ANSWERS', message: 'x' } });
     expect(runEta(run, table(), NOW)).toEqual(WAITS_FOR_YOU);
     expect(runEta(liveRun({ state: 'stopped' }), table(), NOW)).toEqual(WAITS_FOR_YOU);
+  });
+
+  it('gives none to a failed run or a wait its planner holds, which reads as held', () => {
+    const held = { code: 'GIT_RULES', message: 'x' };
+    expect(runEta(liveRun({ state: 'failed', reason: { code: 'STEP_FAILED', message: 'x' } }), table(), NOW)).toEqual(
+      HELD_BY_PLANNER,
+    );
+    expect(runEta(liveRun({ state: 'waiting', reason: held }), table(), NOW)).toEqual(HELD_BY_PLANNER);
   });
 
   it('adds the time to the next try of a limit wait', () => {

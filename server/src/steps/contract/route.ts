@@ -11,6 +11,12 @@ interface RouteEnd {
   moveTo?: StepName;
 }
 
+/** Whether a code's wait is one a person clears: its row waits on a person, or ends with one. */
+function waitsOnPerson(code: unknown): boolean {
+  const wait = waitOf(code);
+  return wait?.on === 'person' || wait?.end === 'person';
+}
+
 /** The end a route stands for. Fail and a wait on a person exit 1, every other route exits 0, unless `exitCode` says otherwise. */
 export function routeToEnd(route: Route, exitCode?: number): RouteEnd {
   switch (route.to) {
@@ -21,7 +27,7 @@ export function routeToEnd(route: Route, exitCode?: number): RouteEnd {
     case 'return':
       return end('waiting', exitCode ?? 0, route.step);
     case 'wait':
-      return end('waiting', exitCode ?? (waitOf(route.code)?.on === 'person' ? 1 : 0));
+      return end('waiting', exitCode ?? (waitsOnPerson(route.code) ? 1 : 0));
     case 'fail':
       return end('failed', exitCode ?? 1);
   }
@@ -31,7 +37,7 @@ export function routeToEnd(route: Route, exitCode?: number): RouteEnd {
 export function stopRoute(code: string, message: string): Route {
   const { wait } = waitOrFail(code);
   if (!wait) return { to: 'fail', error: { code, message }, code };
-  return { to: 'wait', reason: wait.on === 'person' ? `${message}. ${PERSON_ACTION}` : message, code };
+  return { to: 'wait', reason: waitsOnPerson(code) ? `${message}. ${PERSON_ACTION}` : message, code };
 }
 
 function end(outcome: RouteEnd['outcome'], exitCode: number, moveTo?: StepName): RouteEnd {

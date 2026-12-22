@@ -1,6 +1,6 @@
 import type { RunSummary } from '../api';
-import { REASON } from '../reasons/reason-words';
-import { filterRuns, isListedDone, needsYou, parseEnded, parsePart, isRunOutcomeFilter } from './run-list';
+import { REASON, type StateReason } from '../reasons/reason-words';
+import { filterRuns, isListedDone, needsLook, needsYou, parseEnded, parsePart, isRunOutcomeFilter } from './run-list';
 
 describe('isListedDone', () => {
   const ready = { code: 'READY_TO_MERGE', message: 'ready', on: 'merge' as const };
@@ -86,22 +86,39 @@ describe('the needs-you part', () => {
     run('ask-sub', 'waiting', person, 'w'),
   ];
 
-  it('is a run that waits for a person or has failed, never a working, done or nested one', () => {
+  it('is a run a planner passed on to a person or that waits for an answer, never a working, done, failed or nested one', () => {
+    const passedOn = run('passed', 'waiting', { code: 'PASSED_ON', message: 'x', on: 'person' });
     expect(needsYou(runs[1])).toBe(true);
-    expect(needsYou(runs[2])).toBe(true);
+    expect(needsYou(passedOn)).toBe(true);
+    expect(needsYou(runs[2])).toBe(false);
     expect(needsYou(runs[0])).toBe(false);
     expect(needsYou(runs[3])).toBe(false);
   });
 
-  it('lists those groups, counts them apart from the working ones, and leaves all as active plus done', () => {
-    const { visible, counts } = filterRuns(runs, '', 'needs-you');
-    expect(visible.map((r) => r.key)).toEqual(['ask', 'bad']);
-    expect(counts).toEqual({ active: 3, 'needs-you': 2, working: 1, done: 1, planned: 0, all: 4 });
+  it('does not need you while its planner holds a failed or held run', () => {
+    const held = run('held', 'waiting', { code: 'GIT_RULES', message: 'x', on: 'planner' });
+    expect(needsYou(runs[2])).toBe(false);
+    expect(needsYou(held)).toBe(false);
   });
 
-  it('offers the working matches when the search finds none among the needs-you ones', () => {
+  it('lists those groups, counts them apart from the working ones, and leaves all as active plus done', () => {
+    const { visible, counts } = filterRuns(runs, '', 'needs-you');
+    expect(visible.map((r) => r.key)).toEqual(['ask']);
+    expect(counts).toEqual({ active: 3, 'needs-you': 1, working: 2, done: 1, planned: 0, all: 4 });
+  });
+
+  it('offers the matches that do not need you when the search finds none among the needs-you ones', () => {
     expect(filterRuns(runs, 'w', 'needs-you').otherMatches).toBe(1);
-    expect(filterRuns(runs, 'bad', 'needs-you').otherMatches).toBe(0);
+    expect(filterRuns(runs, 'bad', 'needs-you').otherMatches).toBe(1);
+  });
+
+  it('opens the group of a run that needs a look: a failed one, a held wait and a passed-on one, not a working one', () => {
+    const look = (state: RunSummary['state'], stateReason: StateReason | null) =>
+      needsLook({ state, stateReason, parentKey: undefined });
+    expect(look('failed', { code: 'STEP_FAILED', message: 'x' })).toBe(true);
+    expect(look('waiting', { code: 'GIT_RULES', message: 'x', on: 'planner' })).toBe(true);
+    expect(look('waiting', { code: 'PASSED_ON', message: 'x', on: 'person' })).toBe(true);
+    expect(look('working', null)).toBe(false);
   });
 
   it('parses needs-you as a part', () => {

@@ -386,13 +386,18 @@ describe('pipeline step', () => {
     }
   });
 
-  it('returns to implement when a person resumes the same failed run', async () => {
+  it('returns to implement when a person resumes the same failed run, after its failed jobs run again', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-resume-'));
     const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]) }));
+    const rerunFailedJobs = jest.fn(() => Promise.resolve());
     const app = await boot(
       root,
       read,
       jest.fn(() => Promise.resolve({ trace: 'log 7\n' })),
+      undefined,
+      undefined,
+      undefined,
+      { rerunFailedJobs },
     );
     try {
       await seed(app, 'PROJ-317');
@@ -406,6 +411,10 @@ describe('pipeline step', () => {
       );
       const result = await app.get(PipelineService).step('pipeline', 'PROJ-317');
       expect(result.exitCode).toBe(0);
+      // A Resume starts the failed jobs again on the same commit: the run is read again after that re-run.
+      expect(rerunFailedJobs).toHaveBeenCalledTimes(1);
+      expect(rerunFailedJobs).toHaveBeenCalledWith('group/demo', 9);
+      expect(read).toHaveBeenCalledTimes(2);
       const run = await runs.findRun('PROJ-317');
       expect(run?.currentStep).toBe('implement');
       expect(run?.status).toBe('waiting');

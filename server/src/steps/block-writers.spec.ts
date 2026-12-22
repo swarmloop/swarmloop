@@ -107,6 +107,7 @@ const OPENED = { startedAt: '10:00' } as OpenedStep;
 
 const STOPPED: StoredEnd = { state: 'stopped', code: REASON.stopped, on: undefined };
 const onPerson = (code: string): StoredEnd => ({ state: 'waiting', code, on: 'person' });
+const onPlanner = (code: string): StoredEnd => ({ state: 'waiting', code, on: 'planner' });
 const failedWith = (code: string | undefined): StoredEnd => ({ state: 'failed', code, on: undefined });
 
 const WRITERS: [string, () => Promise<StoredEnd>, StoredEnd][] = [
@@ -120,9 +121,9 @@ const WRITERS: [string, () => Promise<StoredEnd>, StoredEnd][] = [
   ['errorEnd for ChecksStopped', () => afterErrorEnd(new ChecksStopped(), 'checks'), STOPPED],
   ['errorEnd for ContainerDropped', () => afterErrorEnd(new ContainerDropped(), 'implement'), STOPPED],
   [
-    'errorEnd for GitRulesError waits on a person',
+    'errorEnd for GitRulesError waits on its planner',
     () => afterErrorEnd(new GitRulesError('host', 'a push'), 'implement'),
-    onPerson(ERROR_CODES.GIT_RULES),
+    onPlanner(ERROR_CODES.GIT_RULES),
   ],
   [
     'errorEnd for a low disk waits on outside',
@@ -169,22 +170,22 @@ const WRITERS: [string, () => Promise<StoredEnd>, StoredEnd][] = [
   [
     'stopEnd for an unreadable log',
     () => afterRoute(stopEnd('l', REASON.ciLogUnavailable), 'pipeline'),
-    onPerson(REASON.ciLogUnavailable),
+    onPlanner(REASON.ciLogUnavailable),
   ],
   [
     'stopEnd for the return limit',
     () => afterRoute(stopEnd('l', REASON.loopLimit), 'pipeline'),
-    onPerson(REASON.loopLimit),
+    onPlanner(REASON.loopLimit),
   ],
   [
     'stopEnd for CI that did not run',
     () => afterRoute(stopEnd('l', ERROR_CODES.CI_NOT_RUN), 'pipeline'),
-    onPerson(ERROR_CODES.CI_NOT_RUN),
+    onPlanner(ERROR_CODES.CI_NOT_RUN),
   ],
   [
     'stopEnd for a CI timeout',
     () => afterRoute(stopEnd('l', REASON.ciTimeout), 'pipeline'),
-    onPerson(REASON.ciTimeout),
+    onPlanner(REASON.ciTimeout),
   ],
   [
     'stopEnd for a code with no row fails',
@@ -192,7 +193,7 @@ const WRITERS: [string, () => Promise<StoredEnd>, StoredEnd][] = [
     failedWith(ERROR_CODES.INPUT_MISSING),
   ],
   [
-    'the automatic rebase that fails waits on a person',
+    'the automatic rebase that fails waits on its planner',
     async () => {
       const run = storedRun('running', 'x');
       const runs = releasing(run);
@@ -202,7 +203,7 @@ const WRITERS: [string, () => Promise<StoredEnd>, StoredEnd][] = [
       await after({ exitCode: 0, message: 'ok' });
       return storedEnd(run);
     },
-    onPerson(ERROR_CODES.REBASE_CONFLICT),
+    onPlanner(ERROR_CODES.REBASE_CONFLICT),
   ],
 ];
 

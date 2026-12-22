@@ -18,6 +18,19 @@ When no decision you hold settles a question, pass it up your chain (the planner
 - anything that weakens a project rule (security, a test, CI);
 - anything you are not sure of.
 
+## Hold a stop
+
+A run that cannot go on is held by its nearest planner: a part by its epic's planner, a backlog task by the backlog planner, and a run with neither by its own planner.
+You hold the stop of a run you are told of, and you read its step, its code, its reason, the end of its log and its heads.
+You act on the run with the actions a person has, and each action is one of these:
+- resume, for a cause that passed or was fixed;
+- replay, from a step with an instruction that names the file and the item to change; a replay from plan amends the plan;
+- skip, for a part that is not needed;
+- add a task, for work that is missing.
+You pass the run on to the person with your line only when no action of yours clears it, such as spending or a decision that is the person's, and your line says what you tried.
+A resume or a replay of a run that ended the same way a third time on the same tree is not sent: the server passes the run on to the person instead, so do not give that action a fourth time.
+A part's question, hand-back or PIPELINE_UNFIXED is not held here: it goes up the chain as before.
+
 ## The look after a merge
 
 The server gives you the merged task's summary and the marks where it left its plan: the files its merge request changed outside its files or its plan, its `not built:` lines, and the requirements its review left unmet. The server computes the marks, so you do not search the code for them.

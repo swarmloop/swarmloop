@@ -10,6 +10,7 @@ import { waitOf } from '../../contract/states/waits';
 import { isListedDone } from '../../contract/views/run-list';
 import type { Clock } from '../../core/clock';
 import type { RunEntity } from '../../history/entities';
+import type { PlanChatWait } from '../../contract/backlog/plan-chat';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
@@ -24,6 +25,7 @@ import { RENDERER_WAIT_LIMIT_MS, rendererGaveUp, type RendererProbe } from './re
 import type { StallWatch } from './stall-watch';
 import type { StartGate } from '../commands/start-gate';
 import type { SubtaskPort } from '../subtasks/port';
+import { pendingStops } from '../planner/stops/held-turn';
 
 /**
  * The runs `resumeWaits` acts on: the waiting runs, which wake by their wait, and every run that is neither running nor
@@ -63,6 +65,8 @@ export class ReconcilerResumes {
     private readonly planChat?: PlanChatStore,
     /** Takes a run's pending messages in the planner's turn, under the key of the outage it answers. */
     private readonly takeMessages?: (key: string, outage: string) => Promise<void>,
+    /** Starts the planner's turn on a run's own stop, which a model host outage left waiting for its next try. */
+    private readonly takeStop?: (key: string) => void,
     /** The renderer, which a docker wait that began at its outage also waits for. */
     private readonly renderer?: RendererProbe,
   ) {}
@@ -186,8 +190,8 @@ export class ReconcilerResumes {
 
   /**
    * A run no step of this process holds, and that is not running, takes its pending message again once the next try
-   * of the model host wait the message carries has come. The key names the message and that try, so one outage is
-   * taken once.
+   * of the model host wait the message carries has come, and takes its pending stop the same way. The key names the
+   * message and that try, so one outage is taken once.
    */
   private async takeMessageAfterHostWait(run: RunEntity): Promise<void> {
     if (!this.planChat || !this.takeMessages) return;
@@ -195,12 +199,20 @@ export class ReconcilerResumes {
     if (run.status === 'running' || isListedDone(state, reason) || this.claimed()(run.key)) return;
     try {
       const [first] = await this.planChat.pending(run.key);
-      const wait = first?.wait;
-      if (!first || wait?.on !== 'model-host' || this.clock.now() < Date.parse(wait.retryAt)) return;
-      await this.takeMessages(run.key, `host-${first.key}-${wait.retryAt}`);
+      if (first?.wait && this.hostTryDue(first.wait)) {
+        await this.takeMessages(run.key, `host-${first.key}-${first.wait.retryAt}`);
+        return;
+      }
+      const [stop] = await pendingStops(this.planChat, run.key);
+      if (stop?.wait && this.hostTryDue(stop.wait)) this.takeStop?.(run.key);
     } catch (error) {
       this.logger.warn(`message turn of ${run.key} failed: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  /** Whether the model host wait of a message or stop has reached its next try. */
+  private hostTryDue(wait: PlanChatWait): boolean {
+    return wait.on === 'model-host' && this.clock.now() >= Date.parse(wait.retryAt);
   }
 
   /** Names an outage by the attempt it cut and by its own retry time (or message), so another write to the run does not move it. */

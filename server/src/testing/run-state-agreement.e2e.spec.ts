@@ -103,6 +103,17 @@ async function readings(setup: Setup): Promise<Readings> {
   };
 }
 
+/**
+ * The phase of a run stopped on `code`: a stop is a person's, a failed run and a wait its planner holds are held by the
+ * planner, and a part blocked on its children moves by itself.
+ */
+function phaseOfStop(code: string): string {
+  if (code === REASON.stopped) return 'person';
+  const on = waitOf(code)?.on;
+  if (on === undefined || on === 'planner') return 'held';
+  return on === 'run' ? 'working' : 'person';
+}
+
 /** Every reader gives the state and the reason code of the column. */
 function expectAgreement(read: Readings, state: RunState, code?: string, outcome?: RunOutcome): void {
   expect(read.column).toEqual({ state, code });
@@ -131,7 +142,7 @@ describe('every reader of a run state agrees with the stored state', () => {
   });
 
   it.each(Object.keys(NEEDS_PERSON).filter((code) => code !== 'NEEDS_ANSWERS'))(
-    'shows a run stopped on %s as waiting for a person, failed or stopped, whichever reader asks',
+    'shows a run stopped on %s with the phase of its wait, whichever reader asks',
     async (code) => {
       const read = await readings({
         change: { status: endStatus(code), currentStep: 'implement', reason: { code, message: code } },
@@ -141,7 +152,7 @@ describe('every reader of a run state agrees with the stored state', () => {
       expect(read.flow.code).toBe(read.column.code);
       const wait = waitOf(code);
       expect(read.column).toEqual({ state: code === REASON.stopped ? 'stopped' : wait ? 'waiting' : 'failed', code });
-      expect(read.phase).toBe('person');
+      expect(read.phase).toBe(phaseOfStop(code));
       // A wait on something outside ends by itself: the part is not blocked by it.
       expect(read.task).toBe(wait?.on === 'outside' || code === REASON.stalled ? 'running' : 'blocked');
     },
@@ -227,8 +238,8 @@ describe('the backlog observer agrees with the stored state', () => {
       { status: 'waiting', reason: { code: ERROR_CODES.GIT_AUTH, message: 'the git login was refused' } },
     ],
     [
-      'a run that waits on a person',
-      { status: 'waiting', reason: { code: ERROR_CODES.GIT_RULES, message: 'the branch was refused' } },
+      'a run that a planner passed on to a person',
+      { status: 'waiting', reason: { code: REASON.passedOn, message: 'the branch was refused' } },
     ],
     ['a stopped run', { status: 'stopped', reason: { code: REASON.stopped, message: 'Stopped by request.' } }],
   ];

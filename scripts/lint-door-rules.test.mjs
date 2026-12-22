@@ -130,14 +130,14 @@ test('a resume is accepted or a run started only in the start gate', async () =>
   await assertAllowed('start-gate', [...gate, 'server/src/pipeline/subtasks/port.spec.ts'], resume + submit + detached);
 });
 
-test('a command type that is not written out is sent through the start gate, and the planner own turn may send it', async () => {
+test('a command type that is not written out is sent through the start gate, and the planner act sender may send it', async () => {
   const variable = inClass(
     'private readonly commands: CommandService',
     '    await this.commands.submit(act.command, key, payload, options);',
   );
 
   assert.equal(await count('start-gate', 'server/src/pipeline/reconciler/resumes.ts', variable), 1);
-  assert.equal(await count('start-gate', 'server/src/pipeline/planner/own-turn.ts', variable), 0);
+  assert.equal(await count('start-gate', 'server/src/pipeline/planner/act-sender.ts', variable), 0);
   assert.equal(await count('start-gate', 'server/src/pipeline/reconciler/resumes.spec.ts', variable), 0);
 });
 

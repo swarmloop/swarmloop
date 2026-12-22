@@ -49,8 +49,8 @@ function inputsOf(run: SeenRun): string {
  * can change: the run entered a step, a wait started or ended, the run's time in its step passed the next longer sample
  * (a moment it knows in advance and keeps a timer for), the step numbers changed, or a subtask's status or stored
  * estimate changed, which works its epic out again. An epic's estimate is the longest chain of its tasks' stored
- * estimates plus its own next steps, and its own step-table estimate is read only once no task is left; a person's wait
- * of the epic itself stays `WAITS_FOR_YOU`. Its own write comes back as a change of the run with the same inputs and works
+ * estimates plus its own next steps, and its own step-table estimate is read only once no task is left; a wait of the
+ * epic itself on a person or its planner stays `WAITS_FOR_YOU` or `HELD_BY_PLANNER`. Its own write comes back as a change of the run with the same inputs and works
  * nothing out. An ended run has its estimate cleared. Work is done one run after another in its own queue, which closing
  * awaits.
  */
@@ -138,7 +138,7 @@ export class RunEtaKeeper implements OnModuleDestroy {
     };
     const now = this.clock.iso();
     const own = runEta(live, table, now);
-    const epic = live.kind === 'epic' && phase !== 'person';
+    const epic = live.kind === 'epic' && phase !== 'person' && phase !== 'held';
     const estimate = epic && own ? await this.epicEstimate(run, own, table, now) : own;
     await this.keep(run, estimate ?? null);
     const next = recheckAt(live, table, now);
