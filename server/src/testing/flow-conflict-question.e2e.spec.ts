@@ -15,6 +15,8 @@ import { agentStateDir } from '../sandbox/launch/launch';
 import { sessionHome } from '../history/accounts/session-group';
 import { SubtaskPort } from '../pipeline/subtasks/port';
 import { DocumentRepository } from '../history/documents/document.repository';
+import { ARTIFACTS } from '../steps/contract/artifacts';
+import { escalationLine } from '../pipeline/planner/escalation';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { ConflictAgent, createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
@@ -126,25 +128,33 @@ describe('a conflict that the agent leaves open is a question up the planners', 
     await assertInvariants(flow.app);
   });
 
-  it('holds a start on the same input: the agent gives up again, the same question is refused and goes one level up', async () => {
+  it('escalates a start on the same input to the person: the agent gives up again, the same question is refused and goes to the person as its own escalation', async () => {
     await boot();
     await parked();
     stubborn = true;
     const levels: number[] = [];
-    const reasons: (string | undefined)[] = [];
     const port = get(SubtaskPort);
     const askUp = port.askUp.bind(port);
     jest.spyOn(port, 'askUp').mockImplementation(async (asking, question, level) => {
       levels.push(level ?? 0);
-      reasons.push(storedState((await get(RunRepository).findRun(asking.key))!).reason?.code);
       return askUp(asking, question, level);
     });
 
     await flow.app.pipeline.runThrough(KEY, { auto: true });
 
     expect(agent.conflicts.length).toBeGreaterThanOrEqual(2);
-    expect(levels).toEqual([1]);
-    expect(reasons).toEqual([REASON.sameInput]);
+    expect(levels).toEqual([]);
+    const [escalation] = (await get(PlanChatStore).read(KEY)).entries.filter((entry) => entry.kind === 'escalation');
+    expect(escalation).toMatchObject({
+      key: `escalate-${(await questions()).at(-1)?.key}`,
+      from: 'implement',
+      state: 'pending',
+    });
+    expect((await get(RunRepository).findRun(KEY))!.status).toBe('waiting');
+    expect(await get(DocumentRepository).latestBody(KEY, ARTIFACTS.questions.kind)).toContain(
+      escalationLine(escalation),
+    );
+    expect((await stored()).reason?.code).not.toBe(REASON.sameInput);
     expect(['blocked', 'failed']).not.toContain((await stored()).state);
     await assertInvariants(flow.app);
   });

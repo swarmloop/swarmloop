@@ -6,6 +6,9 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
+import { REASON } from '../contract/states/run-state';
+import { ARTIFACTS } from '../steps/contract/artifacts';
+import { escalationLine } from '../pipeline/planner/escalation';
 import { SubtaskPort } from '../pipeline/subtasks/port';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
@@ -26,7 +29,7 @@ describe('the planner turns of a run pass the door', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
   let blocks: BlockAgentRunner;
 
-  it('refuses the second planner turn on the same input: no launch, the run waits, the question goes one level up', async () => {
+  it('escalates the second planner turn on the same input to the person: no launch, no question one level up', async () => {
     blocks = new BlockAgentRunner({
       plan: [firstPlan, block({ reply: 'Cursor, as in the brief.' })],
       implement: [stops, done],
@@ -49,16 +52,27 @@ describe('the planner turns of a run pass the door', () => {
     await flow.app.pipeline.runThrough(KEY, { auto: true });
 
     expect(blocks.prompts.filter((launch) => launch.step === 'plan')).toHaveLength(2);
-    expect(levels).toEqual([1]);
-    expect(reasons).toEqual(['SAME_INPUT']);
-    const questions = (await flow.app.app.get(PlanChatStore).read(KEY)).entries.filter(
-      (entry) => entry.kind === 'question',
-    );
-    expect(questions.map((entry) => entry.state)).toEqual(['taken', 'pending']);
+    expect(levels).toEqual([]);
+    expect(reasons).toEqual([]);
+    const entries = (await flow.app.app.get(PlanChatStore).read(KEY)).entries;
+    const questions = entries.filter((entry) => entry.kind === 'question');
+    expect(questions.map((entry) => entry.state)).toEqual(['taken', 'taken']);
+    expect(entries.filter((entry) => entry.kind === 'escalation')).toEqual([
+      expect.objectContaining({
+        key: `escalate-${questions[1].key}`,
+        from: 'code-review-code',
+        state: 'pending',
+        text: QUESTION,
+      }),
+    ]);
+    expect(storedState((await flow.app.app.get(RunRepository).findRun(KEY))!).reason?.code).not.toBe(REASON.sameInput);
+    const [escalation] = entries.filter((entry) => entry.kind === 'escalation');
+    expect((await flow.app.app.get(RunRepository).findRun(KEY))!.status).toBe('waiting');
+    expect(await documents.latestBody(KEY, ARTIFACTS.questions.kind)).toContain(escalationLine(escalation));
     await assertInvariants(flow.app);
   });
 
-  it('refuses the planner turn that answers the same reviewer question a second time: no launch, the run waits, the question goes one level up', async () => {
+  it('escalates the planner turn that answers the same reviewer question a second time: no launch, the question goes to the person', async () => {
     blocks = new BlockAgentRunner({
       plan: [firstPlan, block({ reply: 'Cursor, as in the brief.', finding: 'holds' })],
       'code-review-code': [asking, asking],
@@ -88,12 +102,18 @@ describe('the planner turns of a run pass the door', () => {
     await flow.app.pipeline.step('code-review', KEY);
     await flow.app.pipeline.runThrough(KEY, { auto: true });
     expect(blocks.prompts.filter((launch) => launch.step === 'plan')).toHaveLength(planLaunches);
-    expect(levels).toEqual([1]);
-    expect(reasons).toEqual(['SAME_INPUT']);
-    const questions = (await flow.app.app.get(PlanChatStore).read(KEY)).entries.filter(
-      (entry) => entry.kind === 'question',
-    );
-    expect(questions.map((entry) => entry.state)).toEqual(['taken', 'pending']);
+    expect(levels).toEqual([]);
+    expect(reasons).toEqual([]);
+    const entries = (await flow.app.app.get(PlanChatStore).read(KEY)).entries;
+    const questions = entries.filter((entry) => entry.kind === 'question');
+    expect(questions.map((entry) => entry.state)).toEqual(['taken', 'taken']);
+    expect(entries.filter((entry) => entry.kind === 'escalation')).toEqual([
+      expect.objectContaining({ key: `escalate-${questions[1].key}`, state: 'pending' }),
+    ]);
+    expect(storedState((await runs.findRun(KEY))!).reason?.code).not.toBe(REASON.sameInput);
+    const [escalation] = entries.filter((entry) => entry.kind === 'escalation');
+    expect((await runs.findRun(KEY))!.status).toBe('waiting');
+    expect(await documents.latestBody(KEY, ARTIFACTS.questions.kind)).toContain(escalationLine(escalation));
     await assertInvariants(flow.app);
   });
 });

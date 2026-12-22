@@ -1,4 +1,5 @@
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { REASON } from '../../contract/states/run-state';
 import { HostUnavailable } from '../../core/errors/swarmloop-error';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -92,6 +93,68 @@ describe('PlannerTurnPass', () => {
           const result = await pass.run(KEY, new Set());
           expect(result).toEqual(raised ? null : { step: 'plan-improve' });
           expect((await runs.findRun(KEY))!.status).toBe('waiting');
+        } finally {
+          await db.close();
+        }
+      }
+    });
+  });
+
+  describe('a turn the door refuses for the same input', () => {
+    const refusal = {
+      message: 'Not started again: same input as visit 1; asked the planner of this run',
+      startLevel: 1,
+      question: { from: 'plan', text: 'refused' },
+    } as NonNullable<ReturnType<AgentDoor['takeRefusal']>>;
+
+    /** A pass whose one turn of `kind` the door refuses: the refusal is kept after the turn, as the door keeps it. */
+    async function refusedTurn(kind: 'question' | 'answer' | 'stop') {
+      const db = await repositoryDatabase();
+      const runs = db.app.get(RunRepository);
+      await runs.openWaiting(KEY, '/target');
+      let calls = 0;
+      const door = { takeRefusal: () => (++calls === 2 ? refusal : null) } as unknown as AgentDoor;
+      let taken = false;
+      const turns = {
+        raise: async () => false,
+        next: async () => {
+          if (taken) return null;
+          taken = true;
+          return kind;
+        },
+        answer: async () => false,
+        settle: async () => false,
+        hold: async () => false,
+      } as unknown as PlannerTurns;
+      const chainAsked: string[] = [];
+      const hop = {
+        askChain: async (key: string) => {
+          chainAsked.push(key);
+          return { message: 'asked up' };
+        },
+      } as unknown as HopGate;
+      const pass = new PlannerTurnPass(runs, turns, door, hop, () => Promise.reject(new Error('no plan step')));
+      return { db, runs, pass, chainAsked };
+    }
+
+    it('takes a refused question turn as its own escalation: the chain is not asked and the run waits', async () => {
+      const { db, runs, pass, chainAsked } = await refusedTurn('question');
+      try {
+        await expect(pass.run(KEY, new Set())).resolves.toBeNull();
+        expect(chainAsked).toEqual([]);
+        expect(storedState((await runs.findRun(KEY))!).reason?.code).not.toBe(REASON.sameInput);
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('asks the chain at the refusal level for a refused answer turn and for a refused stop turn', async () => {
+      for (const kind of ['answer', 'stop'] as const) {
+        const { db, runs, pass, chainAsked } = await refusedTurn(kind);
+        try {
+          await expect(pass.run(KEY, new Set())).resolves.toEqual({ message: 'asked up' });
+          expect(chainAsked).toEqual([KEY]);
+          expect(storedState((await runs.findRun(KEY))!).reason?.code).toBe(REASON.sameInput);
         } finally {
           await db.close();
         }
