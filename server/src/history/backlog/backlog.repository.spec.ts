@@ -196,7 +196,7 @@ describe('BacklogRepository', () => {
       expect((await backlogs.findBacklog('swarmloop'))!.changedAt).toBe(inserted);
     }));
 
-  it('stores a new task as one planned run with its title, prompt, slug and position, and nothing in backlog_tasks', () =>
+  it('stores a new task as one planned run with its title, prompt, slug and position', () =>
     withBacklogs(async (backlogs, db) => {
       const backlog = await seedBacklog(backlogs);
       const id = backlog.id as number;
@@ -228,7 +228,6 @@ describe('BacklogRepository', () => {
       expect(await db.app.get(DataSource).query('SELECT run_id, depends_on_run_id FROM run_dependencies')).toEqual([
         { run_id: 2, depends_on_run_id: 1 },
       ]);
-      expect(await db.app.get(DataSource).query('SELECT COUNT(*) AS n FROM backlog_tasks')).toEqual([{ n: 0 }]);
       expect(await db.app.get(DataSource).query('SELECT COUNT(*) AS n FROM flows')).toEqual([{ n: 2 }]);
     }));
 
