@@ -200,6 +200,31 @@ describe('HeldTurn', () => {
     expect(passStop).toHaveBeenCalledWith('part-1', "The planner's resume was refused: part-1 is already running");
   });
 
+  it('passes the run on instead of a third resume that ends the same way, and resumes while fewer ends match', async () => {
+    const ends = { endRun: 'part-1', endStep: 'implement', endCode: 'STALLED', endHeads: 'web=abc' };
+    const earlier = (key: string, link = 'part-1') => ({ ...stop(key, link), state: 'taken' as const, ends });
+
+    const fewer = setup({});
+    fewer.stopEntry.ends = ends;
+    fewer.entries.push(earlier('stop:part-1:earlier-1'), earlier('stop:part-2:earlier-1', 'part-2'));
+    await fewer.held.act('epic-1', fewer.stopEntry, { reply: 'On it.', resume: true });
+    expect(fewer.submit).toHaveBeenCalledTimes(1);
+    expect(fewer.passStop).not.toHaveBeenCalled();
+
+    const third = setup({});
+    third.stopEntry.ends = ends;
+    third.entries.push(earlier('stop:part-1:earlier-1'), earlier('stop:part-1:earlier-2'));
+    await third.held.act('epic-1', third.stopEntry, {
+      reply: 'Again.',
+      replay: { step: 'implement', instruction: 'x' },
+    });
+    expect(third.submit).not.toHaveBeenCalled();
+    expect(third.passStop).toHaveBeenCalledWith(
+      'part-1',
+      "part-1 ended the same way a third time on the same tree (implement, STALLED): the planner's replay is not sent again, so the run is passed on to you",
+    );
+  });
+
   it('takes a stop whose run is no longer held, with no visit', async () => {
     const { held, visit, entries, stopEntry } = setup({ state: 'done' });
     expect(await held.ask('epic-1', stopEntry)).toBeNull();

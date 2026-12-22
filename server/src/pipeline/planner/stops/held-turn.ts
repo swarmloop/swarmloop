@@ -16,6 +16,7 @@ import { sendAct, type Act } from '../act-sender';
 import { openedFor } from '../question';
 import { QuestionPassOn } from '../question-pass-on';
 import { stopKeyOf } from './stop-facts';
+import { REPEAT_LIMIT, repeatedEnd, sameWayEnds } from './repeat-ends';
 
 /** What a planner starts a run with: its own start, at the level of the planner that asks. */
 const PLANNER_START = { by: 'planner', level: 0 } as const;
@@ -151,6 +152,7 @@ export class HeldTurn {
   /**
    * Sends the reply's action: a resume or a replay of the held run, a skip of its part on the epic, or a replay from the plan
    * step that adds the tasks. A pass-on, or a command that is refused, passes the run on to the person with the planner's line.
+   * A resume or a replay of a run that ended the same way a third time is not sent: the run is passed on instead.
    */
   async act(chatKey: string, entry: PlanChatEntry, reply: PlanReplyResult): Promise<void> {
     const heldKey = entry.link ?? '';
@@ -158,10 +160,33 @@ export class HeldTurn {
       await this.passOn.passStop(heldKey, reply.passOn.trim());
       return;
     }
+    const repeated = reply.resume || reply.replay ? await this.repeatLine(chatKey, entry) : null;
+    if (repeated !== null) {
+      const command = reply.resume ? 'resume' : 'replay';
+      await this.passOn.passStop(
+        heldKey,
+        `${repeated}: the planner's ${command} is not sent again, so the run is passed on to you`,
+      );
+      return;
+    }
     const taskId = (await this.runs.findRun(heldKey))?.taskId ?? null;
     const { target, act } = this.actionOf(chatKey, heldKey, taskId, entry.key, reply);
     const why = await sendAct(this.commands, this.logger, target, act);
     if (why !== null) await this.passOn.passStop(heldKey, `The planner's ${act.command} was refused: ${why}`);
+  }
+
+  /**
+   * The line of the stop's run when its stops of this chat end the same way `REPEAT_LIMIT` times, the stop itself included;
+   * null while they do not, or for a stop written before its ends were kept.
+   */
+  private async repeatLine(chatKey: string, entry: PlanChatEntry): Promise<string | null> {
+    if (!entry.ends) return null;
+    const { entries } = await this.chat.read(chatKey);
+    const ends = entries.flatMap((other) =>
+      other.kind === 'stop' && other.link === entry.link && other.ends ? [other.ends] : [],
+    );
+    if (sameWayEnds(ends, entry.ends).length < REPEAT_LIMIT) return null;
+    return repeatedEnd(entry.link ?? '', entry.ends);
   }
 
   private actionOf(

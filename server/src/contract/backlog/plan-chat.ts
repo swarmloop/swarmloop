@@ -53,6 +53,11 @@ export interface PlanChatEntry {
   reply?: string;
   /** The key of the subtask run the `info` is about. */
   link?: string;
+  /**
+   * Set on a `stop`: how its run ended (the run, its step, its reason code and the heads of its work trees), so a run that
+   * ends the same way a third time is passed on, not resumed.
+   */
+  ends?: { endRun: string; endStep: string; endCode: string; endHeads: string };
 }
 
 /** What one change of the plan added, changed and dropped, and why. */

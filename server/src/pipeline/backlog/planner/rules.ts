@@ -9,6 +9,7 @@ import { BacklogChatRepository } from '../../../history/backlog/chat.repository'
 import { RunRepository } from '../../../history/runs/run.repository';
 import { QuestionHolds } from '../../../steps/shared/questions/question-holds';
 import { addsDependsOnly } from '../scheduling/task-rules';
+import { REPEAT_LIMIT, repeatedEnd, sameWayEnds } from '../../planner/stops/repeat-ends';
 
 /** The newest events the rules read, among them the recorded run-needs-person ends that repeatRefusal counts. */
 const EVENT_WINDOW = 1000;
@@ -239,11 +240,12 @@ export class PlannerRules {
     );
     const latest = ends[0]?.facts;
     if (latest === undefined) return null;
-    const same = ends.filter((event) =>
-      (['endRun', 'endStep', 'endCode', 'endHeads'] as const).every((name) => event.facts[name] === latest[name]),
+    const same = sameWayEnds(
+      ends.map((event) => event.facts),
+      latest,
     );
-    if (same.length < 3) return null;
-    return `${run} ended the same way a third time on the same tree (${latest.endStep}, ${latest.endCode || 'no reason code'}): stop it, leave its error as it is and report it in the chat`;
+    if (same.length < REPEAT_LIMIT) return null;
+    return `${repeatedEnd(run, latest)}: stop it, leave its error as it is and report it in the chat`;
   }
 
   /** One open task fixes the red main of a repository; a second is refused while it is open. */

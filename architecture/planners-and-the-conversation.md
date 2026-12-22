@@ -30,6 +30,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **A planner that cannot clear a stop passes it on with its reason.**
   Only then does the run read *needs you*.
   A person holds a stop only for `SPEND_LIMIT`, a mockup OK that the person approves, and a pass-on with the planner's reason.
+  A resume or a replay of a run that ended the same way a third time on the same tree is not sent: the run is passed on with what was tried, on the held path as on the backlog's.
 - **A start only the owner takes is offered with a button.**
   The backlog planner never starts a milestone, the backlog or a task.
   It offers one with `offerRun` (a proposed milestone, whose first proposed one also carries Run backlog, or an idle task, whatever its milestone); the offer puts that start's button on its message and one click is the owner's own start, through the endpoint the button already uses.

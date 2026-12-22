@@ -61,6 +61,12 @@ describe('StopHolder', () => {
       ]);
       expect(entries[0].text).toContain('Run part-1 cannot go on at review (GIT_RULES): the branch was refused.');
       expect(entries[0].text).toContain(`web=${git(clone, ['rev-parse', 'HEAD'])}`);
+      expect(entries[0].ends).toEqual({
+        endRun: 'part-1',
+        endStep: 'review',
+        endCode: 'GIT_RULES',
+        endHeads: `web=${git(clone, ['rev-parse', 'HEAD'])}`,
+      });
       expect((await h.chats.read('part-1')).entries).toEqual([]);
     }));
 
