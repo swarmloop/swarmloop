@@ -1,5 +1,6 @@
 import nextPlugin from '@next/eslint-plugin-next';
 import jsxA11y from 'eslint-plugin-jsx-a11y';
+import eslintComments from '@eslint-community/eslint-plugin-eslint-comments';
 import reactHooks from 'eslint-plugin-react-hooks';
 import boundaries from 'eslint-plugin-boundaries';
 import globals from 'globals';
@@ -143,5 +144,16 @@ export const dashboardImportBlocks = [
   {
     ...jsxA11y.flatConfigs.recommended,
     files: dashboardFiles,
+  },
+  {
+    // The rule checks DOM elements only: a component (MUI's TextField or Button) takes autoFocus as a prop the caller sets.
+    files: dashboardFiles,
+    rules: { 'jsx-a11y/no-autofocus': ['error', { ignoreNonDOM: true }] },
+  },
+  {
+    // A comment never turns off a jsx-a11y rule: the code is fixed instead.
+    files: dashboardFiles,
+    plugins: { '@eslint-community/eslint-comments': eslintComments },
+    rules: { '@eslint-community/eslint-comments/no-restricted-disable': ['error', 'jsx-a11y/*'] },
   },
 ];

@@ -28,8 +28,7 @@ export const metadata = { title: 'swarmloop', icons: { icon: '/logo.svg' } };
 
 export default function RootLayout({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
-    // eslint-disable-next-line jsx-a11y/aria-unsupported-elements -- the busy mark on <html> is what reads-busy.ts keeps from the first byte
-    <html lang="en" aria-busy="true" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -37,7 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }):
           }}
         />
       </head>
-      <body className={`${sans.variable} ${mono.variable}`}>
+      <body aria-busy="true" className={`${sans.variable} ${mono.variable}`}>
         <InitColorSchemeScript attribute="data" defaultMode="system" />
         <ThemeRegistry>
           <DashboardShell>{children}</DashboardShell>

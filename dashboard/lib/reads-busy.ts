@@ -27,8 +27,8 @@ function mark(): void {
   }
   const busy = !started || [...counts.values()].some((count) => count > 0);
   if (busy) {
-    document.documentElement.setAttribute('aria-busy', 'true');
+    document.body.setAttribute('aria-busy', 'true');
   } else {
-    document.documentElement.removeAttribute('aria-busy');
+    document.body.removeAttribute('aria-busy');
   }
 }

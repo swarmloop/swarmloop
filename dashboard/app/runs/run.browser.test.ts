@@ -235,7 +235,7 @@ async function openSlowly(page: Page, open: () => Promise<unknown>): Promise<{ l
   await page.route(FONT_FILE, holdFont);
   const opened = open();
   await Promise.race([arrived, opened]);
-  await expect(page.locator('html')).toHaveAttribute('aria-busy', 'true');
+  await expect(page.locator('body')).toHaveAttribute('aria-busy', 'true');
   const loaded = opened.finally(async () => {
     await page.unroute(STEP_READ, holdStep);
     await page.unroute(FONT_FILE, holdFont);
