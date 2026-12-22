@@ -3,6 +3,7 @@ import { Socket } from 'socket.io';
 import type { ClientToServerEvents, ServerToClientEvents, WatchAck } from '../contract/views/live';
 import { input } from '../core/input/pipe';
 import type { LiveWatches } from '../live/watch-registry';
+import type { WorkOwner } from '../core/runtime/background-work';
 import {
   emptyWatchMessage,
   figuresWatchMessage,
@@ -22,8 +23,8 @@ type LiveSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 export abstract class LiveWatchHandlers {
   protected abstract readonly watches: LiveWatches;
 
-  /** Work the gateway started on its own, which the module waits for when it closes. */
-  protected abstract track(work: Promise<unknown>): void;
+  /** The owner of the gateway's background work, which the module waits for when it closes. */
+  protected abstract readonly work: WorkOwner;
 
   /**
    * A socket's watch of a read: it is answered at once with the whole view, and again with the parts that change. A null
@@ -36,7 +37,7 @@ export abstract class LiveWatchHandlers {
     const work = Promise.all(queries.map((each) => this.watches.watch(client.id, name, each))).then((sent) => ({
       answered: sent.every(Boolean),
     }));
-    this.track(work);
+    void this.work.track(work);
     return work;
   }
 

@@ -10,6 +10,7 @@ import { WAITS_FOR_YOU } from '../contract/views/eta';
 import { applyViewPart } from '../contract/views/live-parts';
 import { backgroundWork } from '../core/runtime/background-work';
 import { readFinalFigures } from '../history/figures/final-figures';
+import { FinalFiguresStore } from '../history/figures/final-figures.store';
 import { writeRunState } from '../history/run-state';
 import { RunEntity } from '../history/runs/run.entity';
 import { RunRepository } from '../history/runs/run.repository';
@@ -68,6 +69,21 @@ describe('the app settles one state', () => {
       expect(row.eta).toBeNull();
     }));
 
+  it('stores the figures of a done run that has none, before settled() returns', () =>
+    withApp(async (app) => {
+      await runToEnd(app);
+      const runs = app.app.get(DataSource).getRepository(RunEntity);
+      await runs.update({ key: KEY }, { finalFigures: null });
+      const row = await runs.findOneByOrFail({ key: KEY });
+
+      // The figures are worked out in the store's queue, not awaited here: settled() is the only wait of the test.
+      void app.app.get(FinalFiguresStore).of([row]);
+      await app.settled();
+
+      expect(backgroundWork.left()).toEqual([]);
+      expect(readFinalFigures(await runs.findOneByOrFail({ key: KEY }))).not.toBeNull();
+    }));
+
   it('answers the overview again once a merge is counted, before settled() returns', () =>
     withApp(async (app) => {
       const overview = stubSocket('overview-1');
@@ -77,7 +93,8 @@ describe('the app settles one state', () => {
       const view: RunsView = (await app.app.get(RunListRows).read()).view;
       const beforeRefresh = heldView(overview.parts);
 
-      await app.app.get(LivePush).refresh(view, [], []);
+      // The refresh is not awaited here: settled() is the only wait, so a pass left off the register would show.
+      void app.app.get(LivePush).refresh(view, [], []);
       await app.settled();
 
       expect(backgroundWork.left()).toEqual([]);

@@ -17,7 +17,7 @@ type Records = Record<string, BriefingRecord>;
 
 /** The per-chat record in a run's `starter_briefing` document. Writes of one run go one after another. */
 export class BriefingRecords {
-  private readonly queue = new KeyedQueue();
+  private readonly queue = new KeyedQueue({ owner: 'BriefingRecord' });
 
   constructor(private readonly documents: DocumentRepository) {}
 

@@ -32,7 +32,7 @@ function stagedDirOf(uploads: string, id: unknown): string {
 /** The files of a run: staged when uploaded, moved into the run's read-only attachments folder when it takes them. */
 @Injectable()
 export class AttachmentStore {
-  private readonly queue = new KeyedQueue();
+  private readonly queue = new KeyedQueue({ owner: 'AttachmentStore' });
 
   constructor(
     private readonly config: AppConfig,
