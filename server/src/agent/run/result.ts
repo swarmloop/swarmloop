@@ -64,10 +64,13 @@ export function endedBySignal(
   return byCap ? {} : { signal: name };
 }
 
+/** The signals that stop a container from outside: a restart or a stopped container sends them, an agent's crash does not. */
+const STOPPING_SIGNALS = new Set(['SIGTERM', 'SIGKILL', 'SIGHUP']);
+
 /**
- * Whether a launch ended by a signal that no kill of ours, no answer and no memory cap explains: the container was
- * stopped from outside, or the agent crashed. Such an end is a wait with its next try.
+ * Whether a launch ended by a stopping signal that no kill of ours, no answer and no memory cap explains: the container
+ * was stopped from outside. Such an end is a wait with its next try. A crash signal is no such end: it fails the step.
  */
 export function stoppedFromOutside(result: Pick<AgentRunResult, 'signal'>): boolean {
-  return result.signal !== undefined;
+  return result.signal !== undefined && STOPPING_SIGNALS.has(result.signal);
 }

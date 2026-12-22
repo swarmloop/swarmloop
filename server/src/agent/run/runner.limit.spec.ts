@@ -119,14 +119,29 @@ describe('AgentProcessRunner provider limit', () => {
     expect(launches).toHaveLength(1);
   });
 
-  it('returns a signal end of any kind and launches once', async () => {
+  it('relaunches a crash by another signal, which is no stop from outside', async () => {
     const { result, launches } = await start(
       'crash',
-      [{ chunks: [], code: 139 }],
+      [
+        { chunks: [], code: 139 },
+        { chunks: [], code: 139 },
+        { chunks: [], code: 139 },
+      ],
       { resumeChatId: null, runtime: 'claude' },
       { MAX_LAUNCHES: 3 },
     );
     expect(result.signal).toBe('SIGSEGV');
+    expect(launches.length).toBeGreaterThan(1);
+  });
+
+  it('returns a stop from outside after one launch, for the caller to wait on', async () => {
+    const { result, launches } = await start(
+      'stopped',
+      [{ chunks: [], code: 143 }],
+      { resumeChatId: null, runtime: 'claude' },
+      { MAX_LAUNCHES: 3 },
+    );
+    expect(result.signal).toBe('SIGTERM');
     expect(launches).toHaveLength(1);
   });
 

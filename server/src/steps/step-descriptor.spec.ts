@@ -63,10 +63,8 @@ describe('step descriptors', () => {
       .describe(testEnv())
       .find((item) => item.name === (step as StepName));
     const declared = new Set(described?.inputs.map((input) => input.kind));
-    const outputs = new Set(described?.outputs);
     const golden = goldenReads(step);
-    // The golden recorder counts a write as a read too, so a kind the step writes is an output, not an undeclared input.
-    expect(golden.filter((kind) => !declared.has(kind) && !outputs.has(kind))).toEqual([]);
+    expect(golden.filter((kind) => !declared.has(kind))).toEqual([]);
     // The goldens must not change in part l07, and the notes of `issues` come from the stored documents, not a read.
     const guards = (described?.inputs ?? [])
       .filter((input) => !golden.includes(input.kind) && input.kind !== 'issues')

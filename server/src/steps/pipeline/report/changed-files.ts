@@ -22,6 +22,11 @@ export function changedFiles(cwd: string, from: string, to: string): Promise<str
   });
 }
 
+/** The changed files whose path the log names: a log that names none of them is outside the change. */
+export function namedChanged(changed: string[], log: string): string[] {
+  return changed.filter((file) => log.includes(file));
+}
+
 /** The repos of the run whose stored origin is `project`; none when the repo list is missing or invalid. */
 export async function projectRepos(deps: ChangedDeps, ctx: StepContext, project: string): Promise<string[]> {
   const lines = await ctx.reread(ARTIFACTS.repos);

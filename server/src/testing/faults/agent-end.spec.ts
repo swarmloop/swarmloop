@@ -110,6 +110,22 @@ describe('an agent that ends before its answer', () => {
     },
   );
 
+  it('exit 139 ends by another signal: the run fails naming the signal, with Resume offered', async () => {
+    await start((answered) =>
+      Promise.resolve({ ...answered, exitCode: 139, signal: 'SIGSEGV', killReason: null, responseText: '' }),
+    );
+
+    const ended = await flow.app.pipeline.step('implement', KEY);
+    await settle(flow.app);
+
+    expect(ended.message).toContain('implement failed: ended by SIGSEGV');
+    expect((await stored()).state).not.toBe('waiting');
+    const view = await flow.app.app.get(RunQueriesService).flow(KEY);
+    expect(view.currentStep).toBe('implement');
+    expect(view.actions).toContain('resume');
+    await assertSettled(flow.app);
+  });
+
   it('its time limit on the fake clock settles the run waiting or stopped, with a reason', async () => {
     await start((answered) => {
       flow.app.clock.advance(TIME_LIMIT_MS);

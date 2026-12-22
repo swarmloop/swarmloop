@@ -12,8 +12,9 @@ Rule 12.
   - relaunches the step it cut, or waits for the agent that a dead process started;
   - finishes a rebase from its journal;
   - settles the command;
-  - starts again a step whose agent a signal ended when the step did not send that signal (a restart, a stopped container), as a cut step does after a crash;
-  - keeps a step ended by its own time limit at that limit, so it is not a cut step.
+  - starts again a step whose agent a stopping signal ended (SIGTERM, SIGKILL or SIGHUP, which a restart or a stopped container sends), as a cut step does after a crash;
+  - keeps a step ended by its own time limit at that limit, so it is not a cut step;
+  - leaves a step whose agent crashed by another signal (SIGSEGV, SIGABRT) to fail as ended by that signal, which its planner holds.
 - **The stall watch** finds a run that stopped moving with no reason.
   It tries the step again up to three times, then the planner that holds the run decides.
   A person gets the stall only as a pass-on.

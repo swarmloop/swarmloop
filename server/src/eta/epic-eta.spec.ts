@@ -53,9 +53,12 @@ describe('epicEta', () => {
     expect(epicEta('implement', OWN, [stuck], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
   });
 
-  it('waits for you when a task waits for its planner, as it does for a person', () => {
+  it('reads held with its planner when a task waits for its planner, and waits for you when a person is waited for too', () => {
     const held: TaskInput = { ...task('a', [], 'running'), eta: HELD_BY_PLANNER };
-    expect(epicEta('implement', OWN, [held], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
+    expect(epicEta('implement', OWN, [held], table(), 3, NOW)).toEqual(HELD_BY_PLANNER);
+    const stuck: TaskInput = { ...task('b', [], 'running'), eta: WAITS_FOR_YOU };
+    expect(epicEta('implement', OWN, [held, stuck], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
+    expect(epicEta('implement', OWN, [held, task('c', [], 'blocked')], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
   });
 
   it('lets a person wait win over a task that takes longer than usual', () => {

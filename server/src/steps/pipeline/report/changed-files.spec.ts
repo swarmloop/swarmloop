@@ -3,7 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { git } from '../../../testing/git-fixture';
 import type { StepContext } from '../../step-core';
-import { changedFiles, runChangedFiles } from './changed-files';
+import { changedFiles, namedChanged, runChangedFiles } from './changed-files';
 
 const KEY = 'PROJ-400';
 const ORIGIN = 'https://gitlab.example/group/demo.git';
@@ -36,6 +36,12 @@ function contextOf(repos: string[] | null, baseTips: Record<string, string> | nu
 const origins = { originOf: async () => ORIGIN };
 
 describe('changed files', () => {
+  it('names the changed files a log names, and none when it names none of them', () => {
+    expect(namedChanged(['src/code.ts', 'unit.test.ts'], 'error at src/code.ts:3')).toEqual(['src/code.ts']);
+    expect(namedChanged(['src/code.ts'], 'unit.test.ts failed')).toEqual([]);
+    expect(namedChanged([], 'src/code.ts failed')).toEqual([]);
+  });
+
   it('lists the files that differ between two commits of a checkout', async () => {
     const root = mkdtempSync(join(tmpdir(), 'swarmloop-changed-'));
     const { cwd, base, head } = twoCommits(root);

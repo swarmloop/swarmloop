@@ -1,8 +1,12 @@
 import { endedBySignal, stoppedFromOutside } from './result';
 
 describe('stoppedFromOutside', () => {
-  it.each(['SIGTERM', 'SIGKILL', 'SIGHUP', 'SIGSEGV'])('is true for a recorded %s', (signal) => {
+  it.each(['SIGTERM', 'SIGKILL', 'SIGHUP'])('is true for a recorded %s', (signal) => {
     expect(stoppedFromOutside({ signal })).toBe(true);
+  });
+
+  it.each(['SIGSEGV', 'SIGABRT'])('is false for a crash by %s', (signal) => {
+    expect(stoppedFromOutside({ signal })).toBe(false);
   });
 
   it('is false with no recorded signal', () => {

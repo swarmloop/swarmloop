@@ -1,7 +1,7 @@
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { CodeHost, PipelineRef } from '../../../integrations/code-host/code-host';
 import { worktreePath } from '../../../git/repo-names';
-import { changedFiles, projectRepos, type ChangedDeps } from './changed-files';
+import { changedFiles, namedChanged, projectRepos, type ChangedDeps } from './changed-files';
 import type { StepContext } from '../../step-core';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { knownFlaky, type FlakyFinding, type FlakyRecorder } from '../../shared/reports/flaky-recorder';
@@ -27,7 +27,7 @@ async function sameCode(
   const names = await projectRepos(deps, ctx, job.project);
   for (const name of names) {
     const changed = await changedFiles(worktreePath(deps.root, ctx.opened.run.key, name), failedSha, passedSha);
-    if (changed === null || changed.some((path) => !job.text.includes(path))) {
+    if (changed === null || namedChanged(changed, job.text).length < changed.length) {
       return false;
     }
   }
