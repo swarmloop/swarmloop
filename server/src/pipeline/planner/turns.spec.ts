@@ -5,6 +5,7 @@ import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
+import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { REASON } from '../../contract/states/run-state';
 import { StartRefused } from '../../steps/shared/agent-start/start-refused';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
@@ -240,6 +241,7 @@ function asked(
   stored: Record<string, string> = {},
   run: Partial<RunEntity> = {},
   heldTurn: Partial<HeldTurn> = {},
+  holds?: Partial<QuestionHolds>,
 ) {
   const held = [...entries];
   const prompts: string[] = [];
@@ -290,7 +292,7 @@ function asked(
     conversation,
     runs as unknown as RunRepository,
     clock,
-    undefined,
+    holds as QuestionHolds | undefined,
     heldTurn as HeldTurn,
   );
   return { turns, held, prompts, stored, released, chat, documents };
@@ -360,6 +362,22 @@ describe('PlannerTurns answering a step question', () => {
     expect(released).toEqual([{ status: 'waiting', facts: { needsAnswers: true } }]);
     expect(await turns.hasQuestion('run-1')).toBe(true);
     expect(await turns.next(implementing, new Set())).toBeNull();
+  });
+
+  it('leaves the escalated question of a backlog run with the backlog planner, which holds it', async () => {
+    const { turns, held, released } = asked(
+      [question('ask-1', '2026-01-01T00:00:05.000Z')],
+      { reply: 'Not mine to decide.', escalate: 'Which pagination do you want?' },
+      {},
+      {},
+      {},
+      { facts: async () => ({ needsAnswers: false, asksPlanner: true }) },
+    );
+
+    expect(await turns.answer('run-1', new Set())).toBe(false);
+
+    expect(held.find((entry) => entry.key === 'escalate-ask-1')?.state).toBe('pending');
+    expect(released).toEqual([{ status: 'waiting', facts: { needsAnswers: false, asksPlanner: true } }]);
   });
 
   describe("a subtask's implement question", () => {
