@@ -2,8 +2,6 @@ import { join } from 'path';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { NEEDS_ANSWERS } from '../../../contract/reasons/reason-words';
 import type { RunEntity } from '../../../history/entities';
-import { repositoryVisit } from '../../../history/repository.spec-helpers';
-import { VisitRepository } from '../../../history/visits/visit.repository';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { copyMainWithOrigin, git } from '../../../testing/git-fixture';
 import { plannerFacts, stopFactsOf } from '../../backlog/planner/planner-facts.spec-helpers';
@@ -23,7 +21,7 @@ async function withHarness(body: (h: Harness) => Promise<void>): Promise<void> {
 }
 
 function holderOf(h: Harness, facts: StopFacts = stopFactsOf(h.app), ownTurn?: PlannerOwnTurn): StopHolder {
-  return new StopHolder(h.chats, h.runs, h.backlogs, h.app.get(VisitRepository), facts, h.clock, ownTurn);
+  return new StopHolder(h.chats, h.runs, h.backlogs, facts, h.clock, ownTurn);
 }
 
 /** An own turn that records the runs it is started for. */
@@ -171,13 +169,54 @@ describe('StopHolder', () => {
       await h.endRun('part-1', 'failed', 'review', 'stopped', refused);
       const holder = holderOf(h);
       await holder.hold(await runOf(h, 'part-1'));
-      const part = await runOf(h, 'part-1');
-      await h.app.get(VisitRepository).finishVisit(part, { ...repositoryVisit(), step: 'review', document: null });
+      // The part works again, then fails at the same step: a second wait, so a second event.
+      await h.moveRun('part-1', { status: 'running', currentStep: 'review' });
+      h.clock.advance(1_000);
+      await h.moveRun('part-1', { status: 'failed', currentStep: 'review', reason: refused });
 
-      await holder.hold(part);
+      await holder.hold(await runOf(h, 'part-1'));
 
       const keys = (await h.chats.read('epic-1')).entries.map((entry) => entry.key);
       expect(keys).toHaveLength(2);
       expect(new Set(keys).size).toBe(2);
+    }));
+
+  it('writes two entries for a run that stops twice before any visit', () =>
+    withHarness(async (h) => {
+      await h.addRun('free-1');
+      await h.endRun('free-1', 'failed', 'implement', 'stopped', refused);
+      const holder = holderOf(h);
+      await holder.hold(await runOf(h, 'free-1'));
+      // No visit of the run exists: the run works again, then fails at the same step, a clock tick later.
+      await h.moveRun('free-1', { status: 'running', currentStep: 'implement' });
+      h.clock.advance(1_000);
+      await h.moveRun('free-1', { status: 'failed', currentStep: 'implement', reason: refused });
+
+      await holder.hold(await runOf(h, 'free-1'));
+
+      const { entries } = await h.chats.read('free-1');
+      expect(entries.map((entry) => entry.state)).toEqual(['pending', 'pending']);
+      expect(new Set(entries.map((entry) => entry.key)).size).toBe(2);
+    }));
+
+  it('writes one entry when the same wait is held again, reading the run again', () =>
+    withHarness(async (h) => {
+      await h.addRun('free-1');
+      await h.endRun('free-1', 'failed', 'implement', 'stopped', refused);
+      const facts = stopFactsOf(h.app);
+      let reading = true;
+      const guarded = {
+        of: (run: RunEntity) => {
+          if (!reading) throw new Error('the facts of a held wait were read again');
+          return facts.of(run);
+        },
+      } as unknown as StopFacts;
+      const holder = holderOf(h, guarded);
+
+      await holder.hold(await runOf(h, 'free-1'));
+      reading = false;
+      await holder.hold(await runOf(h, 'free-1'));
+
+      expect((await h.chats.read('free-1')).entries).toHaveLength(1);
     }));
 });

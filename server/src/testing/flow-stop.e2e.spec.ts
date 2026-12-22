@@ -74,10 +74,11 @@ describe('a person’s Stop holds', () => {
     expect(result.message).not.toContain('is still running');
     const stopped = (await runs().findRun(KEY))!;
     expect(stopped.status).toBe('stopped');
-    expect(storedState(stopped).reason).toEqual({
+    expect(storedState(stopped).reason).toMatchObject({
       code: REASON.stopped,
       message: stoppedWords('octocat'),
       by: 'octocat',
+      since: expect.any(String),
     });
     expect(await documents().latestBody(KEY, 'stop_cleanup')).toBe('implement');
     await assertInvariants(flow.app);

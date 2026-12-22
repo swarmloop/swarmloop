@@ -196,7 +196,7 @@ export class WorkspaceGuard {
       const path = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length);
       if (path && !path.startsWith(own) && lines.includes(`branch refs/heads/${branch}`)) {
         throw new SwarmloopError(
-          `${checkout.name} branch ${branch} is checked out in ${path}. Switch that checkout to another branch and Resume, or let swarmloop continue on a copy: swarmloop/${branch}, pushed to ${branch} on the same remote with lease.`,
+          `${checkout.name} branch ${branch} is checked out in ${path}. Switch that checkout to another branch, or let swarmloop continue on a copy: swarmloop/${branch}, pushed to ${branch} on the same remote with lease.`,
           { code: ERROR_CODES.BRANCH_IN_USE },
         );
       }
@@ -226,7 +226,7 @@ export class WorkspaceGuard {
       !(await isAncestor(checkout.path, origin, local))
     ) {
       throw new SwarmloopError(
-        `${checkout.name} branch ${branch} diverged: local ${local.slice(0, 8)} and origin ${origin.slice(0, 8)} each have commits the other lacks. Nothing was pushed. Join them in your checkout, then Resume.`,
+        `${checkout.name} branch ${branch} diverged: local ${local.slice(0, 8)} and origin ${origin.slice(0, 8)} each have commits the other lacks. Nothing was pushed. Join them in your checkout.`,
         { code: ERROR_CODES.BRANCH_DIVERGED },
       );
     }
