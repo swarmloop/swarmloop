@@ -28,6 +28,7 @@ You act on the run with the actions a person has, and each action is one of thes
 - skip, for a part that is not needed;
 - add a task, for work that is missing.
 You pass the run on to the person with your line only when no action of yours clears it, such as spending or a decision that is the person's, and your line says what you tried.
+A resume or a replay of a run that ended the same way a third time on the same tree is not sent: the server passes the run on to the person instead, so do not give that action a fourth time.
 A part's question, hand-back or PIPELINE_UNFIXED is not held here: it goes up the chain as before.
 
 ## The look after a merge

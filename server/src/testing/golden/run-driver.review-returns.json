@@ -1,7 +1,7 @@
 {
   "documentsOutsideVisits": [
     {
-      "body": "{\"entries\":[{\"key\":\"stop:PROJ-1:20\",\"role\":\"planner\",\"text\":\"Run PROJ-1 cannot go on at checks (LOOP_LIMIT): checks ran 3 times (MAX_RETURNS); Resume starts another round.\",\"at\":\"<t>\",\"state\":\"pending\",\"kind\":\"stop\",\"from\":\"checks\",\"link\":\"PROJ-1\"}],\"revisions\":[]}\n",
+      "body": "{\"entries\":[{\"key\":\"stop:PROJ-1:20\",\"role\":\"planner\",\"text\":\"Run PROJ-1 cannot go on at checks (LOOP_LIMIT): checks ran 3 times (MAX_RETURNS); Resume starts another round.\",\"at\":\"<t>\",\"state\":\"pending\",\"kind\":\"stop\",\"from\":\"checks\",\"link\":\"PROJ-1\",\"ends\":{\"endRun\":\"PROJ-1\",\"endStep\":\"checks\",\"endCode\":\"LOOP_LIMIT\",\"endHeads\":\"\"}}],\"revisions\":[]}\n",
       "kind": "plan_chat"
     }
   ],

@@ -72,6 +72,7 @@ export class StopHolder {
       kind: 'stop',
       from: run.currentStep,
       link: run.key,
+      ends: { endRun: facts.endRun, endStep: facts.endStep, endCode: facts.endCode, endHeads: facts.endHeads },
     });
     return chat === run.key;
   }
