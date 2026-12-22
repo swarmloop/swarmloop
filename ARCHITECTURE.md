@@ -187,6 +187,8 @@ A folder under `server/src` or `dashboard` holds at most 12 product files (specs
 Three kinds of folder are units and skip the at-least-3 rule only, known by their position: a page folder anywhere under `dashboard/app`, a step folder directly under `steps/`, and an adapter folder directly under `integrations/<kind>/`.
 A file name does not repeat its folder, and no folder is named `utils`, `helpers`, `misc` or `common`.
 The entry files of a layer stay at its root, by kind: its Nest module, its `index.ts` barrel, a door that the project's rules name by path, and a file a tool loads by its path. `history/migrations/` is the one exception: its files are an ordered list, not responsibilities. `scripts/check-structure.mjs` enforces the rule, with its numbers in `scripts/structure-rules.json`.
+The repository root holds only the entries that `scripts/structure-rules.json` lists under `root`, each read there by a tool or by swarmloop.
+Any other file goes in the folder of its responsibility, and `scripts/check-structure.mjs` enforces this root rule too.
 
 ## 2.1 Server layers (`server/src`)
 

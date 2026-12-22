@@ -18,7 +18,7 @@ docker compose up -d --build
 
 ## Code structure
 
-The map of the code is [Part 2 of ARCHITECTURE.md](ARCHITECTURE.md#part-2-map-of-the-code), and the rules for every change are in [AGENTS.md](AGENTS.md).
+The map of the code is [Part 2 of ARCHITECTURE.md](../ARCHITECTURE.md#part-2-map-of-the-code), and the rules for every change are in [AGENTS.md](../AGENTS.md).
 
 ## Checks and pull requests
 

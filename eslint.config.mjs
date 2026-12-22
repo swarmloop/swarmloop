@@ -3,12 +3,12 @@ import prettier from 'eslint-config-prettier/flat';
 import globals from 'globals';
 import boundaries from 'eslint-plugin-boundaries';
 import tseslint from 'typescript-eslint';
-import { dashboardImportBlocks, dashboardRuleBlocks } from './eslint.dashboard-rules.mjs';
-import { DATE_SYNTAX, DOOR_METHOD, GIT_PROCESS, RUN_STATE_WRITE, specRuleBlocks } from './eslint.spec-rules.mjs';
-import { doorRuleBlocks } from './eslint.door-blocks.mjs';
-import { stepRuleBlocks } from './eslint.step-rules.mjs';
-import { mainThreadPlugin, SYNC_DIRECTORY_ALLOWLIST } from './eslint.main-thread-rules.mjs';
-import { runWritePlugin } from './eslint.run-write-rules.mjs';
+import { dashboardImportBlocks, dashboardRuleBlocks } from './eslint/eslint.dashboard-rules.mjs';
+import { DATE_SYNTAX, DOOR_METHOD, GIT_PROCESS, RUN_STATE_WRITE, specRuleBlocks } from './eslint/eslint.spec-rules.mjs';
+import { doorRuleBlocks } from './eslint/eslint.door-blocks.mjs';
+import { stepRuleBlocks } from './eslint/eslint.step-rules.mjs';
+import { mainThreadPlugin, SYNC_DIRECTORY_ALLOWLIST } from './eslint/eslint.main-thread-rules.mjs';
+import { runWritePlugin } from './eslint/eslint.run-write-rules.mjs';
 
 const sourceFiles = ['**/*.{js,mjs,ts,tsx}'];
 const serverLayers = [

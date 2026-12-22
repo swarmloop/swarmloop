@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -38,8 +38,9 @@ function lintFixture() {
   const git = (...args) =>
     execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@localhost', ...args]);
   git('init', '-q');
+  mkdirSync(join(root, 'eslint'));
   writeFileSync(
-    join(root, 'eslint.strict.config.mjs'),
+    join(root, 'eslint', 'eslint.strict.config.mjs'),
     "export default [{ files: ['**/*.ts'], rules: { 'no-var': 'warn', 'no-debugger': 'error' } }];\n",
   );
   writeFileSync(join(root, 'old.ts'), 'var old = 1;\nconst keep = 1;\n');

@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { docSentenceViolations } from './doc-sentences.mjs';
 import { folderViolations } from './folder-structure.mjs';
+import { rootViolations } from './root-structure.mjs';
 
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptsDir, '..');
@@ -102,13 +103,12 @@ export function findViolations({ root, rules, files, isIgnored = gitIgnores(root
       }
     });
   }
+  const present = files.filter((rel) => existsSync(join(root, rel)));
   if (rules.folders) {
-    violations.push(
-      ...folderViolations(
-        files.filter((rel) => existsSync(join(root, rel))),
-        rules.folders,
-      ),
-    );
+    violations.push(...folderViolations(present, rules.folders));
+  }
+  if (rules.root) {
+    violations.push(...rootViolations(present, rules.root));
   }
   violations.push(...agentsPathViolations(root, isIgnored));
   violations.push(...docSentenceViolations(root, files));
