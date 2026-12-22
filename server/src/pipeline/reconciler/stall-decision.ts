@@ -1,4 +1,5 @@
 import { REASON, type StateReason } from '../../contract/states/run-state';
+import { reasonText } from '../../steps/contract/route';
 import { isPersonResume } from '../commands/resume-sender';
 
 /** The waits before try 1, 2 and 3 at one step, in minutes, from the run's last change. */
@@ -88,7 +89,7 @@ function lastChange(visits: StallVisit[], commands: StallCommand[]): number {
 }
 
 function person(message: string): StallDecision {
-  return { kind: 'person', reason: { code: REASON.stalled, message } };
+  return { kind: 'person', reason: { code: REASON.stalled, message: reasonText(REASON.stalled, message) } };
 }
 
 /**
@@ -105,9 +106,9 @@ export function stallDecision(input: StallInput): StallDecision | null {
   const waitMin = exhausted ? WAITS_MIN[0] : WAITS_MIN[atStep];
   const changed = lastChange(visits, commands);
   if (now - changed < waitMin * 60_000) return null;
-  if (now - changed > OLD_MS) return person('Stalled for over 24 hours with no reason; Resume to try again');
+  if (now - changed > OLD_MS) return person('Stalled for over 24 hours with no reason');
   if (total >= TRIES_IN_ALL) return person('Stalled 7 times; the server stopped resuming it');
-  if (atStep >= TRIES_PER_STEP) return person('Stalled 4 times with no reason; Resume to try again');
+  if (atStep >= TRIES_PER_STEP) return person('Stalled 4 times with no reason');
   const tryNumber = atStep + 1;
   const attempt = visits[visits.length - 1].attemptId ?? 'none';
   return {

@@ -38,6 +38,7 @@ export async function closeStopped(visits: VisitRepository, clock: Clock, run: R
     status: 'stopped',
     ownerPid: null,
     reason: stoppedReason(by),
+    at: now,
   });
   await visits.finalize(run.activeAttempt, run, {
     step: run.currentStep,

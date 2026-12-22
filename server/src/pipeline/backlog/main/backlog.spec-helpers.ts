@@ -235,14 +235,7 @@ export async function backlogHarness(parallel = 3) {
     config,
   );
   const stopFacts = new StopFacts(documents, config, runFacts);
-  const holder = new StopHolder(
-    db.app.get(PlanChatStore),
-    runs,
-    backlogs,
-    db.app.get(VisitRepository),
-    stopFacts,
-    db.clock,
-  );
+  const holder = new StopHolder(db.app.get(PlanChatStore), runs, backlogs, stopFacts, db.clock);
   const events = new BacklogEvents(
     backlogs,
     runs,

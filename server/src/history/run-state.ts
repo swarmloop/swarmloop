@@ -311,8 +311,9 @@ export function stateColumns(
     change.facts,
   );
   const written = derived.reason ?? change.reason ?? null;
-  const reason =
-    written && derived.state === 'waiting' ? waitRecord(readReason(current.stateReason), written, change.at) : written;
+  // A wait and a Stop each keep the time they began at while their code stays, so each Stop has its own time.
+  const timed = derived.state === 'waiting' || derived.state === 'stopped';
+  const reason = written && timed ? waitRecord(readReason(current.stateReason), written, change.at) : written;
   return {
     status,
     currentStep: change.currentStep ?? current.currentStep,
@@ -337,9 +338,9 @@ export function isReturned(run: StateRow): boolean {
   );
 }
 
-/** Gives the wait record of a waiting run that has no `since` the time `at`: the writer that stored it had no clock. */
+/** Gives the record of a waiting or stopped run that has no `since` the time `at`: the writer that stored it had no clock. */
 export function stampWaitSince(run: Pick<RunEntity, 'state' | 'stateReason'>, at: string): void {
-  const record = run.state === 'waiting' ? readReason(run.stateReason) : null;
+  const record = run.state === 'waiting' || run.state === 'stopped' ? readReason(run.stateReason) : null;
   if (record && !record.since) run.stateReason = JSON.stringify(waitRecord(null, record, at));
 }
 

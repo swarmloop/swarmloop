@@ -7,6 +7,7 @@ import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { RunRepository } from '../../history/runs/run.repository';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { VisitRepository } from '../../history/visits/visit.repository';
+import { stoppedReason } from '../commands/stop-close';
 import { copyMainWithOrigin, git } from '../../testing/git-fixture';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { askedQuestion } from '../../steps/implement/split/questions';
@@ -194,6 +195,51 @@ describe('BacklogEvents', () => {
           expect.objectContaining({ facts: expect.objectContaining({ slug: 'b', state: 'waiting', endRun: 'b-1' }) }),
         ]),
       );
+      expect(await events(h, id, 'run-needs-person')).toHaveLength(2);
+    }));
+
+  it('writes a run-needs-person for each end a run reaches before any visit, and one for an end read twice', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      const reason = { code: 'GIT_RULES', message: 'the step broke' };
+      await seedEnded(h, 'a-1', { status: 'failed', currentStep: 'implement', reason });
+      await h.tick();
+      await h.tick();
+      expect(await events(h, id, 'run-needs-person')).toHaveLength(1);
+
+      await h.moveRun('a-1', { status: 'running', currentStep: 'implement' });
+      h.db.clock.advance(1_000);
+      await h.moveRun('a-1', { status: 'failed', currentStep: 'implement', reason });
+      await h.tick();
+
+      const told = await events(h, id, 'run-needs-person');
+      expect(told).toHaveLength(2);
+      expect(told.map((event) => event.facts)).toEqual([
+        expect.objectContaining({ endRun: 'a-1', endStep: 'implement', endCode: 'GIT_RULES' }),
+        expect.objectContaining({ endRun: 'a-1', endStep: 'implement', endCode: 'GIT_RULES' }),
+      ]);
+    }));
+
+  it('writes a run-needs-person for each Stop of a task run, with a visit between the Stops', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', []);
+      await h.moveRun('a-1', { status: 'stopped', currentStep: 'implement', reason: stoppedReason('octocat') });
+      await h.tick();
+      await h.tick();
+      expect(await events(h, id, 'run-needs-person')).toHaveLength(1);
+
+      const run = (await h.runs.findRun('a-1')) as NonNullable<Awaited<ReturnType<typeof h.runs.findRun>>>;
+      await h.db.app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step: 'implement' });
+      await h.moveRun('a-1', { status: 'running', currentStep: 'implement' });
+      h.db.clock.advance(1_000);
+      await h.moveRun('a-1', { status: 'stopped', currentStep: 'implement', reason: stoppedReason('octocat') });
+      await h.tick();
+
       expect(await events(h, id, 'run-needs-person')).toHaveLength(2);
     }));
 

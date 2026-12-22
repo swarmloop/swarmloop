@@ -15,6 +15,7 @@ import type { TestApp } from '../../testing/test-app';
 import { HostUnavailable, SwarmloopError } from '../../core/errors/swarmloop-error';
 import { Reconciler } from './reconciler';
 import { WorkspaceGuard } from '../lifecycle/workspace-guard';
+import { HELD_ACTION } from '../../steps/contract/route';
 
 let counter = 0;
 const nextKey = () => `PROJ-${++counter}`;
@@ -84,7 +85,7 @@ describe('reconciler and the rebase journal', () => {
     expect(blocked?.status).toBe('waiting');
     expect(storedState(blocked as RunEntity).reason).toMatchObject({
       code: ERROR_CODES.REBASE_CONFLICT,
-      message: 'demo rebase blocked: the files changed since the journal was written',
+      message: `demo rebase blocked: the files changed since the journal was written. ${HELD_ACTION}`,
       on: 'planner',
     });
   });
@@ -121,10 +122,10 @@ describe('reconciler and the rebase journal', () => {
 
 describe('reconciler and a workspace that cannot be restored', () => {
   it.each([
-    [ERROR_CODES.WORKSPACE_LOST, 'failed'],
-    [ERROR_CODES.BRANCH_IN_USE, 'waiting'],
-    [ERROR_CODES.BRANCH_DIVERGED, 'waiting'],
-  ])('stops with %s as %s and never relaunches', async (code, status) => {
+    [ERROR_CODES.WORKSPACE_LOST, 'failed', 'demo cannot'],
+    [ERROR_CODES.BRANCH_IN_USE, 'waiting', `demo cannot. ${HELD_ACTION}`],
+    [ERROR_CODES.BRANCH_DIVERGED, 'waiting', `demo cannot. ${HELD_ACTION}`],
+  ])('stops with %s as %s and never relaunches', async (code, status, message) => {
     const run = await journaled(app, key, 'applied');
     jest.spyOn(app.app.get(WorkspaceGuard), 'ensure').mockRejectedValue(new SwarmloopError('demo cannot', { code }));
     const rebase = jest.spyOn(app.app.get(RunRebase), 'rebase');
@@ -136,7 +137,7 @@ describe('reconciler and a workspace that cannot be restored', () => {
     expect(blocked?.status).toBe(status);
     expect(storedState(blocked as RunEntity).reason).toMatchObject({
       code,
-      message: 'demo cannot',
+      message,
       ...(code === 'WORKSPACE_LOST' ? {} : { on: 'planner' }),
     });
   });

@@ -6,9 +6,9 @@ import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import type { RunEntity } from '../../../history/entities';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { storedState } from '../../../history/run-state';
-import { VisitRepository } from '../../../history/visits/visit.repository';
+import { asSentence } from '../../../steps/contract/route';
 import { PlannerOwnTurn } from '../own-turn';
-import { StopFacts, stopKeyOf, type StopFactsOf } from './stop-facts';
+import { StopFacts, stopEventOf, stopKeyOf, type StopFactsOf } from './stop-facts';
 
 /**
  * The stop for the planner that holds the run: the run, its step, its reason code, its reason, the end of its log and its
@@ -17,7 +17,7 @@ import { StopFacts, stopKeyOf, type StopFactsOf } from './stop-facts';
 function stopText(facts: StopFactsOf): string {
   const code = facts.endCode ? ` (${facts.endCode})` : '';
   return [
-    `Run ${facts.endRun} cannot go on at ${facts.endStep}${code}: ${facts.endReason || 'no reason was stored'}.`,
+    `Run ${facts.endRun} cannot go on at ${facts.endStep}${code}: ${asSentence(facts.endReason || 'no reason was stored')}`,
     facts.endLog ? `Its log:\n${facts.endLog}` : '',
     facts.endHeads ? `Its heads:\n${facts.endHeads}` : '',
   ]
@@ -26,9 +26,9 @@ function stopText(facts: StopFactsOf): string {
 }
 
 /**
- * Gives a run that cannot go on to its nearest planner: one `stop` entry in the plan chat of that planner, once per visit
- * of the run. A part's stop goes to its epic's chat, a run of no task and no parent to its own; a backlog task's own run
- * writes nothing here, because the backlog planner's observer sends its event.
+ * Gives a run that cannot go on to its nearest planner: one `stop` entry in the plan chat of that planner, once per event
+ * of the run (each wait it enters, each end it reaches). A part's stop goes to its epic's chat, a run of no task and no
+ * parent to its own; a backlog task's own run writes nothing here, because the backlog planner's observer sends its event.
  */
 @Injectable()
 export class StopHolder {
@@ -36,7 +36,6 @@ export class StopHolder {
     private readonly chats: PlanChatStore,
     private readonly runs: RunRepository,
     private readonly backlogs: BacklogRepository,
-    private readonly visits: VisitRepository,
     private readonly facts: StopFacts,
     private readonly clock: Clock,
     @Optional() private readonly ownTurn?: PlannerOwnTurn,
@@ -44,21 +43,20 @@ export class StopHolder {
 
   /**
    * Holds the run when it failed or waits on its planner; every other state writes nothing. When the run's own planner
-   * has the stop to take, that planner takes it in the background: the entry written now, or the one of this visit still
+   * has the stop to take, that planner takes it in the background: the entry written now, or the one of this event still
    * pending from an earlier drive.
    */
   async hold(run: RunEntity): Promise<void> {
     if (await this.write(run)) this.ownTurn?.background(run.key);
   }
 
-  /** Writes the run's stop for its visit. True when the run's own chat holds it pending. */
+  /** Writes the run's stop for its event. True when the run's own chat holds it pending. */
   private async write(run: RunEntity): Promise<boolean> {
     const { state, reason } = storedState(run);
     if (!heldByPlanner(state, reason)) return false;
     const chat = await this.chatOf(run);
     if (!chat) return false;
-    const visit = (await this.visits.latestVisits([run.id])).get(run.id)?.id;
-    const key = stopKeyOf(run.key, visit);
+    const key = stopKeyOf(run.key, stopEventOf(run));
     // The key is looked for before any fact is read, so a run that stays held reads no git on later calls.
     const known = (await this.chats.read(chat)).entries.find((entry) => entry.key === key);
     if (known) return chat === run.key && known.state === 'pending';

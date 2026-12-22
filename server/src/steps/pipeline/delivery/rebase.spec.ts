@@ -4,6 +4,7 @@ import { storedState } from '../../../history/run-state';
 import type { RunEntity } from '../../../history/entities';
 import type { RunRepository } from '../../../history/runs/run.repository';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
+import { HELD_ACTION } from '../../contract/route';
 import type { StepContext } from '../../step-core';
 import type { RunRebase } from '../../run-rebase';
 import { automaticRebase } from './rebase';
@@ -43,7 +44,8 @@ describe('automatic rebase', () => {
     expect(state).toBe('waiting');
     expect(reason?.code).toBe(ERROR_CODES.REBASE_CONFLICT);
     expect(reason?.on).toBe('planner');
-    expect(reason?.message).toContain('press Resume');
+    expect(reason?.message).toContain(HELD_ACTION);
+    expect(reason?.message).not.toContain('Resume');
     expect(ended.exitCode).toBe(1);
   });
 });
