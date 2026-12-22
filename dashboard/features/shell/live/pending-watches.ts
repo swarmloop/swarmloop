@@ -16,23 +16,45 @@ function idOf(name: string, query: unknown): string {
   return name === 'watch' ? (query as string) : name;
 }
 
-/** The ids a message asks for: none for a null message (an unwatch) or an empty list, one per query of a list name. */
-function askedIds(name: string, message: unknown): string[] {
+/** The id and query of each read a message asks for: none for a null message (an unwatch) or an empty list, one per query of a list name. */
+function askedQueries(name: string, message: unknown): [string, unknown][] {
   if (message === null || PUSH_ONLY.includes(name)) {
     return [];
   }
   if (name === 'runs' || name === 'step') {
-    return (message as unknown[]).map((query) => idOf(name, query));
+    return (message as unknown[]).map((query) => [idOf(name, query), query]);
   }
-  return [idOf(name, message)];
+  return [[idOf(name, message), message]];
+}
+
+/**
+ * Whether an answer belongs to a query: a string query is the answer or its key;
+ * an object query agrees with the answer on every field the answer carries (an answer may leave fields out, such as the tz).
+ */
+function answersQuery(query: unknown, payload: unknown): boolean {
+  if (typeof query === 'string') {
+    return (
+      payload === query ||
+      (typeof payload === 'object' && payload !== null && 'key' in payload && payload.key === query)
+    );
+  }
+  if (typeof query !== 'object' || query === null || typeof payload !== 'object' || payload === null) {
+    return false;
+  }
+  return Object.entries(query).every(
+    ([field, value]) =>
+      !Object.hasOwn(payload, field) ||
+      JSON.stringify(value) === JSON.stringify((payload as Record<string, unknown>)[field]),
+  );
 }
 
 /**
  * The watch messages the client sent and the server has not answered yet, counted by id per message name.
- * An emit is cleared by its answer, or by its acknowledgement while it is still the latest emit of its id.
+ * An emit is cleared by an answer that matches its query, or by its acknowledgement,
+ * in both cases only while it is still the latest emit of its id.
  */
 export class PendingWatches {
-  private readonly asked = new Map<string, Map<string, number>>();
+  private readonly asked = new Map<string, Map<string, { token: number; query: unknown }>>();
   private latest = 0;
 
   constructor(private readonly report: (count: number) => void) {}
@@ -42,8 +64,9 @@ export class PendingWatches {
    * undefined when the message asks for nothing. A message replaces the ids of its name it no longer holds.
    */
   ask(name: string, message: unknown): ((ack: WatchAck) => void) | undefined {
-    const ids = askedIds(name, message);
-    const held = this.asked.get(name) ?? new Map<string, number>();
+    const queries = askedQueries(name, message);
+    const ids = queries.map(([id]) => id);
+    const held = this.asked.get(name) ?? new Map<string, { token: number; query: unknown }>();
     this.asked.set(name, held);
     for (const id of [...held.keys()]) {
       if (!ids.includes(id)) {
@@ -51,16 +74,20 @@ export class PendingWatches {
       }
     }
     const token = ++this.latest;
-    for (const id of ids) {
-      held.set(id, token);
+    for (const [id, query] of queries) {
+      held.set(id, { token, query });
     }
     this.changed();
     return ids.length === 0 ? undefined : () => this.acknowledge(name, ids, token);
   }
 
-  /** An answer clears the id it answers: the run list query it echoes, the step, the run of a flow, or the name. */
+  /** An answer clears the id it answers only when it matches the query of that id's latest emit; the answer to a replaced emit changes nothing. */
   answer(name: string, payload: unknown): void {
-    if (this.asked.get(name)?.delete(idOf(name, payload))) {
+    const held = this.asked.get(name);
+    const id = idOf(name, payload);
+    const latest = held?.get(id);
+    if (latest !== undefined && answersQuery(latest.query, payload)) {
+      held?.delete(id);
       this.changed();
     }
   }
@@ -74,7 +101,7 @@ export class PendingWatches {
   private acknowledge(name: string, ids: string[], token: number): void {
     const held = this.asked.get(name);
     for (const id of ids) {
-      if (held?.get(id) === token) {
+      if (held?.get(id)?.token === token) {
         held.delete(id);
       }
     }

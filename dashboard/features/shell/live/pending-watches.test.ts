@@ -65,6 +65,42 @@ describe('PendingWatches', () => {
     expect(count()).toBe(1);
   });
 
+  it('keeps a watch counted when the answer of a replaced query arrives', () => {
+    const { pending, count } = tracked();
+    pending.ask('overview', WEEK);
+    pending.ask('overview', DAY);
+
+    pending.answer('overview', { range: 'week' });
+    expect(count()).toBe(1);
+
+    pending.answer('overview', { range: 'day' });
+    expect(count()).toBe(0);
+  });
+
+  it('clears a replaced watch only by the acknowledgement of its latest emit', () => {
+    const { pending, count } = tracked();
+    pending.ask('overview', WEEK);
+    const latest = pending.ask('overview', DAY);
+
+    pending.answer('overview', { range: 'week' });
+    expect(count()).toBe(1);
+
+    latest?.({ answered: false });
+    expect(count()).toBe(0);
+  });
+
+  it('ignores the answer of a replaced key', () => {
+    const { pending, count } = tracked();
+    pending.ask('conversation', 'run-1');
+    pending.ask('conversation', 'run-2');
+
+    pending.answer('conversation', { key: 'run-1' });
+    expect(count()).toBe(1);
+
+    pending.answer('conversation', { key: 'run-2' });
+    expect(count()).toBe(0);
+  });
+
   it('drops a watch that a null message unwatches, and counts nothing for it', () => {
     const { pending, count } = tracked();
     pending.ask('overview', WEEK);
