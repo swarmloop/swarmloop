@@ -119,19 +119,15 @@ describe('AgentProcessRunner provider limit', () => {
     expect(launches).toHaveLength(1);
   });
 
-  it('relaunches a crash by another signal, which is no stop from outside', async () => {
+  it('returns a signal end of any kind and launches once', async () => {
     const { result, launches } = await start(
       'crash',
-      [
-        { chunks: [], code: 139 },
-        { chunks: [], code: 139 },
-        { chunks: [], code: 139 },
-      ],
+      [{ chunks: [], code: 139 }],
       { resumeChatId: null, runtime: 'claude' },
       { MAX_LAUNCHES: 3 },
     );
     expect(result.signal).toBe('SIGSEGV');
-    expect(launches.length).toBeGreaterThan(1);
+    expect(launches).toHaveLength(1);
   });
 
   describe('paid use past the plan', () => {
