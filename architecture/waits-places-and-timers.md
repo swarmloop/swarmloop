@@ -7,7 +7,9 @@ Rule 10.
 - **What a run can wait on:**
   - a child run;
   - a planner's answer;
-  - a person;
+  - its planner, which holds a run that cannot go on;
+  - a person, only for `SPEND_LIMIT`, a mockup OK that the person approves, and a pass-on with the planner's reason;
+  - its children: an epic that waits for a blocked part waits on its children, not on a person;
   - its merge;
   - a model provider's limit, until its reset;
   - a code host, CI start, docker, disk space or a person's connection, each until its next try;
@@ -16,15 +18,15 @@ Rule 10.
     Otherwise it tries main's environment build on a timer through the clock (every five minutes, one try per repository, run outside the scheduler pass so that a slow build holds nothing else, and read by the pass that follows), with the wait's words and record naming the next try, and when main's environment builds it sends the run one rebase.
     A merged fix and an ended registry or network outage wake the run the same way, with no resume by a planner or a person; a task that started before the fix task existed waits at its first agent start.
     A run outside a backlog is woken by its starter's Rebase, since that person is its planner;
-  - a task its backlog task depends on: a started task that gained a dependency (a person's or the backlog planner's change of its `depends` alone) is held when its run's current step ends, or at once when its run waits on a person to clear a block (not a question, a return, a stall or a limit), on the main wait (`WAITS_FOR_MAIN`) with the words a backlog task shows, `waiting for <task>`.
-    A run that waits on a person starts no step, so the backlog pass holds it, before the main wakes, by the same hold; an epic one of whose parts waits on a limit is not held.
+  - a task its backlog task depends on: a started task that gained a dependency (a person's or the backlog planner's change of its `depends` alone) is held when its run's current step ends, or at once when its run waits on a block that its planner or a person clears (not a question, a return, a stall or a limit), on the main wait (`WAITS_FOR_MAIN`) with the words a backlog task shows, `waiting for <task>`.
+    A run that waits on a stop starts no step, so the backlog pass holds it, before the main wakes, by the same hold; an epic one of whose parts waits on a limit is not held.
     The one check before every hop (`StartGate.admit`) releases the run to waiting and no step starts, so it holds no place; the first hop of a person's Resume asks it too.
     The main wake keeps it held while the task is not settled and, once it is merged or skipped, sends it the one plain Rebase of the red-main wake.
     That Rebase is keyed by the wait (its `since`) and the heads, so a task that is skipped on unchanged heads still wakes the run.
     An epic that the epic's main move takes is not moved while its task waits for a task; once the task is settled, the epic's main move sends it one Rebase per wait (its `since` in the key), also on heads it already holds, so a skipped task wakes it too.
     An epic held while its parts were blocked records those parts for that wait.
     Once its task is settled, its main move first resumes the parts still blocked as a person's Resume does, then sends its Rebase once its parts are idle.
-    A part that blocks again waits on the person;
+    A part that blocks again is held by its epic's planner;
   - a free place;
   - a backlog task's turn: a planned run, a backlog task that has not started.
     It holds no place, no step, worktree or container runs for it, and the backlog scheduler is its one wake rule: it starts the run when its turn comes.
@@ -34,7 +36,7 @@ Rule 10.
 - **Each wait** is stored as one record: what it waits on, since when, and its next try.
   One rule wakes it.
 - **The scheduler tick** runs the timed wakes.
-  A wait that runs out asks the person once, saying what was tried.
+  A wait that runs out is handed once to the planner that holds the run, with what was tried, and a person is asked only after a pass-on.
 - **A place** is held only while there is work in flight (decision 4 of Part 4).
   A backlog place (`BACKLOG_PARALLEL`) is held only by a task whose run, or a subtask of its run, is `working`; `waiting`, `failed` and `stopped` hold none.
   A new task starts while fewer than `BACKLOG_PARALLEL` tasks hold a place, and a run that goes on from a wait is never held back by the count.
