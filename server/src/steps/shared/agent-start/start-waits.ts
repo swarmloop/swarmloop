@@ -60,11 +60,6 @@ export class StartWaits implements OnModuleInit, OnModuleDestroy {
     return this.tail;
   }
 
-  /** Resolves when every write queued so far, and any queued by those writes, is done. */
-  settled(): Promise<void> {
-    return this.work.settled();
-  }
-
   async onModuleDestroy(): Promise<void> {
     this.stops.forEach((stop) => stop());
     this.stops = [];

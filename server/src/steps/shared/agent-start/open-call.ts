@@ -57,11 +57,6 @@ export class OpenCall {
     this.ids = [id];
   }
 
-  /** Resolves when every request taken so far is persisted, and any write those queued is persisted. */
-  idle(): Promise<void> {
-    return this.work.settled();
-  }
-
   /** Takes one model request as the stream gives it. `launch` names the launch of the call that streamed it. */
   readonly onRequest = (request: PricedRequest, launch = ''): void => {
     this.writes = this.work.track(

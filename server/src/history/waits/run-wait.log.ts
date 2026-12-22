@@ -35,11 +35,6 @@ export class RunWaitLog implements OnApplicationBootstrap, OnModuleDestroy {
     this.stop = this.live?.onChanged(({ key }) => this.enqueue(() => this.observe(key))) ?? null;
   }
 
-  /** Resolves when every change seen so far is written, changes queued meanwhile included. */
-  idle(): Promise<void> {
-    return this.work.settled();
-  }
-
   /** Looks at every run that has not ended or still has an open stretch, so a wait that began while the server was down is still counted. */
   onApplicationBootstrap(): void {
     this.enqueue(async () => {

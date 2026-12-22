@@ -27,6 +27,25 @@ export const GIT_PROCESS = {
     'Run git through server/src/git/git.ts, worktree-tree.ts or sandbox/mounts/project-git.ts, which trust the checkout.',
 };
 
+// A component's own idle, settled or whenIdle method, async or returning a Promise, is a door around the register.
+export const DOOR_METHOD = {
+  selector:
+    "MethodDefinition[key.name=/^(idle|settled|whenIdle)$/]:matches([value.async=true], [value.returnType.typeAnnotation.typeName.name='Promise'])",
+  message:
+    'Run work that outlives a call through backgroundWork (core/runtime/background-work.ts) and wait with app.settled(), not a door of your own.',
+};
+
+// The receivers a spec waits through: a TestApp under each name the tree gives it, and the register. The default config has
+// no type information, so a receiver is matched by the name it is called by.
+export const SETTLE_RECEIVERS = ['app', 'world', 'test', 'testApp', 'served', 'shared', 'backgroundWork'];
+const SETTLE_RECEIVER = `/^(${SETTLE_RECEIVERS.join('|')})$/`;
+
+// A spec never calls a component's idle or whenIdle, and calls settled only on one of the receivers above.
+const SPEC_DOOR_SYNTAX = {
+  selector: `:matches(CallExpression[callee.property.name=/^(idle|whenIdle)$/], CallExpression[callee.property.name='settled']:not([callee.object.name=${SETTLE_RECEIVER}]):not([callee.object.property.name=${SETTLE_RECEIVER}]):not([callee.object.callee.name=${SETTLE_RECEIVER}]))`,
+  message: "Wait with app.settled() or backgroundWork.settled(), never a component's idle, settled or whenIdle.",
+};
+
 const TIMER_MODULE = '/^(node:)?timers\\/promises$/';
 const PROCESS_MODULE = '/^(node:)?child_process$/';
 const CLOCK_READ = "CallExpression[callee.object.name=/^(Date|performance)$/][callee.property.name='now']";
@@ -83,13 +102,13 @@ const GROUPS = [
   {
     files: ['server/src/**/*.spec.ts', 'server/src/**/*.spec-helpers.ts', 'server/test/**'],
     ignores: [],
-    extra: [],
+    extra: [SPEC_DOOR_SYNTAX],
   },
   {
-    // Testing support that is not a spec keeps the clock and run-state rules of the server.
+    // Testing support that is not a spec keeps the clock and run-state rules of the server, and the door rules.
     files: ['server/src/testing/**'],
     ignores: ['**/*.spec.ts', '**/*.spec-helpers.ts'],
-    extra: [DATE_SYNTAX, RUN_STATE_WRITE],
+    extra: [DATE_SYNTAX, RUN_STATE_WRITE, DOOR_METHOD, SPEC_DOOR_SYNTAX],
   },
   {
     // The socket selector is repeated: a later block replaces the options.
@@ -111,6 +130,9 @@ export const WAIT_EXCEPTIONS = [
   'server/src/testing/test-app.ts',
 ];
 
+// The register's own spec calls the owner handles it tests, so it keeps every rule of its group but the door rule.
+export const DOOR_EXCEPTIONS = ['server/src/core/runtime/background-work.spec.ts'];
+
 export const specRuleBlocks = [
   ...GROUPS.flatMap(({ files, ignores, extra }) => [
     { files, ignores, rules: { 'no-restricted-syntax': ['error', ...extra, ...WAIT_SYNTAX] } },
@@ -120,9 +142,13 @@ export const specRuleBlocks = [
       rules: { 'no-restricted-syntax': ['error', ...extra, ...WAIT_SYNTAX, ...PROCESS_SYNTAX] },
     },
   ]),
-  // The testing group's extra rules, without the wait rule, for the files that WAIT_EXCEPTIONS names.
+  // The testing group's extra rules, without the wait rule and the product door rule, for the files that WAIT_EXCEPTIONS names.
   {
     files: WAIT_EXCEPTIONS,
-    rules: { 'no-restricted-syntax': ['error', DATE_SYNTAX, RUN_STATE_WRITE, ...PROCESS_SYNTAX] },
+    rules: { 'no-restricted-syntax': ['error', DATE_SYNTAX, RUN_STATE_WRITE, ...PROCESS_SYNTAX, SPEC_DOOR_SYNTAX] },
+  },
+  {
+    files: DOOR_EXCEPTIONS,
+    rules: { 'no-restricted-syntax': ['error', ...WAIT_SYNTAX, ...PROCESS_SYNTAX] },
   },
 ];

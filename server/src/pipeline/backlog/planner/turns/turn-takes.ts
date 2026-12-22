@@ -56,11 +56,6 @@ export class TurnTakes implements OnModuleDestroy {
     }
   }
 
-  /** Resolves when no chained take is left. */
-  idle(): Promise<void> {
-    return this.work.settled();
-  }
-
   /** Waits for the takes chained and not yet finished when the module closes. */
   async onModuleDestroy(): Promise<void> {
     await this.work.settled();

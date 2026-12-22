@@ -22,9 +22,4 @@ export class SessionWrites {
     this.chain = written.catch(() => undefined);
     return written;
   }
-
-  /** Resolves when no write of this launch is running or queued. */
-  settled(): Promise<void> {
-    return this.work.settled();
-  }
 }

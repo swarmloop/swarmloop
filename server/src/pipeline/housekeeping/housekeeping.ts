@@ -171,11 +171,6 @@ export class Housekeeping implements OnModuleDestroy {
     );
   }
 
-  /** Resolves when every pass the timers started has ended, those they start meanwhile included. */
-  idle(): Promise<void> {
-    return this.work.settled();
-  }
-
   /** Removes the staged uploads that no message or run took within a day. */
   private async sweepUploads(): Promise<void> {
     try {

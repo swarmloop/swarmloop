@@ -76,12 +76,6 @@ export class BacklogPlanner implements OnModuleDestroy {
     await this.work.settled();
   }
 
-  /** Resolves when no turn of any backlog runs and no take is left. A turn that waits for a usage limit or a code host is not running. */
-  async whenIdle(): Promise<void> {
-    await this.work.settled();
-    await this.takes.idle();
-  }
-
   /** A person's message: a turn takes what waits. A running turn takes it into itself; while one waits for a limit or a code host, one next turn follows it. */
   wake(backlogId: number): void {
     if (this.closed) return;
