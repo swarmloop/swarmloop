@@ -99,12 +99,21 @@ export async function findTaskByRunKey(manager: EntityManager, runKey: string): 
   return (await toTasks(manager, [row]))[0];
 }
 
-/** The task a run belongs to: its own, else the one of its epic (the run it is a part of); null for a run outside a backlog. */
+/**
+ * The task a run belongs to: its own, else the one of the nearest run above it that holds a task (its epic, or the
+ * epic of its part); null for a run outside a backlog.
+ */
 export async function findTaskOfRun(manager: EntityManager, run: RunEntity): Promise<BacklogTaskRecord | null> {
-  const own = await findTaskByRunKey(manager, run.key);
-  if (own || run.parentRunId === null) return own;
-  const epic = await manager.findOne(RunEntity, { where: { id: run.parentRunId } });
-  return epic ? findTaskByRunKey(manager, epic.key) : null;
+  const visited = new Set<number>();
+  let current: RunEntity | null = run;
+  while (current && !visited.has(current.id)) {
+    const own = await findTaskByRunKey(manager, current.key);
+    if (own) return own;
+    visited.add(current.id);
+    if (current.parentRunId === null) return null;
+    current = await manager.findOne(RunEntity, { where: { id: current.parentRunId } });
+  }
+  return null;
 }
 
 /**

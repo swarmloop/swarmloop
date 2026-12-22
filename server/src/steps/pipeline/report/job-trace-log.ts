@@ -9,3 +9,12 @@ export function saveJobTrace(root: string, key: string, attempt: string, index: 
   writeFileSync(file, wholeJobTrace(failure.trace).join('\n'));
   return runLogContainerPath(file);
 }
+
+/** Saves the whole trace of each failed job that has one, and names each file in its failure. */
+export function saveFailureTraces(root: string, key: string, attempt: string, failures: Failure[]): void {
+  failures.forEach((failure, index) => {
+    if (!failure.check && failure.trace) {
+      failure.log = saveJobTrace(root, key, attempt, index, failure);
+    }
+  });
+}

@@ -3,6 +3,10 @@
     {
       "body": "project: group/demo\nref: feature/PROJ-300-ship\n",
       "kind": "pipeline_ref"
+    },
+    {
+      "body": "result: fail\nproject: group/demo\npipeline: 9\njob: unit\nstage: test\nurl: https://gitlab.example/group/demo/-/pipelines/9\n\nlog 7\n",
+      "kind": "pipeline_log"
     }
   ],
   "events": [
@@ -16,6 +20,14 @@
     },
     {
       "kind": "input.received",
+      "step": "pipeline"
+    },
+    {
+      "kind": "activity.started",
+      "step": "pipeline"
+    },
+    {
+      "kind": "activity.finished",
       "step": "pipeline"
     },
     {
@@ -60,7 +72,7 @@
     }
   ],
   "reads": {
-    "pipeline": ["pipeline_ref", "ci_skip", "delivery", "merge_request", "handoff"]
+    "pipeline": ["pipeline_ref", "ci_skip", "delivery", "pipeline_log", "merge_request", "handoff"]
   },
   "result": {
     "exitCode": 0,
@@ -78,10 +90,6 @@
   "visits": [
     {
       "documents": [
-        {
-          "body": "result: fail\nproject: group/demo\npipeline: 9\njob: unit\nstage: test\nurl: https://gitlab.example/group/demo/-/pipelines/9\n\nlog 7\n",
-          "kind": "pipeline_log"
-        },
         {
           "body": "## pipeline\nresult: fail\nproject: group/demo\npipeline: 9\njob: unit\nstage: test\nurl: https://gitlab.example/group/demo/-/pipelines/9\n\nlog 7\n",
           "kind": "return"
