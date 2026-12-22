@@ -110,7 +110,9 @@ describe('a run that needs a person ends in a state the person clears', () => {
     flow.fastWaits();
 
     await flow.app.pipeline.runThrough(KEY);
-    const message = await expectBlockedOn(REASON.ciNotRun);
+    // Its planner holds the stop, in the background, and passes it on: the person reads the wait's facts in that line.
+    await tick();
+    const message = await expectBlockedOn(REASON.passedOn);
     expect(message).toContain('CI host did not start run 9');
     expect(message).toContain(
       'tried: waited 3 minutes for the host to start the run; the host says: no runner picked the job up',
@@ -129,7 +131,8 @@ describe('a run that needs a person ends in a state the person clears', () => {
     flow.fastWaits();
 
     await flow.app.pipeline.runThrough(KEY);
-    const message = await expectBlockedOn(REASON.ciTimeout);
+    await tick();
+    const message = await expectBlockedOn(REASON.passedOn);
     expect(message).toContain('the runner stopped answering');
     expect(message).toContain('job: test');
     expect(message).toContain('tried: 2 reruns of the failed jobs');

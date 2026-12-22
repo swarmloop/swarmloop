@@ -3,6 +3,7 @@ import 'reflect-metadata';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
+import { REASON } from '../contract/states/run-state';
 import { actionsFor, NEEDS_PERSON } from '../contract/commands/run-actions';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { storedState } from '../history/run-state';
@@ -118,7 +119,8 @@ describe('a commit whose CI does not start is waited for and nudged, never faile
 
     const { state, reason } = await stateNow();
     expect(state).toBe('waiting');
-    expect(reason?.code).toBe(ERROR_CODES.CI_NOT_RUN);
+    // The planner holds the stop and passes it on, with the run's own reason in the line the person reads.
+    expect(reason?.code).toBe(REASON.passedOn);
     expect(actionsFor(state, reason?.code ?? null)).toContain(NEEDS_PERSON[reason?.code ?? '']);
     expect(flow.host.nudged).toHaveLength(1);
     expect(reason?.message).toContain(`commit: ${sha}`);

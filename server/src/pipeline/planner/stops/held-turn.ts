@@ -20,7 +20,10 @@ import { stopKeyOf } from './stop-facts';
 /** What a planner starts a run with: its own start, at the level of the planner that asks. */
 const PLANNER_START = { by: 'planner', level: 0 } as const;
 
-/** The line the person reads when the planner gave no usable action: what was tried and why the run is passed on. */
+/**
+ * The line the person reads when the planner gave no usable action: what was tried, and why the run is passed on. The
+ * run's own reason follows it, so the person still sees the facts of the wait (its commit, its link and what was tried).
+ */
 const NO_USABLE_ACTION =
   'The planner was asked for an action on this run and gave no usable one, so the run is passed on to you.';
 
@@ -121,7 +124,8 @@ export class HeldTurn {
     if (!visit) {
       this.logger.warn(`${chatKey}: the planner gave no usable action on ${held.key}`);
       await this.chat.markTaken(chatKey, [entry.key]);
-      await this.passOn.passStop(held.key, NO_USABLE_ACTION);
+      const reason = storedState(held).reason?.message ?? '';
+      await this.passOn.passStop(held.key, `${NO_USABLE_ACTION} ${reason}`.trim());
       return null;
     }
     const reply = visit.value as PlanReplyResult;
