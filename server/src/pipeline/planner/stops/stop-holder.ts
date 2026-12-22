@@ -1,13 +1,14 @@
-import { Injectable } from '@nestjs/common';
-import { heldByPlanner } from '../../contract/states/waits';
-import { Clock } from '../../core/clock';
-import { BacklogRepository } from '../../history/backlog/backlog.repository';
-import { PlanChatStore } from '../../history/backlog/plan-chat.store';
-import type { RunEntity } from '../../history/entities';
-import { RunRepository } from '../../history/runs/run.repository';
-import { storedState } from '../../history/run-state';
-import { VisitRepository } from '../../history/visits/visit.repository';
-import { StopFacts, type StopFactsOf } from './stop-facts';
+import { Injectable, Optional } from '@nestjs/common';
+import { heldByPlanner } from '../../../contract/states/waits';
+import { Clock } from '../../../core/clock';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
+import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
+import type { RunEntity } from '../../../history/entities';
+import { RunRepository } from '../../../history/runs/run.repository';
+import { storedState } from '../../../history/run-state';
+import { VisitRepository } from '../../../history/visits/visit.repository';
+import { PlannerOwnTurn } from '../own-turn';
+import { StopFacts, stopKeyOf, type StopFactsOf } from './stop-facts';
 
 /**
  * The stop for the planner that holds the run: the run, its step, its reason code, its reason, the end of its log and its
@@ -38,18 +39,29 @@ export class StopHolder {
     private readonly visits: VisitRepository,
     private readonly facts: StopFacts,
     private readonly clock: Clock,
+    @Optional() private readonly ownTurn?: PlannerOwnTurn,
   ) {}
 
-  /** Holds the run when it failed or waits on its planner; every other state, and every visit already held, writes nothing. */
+  /**
+   * Holds the run when it failed or waits on its planner; every other state writes nothing. When the run's own planner
+   * has the stop to take, that planner takes it in the background: the entry written now, or the one of this visit still
+   * pending from an earlier drive.
+   */
   async hold(run: RunEntity): Promise<void> {
+    if (await this.write(run)) this.ownTurn?.background(run.key);
+  }
+
+  /** Writes the run's stop for its visit. True when the run's own chat holds it pending. */
+  private async write(run: RunEntity): Promise<boolean> {
     const { state, reason } = storedState(run);
-    if (!heldByPlanner(state, reason)) return;
+    if (!heldByPlanner(state, reason)) return false;
     const chat = await this.chatOf(run);
-    if (!chat) return;
+    if (!chat) return false;
     const visit = (await this.visits.latestVisits([run.id])).get(run.id)?.id;
-    const key = `stop:${run.key}:${visit ?? 'none'}`;
+    const key = stopKeyOf(run.key, visit);
     // The key is looked for before any fact is read, so a run that stays held reads no git on later calls.
-    if ((await this.chats.read(chat)).entries.some((entry) => entry.key === key)) return;
+    const known = (await this.chats.read(chat)).entries.find((entry) => entry.key === key);
+    if (known) return chat === run.key && known.state === 'pending';
     const facts = await this.facts.of(run);
     await this.chats.appendEntry(chat, {
       key,
@@ -61,6 +73,7 @@ export class StopHolder {
       from: run.currentStep,
       link: run.key,
     });
+    return chat === run.key;
   }
 
   /** The key of the plan chat that holds the run's stop, or null when the backlog planner's event holds it. */

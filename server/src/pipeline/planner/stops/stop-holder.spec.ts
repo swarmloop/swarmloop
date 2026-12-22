@@ -1,14 +1,15 @@
 import { join } from 'path';
-import { ERROR_CODES } from '../../contract/reasons/error-codes';
-import { NEEDS_ANSWERS } from '../../contract/reasons/reason-words';
-import type { RunEntity } from '../../history/entities';
-import { repositoryVisit } from '../../history/repository.spec-helpers';
-import { VisitRepository } from '../../history/visits/visit.repository';
-import { storeRun } from '../../testing/store-run.spec-helpers';
-import { copyMainWithOrigin, git } from '../../testing/git-fixture';
-import { plannerFacts, stopFactsOf } from '../backlog/planner/planner-facts.spec-helpers';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
+import { NEEDS_ANSWERS } from '../../../contract/reasons/reason-words';
+import type { RunEntity } from '../../../history/entities';
+import { repositoryVisit } from '../../../history/repository.spec-helpers';
+import { VisitRepository } from '../../../history/visits/visit.repository';
+import { storeRun } from '../../../testing/store-run.spec-helpers';
+import { copyMainWithOrigin, git } from '../../../testing/git-fixture';
+import { plannerFacts, stopFactsOf } from '../../backlog/planner/planner-facts.spec-helpers';
 import type { StopFacts } from './stop-facts';
 import { StopHolder } from './stop-holder';
+import type { PlannerOwnTurn } from '../own-turn';
 
 type Harness = Awaited<ReturnType<typeof plannerFacts>>;
 
@@ -21,8 +22,13 @@ async function withHarness(body: (h: Harness) => Promise<void>): Promise<void> {
   }
 }
 
-function holderOf(h: Harness, facts: StopFacts = stopFactsOf(h.app)): StopHolder {
-  return new StopHolder(h.chats, h.runs, h.backlogs, h.app.get(VisitRepository), facts, h.clock);
+function holderOf(h: Harness, facts: StopFacts = stopFactsOf(h.app), ownTurn?: PlannerOwnTurn): StopHolder {
+  return new StopHolder(h.chats, h.runs, h.backlogs, h.app.get(VisitRepository), facts, h.clock, ownTurn);
+}
+
+/** An own turn that records the runs it is started for. */
+function ownTurnRecording(started: string[]): PlannerOwnTurn {
+  return { background: (key: string) => started.push(key) } as unknown as PlannerOwnTurn;
 }
 
 async function runOf(h: Harness, key: string): Promise<RunEntity> {
@@ -66,6 +72,34 @@ describe('StopHolder', () => {
       await holderOf(h).hold(await runOf(h, 'free-1'));
 
       expect((await h.chats.read('free-1')).entries).toMatchObject([{ kind: 'stop', link: 'free-1' }]);
+    }));
+
+  it('starts the own turn of a free run in the background while its stop is pending, and not once it is taken', () =>
+    withHarness(async (h) => {
+      await h.addRun('free-1');
+      await h.endRun('free-1', 'failed', 'implement', 'stopped', refused);
+      const started: string[] = [];
+      const holder = holderOf(h, stopFactsOf(h.app), ownTurnRecording(started));
+
+      await holder.hold(await runOf(h, 'free-1'));
+      expect(started).toEqual(['free-1']);
+
+      const [stop] = (await h.chats.read('free-1')).entries;
+      await h.chats.markTaken('free-1', [stop.key]);
+      await holder.hold(await runOf(h, 'free-1'));
+      expect(started).toEqual(['free-1']);
+    }));
+
+  it("starts no turn for a part's stop, which its epic's planner takes", () =>
+    withHarness(async (h) => {
+      await h.addRun('epic-1');
+      await partOf(h, 'part-1', 'epic-1');
+      await h.endRun('part-1', 'failed', 'review', 'stopped', refused);
+      const started: string[] = [];
+      const holder = holderOf(h, stopFactsOf(h.app), ownTurnRecording(started));
+
+      await holder.hold(await runOf(h, 'part-1'));
+      expect(started).toEqual([]);
     }));
 
   it("writes nothing for a backlog task's own run, whose event the backlog planner gets", () =>

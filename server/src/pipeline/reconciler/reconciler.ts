@@ -105,6 +105,7 @@ export class Reconciler implements OnModuleDestroy {
             return Promise.resolve();
           }
         : undefined,
+      modules ? (key) => modules.get(MessageTurnEntry, { strict: false }).takeStop(key) : undefined,
       renderer,
     );
   }

@@ -98,4 +98,56 @@ describe('PlannerTurnPass', () => {
       }
     });
   });
+
+  describe('a stop the planner holds', () => {
+    it('runs the held turn for a pending stop, and takes no question or message for it', async () => {
+      const db = await repositoryDatabase();
+      try {
+        const runs = db.app.get(RunRepository);
+        await runs.openWaiting(KEY, '/target');
+        const hold = jest.fn(async () => true);
+        const turns = {
+          next: jest.fn().mockResolvedValueOnce('stop').mockResolvedValueOnce(null),
+          raise: async () => false,
+          hold,
+        } as unknown as PlannerTurns;
+        const door = { takeRefusal: () => null } as unknown as AgentDoor;
+        const pass = new PlannerTurnPass(runs, turns, door, {} as HopGate, () =>
+          Promise.reject(new Error('no plan step')),
+        );
+        const declined = new Set<string>();
+
+        await expect(pass.run(KEY, declined)).resolves.toBeNull();
+        expect(hold).toHaveBeenCalledWith(KEY, declined);
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('leaves the run waiting for the next try of the host when the held turn finds the host down', async () => {
+      const db = await repositoryDatabase();
+      try {
+        const runs = db.app.get(RunRepository);
+        await runs.openWaiting(KEY, '/target');
+        const down = new HostUnavailable('api.anthropic.com', 'API Error: 502', '2026-01-01T00:05:00.000Z');
+        const turns = {
+          next: async () => 'stop',
+          raise: async () => false,
+          hold: () => Promise.reject(down),
+        } as unknown as PlannerTurns;
+        const door = { takeRefusal: () => null } as unknown as AgentDoor;
+        const pass = new PlannerTurnPass(runs, turns, door, {} as HopGate, () =>
+          Promise.reject(new Error('no plan step')),
+        );
+
+        await expect(pass.run(KEY, new Set())).resolves.toEqual({ message: down.message });
+        expect(storedState((await runs.findRun(KEY))!).reason).toMatchObject({
+          code: ERROR_CODES.HOST_UNAVAILABLE,
+          retryAt: down.retryAt,
+        });
+      } finally {
+        await db.close();
+      }
+    });
+  });
 });
