@@ -13,6 +13,7 @@ import { AgentCallTextRepository } from '../../../history/agent-calls/agent-call
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { RunRepository } from '../../../history/runs/run.repository';
+import { epicsAbove } from '../../../history/runs/subtasks/epics-above';
 import { root } from '../../../history/files/run-paths';
 import { storedState } from '../../../history/run-state';
 import { AgentStepRepository } from '../../../history/visits/agent-step.repository';
@@ -23,7 +24,8 @@ import type { AgentLaunchRequest } from './agent-launch-request';
 import { AgentLauncher } from './agent-launcher';
 import type { LaunchResult } from '../visits/result-exchange';
 import { answerErrorsOf } from '../questions/stored-answer-errors';
-import { refusalLine, refusalQuestion, sameInput, sameInputCode } from '../visits/same-input';
+import { refusalLine, refusalQuestion, refusalWho, sameInput, sameInputCode } from '../visits/same-input';
+import { QuestionHolds } from '../questions/question-holds';
 import { SpendLimit } from '../limits/spend-limit';
 import { StartRefused } from './start-refused';
 import type { ChainRefusal } from './start-refused';
@@ -99,6 +101,7 @@ export class AgentDoor {
     private readonly turns: TurnInput,
     private readonly callTexts: AgentCallTextRepository,
     readonly agentSteps: AgentStepRepository,
+    private readonly holds: QuestionHolds,
   ) {}
 
   /**
@@ -127,7 +130,7 @@ export class AgentDoor {
       const rerunUnfinished = decision.kind === 'new' && decision.rerunUnfinished;
       return { kind: 'admitted', start: { agent: true, digest, rerunUnfinished, reason } };
     }
-    const refusal = await this.sameInputRefusal(step, by, options.level, undefined, decision);
+    const refusal = await this.sameInputRefusal(run, step, by, options.level, undefined, decision);
     await this.runs.release(run, {
       status: 'waiting',
       currentStep: step,
@@ -158,7 +161,7 @@ export class AgentDoor {
         const digest = await this.inputOf(run, step, options);
         const decision = await this.hopDecision(run, step, digest, reason);
         if (decision.kind === 'same' && by !== 'person') {
-          await this.refuse(request, step, by, options.level, undefined, decision);
+          await this.refuse(request, run, step, by, options.level, undefined, decision);
         }
         await this.noteVisit(run, step, opened.attemptId, options, {
           digest,
@@ -331,20 +334,21 @@ export class AgentDoor {
     const stats = await this.statsWithErrors(run.id, start.step, linkedStats);
     const decision = sameInput({ step: start.step, digest, stats, starts: own, reasonCode: null });
     if (decision.kind === 'same') {
-      await this.refuse(request, start.step, start.by, start.level, start.plannerLevel, decision);
+      await this.refuse(request, run, start.step, start.by, start.level, start.plannerLevel, decision);
     }
   }
 
   /** Keeps the refusal for the driver and throws it. A refused planner is never asked its own question again. */
   private async refuse(
     request: AgentLaunchRequest,
+    run: RunEntity,
     step: string,
     by: StartBy,
     level: number | null | undefined,
     plannerLevel: number | undefined,
     decision: SameDecision,
   ): Promise<never> {
-    const refusal = await this.sameInputRefusal(step, by, level, plannerLevel, decision);
+    const refusal = await this.sameInputRefusal(run, step, by, level, plannerLevel, decision);
     this.refusals.set(request.key, refusal);
     throw await this.refused(request, StartRefused.sameInput(refusal));
   }
@@ -357,6 +361,7 @@ export class AgentDoor {
 
   /** The words of a same-input refusal: the line, the step's last words as a question, and the level that is asked. */
   private async sameInputRefusal(
+    run: RunEntity,
     step: string,
     by: StartBy,
     level: number | null | undefined,
@@ -364,7 +369,7 @@ export class AgentDoor {
     decision: SameDecision,
   ): Promise<ChainRefusal> {
     const startLevel = plannerLevel !== undefined ? plannerLevel + 1 : by === 'planner' ? (level ?? 0) + 1 : 0;
-    const who = startLevel === 0 ? 'the planner of this run' : "the epic's planner";
+    const who = refusalWho(startLevel, (await epicsAbove(this.runs, run)).length, await this.holds.ofBacklog(run));
     const log = await this.visits.exchangeLog([decision.statId]);
     const [last] = log.rows.filter((row) => row.kind !== 'helper' && log.withText.has(row.id)).slice(-1);
     const answer = last ? ((await this.callTexts.textsOf([last.id])).get(last.id)?.response ?? '') : '';

@@ -8,6 +8,35 @@ import { openQuestions } from '../../steps/shared/questions/answers';
 import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { askPerson, type PersonAsk } from '../../steps/shared/questions/person-questions';
 import { askedParts, readAnsweredQuestions, readStoredQuestions } from '../../steps/shared/questions/question-parts';
+import { replyEscalation } from '../../steps/shared/planning/reply-escalation';
+import { normalizedText } from '../../steps/shared/visits/visit-input';
+
+/**
+ * The escalation of a question the door refused as the same input: the question, and the planner's answer to the same
+ * question of the same step when it gave one before, so the person sees what was decided already.
+ */
+export function refusedEscalation(entries: PlanChatEntry[], question: PlanChatEntry, at: string): PlanChatEntry {
+  const answer = earlierAnswer(entries, question);
+  const text = answer ? `${question.text}\n\nThe planner's earlier answer: ${answer}` : question.text;
+  return replyEscalation(text, question, at)!;
+}
+
+/** The latest answer the planner gave to the same question of the same step, or null. */
+function earlierAnswer(entries: PlanChatEntry[], question: PlanChatEntry): string | null {
+  const words = normalizedText(question.text);
+  const asked = entries.filter(
+    (entry) =>
+      entry.kind === 'question' &&
+      entry.state === 'taken' &&
+      entry.key !== question.key &&
+      entry.from === question.from &&
+      normalizedText(entry.text) === words,
+  );
+  const answers = entries.filter(
+    (entry) => entry.kind === 'answer' && asked.some((item) => entry.key === `answer-${item.key}`),
+  );
+  return answers.sort((a, b) => a.at.localeCompare(b.at)).at(-1)?.text ?? null;
+}
 
 /** The question for the person that a planner's escalation makes: one line, built the same way to write and to match. */
 export function escalationLine(escalation: PlanChatEntry): string {

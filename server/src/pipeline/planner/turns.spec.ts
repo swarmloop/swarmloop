@@ -5,7 +5,11 @@ import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
+import { REASON } from '../../contract/states/run-state';
+import { StartRefused } from '../../steps/shared/agent-start/start-refused';
+import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
+import { asksParentReason } from '../../steps/shared/starters/starter-exchange';
 import { closeSkippedQuestions } from './skipped-questions';
 import { PlannerTurns, type PlannerTurn } from './turns';
 import type { HeldTurn } from './stops/held-turn';
@@ -479,15 +483,103 @@ describe('PlannerTurns answering a step question', () => {
     });
   });
 
-  it('keeps the question, writes nothing and declines it when the door refuses the planner turn', async () => {
-    const { turns, held } = asked([question('ask-1', '2026-01-01T00:00:05.000Z')], { refused: new Error('same') });
-    const declined = new Set<string>();
+  describe('a question the door refuses for the same input', () => {
+    const sameInput = {
+      refused: StartRefused.sameInput({
+        message: 'Not started again: same input as visit 1; asked the planner of this run',
+        question: { from: 'implement', text: 'Keep the cursor or the page number?' },
+        startLevel: 1,
+      }),
+    };
+    const answeredBefore = (): PlanChatEntry[] => [
+      { ...question('ask-0', '2026-01-01T00:00:01.000Z'), state: 'taken' },
+      {
+        key: 'answer-ask-0',
+        role: 'planner',
+        kind: 'answer',
+        from: 'implement',
+        text: 'Cursor, as in the brief.',
+        at: '2026-01-01T00:00:02.000Z',
+        state: 'taken',
+      },
+    ];
 
-    expect(await turns.answer('run-1', declined)).toBe(false);
+    it("takes the question and escalates it, with the planner's earlier answer, for the person", async () => {
+      const { turns, held, stored, released } = asked(
+        [...answeredBefore(), question('ask-1', '2026-01-01T00:00:05.000Z')],
+        sameInput,
+      );
+      const declined = new Set<string>();
 
-    expect(held.map((entry) => [entry.key, entry.state])).toEqual([['ask-1', 'pending']]);
-    expect([...declined]).toEqual(['ask-1']);
-    expect(turns.replying('run-1')).toBe(false);
+      expect(await turns.answer('run-1', declined)).toBe(false);
+
+      expect(held.find((entry) => entry.key === 'ask-1')?.state).toBe('taken');
+      expect(held.find((entry) => entry.key === 'escalate-ask-1')).toMatchObject({
+        kind: 'escalation',
+        from: 'implement',
+        state: 'pending',
+        text: "Keep the cursor or the page number?\n\nThe planner's earlier answer: Cursor, as in the brief.",
+      });
+      expect(stored.questions).toBe(
+        "- implement asks: Keep the cursor or the page number? The planner's earlier answer: Cursor, as in the brief. (asked 2026-01-01T00:01:00.000Z)\n",
+      );
+      expect(released).toEqual([{ status: 'waiting', facts: { needsAnswers: true } }]);
+      expect(await turns.next(implementing, new Set())).toBeNull();
+    });
+
+    it("hands the person's earlier answer to the step: the planner reads it for the step that asked", async () => {
+      const stored: Record<string, string> = {
+        [ARTIFACTS.answeredQuestions.kind]: JSON.stringify([
+          {
+            asker: 'implement',
+            decide: 'Keep the cursor or the page number?',
+            answer: 'Page, as the person said.',
+            at: '2026-01-01T00:00:00.000Z',
+          },
+        ]),
+      };
+      const first = asked([question('ask-1', '2026-01-01T00:00:05.000Z')], sameInput, stored);
+
+      expect(await first.turns.answer('run-1', new Set())).toBe(false);
+      expect(first.held.find((entry) => entry.key === 'escalate-ask-1')?.state).toBe('pending');
+      expect(await first.turns.next(implementing, new Set())).toBe('answer');
+
+      const second = asked([...first.held], { reply: 'Page, the person decided.' }, stored);
+      expect(await second.turns.settle('run-1', new Set())).toBe(true);
+      expect(second.held.find((entry) => entry.kind === 'answer')).toMatchObject({
+        key: 'answer-ask-1',
+        from: 'implement',
+        text: 'Page, the person decided.',
+      });
+      expect(second.held.find((entry) => entry.key === 'escalate-ask-1')?.state).toBe('taken');
+    });
+
+    it("leaves a part of an epic's escalation pending for the parent's planner, with the asks-parent wait", async () => {
+      const { turns, held, released } = asked(
+        [question('ask-1', '2026-01-01T00:00:05.000Z')],
+        sameInput,
+        {},
+        { parentRunId: 4 },
+      );
+
+      expect(await turns.answer('run-1', new Set())).toBe(false);
+
+      expect(held.find((entry) => entry.key === 'escalate-ask-1')?.state).toBe('pending');
+      expect(released).toEqual([
+        { status: 'waiting', reason: { code: REASON.asksPlanner, message: asksParentReason('implement') } },
+      ]);
+    });
+
+    it('leaves the question pending with no escalation when the door refuses the turn for the spend limit', async () => {
+      const limit = { refused: StartRefused.limit("The planner's turn is over the spend limit") };
+      const { turns, held, stored, released } = asked([question('ask-1', '2026-01-01T00:00:05.000Z')], limit);
+
+      expect(await turns.answer('run-1', new Set())).toBe(false);
+
+      expect(held.map((entry) => [entry.key, entry.state])).toEqual([['ask-1', 'pending']]);
+      expect(stored.questions).toBeUndefined();
+      expect(released).toEqual([]);
+    });
   });
 
   it('keeps the question when the planner gave no usable answer', async () => {
@@ -612,6 +704,18 @@ describe('PlannerTurns raising an escalation the planner wrote', () => {
     expect(JSON.parse(stored.question_parts)[0].parts.entry).toBe('escalate-message-1');
     expect(released).toEqual([{ status: 'waiting', facts: { needsAnswers: true } }]);
     expect(await turns.raise(run)).toBe(false);
+  });
+
+  it('does not put again an escalation the person answered, which the planner reads in its turn', async () => {
+    const line = 'implement asks: Which pagination do you want? (asked 2026-01-01T00:01:00.000Z)';
+    const { turns, stored, held } = asked([{ ...written(), from: 'implement' }], null, {
+      answers: `question: ${line}\nanswer: Cursor\n`,
+    });
+
+    expect(await turns.raise({ key: 'run-1', parentRunId: null } as RunEntity)).toBe(false);
+
+    expect(stored.questions).toBeUndefined();
+    expect(held.find((entry) => entry.key === 'escalate-message-1')?.state).toBe('pending');
   });
 
   it("leaves a subtask's escalation to the planner of its parent", async () => {
