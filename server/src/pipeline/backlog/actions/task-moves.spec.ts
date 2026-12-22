@@ -72,3 +72,30 @@ describe('TaskMoves.place', () => {
     expect(() => moves.place(tasks, tasks[1], 0)).not.toThrow();
   });
 });
+
+describe('TaskMoves.fixesFirst', () => {
+  const none = { fixesMain: null, fixesFlaky: null };
+  const planned = () => [record('a', 1, [], none), record('b', 2, [], none)];
+
+  it('puts a task that fixes a flaky check before every planned task', () => {
+    const existing = planned();
+    const added = [record('fix', 3, [], { ...none, fixesFlaky: 'api: flaky test' })];
+    moves.fixesFirst(added, existing);
+    expect(added[0].position).toBeLessThan(Math.min(...existing.map(({ position }) => position)));
+  });
+
+  it('still puts a task that fixes a red main before every planned task', () => {
+    const existing = planned();
+    const added = [record('fix', 3, [], { ...none, fixesMain: 'main is red' })];
+    moves.fixesFirst(added, existing);
+    expect(added[0].position).toBeLessThan(Math.min(...existing.map(({ position }) => position)));
+  });
+
+  it('leaves a task with neither mark where it is, and the planned tasks where they are', () => {
+    const existing = planned();
+    const added = [record('new', 3, [], none)];
+    moves.fixesFirst(added, existing);
+    expect(added[0].position).toBe(3);
+    expect(existing.map(({ position }) => position)).toEqual([1, 2]);
+  });
+});
