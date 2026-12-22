@@ -14,7 +14,7 @@ import type { ModelStepContext } from '../agent-step';
 import { withAddedRepos } from '../follow-up';
 import { repositoryScreens } from '../../environment/screens/repository-screens';
 import { checkedPages } from '../shared/screens/checked-pages';
-import type { LookPage } from '../shared/screens/look-judgement';
+import type { PairedLook } from '../shared/screens/look-pairs';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
 import { renderRounds } from '../shared/screens/render-rounds';
 import type { openWorkplace } from './state/workplace';
@@ -31,7 +31,7 @@ export interface RenderOffer {
   /** The reference images of the run, as paths in the agent's sandbox. */
   references: string[];
   /** The pages whose look is judged in this run: against the render of their own mockup, or against the approved picture. */
-  looks: LookPage[];
+  looks: PairedLook[];
 }
 
 /** The reference images and mockups already in the run's images folder, as paths under /work/brief/images. */
@@ -49,7 +49,7 @@ export async function renderOffer(
   mounts: SandboxMount[],
   names: string[],
   references: () => Promise<string[]>,
-  looks: () => Promise<LookPage[]>,
+  looks: () => Promise<PairedLook[]>,
 ): Promise<RenderOffer | null> {
   for (const mount of mounts) {
     const environment = (await repositoryScreens(mount.hostPath))?.environment;
@@ -66,12 +66,16 @@ function sandboxPath(key: string, image: RunImageView): string {
   return join(IMAGES_MOUNT, decodeURIComponent(image.path.slice(fileRoute(key, 'images', '').length)));
 }
 
-/** The line of a rendered image: its page, size and scheme, and for a judged page the mockup render of that size and scheme to compare it with. */
+/** The line of a rendered image: its page, size and scheme, and for a judged page the approved picture of that size and scheme to compare it with. A state picture is never named: the page as it opens is what the image shows. */
 function imageLine(key: string, offer: RenderOffer, image: RunImageView): string {
   const look = offer.looks.find((item) => item.page === image.screen);
   const matching =
     look?.renders.filter(
-      (render) => render.width === image.width && render.height === image.height && render.scheme === image.scheme,
+      (render) =>
+        render.state === undefined &&
+        render.width === image.width &&
+        render.height === image.height &&
+        render.scheme === image.scheme,
     ) ?? [];
   const against =
     matching.length > 0
