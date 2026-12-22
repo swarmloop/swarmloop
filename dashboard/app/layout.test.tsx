@@ -20,10 +20,10 @@ describe('RootLayout', () => {
     expect(html).toContain('window.__SWARMLOOP_SOCKET__="http://live.example:7\\u003c/script>"');
   });
 
-  it('renders the document busy from the first byte, so a page is not judged before its reads start', () => {
+  it('renders the body busy from the first byte, so a page is not judged before its reads start', () => {
     const html = renderToStaticMarkup(RootLayout({ children: null }));
 
-    expect(html.match(/<html\b[^>]*>/)?.[0]).toMatch(/\saria-busy="true"/);
+    expect(html.match(/<body\b[^>]*>/)?.[0]).toMatch(/\saria-busy="true"/);
   });
 
   it('names the swarmloop logo as the tab icon of every page', () => {
