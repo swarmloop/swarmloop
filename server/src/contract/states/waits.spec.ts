@@ -1,8 +1,40 @@
 import { ERROR_CODES } from '../reasons/error-codes';
-import { REASON } from '../reasons/reason-words';
-import { WAITS, nextTryAt, outsideWaitOf, outsideWaitOfRun, waitOrFail, waitsOnLimit } from './waits';
+import { NEEDS_ANSWERS, REASON } from '../reasons/reason-words';
+import {
+  WAITS,
+  blockedOnPerson,
+  heldByPlanner,
+  nextTryAt,
+  outsideWaitOf,
+  outsideWaitOfRun,
+  waitOrFail,
+  waitsForYou,
+  waitsOnLimit,
+} from './waits';
 
 const OUTSIDE_CODES = Object.keys(WAITS).filter((code) => WAITS[code].on === 'outside');
+const HELD_CODES: string[] = [
+  ERROR_CODES.GIT_RULES,
+  ERROR_CODES.REBASE_CONFLICT,
+  ERROR_CODES.PARENT_TREE_CONFLICT,
+  ERROR_CODES.BRANCH_IN_USE,
+  ERROR_CODES.BRANCH_DIVERGED,
+  ERROR_CODES.CI_NOT_RUN,
+  ERROR_CODES.TEST_FLAKY,
+  REASON.ciLogUnavailable,
+  REASON.ciTimeout,
+  REASON.stalled,
+  REASON.loopLimit,
+  REASON.didNotFit,
+];
+const PERSON_CODES: string[] = [
+  ERROR_CODES.SPEND_LIMIT,
+  NEEDS_ANSWERS,
+  REASON.returned,
+  ERROR_CODES.PIPELINE_UNFIXED,
+  REASON.passedOn,
+];
+const waiting = (code: string, extra: { on?: 'person' | 'planner' } = {}) => ({ code, message: 'm', ...extra });
 
 describe('WAITS', () => {
   it('keeps the ends of the outside waits', () => {
@@ -21,10 +53,18 @@ describe('WAITS', () => {
     expect(WAITS[REASON.serverPause]).toMatchObject({ on: 'place' });
     expect(WAITS[REASON.asksPlanner]).toEqual({ on: 'planner', end: 'planner' });
     expect(WAITS[ERROR_CODES.SUBTASK_WAITING]).toEqual({ on: 'run', end: 'children' });
+    expect(WAITS[ERROR_CODES.SUBTASK_BLOCKED]).toEqual({ on: 'run', end: 'children' });
     expect(WAITS[ERROR_CODES.SPEND_LIMIT]).toEqual({ on: 'person', end: 'spend' });
-    expect(WAITS[REASON.loopLimit]).toEqual({ on: 'person', end: 'person' });
+    expect(WAITS[REASON.loopLimit]).toEqual({ on: 'planner', end: 'person' });
     expect(WAITS[REASON.readyToMerge]).toEqual({ on: 'merge', end: 'merge' });
     expect(WAITS[REASON.notStarted]).toEqual({ on: 'backlog', end: 'backlog' });
+  });
+
+  it('gives each held code to the planner, and a passed-on stop to a person', () => {
+    for (const code of HELD_CODES) {
+      expect(WAITS[code]).toEqual({ on: 'planner', end: 'person' });
+    }
+    expect(WAITS[REASON.passedOn]).toEqual({ on: 'person', end: 'person' });
   });
 
   it('has no row for a code that ends a run failed', () => {
@@ -122,5 +162,51 @@ describe('waitOrFail', () => {
 
   it('fails for a code with no row', () => {
     expect(waitOrFail(ERROR_CODES.WORKSPACE_LOST)).toEqual({ status: 'failed', wait: null });
+  });
+});
+
+describe('heldByPlanner and waitsForYou', () => {
+  it('gives each held code to the planner and none to a person', () => {
+    for (const code of HELD_CODES) {
+      expect(heldByPlanner('waiting', waiting(code))).toBe(true);
+      expect(waitsForYou('waiting', waiting(code))).toBe(false);
+    }
+  });
+
+  it('gives each person code to a person and none to the planner', () => {
+    for (const code of PERSON_CODES) {
+      expect(waitsForYou('waiting', waiting(code))).toBe(true);
+      expect(heldByPlanner('waiting', waiting(code))).toBe(false);
+    }
+  });
+
+  it('holds a failed run for its planner, and gives it to no person', () => {
+    expect(heldByPlanner('failed', waiting(ERROR_CODES.STEP_FAILED))).toBe(true);
+    expect(waitsForYou('failed', waiting(ERROR_CODES.SPEND_LIMIT))).toBe(false);
+  });
+
+  it('reads the code row, never the stored on', () => {
+    expect(heldByPlanner('waiting', waiting(ERROR_CODES.GIT_RULES, { on: 'person' }))).toBe(true);
+    expect(waitsForYou('waiting', waiting(ERROR_CODES.PIPELINE_UNFIXED, { on: 'planner' }))).toBe(true);
+  });
+
+  it('gives a wait on the children of a part to neither', () => {
+    expect(heldByPlanner('waiting', waiting(ERROR_CODES.SUBTASK_BLOCKED))).toBe(false);
+    expect(waitsForYou('waiting', waiting(ERROR_CODES.SUBTASK_BLOCKED))).toBe(false);
+  });
+});
+
+describe('blockedOnPerson', () => {
+  it('is true for a held code, a person row and a blocked part', () => {
+    expect(blockedOnPerson('waiting', waiting(ERROR_CODES.GIT_RULES))).toBe(true);
+    expect(blockedOnPerson('waiting', waiting(ERROR_CODES.SPEND_LIMIT))).toBe(true);
+    expect(blockedOnPerson('waiting', waiting(ERROR_CODES.SUBTASK_BLOCKED))).toBe(true);
+  });
+
+  it('is false for an open wait, a child wait and a failed run', () => {
+    for (const code of [NEEDS_ANSWERS, REASON.returned, REASON.stalled, ERROR_CODES.SUBTASKS_RUNNING]) {
+      expect(blockedOnPerson('waiting', waiting(code))).toBe(false);
+    }
+    expect(blockedOnPerson('failed', waiting(ERROR_CODES.STEP_FAILED))).toBe(false);
   });
 });

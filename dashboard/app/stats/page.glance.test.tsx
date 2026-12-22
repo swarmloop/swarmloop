@@ -253,9 +253,13 @@ describe('At a glance on the Stats page', () => {
     renderPage();
     await screen.findByText('Title of done-0');
 
-    act(() => receive('runs', runsMessage([failedRun('ask-0'), workingRun('work-0'), mergedRun('done-0')])));
+    const passedOn = questionRun('ask-0', {
+      stateReason: { code: 'PASSED_ON', message: 'Waiting for your answers', on: 'person' },
+    });
+    act(() => receive('runs', runsMessage([passedOn, failedRun('fail-0'), workingRun('work-0'), mergedRun('done-0')])));
 
     expect(await screen.findByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/runs/ask-0');
+    expect(screen.getAllByRole('link', { name: 'Resume' })).toHaveLength(1);
     expect(screen.queryByRole('link', { name: 'Answer' })).not.toBeInTheDocument();
     expect(listRuns).not.toHaveBeenCalled();
     expect(getFlow).not.toHaveBeenCalled();

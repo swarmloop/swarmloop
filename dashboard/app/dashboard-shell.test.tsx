@@ -394,8 +394,8 @@ describe('The Runs page with its left list', () => {
     expect(await screen.findByRole('heading', { name: 'Active runs 2' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /^(Needs you|Working)$/ })).not.toBeInTheDocument();
     expect(screen.getAllByText(/^(Needs one|Work one)$/).map((row) => row.textContent)).toEqual([
-      'Needs one',
       'Work one',
+      'Needs one',
     ]);
     expect(screen.getByText('Finished done-a')).toBeInTheDocument();
 

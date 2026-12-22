@@ -42,7 +42,7 @@ describe('automatic rebase', () => {
     const { state, reason } = storedState(run);
     expect(state).toBe('waiting');
     expect(reason?.code).toBe(ERROR_CODES.REBASE_CONFLICT);
-    expect(reason?.on).toBe('person');
+    expect(reason?.on).toBe('planner');
     expect(reason?.message).toContain('press Resume');
     expect(ended.exitCode).toBe(1);
   });

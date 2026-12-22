@@ -146,21 +146,25 @@ describe('BacklogRepository', () => {
       expect(await backlogs.findTaskByRunKey('missing')).toBeNull();
     }));
 
-  it('finds the task of a backlog run, of a subtask through its epic, and none for a run outside a backlog', () =>
+  it('finds the task of a backlog run, of a subtask or a part of a part through its epic, and none for a run outside a backlog', () =>
     withBacklogs(async (backlogs, db) => {
       const backlog = await seedBacklog(backlogs);
       await backlogs.saveTask(task(backlog.id as number, 'b'));
       await startRun(db, 'b-1');
       const epic = (await db.app.get(RunRepository).findRun('b-1')) as RunEntity;
       const manager = db.app.get(DataSource).manager;
-      const copy = (key: string, parentRunId: number | null) =>
+      const copy = (key: string, parentRunId: number | null): Promise<RunEntity> =>
         manager.save(RunEntity, { ...epic, id: undefined, key, backlogId: null, taskId: null, parentRunId });
       const subtask = await copy('sub-1', epic.id);
       const outside = await copy('free-1', null);
+      const part = await copy('part-1', subtask.id);
+      const loose = await copy('loose-1', outside.id);
 
       expect(await backlogs.findTaskOfRun(epic)).toMatchObject({ slug: 'b' });
       expect(await backlogs.findTaskOfRun(subtask)).toMatchObject({ slug: 'b' });
+      expect(await backlogs.findTaskOfRun(part)).toMatchObject({ slug: 'b' });
       expect(await backlogs.findTaskOfRun(outside)).toBeNull();
+      expect(await backlogs.findTaskOfRun(loose)).toBeNull();
     }));
 
   it('holds one task of an id in a backlog, whatever key the second one is saved under, and the same id in another', () =>

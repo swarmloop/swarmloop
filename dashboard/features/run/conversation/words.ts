@@ -1,7 +1,6 @@
 import type { FlowView } from '@contract/api';
 import { ERROR_CODES } from '@contract/reasons/error-codes';
-import { REASON } from '@contract/states/run-state';
-import { blockedOnPerson } from '@contract/states/waits';
+import { blockedOnPerson, heldByPlanner } from '@contract/states/waits';
 import type { PlanChatEntry } from '@contract/backlog/plan-chat';
 import { localTime } from '../../../lib/format/format';
 
@@ -72,20 +71,21 @@ export function limitWaitSentence(flow: FlowView): string | null {
 }
 
 /**
- * True when only a person ends the wait: a failed or stopped run, a run that waits on a person, or a waiting run held on
- * git access, a stall, or a usage limit with no time it ends. A run that waits on its own work is not one.
+ * True when a person or the planner has to act before the run goes on: a failed or stopped run, a run its planner holds or
+ * passed on to a person, a blocked part, or a waiting run held on git access or a usage limit with no time it ends. A run
+ * that waits on its own work, an answer or a return is not one. The words of a held run come from the server's sentence.
  */
 export function waitsForPerson(flow: FlowView): boolean {
-  if (flow.state === 'failed' || flow.state === 'stopped' || blockedOnPerson(flow.state, flow.stateReason)) {
+  if (
+    flow.state === 'stopped' ||
+    heldByPlanner(flow.state, flow.stateReason) ||
+    blockedOnPerson(flow.state, flow.stateReason)
+  ) {
     return true;
   }
   const reason = flow.stateReason;
   if (flow.state !== 'waiting' || !reason) {
     return false;
   }
-  return (
-    reason.code === ERROR_CODES.GIT_AUTH ||
-    reason.code === REASON.stalled ||
-    (reason.code === ERROR_CODES.RUNTIME_LIMIT && !reason.limit)
-  );
+  return reason.code === ERROR_CODES.GIT_AUTH || (reason.code === ERROR_CODES.RUNTIME_LIMIT && !reason.limit);
 }

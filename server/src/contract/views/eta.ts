@@ -1,16 +1,20 @@
-import { NEEDS_PERSON } from '../commands/run-actions';
 import { stateWord } from '../states/state-words';
 import type { RunState, StateReason } from '../states/run-state';
-import { waitsOnMerge } from '../states/waits';
+import { heldByPlanner, waitsOnMerge } from '../states/waits';
 
 /**
  * A rough estimate of how long a run still needs: the time left and when it should be done (UTC, ISO 8601).
- * One with no time says why: `person` waits for a person, `longer` has run longer than every earlier run in its step.
+ * One with no time says why: `person` waits for a person, `held` waits for the planner that holds it, `longer` has run
+ * longer than every earlier run in its step.
  */
-export type RunEta = { leftMs: number; doneAt: string } | { leftMs: null; doneAt: null; why: 'person' | 'longer' };
+export type RunEta =
+  { leftMs: number; doneAt: string } | { leftMs: null; doneAt: null; why: 'person' | 'held' | 'longer' };
 
 /** The estimate of a run that waits for a person: it has no time left to give. */
 export const WAITS_FOR_YOU: RunEta = { leftMs: null, doneAt: null, why: 'person' };
+
+/** The estimate of a run that its planner holds: it has no time left to give. */
+export const HELD_BY_PLANNER: RunEta = { leftMs: null, doneAt: null, why: 'held' };
 
 /** The estimate of a run that has run longer than every earlier run in its step: it has no time left to give. */
 export const TAKES_LONGER: RunEta = { leftMs: null, doneAt: null, why: 'longer' };
@@ -29,8 +33,11 @@ export function etaAt(eta: RunEta, now: number): RunEta {
 /** A run that does not split, an epic parent, or a subtask: each keeps its own step numbers. */
 export type RunKind = 'plain' | 'epic' | 'subtask';
 
-/** `person`: waits for a person. `timed`: waits for a next try. `working`: moves by itself. `ended`: nothing is left. */
-export type EtaPhase = 'person' | 'timed' | 'working' | 'ended';
+/**
+ * `held`: its planner holds it. `person`: waits for a person, or is stopped. `timed`: waits for a next try. `working`:
+ * moves by itself. `ended`: nothing is left.
+ */
+export type EtaPhase = 'held' | 'person' | 'timed' | 'working' | 'ended';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -40,13 +47,16 @@ export function nextTryAt(reason: StateReason | null | undefined): string | null
   return reason?.retryAt ?? reason?.limit?.resumesAt ?? null;
 }
 
-/** Which kind of time a run in this state is in; read from the state words and the needs-a-person list. */
+/** Which kind of time a run in this state is in; read from the planner's holds and the state words. */
 export function etaPhase(state: RunState, reason: StateReason | null | undefined): EtaPhase {
   if (state === 'done' || waitsOnMerge(state, reason)) {
     return 'ended';
   }
+  if (heldByPlanner(state, reason)) {
+    return 'held';
+  }
   const tone = stateWord(state, reason ?? null, {}, (iso) => iso).tone;
-  if (tone !== 'working' || (reason && reason.code in NEEDS_PERSON)) {
+  if (tone !== 'working') {
     return 'person';
   }
   return nextTryAt(reason) === null ? 'working' : 'timed';
@@ -63,15 +73,20 @@ function roundedLeft(leftMs: number): string {
   return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
 }
 
+/** The words of an estimate with no time, by why it has none. */
+const NO_TIME_WORDS: Readonly<Record<'person' | 'held' | 'longer', { text: string; tip: string }>> = {
+  person: { text: 'waits for you', tip: '' },
+  held: { text: 'with its planner', tip: '' },
+  longer: {
+    text: 'takes longer than usual',
+    tip: 'it has run longer than every earlier run in this step · rough estimate',
+  },
+};
+
 /** The words of an estimate and its tooltip; an estimate with no time says why it has none. */
 export function etaWords(eta: RunEta, time: (iso: string) => string): { text: string; tip: string } {
   if (eta.leftMs === null) {
-    return eta.why === 'longer'
-      ? {
-          text: 'takes longer than usual',
-          tip: 'it has run longer than every earlier run in this step · rough estimate',
-        }
-      : { text: 'waits for you', tip: '' };
+    return { ...NO_TIME_WORDS[eta.why] };
   }
   return { text: `~${roundedLeft(eta.leftMs)} left`, tip: `done around ${time(eta.doneAt)} · rough estimate` };
 }

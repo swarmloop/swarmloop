@@ -1,5 +1,5 @@
 import { ERROR_CODES } from '../reasons/error-codes';
-import { ETA_MIN_MS, TAKES_LONGER, WAITS_FOR_YOU, etaAt, etaPhase, etaWords, nextTryAt } from './eta';
+import { ETA_MIN_MS, HELD_BY_PLANNER, TAKES_LONGER, WAITS_FOR_YOU, etaAt, etaPhase, etaWords, nextTryAt } from './eta';
 import type { EtaPhase, RunKind } from './eta';
 import { NEEDS_ANSWERS, REASON } from '../states/run-state';
 import type { StateReason } from '../states/run-state';
@@ -11,6 +11,17 @@ describe('etaPhase', () => {
   it('reads a run that needs a person or is stopped as person', () => {
     expect(etaPhase('waiting', reason(NEEDS_ANSWERS))).toBe('person');
     expect(etaPhase('stopped', reason(REASON.stopped))).toBe('person');
+    expect(etaPhase('waiting', reason(REASON.passedOn, { on: 'person' }))).toBe('person');
+  });
+
+  it('reads a failed run and a run that its planner holds as held', () => {
+    expect(etaPhase('failed', reason(ERROR_CODES.STEP_FAILED))).toBe('held');
+    expect(etaPhase('waiting', reason(ERROR_CODES.GIT_RULES, { on: 'planner' }))).toBe('held');
+    expect(etaPhase('waiting', reason(ERROR_CODES.GIT_RULES))).toBe('held');
+  });
+
+  it('reads a part blocked on its children as moving by itself', () => {
+    expect(etaPhase('waiting', reason(ERROR_CODES.SUBTASK_BLOCKED))).toBe('working');
   });
 
   it('reads a wait with a next try as timed', () => {
@@ -69,6 +80,10 @@ describe('etaWords', () => {
     expect(etaWords(WAITS_FOR_YOU, time)).toEqual({ text: 'waits for you', tip: '' });
   });
 
+  it('reads a run that its planner holds as with its planner', () => {
+    expect(etaWords(HELD_BY_PLANNER, time)).toEqual({ text: 'with its planner', tip: '' });
+  });
+
   it('reads a run that has run longer than every earlier run as takes longer than usual, with no time', () => {
     expect(etaWords(TAKES_LONGER, time)).toEqual({
       text: 'takes longer than usual',
@@ -88,6 +103,7 @@ describe('etaAt', () => {
 
   it('gives an estimate with no time back as it is', () => {
     expect(etaAt(WAITS_FOR_YOU, before(10))).toBe(WAITS_FOR_YOU);
+    expect(etaAt(HELD_BY_PLANNER, before(10))).toBe(HELD_BY_PLANNER);
     expect(etaAt(TAKES_LONGER, before(10))).toBe(TAKES_LONGER);
   });
 });

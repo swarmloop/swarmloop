@@ -24,7 +24,7 @@ import { assertInvariants } from './flow-invariants';
 
 const TASK = `${KEY}-a`;
 const MAX_RETURNS = 3;
-const STOPPED_SENTENCE = `Automatic retries stopped after ${MAX_RETURNS} attempts. Resume starts another.`;
+const STOPPED_SENTENCE = `Its planner holds this run and acts on it. Automatic retries stopped after ${MAX_RETURNS} attempts. Resume starts another.`;
 
 /** A subtask in a returns loop: checks always send it back to implement, and implement goes on to checks. */
 describe('a relaunch after a rebase starts a new round of returns', () => {

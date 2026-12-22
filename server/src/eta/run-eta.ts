@@ -1,4 +1,4 @@
-import { TAKES_LONGER, WAITS_FOR_YOU, etaPhase, nextTryAt } from '../contract/views/eta';
+import { HELD_BY_PLANNER, TAKES_LONGER, WAITS_FOR_YOU, etaPhase, nextTryAt } from '../contract/views/eta';
 import type { RunEta } from '../contract/views/eta';
 import type { EtaTable, LiveRun } from './eta.types';
 import { STEPS } from '../contract/steps/steps';
@@ -42,11 +42,17 @@ function stepLeft(run: LiveRun, table: EtaTable, now: string): number | null {
   return leftAfter(samplesOf(run, table), spentInStep(run, now));
 }
 
-/** The estimate of a run: `undefined` when it has ended, `WAITS_FOR_YOU` when it waits for a person, `TAKES_LONGER` when no earlier run took as long. */
+/**
+ * The estimate of a run: `undefined` when it has ended, `HELD_BY_PLANNER` when its planner holds it, `WAITS_FOR_YOU` when
+ * it waits for a person, `TAKES_LONGER` when no earlier run took as long.
+ */
 export function runEta(run: LiveRun, table: EtaTable, now: string): RunEta | undefined {
   const phase = etaPhase(run.state, run.reason);
   if (phase === 'ended') {
     return undefined;
+  }
+  if (phase === 'held') {
+    return HELD_BY_PLANNER;
   }
   if (phase === 'person') {
     return WAITS_FOR_YOU;

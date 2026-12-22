@@ -252,11 +252,30 @@ describe('PlannerRules', () => {
       );
       expect(judged).toMatchObject({ action: { tasks: [{ id: 'fix', milestone: 1 }] } });
 
+      const flaky = await harness.rules.judge(
+        harness.backlogs,
+        backlog,
+        { action: 'addTasks', tasks: [{ ...task, fixesFlaky: 'web: e2e' }] },
+        'turn-1',
+      );
+      expect(flaky).toMatchObject({ action: { tasks: [{ id: 'fix', milestone: 1 }] } });
+      const plain = await harness.rules.judge(
+        harness.backlogs,
+        backlog,
+        { action: 'addTasks', tasks: [task] },
+        'turn-1',
+      );
+      expect(plain).toEqual({ action: { action: 'addTasks', tasks: [task] } });
+
       const [milestone] = await harness.backlogs.milestones(backlog.id as number);
       await harness.backlogs.saveMilestone({ ...milestone, status: 'accepted' });
       expect(await refusal(harness, { action: 'addTasks', tasks: [{ ...task, fixesMain: 'web' }] })).toContain(
         'no milestone is active',
       );
+      expect(await refusal(harness, { action: 'addTasks', tasks: [{ ...task, fixesFlaky: 'web: e2e' }] })).toContain(
+        'the flaky check web: e2e, but no milestone is active',
+      );
+      expect(await refusal(harness, { action: 'addTasks', tasks: [task] })).toBeNull();
     }));
   it('passes an offer of a proposed milestone and of an idle task', () =>
     withPlanner(async (harness) => {

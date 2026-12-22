@@ -21,6 +21,7 @@ const RESUMABLE_BLOCKS: readonly string[] = [
   ERROR_CODES.SUBTASK_BLOCKED,
   ERROR_CODES.PARENT_TREE_CONFLICT,
   ERROR_CODES.GIT_RULES,
+  REASON.passedOn,
   ...IMAGE_ERROR_CODES,
 ];
 
@@ -48,6 +49,7 @@ export const NEEDS_PERSON: Readonly<Record<string, RunAction>> = {
   [ERROR_CODES.DISK_LOW]: 'resume',
   [ERROR_CODES.TEST_FLAKY]: 'resume',
   [ERROR_CODES.GIT_RULES]: 'resume',
+  [REASON.passedOn]: 'resume',
   [ERROR_CODES.INPUT_MISSING]: 'replay',
   [ERROR_CODES.RESOURCE_UNKNOWN]: 'replay',
   [ERROR_CODES.STEP_FAILED]: 'resume',

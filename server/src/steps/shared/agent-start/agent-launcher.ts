@@ -191,7 +191,7 @@ export class AgentLauncher {
     return { result: { ...result, callIds }, main };
   }
 
-  /** A container stopped from outside is a wait. A person's Stop that ended the agent the same way stays a stop. */
+  /** A launch ended by a signal no kill of ours explains is a wait. A person's Stop that ended the agent the same way stays a stop. */
   private assertNotStoppedFromOutside(request: AgentLaunchRequest, result: AgentRunResult, callIds: number[]): void {
     if (result.signal && stoppedFromOutside(result) && !this.runStop.halted(request.key)) {
       throw new AgentStoppedFromOutside(result.signal, Object.assign({}, result, { callIds }));
