@@ -38,8 +38,14 @@ describe('pipeline step golden traces', () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  async function golden(name: string, read: jest.Mock, trace: jest.Mock = jest.fn(), body = one): Promise<void> {
-    app = await boot(root, read, trace);
+  async function golden(
+    name: string,
+    read: jest.Mock,
+    trace: jest.Mock = jest.fn(),
+    body = one,
+    infra: Parameters<typeof boot>[6] = {},
+  ): Promise<void> {
+    app = await boot(root, read, trace, undefined, undefined, undefined, infra);
     await seed(app, KEY, body);
     const documents = recordingDocuments(app.get(DocumentRepository));
     const step = new PipelineStep(
@@ -72,7 +78,7 @@ describe('pipeline step golden traces', () => {
     );
   });
 
-  it('failed: returns to implement with the job log', async () => {
+  it('failed: runs the failed job again once, then returns to implement with the job log', async () => {
     await golden(
       'failed',
       jest.fn(() =>
@@ -81,6 +87,8 @@ describe('pipeline step golden traces', () => {
         }),
       ),
       jest.fn((_project: string, jobId: number) => Promise.resolve({ trace: `log ${jobId}\n` })),
+      one,
+      { rerunFailedJobs: jest.fn(() => Promise.resolve()) },
     );
   });
 

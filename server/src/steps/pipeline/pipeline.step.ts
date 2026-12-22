@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { StepKernel } from '../step-kernel';
 import { RunRebase } from '../run-rebase';
 import { RunStop } from '../../agent/run/stop';
-import { missingPipeline, missingRuns } from './ci/missing-pipeline';
 import { backToReview, staleGates } from './delivery/stale-gates';
 import { type SwarmloopEnv } from '../../config/env/env';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
@@ -22,8 +21,6 @@ import {
   ciTitle,
   jobResults,
   parsePipelineRefs,
-  renderNone,
-  renderPass,
   stopLine,
   isRunning,
   pendingNote,
@@ -40,12 +37,15 @@ import { mergeRequestDetails, parseMergeRequests } from '../merge-request/record
 import { cancelRunning } from './delivery/cancel-running';
 import { loadSeen } from './delivery/load-seen';
 import { atBranchHeads } from './delivery/branch-heads';
-import { flakyOnPass } from './report/flaky-tests';
+import { runChangedFiles, type ChangedDeps } from './report/changed-files';
 import { FlakyRecorder } from '../shared/reports/flaky-recorder';
 import { finish } from './report/result';
 import { infraRoute } from './ci/infra';
+import { readFailures } from './ci/host';
 import { watchCi } from './ci/watch';
-import { dropNoCi, noCiLines, noCiReason, withNoCiCode, type CiScope } from './ci/no-ci';
+import { dropNoCi, noCiReason, withNoCiCode, type CiScope } from './ci/no-ci';
+import { settle, type SettleDeps } from './ci/settle';
+import { rerunFailedOnce, rerunReason, type RerunDeps } from './ci/rerun-failed';
 import { hasDraft, markReady } from './delivery/draft';
 import { red, report, type RedDeps } from './report/red';
 import { EnvironmentService } from '../../environment/environment.service';
@@ -106,6 +106,26 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
         root: root(this.config),
       },
     };
+  }
+
+  private get settleDeps(): SettleDeps {
+    return {
+      flows: this.flows,
+      runs: this.runs,
+      events: this.events,
+      rebase: this.rebase,
+      runStop: this.runStop,
+      checkouts: this.checkouts,
+      documents: this.kernel.documents,
+      flaky: this.flaky,
+      registry: this.registry,
+      root: root(this.config),
+    };
+  }
+
+  private get rerunDeps(): RerunDeps {
+    const changes: ChangedDeps = { root: root(this.config), origins: this.checkouts };
+    return { root: changes.root, changedFiles: (ctx, project, sha) => runChangedFiles(changes, ctx, project, sha) };
   }
 
   protected async work(input: StepInput<typeof INPUTS>, ctx: StepContext): Promise<StepResult> {
@@ -196,13 +216,14 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     verdict: Verdict,
     host: CodeHost,
     reruns = 0,
+    rerun = false,
   ): Promise<StepResult> {
     const { opened } = ctx;
     if (verdict === 'unstarted') {
-      return this.infra(ctx, env, scope, seen, 'CI_NOT_RUN', host, reruns);
+      return this.infra(ctx, env, scope, seen, 'CI_NOT_RUN', host, reruns, rerun);
     }
     if (verdict === 'wait' && runRows(seen, isRunning).length === 0) {
-      return this.stalled(ctx, env, scope, seen, host, reruns);
+      return this.stalled(ctx, env, scope, seen, host, reruns, rerun);
     }
     if (verdict === 'wait') {
       const settled = await cancelRunning({
@@ -213,11 +234,11 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
         awakeTime: () => this.awakeTime(env),
       });
       if (!settled.traces) {
-        return red(this.redDeps, ctx, env, settled.seen, host, settled.note, false);
+        return red(this.redDeps, ctx, env, settled.seen, host, { note: settled.note, traces: false, rerun });
       }
       const next = verdictOf(settled.seen);
       if (next === 'red' || next === 'wait') {
-        return red(this.redDeps, ctx, env, settled.seen, host, settled.note, true);
+        return red(this.redDeps, ctx, env, settled.seen, host, { note: settled.note, rerun });
       }
       seen = settled.seen;
       verdict = next;
@@ -225,8 +246,8 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     if (verdict === 'red') {
       const cause = classify(seen);
       return cause === 'failed'
-        ? red(this.redDeps, ctx, env, seen, host)
-        : this.infra(ctx, env, scope, seen, cause === 'timeout' ? 'CI_TIMEOUT' : 'CI_NOT_RUN', host, reruns);
+        ? this.failedJobs(ctx, env, scope, seen, host, reruns, rerun)
+        : this.infra(ctx, env, scope, seen, cause === 'timeout' ? 'CI_TIMEOUT' : 'CI_NOT_RUN', host, reruns, rerun);
     }
     if (verdict === 'stop') {
       return finish('failed', report(opened, stopLine(seen)), 'failed');
@@ -234,72 +255,35 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     if (verdict === 'manual') {
       return finish('waiting', report(opened, 'pipeline is manual'), 'waiting');
     }
-    return this.settle(ctx, env, scope, seen, host, reruns);
+    return settle(this.settleDeps, ctx, env, scope, seen, host, () =>
+      this.readyDraft(ctx, env, scope, host, reruns, rerun),
+    );
   }
 
   /**
-   * The wait ended with a green or absent verdict. A project with CI that showed no run is a missing pipeline; one with
-   * no merge conflict or closed request to explain it and a draft request has the draft marked ready first. For the
-   * rest: stale gates, an absent draft or the pass. The projects left out at the start are named in the log.
+   * A red CI with failed jobs. Its failed jobs run once more when `rerunReason` names a reason; the CI is watched again and
+   * routed again with `rerun` set, so a second failure returns to the agent. Otherwise the failure returns to the agent.
    */
-  private async settle(
+  private async failedJobs(
     ctx: StepContext,
     env: SwarmloopEnv,
     scope: CiScope,
     seen: Seen[],
     host: CodeHost,
     reruns: number,
+    rerun: boolean,
   ): Promise<StepResult> {
-    const { opened } = ctx;
-    const { records, dropped } = scope;
-    const verdict = verdictOf(seen);
-    const stale = async () => staleGates(ctx, root(this.config), await this.flows.activePhases(opened.run.id));
-    const missing = await missingRuns(ctx, this.checkouts, seen);
-    if (missing && missing.length > 0) {
-      return missingPipeline({
-        ctx,
-        runs: this.runs,
-        events: this.events,
-        rebase: this.rebase,
-        halted: () => this.runStop.halted(opened.run.key),
-        root: root(this.config),
-        origins: this.checkouts,
-        limit: env.MAX_PIPELINE_RETURNS,
-        host,
-        records,
-        seen,
-        missing,
-        readyDraft: async () =>
-          verdict === 'absent' && !(await stale()) ? this.readyDraft(ctx, env, scope, host, reruns) : null,
-      });
+    if (rerun) {
+      return red(this.redDeps, ctx, env, seen, host, { rerun: true });
     }
-    const noCiLog = noCiLines(dropped);
-    if (await stale()) {
-      return backToReview(ctx, this.flows);
+    const failures = await readFailures(seen, host, ['failed']);
+    const why = await rerunReason(this.rerunDeps, ctx, seen, failures);
+    if (why === null || !(await rerunFailedOnce(this.rerunDeps, ctx, seen, host, failures, why))) {
+      // A reason with no re-run left this visit's log in place, so the failure is not an earlier one.
+      return red(this.redDeps, ctx, env, seen, host, { failures, rerun: why !== null });
     }
-    if (verdict === 'absent') {
-      const handedOver = await this.readyDraft(ctx, env, scope, host, reruns);
-      if (handedOver) {
-        return handedOver;
-      }
-      const body = `${renderNone(seen)}${noCiLog}`;
-      return withNoCiCode(finish('ok', report(opened, 'nothing started', body), 'done', body));
-    }
-    const warnings = seen.flatMap((item) =>
-      item.jobs
-        .filter((job) => job.status === 'failed' && job.allowFailure)
-        .map((job) => `${item.project} ${job.name}`),
-    );
-    const deps = {
-      documents: this.kernel.documents,
-      flaky: this.flaky,
-      root: root(this.config),
-      origins: this.checkouts,
-    };
-    await flakyOnPass(deps, ctx, records, seen, host);
-    const body = `${renderPass(seen, warnings)}${noCiLog}`;
-    await markReady(ctx, this.registry);
-    return finish('ok', report(opened, 'pipeline done', body), 'done', body);
+    const watched = await this.watch(ctx, scope.records, env, host);
+    return this.route(ctx, env, scope, watched.seen, watched.verdict, host, reruns, true);
   }
 
   /** CI did not start and a merge request is still a draft, which CI may skip: marks it ready and watches again. Null when none is a draft. */
@@ -309,6 +293,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     scope: CiScope,
     host: CodeHost,
     reruns: number,
+    rerun: boolean,
   ): Promise<StepResult | null> {
     if (!(await hasDraft(ctx))) {
       return null;
@@ -319,7 +304,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
       () => 'CI did not start for the draft',
     );
     const watched = await this.watch(ctx, scope.records, env, host);
-    return this.route(ctx, env, scope, watched.seen, watched.verdict, host, reruns);
+    return this.route(ctx, env, scope, watched.seen, watched.verdict, host, reruns, rerun);
   }
 
   /** No project has CI: the checks and the reviewers are the gate, so the run ends skipped with its merge requests ready. */
@@ -340,12 +325,13 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     seen: Seen[],
     host: CodeHost,
     reruns: number,
+    rerun: boolean,
   ): Promise<StepResult> {
     const note = pendingNote(seen, Math.round(env.PIPELINE_TIMEOUT_MS / 60000));
     if (note) {
-      return red(this.redDeps, ctx, env, seen, host, note, true);
+      return red(this.redDeps, ctx, env, seen, host, { note, rerun });
     }
-    return this.route(ctx, env, scope, seen, verdictOf(seen), host, reruns);
+    return this.route(ctx, env, scope, seen, verdictOf(seen), host, reruns, rerun);
   }
 
   /** A finished run with no failed job: see `infraRoute`. */
@@ -357,12 +343,13 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     code: InfraCode,
     host: CodeHost,
     reruns: number,
+    rerun: boolean,
   ): Promise<StepResult> {
     const deps = {
       runStop: this.runStop,
       watch: (c: StepContext, records: PipelineRef[], e: SwarmloopEnv, h: CodeHost) => this.watch(c, records, e, h),
       route: (...args: Parameters<PipelineStep['route']>) => this.route(...args),
     };
-    return infraRoute(deps, { ctx, env, scope, seen, code, host, reruns });
+    return infraRoute(deps, { ctx, env, scope, seen, code, host, reruns, rerun });
   }
 }

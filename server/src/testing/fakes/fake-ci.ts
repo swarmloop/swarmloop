@@ -7,7 +7,8 @@ type Script =
   | { kind: 'fail'; log: string }
   | { kind: 'silent'; startsOnNudge: boolean }
   | { kind: 'queued' }
-  | { kind: 'timed-out' };
+  | { kind: 'timed-out' }
+  | { kind: 'fail-until-rerun'; log: string };
 
 /** The CI of a fake code host: what each commit's pipeline says, as a spec scripts it. The latest script for a sha wins. */
 export class FakeCi {
@@ -20,6 +21,7 @@ export class FakeCi {
   private readCount = 0;
   private noted = '';
   private scripted = false;
+  private reranRequested = false;
 
   /** Whether the host reports CI for the project: true once the spec scripted any CI. */
   get isEnabled(): boolean {
@@ -41,6 +43,17 @@ export class FakeCi {
   failBranch(branch: string, jobLog: string): void {
     this.scripted = true;
     this.branchScripts.set(branch, { kind: 'fail', log: jobLog });
+  }
+
+  /** The `test` job of the commit fails with `jobLog` until the host is asked to run its failed jobs again, then passes. */
+  failsUntilRerun(sha: string, jobLog: string): void {
+    this.scripted = true;
+    this.scripts.set(sha, { kind: 'fail-until-rerun', log: jobLog });
+  }
+
+  /** The host was asked to run the failed jobs of a run again: from now on a `failsUntilRerun` commit passes. */
+  rerunRequested(): void {
+    this.reranRequested = true;
   }
 
   /** A commit with no script of its own fails with `jobLog` until `present` says it has what the log asks for, and passes after. */
@@ -101,6 +114,9 @@ export class FakeCi {
   /** What the commit's pipeline is scripted to do: its own script, else the script of its branch, else the `failUntil` rule, else the `runsWhen` rule. */
   private outcome(sha: string | undefined, branch?: string): Script | undefined {
     const scripted = (sha ? this.scripts.get(sha) : undefined) ?? (branch ? this.branchScripts.get(branch) : undefined);
+    if (scripted?.kind === 'fail-until-rerun') {
+      return this.reranRequested ? { kind: 'pass' } : { kind: 'fail', log: scripted.log };
+    }
     if (scripted || !sha) {
       return scripted;
     }

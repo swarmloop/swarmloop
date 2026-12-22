@@ -10,7 +10,7 @@ import type {
   PipelineRef,
   SelectedHost,
 } from '../../integrations/code-host/code-host';
-import { FakeCi } from './fake-ci';
+import { FakeCodeHostCi } from './fake-code-host-ci';
 import {
   DEFAULT_MERGE_METHODS,
   FAKE_HOST as HOST,
@@ -25,17 +25,10 @@ import {
 import { git } from '../runs.spec-helpers';
 
 /** A code host whose merge adds one commit to the feature branch of a real origin, with a scripted CI and an outage a spec switches on. */
-export class FakeCodeHost {
+export class FakeCodeHost extends FakeCodeHostCi {
   readonly name = 'gitlab';
   readonly merged = new Map<number, string>();
-  readonly ci = new FakeCi();
   private readonly requests = new Map<number, MergeRequestRecord & { source: string }>();
-  /** The pipelines the server asked the host to start, in order. */
-  readonly nudged: PipelineRef[] = [];
-  /** The runs the server asked the host to run its failed jobs of again, in order. */
-  readonly reruns: { project: string; id: number }[] = [];
-  /** The reason put on the request's timeline with each nudge. */
-  readonly nudgeNotes: string[] = [];
   private downUntil = 0;
   private downStatus = 503;
   private retryAfterMs = HOST_RETRY_MS;
@@ -55,7 +48,9 @@ export class FakeCodeHost {
     private readonly clone: string,
     private readonly feature: string,
     private readonly now: () => number,
-  ) {}
+  ) {
+    super();
+  }
 
   /** Every call fails with `HTTP <status>` until `ms` have passed on the injected clock, and changes nothing. The next try is `retryAfterMs` after a failure, as a `Retry-After` header advises. */
   hostDown(ms: number, status = 503, retryAfterMs = HOST_RETRY_MS): void {
@@ -329,21 +324,6 @@ export class FakeCodeHost {
     return Promise.resolve();
   }
 
-  readBranchPipeline(ref: { sha?: string; ref?: string }): Answer<'readBranchPipeline'> {
-    this.guard();
-    return Promise.resolve({ snapshot: this.ci.snapshot(ref.sha, ref.ref) });
-  }
-
-  ciEnabled(): Promise<boolean> {
-    this.guard();
-    return Promise.resolve(this.ci.isEnabled);
-  }
-
-  readBranchHasPipeline(ref: { ref?: string }): Answer<'readBranchHasPipeline'> {
-    this.guard();
-    return Promise.resolve({ found: this.ci.snapshot(undefined, ref.ref) !== null });
-  }
-
   /** What a host says when no run started: a closed request or a merge conflict, else nothing. */
   diagnoseMissingPipeline(): Promise<PipelineDiagnosis> {
     this.guard();
@@ -356,36 +336,7 @@ export class FakeCodeHost {
     return Promise.resolve(code ? { reason, code } : { reason: null });
   }
 
-  startPipeline(ref: PipelineRef, reason: string): Answer<'startPipeline'> {
-    this.guard();
-    this.nudged.push(ref);
-    this.nudgeNotes.push(reason);
-    this.ci.nudge(ref.sha);
-    return Promise.resolve();
-  }
-
-  readJobTrace(): Answer<'readJobTrace'> {
-    this.guard();
-    return Promise.resolve({ trace: this.ci.trace() });
-  }
-
-  rerunFailedJobs(project: string, id: number): Answer<'rerunFailedJobs'> {
-    this.guard();
-    this.reruns.push({ project, id });
-    return Promise.resolve();
-  }
-
-  cancelPipeline(): Answer<'cancelPipeline'> {
-    this.guard();
-    return Promise.resolve();
-  }
-
-  readRunNotes(): Answer<'readRunNotes'> {
-    this.guard();
-    return Promise.resolve({ notes: this.ci.notes });
-  }
-
-  private guard(): void {
+  protected guard(): void {
     if (this.now() < this.downUntil) {
       throw new HostUnavailable(
         HOST,
