@@ -18,7 +18,7 @@ Code that reads structured data out of an agent's prose is a return: data goes t
 
 Code that shortens text an agent or a person reads must mark the cut and point to the whole; a silent cut is a return.
 
-A new file outside the folder of its responsibility, a folder pushed past the project's structure rules, or a file name that repeats its folder is a return.
+A new file outside the folder of its responsibility, a folder pushed past the project's structure rules, or a file name that repeats its folder is a return. A new file at the repository root that neither a tool nor the project's own manifest reads there is a return, and its place is the folder of its responsibility.
 
 The quality decision is ok when the requested behavior is clear, the change left no unused component, file, export, import, comment, or commented-out code, and the last return of this angle is fixed. The quality decision is return only when that behavior is still broken, that leftover remains, a function is over its complexity limit as above, code was squeezed to pass a rule (joined lines, shortened names, branches moved into tables to pass a count), or new logic duplicates existing code. For the last two, name the file in the diff, and for a duplicate also the path of the existing code.
 A second path for one job is an architecture finding, named in the Architecture section, and not a quality one.
