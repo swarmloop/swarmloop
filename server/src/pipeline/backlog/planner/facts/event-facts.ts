@@ -15,20 +15,10 @@ import { wholeJobTrace } from '../../../../steps/pipeline/report/job-trace';
 import { RepositoryHost } from '../../../../steps/shared/git-work/repository-host';
 import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../../../contract/states/environment-build';
 import { RunFacts, type LabelledText } from './run-facts';
+import { LOG_LINES, tail } from './log-tail';
 
-/** The lines of a failing job's log that the planner reads, the last ones. */
-const LOG_LINES = 60;
 /** The lines of a merged run's commit note that the planner reads. */
 const NOTE_LINES = 40;
-
-/** The text, or its last `keep` lines after a note that says how many lines are left out and where the whole text is. */
-function tail(text: string, keep: number, whole: string): string {
-  const lines = text.trimEnd().split('\n');
-  if (lines.length <= keep) return lines.join('\n');
-  return [`${lines.length - keep} earlier lines are left out; the whole text is ${whole}.`, ...lines.slice(-keep)].join(
-    '\n',
-  );
-}
 
 function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : 'the read failed';

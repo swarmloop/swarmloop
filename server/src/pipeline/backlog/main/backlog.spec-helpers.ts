@@ -38,6 +38,10 @@ import { BacklogActionSupport } from '../actions/action-support';
 import { BacklogActions } from '../actions/actions';
 import { holdServices } from '../../../steps/shared/questions/question-holds.spec-helpers';
 import { BacklogEvents } from '../events';
+import { StopFacts } from '../../planner/stop-facts';
+import { StopHolder } from '../../planner/stop-holder';
+import { RunFacts } from '../planner/facts/run-facts';
+import { CheckCommandRepository } from '../../../history/commands/check-command.repository';
 import { backlogQueriesOn } from '../queries.spec-helpers';
 import { BacklogRequirementActions } from '../actions/requirement-actions';
 import { BacklogScopeActions } from '../actions/scope-actions';
@@ -223,6 +227,22 @@ export async function backlogHarness(parallel = 3) {
       [...stored].reverse().find((command) => command.runId === runId && command.idempotencyKey.startsWith(prefix)) ??
       null,
   } as unknown as CommandService;
+  const runFacts = new RunFacts(
+    runs,
+    documents,
+    db.app.get(CheckCommandRepository),
+    db.app.get(VisitRepository),
+    config,
+  );
+  const stopFacts = new StopFacts(documents, config, runFacts);
+  const holder = new StopHolder(
+    db.app.get(PlanChatStore),
+    runs,
+    backlogs,
+    db.app.get(VisitRepository),
+    stopFacts,
+    db.clock,
+  );
   const events = new BacklogEvents(
     backlogs,
     runs,
@@ -231,7 +251,8 @@ export async function backlogHarness(parallel = 3) {
     host,
     db.app.get(PlanChatStore),
     holdServices(db.app, db.clock).holds,
-    config,
+    stopFacts,
+    holder,
   );
   // No git in a unit spec: the record stores the merged_files document with one file, once every head is known.
   const record = {
