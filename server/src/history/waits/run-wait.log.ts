@@ -14,7 +14,7 @@ import { storedState } from '../run-state';
 import { RunWaitEntity } from './run-wait.entity';
 
 /**
- * Keeps the stretches in which a run waited for a person or for a next try. It follows the live change notices,
+ * Keeps the stretches in which a run waited for a person, for its planner or for a next try. It follows the live change notices,
  * reads the run's own columns and writes only `run_waits`; it never changes a run and sends no notice. It is also the
  * one that sees every change of a run, so it has the final figures of a done run worked out, once, when it has none,
  * and tells the figures store about the change, a run that left done included.
@@ -81,7 +81,7 @@ export class RunWaitLog implements OnApplicationBootstrap, OnModuleDestroy {
     const { state, reason } = storedState(run);
     const phase = etaPhase(state, reason);
     const open = await manager.findOne(RunWaitEntity, { where: { runId: run.id, endedAt: IsNull() } });
-    const waiting = phase === 'person' || phase === 'timed';
+    const waiting = phase === 'person' || phase === 'held' || phase === 'timed';
     if (open && waiting && open.kind === phase && open.code === (reason?.code ?? null)) return run;
     const at = new Date(this.clock.now()).toISOString();
     if (open) await manager.update(RunWaitEntity, { id: open.id }, { endedAt: at });

@@ -18,6 +18,8 @@ import { closeEscalation, escalateToPerson, escalationLine, isAsked, releaseAske
 import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { answered, renderAnswers } from '../../steps/shared/questions/answers';
 import { askPlanner, readPersonAnswer } from './question';
+import type { PlanReplyResult } from '../../agent-result/definitions/plan/reply';
+import { HeldTurn, pendingStops } from './stops/held-turn';
 
 /** One thing the planner is asked: a person's message now, other kinds later. */
 export interface PlannerTurn {
@@ -50,6 +52,7 @@ export class PlannerTurns implements OnModuleDestroy {
     @Optional() private readonly runs?: RunRepository,
     @Optional() private readonly clock?: Clock,
     @Optional() private readonly holds?: QuestionHolds,
+    @Optional() private readonly held?: HeldTurn,
   ) {
     // Every planner turn of the run, a subtask's question to its parent included, goes through this one queue.
     if (conversation) conversation.gate = this;
@@ -90,16 +93,22 @@ export class PlannerTurns implements OnModuleDestroy {
 
   /**
    * What comes first for the planner of the run: a person's message it takes between steps, the question of a
-   * step that waits for it, or the person's answer to a question it escalated, by the time of their entries. Turns in `declined` are not asked for again in this drive.
+   * step that waits for it, the person's answer to a question it escalated, or a stop of a run it holds, by the time of
+   * their entries. Turns in `declined` are not asked for again in this drive.
    */
-  async next(run: RunEntity, declined: ReadonlySet<string>): Promise<'message' | 'question' | 'answer' | null> {
+  async next(
+    run: RunEntity,
+    declined: ReadonlySet<string>,
+  ): Promise<'message' | 'question' | 'answer' | 'stop' | null> {
     const messages = this.takesMessages(run) ? ((await this.chat?.pending(run.key)) ?? []) : [];
     // A subtask's implement and implement-improve ask its own planner first, like any run.
     const questions = (await this.chat?.pendingQuestions(run.key)) ?? [];
+    const stops = this.chat ? await pendingStops(this.chat, run.key) : [];
     const first = [
       ...messages.map((entry) => ({ kind: 'message' as const, entry })),
       ...questions.map((entry) => ({ kind: 'question' as const, entry })),
       ...(await this.answeredEscalations(run)).map((entry) => ({ kind: 'answer' as const, entry })),
+      ...stops.map((entry) => ({ kind: 'stop' as const, entry })),
     ]
       .filter(({ entry }) => !declined.has(entry.key))
       .sort((a, b) => a.entry.at.localeCompare(b.entry.at))[0];
@@ -128,6 +137,32 @@ export class PlannerTurns implements OnModuleDestroy {
     } finally {
       this.end(key);
     }
+  }
+
+  /**
+   * Acts on the oldest stop of a run this planner holds that is not in `declined`: the planner reads it and gives one action,
+   * which is sent, or the run is passed on. True when the stop was acted on. Otherwise the stop stays pending, is added to
+   * `declined`, and the caller does not ask for it again in the same drive.
+   */
+  async hold(key: string, declined: Set<string>): Promise<boolean> {
+    const pending = this.chat ? await pendingStops(this.chat, key) : [];
+    const stop = pending.find((entry) => !declined.has(entry.key));
+    if (!stop) return false;
+    declined.add(stop.key);
+    if (!this.held) return false;
+    this.offer(key, { id: stop.key, at: stop.at, text: stop.text });
+    if (!this.begin(key)) return false;
+    let reply: PlanReplyResult | null;
+    try {
+      reply = await this.held.ask(key, stop);
+    } finally {
+      this.end(key);
+    }
+    // The turn ended before the act, so a resumed run's own planner pass can begin its turn.
+    if (!reply) return false;
+    await this.held.act(key, stop, reply);
+    declined.delete(stop.key);
+    return true;
   }
 
   /**

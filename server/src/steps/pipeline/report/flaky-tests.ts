@@ -1,19 +1,16 @@
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { CodeHost, PipelineRef } from '../../../integrations/code-host/code-host';
-import { git } from '../../../git/git';
-import { checkedRepoNames, worktreePath } from '../../../git/repo-names';
-import { withWorktree } from '../../../git/worktree-lock';
+import { worktreePath } from '../../../git/repo-names';
+import { changedFiles, namedChanged, projectRepos, type ChangedDeps } from './changed-files';
 import type { StepContext } from '../../step-core';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { knownFlaky, type FlakyFinding, type FlakyRecorder } from '../../shared/reports/flaky-recorder';
 import { failedJobs, type FailedJob } from './failed-jobs';
-import { originProject, parsePipelineRefs, type Seen, type StoredOrigins } from './report';
+import { parsePipelineRefs, type Seen } from './report';
 
-interface FlakyDeps {
+interface FlakyDeps extends ChangedDeps {
   documents: DocumentRepository;
   flaky: FlakyRecorder;
-  root: string;
-  origins: StoredOrigins;
 }
 
 /** The code is the same when the sha is the same, or when the commits between differ only in files the failed log names. */
@@ -27,38 +24,22 @@ async function sameCode(
   if (failedSha === passedSha) {
     return true;
   }
-  const lines = await ctx.reread(ARTIFACTS.repos);
-  if (!lines || lines.length === 0) {
-    return false;
-  }
-  let names: string[];
-  try {
-    names = checkedRepoNames(lines);
-  } catch {
-    return false;
-  }
-  let matched = false;
+  const names = await projectRepos(deps, ctx, job.project);
   for (const name of names) {
-    if ((await originProject(deps.origins, name)) !== job.project) {
-      continue;
-    }
-    const cwd = worktreePath(deps.root, ctx.opened.run.key, name);
-    const verdict = await withWorktree(cwd, async () => {
-      try {
-        const changed = (await git(['-C', cwd, 'diff', '--name-only', failedSha, passedSha]))
-          .split('\n')
-          .filter(Boolean);
-        return changed.every((path) => job.text.includes(path)) ? ('same' as const) : ('differs' as const);
-      } catch {
-        return 'differs' as const;
-      }
-    });
-    if (verdict === 'differs') {
+    const changed = await changedFiles(worktreePath(deps.root, ctx.opened.run.key, name), failedSha, passedSha);
+    if (changed === null || namedChanged(changed, job.text).length < changed.length) {
       return false;
     }
-    matched ||= verdict === 'same';
   }
-  return matched;
+  return names.length > 0;
+}
+
+/** Whether the failed block names a pipeline that `seen` still holds for its project: the run's own pipeline, re-run on its commit. */
+function isSameRun(seen: Seen[], item: FailedJob): boolean {
+  const lines = item.text.split('\n');
+  return seen.some(
+    (entry) => entry.project === item.project && entry.id !== null && lines.includes(`pipeline: ${entry.id}`),
+  );
 }
 
 /**
@@ -92,8 +73,9 @@ export async function flakyOnPass(
     const passing = seen
       .find((entry) => entry.project === item.project)
       ?.jobs.find((entry) => entry.name === item.job && entry.status === 'success');
-    const failedSha = earlier.find((ref) => ref.project === item.project)?.sha;
     const current = records.find((ref) => ref.project === item.project);
+    // A re-run of the run's own pipeline is on the commit that pipeline ran, so the sha of the earlier ref is not read.
+    const failedSha = isSameRun(seen, item) ? current?.sha : earlier.find((ref) => ref.project === item.project)?.sha;
     if (!passing || !failedSha || !current?.sha || [...known, ...found.map((entry) => entry.test)].includes(item.job)) {
       continue;
     }

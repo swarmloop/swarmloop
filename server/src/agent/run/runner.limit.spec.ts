@@ -134,6 +134,17 @@ describe('AgentProcessRunner provider limit', () => {
     expect(launches.length).toBeGreaterThan(1);
   });
 
+  it('returns a stop from outside after one launch, for the caller to wait on', async () => {
+    const { result, launches } = await start(
+      'stopped',
+      [{ chunks: [], code: 143 }],
+      { resumeChatId: null, runtime: 'claude' },
+      { MAX_LAUNCHES: 3 },
+    );
+    expect(result.signal).toBe('SIGTERM');
+    expect(launches).toHaveLength(1);
+  });
+
   describe('paid use past the plan', () => {
     /** One launch of Claude as ada: its stream, whether it goes on running after it, and what ada stored. */
     function launchAs(stream: string[], paysPastLimit: boolean | undefined) {

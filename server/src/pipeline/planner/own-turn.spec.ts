@@ -9,6 +9,9 @@ import type { PlanConversation } from '../../steps/shared/planning/plan-conversa
 import type { CommandService } from '../commands/command.service';
 import { PlannerOwnTurn } from './own-turn';
 import { PlannerTurns } from './turns';
+import { HeldTurn } from './stops/held-turn';
+import type { QuestionPassOn } from './question-pass-on';
+import type { VisitRepository } from '../../history/visits/visit.repository';
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
 import type { StartGate } from '../commands/start-gate';
 
@@ -29,6 +32,7 @@ const message = (key: string, text: string): PlanChatEntry => ({
 function fakeChat(entries: PlanChatEntry[]) {
   return {
     entries,
+    read: async () => ({ entries, revisions: [] }),
     pending: async () => entries.filter((entry) => entry.role === 'person' && entry.state === 'pending'),
     appendEntry: async (_key: string, entry: PlanChatEntry) => {
       entries.push(entry);
@@ -311,6 +315,91 @@ describe('PlannerOwnTurn', () => {
       await own.take('run-1', idle, 'host-message-1-2020-01-01T00:00:00.000Z');
       expect(visit).not.toHaveBeenCalled();
       expect(chat.entries[0].state).toBe('pending');
+    });
+  });
+
+  describe('taking the stop of its own run', () => {
+    /** A failed run that holds its own stop in its chat, with the real held turn and turns over fake boundaries. */
+    function stopSetup(visit: () => Promise<unknown>) {
+      const stop: PlanChatEntry = {
+        key: 'stop:run-1:visit-1',
+        role: 'planner',
+        kind: 'stop',
+        link: 'run-1',
+        text: 'Run run-1 cannot go on at implement (STALLED).',
+        at: AT,
+        state: 'pending',
+      };
+      const chat = fakeChat([stop]);
+      const failed = {
+        id: 'run-1',
+        key: 'run-1',
+        status: 'failed',
+        state: 'failed',
+        stateReason: null,
+        currentStep: 'implement',
+        parentRunId: null,
+      } as unknown as RunEntity;
+      const runs = { findRun: async () => failed } as unknown as RunRepository;
+      const submit = jest.fn(async () => ({}));
+      const clock = { iso: () => AT, now: () => new Date(AT) } as unknown as Clock;
+      const conversation = { visit: jest.fn(visit) } as unknown as PlanConversation;
+      const held = new HeldTurn(
+        chat as unknown as PlanChatStore,
+        conversation,
+        clock,
+        runs,
+        { submit } as unknown as CommandService,
+        {
+          passStop: jest.fn(),
+        } as unknown as QuestionPassOn,
+        {
+          latestVisits: async (ids: string[]) => new Map(ids.map((id) => [id, { id: 'visit-1' }])),
+        } as unknown as VisitRepository,
+      );
+      const turns = new PlannerTurns(
+        chat as unknown as PlanChatStore,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        held,
+      );
+      const own = new PlannerOwnTurn(
+        turns,
+        conversation,
+        chat as unknown as PlanChatStore,
+        runs,
+        { submit } as unknown as CommandService,
+        clock,
+        { stopped: async () => false } as unknown as StartGate,
+      );
+      return { own, stop, submit };
+    }
+
+    it("takes the run's own pending stop through the held turn and resumes the run", async () => {
+      const { own, stop, submit } = stopSetup(async () => ({ value: { reply: 'Resuming.', resume: true } }));
+      await own.takeStop('run-1');
+      expect(submit).toHaveBeenCalledWith(
+        'resume',
+        'run-1',
+        { by: 'planner', level: 0 },
+        {
+          idempotencyKey: `resume-${stop.key}`,
+        },
+      );
+      expect(stop.state).toBe('taken');
+    });
+
+    it('leaves the stop pending with the host wait and its next try after a model outage', async () => {
+      const { own, stop, submit } = stopSetup(async () => {
+        throw outage();
+      });
+      await own.takeStop('run-1');
+      expect(submit).not.toHaveBeenCalled();
+      expect(stop.state).toBe('pending');
+      expect(stop.wait).toMatchObject({ on: 'model-host' });
     });
   });
 });

@@ -1,6 +1,6 @@
 import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
-/** One stretch in which a run did not work on its own: it waited for a person or for a next try. Open while `endedAt` is null. */
+/** One stretch in which a run did not work on its own: it waited for a person, for its planner or for a next try. Open while `endedAt` is null. */
 @Entity('run_waits')
 @Index('IDX_run_waits_run_id', ['runId'])
 export class RunWaitEntity {
@@ -10,7 +10,7 @@ export class RunWaitEntity {
   @Column({ name: 'run_id', type: 'integer' })
   runId!: number;
 
-  /** `person` or `timed`. */
+  /** `person`, `held` (its planner holds it) or `timed`: the phase of the run in the stretch. */
   @Column({ type: 'text' })
   kind!: string;
 

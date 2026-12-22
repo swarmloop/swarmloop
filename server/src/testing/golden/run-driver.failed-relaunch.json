@@ -1,5 +1,10 @@
 {
-  "documentsOutsideVisits": [],
+  "documentsOutsideVisits": [
+    {
+      "body": "{\"entries\":[{\"key\":\"stop:PROJ-1:5\",\"role\":\"planner\",\"text\":\"Run PROJ-1 cannot go on at research (STEP_FAILED): research step failed: research failed.\",\"at\":\"<t>\",\"state\":\"pending\",\"kind\":\"stop\",\"from\":\"research\",\"link\":\"PROJ-1\",\"ends\":{\"endRun\":\"PROJ-1\",\"endStep\":\"research\",\"endCode\":\"STEP_FAILED\",\"endHeads\":\"\"}}],\"revisions\":[]}\n",
+      "kind": "plan_chat"
+    }
+  ],
   "events": [
     {
       "kind": "attempt.started",

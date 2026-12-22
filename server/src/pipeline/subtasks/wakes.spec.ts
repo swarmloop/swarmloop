@@ -5,6 +5,7 @@ import { REASON } from '../../contract/states/run-state';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { stoppedReason } from '../commands/stop-close';
 import { SubtaskWakes } from './wakes';
+import type { StopHolder } from '../planner/stops/stop-holder';
 
 const RECORD = 'epic_stopped_tasks';
 
@@ -35,8 +36,15 @@ function partsWith(rows: Row[]): RunEntity[] {
   });
 }
 
-function wakesWith(children: RunEntity[]) {
+type Holder = { hold: (run: RunEntity) => Promise<void> };
+
+function wakesWith(
+  children: RunEntity[],
+  holder: Holder = { hold: async () => undefined },
+  parentRun: RunEntity | null = null,
+) {
   const bodies = new Map<string, string>();
+  const warnings: string[] = [];
   const submitted: { kind: string; key: string; actor?: string }[] = [];
   const resumed: { key: string; by: string }[] = [];
   const documents = {
@@ -45,7 +53,12 @@ function wakesWith(children: RunEntity[]) {
     putDocument: async (_run: RunEntity, kind: string, body: string) => void bodies.set(kind, body),
   };
   const wakes = new SubtaskWakes(
-    { childRuns: async () => children, childLines: async () => children } as never,
+    {
+      childRuns: async () => children,
+      childLines: async () => children,
+      findRun: async (key: string) => children.find((child) => child.key === key) ?? null,
+      findById: async () => parentRun,
+    } as never,
     {
       submit: async (kind: string, key: string, _input: unknown, options: { actor?: string }) =>
         void submitted.push({ kind, key, actor: options?.actor }),
@@ -55,12 +68,13 @@ function wakesWith(children: RunEntity[]) {
     } as never,
     { latestVisits: async () => new Map() } as never,
     documents as never,
-    { log: () => undefined, warn: () => undefined } as unknown as Logger,
+    { log: () => undefined, warn: (message: string) => void warnings.push(message) } as unknown as Logger,
     {
       start: async (_run: RunEntity, _record: unknown, send: () => Promise<unknown>) => (await send(), 'sent'),
     } as never,
+    holder as StopHolder,
   );
-  return { wakes, bodies, submitted, resumed };
+  return { wakes, bodies, submitted, resumed, warnings };
 }
 
 const lines = (body: string | undefined): string[] => (body ?? '').split('\n').filter(Boolean);
@@ -102,5 +116,38 @@ describe('SubtaskWakes', () => {
 
     expect(world.resumed).toEqual(STOPPED_BY_THE_STOP.map((key) => ({ key, by: 'person' })));
     expect(world.bodies.get(RECORD)).toBe('');
+  });
+
+  it('hands a run that left running to the holder, and logs a holder that throws without failing the wake-up', async () => {
+    const failed = partsWith([{ name: 'failed', step: 'implement', change: { status: 'failed' } }]);
+    const held: string[] = [];
+    const recording = wakesWith(failed, {
+      hold: async (run) => {
+        held.push(run.key);
+      },
+    });
+    await recording.wakes.notifyParent('failed');
+    expect(held).toEqual(['failed']);
+  });
+
+  it('still tells the parent of a part when the holder throws, and logs the holder failure', async () => {
+    const epic = { id: 99, key: 'epic', currentStep: 'implement' } as RunEntity;
+    writeRunState(epic, waiting(ERROR_CODES.SUBTASK_BLOCKED));
+    const [part] = partsWith([{ name: 'failed', step: 'implement', change: { status: 'failed' } }]);
+    part.parentRunId = epic.id;
+    const broken = wakesWith(
+      [part],
+      {
+        hold: async () => {
+          throw new Error('the chat is gone');
+        },
+      },
+      epic,
+    );
+
+    await expect(broken.wakes.notifyParent('failed')).resolves.toBeUndefined();
+
+    expect(broken.resumed).toEqual([{ key: 'epic', by: 'machine' }]);
+    expect(broken.warnings).toEqual(['failed was not held: the chat is gone']);
   });
 });

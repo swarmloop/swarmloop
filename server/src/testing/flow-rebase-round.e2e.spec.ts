@@ -24,7 +24,9 @@ import { assertInvariants } from './flow-invariants';
 
 const TASK = `${KEY}-a`;
 const MAX_RETURNS = 3;
-const STOPPED_SENTENCE = `Automatic retries stopped after ${MAX_RETURNS} attempts. Resume starts another.`;
+const STOPPED_SENTENCE = `Its planner holds this run and acts on it. Automatic retries stopped after ${MAX_RETURNS} attempts. Resume starts another.`;
+const PASSED_ON_SENTENCE =
+  'The planner passed this run on to you. Its reason is below; once the cause is fixed, Resume tries the step again.';
 
 /** A subtask in a returns loop: checks always send it back to implement, and implement goes on to checks. */
 describe('a relaunch after a rebase starts a new round of returns', () => {
@@ -97,7 +99,7 @@ describe('a relaunch after a rebase starts a new round of returns', () => {
     }
   });
 
-  it('still blocks with LOOP_LIMIT after the relaunch once the run has returned MAX_RETURNS times on its own', async () => {
+  it('still blocks after the relaunch once the run has returned MAX_RETURNS times on its own, and its planner passes it on', async () => {
     const { app } = await boot();
     try {
       installScripts(
@@ -121,8 +123,9 @@ describe('a relaunch after a rebase starts a new round of returns', () => {
 
       // Two checks before the rebase, the relaunched one, then MAX_RETURNS of the run's own.
       expect(await visitsOf(app, 'checks')).toBe(MAX_RETURNS - 1 + 1 + MAX_RETURNS);
-      expect(storedState((await app.app.get(RunRepository).findRun(TASK))!).reason?.code).toBe(REASON.loopLimit);
-      expect(await sentence(app)).toBe(STOPPED_SENTENCE);
+      // The loop limit is held by the run's planner, which has no usable action here, so it passes the run on.
+      expect(storedState((await app.app.get(RunRepository).findRun(TASK))!).reason?.code).toBe(REASON.passedOn);
+      expect(await sentence(app)).toBe(PASSED_ON_SENTENCE);
       await assertInvariants(app);
     } finally {
       await app.close();

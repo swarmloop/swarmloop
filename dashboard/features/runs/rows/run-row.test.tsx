@@ -136,7 +136,7 @@ describe('RunRow of a run that needs you', () => {
     });
 
     expect(screen.queryByRole('img', { name: 'Working' })).not.toBeInTheDocument();
-    expect(screen.getByText('Failed · waits for you')).toHaveStyle({ color: 'rgb(211, 47, 47)' });
+    expect(screen.getByText('Failed')).toHaveStyle({ color: 'rgb(211, 47, 47)' });
     expect(screen.getByLabelText(/^Failed/)).toBeInTheDocument();
   });
 
@@ -153,15 +153,16 @@ describe('RunRow of a run that needs you', () => {
 });
 
 describe('RunRow estimate of a run that needs you', () => {
-  it('says it waits for you once, on its line, and has no estimate at the right', () => {
+  it('has its word on its line and no estimate at the right', () => {
     row({
-      state: 'failed',
-      status: 'failed',
-      stateReason: { code: ERROR_CODES.STEP_FAILED, message: 'The step failed' },
+      state: 'waiting',
+      status: 'waiting',
+      stateReason: { code: 'NEEDS_ANSWERS', message: 'Questions are open' },
       eta: WAITS_FOR_YOU,
     });
 
-    expect(screen.getAllByText(/waits for you/)).toHaveLength(1);
+    expect(screen.getByText('Waiting for you')).toBeInTheDocument();
+    expect(screen.queryByText(/waits for you/)).not.toBeInTheDocument();
   });
 });
 

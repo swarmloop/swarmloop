@@ -9,9 +9,9 @@
               "active": 3,
               "all": 5,
               "done": 2,
-              "needs-you": 1,
+              "needs-you": 0,
               "planned": 2,
-              "working": 2
+              "working": 3
             },
             "otherMatches": 2
           },
@@ -69,9 +69,9 @@
               "active": 3,
               "all": 5,
               "done": 2,
-              "needs-you": 1,
+              "needs-you": 0,
               "planned": 2,
-              "working": 2
+              "working": 3
             }
           },
           "removed": []
@@ -382,9 +382,9 @@
               "active": 3,
               "all": 5,
               "done": 2,
-              "needs-you": 1,
+              "needs-you": 0,
               "planned": 2,
-              "working": 2
+              "working": 3
             }
           },
           "removed": []
@@ -405,9 +405,9 @@
               "active": 3,
               "all": 5,
               "done": 2,
-              "needs-you": 1,
+              "needs-you": 0,
               "planned": 2,
-              "working": 2
+              "working": 3
             }
           },
           "removed": []
@@ -1311,9 +1311,9 @@
               "active": 3,
               "all": 5,
               "done": 2,
-              "needs-you": 1,
+              "needs-you": 0,
               "planned": 2,
-              "working": 2
+              "working": 3
             },
             "otherMatches": 2
           },
@@ -1371,9 +1371,9 @@
               "active": 3,
               "all": 5,
               "done": 2,
-              "needs-you": 1,
+              "needs-you": 0,
               "planned": 2,
-              "working": 2
+              "working": 3
             }
           },
           "removed": []
@@ -2747,9 +2747,9 @@
               "active": 3,
               "all": 5,
               "done": 2,
-              "needs-you": 1,
+              "needs-you": 0,
               "planned": 2,
-              "working": 2
+              "working": 3
             },
             "otherMatches": 2
           },

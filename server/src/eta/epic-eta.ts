@@ -1,40 +1,50 @@
-import { TAKES_LONGER, WAITS_FOR_YOU, etaAt } from '../contract/views/eta';
+import { HELD_BY_PLANNER, TAKES_LONGER, WAITS_FOR_YOU, etaAt } from '../contract/views/eta';
 import type { RunEta } from '../contract/views/eta';
 import { STEPS } from '../contract/steps/steps';
 import type { EtaTable, TaskInput } from './eta.types';
 import { etaAfter, leftAfter } from './run-eta';
 import { SEED_RUN_MS, seedFor } from './seed';
 
-/** What the tasks still to do need: each one's time left, and which of them have run longer than every earlier run. */
+/** What a task waits for when it has no time left to give: a person, or the planner that holds it. */
+type Waiting = 'person' | 'held';
+
+/** The waiting of two tasks: a person's wait wins over the planner's hold. */
+function worseWait(waiting: Waiting | null, next: Waiting): Waiting {
+  return waiting === 'person' || next === 'person' ? 'person' : 'held';
+}
+
+/** What the tasks still to do need: each one's time left, which of them have run longer than every earlier run, and what they wait for. */
 interface TaskLefts {
   lefts: Map<string, number>;
   overrunning: Set<string>;
+  waiting: Waiting | null;
 }
 
-/** Each remaining task's time left, an overrunning task counted at 0; null when a task waits for a person. */
-function taskLefts(tasks: readonly TaskInput[], table: EtaTable, now: string): TaskLefts | null {
+/** Each remaining task's time left, an overrunning task counted at 0; `waiting` names what a task waits for instead. */
+function taskLefts(tasks: readonly TaskInput[], table: EtaTable, now: string): TaskLefts {
   const lefts = new Map<string, number>();
   const overrunning = new Set<string>();
+  let waiting: Waiting | null = null;
   for (const task of tasks) {
     if (task.status === 'blocked') {
-      return null;
-    }
-    if (task.status === 'green') {
+      waiting = worseWait(waiting, 'person');
+    } else if (task.status === 'green') {
       lefts.set(task.id, 0);
     } else if (task.eta) {
       const eta = etaAt(task.eta, Date.parse(now));
-      if (eta.leftMs === null && eta.why === 'person') {
-        return null;
+      if (eta.leftMs === null && eta.why !== 'longer') {
+        waiting = worseWait(waiting, eta.why);
+      } else {
+        if (eta.leftMs === null) {
+          overrunning.add(task.id);
+        }
+        lefts.set(task.id, eta.leftMs ?? 0);
       }
-      if (eta.leftMs === null) {
-        overrunning.add(task.id);
-      }
-      lefts.set(task.id, eta.leftMs ?? 0);
     } else {
       lefts.set(task.id, table.subtask.whole ?? SEED_RUN_MS);
     }
   }
-  return { lefts, overrunning };
+  return { lefts, overrunning, waiting };
 }
 
 /** A chain of tasks: its time left, and whether it holds an overrunning task. */
@@ -86,8 +96,9 @@ function nextStepNumber(parentStep: string, table: EtaTable): number {
 /**
  * The estimate of an epic parent in `parentStep` with its own estimate `own`: the longer of the longest chain of its tasks
  * and their load over `parallel`, plus the parent's next step. While a task remains, `own` is not read: the parent's own
- * estimate is what it shows only when no task is left. A task that waits for a person gives `WAITS_FOR_YOU`; a longest
- * chain that holds a task that has run longer than every earlier run gives `TAKES_LONGER`.
+ * estimate is what it shows only when no task is left. A task that waits for a person gives `WAITS_FOR_YOU`; one its planner
+ * holds gives `HELD_BY_PLANNER`, unless a person is waited for too. A longest chain that holds a task that has run longer
+ * than every earlier run gives `TAKES_LONGER`.
  */
 export function epicEta(
   parentStep: string,
@@ -102,8 +113,11 @@ export function epicEta(
     return own;
   }
   const known = taskLefts(remaining, table, now);
-  if (known === null) {
+  if (known.waiting === 'person') {
     return WAITS_FOR_YOU;
+  }
+  if (known.waiting === 'held') {
+    return HELD_BY_PLANNER;
   }
   const chain = longestChain(remaining, known);
   if (chain.overruns) {

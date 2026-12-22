@@ -21,6 +21,7 @@ import { EventFacts } from './facts/event-facts';
 import { plannerDatabase } from './planner.spec-helpers';
 import { RunFacts } from './facts/run-facts';
 import { RunReasons } from './facts/run-reason';
+import { StopFacts } from '../../planner/stops/stop-facts';
 
 /** The facts of a turn's events, read from the real repositories of `app` and the code host `host`. */
 export function eventFactsOf(app: { get<T>(token: new (...args: never[]) => T): T }, host: RepositoryHost): EventFacts {
@@ -39,6 +40,20 @@ export function eventFactsOf(app: { get<T>(token: new (...args: never[]) => T): 
     app.get(AttachmentStore),
     app.get(FlakyTestRepository),
   );
+}
+
+/** The stop facts of the runs of `app`, read from its real repositories. */
+export function stopFactsOf(app: { get<T>(token: new (...args: never[]) => T): T }): StopFacts {
+  const config = app.get(AppConfig);
+  const documents = app.get(DocumentRepository);
+  const runFacts = new RunFacts(
+    app.get(RunRepository),
+    documents,
+    app.get(CheckCommandRepository),
+    app.get(VisitRepository),
+    config,
+  );
+  return new StopFacts(documents, config, runFacts);
 }
 
 /** The planner database with runs that hold documents, a plan chat, and a fake code host that a repository's main can be set on. */
