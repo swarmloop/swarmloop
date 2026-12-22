@@ -9,6 +9,7 @@ import type {
   PlaywrightWorkerOptions,
   Request,
 } from '@playwright/test';
+import { watchAnswers } from '@contract/settled/answers';
 import { CdpTraffic } from './cdp-traffic.spec-helpers';
 import { openTracedTransport } from './cdp-transport.spec-helpers';
 import { answerMs, phaseLine, timed, workerLine, type Phases } from './phase-lines.spec-helpers';
@@ -152,6 +153,7 @@ export const rendererFixtures: Fixtures<
     async ({ context, phases, worker }, use, testInfo) => {
       const { result: page, ms } = await timed(() => openInWindowOfItsOwn(context));
       phases.windowMs = ms;
+      watchAnswers(page);
       watchFirstAnswers(page, phases);
       const handedOutAt = performance.now();
       watchNavigation(page, phases, handedOutAt);

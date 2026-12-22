@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { collectApiAnswers, failedAnswers } from '../../test/api-answers.spec-helpers';
+import { settledPage } from '@contract/settled/page';
 import { test } from '../../test/renderer.spec-helpers';
 import { scrollWindowToEnd, windowScrollTop } from '../../test/scroll-box.spec-helpers';
 import { gotoAtSize } from '../../test/worker-start.spec-helpers';
@@ -14,6 +14,7 @@ const SCHEMES = ['light', 'dark'] as const;
 async function openRuns(page: Page, scheme: (typeof SCHEMES)[number], size: (typeof SIZES)[number]): Promise<void> {
   await page.emulateMedia({ colorScheme: scheme });
   await gotoAtSize(page, '/runs?show=all', { width: size.width, height: size.height });
+  await settledPage(page);
   await expect(page.getByText('Parity e2e harness: legacy admin').first()).toBeVisible();
   // The page may first draw for a wider window, until the window's own size reaches it: wait for the layout of its width.
   if (size.name === 'desktop') {
@@ -28,12 +29,11 @@ for (const size of SIZES) {
     test(`shows ${size.name === 'desktop' ? 'its table' : "the run list's rows"}, its parts and answers from the API`, async ({
       page,
     }) => {
-      const responses = collectApiAnswers(page);
       await openRuns(page, 'light', size);
 
       await expect(page.getByRole('heading', { level: 1, name: 'Runs' })).toBeVisible();
       await expect(page.getByRole('group', { name: 'Part' })).toContainText('All');
-      expect(await failedAnswers(responses)).toEqual([]);
+      await settledPage(page);
     });
 
     for (const scheme of SCHEMES) {
@@ -60,7 +60,6 @@ for (const size of SIZES) {
 
       test(`in ${scheme} cuts nothing and overlaps nothing`, async ({ page }) => {
         await openRuns(page, scheme, size);
-        await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         expect(overflow).toBeLessThanOrEqual(0);
@@ -87,9 +86,7 @@ for (const size of SIZES) {
     }
 
     test(`picking a row on a scrolled page opens the run and keeps the page's scroll position`, async ({ page }) => {
-      const responses = collectApiAnswers(page);
       await openRuns(page, 'light', size);
-      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
       await scrollWindowToEnd(page);
       const pageTop = await windowScrollTop(page);
       expect(pageTop).toBeGreaterThan(0);
@@ -105,9 +102,9 @@ for (const size of SIZES) {
 
       await expect(page).toHaveURL(/\/runs\/run-[\w-]+(\?in=[\w-]+)?$/);
       await expect(page.getByRole('main').getByText(title, { exact: true }).first()).toBeVisible();
-      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+      await settledPage(page);
       expect(await windowScrollTop(page)).toBe(pageTop);
-      expect(await failedAnswers(responses)).toEqual([]);
+      await settledPage(page);
     });
   });
 }

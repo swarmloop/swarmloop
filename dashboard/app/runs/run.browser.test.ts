@@ -1,32 +1,34 @@
-import { expect } from '@playwright/test';
-import { collectApiAnswers, failedAnswers } from '../../test/api-answers.spec-helpers';
+import { expect, type Locator, type Page, type Route } from '@playwright/test';
+import { settledPage } from '@contract/settled/page';
 import { test } from '../../test/renderer.spec-helpers';
 import { SCHEMES, SIZES, expectNothingCut } from '../../test/run-page-states.spec-helpers';
 import { scrollOffsets, scrollToEnd } from '../../test/scroll-box.spec-helpers';
-import { settledTabBar, stableBox } from '../../test/settled-layout.spec-helpers';
 import { gotoAtSize } from '../../test/worker-start.spec-helpers';
 
+type Box = Awaited<ReturnType<Locator['boundingBox']>>;
+
 test('the run page shows its steps and the events of a step', async ({ page }) => {
-  const responses = collectApiAnswers(page);
   await page.goto('/runs/run-working');
+  await settledPage(page);
   for (const step of ['requirements', 'implement', 'checks', 'report']) {
     await expect(page.getByText(step, { exact: true }).first()).toBeVisible();
   }
   await page.getByText('implement', { exact: true }).first().click();
+  await settledPage(page);
   await page.getByRole('tab', { name: /^Output/ }).click();
   await expect(page.getByText('npm').first()).toBeVisible();
+  await settledPage(page);
   await page.getByRole('tab', { name: /^Planner/ }).click();
   await expect(page.getByText('The plan is ready and implement is working on it.')).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  expect(await failedAnswers(responses)).toEqual([]);
+  await settledPage(page);
 });
 
 const REVIEW_LINE = 'code review → implement · 4 times · Code review sent it back: requirements, code';
 
 for (const size of SIZES) {
   test(`the run page draws a line for each return inside its board on a ${size.name}`, async ({ page }) => {
-    const responses = collectApiAnswers(page);
     await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
+    await settledPage(page);
 
     const lines = page.locator('[data-testid="return-lines"] path[data-return]');
     await expect(lines).toHaveCount(1);
@@ -61,19 +63,20 @@ for (const size of SIZES) {
       expect(label!.y + label!.height).toBeLessThanOrEqual(grid!.y);
     }
     await page.getByLabel(REVIEW_LINE).hover();
+    await settledPage(page);
     await expect(page.getByRole('tooltip')).toHaveText(REVIEW_LINE);
-    expect(await failedAnswers(responses)).toEqual([]);
+    await settledPage(page);
   });
 }
 
 test('picking a run on the left leaves the page and the list where they were, with the focus on the picked row', async ({
   page,
 }) => {
-  const responses = collectApiAnswers(page);
   await gotoAtSize(page, '/runs/run-active-01?in=swarmloop', { width: 1440, height: 900 });
+  await settledPage(page);
   await page.getByRole('tab', { name: /^Planner/ }).click();
   await expect(page.getByRole('textbox', { name: 'Message to the planner' })).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await settledPage(page);
   const picked = page.locator('[data-nav]').filter({ hasText: 'Title of run-active-18' });
   const before = await scrollToEnd(picked);
   expect(before.box).toBeGreaterThan(0);
@@ -83,10 +86,10 @@ test('picking a run on the left leaves the page and the list where they were, wi
 
   await expect(page).toHaveURL(/\/runs\/run-active-18\?in=swarmloop$/);
   await expect(page.getByRole('main').getByText('Title of run-active-18', { exact: true }).first()).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await settledPage(page);
   expect(await scrollOffsets(picked)).toEqual(before);
   await expect(picked).toBeFocused();
-  expect(await failedAnswers(responses)).toEqual([]);
+  await settledPage(page);
 });
 
 for (const size of SIZES) {
@@ -94,9 +97,9 @@ for (const size of SIZES) {
     test(`the run page places the board card, the count chip, the returned card, Resources and Started as drawn on a ${size.name} in ${scheme}`, async ({
       page,
     }) => {
-      const responses = collectApiAnswers(page);
       await page.emulateMedia({ colorScheme: scheme });
       await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
+      await settledPage(page);
       await expect(page.getByRole('region', { name: 'Resources' })).toBeVisible();
       await expectNothingCut(page, size);
 
@@ -136,53 +139,143 @@ for (const size of SIZES) {
       const caption = await started.getByText(/^by /).boundingBox();
       expect(caption!.height).toBeLessThan(24);
       await started.focus();
+      await settledPage(page);
       await expect(page.getByRole('tooltip')).toBeVisible();
       await page.goto('/runs/run-working/checks');
+      await settledPage(page);
       const chip = page.getByRole('tab', { name: /^Output/ }).locator('[data-count-chip]');
       await expect(page.getByRole('tab', { name: 'Status' })).toBeVisible();
       await expect(chip).toHaveCount(0);
       await page.goto('/runs/run-working?tab=output');
+      await settledPage(page);
       await expect(chip).toBeVisible();
       const all = await page.getByRole('button', { name: /^All \d+$/ }).textContent();
       expect(await chip.textContent()).toBe(all?.replace(/^All\s*/, ''));
-      expect(await failedAnswers(responses)).toEqual([]);
+      await settledPage(page);
     });
+  }
+}
 
+/** The Planner drawer over the run page, and the page behind it: the drawer's width and place, and whether the tab bar moved. */
+async function expectDrawerKeepsPage(page: Page, size: (typeof SIZES)[number], before: Box): Promise<void> {
+  const dialog = page.getByRole('dialog', { name: 'Planner' });
+  // The drawer slides in on its paper, which holds no landmark that settledPage compares: its box is read once the
+  // paper's own animations have finished.
+  await dialog.evaluate((element) => {
+    const paper = element.closest('.MuiDrawer-paper') ?? element;
+    return Promise.all(paper.getAnimations().map((animation) => animation.finished));
+  });
+  const drawer = await dialog.boundingBox();
+  expect(drawer).not.toBeNull();
+  expect(drawer!.x + drawer!.width).toBeLessThanOrEqual(size.width + 1);
+  expect(drawer!.y).toBeLessThanOrEqual(1);
+  if (size.name === 'desktop') {
+    expect(drawer!.width / size.width).toBeCloseTo(0.75, 1);
+  } else {
+    expect(drawer!.width).toBeCloseTo(size.width, -1);
+  }
+  await expect(page.locator('.MuiBackdrop-root')).toBeVisible();
+  const after = await page.getByRole('tablist', { name: 'Step panel', includeHidden: true }).boundingBox();
+  expect(after).not.toBeNull();
+  const boxes = `tab bar before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`;
+  expect(Math.abs(after!.x - before!.x), boxes).toBeLessThanOrEqual(1);
+  expect(Math.abs(after!.y - before!.y), boxes).toBeLessThanOrEqual(1);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  await settledPage(page);
+}
+
+const STEP_READ = '**/swarmloop-api/runs/run-working/steps/**';
+const FONT_FILE = '**/_next/static/media/*.woff2';
+/**
+ * The animation frames the page draws while its step read is held back, before the read and fonts go through: about half
+ * a second at 60 Hz, long enough that reads the test takes straight after its busy check land before the held read does.
+ */
+const HELD_FRAMES = 30;
+
+/** Resolves once the page has drawn `count` animation frames. The page counts them itself, so no timer is involved. */
+function framesDrawn(page: Page, count: number): Promise<void> {
+  return page.evaluate(
+    (frames) =>
+      new Promise<void>((resolve) => {
+        let left = frames;
+        const draw = (): void => {
+          left -= 1;
+          if (left === 0) resolve();
+          else requestAnimationFrame(draw);
+        };
+        requestAnimationFrame(draw);
+      }),
+    count,
+  );
+}
+
+/**
+ * Opens the page with the run's step read and the page's font files held back. Returns once the page is busy with the
+ * read in flight, and `loaded` resolves once `open` has finished. The step read is let through after the page has
+ * drawn HELD_FRAMES frames, and the fonts after that. It does not wait for the page to settle: a test calls settledPage
+ * itself, so a read it measures before its settledPage call is measured while the read is still held.
+ */
+async function openSlowly(page: Page, open: () => Promise<unknown>): Promise<{ loaded: Promise<unknown> }> {
+  let arrive!: () => void;
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  let releaseFonts!: () => void;
+  const fontsReleased = new Promise<void>((resolve) => (releaseFonts = resolve));
+  const holdStep = async (route: Route): Promise<void> => {
+    arrive();
+    await framesDrawn(page, HELD_FRAMES);
+    releaseFonts();
+    await route.continue();
+  };
+  const holdFont = async (route: Route): Promise<void> => {
+    await fontsReleased;
+    await route.continue();
+  };
+  await page.route(STEP_READ, holdStep);
+  await page.route(FONT_FILE, holdFont);
+  const opened = open();
+  await Promise.race([arrived, opened]);
+  await expect(page.locator('html')).toHaveAttribute('aria-busy', 'true');
+  const loaded = opened.finally(async () => {
+    await page.unroute(STEP_READ, holdStep);
+    await page.unroute(FONT_FILE, holdFont);
+  });
+  return { loaded };
+}
+
+for (const size of SIZES) {
+  for (const scheme of SCHEMES) {
     test(`the Planner opens as a drawer over the run page on a ${size.name} in ${scheme}, and the page behind does not move`, async ({
       page,
     }) => {
-      const responses = collectApiAnswers(page);
       await page.emulateMedia({ colorScheme: scheme });
       await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
+      await settledPage(page);
       await expect(page.getByRole('tab', { name: 'Status', selected: true })).toBeVisible();
-      // Both reads wait for the step to be read, then for its fonts and for the tab bar's box to stop moving.
-      await expect(page.getByLabel('Loading the step')).toHaveCount(0);
-      const before = await settledTabBar(page);
+      const before = await page.getByRole('tablist', { name: 'Step panel', includeHidden: true }).boundingBox();
 
       await page.goto('/runs/run-working?planner=');
+      await settledPage(page);
       await expect(page.getByText('Plan the checkout')).toBeVisible();
-      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-      await expect(page.getByLabel('Loading the step')).toHaveCount(0);
-      // The drawer slides in: measure it once its box has stopped moving between two reads.
-      const dialog = page.getByRole('dialog', { name: 'Planner' });
-      const drawer = await stableBox(dialog);
-      expect(drawer).not.toBeNull();
-      expect(drawer!.x + drawer!.width).toBeLessThanOrEqual(size.width + 1);
-      expect(drawer!.y).toBeLessThanOrEqual(1);
-      if (size.name === 'desktop') {
-        expect(drawer!.width / size.width).toBeCloseTo(0.75, 1);
-      } else {
-        expect(drawer!.width).toBeCloseTo(size.width, -1);
-      }
-      await expect(page.locator('.MuiBackdrop-root')).toBeVisible();
-      const after = await settledTabBar(page);
-      expect(after).not.toBeNull();
-      const boxes = `tab bar before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`;
-      expect(Math.abs(after!.x - before!.x), boxes).toBeLessThanOrEqual(1);
-      expect(Math.abs(after!.y - before!.y), boxes).toBeLessThanOrEqual(1);
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      expect(overflow).toBeLessThanOrEqual(0);
-      expect(await failedAnswers(responses)).toEqual([]);
+      await expectDrawerKeepsPage(page, size, before);
     });
   }
+
+  test(`the Planner opens as a drawer over the run page on a ${size.name} when the step's read and the fonts come late, and the page behind does not move`, async ({
+    page,
+  }) => {
+    const { loaded } = await openSlowly(page, () =>
+      gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height }),
+    );
+    await settledPage(page);
+    await expect(page.getByRole('tab', { name: 'Status', selected: true })).toBeVisible();
+    const before = await page.getByRole('tablist', { name: 'Step panel', includeHidden: true }).boundingBox();
+    await loaded;
+
+    const planner = await openSlowly(page, () => page.goto('/runs/run-working?planner='));
+    await settledPage(page);
+    await expect(page.getByText('Plan the checkout')).toBeVisible();
+    await planner.loaded;
+    await expectDrawerKeepsPage(page, size, before);
+  });
 }
