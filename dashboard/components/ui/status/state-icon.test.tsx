@@ -31,13 +31,13 @@ describe('RunStateIcon', () => {
     expect(screen.getByRole('img', { name: 'Waiting for you: Answer the questions' })).toBeInTheDocument();
   });
 
-  it('shows the word of a run waiting on a person that a git rule of the repository stopped', () => {
+  it('shows the word of a run that its planner holds for a git rule of the repository, with the host message', () => {
     const reason = { code: 'GIT_RULES', message: 'title must start with a ticket refuses feat: add x' };
     render(<RunStateIcon view={stateWord('waiting', reason, {}, (iso) => iso)} />);
 
     expect(
       screen.getByRole('img', {
-        name: 'Waits for you: a git rule of the repository: title must start with a ticket refuses feat: add x',
+        name: 'Waiting for the planner: title must start with a ticket refuses feat: add x',
       }),
     ).toBeInTheDocument();
   });

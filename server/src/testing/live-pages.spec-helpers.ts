@@ -373,6 +373,12 @@ class EpicPage extends OpenPage {
     this.follow(await this.page.open(this.sockets), true);
   }
 
+  /** A reconnect watches the run again: the page holds its flow once the watch is answered. */
+  override async reopen(): Promise<void> {
+    await super.reopen();
+    await this.page.watched();
+  }
+
   held(): HeldRunPage['flow'] {
     return this.page.flow;
   }

@@ -175,8 +175,6 @@ describe('actionsFor a skipped task', () => {
   });
 });
 
-const GIT_RULES_WORD = 'Waits for you: a git rule of the repository';
-
 describe('stateWord', () => {
   const time = (iso: string): string => `T(${iso})`;
   const word = (
@@ -185,8 +183,11 @@ describe('stateWord', () => {
     facts = {},
   ) => stateWord(state, reason ? { message: 'why', ...reason } : null, facts, time);
 
-  it('reads a stalled run as waiting for a person', () => {
-    expect(word('waiting', { code: REASON.stalled })).toMatchObject({ word: 'Waiting for you', tone: 'person' });
+  it('reads a stalled run as held by its planner', () => {
+    expect(word('waiting', { code: REASON.stalled })).toMatchObject({
+      word: 'Waiting for the planner',
+      tone: 'working',
+    });
   });
 
   it.each(RUN_STATES)('has a word for the state %s', (state) => {
@@ -197,7 +198,7 @@ describe('stateWord', () => {
   it.each([...Object.keys(WAITS)])('reads a word for the wait %s that is never a bare step name', (code) => {
     const view = word('waiting', { code });
     expect(view.word).not.toMatch(/^(waiting|implement|plan|research|code review)$/i);
-    expect(view.tone === 'person').toBe(view.word === 'Waiting for you' || view.word === GIT_RULES_WORD);
+    expect(view.tone === 'person').toBe(view.word === 'Waiting for you');
   });
 
   it('gives every wait a row that names what it waits on and what ends it', () => {
@@ -249,7 +250,7 @@ describe('stateWord', () => {
     expect(word('waiting', reason)).toMatchObject({ word: reason.message, tone: 'working', icon: 'queued' });
   });
 
-  it.each([ERROR_CODES.SPEND_LIMIT, REASON.loopLimit, ERROR_CODES.PIPELINE_UNFIXED])(
+  it.each([ERROR_CODES.SPEND_LIMIT, ERROR_CODES.PIPELINE_UNFIXED])(
     'reads Waiting for you with the reason in the tip for the limit or stop %s',
     (code) => {
       expect(word('waiting', { code, message: 'the reason' })).toMatchObject({
@@ -259,6 +260,14 @@ describe('stateWord', () => {
       });
     },
   );
+
+  it('reads a loop limit the planner holds as Waiting for the planner, with the reason in the tip', () => {
+    expect(word('waiting', { code: REASON.loopLimit, message: 'the reason' })).toMatchObject({
+      word: 'Waiting for the planner',
+      tone: 'working',
+      tip: 'the reason',
+    });
+  });
 
   it('reads Failed with the error in the tip for a step that could not go on', () => {
     expect(word('failed', { code: ERROR_CODES.STEP_FAILED, message: 'the error' })).toMatchObject({
@@ -282,15 +291,15 @@ describe('stateWord', () => {
     });
   });
 
-  it('reads a git-rule run as waiting for a person, with the host message as the tip', () => {
+  it('reads a git-rule run as held by its planner, with the host message as the tip', () => {
     const reason = { code: ERROR_CODES.GIT_RULES, message: 'title must start with a ticket refuses feat: add x' };
     expect(word('waiting', reason)).toEqual({
-      word: GIT_RULES_WORD,
-      tone: 'person',
-      icon: 'person',
+      word: 'Waiting for the planner',
+      tone: 'working',
+      icon: 'working',
       tip: reason.message,
     });
-    expect(needsPerson('waiting', reason)).toBe(true);
+    expect(needsPerson('waiting', reason)).toBe(false);
     expect(actionsFor('waiting', ERROR_CODES.GIT_RULES)).toEqual(['resume', 'replay', 'rebase']);
     expect(NEEDS_PERSON[ERROR_CODES.GIT_RULES]).toBe('resume');
   });
@@ -390,7 +399,11 @@ describe('needsPerson', () => {
   it('is true for a wait that only a person ends', () => {
     expect(needsPerson('waiting', reason(NEEDS_ANSWERS))).toBe(true);
     expect(needsPerson('waiting', reason(ERROR_CODES.GIT_AUTH))).toBe(true);
-    expect(needsPerson('waiting', reason(REASON.stalled))).toBe(true);
+  });
+
+  it('is false for a wait its planner holds, which a person does not need to act on yet', () => {
+    expect(needsPerson('waiting', reason(REASON.stalled))).toBe(false);
+    expect(needsPerson('waiting', reason(ERROR_CODES.GIT_RULES))).toBe(false);
   });
 
   it('is false for a wait the server ends by itself', () => {

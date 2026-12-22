@@ -398,7 +398,7 @@ describe('base step', () => {
 
     it.each<[string, string, number, Route]>([
       ['wait', 'waiting', 0, { to: 'wait', reason: 'later' }],
-      ['person wait', 'waiting', 1, { to: 'wait', reason: 'stuck', code: 'SUBTASK_BLOCKED' }],
+      ['person wait', 'waiting', 1, { to: 'wait', reason: 'stuck', code: 'PIPELINE_UNFIXED' }],
       ['fail', 'failed', 1, { to: 'fail', error: { code: 'x', message: 'broke' } }],
     ])('ends a %s route as a %s run with exit code %s', async (name, status, exitCode, route) => {
       const { app, result, stored } = await run(`BASE-2${name}`, route);

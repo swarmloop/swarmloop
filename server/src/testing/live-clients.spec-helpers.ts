@@ -163,6 +163,7 @@ export class HeldRunPage {
   logs: ShownLog[] = [];
   events: LiveEvents[] = [];
   private logging: Promise<void> = Promise.resolve();
+  private watching: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly app: TestApp,
@@ -240,10 +241,21 @@ export class HeldRunPage {
     socket.on('events', (entry: LiveEvents) => {
       if (entry.key === this.key) this.events.push(entry);
     });
-    socket.on('connect', () => socket.emit('watch', this.key));
+    socket.on('connect', () => this.watch(socket));
     await connect(socket);
+    await this.watched();
     await pass();
     return socket;
+  }
+
+  /** Asks the socket to watch the run; the answer comes after the flow is sent, so once it is in, the flow is applied. */
+  private watch(socket: Socket): void {
+    this.watching = new Promise<void>((resolve) => socket.emit('watch', this.key, () => resolve()));
+  }
+
+  /** Resolves once the last watch of the socket is answered, so the flow the server sent with it is applied. */
+  watched(): Promise<void> {
+    return this.watching;
   }
 }
 
