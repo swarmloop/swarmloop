@@ -85,7 +85,7 @@ describe('reconciler and the rebase journal', () => {
     expect(storedState(blocked as RunEntity).reason).toMatchObject({
       code: ERROR_CODES.REBASE_CONFLICT,
       message: 'demo rebase blocked: the files changed since the journal was written',
-      on: 'person',
+      on: 'planner',
     });
   });
 
@@ -137,7 +137,7 @@ describe('reconciler and a workspace that cannot be restored', () => {
     expect(storedState(blocked as RunEntity).reason).toMatchObject({
       code,
       message: 'demo cannot',
-      ...(code === 'WORKSPACE_LOST' ? {} : { on: 'person' }),
+      ...(code === 'WORKSPACE_LOST' ? {} : { on: 'planner' }),
     });
   });
 });

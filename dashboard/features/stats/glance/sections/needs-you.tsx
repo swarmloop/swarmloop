@@ -33,8 +33,8 @@ function runCard(run: RunSummary, button: string): Card {
 }
 
 /**
- * What waits for a person: questions first, then runs that wait for a person in another way or failed or blocked
- * (Resume), then milestones that ask to run. A run makes one card.
+ * What needs you: questions first, then runs that a planner passed on to a person (Resume), then milestones that ask
+ * to run. A run makes one card; a run that its planner holds, or that failed, makes none.
  */
 export function NeedsYou(): ReactElement | null {
   const runs = useOverviewRuns();
@@ -46,9 +46,7 @@ export function NeedsYou(): ReactElement | null {
   const isQuestion = (run: RunSummary): boolean => waits(run) && run.stateReason?.code === NEEDS_ANSWERS;
   const cards: Card[] = [
     ...tops.filter(isQuestion).map((run) => runCard(run, 'Answer')),
-    ...tops
-      .filter((run) => !isQuestion(run) && (waits(run) || run.state === 'failed'))
-      .map((run) => runCard(run, 'Resume')),
+    ...tops.filter((run) => !isQuestion(run) && waits(run)).map((run) => runCard(run, 'Resume')),
     ...backlogs.flatMap((backlog) =>
       backlog.milestones
         .filter((milestone) => milestone.status === 'proposed')

@@ -6,6 +6,7 @@ import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/reasons/reason-words';
 import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../contract/states/environment-build';
 import { etaPhase } from '../../contract/views/eta';
+import type { RunState, StateReason } from '../../contract/states/run-state';
 import { waitsOnMerge } from '../../contract/states/waits';
 import { settled } from '../../contract/steps/subtask';
 import { BacklogRepository, type BacklogTaskRecord } from '../../history/backlog/backlog.repository';
@@ -28,6 +29,12 @@ import { taskRunState } from '../../steps/shared/subtasks/task-run-state';
 import type { TaskRunState } from '../../contract/steps/subtask';
 
 type Backlog = Awaited<ReturnType<BacklogRepository['listBacklogs']>>[number];
+
+/** Whether a run waits for someone to act on it: a person, the planner that holds it, or a part that is blocked on one. */
+function waitsForSomeone(state: RunState, reason: StateReason | null | undefined): boolean {
+  const phase = etaPhase(state, reason);
+  return phase === 'person' || phase === 'held' || reason?.code === ERROR_CODES.SUBTASK_BLOCKED;
+}
 
 /**
  * Writes the events of the backlogs, each once per key: the ones the merge pass reports, and the ones one look at the tasks, the runs, the mains
@@ -94,7 +101,7 @@ export class BacklogEvents {
       await this.observeHeld(backlogId, record.slug, run);
       await this.observeBroken(backlogId, record.slug, run);
       const { state, reason } = storedState(run);
-      if (etaPhase(state, reason) === 'person') {
+      if (waitsForSomeone(state, reason)) {
         const visit = visits.get(run.id)?.id;
         const key = `needs-person:${run.key}:${visit ?? 'none'}`;
         const facts = {
@@ -122,7 +129,7 @@ export class BacklogEvents {
     if (code === ERROR_CODES.SUBTASK_BLOCKED) {
       for (const child of await this.runs.childRuns(run)) {
         const { state, reason } = storedState(child);
-        if (etaPhase(state, reason) === 'person') {
+        if (waitsForSomeone(state, reason)) {
           ended = child;
           break;
         }

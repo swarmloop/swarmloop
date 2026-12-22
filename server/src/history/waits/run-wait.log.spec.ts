@@ -47,6 +47,23 @@ describe('RunWaitLog', () => {
     }
   });
 
+  it('opens a held stretch for a run that failed and closes it when the run works again', async () => {
+    const { db, log, move, stretches } = await setup();
+    try {
+      const opened = db.clock.iso();
+      await move('failed', 'STEP_FAILED');
+      expect(await stretches()).toMatchObject([
+        { kind: 'held', code: 'STEP_FAILED', startedAt: opened, endedAt: null },
+      ]);
+      db.clock.advance(60_000);
+      await move('running');
+      expect(await stretches()).toMatchObject([{ kind: 'held', startedAt: opened, endedAt: db.clock.iso() }]);
+      await log.onModuleDestroy();
+    } finally {
+      await db.close();
+    }
+  });
+
   it('opens a timed stretch for a wait with a next try and none for a wait for an agent place', async () => {
     const { db, log, move, stretches } = await setup();
     try {

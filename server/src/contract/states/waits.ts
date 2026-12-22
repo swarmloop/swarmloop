@@ -25,6 +25,7 @@ interface Wait {
 }
 
 const PERSON: Wait = { on: 'person', end: 'person' };
+const HELD: Wait = { on: 'planner', end: 'person' };
 const MERGE: Wait = { on: 'merge', end: 'merge' };
 
 /** Every wait of a run, by the code of its reason. A code with no row here ends the run failed. */
@@ -49,30 +50,32 @@ export const WAITS: Readonly<Record<string, Wait>> = {
   [REASON.waitsForMain]: { on: 'run', end: 'main' },
   // A backlog task that has not started: only the backlog scheduler wakes it, by starting the run. It holds no place.
   [REASON.notStarted]: { on: 'backlog', end: 'backlog' },
-  // A run that waits for the runs of its parts.
+  // A run that waits for the runs of its parts, or for a part that is blocked.
   [ERROR_CODES.SUBTASKS_RUNNING]: { on: 'run', end: 'children' },
   [ERROR_CODES.SUBTASK_WAITING]: { on: 'run', end: 'children' },
+  [ERROR_CODES.SUBTASK_BLOCKED]: { on: 'run', end: 'children' },
   // A run whose work is done and whose merge requests wait to be merged.
   [REASON.readyToMerge]: MERGE,
   [REASON.mergeWatchUnavailable]: MERGE,
   [REASON.mergeWatchStopped]: MERGE,
-  // A person: the run goes on when they act. The limits (rule 18) are waits on a person too.
-  [ERROR_CODES.SUBTASK_BLOCKED]: PERSON,
-  [ERROR_CODES.GIT_RULES]: PERSON,
-  [ERROR_CODES.REBASE_CONFLICT]: PERSON,
-  [ERROR_CODES.PARENT_TREE_CONFLICT]: PERSON,
-  [ERROR_CODES.BRANCH_IN_USE]: PERSON,
-  [ERROR_CODES.BRANCH_DIVERGED]: PERSON,
+  // A run that cannot go on, held by the nearest planner: it acts on the run, or passes it on to a person.
+  [ERROR_CODES.GIT_RULES]: HELD,
+  [ERROR_CODES.REBASE_CONFLICT]: HELD,
+  [ERROR_CODES.PARENT_TREE_CONFLICT]: HELD,
+  [ERROR_CODES.BRANCH_IN_USE]: HELD,
+  [ERROR_CODES.BRANCH_DIVERGED]: HELD,
+  [ERROR_CODES.CI_NOT_RUN]: HELD,
+  [ERROR_CODES.TEST_FLAKY]: HELD,
+  [REASON.ciLogUnavailable]: HELD,
+  [REASON.ciTimeout]: HELD,
+  [REASON.stalled]: HELD,
+  [REASON.loopLimit]: HELD,
+  [REASON.didNotFit]: HELD,
+  // A person: the run goes on when they act. A planner passes on a stop to a person with its reason.
   [ERROR_CODES.PIPELINE_UNFIXED]: PERSON,
-  [ERROR_CODES.CI_NOT_RUN]: PERSON,
-  [ERROR_CODES.TEST_FLAKY]: PERSON,
-  [REASON.ciLogUnavailable]: PERSON,
-  [REASON.ciTimeout]: PERSON,
-  [REASON.stalled]: PERSON,
   [REASON.returned]: PERSON,
   [NEEDS_ANSWERS]: PERSON,
-  [REASON.loopLimit]: PERSON,
-  [REASON.didNotFit]: PERSON,
+  [REASON.passedOn]: PERSON,
   [ERROR_CODES.SPEND_LIMIT]: { on: 'person', end: 'spend' },
 };
 
@@ -128,9 +131,23 @@ export function waitsOnMerge(state: RunState, reason: StateReason | null | undef
 /** The waits on a person that no stop of the run caused: an answer to a question, a return, a run that went quiet. */
 const OPEN_WAITS: readonly string[] = [NEEDS_ANSWERS, REASON.returned, REASON.stalled];
 
-/** Whether a run waits for a person to clear what stopped it: a limit, a conflict or a rule, not an answer. */
+/** Whether a planner holds the run: it failed, or it waits on a code the planner holds. Read by the code's row, not the stored `on`. */
+export function heldByPlanner(state: RunState, reason: StateReason | null | undefined): boolean {
+  return state === 'failed' || (state === 'waiting' && waitOf(reason?.code) === HELD);
+}
+
+/** Whether a run waits on a person: a code whose row is a person row, read by the code's row, not the stored `on`. */
+export function waitsForYou(state: RunState, reason: StateReason | null | undefined): boolean {
+  return state === 'waiting' && waitOf(reason?.code)?.on === 'person';
+}
+
+/**
+ * Whether a run waits for someone to act: the planner that holds it, a person, or the children of a part that is
+ * blocked. An answer, a return and a stalled run are open waits, not stops, so they are not in it.
+ */
 export function blockedOnPerson(state: RunState, reason: StateReason | null | undefined): boolean {
-  return state === 'waiting' && reason?.on === 'person' && !OPEN_WAITS.includes(reason.code);
+  if (state !== 'waiting' || !reason || OPEN_WAITS.includes(reason.code)) return false;
+  return heldByPlanner(state, reason) || waitsForYou(state, reason) || reason.code === ERROR_CODES.SUBTASK_BLOCKED;
 }
 
 /** Whether a run waits on a limit (rule 18): a move onto a new tree does not lift it, so the run keeps its wait. */

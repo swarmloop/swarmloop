@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import type { RunSummary } from '../contract/api';
-import { TAKES_LONGER, WAITS_FOR_YOU, type RunEta } from '../contract/views/eta';
+import { HELD_BY_PLANNER, TAKES_LONGER, WAITS_FOR_YOU, type RunEta } from '../contract/views/eta';
 import { Clock } from '../core/clock';
 import { RunEtaStore } from '../history/kept-figures/run-eta.store';
 import { RunEntity } from '../history/runs/run.entity';
@@ -144,8 +144,8 @@ describe('the estimate of a run', () => {
     expect(milestoneEta()).toBeGreaterThan(0);
 
     await move(RUNNING_RUN, { status: 'failed', currentStep: 'implement' });
-    expect(await storedOf(RUNNING_RUN)).toEqual(WAITS_FOR_YOU);
-    expect(rowOf(RUNNING_RUN)?.eta).toEqual(WAITS_FOR_YOU);
+    expect(await storedOf(RUNNING_RUN)).toEqual(HELD_BY_PLANNER);
+    expect(rowOf(RUNNING_RUN)?.eta).toEqual(HELD_BY_PLANNER);
     expect(taskEta('working')).toBeNull();
     expect(milestoneEta()).toBeNull();
 
