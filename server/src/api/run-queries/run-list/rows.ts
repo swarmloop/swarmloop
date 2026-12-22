@@ -91,9 +91,14 @@ export class RunListRows implements OnModuleDestroy {
     return next;
   }
 
-  /** The rows as the last read or update left them, newest first, with no read; null before the list was built. */
+  /** The rows as the last read or update left them, newest first, with no read; null before the list was built or while a change waits for a read. */
   latest(): RunSummary[] | null {
-    return this.built ? [...this.current.values()].sort(newestFirst) : null;
+    return this.built && !this.waiting() ? [...this.current.values()].sort(newestFirst) : null;
+  }
+
+  /** A change the list has heard but not read: a publish with no socket connected leaves it waiting for the next read. */
+  private waiting(): boolean {
+    return this.dirty.size > 0 || this.touching.size > 0 || this.feeding.size > 0;
   }
 
   /**
