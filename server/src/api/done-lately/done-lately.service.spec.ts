@@ -37,7 +37,7 @@ async function itemsOf(app: App) {
   try {
     return await service.latest();
   } finally {
-    close();
+    await close();
   }
 }
 
@@ -166,7 +166,7 @@ describe('DoneLatelyService', () => {
       try {
         expect(await new DoneLatelyController(service).list()).toEqual(await service.latest());
       } finally {
-        close();
+        await close();
       }
     }));
 
@@ -184,7 +184,7 @@ describe('DoneLatelyService', () => {
           counts.push(read.statements);
           expect(read.sources.filter((source) => /loop_events|agent_exchanges/.test(source))).toEqual([]);
         } finally {
-          close();
+          await close();
         }
       });
     }
@@ -206,7 +206,7 @@ describe('DoneLatelyService', () => {
           'done lately milestones, done lately runs, done lately figures',
         );
       } finally {
-        close();
+        await close();
       }
     }));
 
@@ -240,7 +240,7 @@ describe('DoneLatelyService', () => {
         expect(second.sources.filter((source) => /loop_events|agent_exchanges/.test(source))).toEqual([]);
         expect(second.result).toEqual(first);
       } finally {
-        close();
+        await close();
       }
     }));
 
@@ -259,7 +259,7 @@ describe('DoneLatelyService', () => {
         expect(await costOfEpic()).toBe(11);
         expect((await app.get(RunRepository).findRun('epic-1-a'))?.finalFigures).toBeNull();
       } finally {
-        close();
+        await close();
       }
     }));
 
@@ -311,7 +311,7 @@ describe('DoneLatelyService', () => {
         expect(await service.acceptedAmong('shop', [2, 3, 4])).toEqual([3]);
         expect(await service.acceptedAmong('other', [3])).toEqual([]);
       } finally {
-        close();
+        await close();
       }
     }));
 });

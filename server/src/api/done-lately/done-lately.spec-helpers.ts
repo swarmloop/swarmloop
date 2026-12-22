@@ -124,7 +124,11 @@ export async function seedAcceptedMilestone(
 }
 
 /** A `DoneLatelyService` built by hand over the app's repositories, with a fresh `RunListRows`. Call `close` when done. */
-export function doneLately(app: TestingModule): { service: DoneLatelyService; rows: RunListRows; close: () => void } {
+export function doneLately(app: TestingModule): {
+  service: DoneLatelyService;
+  rows: RunListRows;
+  close: () => Promise<void>;
+} {
   const rows = new RunListRows(
     app.get(RunRepository),
     app.get(DocumentRepository),
