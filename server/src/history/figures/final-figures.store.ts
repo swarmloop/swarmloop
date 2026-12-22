@@ -56,11 +56,6 @@ export class FinalFiguresStore implements OnModuleDestroy {
     for (const listener of [...this.listeners]) listener(run, made);
   }
 
-  /** Resolves when the figures queued so far are worked out and stored, figures queued meanwhile included. */
-  idle(): Promise<void> {
-    return this.work.settled();
-  }
-
   async onModuleDestroy(): Promise<void> {
     await this.work.settled();
   }

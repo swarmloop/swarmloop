@@ -31,11 +31,6 @@ export class KeyedQueue<K = string> {
     return this.tails.size;
   }
 
-  /** Resolves when all the work of this queue has ended, work queued meanwhile included, whether it failed or not. */
-  idle(): Promise<void> {
-    return this.work.settled();
-  }
-
   run<T>(key: K, work: () => Promise<T>): Promise<T> {
     if (!this.options.reentrant) return this.enqueue(key, work);
     const held = this.held.getStore() ?? new Set<symbol>();

@@ -78,14 +78,6 @@ export class RunEtaKeeper implements OnModuleDestroy {
     this.stops = [figures.onRunSeen((run) => this.hear(run)), summary.onChanged(() => this.workAll())];
   }
 
-  /**
-   * Resolves when the work queued so far is done, and the work that this work queues while it runs (such as the re-work
-   * of a subtask's epic that `keep()` queues) is done too.
-   */
-  idle(): Promise<void> {
-    return this.owner.settled();
-  }
-
   async onModuleDestroy(): Promise<void> {
     this.closed = true;
     for (const stop of this.stops) stop();
