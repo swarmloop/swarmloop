@@ -168,15 +168,20 @@ export class PlannerRules {
         this.fixRefusal(tasks, planned, task) ??
         this.flakyRefusal(tasks, planned, task);
       if (refusal) return refuse(refusal);
-      const fixesWithoutMilestone = task.fixesMain && task.milestone === undefined;
+      const cause = this.fixCause(task);
+      const fixesWithoutMilestone = cause !== null && task.milestone === undefined;
       if (fixesWithoutMilestone && active === undefined) {
-        return refuse(
-          `${task.id} fixes a red main, but no milestone is active to put it in: ask the person in the chat`,
-        );
+        return refuse(`${task.id} fixes ${cause}, but no milestone is active to put it in: ask the person in the chat`);
       }
       planned.push(fixesWithoutMilestone ? { ...task, milestone: active?.number } : task);
     }
     return { action: { ...action, tasks: planned } };
+  }
+
+  /** What a fix task fixes, in the words of its refusal: a red main when it carries that mark, else its flaky check; null for a task that fixes neither. */
+  private fixCause(task: AddTaskBody): string | null {
+    if (task.fixesMain) return 'a red main';
+    return task.fixesFlaky ? `the flaky check ${task.fixesFlaky}` : null;
   }
 
   private changed(
