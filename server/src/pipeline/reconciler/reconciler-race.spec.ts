@@ -29,7 +29,7 @@ describe('reconciler passes', () => {
 
   async function storedKeys(world: TestApp): Promise<(string | null)[]> {
     const run = await world.app.get(RunRepository).findRun(KEY);
-    await world.app.get(CommandService).idle();
+    await world.settled();
     return (await world.app.get(CommandRepository).listForRun(run!.id)).map((command) => command.idempotencyKey);
   }
 

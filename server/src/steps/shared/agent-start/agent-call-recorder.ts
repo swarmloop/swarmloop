@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { NO_USAGE } from '../../../agent/stream/since-recorded';
 import { Clock } from '../../../core/clock';
+import { backgroundWork, type WorkOwner } from '../../../core/runtime/background-work';
 import type { AgentCallRow, CallStart, OpenScope, Tie } from '../../../history/agent-calls/agent-call';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
@@ -30,8 +31,8 @@ const MINUTE_MS = 60_000;
 @Injectable()
 export class AgentCallRecorder {
   private readonly logger = new Logger(AgentCallRecorder.name);
-  /** The calls whose rows are open: a launch that starts reads the spend only once their requests are persisted. */
-  private readonly open = new Set<OpenCall>();
+  /** The calls whose rows are open, each with its own owner of their writes: a launch that starts reads the spend only once those are persisted. */
+  private readonly open = new Map<OpenCall, WorkOwner>();
 
   constructor(
     private readonly calls: AgentCallRepository,
@@ -53,17 +54,18 @@ export class AgentCallRecorder {
       chatIdleMin: last ? this.idleMinutes(last) : undefined,
       startReason: opening.followUp ? 'follow-up' : opening.replacesId !== undefined ? 'failover' : context.startReason,
     });
-    await Promise.all([...this.open].map((call) => call.idle()));
+    await Promise.all([...this.open.values()].map((work) => work.settled()));
     const before = await this.spendBefore(context, opening.chatId, last);
     const id = await this.calls.open(draft);
     // The ties its events name are known before the call runs, so a call that dies keeps them.
     if (request.call?.ties) {
       await this.calls.setTies(id, await request.call.ties(undefined));
     }
-    const call = new OpenCall(id, before, draft, this.calls, this.clock, this.logger, (ended) =>
+    const work = backgroundWork.owner('OpenCall');
+    const call = new OpenCall(id, before, draft, this.calls, this.clock, this.logger, work, (ended) =>
       this.open.delete(ended),
     );
-    this.open.add(call);
+    this.open.set(call, work);
     return call;
   }
 

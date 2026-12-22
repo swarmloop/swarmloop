@@ -4,6 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import boundaries from 'eslint-plugin-boundaries';
 import globals from 'globals';
 import { KEY_ID_SYNTAX, SOCKET_SYNTAX } from './eslint.spec-rules.mjs';
+import { browserSettledPlugin } from './eslint.browser-test-rules.mjs';
 
 const dashboardFiles = ['dashboard/**/*.{js,mjs,ts,tsx}'];
 
@@ -67,6 +68,12 @@ export const dashboardRuleBlocks = [
   {
     files: ['dashboard/features/shell/use-live-bridge.ts'],
     rules: { 'no-restricted-syntax': 'off' },
+  },
+  {
+    // A browser test measures a page only after settledPage has settled it.
+    files: ['**/*.browser.test.ts'],
+    plugins: { browserSettled: browserSettledPlugin },
+    rules: { 'browserSettled/measure-after-settled': 'error' },
   },
 ];
 

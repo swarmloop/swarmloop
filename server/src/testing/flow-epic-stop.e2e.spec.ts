@@ -101,7 +101,7 @@ describe('a person’s Stop and Resume of an epic', () => {
 
     const record = await documents().latestDocument(KEY, 'epic_stopped_tasks');
     await commands().resume(KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await flow.tick();
 
     expect(await documents().latestBody(KEY, 'epic_stopped_tasks')).toBe('');
@@ -126,7 +126,7 @@ describe('a person’s Stop and Resume of an epic', () => {
     await documents().putDocument(parent, 'epic_stopped_tasks', `${KEY}-c`);
 
     await commands().resume(KEY, undefined, { by: 'machine', level: null });
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect(await documents().latestBody(KEY, 'epic_stopped_tasks')).toBe(`${KEY}-c`);
     expect(storedState(await child('c')).reason?.code).toBe(REASON.stopped);

@@ -49,7 +49,7 @@ describe('a question of a backlog run while the planner turn that holds it waits
     });
     await remember(get(RunRepository), get(DocumentRepository), runKey, 'research', 'waiting');
     await boot.flow.app.pipeline.step('research', runKey);
-    await boot.flow.app.pipeline.whenIdle(runKey);
+    await boot.flow.app.settled();
     await boot.flow.tick();
     return runKey;
   }
@@ -57,7 +57,7 @@ describe('a question of a backlog run while the planner turn that holds it waits
   /** The planner's pass that the events of the scheduler wake, and the turn it runs. */
   async function plannerPass(): Promise<void> {
     await boot.flow.backlog().scheduler.tick();
-    await boot.idle();
+    await boot.flow.app.settled();
   }
 
   /** The question waits with the planner, and the person is not asked. */
@@ -87,7 +87,7 @@ describe('a question of a backlog run while the planner turn that holds it waits
       });
       boot.flow.app.clock.advance(PAST_THE_LIMIT);
       await jest.advanceTimersByTimeAsync(PAST_THE_LIMIT);
-      await boot.idle();
+      await boot.flow.app.settled();
 
       expect(await statuses()).toEqual(['done']);
       expect(await get(DocumentRepository).latestBody(runKey, 'answers')).toContain(
@@ -107,7 +107,7 @@ describe('a question of a backlog run while the planner turn that holds it waits
 
       boot.flow.app.clock.advance(PAST_THE_LIMIT);
       await jest.advanceTimersByTimeAsync(PAST_THE_LIMIT);
-      await boot.idle();
+      await boot.flow.app.settled();
 
       expect(await statuses()).toEqual(['done']);
       expect((await stored(runKey)).reason?.code).toBe('NEEDS_ANSWERS');
@@ -137,7 +137,7 @@ describe('a question of a backlog run while the planner turn that holds it waits
       });
       boot.answers.push({ block: answer.block });
       await get(BacklogPlanner).resume(BACKLOG);
-      await boot.idle();
+      await boot.flow.app.settled();
 
       expect(await statuses()).toEqual(['done']);
       expect(await get(DocumentRepository).latestBody(runKey, 'answers')).toContain(
@@ -156,7 +156,7 @@ describe('a question of a backlog run while the planner turn that holds it waits
       boot.answers.length = 0;
       boot.answers.push(says('I looked at it.'));
       await boot.say('Any news?');
-      await boot.idle();
+      await boot.flow.app.settled();
 
       expect(await statuses()).toEqual(['failed', 'done']);
       expect((await stored(runKey)).reason?.code).toBe('NEEDS_ANSWERS');

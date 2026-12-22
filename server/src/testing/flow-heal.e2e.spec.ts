@@ -39,11 +39,11 @@ describe('a passing outage or a restart heals on the reconciler ticks', () => {
 
   const find = async () => (await flow.app.app.get(RunRepository).findRun(KEY))!;
 
-  /** Ticks until the fake clock is `minutes` ahead of `from`; the invariants hold after every tick. */
-  async function tickFor(minutes: number): Promise<void> {
+  /** Ticks until the fake clock is `minutes` ahead of `from`, with `tick` (a tick that waits, by default); the invariants hold after every tick. */
+  async function tickFor(minutes: number, tick: () => Promise<void> = () => flow.tick()): Promise<void> {
     const until = flow.app.clock.now() + minutes * MINUTE;
     while (flow.app.clock.now() < until) {
-      await flow.tick();
+      await tick();
       await assertInvariants(flow.app);
     }
   }
@@ -91,7 +91,7 @@ describe('a passing outage or a restart heals on the reconciler ticks', () => {
 
     // Once docker answers the cut step is settled and relaunched; the held relaunch leaves the run as the cut left it.
     flow.app.app.get(CommandService).register('resume', held);
-    await tickFor(6);
+    await tickFor(6, () => flow.reconcile());
     const [relaunch] = await flow.app.app.get(CommandRepository).listForRun(run.id);
     expect(relaunch).toMatchObject({ type: 'resume', idempotencyKey: expect.stringMatching(/^relaunch-/) });
     expect((await find()).id).toBe(run.id);
@@ -103,7 +103,7 @@ describe('a passing outage or a restart heals on the reconciler ticks', () => {
 
     holdRelaunches(held);
     await flow.restart();
-    await flow.tick();
+    await flow.reconcile();
     await assertInvariants(flow.app);
 
     const cut = await find();
@@ -132,7 +132,7 @@ describe('a passing outage or a restart heals on the reconciler ticks', () => {
 
     holdRelaunches(held);
     await flow.restart();
-    await flow.tick();
+    await flow.reconcile();
     await assertInvariants(flow.app);
 
     expect(await flow.sandbox.calls.attemptRunning(attempt)).toBe(false);
@@ -158,7 +158,7 @@ describe('a passing outage or a restart heals on the reconciler ticks', () => {
 
     holdRelaunches(held);
     await flow.restart();
-    await flow.tick();
+    await flow.reconcile();
     await assertInvariants(flow.app);
 
     const waiting = await find();
@@ -172,7 +172,7 @@ describe('a passing outage or a restart heals on the reconciler ticks', () => {
     expect(view.actions).toEqual(['stop', 'replay']);
     expect(await flow.sandbox.calls.attemptRunning(attempt)).toBe(true);
 
-    await tickFor(11);
+    await tickFor(11, () => flow.reconcile());
     expect(await flow.sandbox.calls.attemptRunning(attempt)).toBe(false);
     const stored = await flow.app.app.get(CommandRepository).listForRun(waiting.id);
     expect(stored.map((command) => command.idempotencyKey)).toEqual([`relaunch-${attempt}`]);

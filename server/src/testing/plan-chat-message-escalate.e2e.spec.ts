@@ -14,8 +14,6 @@ import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
-import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
-import { CommandService } from '../pipeline/commands/command.service';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { assertInvariants } from './flow-invariants';
 import { createFlowHarness } from './flow-harness';
@@ -64,8 +62,7 @@ describe('a planner escalates in its reply to a message on the plan step path', 
   afterEach(async () => {
     jest.restoreAllMocks();
     if (!flow) return;
-    await flow.app.app.get(CommandService).idle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await assertInvariants(flow.app);
   });
 
@@ -168,8 +165,7 @@ describe('a planner escalates in its reply to a message on the plan step path', 
       reason: 'The requirements name the cursor.',
     });
     await flow.backlog().scheduler.tick();
-    await get(BacklogPlanner).whenIdle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     const events = await get(BacklogRepository).events(backlogId, 100);
     const asked = events.filter((event) => event.kind === 'run-asks-planner');
@@ -202,7 +198,7 @@ describe('a planner escalates in its reply to a message on the plan step path', 
       { answers: [{ kind: 'question', id: item.id, body: 'Cursor.' }] },
       'person',
     );
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect(launches('plan')[1].prompt).toContain(
       'The answer, headed with who decided it:\nThe person answered: Cursor.',

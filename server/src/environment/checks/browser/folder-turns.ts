@@ -5,7 +5,7 @@ import { KeyedQueue } from '../../../core/runtime/keyed-queue';
  * their browser part one after another, so each keeps only its own files.
  */
 export class ArtifactTurns {
-  private readonly queue = new KeyedQueue();
+  private readonly queue = new KeyedQueue({ owner: 'FolderTurns' });
 
   /** Resolves when the folder's turn is the caller's, with the function that gives the turn back. */
   take(folder: string): Promise<() => void> {

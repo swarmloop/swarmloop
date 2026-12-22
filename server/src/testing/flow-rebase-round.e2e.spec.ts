@@ -150,7 +150,7 @@ describe('a relaunch after a rebase starts a new round of returns', () => {
       const started = PipelineService.prototype.startDetached.bind(app.pipeline);
       jest.spyOn(app.pipeline, 'startDetached').mockImplementation((key, ...rest) => started(key, ...rest));
       await app.app.get(RunRebaseService).rebase(TASK);
-      await app.app.get(PipelineService).whenIdle(TASK);
+      await app.settled();
       await settle(app);
 
       expect(await visitsOf(app, 'checks')).toBe(MAX_RETURNS - 1 + 1 + MAX_RETURNS);

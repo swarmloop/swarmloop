@@ -85,7 +85,7 @@ describe('reconciler waits and automatic tries', () => {
     env.MAX_LAUNCHES = envBefore.MAX_LAUNCHES as number;
     // What the test left behind must not reach the next one: a stored command that never ran, a run that is not done.
     const commands = shared.app.get(CommandRepository);
-    await shared.app.get(CommandService).idle();
+    await shared.settled();
     for (const command of [...(await commands.listAccepted()), ...(await commands.listExecuting())]) {
       await commands.finish(command.id, 'failed', { error: { message: 'the test ended' } });
     }
@@ -353,7 +353,7 @@ describe('reconciler waits and automatic tries', () => {
 
     /** The relaunch commands stored for the run, once the executor has taken what it was given. */
     async function relaunches(world: TestApp, runId: number) {
-      await world.app.get(CommandService).idle();
+      await world.settled();
       return (await world.app.get(CommandRepository).listForRun(runId)).filter((command) =>
         command.idempotencyKey?.startsWith('relaunch-'),
       );
@@ -731,7 +731,7 @@ describe('reconciler waits and automatic tries', () => {
     it('is left alone while a step of this process holds the run, then ends when none does', async () => {
       const world = await boot();
       await cutRun(world);
-      await world.app.get(CommandService).idle();
+      await world.settled();
 
       await world.app.get(Reconciler).start(() => true);
       await world.app.get(Reconciler).reconcileAll();
@@ -746,7 +746,7 @@ describe('reconciler waits and automatic tries', () => {
       const world = await boot();
       world.app.get(CommandService).register('resume', () => Promise.reject(new Error('prompt is missing')));
       await cutRun(world);
-      await world.app.get(CommandService).idle();
+      await world.settled();
 
       await world.app.get(Reconciler).reconcileAll();
 
@@ -766,7 +766,7 @@ describe('reconciler waits and automatic tries', () => {
       const world = await boot();
       world.app.get(CommandService).register('resume', () => Promise.reject(new Error('prompt is missing')));
       await cutRun(world);
-      await world.app.get(CommandService).idle();
+      await world.settled();
       const changed: string[] = [];
       const stop = world.app.get(LiveHub).onChanged((change) => changed.push(change.key));
 

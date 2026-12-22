@@ -1,4 +1,4 @@
-import { RunWaitLog } from '../../history/waits/run-wait.log';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { RunsView } from '../../contract/api';
@@ -108,6 +108,22 @@ describe('AllTimeFactsService', () => {
     expect(state.reads).toBe(2);
   });
 
+  it('counts a run list the database is ahead of once, and does not count again for each answer that asks for it', async () => {
+    const { state, facts } = repository(['a', 'b']);
+    const service = new AllTimeFactsService(facts);
+    // Each answer asks for the run list again, as the Overview's push does; the first three answers are enough to show it.
+    let answers = 0;
+    service.onCounted(() => {
+      answers += 1;
+      if (answers <= 3) service.current(viewOf('a'));
+    });
+
+    await service.of(viewOf('a'));
+    await backgroundWork.settled();
+
+    expect(state.reads).toBe(1);
+  });
+
   it('gives the figures counted before when a new count fails, and tries again on the next request', async () => {
     const { state, facts } = repository([]);
     const service = new AllTimeFactsService(facts);
@@ -141,6 +157,25 @@ describe('AllTimeFactsService', () => {
     await service.onModuleDestroy();
 
     expect(state.reads).toBe(1);
+  });
+
+  it('ends a count that the count started queues, when the merged runs moved during it', async () => {
+    const { state, facts } = repository([]);
+    const service = new AllTimeFactsService(facts);
+    let moved = false;
+    service.onCounted(() => {
+      if (moved) return;
+      moved = true;
+      state.merged = ['b'];
+      state.firstTry = { merged: 2, firstTry: 2 };
+      service.current(viewOf('b'));
+    });
+    service.onModuleInit();
+
+    await service.onModuleDestroy();
+
+    expect(state.reads).toBe(2);
+    expect(service.current(viewOf('b'))?.firstTry).toEqual({ merged: 2, firstTry: 2 });
   });
 
   describe('current', () => {
@@ -245,7 +280,7 @@ describe('AllTimeFactsService', () => {
         keys.push(run.key);
       }
       const service = new AllTimeFactsService(db.app.get(RealFactsRepository));
-      await db.app.get(RunWaitLog).idle();
+      await backgroundWork.settled();
       const meter = meterDatabase(data);
 
       const { result, sources, strings } = await meter.measure(() => service.of(viewOf(...keys)));

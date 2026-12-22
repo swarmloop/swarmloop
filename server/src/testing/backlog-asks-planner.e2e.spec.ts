@@ -12,7 +12,6 @@ import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
 import { BacklogQueries } from '../pipeline/backlog/queries';
-import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { createFlowHarness, setOrigin } from './flow-harness';
 import { PLAN_CHANGE, BlockAgentRunner, DEFAULT_RESEARCH, type ScriptedAnswer } from './result-answer';
@@ -98,7 +97,7 @@ describe('a question of a backlog run goes to the person only when the backlog p
       await get(DocumentRepository).putDocument(run, 'requirement_list', '[{"id":"R1","text":"ship the field"}]\n');
     }
     await flow.app.pipeline.step(step, runKey);
-    await flow.app.pipeline.whenIdle(runKey);
+    await flow.app.settled();
     await flow.tick();
     const waiting = (await get(RunRepository).findRun(runKey))!;
     expect([waiting.currentStep, waiting.status]).toEqual([step, 'waiting']);
@@ -115,7 +114,7 @@ describe('a question of a backlog run goes to the person only when the backlog p
   /** One scheduler pass and the planner turn it wakes. */
   async function plannerPass(): Promise<void> {
     await flow.backlog().scheduler.tick();
-    await get(BacklogPlanner).whenIdle();
+    await flow.app.settled();
   }
 
   it('keeps the question with the planner: the run waits for the planner, the person is not asked, and the answer of the planner lets the run go on', async () => {

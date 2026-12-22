@@ -1,5 +1,5 @@
 import { Client } from 'pg';
-import { RunWaitLog } from '../waits/run-wait.log';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { PostgresQueryRunner } from 'typeorm/driver/postgres/PostgresQueryRunner';
 import { databaseEnv } from '../../testing/migrated-database.spec-helpers';
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
@@ -418,8 +418,7 @@ describe('RunRepository', () => {
       };
       const first = await order('e-1', ['b', 'a']);
       const second = await order('e-2', ['a', 'b']);
-      // The wait log looks at the runs just opened on its own turns; its reads are not the children read.
-      await db.app.get(RunWaitLog).idle();
+      await backgroundWork.settled();
       const { result: lines, sources: sent } = await meterDatabase(db.app.get(DataSource)).measure(() =>
         runs.children([first.id, second.id]),
       );

@@ -6,7 +6,6 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
-import { PlannerTurns } from '../pipeline/planner/turns';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { createFlowHarness } from './flow-harness';
 import { remember } from './runs.spec-helpers';
@@ -193,8 +192,7 @@ describe('a person writes to the planner of a split run after its tasks started'
     app().clock.advance(1000);
 
     await app().app.get(PlanChatService).send(KEY, 'Also add d', 'ana');
-    await app().app.get(PlannerTurns).idle();
-    await app().pipeline.whenIdle(KEY);
+    await app().settled();
 
     expect(await documents.latestBody(KEY, 'merge_request')).toContain('draft: true');
     expect(blocks.steps.slice(-2)).toEqual(['plan', 'plan-improve']);

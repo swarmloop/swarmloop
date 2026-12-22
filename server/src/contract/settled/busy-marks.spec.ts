@@ -1,0 +1,74 @@
+import { loadingFailure, nothingBusy } from './busy-marks';
+
+const SIZE = { width: 390, height: 844 };
+
+function stubDocument(busy: boolean): void {
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { querySelector: () => (busy ? {} : null) },
+  });
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(globalThis, 'document');
+});
+
+describe('loadingFailure', () => {
+  it('gives no failure when the page shows nothing that loads', async () => {
+    const waits: unknown[] = [];
+    const page = {
+      waitForFunction: (_script: () => unknown, _arg: undefined, options: { timeout: number }) => {
+        waits.push(options.timeout);
+        return Promise.resolve();
+      },
+    };
+    expect(await loadingFailure(page, SIZE)).toBeNull();
+    expect(waits).toEqual([15_000]);
+  });
+
+  it('says the page still loads, with the size, when the wait runs out', async () => {
+    const page = {
+      waitForFunction: () => Promise.reject(Object.assign(new Error('Timeout'), { name: 'TimeoutError' })),
+    };
+    expect(await loadingFailure(page, SIZE)).toBe(
+      'the page still shows a loading state (an element with aria-busy="true") after 15 s at 390x844',
+    );
+  });
+
+  it('does not call a lost browser a loading page', async () => {
+    const page = { waitForFunction: () => Promise.reject(new Error('Target closed')) };
+    await expect(loadingFailure(page, SIZE)).rejects.toThrow('Target closed');
+  });
+
+  it('leaves the size out of the line when the check has none', async () => {
+    const page = {
+      waitForFunction: () => Promise.reject(Object.assign(new Error('Timeout'), { name: 'TimeoutError' })),
+    };
+    expect(await loadingFailure(page)).toBe(
+      'the page still shows a loading state (an element with aria-busy="true") after 15 s',
+    );
+  });
+
+  it('is not settled while an element is still marked aria-busy', async () => {
+    const page = {
+      waitForFunction: async (script: () => boolean | Promise<boolean>) => {
+        if (!(await script())) {
+          throw Object.assign(new Error('Timeout'), { name: 'TimeoutError' });
+        }
+      },
+    };
+    stubDocument(true);
+    expect(await loadingFailure(page, SIZE)).toContain('the page still shows a loading state');
+    stubDocument(false);
+    expect(await loadingFailure(page, SIZE)).toBeNull();
+  });
+});
+
+describe('nothingBusy', () => {
+  it('is false while an element is marked aria-busy, and true when none is', () => {
+    stubDocument(true);
+    expect(nothingBusy()).toBe(false);
+    stubDocument(false);
+    expect(nothingBusy()).toBe(true);
+  });
+});

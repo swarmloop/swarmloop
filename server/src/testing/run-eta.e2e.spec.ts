@@ -6,9 +6,7 @@ import { Clock } from '../core/clock';
 import { RunEtaStore } from '../history/kept-figures/run-eta.store';
 import { RunEntity } from '../history/runs/run.entity';
 import { RunRepository } from '../history/runs/run.repository';
-import { RunWaitLog } from '../history/waits/run-wait.log';
 import { markEpic, writeRunState } from '../history/run-state';
-import { RunEtaKeeper } from '../pipeline/run-eta-keeper';
 import { storeRun } from './store-run.spec-helpers';
 import type { ShownBacklog } from './shown-backlog.spec-helpers';
 import { fakeBatchTimer } from './live-clients.spec-helpers';
@@ -47,13 +45,10 @@ describe('the estimate of a run', () => {
     jest.restoreAllMocks();
   });
 
-  /** Every change of the runs is seen by the wait log, the keeper works what it has to out, and the pages take what it sent. */
+  /** Every change of the runs is seen and worked out by the server's background work, and the pages take what it sent. */
   async function settle(): Promise<void> {
-    for (let round = 0; round < 3; round += 1) {
-      await app.app.get(RunWaitLog).idle();
-      await app.app.get(RunEtaKeeper).idle();
-      await pages.settle();
-    }
+    await app.settled();
+    await pages.settle();
   }
 
   const storedOf = async (key: string): Promise<RunEta | null> => {

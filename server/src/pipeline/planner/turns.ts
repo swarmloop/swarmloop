@@ -5,6 +5,7 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { RunRepository } from '../../history/runs/run.repository';
 import { Clock } from '../../core/clock';
+import { backgroundWork } from '../../core/runtime/background-work';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import { isSubtask } from '../../contract/steps/subtask';
@@ -39,7 +40,7 @@ export class PlannerTurns implements OnModuleDestroy {
   private readonly logger = new Logger(PlannerTurns.name);
   private readonly waiting = new Map<string, PlannerTurn[]>();
   private readonly running = new Map<string, PlannerTurn>();
-  private readonly passes = new Set<Promise<void>>();
+  private readonly work = backgroundWork.owner('PlannerTurns');
   private readonly released: (() => void)[] = [];
 
   constructor(
@@ -234,20 +235,15 @@ export class PlannerTurns implements OnModuleDestroy {
 
   /** Runs `work` as a pass of its own. It ends before the module closes. */
   background(work: () => Promise<void>): void {
-    const pass = work().catch((error: unknown) => {
-      this.logger.warn(`planner pass failed: ${error instanceof Error ? error.message : String(error)}`);
-    });
-    this.passes.add(pass);
-    void pass.then(() => this.passes.delete(pass));
-  }
-
-  /** Resolves once every background pass that started has ended. */
-  async idle(): Promise<void> {
-    await Promise.all([...this.passes]);
+    void this.work.track(
+      work().catch((error: unknown) => {
+        this.logger.warn(`planner pass failed: ${error instanceof Error ? error.message : String(error)}`);
+      }),
+    );
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.idle();
+    await this.work.settled();
   }
 
   /** Drops the held turns whose messages are no longer pending. */

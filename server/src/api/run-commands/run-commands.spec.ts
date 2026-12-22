@@ -40,7 +40,7 @@ describe('resume of a limit block', () => {
       expect((await app.app.get(RunQueriesService).flow(KEY)).resume).toBe('ready');
       const before = await loopMark(app);
       await app.app.get(RunCommandsService).resume(KEY);
-      await app.pipeline.whenIdle(KEY);
+      await app.settled();
       expect(await loopMark(app)).toBeGreaterThan(before);
     } finally {
       await app.close();
@@ -58,7 +58,7 @@ describe('resume of a limit block', () => {
         30,
       );
       await app.app.get(RunCommandsService).resume(KEY);
-      await app.pipeline.whenIdle(KEY);
+      await app.settled();
       const after = (await app.app.get(RunRepository).findRun(KEY))!;
       const visits = await app.app.get(VisitRepository).listStats(after.id);
       // The step ran past the limit; the machine's next start is held back by it again.

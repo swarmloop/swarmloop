@@ -15,16 +15,8 @@ import { LivePages, type PageName } from './live-pages.spec-helpers';
 import { fakeHour } from './page-load.spec-helpers';
 import { addRecordedHistory, expectRecorded, readRecordedRoutes } from './recorded-routes.spec-helpers';
 import { createTestApp, type TestApp } from './test-app';
-import { RunWaitLog } from '../history/waits/run-wait.log';
-import { RunEtaKeeper } from '../pipeline/run-eta-keeper';
 
 const DECEMBER = Date.UTC(2026, 11, 1);
-
-/** The wait log hears a change of a run, and the keeper works its estimate out from that: both end before a page reads. */
-async function settledEstimates(app: TestApp): Promise<void> {
-  await app.app.get(RunWaitLog).idle();
-  await app.app.get(RunEtaKeeper).idle();
-}
 
 /** The parts each page's socket receives while `change` runs, by page, in the order they arrive. */
 async function received(
@@ -42,7 +34,7 @@ async function received(
     return () => socket.offAny(listener);
   });
   await change();
-  await settledEstimates(app);
+  await app.settled();
   await pass();
   await pages.settle();
   for (const stop of listeners) stop();
@@ -67,7 +59,7 @@ describe('the recorded routes and live updates', () => {
     pages = new LivePages(app);
     scenario = await buildScenario(app);
     callsOf = await addRecordedHistory(app);
-    await settledEstimates(app);
+    await app.settled();
   });
 
   afterEach(async () => {

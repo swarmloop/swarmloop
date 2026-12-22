@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { CheckoutService } from '../../../steps/shared/git-work/checkout.service';
+import { backgroundWork } from '../../../core/runtime/background-work';
 
 /** The build of a repository's environment image at a ref of its checkout; the environment layer implements it. */
 export abstract class MainImageBuild {
@@ -20,6 +21,7 @@ export const MAIN_BUILD_RETRY_MS = 5 * 60_000;
 @Injectable()
 export class MainEnvironmentTry implements OnModuleDestroy {
   private readonly logger = new Logger(MainEnvironmentTry.name);
+  private readonly work = backgroundWork.owner('MainEnvironmentTry');
   private readonly running = new Map<string, Promise<void>>();
   private readonly finished = new Map<string, boolean>();
 
@@ -43,17 +45,19 @@ export class MainEnvironmentTry implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    await Promise.allSettled([...this.running.values()]);
+    await this.work.settled();
   }
 
   private start(repository: string, owner: string | null): void {
-    const started = this.builds(repository, owner)
-      .then((built) => {
-        this.finished.set(repository, built);
-      })
-      .finally(() => {
-        this.running.delete(repository);
-      });
+    const started = this.work.track(
+      this.builds(repository, owner)
+        .then((built) => {
+          this.finished.set(repository, built);
+        })
+        .finally(() => {
+          this.running.delete(repository);
+        }),
+    );
     this.running.set(repository, started);
   }
 

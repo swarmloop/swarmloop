@@ -34,6 +34,8 @@ import { CommandService } from './commands/command.service';
 import { PipelineService } from './pipeline.service';
 import { PlannerOwnTurn } from './planner/own-turn';
 import { PlannerTurns } from './planner/turns';
+import { backgroundWork } from '../core/runtime/background-work';
+import { RunDriver } from './lifecycle/run-driver';
 
 describe('pipeline service', () => {
   it('continues Resume requested by the shared automatic rebase action without starting a second runner', async () => {
@@ -103,7 +105,7 @@ describe('pipeline service', () => {
       await pipeline.replay('PROJ-62', 'prepare', 'Narrow the scope');
       const body = await documents.latestBody('PROJ-62', 'requirements');
       expect((JSON.parse(body ?? '{}') as { plan: { decision: string } }).plan.decision).toBe('revise');
-      await settle(pipeline, 'PROJ-62');
+      await settle();
     } finally {
       await app.close();
     }
@@ -159,7 +161,7 @@ describe('pipeline service', () => {
       const body = (await documents.latestBody('PROJ-65', 'merge_request')) ?? '';
       expect(body).toContain('draft: true');
       expect(body).toContain('Ships it.');
-      await settle(pipeline, 'PROJ-65');
+      await settle();
     } finally {
       await app.close();
     }
@@ -287,7 +289,7 @@ describe('pipeline service', () => {
       const pipeline = app.get(PipelineService);
       const started = await pipeline.startDetached('PROJ-64', { path: root }, 'code-review');
       expect(started).toEqual({ exitCode: 0, message: 'PROJ-64 started' });
-      await settle(pipeline, 'PROJ-64');
+      await settle();
       expect(error).toHaveBeenCalledWith(expect.stringMatching(/^E-[0-9a-z]{8} PROJ-64 failed: \nError: boom/));
     } finally {
       error.mockRestore();
@@ -308,7 +310,7 @@ describe('pipeline service', () => {
       const execute = jest.spyOn(app.get(CodeReviewStep), 'execute').mockRejectedValue(new Error('boom\nsecond line'));
       const pipeline = app.get(PipelineService);
       await pipeline.startDetached('PROJ-67', { path: root }, 'code-review');
-      await settle(pipeline, 'PROJ-67');
+      await settle();
       const failed = (await runs.findRun('PROJ-67'))!;
       expect(failed.status).toBe('waiting');
       expect(failed.stateReason).toBe(before.stateReason);
@@ -325,13 +327,13 @@ describe('pipeline service', () => {
         .getRepository(RunEntity)
         .update({ key: 'PROJ-67' }, { lastPassFailure: JSON.stringify(earlier) });
       await pipeline.startDetached('PROJ-67', { path: root }, 'code-review');
-      await settle(pipeline, 'PROJ-67');
+      await settle();
       const again = parsePassFailure((await runs.findRun('PROJ-67'))!.lastPassFailure)!;
       expect(again.since).toBe(earlier.since);
       expect(again.errorId).not.toBe(first.errorId);
       execute.mockResolvedValue({ exitCode: 0, message: 'reviewed' });
       await pipeline.startDetached('PROJ-67', { path: root }, 'code-review');
-      await settle(pipeline, 'PROJ-67');
+      await settle();
       expect((await runs.findRun('PROJ-67'))?.lastPassFailure).toBeNull();
     } finally {
       error.mockRestore();
@@ -352,7 +354,7 @@ describe('pipeline service', () => {
       jest.spyOn(runs, 'recordPassFailure').mockRejectedValue(new Error('database is locked'));
       const pipeline = app.get(PipelineService);
       await pipeline.startDetached('PROJ-68', { path: root }, 'code-review');
-      await settle(pipeline, 'PROJ-68');
+      await settle();
       expect((await runs.findRun('PROJ-68'))?.status).toBe('waiting');
       expect(error).toHaveBeenCalledWith('PROJ-68 could not record its failed pass: database is locked');
     } finally {
@@ -377,7 +379,7 @@ describe('pipeline service', () => {
       });
       const pipeline = app.get(PipelineService);
       await pipeline.startDetached('PROJ-66', { path: root }, 'code-review');
-      await settle(pipeline, 'PROJ-66');
+      await settle();
       const run = await runs.findRun('PROJ-66');
       const documents = await app.get(DocumentRepository).listDocuments(run?.id ?? 0);
       const bodies = documents.filter((document) => document.kind === 'error').map((document) => document.body);
@@ -411,7 +413,7 @@ describe('pipeline service', () => {
       const pipeline = app.get(PipelineService);
       pipeline.takeMessages('PROJ-81');
       pipeline.takeMessages('PROJ-82');
-      await app.get(PlannerTurns).idle();
+      await backgroundWork.settled();
       expect(own.mock.calls.map(([key]) => key)).toEqual(['PROJ-81']);
       expect(planTurn.mock.calls.map(([key]) => key)).toEqual(['PROJ-82']);
     } finally {
@@ -429,7 +431,7 @@ describe('pipeline service', () => {
       await storeRun(runs, waiting);
       const own = jest.spyOn(app.get(PlannerOwnTurn), 'take').mockResolvedValue();
       app.get(PipelineService).takeMessages('PROJ-83', 'host-message-1-2026-01-01T00:08:00.000Z');
-      await app.get(PlannerTurns).idle();
+      await backgroundWork.settled();
       expect(own).toHaveBeenCalledWith('PROJ-83', expect.any(Function), 'host-message-1-2026-01-01T00:08:00.000Z');
     } finally {
       await app.close();
@@ -455,7 +457,7 @@ describe('pipeline service', () => {
       const pipeline = app.get(PipelineService);
       await pipeline.startDetached('PROJ-65', { path: root }, 'code-review');
       await executionStarted;
-      const idle = pipeline.whenIdle('PROJ-65');
+      const idle = backgroundWork.settled();
       let settled = false;
       void idle.then(() => {
         settled = true;
@@ -469,11 +471,35 @@ describe('pipeline service', () => {
       await app.close();
     }
   });
+
+  it('logs a detached drive whose failure cannot be recorded, so the failure is not lost', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipeline-drive-failed-'));
+    const app = await boot(root);
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const drive = jest.spyOn(RunDriver.prototype, 'drive').mockImplementation(async () => {
+      const runs = app.get(RunRepository);
+      const running = await runs.begin('PROJ-64', 'code-review');
+      writeRunState(running, { status: 'running', currentStep: 'code-review', ownerPid: process.pid });
+      await storeRun(runs, running);
+      throw new Error('drive broke');
+    });
+    const finalize = jest.spyOn(VisitRepository.prototype, 'finalize').mockRejectedValue(new Error('disk full'));
+    try {
+      await app.get(PipelineService).startDetached('PROJ-64', { path: root }, 'code-review');
+      await settle();
+      expect(error).toHaveBeenCalledWith('PROJ-64 drive failed: disk full');
+    } finally {
+      finalize.mockRestore();
+      drive.mockRestore();
+      error.mockRestore();
+      await app.close();
+    }
+  });
 });
 
 /** A started step runs in the background. Wait for it to release the key before the app closes. */
-async function settle(pipeline: PipelineService, key: string): Promise<void> {
-  await pipeline.whenIdle(key);
+async function settle(): Promise<void> {
+  await backgroundWork.settled();
 }
 
 async function boot(root: string): Promise<TestingModule> {

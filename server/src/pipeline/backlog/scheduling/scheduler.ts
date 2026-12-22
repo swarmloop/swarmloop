@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AppConfig } from '../../../config/env/env';
 import { markedInterval } from '../../../core/output/entered-marks';
 import { Clock } from '../../../core/clock';
+import { backgroundWork } from '../../../core/runtime/background-work';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import { taskRunState } from '../../../steps/shared/subtasks/task-run-state';
@@ -54,6 +55,7 @@ export class BacklogScheduler implements OnModuleDestroy {
   private readonly logger = new Logger(BacklogScheduler.name);
   private timer: NodeJS.Timeout | null = null;
   private pass: Promise<void> | null = null;
+  private readonly work = backgroundWork.owner('BacklogScheduler');
   /** The backlog that got the last place, so the next place goes to the backlog after it. */
   private lastServed: number | null = null;
   private readonly listeners = new Set<() => void | Promise<void>>();
@@ -99,7 +101,7 @@ export class BacklogScheduler implements OnModuleDestroy {
   /** Stops the timer and waits for the pass that runs, so nothing reads the database after it closes. */
   async onModuleDestroy(): Promise<void> {
     this.stop();
-    await this.pass?.catch(() => undefined);
+    await this.work.settled();
   }
 
   private stop(): void {
@@ -109,9 +111,11 @@ export class BacklogScheduler implements OnModuleDestroy {
 
   tick(): Promise<void> {
     if (this.pass) return this.pass;
-    const pass: Promise<void> = this.recorded().finally(() => {
-      if (this.pass === pass) this.pass = null;
-    });
+    const pass: Promise<void> = this.work.track(
+      this.recorded().finally(() => {
+        if (this.pass === pass) this.pass = null;
+      }),
+    );
     this.pass = pass;
     return pass;
   }

@@ -39,7 +39,7 @@ const STAYS_STOPPED = 'The run stays stopped. Resume starts it.';
 @Injectable()
 export class PlannerOwnTurn {
   private readonly logger = new Logger(PlannerOwnTurn.name);
-  private readonly queue = new KeyedQueue();
+  private readonly queue = new KeyedQueue({ owner: 'OwnTurn' });
   /** The outage keys of the takes in flight: a take under one of them returns at once. */
   private readonly outages = new Set<string>();
 

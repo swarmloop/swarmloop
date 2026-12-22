@@ -3,6 +3,7 @@ import type { AgentRunResult } from '../../../agent/run/result';
 import type { PricedRequest } from '../../../agent/stream/request-usage';
 import type { ChatUsage } from '../../../agent/stream/since-recorded';
 import type { Clock } from '../../../core/clock';
+import type { WorkOwner } from '../../../core/runtime/background-work';
 import type { CallStart, RequestUsage } from '../../../history/agent-calls/agent-call';
 import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { endOf } from './call-end';
@@ -50,21 +51,17 @@ export class OpenCall {
     private readonly calls: AgentCallRepository,
     private readonly clock: Clock,
     private readonly logger: Logger,
+    private readonly work: WorkOwner,
     private readonly ended: (call: OpenCall) => void = () => undefined,
   ) {
     this.ids = [id];
   }
 
-  /** Resolves when every request taken so far is persisted. */
-  idle(): Promise<void> {
-    return this.writes;
-  }
-
   /** Takes one model request as the stream gives it. `launch` names the launch of the call that streamed it. */
   readonly onRequest = (request: PricedRequest, launch = ''): void => {
-    this.writes = this.writes
-      .then(() => this.count(request, launch))
-      .catch((error: unknown) => this.logger.error(error));
+    this.writes = this.work.track(
+      this.writes.then(() => this.count(request, launch)).catch((error: unknown) => this.logger.error(error)),
+    );
   };
 
   /**
@@ -72,9 +69,9 @@ export class OpenCall {
    * models those. What the call's other launches stored stays.
    */
   readonly onFinal = (finals: PricedRequest[], launch = ''): void => {
-    this.writes = this.writes
-      .then(() => this.correct(finals, launch))
-      .catch((error: unknown) => this.logger.error(error));
+    this.writes = this.work.track(
+      this.writes.then(() => this.correct(finals, launch)).catch((error: unknown) => this.logger.error(error)),
+    );
   };
 
   /** Ends the launch's row and its helpers' rows, once every request is persisted. */

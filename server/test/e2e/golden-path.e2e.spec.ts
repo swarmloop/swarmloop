@@ -27,7 +27,7 @@ describe('HTTP API golden path', () => {
         revision: 1,
         state: 'waiting',
       });
-      await testApp.pipeline.whenIdle(created.key);
+      await testApp.settled();
       const run = await testApp.app.get(RunRepository).findRun(created.key);
       if (!run) {
         throw new Error('the created run is missing');

@@ -8,6 +8,7 @@ import type { PlanConversation } from '../../steps/shared/planning/plan-conversa
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
 import { closeSkippedQuestions } from './skipped-questions';
 import { PlannerTurns, type PlannerTurn } from './turns';
+import { backgroundWork } from '../../core/runtime/background-work';
 
 const turn = (id: string, at: string): PlannerTurn => ({ id, at, text: `text of ${id}` });
 
@@ -189,6 +190,30 @@ describe('PlannerTurns background passes', () => {
     const turns = new PlannerTurns();
     turns.background(() => Promise.reject(new Error('host down')));
     await expect(turns.onModuleDestroy()).resolves.toBeUndefined();
+  });
+
+  it('names the module while a pass runs, and the register waits for the pass a running pass queues', async () => {
+    const turns = new PlannerTurns();
+    const ended: string[] = [];
+    let finishFirst: () => void = () => undefined;
+    turns.background(
+      () =>
+        new Promise<void>((resolve) => {
+          finishFirst = () => {
+            ended.push('first');
+            turns.background(async () => {
+              await Promise.resolve();
+              ended.push('second');
+            });
+            resolve();
+          };
+        }),
+    );
+    expect(backgroundWork.left()).toContain('PlannerTurns');
+    const waited = backgroundWork.settled().then(() => ended.push('settled'));
+    finishFirst();
+    await waited;
+    expect(ended).toEqual(['first', 'second', 'settled']);
   });
 });
 

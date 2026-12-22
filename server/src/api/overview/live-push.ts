@@ -3,6 +3,7 @@ import type { OverviewRange, OverviewView, RunsView } from '../../contract/api';
 import type { ViewPart } from '../../contract/views/live';
 import { viewPartOf } from '../../contract/views/live-parts';
 import { Clock } from '../../core/clock';
+import { backgroundWork } from '../../core/runtime/background-work';
 import type { BacklogChange, LiveChange } from '../../live/change';
 import { AllTimeFactsService } from './all-time-facts';
 import { KeptOverview, queryKey, type OverviewQuery } from './figures/kept-overview';
@@ -34,6 +35,7 @@ interface Watching {
 @Injectable()
 export class LivePush implements OnModuleDestroy {
   private readonly logger = new Logger(LivePush.name);
+  private readonly work = backgroundWork.owner('LivePush');
   private readonly watching = new Map<string, Watching>();
   /** The pass that answers the queries: one at a time, so answers go out in the order they were worked out. */
   private pass: Promise<void> = Promise.resolve();
@@ -53,16 +55,11 @@ export class LivePush implements OnModuleDestroy {
     this.stopListening = [this.kept.onCounted(answerAgain), this.allTime.onCounted(answerAgain)];
   }
 
-  /** Resolves when the answers queued so far are sent: the end of the pass that closing also awaits. */
-  idle(): Promise<void> {
-    return this.pass;
-  }
-
   /** Stops listening and the timer, and waits for the pass that is running. */
   async onModuleDestroy(): Promise<void> {
     this.stopListening.forEach((stop) => stop());
     this.stopTimer();
-    await this.pass;
+    await this.work.settled();
   }
 
   /** Records the socket's query, in place of an earlier one, and sends it the answer at once; the figures are kept. */
@@ -129,9 +126,11 @@ export class LivePush implements OnModuleDestroy {
    * backlog facts again, else the kept read answers.
    */
   private answerAll(reread: boolean): Promise<void> {
-    this.pass = this.pass
-      .then(() => this.answerEach(reread))
-      .catch((error) => this.logger.warn(`the overview was not answered again: ${String(error)}`));
+    this.pass = this.work.track(
+      this.pass
+        .then(() => this.answerEach(reread))
+        .catch((error) => this.logger.warn(`the overview was not answered again: ${String(error)}`)),
+    );
     return this.pass;
   }
 

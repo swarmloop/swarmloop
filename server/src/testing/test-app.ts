@@ -1,5 +1,4 @@
 import 'reflect-metadata';
-import { isEpic } from '../contract/steps/subtask';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -57,38 +56,29 @@ import { AGENT_RUNNER, type AgentRunInput } from '../agent/run/runner';
 import { SwarmloopConfigModule } from '../config/config.module';
 import { AppConfig, type SwarmloopEnv } from '../config/env/env';
 import { Clock } from '../core/clock';
+import { backgroundWork } from '../core/runtime/background-work';
+import { settleAll } from './settle-wait';
 import { removeCopyRoot } from './git-fixture';
-import { realStep } from './real-steps';
 import { ADMIN_TOKEN, prepareAppEnvironment, type AppEnvironment, releaseAppDatabase } from './test-app-database';
 import type { PostgresDatabase } from './postgres-database.spec-helpers';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
-import { STEPS, type StepName } from '../contract/steps/steps';
+import type { StepName } from '../contract/steps/steps';
 import { HistoryModule } from '../history/history.module';
 import { LiveModule } from '../live/live.module';
 import { ProvidersModule } from '../integrations/providers.module';
 import { SandboxModule } from '../sandbox/sandbox.module';
 import { SandboxService } from '../sandbox/sandbox.service';
-import { ResearchStep } from '../steps/research/research.step';
-import { PlanStep } from '../steps/plan/plan.step';
-import { PlanImproveStep } from '../steps/plan-improve/plan-improve.step';
-import { ImplementStep } from '../steps/implement/implement.step';
-import { ImplementImproveStep } from '../steps/implement/improve.step';
-import { CodeReviewStep } from '../steps/code-review/code-review.step';
-import { MergeRequestStep } from '../steps/merge-request/merge-request.step';
-import { PipelineStep } from '../steps/pipeline/pipeline.step';
 import { StepRegistry } from '../steps/step.registry';
-import type { Step, StepSnapshot } from '../steps/step';
+import type { Step } from '../steps/step';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../steps/shared/screens/screen-capture';
 import { FakeScreenCapture } from './fakes/fake-screen-capture';
-import type { StepOptions } from '../core/errors/pipeline-result';
-import { RunRepository } from '../history/runs/run.repository';
-import { StepKernel } from '../steps/step-kernel';
 import { PipelineModule } from '../pipeline/pipeline.module';
 import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { PipelineService } from '../pipeline/pipeline.service';
 import { Reconciler } from '../pipeline/reconciler/reconciler';
 import { BlockAgentRunner } from './result-answer';
-import { FakeCodeHost, ScriptedFakeAgentRunner, ScriptedStep, seededStep } from './test-app-steps';
+import { FakeCodeHost, ScriptedFakeAgentRunner, ScriptedStep } from './test-app-steps';
+import { wireSteps } from './test-app-wiring';
 
 export { ScriptedFakeAgentRunner, ScriptedStep };
 
@@ -175,6 +165,8 @@ export interface TestApp {
   personToken(login: string, role?: Role): Promise<{ authorization: string }>;
   /** A cookie header for a live session of `login`. */
   sessionCookie(login: string): Promise<{ cookie: string }>;
+  /** Resolves when the app's background work has ended, work it queued meanwhile included. */
+  settled(): Promise<void>;
   close(): Promise<void>;
   /** A restart: this app stops and a new one starts on the same root and database. The new app owns the root. */
   restart(): Promise<TestApp>;
@@ -190,66 +182,6 @@ function nestApplication(module: TestingModule, socket = false): INestApplicatio
 /** The first admin exists unless the spec is about the first person to sign in. */
 async function seedAdmin(people: PeopleService, login: string, seed = true): Promise<void> {
   if (seed) await people.seen(login);
-}
-
-/** Fills the step registry: scripted steps first, then the real ones this app is set to run. */
-function wireSteps(
-  module: TestingModule,
-  steps: Map<StepName, Step>,
-  options: TestAppOptions,
-  root: string,
-  codeHost: FakeCodeHost,
-): void {
-  for (const name of STEPS) {
-    if (name === 'done') continue;
-    steps.set(name, new ScriptedStep(name, module.get(StepKernel), module.get(AGENT_RUNNER), codeHost));
-  }
-
-  for (const name of options.realSteps ?? []) steps.set(name, realStep(module, name));
-
-  // Research, plan and plan-improve are always the real steps, answered in blocks.
-  for (const [name, real] of [
-    ['research', module.get(ResearchStep)],
-    ['plan', module.get(PlanStep)],
-    ['plan-improve', module.get(PlanImproveStep)],
-  ] as const) {
-    steps.set(name, seededStep(real, module, root));
-  }
-
-  wireImplement(module, steps, options.realImplement ?? 'all');
-
-  if (options.realReview ?? true) {
-    steps.set('code-review', module.get(CodeReviewStep));
-  }
-
-  if (options.realHost) {
-    steps.set('merge-request', module.get(MergeRequestStep));
-    steps.set('pipeline', module.get(PipelineStep));
-  }
-}
-
-/** The implement steps: real for every run, real for split parents only, or scripted. */
-function wireImplement(module: TestingModule, steps: Map<StepName, Step>, realImplement: boolean | 'all'): void {
-  if (realImplement === 'all') {
-    steps.set('implement', module.get(ImplementStep));
-    steps.set('implement-improve', module.get(ImplementImproveStep));
-  } else if (realImplement) {
-    // Only a split run takes the real step, so the runs of its subtasks go through the scripted one.
-    const real = module.get(ImplementStep);
-    const scripted = steps.get('implement') as Step;
-    const runs = module.get(RunRepository);
-    steps.set(
-      'implement',
-      Object.create(scripted, {
-        execute: {
-          value: async (key: string, stepOptions: StepOptions, snapshot?: StepSnapshot) => {
-            const run = await runs.findRun(key);
-            return (run && isEpic(run) ? real : scripted).execute(key, stepOptions, snapshot);
-          },
-        },
-      }) as Step,
-    );
-  }
 }
 
 /** What an app leaves when it stops: its database, and its root when it owns it. */
@@ -415,6 +347,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       const session = await app.get(SessionService).create(login, 'gitlab');
       return { cookie: `${SESSION_COOKIE}=${session.id}` };
     },
+    settled: settleAll,
     close: async () => {
       try {
         await app.close();
@@ -423,6 +356,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       }
     },
     restart: async () => {
+      // A restart is a new process: the work the process that died still counts is not owed to the new one.
+      backgroundWork.abandon();
       await app.close();
       return createTestApp({ ...options, root, runner, blocks, ownsRoot });
     },

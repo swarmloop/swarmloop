@@ -3,7 +3,6 @@ import type { Subtask } from '../contract/steps/subtask';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
-import { CommandService } from '../pipeline/commands/command.service';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { ARTIFACTS, reviewResultOf } from '../steps/contract/artifacts';
 import type { ReviewResult } from '../agent-result/definitions/review';
@@ -48,7 +47,7 @@ export function gapEpic(flow: () => Awaited<ReturnType<typeof createFlowHarness>
   /** One pass of the parent's implement step. */
   const pass = async () => {
     await flow().app.pipeline.step('implement', key);
-    await flow().app.app.get(CommandService).idle();
+    await flow().app.settled();
   };
 
   /** A task's run ends merged. */

@@ -4,7 +4,6 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { RunRepository } from '../history/runs/run.repository';
 import type { Subtask } from '../contract/steps/subtask';
-import { CommandService } from '../pipeline/commands/command.service';
 import { SubtaskPlannerAnswer } from '../pipeline/subtasks/planner-answer';
 import { StarterBriefing } from '../steps/shared/starters/starter-briefing';
 import { readPlan } from '../steps/plan/record';
@@ -146,7 +145,7 @@ describe("a person writes to a running subtask's planner", () => {
     jest.spyOn(SubtaskPlannerAnswer.prototype, 'askAbout').mockResolvedValue({ decision: 'The limit is ten.' });
     for (let pass = 0; pass < 2; pass += 1) {
       await flow.app.pipeline.step('implement', PARENT);
-      await flow.app.app.get(CommandService).idle();
+      await flow.app.settled();
     }
 
     expect(asksForStarter(await store().read(KEY))).toEqual([]);

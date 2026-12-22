@@ -17,7 +17,6 @@ import { StepRegistry } from '../../steps/step.registry';
 import type { Step } from '../../steps/step';
 import { save } from '../../testing/runs.spec-helpers';
 import { createTestApp } from '../../testing/test-app';
-import { CommandService } from '../commands/command.service';
 import { Reconciler } from './reconciler';
 import { installScripts } from '../lifecycle/run-driver.spec-helpers';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
@@ -95,8 +94,7 @@ describe('a SAME_INPUT wait that a restart left', () => {
 
       await app.app.get(Reconciler).resumeWaits();
       await app.app.get(Reconciler).resumeWaits();
-      await app.app.get(CommandService).idle();
-      await app.pipeline.whenIdle(KEY);
+      await app.settled();
 
       const resumes = (await app.app.get(CommandRepository).listForRun(run.id)).filter(
         (command) => command.type === 'resume',

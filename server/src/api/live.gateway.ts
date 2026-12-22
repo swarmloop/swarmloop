@@ -11,7 +11,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { ClientToServerEvents, LiveCommand, LiveEvents, ServerToClientEvents } from '../contract/views/live';
+import { ClientToServerEvents, LiveCommand, LiveEvents, ServerToClientEvents, WatchAck } from '../contract/views/live';
 import { EventWindow } from './live-event-window';
 import { appendPartOf } from '../contract/views/live-parts';
 import type { StepEvent } from '../contract/steps/step-events';
@@ -30,6 +30,7 @@ import { InputRefusal } from './request/input-refusal';
 import { RunListRows } from './run-queries/run-list/rows';
 import type { OverviewRange, RunsView } from '../contract/api';
 import { Clock } from '../core/clock';
+import { backgroundWork } from '../core/runtime/background-work';
 import { markEntered } from '../core/output/entered-marks';
 import { LiveHub } from '../live/live.hub';
 import { LiveWatches } from '../live/watch-registry';
@@ -81,7 +82,7 @@ export class LiveGateway
   /** Keys whose in-flight spend moved in this batch. */
   private readonly spent = new Set<string>();
   private backlogBatch: BacklogChange[] = [];
-  private readonly work = new Set<Promise<unknown>>();
+  protected readonly work = backgroundWork.owner('LiveGateway');
   private batchTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly eventWindow = new EventWindow((key, events) => this.sendEvents(key, events));
 
@@ -176,16 +177,7 @@ export class LiveGateway
     this.spent.clear();
     this.flows.clear();
     this.eventWindow.close();
-    await Promise.allSettled([...this.work]);
-  }
-
-  /** Work the gateway started on its own, which the module waits for when it closes, so none reads the database after it. */
-  protected track(work: Promise<unknown>): void {
-    this.work.add(work);
-    void work.then(
-      () => this.work.delete(work),
-      () => this.work.delete(work),
-    );
+    await this.work.settled();
   }
 
   handleConnection(client: Socket<ClientToServerEvents, ServerToClientEvents>): Promise<void> {
@@ -193,9 +185,7 @@ export class LiveGateway
     const data = (client.data ?? {}) as { login?: unknown };
     const login = typeof data.login === 'string' ? data.login : null;
     this.watches.connect({ id: client.id, login, emit: (event, payload) => void loose.emit(event, payload) });
-    const sent = this.sendFirst(client);
-    this.track(sent);
-    return sent;
+    return this.work.track(this.sendFirst(client));
   }
 
   private async sendFirst(client: Socket<ClientToServerEvents, ServerToClientEvents>): Promise<void> {
@@ -222,18 +212,33 @@ export class LiveGateway
     }
   }
 
+  /**
+   * Runs the read of a watch and acknowledges it: answered when the read sent a part. A read that throws is logged and
+   * acknowledged as not answered, so the client's acknowledgement always comes.
+   */
+  private async acknowledge(name: string, read: () => Promise<boolean>): Promise<WatchAck> {
+    try {
+      return { answered: await read() };
+    } catch (error) {
+      this.logger.error(error instanceof Error ? error.message : `${name} failed`);
+      return { answered: false };
+    }
+  }
+
   @SubscribeMessage('watch')
   async watch(
     @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
     @MessageBody(input(Joi.string().min(1).required())) key: string,
-  ): Promise<void> {
-    for (const name of client.rooms) {
-      if (name.startsWith('run:')) {
-        await client.leave(name);
+  ): Promise<WatchAck> {
+    return this.acknowledge('watch', async () => {
+      for (const name of client.rooms) {
+        if (name.startsWith('run:')) {
+          await client.leave(name);
+        }
       }
-    }
-    await client.join(room(key));
-    await this.flows.watch(client, key);
+      await client.join(room(key));
+      return this.flows.watch(client, key);
+    });
   }
 
   /**
@@ -244,17 +249,16 @@ export class LiveGateway
   async overview(
     @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
     @MessageBody(input(overviewMessage)) query: { range: OverviewRange; tz: number } | null,
-  ): Promise<void> {
+  ): Promise<WatchAck> {
     if (query === null) {
       this.overviewPush.forget(client.id);
-      return;
+      return { answered: true };
     }
-    try {
-      const { range, tz } = query;
+    const { range, tz } = query;
+    return this.acknowledge('overview', async () => {
       await this.overviewPush.watch(client, { range, tz }, (await this.rows.read()).view);
-    } catch (error) {
-      this.logger.error(error instanceof Error ? error.message : 'overview failed');
-    }
+      return true;
+    });
   }
 
   /**
@@ -265,12 +269,15 @@ export class LiveGateway
   async statsOf(
     @ConnectedSocket() client: Socket<ClientToServerEvents, ServerToClientEvents>,
     @MessageBody(input(statsMessage)) query: { days: number; tz: number } | null,
-  ): Promise<void> {
+  ): Promise<WatchAck> {
     if (query === null) {
       this.stats.forget(client.id);
-      return;
+      return { answered: true };
     }
-    await this.stats.watch(client, query);
+    return this.acknowledge('stats', async () => {
+      await this.stats.watch(client, query);
+      return true;
+    });
   }
 
   /**
@@ -292,13 +299,13 @@ export class LiveGateway
     }
     const attempts = new Set(bySeq.map((event) => `${event.step}\u0000${event.attemptId}`));
     const moved = new Set<string>(bySeq.filter(movesStepView).map((event) => event.step));
-    this.track(
+    void this.work.track(
       this.watches.refresh('step', (query) => {
         const { key: queryKey, step } = query as { key: string; step: string };
         return queryKey === key && moved.has(step);
       }),
     );
-    this.track(
+    void this.work.track(
       this.watches.refresh('transcript', (query) => {
         const { key: queryKey, step, attempt } = query as { key: string; step: string; attempt: string };
         return queryKey === key && attempts.has(`${step}\u0000${attempt}`);
@@ -317,7 +324,7 @@ export class LiveGateway
       this.spent.clear();
       this.batchTimer = undefined;
       markEntered(`live update ${[...new Set([...changes.map((change) => change.key), ...spent])].join(', ')}`);
-      this.track(this.publisher.publish({ changes, spent, backlogChanges }));
+      void this.work.track(this.publisher.publish({ changes, spent, backlogChanges }));
     }, BATCH_MS);
   }
 }
