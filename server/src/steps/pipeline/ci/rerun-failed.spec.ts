@@ -88,6 +88,12 @@ describe('rerunReason', () => {
     expect(await rerunReason(depsWith(['unit.test.ts']), ctx, single, failures)).toBeNull();
   });
 
+  it('names no reason for an automatic visit when the log names a changed source file that is no test', async () => {
+    const { ctx } = contextOf(true);
+    const failures = [failureOf('lint', 'src/code.ts:3:1 error: unused variable')];
+    expect(await rerunReason(depsWith(['src/code.ts']), ctx, single, failures)).toBeNull();
+  });
+
   it('names no reason for an automatic visit when the changed files are not known and no sibling passed', async () => {
     const { ctx } = contextOf(true);
     const failures = [failureOf('unit', 'unit.test.ts failed')];
@@ -134,15 +140,6 @@ describe('rerunFailedOnce', () => {
     const failures = [failureOf('unit', 'unit.test.ts failed')];
     expect(await rerunFailedOnce(depsWith(null), ctx, [...single, canceled], host, failures, 'resume')).toBe(true);
     expect(reruns).toEqual([{ project: 'group/demo', id: 9 }]);
-  });
-
-  it('gives no second re-run in the same visit', async () => {
-    const { ctx } = contextOf(false);
-    const { host, reruns } = hostWith();
-    const failures = [failureOf('unit', 'unit.test.ts failed')];
-    await rerunFailedOnce(depsWith(null), ctx, single, host, failures, 'resume');
-    expect(await rerunFailedOnce(depsWith(null), ctx, single, host, failures, 'resume')).toBe(false);
-    expect(reruns).toHaveLength(1);
   });
 
   it('is refused when the host refuses the re-run, and when a log is unreadable', async () => {

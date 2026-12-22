@@ -2,7 +2,7 @@ import type { CodeHost } from '../../../integrations/code-host/code-host';
 import type { StepContext } from '../../step-core';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { rerunJobs } from '../../shared/ci-outage/rerun-jobs';
-import { testPaths } from '../report/default-branch-tests';
+import { namedChanged } from '../report/changed-files';
 import { renderFail } from '../report/failure-report';
 import { saveFailureTraces } from '../report/job-trace-log';
 import type { Failure, Seen } from '../report/report';
@@ -17,9 +17,6 @@ export interface RerunDeps {
   changedFiles: (ctx: StepContext, project: string, sha: string) => Promise<string[] | null>;
 }
 
-/** Each visit runs its failed jobs at most once: the guard is the visit's context. */
-const RERUN_VISITS = new WeakSet<StepContext>();
-
 /** A matrix job's name without its parts in brackets or parentheses: `unit (1)` and `unit (2)` are both `unit`. */
 function matrixName(name: string): string {
   return name.replace(/\s*(\([^)]*\)|\[[^\]]*\])/g, '').trim();
@@ -31,11 +28,6 @@ function hasPassedSibling(seen: Seen[], failure: Failure): boolean {
   return (entry?.jobs ?? []).some(
     (job) => job.status === 'success' && job.name !== failure.name && matrixName(job.name) === matrixName(failure.name),
   );
-}
-
-/** A log path and a changed file are the same file when one is the other, or ends with `/` and the other. */
-function isSameFile(changed: string, path: string): boolean {
-  return changed === path || changed.endsWith(`/${path}`) || path.endsWith(`/${changed}`);
 }
 
 /** The changed files of each project of the failed jobs, read once per project; null for a project whose list is not known. */
@@ -55,9 +47,9 @@ async function changedByProject(
   return changed;
 }
 
-/** True when no test file the failed job names is a file of `changed`. An empty list of names counts as outside the change; an unknown list never does. */
+/** True when the failed log names no file of `changed`. An unknown list never counts as outside the change. */
 function namesOutsideChange(changed: string[] | null, failure: Failure): boolean {
-  return changed !== null && testPaths(failure.trace).every((path) => !changed.some((file) => isSameFile(file, path)));
+  return changed !== null && namedChanged(changed, failure.trace).length === 0;
 }
 
 /**
@@ -88,7 +80,7 @@ export async function rerunReason(
 /**
  * Writes the failed log as a return does, then asks the host to run the failed jobs of the runs again, with no pause.
  * Returns true when the host accepted the re-run. False when it cannot be asked: a log is unreadable, or a host refused.
- * An outage of the host propagates as the outage wait. A second call in the same visit returns false.
+ * An outage of the host propagates as the outage wait. The step asks once per visit: its `rerun` flag guards that.
  */
 export async function rerunFailedOnce(
   deps: RerunDeps,
@@ -98,10 +90,6 @@ export async function rerunFailedOnce(
   failures: Failure[],
   why: RerunWhy,
 ): Promise<boolean> {
-  if (RERUN_VISITS.has(ctx)) {
-    return false;
-  }
-  RERUN_VISITS.add(ctx);
   const jobs = failures.filter((failure) => !failure.check);
   if (jobs.length === 0 || failures.some((failure) => failure.unavailable !== undefined)) {
     return false;

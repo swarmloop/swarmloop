@@ -56,6 +56,7 @@ const INPUTS = {
   pipelineRef: { artifact: ARTIFACTS.pipelineRef, need: 'start' },
   ciSkip: { artifact: ARTIFACTS.ciSkip, need: 'optional' },
   repos: { artifact: ARTIFACTS.repos, need: 'optional', late: true },
+  pipelineLog: { artifact: ARTIFACTS.pipelineLog, need: 'optional', late: true },
   mergeRequest: { artifact: ARTIFACTS.mergeRequest, need: 'optional', late: true },
   delivery: { artifact: ARTIFACTS.delivery, need: 'optional', late: true },
 } as const satisfies InputSpec;
