@@ -179,6 +179,11 @@ export class PipelineService implements OnApplicationBootstrap {
     });
   }
 
+  /** A run's own pending stop, whose model host wait has come, taken again in the planner's own turn, in the background. */
+  takeStop(key: string): void {
+    this.ownTurn.background(key);
+  }
+
   /** Work resumes: the merge requests of the run are drafts again before it starts. */
   private async backToDraft(run: RunEntity): Promise<PipelineResult | null> {
     try {

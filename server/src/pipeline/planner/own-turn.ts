@@ -18,14 +18,12 @@ import { PlannerTurns } from './turns';
 import { StartGate } from '../commands/start-gate';
 import { hasReply, openedFor } from './question';
 import { PERSON_RESUME } from '../commands/resume-sender';
+import { sendAct, type Act } from './act-sender';
+import { pendingStops } from './stops/held-turn';
 
-/** What the reply asked the run to do once the turn ended. */
-interface Act {
-  command: 'resume' | 'replay';
-  payload: Record<string, unknown>;
-  /** The keys of the messages the turn took, and the key of the first: it names the command. */
+/** What the reply asked the run to do once the turn ended, with the keys of the messages the turn takes. */
+interface TurnAct extends Act {
   messages: string[];
-  first: string;
 }
 
 /** What a stopped run's reply says besides its answer: nothing but a person's Resume starts it. */
@@ -73,6 +71,36 @@ export class PlannerOwnTurn {
     }
   }
 
+  /** Starts the take of the run's own stop in the background, as a pass of the turns: it ends before the module closes. */
+  background(key: string): void {
+    this.turns.background(() => this.takeStop(key));
+  }
+
+  /**
+   * Takes the stop of the run's own, which its planner holds, through the held turn. On a model outage the stop stays
+   * pending with the host's wait and its next try, and the next drive of the run takes it again.
+   */
+  async takeStop(key: string): Promise<void> {
+    await this.queue.run(key, async () => {
+      try {
+        await this.turns.hold(key, new Set());
+      } catch (error) {
+        if (!isModelOutage(error)) throw error;
+        const stops = await pendingStops(this.chat, key);
+        await this.chat.wait(
+          key,
+          stops.map((stop) => stop.key),
+          {
+            on: 'model-host',
+            since: this.clock.iso(),
+            message: `${error.host} did not answer: ${error.detail}`,
+            retryAt: error.retryAt,
+          },
+        );
+      }
+    });
+  }
+
   /** Whether the first pending message still waits for the model host at the next try this key names. */
   private async waitsFor(key: string, outage: string): Promise<boolean> {
     const first = (await this.chat.pending(key))[0];
@@ -90,7 +118,7 @@ export class PlannerOwnTurn {
   }
 
   /** One visit of the planner for the pending messages and what the reply leaves: the chat lines, and the act to send. */
-  private async turn(key: string): Promise<Act | null> {
+  private async turn(key: string): Promise<TurnAct | null> {
     const messages = await this.chat.pending(key);
     const run = await this.runs.findRun(key);
     if (messages.length === 0 || !run) return null;
@@ -169,7 +197,7 @@ export class PlannerOwnTurn {
     });
   }
 
-  private actOf(reply: PlanReplyResult, messages: string[]): Act | null {
+  private actOf(reply: PlanReplyResult, messages: string[]): TurnAct | null {
     const first = messages[0];
     if (reply.resume) return { command: 'resume', payload: { ...PERSON_RESUME }, messages, first };
     if (!reply.replay) return null;
@@ -198,21 +226,17 @@ export class PlannerOwnTurn {
     await this.turns.escalate(run, escalation);
   }
 
-  /** Sends the reply's command for the person. A refused command is logged and written in the chat; its messages are taken. */
-  private async send(key: string, act: Act): Promise<void> {
-    try {
-      await this.commands.submit(act.command, key, act.payload, { idempotencyKey: `${act.command}-${act.first}` });
-    } catch (error) {
-      const why = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`${key}: the planner's ${act.command} was refused: ${why}`);
-      await this.chat.markTaken(key, act.messages);
-      await this.chat.appendEntry(key, {
-        key: `refused-${act.command}-${act.first}`,
-        role: 'planner',
-        text: `The ${act.command} was refused: ${why}`,
-        at: this.clock.iso(),
-        state: 'taken',
-      });
-    }
+  /** Sends the reply's command for the person. A refused command is written in the chat; its messages are taken. */
+  private async send(key: string, act: TurnAct): Promise<void> {
+    const why = await sendAct(this.commands, this.logger, key, act);
+    if (why === null) return;
+    await this.chat.markTaken(key, act.messages);
+    await this.chat.appendEntry(key, {
+      key: `refused-${act.command}-${act.first}`,
+      role: 'planner',
+      text: `The ${act.command} was refused: ${why}`,
+      at: this.clock.iso(),
+      state: 'taken',
+    });
   }
 }

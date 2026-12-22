@@ -12,7 +12,7 @@ import { stopReaches } from '../commands/stop-close';
 import { betweenPasses } from '../../steps/shared/epics/epic-between-passes';
 import type { PartDelivery } from '../merges/part-delivery';
 import type { Delivery } from '../../steps/shared/subtasks/subtask-ops';
-import type { StopHolder } from '../planner/stop-holder';
+import type { StopHolder } from '../planner/stops/stop-holder';
 
 /** The document of an epic that lists, one task key a line, the tasks its Stop stopped. Empty once a Resume used it. */
 const EPIC_STOPPED_TASKS = 'epic_stopped_tasks';

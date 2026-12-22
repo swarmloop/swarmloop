@@ -21,7 +21,7 @@ import { EventFacts } from './facts/event-facts';
 import { plannerDatabase } from './planner.spec-helpers';
 import { RunFacts } from './facts/run-facts';
 import { RunReasons } from './facts/run-reason';
-import { StopFacts } from '../../planner/stop-facts';
+import { StopFacts } from '../../planner/stops/stop-facts';
 
 /** The facts of a turn's events, read from the real repositories of `app` and the code host `host`. */
 export function eventFactsOf(app: { get<T>(token: new (...args: never[]) => T): T }, host: RepositoryHost): EventFacts {

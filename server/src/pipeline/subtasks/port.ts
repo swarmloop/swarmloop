@@ -47,7 +47,7 @@ import { RunRetention } from '../housekeeping/run-retention';
 import { SubtaskWorktrees } from './worktrees';
 import { SubtaskAsks } from './asks';
 import { PlannerChain } from '../planner/chain';
-import { StopHolder } from '../planner/stop-holder';
+import { StopHolder } from '../planner/stops/stop-holder';
 import { SubtaskMergeRecord } from './merge-record';
 import { SubtaskRebases } from './rebases';
 import { SubtaskRequestCloser } from '../../steps/shared/subtasks/subtask-requests-close';

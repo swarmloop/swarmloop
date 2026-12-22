@@ -1,11 +1,11 @@
 import { join } from 'path';
 import { writeFileSync } from 'fs';
-import { checkOutputPath } from '../../core/output/check-output';
-import { CheckCommandRepository } from '../../history/commands/check-command.repository';
-import { repositoryVisit } from '../../history/repository.spec-helpers';
-import { VisitRepository } from '../../history/visits/visit.repository';
-import { copyMainWithOrigin, git } from '../../testing/git-fixture';
-import { plannerFacts, stopFactsOf } from '../backlog/planner/planner-facts.spec-helpers';
+import { checkOutputPath } from '../../../core/output/check-output';
+import { CheckCommandRepository } from '../../../history/commands/check-command.repository';
+import { repositoryVisit } from '../../../history/repository.spec-helpers';
+import { VisitRepository } from '../../../history/visits/visit.repository';
+import { copyMainWithOrigin, git } from '../../../testing/git-fixture';
+import { plannerFacts, stopFactsOf } from '../../backlog/planner/planner-facts.spec-helpers';
 import type { StopFacts } from './stop-facts';
 
 type Harness = Awaited<ReturnType<typeof plannerFacts>>;

@@ -5,7 +5,7 @@ import { REASON } from '../../contract/states/run-state';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { stoppedReason } from '../commands/stop-close';
 import { SubtaskWakes } from './wakes';
-import type { StopHolder } from '../planner/stop-holder';
+import type { StopHolder } from '../planner/stops/stop-holder';
 
 const RECORD = 'epic_stopped_tasks';
 

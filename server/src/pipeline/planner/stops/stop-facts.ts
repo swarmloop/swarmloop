@@ -1,13 +1,18 @@
 import { join } from 'node:path';
 import { Injectable } from '@nestjs/common';
-import { AppConfig } from '../../config/env/env';
-import type { RunEntity } from '../../history/entities';
-import { DocumentRepository } from '../../history/documents/document.repository';
-import { root } from '../../history/files/run-paths';
-import { storedState } from '../../history/run-state';
-import { headsOf } from '../../steps/shared/visits/visit-input';
-import { RunFacts } from '../backlog/planner/facts/run-facts';
-import { LOG_LINES, tail } from '../backlog/planner/facts/log-tail';
+import { AppConfig } from '../../../config/env/env';
+import type { RunEntity } from '../../../history/entities';
+import { DocumentRepository } from '../../../history/documents/document.repository';
+import { root } from '../../../history/files/run-paths';
+import { storedState } from '../../../history/run-state';
+import { headsOf } from '../../../steps/shared/visits/visit-input';
+import { RunFacts } from '../../backlog/planner/facts/run-facts';
+import { LOG_LINES, tail } from '../../backlog/planner/facts/log-tail';
+
+/** The key of the stop a run's visit writes: one per visit, so a visit's stop is written once and only its latest one acts. */
+export function stopKeyOf(runKey: string, visit: number | undefined): string {
+  return `stop:${runKey}:${visit ?? 'none'}`;
+}
 
 /** The facts of a run that ended and that its planner is told: the run, its step, its reason, the end of its log and the heads of its worktrees. */
 export interface StopFactsOf {
