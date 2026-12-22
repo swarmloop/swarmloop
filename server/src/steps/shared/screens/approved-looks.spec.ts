@@ -14,7 +14,10 @@ const PART = { id: 2, key: 'EPIC-1-a', parentRunId: 1 } as RunEntity;
 
 function setup(
   held: Record<string, string[]>,
-  plans: Record<string, { page: string; picture: string; scheme?: 'light' | 'dark' }[]>,
+  plans: Record<
+    string,
+    { page: string; picture: string; scheme?: 'light' | 'dark'; state?: string; width?: number; height?: number }[]
+  >,
 ) {
   const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: mkdtempSync(join(tmpdir(), 'swarmloop-looks-')) }));
   for (const [owner, names] of Object.entries(held)) {
@@ -95,6 +98,62 @@ describe('approvedLooks', () => {
       { page: 'backlogs', scheme: 'light', owner: 'EPIC-1', name: 'panel.png' },
     ]);
     expect((await approvedLooks(PART, deps, [])).map((look) => look.name)).toEqual(['far.png', 'panel.png']);
+  });
+
+  it('carries the state and the size of a drawn look to the run that names it', async () => {
+    const drawn = { page: 'backlogs', picture: '/work/brief/attachments/menu.png', scheme: 'dark' as const };
+    const deps = setup(
+      { 'EPIC-1': ['menu.png'] },
+      { 'EPIC-1': [{ ...drawn, state: 'menu-open', width: 390, height: 844 }] },
+    );
+    expect(await approvedLooks(EPIC, deps)).toEqual([
+      {
+        page: 'backlogs',
+        scheme: 'dark',
+        owner: 'EPIC-1',
+        name: 'menu.png',
+        state: 'menu-open',
+        width: 390,
+        height: 844,
+      },
+    ]);
+  });
+
+  it("carries the state and the size of an epic's drawn look to its part, seen at the epic's path", async () => {
+    const deps = setup(
+      { 'EPIC-1': ['open.png'] },
+      {
+        'EPIC-1': [
+          { page: 'backlogs', picture: '/work/brief/attachments/open.png', state: 'open', width: 1440, height: 900 },
+        ],
+      },
+    );
+    const looks = await approvedLooks(PART, deps);
+    expect(looks).toEqual([
+      { page: 'backlogs', scheme: 'light', owner: 'EPIC-1', name: 'open.png', state: 'open', width: 1440, height: 900 },
+    ]);
+    expect(lookPicturePath(PART, looks[0])).toBe('/work/brief/epics/EPIC-1/attachments/open.png');
+  });
+
+  it("gives a person's look no state, width or height key, and gives the look of a page no screens name", async () => {
+    const deps = setup(
+      { 'EPIC-1': ['look.png'] },
+      {
+        'EPIC-1': [
+          { page: 'backlogs', picture: '/work/brief/attachments/look.png' },
+          { page: 'new-page', picture: '/work/brief/attachments/look.png', state: 'open' },
+        ],
+      },
+    );
+    const looks = await approvedLooks(EPIC, deps);
+    expect(looks[0]).toStrictEqual({ page: 'backlogs', scheme: 'light', owner: 'EPIC-1', name: 'look.png' });
+    expect(looks[1]).toStrictEqual({
+      page: 'new-page',
+      scheme: 'light',
+      owner: 'EPIC-1',
+      name: 'look.png',
+      state: 'open',
+    });
   });
 
   it('drops a picture that is no file, and gives nothing for a run with no looks', async () => {

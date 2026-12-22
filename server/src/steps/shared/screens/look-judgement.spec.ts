@@ -268,6 +268,70 @@ describe('judgedLooks of a page with an approved picture', () => {
     expect(await judgedLooks({ config, runs, documents }, epic, mounts, ['run'])).toEqual([]);
   });
 
+  /** A picture file of the epic `PROJ-1`, written under its attachments; its path as the epic sees it. */
+  function attach(config: AppConfig, name: string): string {
+    mkdirSync(attachmentsDir(config, 'PROJ-1'), { recursive: true });
+    writeFileSync(join(attachmentsDir(config, 'PROJ-1'), name), 'png');
+    return `/work/brief/attachments/${name}`;
+  }
+
+  /** The documents of the epic `PROJ-1` whose plan names the given approved looks. */
+  function looksOf(approvedLooks: object[]): DocumentRepository {
+    const planResult = ARTIFACTS.planResult.format({
+      summary: [],
+      plan: ['Build it'],
+      questions: [],
+      approvedLooks,
+    } as never);
+    return documentsOf({ 'PROJ-1': { plan_result: planResult } });
+  }
+
+  it('pairs a picture that names no size at the first size, and a page-level render names no state', async () => {
+    const { config, mounts, runs, epic } = await epicWithLook();
+    const documents = looksOf([{ page: 'overview', picture: PICTURE }]);
+    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, ['overview']);
+    expect(looks[0]?.renders).toEqual([{ width: 1440, height: 900, scheme: 'light', path: PICTURE }]);
+    expect(looks[0]?.renders[0]).not.toHaveProperty('state');
+  });
+
+  it('pairs a drawn picture at its own width, height and scheme', async () => {
+    const { config, mounts, runs, epic } = await epicWithLook();
+    const drawn = attach(config, 'overview-drawn.png');
+    const documents = looksOf([{ page: 'overview', picture: drawn, scheme: 'dark', width: 390, height: 844 }]);
+    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, ['overview']);
+    expect(looks[0]?.renders).toEqual([{ width: 390, height: 844, scheme: 'dark', path: drawn }]);
+  });
+
+  it('carries the state of a state look onto its render, at the first size when it names no size', async () => {
+    const { config, mounts, runs, epic } = await epicWithLook();
+    const menu = attach(config, 'menu-open.png');
+    const documents = looksOf([{ page: 'overview', picture: menu, state: 'menu-open' }]);
+    const looks = await judgedLooks({ config, runs, documents }, epic, mounts, ['overview']);
+    expect(looks[0]?.renders).toEqual([{ width: 1440, height: 900, scheme: 'light', path: menu, state: 'menu-open' }]);
+  });
+
+  it('judges a page with a person picture, a drawn picture at its own size and a state look, in that order', async () => {
+    const { config, mounts, runs, epic } = await epicWithLook();
+    const drawn = attach(config, 'overview-drawn.png');
+    const menu = attach(config, 'menu-open.png');
+    const documents = looksOf([
+      { page: 'overview', picture: PICTURE },
+      { page: 'overview', picture: drawn, scheme: 'dark', width: 390, height: 844 },
+      { page: 'overview', picture: menu, state: 'menu-open' },
+    ]);
+    expect(await judgedLooks({ config, runs, documents }, epic, mounts, ['overview'])).toEqual([
+      {
+        page: 'overview',
+        pictures: [PICTURE, drawn, menu],
+        renders: [
+          { width: 1440, height: 900, scheme: 'light', path: PICTURE },
+          { width: 390, height: 844, scheme: 'dark', path: drawn },
+          { width: 1440, height: 900, scheme: 'light', path: menu, state: 'menu-open' },
+        ],
+      },
+    ]);
+  });
+
   it('keeps the mockup rule for a checked page that has no picture', async () => {
     const { config, mounts, documents, runs, epic, clone } = await epicWithLook();
     writeFileSync(join(clone, 'design', 'mockups', 'run.html'), '<h1>Run, wider</h1>');
