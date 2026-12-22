@@ -91,8 +91,9 @@ import { BacklogQueries } from './backlog/queries';
 import { BacklogSummaries } from './backlog/summaries';
 import { TaskFigures } from './backlog/task-figures';
 import { BacklogEvents } from './backlog/events';
-import { StopFacts } from './planner/stop-facts';
-import { StopHolder } from './planner/stop-holder';
+import { StopFacts } from './planner/stops/stop-facts';
+import { StopHolder } from './planner/stops/stop-holder';
+import { HeldTurn } from './planner/stops/held-turn';
 import { BacklogMerge } from './backlog/main/merge';
 import { BlockedParts } from './backlog/main/blocked-parts';
 import { EpicMainMoves } from './backlog/main/epic-main-moves';
@@ -220,6 +221,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     QuestionHolds,
     QuestionPassOn,
     PlannerTurns,
+    HeldTurn,
     PlannerOwnTurn,
     PlanConversation,
     BacklogActionSupport,

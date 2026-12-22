@@ -15,7 +15,7 @@ type TurnPassResult = { step: StepName } | { again: StepOptions } | { message: s
 
 /**
  * Between two steps, the planner takes what waits for it, one turn at a time in the order it came: a person's message,
- * and the question of a step that waits for the answer. A plan a message changed goes to plan-improve, and the flow
+ * the question of a step that waits for the answer, and a stop of a run it holds. A plan a message changed goes to plan-improve, and the flow
  * goes on from there as after any return. Otherwise the run goes on as it was. A turn the door refuses for the same
  * input leaves the run waiting and asks the planners' chain one level above the planner whose turn was refused.
  */
@@ -35,11 +35,12 @@ export class PlannerTurnPass {
     // An escalation the plan step's own visit wrote waits at the step the drive would run next.
     if (await turns.raise(run)) return null;
     for (let next = await turns.next(run, declined); next; next = await turns.next(run, declined)) {
-      if (next === 'question' || next === 'answer') {
+      if (next === 'question' || next === 'answer' || next === 'stop') {
         this.door.takeRefusal(key);
         try {
           if (next === 'question') await turns.answer(key, declined);
-          else await turns.settle(key, declined);
+          else if (next === 'answer') await turns.settle(key, declined);
+          else await turns.hold(key, declined);
         } catch (error) {
           if (isHostOutage(error)) return this.hostDown(key, error);
           throw error;

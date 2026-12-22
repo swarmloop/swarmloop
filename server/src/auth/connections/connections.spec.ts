@@ -481,7 +481,8 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
     failing = false;
     await app.app.get(Reconciler).resumeWaits();
     await app.settled();
-    expect((await stateOf()).state).not.toBe('waiting');
+    // The run left its GIT_AUTH wait. Its implement has no steps here, so the planner of the failed run passes it on.
+    expect((await stateOf()).stateReason?.code).not.toBe('GIT_AUTH');
   });
 
   it('keeps every token and secret out of every stored file and table of a fixture run', async () => {
