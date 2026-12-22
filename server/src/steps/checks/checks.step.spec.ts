@@ -1,9 +1,11 @@
 import 'reflect-metadata';
-import { mkdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { returns } from '../../api/run-view/flow/flow';
+import { ARTIFACTS } from '../contract/artifacts';
+import { attachmentsDir, checkFilesDir, imagesDir } from '../../history/files/run-paths';
 import { ChecksStopped } from '../../environment/checks/check-pool';
 import { EnvironmentService } from '../../environment/environment.service';
 import { RequiredCheckFailed, RequiredCheckRepeated } from '../../environment/project/environments';
@@ -267,11 +269,31 @@ describe('checks step', () => {
       },
     };
 
-    /** A booted run whose branch names screens and changes `changed`, whose brief asked to check `pages`, with the checks passing. */
-    async function screensRun(key: string, changed: string, pages: string[] = ['overview']) {
+    type Look = { page: string; picture: string; state?: string; width?: number; height?: number };
+
+    /**
+     * A booted run whose branch names screens and changes `changed`, whose brief asked to check `pages`, with the checks
+     * passing. A run given `looks` has a plan result that approves them, with their picture in the run's attachments.
+     */
+    async function screensRun(key: string, changed: string, pages: string[] = ['overview'], looks: Look[] = []) {
       const booting = await booted(key);
       const run = (await booting.runs.findRun(key))!;
       await booting.app.get(DocumentRepository).putDocument(run, 'check_pages', JSON.stringify(pages));
+      if (looks.length > 0) {
+        const config = booting.app.get(AppConfig);
+        mkdirSync(attachmentsDir(config, key), { recursive: true });
+        writeFileSync(join(attachmentsDir(config, key), 'look.png'), 'png');
+        const planResult = ARTIFACTS.planResult.format({
+          summary: [],
+          plan: ['Do it'],
+          questions: [],
+          contract: [],
+          tasks: [],
+          keep: [],
+          approvedLooks: looks,
+        });
+        await booting.app.get(DocumentRepository).putDocument(run, ARTIFACTS.planResult.kind, planResult);
+      }
       const tree = join(booting.root, 'worktrees', key, 'billing-api');
       writeFileSync(join(tree, '.swarmloop.json'), JSON.stringify(manifest));
       mkdirSync(join(tree, changed, '..'), { recursive: true });
@@ -367,6 +389,73 @@ describe('checks step', () => {
           { repo: 'billing-api', command: 'mockups', tail: 'design/mockups/overview.html' },
         ]);
         expect(check).not.toHaveBeenCalled();
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('returns to implement with a failed check named looks when a state look has no screenshot of the browser test', async () => {
+      const look = {
+        page: 'overview',
+        picture: '/work/brief/attachments/look.png',
+        state: 'menu-open',
+        width: 20,
+        height: 10,
+      };
+      const { app, runs } = await screensRun('PROJ-217', 'src/overview/page.ts', ['overview'], [look]);
+      try {
+        await app.get(PipelineService).step('checks', 'PROJ-217');
+        const run = (await runs.findRun('PROJ-217'))!;
+        expect([run.currentStep, run.attemptsChecks]).toEqual(['implement', 1]);
+        const issues = JSON.parse((await app.get(DocumentRepository).latestBody('PROJ-217', 'issues')) ?? '[]');
+        expect(issues[0].body).toContain('looks/overview/menu-open-20x10-light.png');
+        expect(issues[0].body).toContain("browser test saves a state's screenshot in its check's artifacts folder");
+        expect(issues[0].failed).toEqual([
+          {
+            repo: 'billing-api',
+            command: 'looks',
+            tail: expect.stringContaining('looks/overview/menu-open-20x10-light.png'),
+          },
+        ]);
+        const capturedPage = join(imagesDir(app.get(AppConfig), 'PROJ-217'), 'checks', '1', 'overview-20x10-light.png');
+        expect(existsSync(capturedPage)).toBe(true);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('goes on to code-review when a page look has its page screenshot in this round', async () => {
+      const look = { page: 'overview', picture: '/work/brief/attachments/look.png' };
+      const { app, runs } = await screensRun('PROJ-218', 'src/overview/page.ts', ['overview'], [look]);
+      try {
+        await app.get(PipelineService).step('checks', 'PROJ-218');
+        expect((await runs.findRun('PROJ-218'))?.currentStep).toBe('code-review');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it("goes on to code-review when a state look's screenshot is in the browser test's attempt", async () => {
+      const look = {
+        page: 'overview',
+        picture: '/work/brief/attachments/look.png',
+        state: 'menu-open',
+        width: 20,
+        height: 10,
+      };
+      const { app, runs } = await screensRun('PROJ-219', 'src/overview/page.ts', ['overview'], [look]);
+      try {
+        const shot = join(
+          checkFilesDir(app.get(AppConfig), 'PROJ-219'),
+          '1',
+          'billing-api',
+          '1',
+          'looks/overview/menu-open-20x10-light.png',
+        );
+        mkdirSync(join(shot, '..'), { recursive: true });
+        writeFileSync(shot, 'png');
+        await app.get(PipelineService).step('checks', 'PROJ-219');
+        expect((await runs.findRun('PROJ-219'))?.currentStep).toBe('code-review');
       } finally {
         await app.close();
       }
