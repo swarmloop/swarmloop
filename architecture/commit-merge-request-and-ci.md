@@ -18,6 +18,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   One rule in `steps/shared/ci-outage` serves this step and the reading of main's CI.
   A failed CI job runs once more on the same commit, with the same matrix values, when a job of its matrix (one whose name differs only in a bracketed part, as `server-test-seeds (1)`) passed on that commit, or when its log names no file the run changed.
   That re-run is the one re-run of a failed CI job: it goes through the same re-run as an outage (`steps/shared/ci-outage`), without its pauses.
+  It runs once per commit and failed jobs, read from the latest failed pipeline log (`pipeline_log`, with each job's pipeline id): a new commit or other failed jobs run once more.
   A pass is recorded flaky by the one flaky recorder, and the run goes on.
   A second failure returns the run to implement with the trace, as below.
   A Resume of a run whose last CI run failed starts that run's failed jobs again on the same commit, instead of reading the old result.
