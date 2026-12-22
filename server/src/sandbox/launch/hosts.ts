@@ -2,6 +2,7 @@ import { isIP } from 'net';
 import { rawEnv } from '../../config/env/process-env';
 import { codeHostAdapters } from '../../integrations/code-host/adapters';
 import { RUNTIME_NAMES, runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
+import { issueTrackerAdapters } from '../../integrations/issue-tracker/issue-tracker.registry';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', 'host.docker.internal']);
 export const REGISTRIES = new Set([
@@ -92,9 +93,10 @@ export function hostRefusal(host: string, kind: 'setup' | 'agent', origins: read
   if ([...MODEL_HOSTS].some((rule) => matchesHost(rule, host))) {
     return 'is a model API host';
   }
-  const trusted = [...codeHostAdapters().map((adapter) => env[adapter.baseKey]), env.JIRA_BASE_URL].map((url) =>
-    remoteHost(url ?? ''),
-  );
+  const trusted = [
+    ...codeHostAdapters().map((adapter) => env[adapter.baseKey]),
+    ...issueTrackerAdapters().map((adapter) => env[adapter.baseKey]),
+  ].map((url) => remoteHost(url ?? ''));
   if ([...codeHostAdapters().map((adapter) => adapter.publicHost), ...trusted, ...origins].includes(host)) {
     return 'is a code host';
   }

@@ -31,4 +31,15 @@ describe('the open items of an epic at implement', () => {
 
     expect(items.map((item) => item.id)).toEqual([lines[0], lines[2]]);
   });
+
+  it('offers a pending url as a paste item and leaves a ticket url out', () => {
+    const requirements = { currentStep: 'requirements' } as RunEntity;
+    const pending = (url: string): DocumentEntity[] =>
+      [{ kind: 'pending', body: JSON.stringify({ url }) }] as DocumentEntity[];
+
+    expect(openItems(requirements, pending('https://example.test/browse/PROJ-3'), [])).toEqual([]);
+    expect(openItems(requirements, pending('https://figma.example/1'), [])).toEqual([
+      { kind: 'paste', id: 'https://figma.example/1', label: 'https://figma.example/1', answer: '' },
+    ]);
+  });
 });

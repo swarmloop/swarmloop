@@ -46,6 +46,5 @@ export interface IssueBundle {
   comments: IssueNote[];
   attachments: IssueFile[];
   links: IssueLink[];
-  confluence: IssuePage[];
   pages: IssuePage[];
 }
