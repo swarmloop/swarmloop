@@ -174,6 +174,7 @@ describe('AgentDoor', () => {
       expect(refusals).toEqual([error.message]);
       expect(error.reasonCode).toBe(REASON.sameInput);
       expect(error.startLevel).toBe(1);
+      expect(error.message).toBe('Not started again: same input as visit 1; asked the person who started the run');
       expect(error.question?.text).toContain('Which retry policy?');
       expect(refusedRoute(error)).toEqual({ to: 'wait', code: REASON.sameInput, reason: error.message });
       expect(door.takeRefusal('proj-1')).toMatchObject({ startLevel: 1, question: { from: 'plan' } });

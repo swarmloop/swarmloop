@@ -13,6 +13,7 @@ import { AgentCallTextRepository } from '../history/agent-calls/agent-call-text.
 import type { AgentLauncher } from '../steps/shared/agent-start/agent-launcher';
 import { SpendLimit } from '../steps/shared/limits/spend-limit';
 import { TurnInput } from '../steps/shared/visits/turn-input';
+import { QuestionHolds } from '../steps/shared/questions/question-holds';
 
 /** Anything that finds the app's providers: the application a spec booted. */
 interface Providers {
@@ -37,6 +38,7 @@ export function doorAround(
     app.get(TurnInput),
     app.get(AgentCallTextRepository),
     app.get(AgentStepRepository),
+    app.get(QuestionHolds),
   );
 }
 

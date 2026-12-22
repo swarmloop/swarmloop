@@ -16,8 +16,9 @@ type TurnPassResult = { step: StepName } | { again: StepOptions } | { message: s
 /**
  * Between two steps, the planner takes what waits for it, one turn at a time in the order it came: a person's message,
  * the question of a step that waits for the answer, and a stop of a run it holds. A plan a message changed goes to plan-improve, and the flow
- * goes on from there as after any return. Otherwise the run goes on as it was. A turn the door refuses for the same
- * input leaves the run waiting and asks the planners' chain one level above the planner whose turn was refused.
+ * goes on from there as after any return. Otherwise the run goes on as it was. An answer or a stop turn the door refuses
+ * for the same input leaves the run waiting and asks the planners' chain one level above the planner whose turn was
+ * refused. A question turn the door refuses is escalated by its turn itself, so it does not go up the chain.
  */
 export class PlannerTurnPass {
   constructor(
@@ -46,7 +47,7 @@ export class PlannerTurnPass {
           throw error;
         }
         const refusal = this.door.takeRefusal(key);
-        if (refusal) return this.refused(key, refusal);
+        if (refusal && next !== 'question') return this.refused(key, refusal);
         continue;
       }
       const outcome = await turns.take(key, () => this.planStep(key), declined);
