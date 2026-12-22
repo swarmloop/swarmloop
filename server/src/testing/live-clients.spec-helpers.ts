@@ -240,7 +240,8 @@ export class HeldRunPage {
     socket.on('events', (entry: LiveEvents) => {
       if (entry.key === this.key) this.events.push(entry);
     });
-    socket.on('connect', () => socket.emit('watch', this.key));
+    // A reconnect's whole page is applied before a pass ends: the ack comes after the page on the same socket.
+    socket.on('connect', () => void track(acknowledged(socket, 'watch', this.key)));
     await connect(socket);
     await pass();
     return socket;
@@ -290,6 +291,18 @@ export async function connect(socket: Socket): Promise<void> {
     socket.once('done', () => resolve());
     socket.once('connect_error', reject);
     socket.connect();
+  });
+}
+
+/** Emits a message with its acknowledgement; it returns when the ack comes, or when the socket disconnects first. */
+function acknowledged(socket: Socket, name: string, query: unknown): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const settle = () => {
+      socket.off('disconnect', settle);
+      resolve();
+    };
+    socket.once('disconnect', settle);
+    socket.emit(name, query, settle);
   });
 }
 
