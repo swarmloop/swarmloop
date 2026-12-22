@@ -104,9 +104,16 @@ for (const size of SIZES) {
       await expectNothingCut(page, size);
 
       const card = page.getByTestId('board-card');
+      await expect(card).toBeVisible();
       const cardBox = await card.boundingBox();
       expect(await card.evaluate((element) => getComputedStyle(element).borderTopWidth)).toBe('1px');
-      for (const inner of [page.locator('[data-phase-grid]'), page.locator('[data-testid="return-lines"] path')]) {
+      const phaseGrid = page.locator('[data-phase-grid]');
+      // The first path of the return lines is the arrowhead inside <defs>, which is never drawn;
+      // the named wait is on the drawn line, the same svg, before that read.
+      const returnLine = page.locator('[data-testid="return-lines"] path');
+      await expect(phaseGrid.first()).toBeVisible();
+      await expect(page.locator('[data-testid="return-lines"] path[data-return]').first()).toBeVisible();
+      for (const inner of [phaseGrid, returnLine]) {
         const box = await inner.first().boundingBox();
         expect(box).not.toBeNull();
         expect(box!.x).toBeGreaterThanOrEqual(cardBox!.x);
@@ -135,14 +142,8 @@ for (const size of SIZES) {
       const heading = await headingButton.boundingBox();
       const chart = await chartImage.boundingBox();
       expect(heading!.y + heading!.height).toBeLessThanOrEqual(chart!.y);
-      if (await page.getByRole('region', { name: 'Images' }).count()) {
-        const strip = await page.getByRole('region', { name: 'Images' }).boundingBox();
-        await expect(page.getByText('Now', { exact: true })).toBeVisible();
-        const now = await page.getByText('Now', { exact: true }).boundingBox();
-        const box = await resources.boundingBox();
-        expect(strip!.y).toBeGreaterThanOrEqual(now!.y);
-        expect(strip!.y + strip!.height).toBeLessThanOrEqual(box!.y + 1);
-      }
+      await expect(page.getByText('Now', { exact: true })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Images' })).toHaveCount(0);
 
       const captionText = startedFigure(page).getByText(/^by /);
       await expect(captionText).toBeVisible();
