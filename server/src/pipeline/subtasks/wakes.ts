@@ -12,6 +12,7 @@ import { stopReaches } from '../commands/stop-close';
 import { betweenPasses } from '../../steps/shared/epics/epic-between-passes';
 import type { PartDelivery } from '../merges/part-delivery';
 import type { Delivery } from '../../steps/shared/subtasks/subtask-ops';
+import type { StopHolder } from '../planner/stop-holder';
 
 /** The document of an epic that lists, one task key a line, the tasks its Stop stopped. Empty once a Resume used it. */
 const EPIC_STOPPED_TASKS = 'epic_stopped_tasks';
@@ -32,6 +33,7 @@ export class SubtaskWakes {
     private readonly documents: DocumentRepository,
     private readonly logger: Logger,
     private readonly deliveries: PartDelivery,
+    private readonly holder?: StopHolder,
   ) {}
 
   /**
@@ -87,16 +89,26 @@ export class SubtaskWakes {
     }
   }
 
-  /** Sends the parent of a subtask a `resume`, so its next pass sees the subtask as it is now. */
+  /** Holds the run that left running with its nearest planner, then sends the parent of a subtask a `resume`, so its next pass sees the subtask as it is now. */
   async notifyParent(key: string, idempotencyKey?: string): Promise<void> {
     try {
       const run = await this.runs.findRun(key);
+      if (run) await this.holdRun(run);
       const parent = run && isSubtask(run) ? await this.runs.findById(run.parentRunId as number) : null;
       if (run && parent && this.passDue(parent)) {
         await this.resumeParent(parent, idempotencyKey ?? `subtask-${run.key}-${run.revision}`);
       }
     } catch (error) {
       this.logger.warn(`parent of ${key} was not told: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** Gives the run to its nearest planner. A failure is logged here, not raised, so the parent of the run is still told. */
+  private async holdRun(run: RunEntity): Promise<void> {
+    try {
+      await this.holder?.hold(run);
+    } catch (error) {
+      this.logger.warn(`${run.key} was not held: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

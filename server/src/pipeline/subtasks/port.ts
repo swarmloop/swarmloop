@@ -4,7 +4,6 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { repoNames } from '../../git/repo-names';
-import { parseMergeRequests } from '../../steps/merge-request/record';
 import { commitMessage, summaryForBranch } from '../../git/naming/git-names';
 import { storedBranch } from '../../git/naming/stored-branch';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
@@ -42,11 +41,13 @@ import { RunRebase } from '../../steps/run-rebase';
 import { CommandService } from '../commands/command.service';
 import { StartGate } from '../commands/start-gate';
 import { SubtaskWakes } from './wakes';
+import { mergeRequestsOf } from './merge-requests';
 import { SubtaskEnd } from './end';
 import { RunRetention } from '../housekeeping/run-retention';
 import { SubtaskWorktrees } from './worktrees';
 import { SubtaskAsks } from './asks';
 import { PlannerChain } from '../planner/chain';
+import { StopHolder } from '../planner/stop-holder';
 import { SubtaskMergeRecord } from './merge-record';
 import { SubtaskRebases } from './rebases';
 import { SubtaskRequestCloser } from '../../steps/shared/subtasks/subtask-requests-close';
@@ -99,6 +100,7 @@ export class SubtaskPort extends SubtaskOps {
     @Optional() private readonly closer?: SubtaskRequestCloser,
     @Optional() retention?: RunRetention,
     @Optional() holds?: QuestionHolds,
+    @Optional() holder?: StopHolder,
   ) {
     super();
     this.worktrees = new SubtaskWorktrees(
@@ -134,7 +136,7 @@ export class SubtaskPort extends SubtaskOps {
       holds,
     );
     this.mergeRecord = new SubtaskMergeRecord(runs, documents, clock, reportRefresh, this.logger);
-    this.wakes = new SubtaskWakes(runs, commands, gate, visits, documents, this.logger, this.asks.deliveries);
+    this.wakes = new SubtaskWakes(runs, commands, gate, visits, documents, this.logger, this.asks.deliveries, holder);
     this.rebases = new SubtaskRebases(
       runs,
       documents,
@@ -278,18 +280,8 @@ export class SubtaskPort extends SubtaskOps {
     return this.wakes.resume(run);
   }
 
-  override async mergeRequests(run: RunEntity): Promise<SubtaskMergeRequest[]> {
-    const body = await this.documents.latestBody(run.key, ARTIFACTS.mergeRequest.kind);
-    if (!body?.trim()) return [];
-    const names = repoNames((await this.documents.latestBody(run.key, ARTIFACTS.repos.kind)) ?? '');
-    const records = parseMergeRequests(body);
-    const positional = records.length === names.length;
-    const projects = positional ? [] : await Promise.all(names.map((name) => this.worktrees.projectOf(run, name)));
-    return records.map((record, index) => ({
-      repo: (positional ? names[index] : names[projects.indexOf(record.project)]) ?? record.project,
-      project: record.project,
-      iid: record.iid,
-    }));
+  override mergeRequests(run: RunEntity): Promise<SubtaskMergeRequest[]> {
+    return mergeRequestsOf(this.documents, this.worktrees, run);
   }
 
   override async branchOf(run: RunEntity): Promise<string> {
