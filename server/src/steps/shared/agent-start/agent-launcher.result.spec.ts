@@ -18,6 +18,8 @@ import type { KillReason } from '../../../agent/limits/limits';
 import { HOST_RETRY_MS } from '../../../integrations/http';
 import { BlockAgentRunner, emptyResult } from '../../../testing/result-answer';
 import type { ScriptedAnswer } from '../../../testing/result-answer';
+import { AgentStoppedFromOutside } from '../visits/stopped-from-outside';
+import { agentFailure } from './agent-result';
 
 const definition = defineResult(
   'sample',
@@ -186,17 +188,22 @@ function outageTry(killReason: KillReason | null = null): AgentRunResult {
   };
 }
 
-/** A launcher over a runner that returns these results in order, and the prompts it saw. */
-function launcherOfResults(results: AgentRunResult[]) {
+/**
+ * A launcher over a runner that returns these results in order, and the prompts it saw. `whileRunning` runs inside each
+ * launch, before its result comes back, to act on the run's stop.
+ */
+function launcherOfResults(results: AgentRunResult[], whileRunning?: (runStop: RunStop) => void) {
   const prompts: string[] = [];
+  const runStop = new RunStop();
   const agent = {
     run: (input: AgentRunInput) => {
       prompts.push(input.prompt);
+      whileRunning?.(runStop);
       const next = results.shift();
       return next ? Promise.resolve(next) : Promise.reject(new Error('unexpected launch'));
     },
   } as unknown as AgentProcessRunner;
-  return { launcher: new AgentLauncher(agent, new RunStop(), memoryAgentSteps()), prompts };
+  return { launcher: new AgentLauncher(agent, runStop, memoryAgentSteps()), prompts, runStop };
 }
 
 describe('AgentLauncher model host outage', () => {
@@ -235,5 +242,34 @@ describe('AgentLauncher model host outage', () => {
     expect(failure).toBeInstanceOf(ModelHostUnavailable);
     expect((failure as ModelHostUnavailable).result.killReason).toBe('idle');
     expect(prompts).toHaveLength(1);
+  });
+});
+
+/** A launch that ends by a signal no kill of ours explains: nothing answered, and the exit code of the signal. */
+function signalTry(signal: string, exitCode: number): AgentRunResult {
+  return { ...emptyResult('time', exitCode, 1, FINISHED), killReason: null, signal };
+}
+
+describe('AgentLauncher signal end', () => {
+  it('throws AgentStoppedFromOutside with its next try for a launch ended by SIGHUP, and sends no follow-up', async () => {
+    const { launcher, prompts } = launcherOfResults([signalTry('SIGHUP', 129)]);
+    const failure = (await launcher.launch(requestOf()).catch((error: unknown) => error)) as AgentStoppedFromOutside;
+    expect(failure).toBeInstanceOf(AgentStoppedFromOutside);
+    expect(failure.message).toContain('stopped from outside by SIGHUP');
+    expect(Date.parse(failure.retryAt)).toBeGreaterThan(Date.parse(FINISHED));
+    expect(prompts).toHaveLength(1);
+  });
+
+  it('resolves a launch killed by its own time limit, and agentFailure names the kill', async () => {
+    const { launcher, prompts } = launcherOfResults([emptyResult('time', 143, 1, FINISHED)]);
+    const launched = await launcher.launch(requestOf());
+    expect(agentFailure(launched, 'plan', 'agent')).toBe('process killed: time');
+    expect(prompts).toHaveLength(1);
+  });
+
+  it('does not throw for a launch a person stopped, and returns the signal it ended with', async () => {
+    const { launcher } = launcherOfResults([signalTry('SIGTERM', 143)], (runStop) => runStop.halt('K-1'));
+    const launched = await launcher.launch(requestOf());
+    expect(launched.signal).toBe('SIGTERM');
   });
 });

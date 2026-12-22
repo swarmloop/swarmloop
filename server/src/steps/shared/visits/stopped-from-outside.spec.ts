@@ -8,12 +8,12 @@ function ended(signal?: string): AgentRunResult {
 }
 
 describe('stoppedFromOutside', () => {
-  it.each(['SIGTERM', 'SIGKILL'])('is true for %s', (signal) => {
+  it.each(['SIGTERM', 'SIGKILL', 'SIGHUP', 'SIGSEGV'])('is true for %s', (signal) => {
     expect(stoppedFromOutside(ended(signal))).toBe(true);
   });
 
-  it.each(['SIGSEGV', undefined])('is false for %s', (signal) => {
-    expect(stoppedFromOutside(ended(signal))).toBe(false);
+  it('is false with no signal', () => {
+    expect(stoppedFromOutside(ended(undefined))).toBe(false);
   });
 });
 
