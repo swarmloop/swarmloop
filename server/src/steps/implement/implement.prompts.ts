@@ -14,6 +14,7 @@ import { answerSection } from './asking/question';
 import { RENDER_REQUESTS_PER_VISIT } from '../shared/screens/render-rounds';
 import type { RenderOffer } from './screen-renders';
 import { briefFolderPath } from '../../core/files/brief-folders';
+import { lookLabel, NO_SCREENSHOT } from '../shared/screens/look-pairs';
 
 /** The planner's answer to a conflict question, as the lines that end a conflict prompt's body. */
 function answerLines(answer: PlanChatEntry | null | undefined): string[] {
@@ -123,27 +124,21 @@ function renderLines(offer: Pick<RenderOffer, 'pages' | 'references' | 'looks'>)
   ];
 }
 
-/** What a pass is told of a page it builds from a mockup its own plan drew or from an approved picture: that page's look is judged against it. */
+/** What a pass is told of the pages it builds from approved pictures: each render is held against its picture and its screenshot. */
 function lookLines(looks: RenderOffer['looks']): string[] {
-  if (looks.length === 0) {
+  const renders = looks.flatMap(({ page, renders: pageRenders }) =>
+    pageRenders.map(
+      (render) =>
+        `- ${lookLabel(page, render)}: approved picture ${render.path}; screenshot ${render.screenshot ?? NO_SCREENSHOT}`,
+    ),
+  );
+  if (renders.length === 0) {
     return [];
   }
-  const pictured = looks.some((look) => look.pictures);
   return [
-    pictured
-      ? 'This change builds these pages from a mockup its plan drew or from a picture the person approved, so their look is judged against it:'
-      : 'This change builds these pages from a mockup its plan drew, so their look is judged against it:',
-    ...looks.flatMap(({ page, renders, pictures }) =>
-      renders.length > 0
-        ? renders.map(
-            (render) =>
-              `- ${page}, ${render.width}x${render.height}, ${render.scheme}: ${pictures ? 'approved picture' : 'mockup render'} ${render.path}`,
-          )
-        : [`- ${page}: the mockup has no render yet`],
-    ),
-    pictured
-      ? 'Compare each render with the mockup render or the approved picture of the same size and scheme by look, as the Screens section of your skill says; correct every visible difference.'
-      : 'Compare each render with the mockup render of the same size and scheme by look, as the Screens section of your skill says; the data is the same and one renderer draws both, so correct every visible difference.',
+    'This change builds these pages from approved pictures, so their look is judged against them:',
+    ...renders,
+    'Compare each render with the approved picture of the same size and scheme by look, as the Screens section of your skill says, and correct every visible difference.',
   ];
 }
 

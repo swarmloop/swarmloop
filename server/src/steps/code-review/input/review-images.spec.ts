@@ -4,7 +4,7 @@ import { join } from 'path';
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
-import { attachmentsDir, imagesDir } from '../../../history/files/run-paths';
+import { attachmentsDir, checkFilesDir, imagesDir } from '../../../history/files/run-paths';
 import { git } from '../../../testing/git-fixture';
 import { reviewImages } from './review-images';
 
@@ -64,26 +64,18 @@ describe('reviewImages', () => {
     expect(section?.body).not.toContain('notes.txt');
   });
 
-  it('pairs each screenshot of a page judged by look with the mockup render of the same size', async () => {
+  it('pairs each size of a page with its approved picture and the screenshot of that size in the latest round, or says there is none', async () => {
     const images = imagesDir(config, 'R-4');
     touch(images, 'checks/1/overview-20x10-light.png');
     touch(images, 'checks/2/overview-20x10-light.png');
+    const picture = '/work/brief/epics/EPIC-1/attachments/overview.png';
     const looks = [
       {
         page: 'overview',
+        pictures: [picture],
         renders: [
-          {
-            width: 20,
-            height: 10,
-            scheme: 'light' as const,
-            path: '/work/brief/images/plan/3/mockup-overview-20x10-light.png',
-          },
-          {
-            width: 390,
-            height: 844,
-            scheme: 'light' as const,
-            path: '/work/brief/images/plan/3/mockup-overview-390x844-light.png',
-          },
+          { width: 20, height: 10, scheme: 'light' as const, path: picture },
+          { width: 390, height: 844, scheme: 'light' as const, path: picture },
         ],
       },
     ];
@@ -91,12 +83,35 @@ describe('reviewImages', () => {
     const lines = section?.body.split('\n') ?? [];
     expect(lines).toEqual(
       expect.arrayContaining([
-        '- overview, 20x10, light: /work/brief/images/checks/2/overview-20x10-light.png against the mockup render /work/brief/images/plan/3/mockup-overview-20x10-light.png',
-        '- overview, 390x844, light: no screenshot in the latest round against the mockup render /work/brief/images/plan/3/mockup-overview-390x844-light.png',
+        `- overview, 20x10, light: /work/brief/images/checks/2/overview-20x10-light.png against the approved picture ${picture}`,
+        `- overview, 390x844, light: no screenshot in the latest checks round against the approved picture ${picture}`,
       ]),
     );
     expect(section?.body).toContain('every visible difference is a return');
     expect(section?.body).toContain('region by region, or that nothing does');
+  });
+
+  it('pairs a state picture with the state screenshot of the check files, and says when that file is missing', async () => {
+    touch(imagesDir(config, 'R-9'), 'checks/1/overview-20x10-light.png');
+    touch(checkFilesDir(config, 'R-9'), '1/web/1/looks/overview/menu-20x10-light.png');
+    const picture = '/work/brief/attachments/menu.png';
+    const looks = [
+      {
+        page: 'overview',
+        pictures: [picture],
+        renders: [
+          { width: 20, height: 10, scheme: 'light' as const, state: 'menu', path: picture },
+          { width: 20, height: 10, scheme: 'light' as const, state: 'drawer', path: picture },
+        ],
+      },
+    ];
+    const section = await reviewImages(config, 'R-9', mountWith('state', {}), looks);
+    expect(section?.body.split('\n')).toEqual(
+      expect.arrayContaining([
+        `- overview, menu, 20x10, light: /work/brief/images/check-files/1/web/1/looks/overview/menu-20x10-light.png against the approved picture ${picture}`,
+        `- overview, drawer, 20x10, light: no screenshot in the latest checks round against the approved picture ${picture}`,
+      ]),
+    );
   });
 
   it('pairs the screenshot of a page with an approved picture at its first size, and judges it strictly by its place in the epic', async () => {

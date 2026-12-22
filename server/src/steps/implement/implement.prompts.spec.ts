@@ -139,18 +139,43 @@ describe('the render lines of the implement prompt', () => {
     expect(prompt).toContain('`render`');
   });
 
-  it('name the mockup render of each size and scheme of a page judged by look, and ask to correct every visible difference', () => {
-    const mockup = '/work/brief/images/plan/2/mockup-overview-1440x900-light.png';
+  it('name the approved picture and its screenshot of each size and scheme of a page judged by look, and ask to correct every visible difference', () => {
+    const picture = '/work/brief/attachments/overview.png';
+    const shot = '/work/brief/images/checks/2/overview-1440x900-light.png';
     const looks = [
-      { page: 'overview', renders: [{ width: 1440, height: 900, scheme: 'light' as const, path: mockup }] },
+      {
+        page: 'overview',
+        pictures: [picture],
+        renders: [{ width: 1440, height: 900, scheme: 'light' as const, path: picture, screenshot: shot }],
+      },
     ];
     const prompt = implementFollowUp('- a - files: src/a.ts', null, [], null, false, { ...offer, looks });
-    expect(prompt).toContain(`- overview, 1440x900, light: mockup render ${mockup}`);
+    expect(prompt).toContain(`- overview, 1440x900, light: approved picture ${picture}; screenshot ${shot}`);
     expect(prompt).toContain('correct every visible difference');
+    expect(prompt).not.toContain('mockup render');
+  });
+
+  it('name a state picture with its state, and a missing screenshot as missing', () => {
+    const picture = '/work/brief/attachments/overview-menu.png';
+    const looks = [
+      {
+        page: 'overview',
+        pictures: [picture],
+        renders: [
+          { width: 1440, height: 900, scheme: 'light' as const, state: 'menu', path: picture, screenshot: null },
+        ],
+      },
+    ];
+    const prompt = implementFollowUp('- a - files: src/a.ts', null, [], null, false, { ...offer, looks });
+    expect(prompt).toContain(
+      `- overview, menu, 1440x900, light: approved picture ${picture}; screenshot no screenshot in the latest checks round`,
+    );
   });
 
   it('add no look line when no page is judged by look, so the prompt is today’s', () => {
-    expect(implementFollowUp('- a', null, [], null, false, offer)).not.toContain('mockup render');
+    const prompt = implementFollowUp('- a', null, [], null, false, offer);
+    expect(prompt).not.toContain('approved picture');
+    expect(prompt).not.toContain('mockup render');
   });
 
   it('are absent without an offer, so the prompt is today’s', () => {

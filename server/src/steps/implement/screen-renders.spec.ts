@@ -162,6 +162,28 @@ describe('answerRenders', () => {
     expect(launches[0]?.prompt).toContain(`compare with the approved picture ${whole}, ${panel})`);
   });
 
+  it('names only the approved picture of the page beside its image, never the picture of a state of that page', async () => {
+    const page = '/work/brief/attachments/overview.png';
+    const state = '/work/brief/attachments/overview-menu.png';
+    const judged = {
+      ...offer,
+      looks: [
+        {
+          page: 'overview',
+          pictures: [page, state],
+          renders: [
+            { width: 20, height: 10, scheme: 'light' as const, path: page },
+            { width: 20, height: 10, scheme: 'light' as const, state: 'menu', path: state },
+          ],
+        },
+      ],
+    };
+    const { launches } = await run([{}], { render: ['overview'] }, judged);
+    const prompt = launches[0]?.prompt ?? '';
+    expect(prompt).toContain(`(overview, 20x10, light; compare with the approved picture ${page})`);
+    expect(prompt).not.toContain(`approved picture ${state}`);
+  });
+
   it('keeps the corrected checklist of an earlier result that a later result leaves out', async () => {
     const { value } = await run([{ summary: ['done'] }], { render: ['overview'], plan: ['- new item'] });
     expect(value.plan).toEqual(['- new item']);
