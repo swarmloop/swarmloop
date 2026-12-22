@@ -267,6 +267,7 @@ export async function plannerTurnsHarness(
     new TurnInput(chat),
     db.app.get(AgentCallTextRepository),
     db.app.get(AgentStepRepository),
+    holdServices(db.app, db.clock).holds,
   );
   const brief = { fixed: null as string | null };
   // The brief is a stand-in that names the turn's own items, so turns over other items differ; the follow-up is

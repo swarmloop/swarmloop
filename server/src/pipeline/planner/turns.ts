@@ -14,7 +14,14 @@ import { asksParentReason } from '../../steps/shared/starters/starter-exchange';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { readPlan } from '../../steps/plan/record';
 import { messageTurn } from './plan-chat-route';
-import { closeEscalation, escalateToPerson, escalationLine, isAsked, releaseAsked } from './escalation';
+import {
+  closeEscalation,
+  escalateToPerson,
+  escalationLine,
+  isAsked,
+  refusedEscalation,
+  releaseAsked,
+} from './escalation';
 import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { answered, renderAnswers } from '../../steps/shared/questions/answers';
 import { askPlanner, readPersonAnswer } from './question';
@@ -117,7 +124,8 @@ export class PlannerTurns implements OnModuleDestroy {
 
   /**
    * Answers the oldest question that waits, one turn at a time with the person's messages. True when the planner
-   * answered it. Otherwise the question stays, is added to `declined`, and the reason is logged: the step keeps waiting.
+   * answered it. A question the door refused goes up as the planner's escalation. Otherwise the question stays, is added
+   * to `declined`, and the reason is logged: the step keeps waiting.
    */
   async answer(key: string, declined: Set<string>): Promise<boolean> {
     const question = ((await this.chat?.pendingQuestions(key)) ?? []).find((entry) => !declined.has(entry.key));
@@ -132,6 +140,7 @@ export class PlannerTurns implements OnModuleDestroy {
       const outcome = await askPlanner(deps, run, question);
       if (outcome.kind === 'answered') declined.delete(question.key);
       else if (outcome.kind === 'escalated') await this.escalate(run, outcome.escalation);
+      else if (outcome.kind === 'refused' && outcome.sameInput) await this.escalateRefused(deps, run, question);
       else this.logger.warn(`${key}: the planner did not answer the question of ${question.from ?? 'a step'}`);
       return outcome.kind === 'answered';
     } finally {
@@ -184,6 +193,22 @@ export class PlannerTurns implements OnModuleDestroy {
     else if (this.runs) await releaseAsked(this.runs, this.holds, run.key);
   }
 
+  /**
+   * The door refused the planner's turn on this question for the input of its last turn, so the question goes up as
+   * itself: its escalation takes the refusal, and the question is taken. The answer comes back to the step that asked.
+   */
+  private async escalateRefused(
+    deps: { chat: PlanChatStore; clock: Clock },
+    run: RunEntity,
+    question: PlanChatEntry,
+  ): Promise<void> {
+    const { entries } = await deps.chat.read(run.key);
+    const escalation = refusedEscalation(entries, question, deps.clock.iso());
+    await deps.chat.appendEntry(run.key, escalation);
+    await deps.chat.markTaken(run.key, [question.key]);
+    await this.escalate(run, escalation);
+  }
+
   /** Writes the answer given before under the line of the escalation, which stays pending, so the planner reads it as the person's. */
   private async giveStored(run: RunEntity, escalation: PlanChatEntry, answer: string): Promise<void> {
     const body = (await this.documents?.latestBody(run.key, ARTIFACTS.answers.kind)) ?? '';
@@ -194,14 +219,17 @@ export class PlannerTurns implements OnModuleDestroy {
   }
 
   /**
-   * Puts to the person the escalations a step wrote into the run's chat, which are not yet among the run's questions.
-   * True when it raised one. A subtask raises nothing: its parent's planner finds the entry.
+   * Puts to the person the escalations a step wrote into the run's chat, which are not yet among the run's questions and
+   * which the person has not answered: an answered one waits for the planner's turn. True when it raised one. A subtask
+   * raises nothing: its parent's planner finds the entry.
    */
   async raise(run: RunEntity): Promise<boolean> {
     if (isSubtask(run) || !this.documents) return false;
+    const pending = (await this.chat?.pendingEscalations(run.key)) ?? [];
+    const given = await this.answeredAmong(run, pending);
     let raised = false;
-    for (const entry of (await this.chat?.pendingEscalations(run.key)) ?? []) {
-      if (await isAsked(this.documents, run, entry)) continue;
+    for (const entry of pending) {
+      if (given.some((item) => item.key === entry.key) || (await isAsked(this.documents, run, entry))) continue;
       await this.escalate(run, entry);
       raised = true;
     }
@@ -210,7 +238,11 @@ export class PlannerTurns implements OnModuleDestroy {
 
   /** The escalations that wait whose question the person answered, oldest first. */
   private async answeredEscalations(run: RunEntity): Promise<PlanChatEntry[]> {
-    const pending = (await this.chat?.pendingEscalations(run.key)) ?? [];
+    return this.answeredAmong(run, (await this.chat?.pendingEscalations(run.key)) ?? []);
+  }
+
+  /** The ones of the waiting escalations `pending` whose question the person answered. */
+  private async answeredAmong(run: RunEntity, pending: PlanChatEntry[]): Promise<PlanChatEntry[]> {
     if (pending.length === 0) return [];
     const given = answered((await this.documents?.latestBody(run.key, ARTIFACTS.answers.kind)) ?? '');
     return pending.filter((entry) => (given.get(escalationLine(entry)) ?? '').trim() !== '');
