@@ -149,7 +149,17 @@ describe('AllTimeFactsService', () => {
     expect((await service.of(viewOf())).epics).toEqual(EPICS);
   });
 
-  it('ends a count in flight before the module closes, and a count that the count started queues', async () => {
+  it('ends a count in flight before the module closes', async () => {
+    const { state, facts } = repository([]);
+    const service = new AllTimeFactsService(facts);
+    service.onModuleInit();
+
+    await service.onModuleDestroy();
+
+    expect(state.reads).toBe(1);
+  });
+
+  it('ends a count that the count started queues, when the merged runs moved during it', async () => {
     const { state, facts } = repository([]);
     const service = new AllTimeFactsService(facts);
     let moved = false;

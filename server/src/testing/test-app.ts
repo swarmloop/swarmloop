@@ -57,6 +57,7 @@ import { SwarmloopConfigModule } from '../config/config.module';
 import { AppConfig, type SwarmloopEnv } from '../config/env/env';
 import { Clock } from '../core/clock';
 import { backgroundWork } from '../core/runtime/background-work';
+import { settleAll } from './settle-wait';
 import { removeCopyRoot } from './git-fixture';
 import { ADMIN_TOKEN, prepareAppEnvironment, type AppEnvironment, releaseAppDatabase } from './test-app-database';
 import type { PostgresDatabase } from './postgres-database.spec-helpers';
@@ -189,22 +190,6 @@ async function removeApp(root: string, environment: AppEnvironment, ownsRoot: bo
     await releaseAppDatabase(root, environment, ownsRoot);
   } finally {
     if (ownsRoot) await removeCopyRoot(root);
-  }
-}
-
-/** Just under the test timeout of server/jest.config.js: a wait that never ends names its owners before the test times out. */
-const SETTLE_GIVE_UP_MS = 19000;
-
-/** Resolves when the register holds no work; a wait that gives up while work is left rejects with the owners left. */
-async function settleApp(): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const giveUp = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, SETTLE_GIVE_UP_MS);
-  });
-  try {
-    await backgroundWork.settled(giveUp);
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -362,7 +347,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       const session = await app.get(SessionService).create(login, 'gitlab');
       return { cookie: `${SESSION_COOKIE}=${session.id}` };
     },
-    settled: settleApp,
+    settled: settleAll,
     close: async () => {
       try {
         await app.close();

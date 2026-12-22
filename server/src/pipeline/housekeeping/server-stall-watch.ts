@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { Clock } from '../../core/clock';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { enteredBefore } from '../../core/output/entered-marks';
 import type { ServerStallKind } from '../../contract/states/server-stall';
 import { ServerStallRepository, type ServerStallDraft } from '../../history/waits/server-stall.repository';
@@ -31,6 +32,7 @@ export class ServerStallWatch implements OnModuleDestroy {
   private ticks: TickSource | undefined;
   private baseline: Baseline | undefined;
   private writes: Promise<void> = Promise.resolve();
+  private readonly work = backgroundWork.owner('ServerStallWatch');
 
   constructor(
     private readonly clock: Clock,
@@ -50,7 +52,7 @@ export class ServerStallWatch implements OnModuleDestroy {
     clearInterval(this.timer);
     this.timer = undefined;
     await this.ticks?.close();
-    await this.writes;
+    await this.work.settled();
   }
 
   private tick(ticks: TickSource): void {
@@ -88,10 +90,12 @@ export class ServerStallWatch implements OnModuleDestroy {
       vmMemoryBytes: before.machine?.memoryBytes ?? null,
       entered: kind === 'server-blocked' ? enteredBefore(before.at + TICK_MS) : null,
     };
-    this.writes = this.writes
-      .then(() => this.stalls.record(draft))
-      .catch((error: unknown) => {
-        this.logger.warn(`A stall was not recorded: ${error instanceof Error ? error.message : String(error)}`);
-      });
+    this.writes = this.work.track(
+      this.writes
+        .then(() => this.stalls.record(draft))
+        .catch((error: unknown) => {
+          this.logger.warn(`A stall was not recorded: ${error instanceof Error ? error.message : String(error)}`);
+        }),
+    );
   }
 }

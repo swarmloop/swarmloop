@@ -13,6 +13,7 @@ import { RunRepository } from '../../../history/runs/run.repository';
 import { runOver } from '../../../history/runs/reads/run-over';
 import { LiveHub } from '../../../live/live.hub';
 import type { LiveChange } from '../../../live/change';
+import { backgroundWork } from '../../../core/runtime/background-work';
 import { PipelineService } from '../../../pipeline/pipeline.service';
 import { ALL_PARTS, CLAIM_PARTS, parentPartsOf, partsOf, touchesParent, type RowPart } from './change-parts';
 import { newestFirst } from './changes';
@@ -44,6 +45,7 @@ export class RunListRows implements OnModuleDestroy {
   private readonly current = new Map<string, RunSummary>();
   private built = false;
   private tail: Promise<unknown> = Promise.resolve();
+  private readonly work = backgroundWork.owner('RunListRows');
   private stop: (() => void) | undefined;
 
   constructor(
@@ -69,8 +71,9 @@ export class RunListRows implements OnModuleDestroy {
     });
   }
 
-  onModuleDestroy(): void {
+  async onModuleDestroy(): Promise<void> {
     this.stop?.();
+    await this.work.settled();
   }
 
   /** The list, built as a fresh read would. Reads run one after another. */
@@ -84,7 +87,7 @@ export class RunListRows implements OnModuleDestroy {
       for (const row of runs) this.current.set(row.key, row);
       return { view: { runs } };
     });
-    this.tail = next.catch(() => undefined);
+    this.tail = this.work.track(next.catch(() => undefined));
     return next;
   }
 
@@ -121,7 +124,7 @@ export class RunListRows implements OnModuleDestroy {
       this.gone.clear();
       return { rows, removed, read };
     });
-    this.tail = next.catch(() => undefined);
+    this.tail = this.work.track(next.catch(() => undefined));
     return next;
   }
 

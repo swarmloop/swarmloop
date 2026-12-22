@@ -27,7 +27,7 @@ function parse<T>(text: string | null, fallback: T): T {
 @Injectable()
 export class AgentCallRepository {
   /** Writes to one row run one after another. The failure of one write does not stop the next. */
-  private readonly queue = new KeyedQueue<number>();
+  private readonly queue = new KeyedQueue<number>({ owner: 'AgentCallRepository' });
 
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
