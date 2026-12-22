@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
-import { complexityPlugin } from '../eslint.complexity-baseline.mjs';
+import { complexityPlugin } from '../eslint/eslint.complexity-baseline.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FILE = 'dashboard/features/run/example.ts';

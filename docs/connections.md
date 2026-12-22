@@ -153,4 +153,4 @@ Do not put this on the public internet.
 
 The server mounts the Docker socket, so whoever controls the server controls the host.
 Only let in people you would give that.
-Report a security problem as [SECURITY.md](../SECURITY.md) says.
+Report a security problem as [SECURITY.md](../.github/SECURITY.md) says.

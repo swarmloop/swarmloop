@@ -64,6 +64,8 @@ The lint config, `scripts/structure-rules.json` and `.github/workflows/ci.yml` e
   The entry files of a layer stay at its root, by kind and not by a list of names: its Nest module, its barrel file, a door that the project's rules name by path, and a file a tool loads by its path.
   The structure check (`scripts/check-structure.mjs`) enforces this.
   Complexity 20 has no listed exceptions: no function is exempt.
+- The repository root holds only the entries that `scripts/structure-rules.json` lists under `root`, each read there by a tool or by swarmloop.
+  Any other file goes in the folder of its responsibility, and `scripts/check-structure.mjs` fails a root entry the list lacks.
 - Before adding code to a file, look at its size.
   When the change would take it past about 340 counted lines, first split the file by responsibility in a move-only change (no logic change), then add the new code to the file that now owns it.
   Plan that split as its own checklist item.
@@ -140,7 +142,7 @@ One approach for every test, whoever writes it:
   When a fix needs an exception, change the design instead.
 - In a subtask of an epic, change only your task's files, the files its own tests need and the shared files the contract names.
   A red check in code that another task owns, or in a test that also fails on the base, is not yours: name it in your summary and do not change it.
-- A capability (what a screen shows, what a command does, what a step receives, what the server guarantees) changes or goes only when the task names it in `Removes` or `Behavior change` (see `CONTRIBUTING.md`).
+- A capability (what a screen shows, what a command does, what a step receives, what the server guarantees) changes or goes only when the task names it in `Removes` or `Behavior change` (see `.github/CONTRIBUTING.md`).
   Any other removed capability is a stop, not a silent change.
 - Code, comments, commit messages and agent output are in English.
 - `docs/` holds swarmloop's public documentation, which `README.md` links.
