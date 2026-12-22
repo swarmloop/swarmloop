@@ -32,21 +32,7 @@
         "scripts/",
         "docker/egress/",
         "eslint.config.mjs",
-        "eslint.spec-rules.mjs",
-        "eslint.main-thread-rules.mjs",
-        "eslint.run-write-rules.mjs",
-        "eslint.browser-test-rules.mjs",
-        "eslint.step-rules.mjs",
-        "eslint.dashboard-rules.mjs",
-        "eslint.door-kit.mjs",
-        "eslint.door-resolve.mjs",
-        "eslint.door-rules.mjs",
-        "eslint.host-door-rules.mjs",
-        "eslint.state-door-rules.mjs",
-        "eslint.input-door-rules.mjs",
-        "eslint.door-blocks.mjs",
-        "eslint.strict.config.mjs",
-        "eslint.complexity-baseline.mjs",
+        "eslint/",
         "package.json",
         "package-lock.json",
         "dashboard/app",
@@ -57,7 +43,7 @@
       ]
     },
     {
-      "run": "node --test scripts/architecture-files.test.mjs scripts/check-structure.test.mjs scripts/folder-structure.test.mjs scripts/doc-sentences.test.mjs scripts/check-worktree.test.mjs scripts/check-paths.test.mjs && node scripts/check-structure.mjs",
+      "run": "node --test scripts/architecture-files.test.mjs scripts/check-structure.test.mjs scripts/folder-structure.test.mjs scripts/root-structure.test.mjs scripts/doc-sentences.test.mjs scripts/check-worktree.test.mjs scripts/check-paths.test.mjs && node scripts/check-structure.mjs",
       "name": "structure"
     },
     {
@@ -77,10 +63,10 @@
     "docs/",
     "AGENTS.md",
     "ARCHITECTURE.md",
-    "CONTRIBUTING.md",
+    ".github/CONTRIBUTING.md",
     "DESIGN.md",
     "README.md",
-    "SECURITY.md"
+    ".github/SECURITY.md"
   ],
   "cache": ["/home/sandbox/.npm"],
   "screens": {

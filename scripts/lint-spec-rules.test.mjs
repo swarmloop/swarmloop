@@ -4,7 +4,12 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
-import { DOOR_EXCEPTIONS, PROCESS_EXCEPTIONS, SETTLE_RECEIVERS, WAIT_EXCEPTIONS } from '../eslint.spec-rules.mjs';
+import {
+  DOOR_EXCEPTIONS,
+  PROCESS_EXCEPTIONS,
+  SETTLE_RECEIVERS,
+  WAIT_EXCEPTIONS,
+} from '../eslint/eslint.spec-rules.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const eslint = new ESLint({ cwd: root });

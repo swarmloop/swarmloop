@@ -1,13 +1,15 @@
-import baseConfig from './eslint.config.mjs';
+import baseConfig from '../eslint.config.mjs';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import tseslint from 'typescript-eslint';
 import { complexityPlugin } from './eslint.complexity-baseline.mjs';
 
+const root = resolve(import.meta.dirname, '..');
 const typedFiles = ['**/*.{ts,tsx}'];
 const testFiles = ['**/*.spec.ts', '**/*.spec-helpers.ts', '**/*.test.ts', '**/*.test.tsx'];
 // dashboard/tsconfig.json excludes these test and config files. dashboard/tsconfig.test.json includes them.
 const dashboardTestFiles = ['dashboard/**/*.test.{ts,tsx}', 'dashboard/vitest.*.ts', 'dashboard/test/**'];
-const baseline = JSON.parse(readFileSync(new URL('./scripts/complexity-baseline.json', import.meta.url), 'utf8'));
+const baseline = JSON.parse(readFileSync(new URL('../scripts/complexity-baseline.json', import.meta.url), 'utf8'));
 const complexityOptions = { max: 20, baseline };
 const maxLines = (max) => ['error', { max, skipBlankLines: true, skipComments: true }];
 const typedRules = {
@@ -33,7 +35,7 @@ export default tseslint.config(
     languageOptions: {
       parserOptions: {
         projectService: { allowDefaultProject: ['server/test/e2e/*.ts'] },
-        tsconfigRootDir: import.meta.dirname,
+        tsconfigRootDir: root,
       },
     },
     rules: typedRules,
@@ -42,7 +44,7 @@ export default tseslint.config(
     files: dashboardTestFiles,
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: {
-      parserOptions: { project: './dashboard/tsconfig.test.json', tsconfigRootDir: import.meta.dirname },
+      parserOptions: { project: './dashboard/tsconfig.test.json', tsconfigRootDir: root },
     },
     rules: typedRules,
   },

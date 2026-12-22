@@ -214,5 +214,34 @@
     "units": ["^dashboard/app/", "^server/src/steps/[^/]+$", "^server/src/integrations/[^/]+/[^/]+$"],
     "exempt": "server/src/history/migrations",
     "grabBag": ["utils", "helpers", "misc", "common"]
+  },
+  "root": {
+    "allowed": {
+      "eslint": "the ESLint rule modules that eslint.config.mjs imports",
+      "eslint.config.mjs": "ESLint 9 reads the flat config from the repository root",
+      ".swarmloop.json": "swarmloop reads a project's settings from its root",
+      ".swarmloop": "swarmloop reads the Dockerfile that .swarmloop.json names in this folder",
+      "AGENTS.md": "swarmloop reads a project's rules from its root",
+      "ARCHITECTURE.md": "swarmloop reads a project's map from its root",
+      "DESIGN.md": "server/src/environment/project/screens-schema.ts reads it at the root",
+      "compose.yml": "Compose reads the stack file from the root",
+      "compose.override.yml": "Compose reads the override only beside compose.yml",
+      "defaults.env": "docker/server/Dockerfile copies it and compose.yml names it",
+      ".dockerignore": "Docker reads the ignore list of the build context from its root",
+      ".gitignore": "git reads it at the repository root",
+      ".prettierignore": "Prettier reads it at the project root",
+      ".github": "GitHub reads its workflows, templates and community files from it",
+      "README.md": "GitHub shows it on the repository's front page",
+      "LICENSE": "GitHub and licence tools read the licence from the root",
+      "package.json": "npm, knip and Prettier read their settings from it",
+      "package-lock.json": "npm reads it beside package.json",
+      "architecture": "ARCHITECTURE.md indexes its process files here",
+      "dashboard": "the dashboard package, checked by npm --prefix dashboard in the checks",
+      "docker": "the image build files that compose.yml and CI name",
+      "docs": "swarmloop's public documentation, which README.md links",
+      "scripts": "the check and lint scripts that .swarmloop.json and CI run",
+      "server": "the server package, checked by npm --prefix server in the checks",
+      "skills": "the skills that swarmloop reads from this folder"
+    }
   }
 }
