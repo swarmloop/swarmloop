@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import RootLayout from './layout';
+import RootLayout, { metadata } from './layout';
 
 vi.mock('next/font/local', () => ({ default: () => ({ variable: 'font' }) }));
 vi.mock('@mui/material/InitColorSchemeScript', () => ({ default: () => null }));
@@ -24,5 +24,10 @@ describe('RootLayout', () => {
     const html = renderToStaticMarkup(RootLayout({ children: null }));
 
     expect(html.match(/<html\b[^>]*>/)?.[0]).toMatch(/\saria-busy="true"/);
+  });
+
+  it('names the swarmloop logo as the tab icon of every page', () => {
+    expect(metadata.title).toBe('swarmloop');
+    expect(metadata.icons).toEqual({ icon: '/logo.svg' });
   });
 });
