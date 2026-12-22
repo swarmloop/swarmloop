@@ -108,11 +108,9 @@ for (const size of SIZES) {
       const cardBox = await card.boundingBox();
       expect(await card.evaluate((element) => getComputedStyle(element).borderTopWidth)).toBe('1px');
       const phaseGrid = page.locator('[data-phase-grid]');
-      // The first path of the return lines is the arrowhead inside <defs>, which is never drawn;
-      // the named wait is on the drawn line, the same svg, before that read.
-      const returnLine = page.locator('[data-testid="return-lines"] path');
+      const returnLine = page.locator('[data-testid="return-lines"] path[data-return]');
       await expect(phaseGrid.first()).toBeVisible();
-      await expect(page.locator('[data-testid="return-lines"] path[data-return]').first()).toBeVisible();
+      await expect(returnLine.first()).toBeVisible();
       for (const inner of [phaseGrid, returnLine]) {
         const box = await inner.first().boundingBox();
         expect(box).not.toBeNull();
