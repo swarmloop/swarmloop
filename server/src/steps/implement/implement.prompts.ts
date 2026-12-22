@@ -11,7 +11,8 @@ import { rebaseResolution } from '../../agent-result/definitions/implementation/
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { answerSection } from './asking/question';
-import { RENDER_REQUESTS_PER_VISIT, type RenderOffer } from './screen-renders';
+import { RENDER_REQUESTS_PER_VISIT } from '../shared/screens/render-rounds';
+import type { RenderOffer } from './screen-renders';
 import { briefFolderPath } from '../../core/files/brief-folders';
 
 /** The planner's answer to a conflict question, as the lines that end a conflict prompt's body. */

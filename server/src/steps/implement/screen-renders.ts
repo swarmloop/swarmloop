@@ -16,10 +16,8 @@ import { repositoryScreens } from '../../environment/screens/repository-screens'
 import { checkedPages } from '../shared/screens/checked-pages';
 import type { LookPage } from '../shared/screens/look-judgement';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
+import { renderRounds } from '../shared/screens/render-rounds';
 import type { openWorkplace } from './state/workplace';
-
-/** The renders an agent may ask for in one visit; a request over it is refused in words. */
-export const RENDER_REQUESTS_PER_VISIT = 3;
 
 const IMAGES_MOUNT = briefFolderPath('images');
 
@@ -90,9 +88,6 @@ async function messageFor(
   asked: string[],
   request: number,
 ): Promise<string> {
-  if (request > RENDER_REQUESTS_PER_VISIT) {
-    return `No more renders are made in this visit: ${RENDER_REQUESTS_PER_VISIT} were made. Correct what you saw and send the final result without \`render\`.`;
-  }
   const pages = asked.filter((name) => offer.pages.includes(name));
   const unknown = asked.filter((name) => !offer.pages.includes(name));
   const lines = unknown.length
@@ -114,8 +109,9 @@ async function messageFor(
 }
 
 /**
- * Answers the render requests of the agent's result in its own chat, up to RENDER_REQUESTS_PER_VISIT, and returns
- * the last result. Every follow-up is a launch, which mounts the images folder again, so the new PNGs are there to open.
+ * Answers the render requests of the agent's result in its own chat and returns the last result. The rounds and their
+ * limit are renderRounds'; this keeps the offer, the message for each request and the launch of each follow-up.
+ * Every follow-up is a launch, which mounts the images folder again, so the new PNGs are there to open.
  * An unreachable renderer is not caught: it reaches the wait of the container layer.
  */
 export async function answerRenders(
@@ -129,25 +125,33 @@ export async function answerRenders(
     value: ImplementationResult;
   },
 ): Promise<ImplementationResult> {
-  let { value } = first;
   const { offer } = deps;
+  if (!offer) {
+    return first.value;
+  }
   const { workplace } = first;
   const definition: ResultDefinition = prompt.ask.definition;
-  for (let request = 1; offer && value.render?.length && request <= RENDER_REQUESTS_PER_VISIT + 1; request++) {
-    const message = `${await messageFor(deps.capture, offer, key, value.render, request)}\n\n${resultPromptFor(definition, definition.name)}`;
-    const again = await ctx.launch({
-      ...workplace.sameWorkplace,
-      prompt: withEnvironment(message, workplace.executionRules),
-      freshPrompt: withEnvironment(
-        `${withAddedRepos(prompt.full, prompt.added)}\n\n${message}`,
-        workplace.executionRules,
-      ),
-      result: definition,
-      check: first.asked,
-    });
-    const next = again.resultValue as ImplementationResult;
-    // A corrected checklist stays in force until a later result corrects it again.
-    value = { ...next, plan: next.plan?.length ? next.plan : value.plan };
-  }
-  return value;
+  let current = first.value;
+  return renderRounds({
+    value: first.value,
+    wants: (value) => Boolean(value.render?.length),
+    message: (value, request) => messageFor(deps.capture, offer, key, value.render ?? [], request),
+    again: async (text) => {
+      const message = `${text}\n\n${resultPromptFor(definition, definition.name)}`;
+      const launched = await ctx.launch({
+        ...workplace.sameWorkplace,
+        prompt: withEnvironment(message, workplace.executionRules),
+        freshPrompt: withEnvironment(
+          `${withAddedRepos(prompt.full, prompt.added)}\n\n${message}`,
+          workplace.executionRules,
+        ),
+        result: definition,
+        check: first.asked,
+      });
+      const next = launched.resultValue as ImplementationResult;
+      // A corrected checklist stays in force until a later result corrects it again.
+      current = { ...next, plan: next.plan?.length ? next.plan : current.plan };
+      return current;
+    },
+  });
 }

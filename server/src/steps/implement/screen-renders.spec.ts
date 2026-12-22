@@ -13,13 +13,8 @@ import {
 } from '../../agent-result/definitions/implementation/implementation';
 import { git } from '../../testing/git-fixture';
 import { FakeScreenCapture } from '../../testing/fakes/fake-screen-capture';
-import {
-  RENDER_REQUESTS_PER_VISIT,
-  answerRenders,
-  referenceImages,
-  renderOffer,
-  type RenderOffer,
-} from './screen-renders';
+import { RENDER_REQUESTS_PER_VISIT } from '../shared/screens/render-rounds';
+import { answerRenders, referenceImages, renderOffer, type RenderOffer } from './screen-renders';
 
 const KEY = 'PROJ-1';
 const environment: EnvironmentConfig = {
