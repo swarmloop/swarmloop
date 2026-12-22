@@ -18,7 +18,6 @@ function Harness({
   const [value, setValue] = useState('');
   return (
     <Composer
-      // eslint-disable-next-line jsx-a11y/no-autofocus -- the harness passes on what the test asks for
       autoFocus={autoFocus}
       value={value}
       onChange={setValue}
@@ -72,7 +71,6 @@ describe('Composer', () => {
 
   it('keeps Send disabled while the box is empty and is reachable by keyboard', async () => {
     const user = userEvent.setup({ delay: null });
-    // eslint-disable-next-line jsx-a11y/no-autofocus -- the test is about a box that takes the focus when asked
     render(<Harness onSend={vi.fn()} autoFocus />);
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
 

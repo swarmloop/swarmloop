@@ -633,7 +633,7 @@ describe('useLiveBridge watched reads', () => {
 
 describe('the busy mark of the watches', () => {
   it('stays on for a watch from the moment it is asked, across a disconnect and reconnect, until its answer or its acknowledgement', () => {
-    const busy = (): string | null => document.documentElement.getAttribute('aria-busy');
+    const busy = (): string | null => document.body.getAttribute('aria-busy');
     const { unmount } = render(<Probe />, { wrapper: LiveBridgeProvider });
     // The run list is asked when the bridge attaches, before the socket connects.
     expect(busy()).toBe('true');

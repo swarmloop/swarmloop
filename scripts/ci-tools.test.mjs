@@ -28,6 +28,7 @@ const lintTools = [
   '@next/eslint-plugin-next',
   'eslint-plugin-react-hooks',
   'eslint-plugin-jsx-a11y',
+  '@eslint-community/eslint-plugin-eslint-comments',
   'eslint-plugin-boundaries',
   'typescript',
   'knip',

@@ -138,7 +138,6 @@ export function NewRepositoryDialog({
           ))}
         </TextField>
         <TextField
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- the name is the first thing to type, so it takes focus when the dialog opens
           autoFocus
           label="Name"
           value={name}
