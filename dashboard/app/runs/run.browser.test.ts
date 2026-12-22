@@ -115,8 +115,12 @@ for (const size of SIZES) {
         expect(box!.y + box!.height).toBeLessThanOrEqual(cardBox!.y + cardBox!.height);
       }
 
-      const title = await page.getByText('Code review sent it back', { exact: true }).boundingBox();
-      const link = await page.getByRole('button', { name: 'Open the review →' }).boundingBox();
+      const titleText = page.getByText('Code review sent it back', { exact: true });
+      const linkButton = page.getByRole('button', { name: 'Open the review →' });
+      await expect(titleText).toBeVisible();
+      await expect(linkButton).toBeVisible();
+      const title = await titleText.boundingBox();
+      const link = await linkButton.boundingBox();
       expect(title).not.toBeNull();
       expect(link).not.toBeNull();
       expect(Math.abs(title!.y + title!.height / 2 - (link!.y + link!.height / 2))).toBeLessThanOrEqual(
@@ -124,34 +128,70 @@ for (const size of SIZES) {
       );
 
       const resources = page.getByRole('region', { name: 'Resources' });
-      const heading = await resources.getByRole('button', { name: 'Resources' }).boundingBox();
-      const chart = await resources.getByRole('img', { name: 'CPU and memory' }).boundingBox();
+      const headingButton = resources.getByRole('button', { name: 'Resources' });
+      const chartImage = resources.getByRole('img', { name: 'CPU and memory' });
+      await expect(headingButton).toBeVisible();
+      await expect(chartImage).toBeVisible();
+      const heading = await headingButton.boundingBox();
+      const chart = await chartImage.boundingBox();
       expect(heading!.y + heading!.height).toBeLessThanOrEqual(chart!.y);
       if (await page.getByRole('region', { name: 'Images' }).count()) {
         const strip = await page.getByRole('region', { name: 'Images' }).boundingBox();
+        await expect(page.getByText('Now', { exact: true })).toBeVisible();
         const now = await page.getByText('Now', { exact: true }).boundingBox();
         const box = await resources.boundingBox();
         expect(strip!.y).toBeGreaterThanOrEqual(now!.y);
         expect(strip!.y + strip!.height).toBeLessThanOrEqual(box!.y + 1);
       }
 
-      const started = page.getByLabel('Figures of the run').locator('div[tabindex="0"]').filter({ hasText: 'Started' });
-      const caption = await started.getByText(/^by /).boundingBox();
+      const captionText = startedFigure(page).getByText(/^by /);
+      await expect(captionText).toBeVisible();
+      const caption = await captionText.boundingBox();
       expect(caption!.height).toBeLessThan(24);
-      await started.focus();
+    });
+  }
+}
+
+/** Sets the color scheme, opens the url at the size and returns once the page has settled. */
+async function openSettled(
+  page: Page,
+  url: string,
+  size: (typeof SIZES)[number],
+  scheme: (typeof SCHEMES)[number],
+): Promise<void> {
+  await page.emulateMedia({ colorScheme: scheme });
+  await gotoAtSize(page, url, { width: size.width, height: size.height });
+  await settledPage(page);
+}
+
+/** The Started figure of the run page, the one that shows a tooltip when it has focus. */
+function startedFigure(page: Page): Locator {
+  return page.getByLabel('Figures of the run').locator('div[tabindex="0"]').filter({ hasText: 'Started' });
+}
+
+for (const size of SIZES) {
+  for (const scheme of SCHEMES) {
+    test(`the run page shows the Started tooltip on focus as drawn on a ${size.name} in ${scheme}`, async ({ page }) => {
+      await openSettled(page, '/runs/run-working', size, scheme);
+      await startedFigure(page).focus();
       await settledPage(page);
       await expect(page.getByRole('tooltip')).toBeVisible();
-      await page.goto('/runs/run-working/checks');
-      await settledPage(page);
-      const chip = page.getByRole('tab', { name: /^Output/ }).locator('[data-count-chip]');
+    });
+
+    test(`the run page shows no count chip on the checks step as drawn on a ${size.name} in ${scheme}`, async ({ page }) => {
+      await openSettled(page, '/runs/run-working/checks', size, scheme);
       await expect(page.getByRole('tab', { name: 'Status' })).toBeVisible();
-      await expect(chip).toHaveCount(0);
-      await page.goto('/runs/run-working?tab=output');
-      await settledPage(page);
+      await expect(page.getByRole('tab', { name: /^Output/ }).locator('[data-count-chip]')).toHaveCount(0);
+    });
+
+    test(`the run page shows the count chip on the Output tab, equal to the All count, as drawn on a ${size.name} in ${scheme}`, async ({
+      page,
+    }) => {
+      await openSettled(page, '/runs/run-working?tab=output', size, scheme);
+      const chip = page.getByRole('tab', { name: /^Output/ }).locator('[data-count-chip]');
       await expect(chip).toBeVisible();
       const all = await page.getByRole('button', { name: /^All \d+$/ }).textContent();
       expect(await chip.textContent()).toBe(all?.replace(/^All\s*/, ''));
-      await settledPage(page);
     });
   }
 }
