@@ -215,17 +215,12 @@ export function epicMainKit(flow: () => Flow) {
   /** One pass of the backlog, and every command it started has ended. */
   async function backlogPass(): Promise<void> {
     await flow().backlog().scheduler.tick();
-    await flow().app.app.get(CommandService).idle();
-    await flow().app.app.get(CommandService).idle();
-    await flow().app.pipeline.whenIdle(KEY);
+    await flow().app.settled();
   }
 
   /** Every command the epic's route started has ended, the moves of its tasks among them. */
   async function settleAll(): Promise<void> {
-    for (let round = 0; round < 3; round += 1) {
-      await flow().app.app.get(CommandService).idle();
-      for (const key of [KEY, childKey('a'), childKey('b')]) await flow().app.pipeline.whenIdle(key);
-    }
+    await flow().app.settled();
   }
 
   async function block(id: string, code: string, step: string): Promise<void> {
@@ -262,7 +257,7 @@ export function epicMainKit(flow: () => Flow) {
     await seedSession(flow().app.app.get(AgentStepRepository), KEY, 'plan', { chatId: 'chat-1', runtime });
     await documents().putDocument((await runs().findRun(KEY))!, 'contract', '- api (owner a): the api\n');
     await flow().app.pipeline.step('implement', KEY);
-    await flow().app.app.get(CommandService).idle();
+    await flow().app.settled();
   }
 
   const waitingKept = async (id: string) => {

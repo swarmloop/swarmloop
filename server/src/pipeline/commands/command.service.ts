@@ -19,6 +19,7 @@ import { actionsFor } from '../../contract/commands/run-actions';
 import type { CommandReceipt, CommandType, CommandView } from '../../contract/commands/command';
 import { barrier } from '../../core/runtime/barrier';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { isHostOutage, SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RunStop } from '../../agent/run/stop';
 import { CommandOutcomes } from './command-outcomes';
@@ -60,9 +61,9 @@ const BUSY_TYPES: readonly CommandType[] = ['start', 'resume', 'rebase', 'answer
 export class CommandService {
   private readonly logger = new Logger(CommandService.name);
   private readonly handlers = new Map<CommandType, CommandHandler>();
-  private readonly queue = new KeyedQueue();
+  private readonly queue = new KeyedQueue({ owner: 'CommandService' });
+  private readonly work = backgroundWork.owner('CommandService');
   private readonly scheduled = new Set<string>();
-  private readonly stops = new Set<Promise<void>>();
   private readonly outcomes: CommandOutcomes;
 
   constructor(
@@ -190,11 +191,6 @@ export class CommandService {
     return outcome.value;
   }
 
-  /** Resolves when every command accepted so far has run. */
-  async idle(): Promise<void> {
-    await Promise.all([this.queue.idle(), ...this.stops]);
-  }
-
   /**
    * Settles the commands a process left behind. A Stop is kept: its run is halted and it runs again. Another
    * executing command is settled from the facts, an accepted one runs. A command this process holds is left alone.
@@ -297,9 +293,15 @@ export class CommandService {
       void this.queue.run(key, () => this.execute(command, key));
       return;
     }
-    const next = Promise.resolve().then(() => this.execute(command, key));
-    this.stops.add(next);
-    void next.finally(() => this.stops.delete(next));
+    void this.work.track(
+      Promise.resolve()
+        .then(() => this.execute(command, key))
+        .catch((error: unknown) => {
+          this.logger.error(
+            `${command.type} of ${key} could not end: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }),
+    );
   }
 
   /**

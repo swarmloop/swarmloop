@@ -3,7 +3,6 @@ import { StepStatEntity } from '../history/entities';
 import { CommandRepository } from '../history/commands/command.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { RunRepository } from '../history/runs/run.repository';
-import { CommandService } from '../pipeline/commands/command.service';
 import { Reconciler } from '../pipeline/reconciler/reconciler';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
@@ -43,8 +42,7 @@ describe('a run that stopped moving with no reason', () => {
 
     flow.app.clock.advance(15 * MINUTE);
     await flow.app.app.get(Reconciler).resumeStalled();
-    await flow.app.app.get(CommandService).idle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     const stored = await flow.app.app.get(CommandRepository).listForRun(run.id);
     expect(stored.map((command) => command.idempotencyKey)).toEqual([`stall-${KEY}-attempt-1-1`]);

@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { Clock } from '../../core/clock';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { markEntered } from '../../core/output/entered-marks';
 import { SlowRequestRepository } from '../../history/waits/server-stall.repository';
 
@@ -21,6 +22,7 @@ interface TimedResponse {
 export class RequestTiming implements OnModuleDestroy {
   private readonly logger = new Logger(RequestTiming.name);
   private writes: Promise<void> = Promise.resolve();
+  private readonly work = backgroundWork.owner('RequestTiming');
 
   constructor(
     private readonly clock: Clock,
@@ -44,17 +46,19 @@ export class RequestTiming implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.writes;
+    await this.work.settled();
   }
 
   private note(route: string, ms: number): void {
     if (ms <= SLOW_MS) return;
     const at = this.clock.iso();
-    this.writes = this.writes
-      .then(() => this.slowRequests.add(route, ms, at))
-      .catch((error: unknown) => {
-        this.logger.warn(`A slow request was not counted: ${error instanceof Error ? error.message : String(error)}`);
-      });
+    this.writes = this.work.track(
+      this.writes
+        .then(() => this.slowRequests.add(route, ms, at))
+        .catch((error: unknown) => {
+          this.logger.warn(`A slow request was not counted: ${error instanceof Error ? error.message : String(error)}`);
+        }),
+    );
   }
 }
 

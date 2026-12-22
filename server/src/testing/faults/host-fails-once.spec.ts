@@ -42,7 +42,7 @@ describe('a code host call that fails once', () => {
 
     flow.app.clock.advance(HOST_RETRY_MS);
     await flow.tick();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await settle(flow.app);
 
     expect(waitsOnMerge((await stored()).state, (await stored()).reason)).toBe(true);

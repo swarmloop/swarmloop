@@ -8,7 +8,6 @@ import { parseSubtasks } from '../../contract/steps/subtask';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
-import { CommandService } from '../../pipeline/commands/command.service';
 import { SubtaskOps } from '../../steps/shared/subtasks/subtask-ops';
 import { createFlowHarness } from '../flow-harness';
 import { storeRun } from '../store-run.spec-helpers';
@@ -96,7 +95,7 @@ describe('an epic whose subtask is blocked while its siblings go on', () => {
       );
       expect(etaPhase(parent.state, parent.reason)).toBe('working');
       await move.end({ key: `${KEY}-a`, status: 'blocked' });
-      await flow.app.app.get(CommandService).idle();
+      await flow.app.settled();
     });
 
     it('blocks with the reason of a move that failed', async () => {

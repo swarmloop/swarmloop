@@ -4,8 +4,8 @@ import { join } from 'path';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { Egress } from '../containers/egress';
-import type { FontFace } from './font-check';
-import type { LoadResponse } from './load-answers';
+import type { AnswerResponse } from '../../contract/settled/answers';
+import type { FontFace } from '../../contract/settled/font-faces';
 import { RendererClient, type RenderBrowser, type RenderRequest } from './renderer-client';
 import { RendererUnavailable } from './renderer-unavailable';
 import { STEADY_NOW } from './steady-page';
@@ -40,6 +40,8 @@ interface FakeOptions {
   answers?: { path: string; status: number; body: string; type?: string }[];
   /** The app page still shows a loading state when the wait for it runs out. */
   stillLoading?: boolean;
+  /** The boxes of the app page's landmarks still move when the wait for them runs out. */
+  layoutMoves?: boolean;
 }
 
 function fakeBrowser(options: FakeOptions = {}) {
@@ -60,26 +62,30 @@ function fakeBrowser(options: FakeOptions = {}) {
   };
   let viewport = { width: 0, height: 0 };
   let connected = true;
-  let onResponse: (response: LoadResponse) => void = () => undefined;
+  let onResponse: (response: AnswerResponse) => void = () => undefined;
+  let opened = '';
   const page = {
     setViewportSize: (size: { width: number; height: number }) => {
       viewport = size;
       return Promise.resolve();
     },
-    on: (_event: 'response', handler: (response: LoadResponse) => void) => {
+    on: (_event: 'response', handler: (response: AnswerResponse) => void) => {
       onResponse = handler;
     },
+    url: () => opened,
     goto: (url: string, gotoOptions: { waitUntil: string }) => {
       if (options.gotoError) {
         connected = !options.dropped;
         return Promise.reject(options.gotoError);
       }
+      opened = url;
       seen.opened.push(url);
       seen.waits.push(gotoOptions.waitUntil);
       for (const answer of options.answers ?? []) {
         onResponse({
           url: () => new URL(answer.path, url).href,
           status: () => answer.status,
+          headers: () => ({}),
           body: () => Promise.resolve(Buffer.from(answer.body)),
           request: () => ({ resourceType: () => answer.type ?? 'fetch' }),
         });
@@ -92,11 +98,13 @@ function fakeBrowser(options: FakeOptions = {}) {
       return Promise.resolve();
     },
     evaluate: () => Promise.resolve(options.faces ?? []),
-    waitForFunction: () => {
+    waitForFunction: (script: { name: string }) => {
+      const timedOut = Object.assign(new Error('Timeout 15000ms exceeded'), { name: 'TimeoutError' });
+      if (script.name !== 'nothingBusy') {
+        return options.layoutMoves ? Promise.reject(timedOut) : Promise.resolve();
+      }
       seen.events.push('waited for loading to end');
-      return options.stillLoading
-        ? Promise.reject(Object.assign(new Error('Timeout 15000ms exceeded'), { name: 'TimeoutError' }))
-        : Promise.resolve();
+      return options.stillLoading ? Promise.reject(timedOut) : Promise.resolve();
     },
     screenshot: () => {
       seen.events.push('screenshot');
@@ -307,6 +315,31 @@ describe('RendererClient', () => {
       expect(result.log).toContain('at 1440x900');
       expect(fake.seen.events).not.toContain('screenshot');
       expect(existsSync(join(dir, 'out', 'desktop.png'))).toBe(false);
+    });
+
+    it('fails a page whose layout still moves, with the size, and writes no picture', async () => {
+      const { client, fake, dir } = setup({ layoutMoves: true });
+      const result = await client.render(app(dir));
+      expect(result.ok).toBe(false);
+      expect(result.log).toContain("the page's layout still moves after 15 s at 1440x900");
+      expect(fake.seen.events).not.toContain('screenshot');
+      expect(existsSync(join(dir, 'out', 'desktop.png'))).toBe(false);
+    });
+
+    it('does not wait for the layout of a mockup', async () => {
+      const { client, dir } = setup({ layoutMoves: true });
+      const htmlFile = join(dir, 'page.html');
+      writeFileSync(htmlFile, '<h1>Overview</h1>');
+      expect((await client.render({ ...app(dir), source: { htmlFile } })).ok).toBe(true);
+    });
+
+    it('puts a failed answer ahead of a loading page, and a loading page ahead of a missing font', async () => {
+      const answered = setup({ answers: [{ path: '/api/x', status: 404, body: '' }], stillLoading: true });
+      expect((await answered.client.render(app(answered.dir))).log).toContain("the page's request /api/x answered 404");
+      const loading = setup({ stillLoading: true, faces: [{ family: 'IBM Plex Mono', status: 'error' }] });
+      const result = await loading.client.render(app(loading.dir));
+      expect(result.log).toContain('the page still shows a loading state');
+      expect(result.log).not.toContain('font did not load');
     });
 
     it('waits for the loading to end before the picture, for an app page only', async () => {

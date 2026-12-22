@@ -11,6 +11,7 @@ module.exports = {
   globalSetup: '<rootDir>/jest.global-setup.js',
   globalTeardown: '<rootDir>/jest.global-teardown.js',
   setupFiles: ['<rootDir>/jest.setup.js'],
+  setupFilesAfterEnv: ['<rootDir>/jest.test-start.js'],
   testTimeout: 20000,
   // Replace a worker between spec files once its heap passes this size.
   // One 71-file run pointed to a worker's heap growing with each flow spec file as the reason a grown worker ran the

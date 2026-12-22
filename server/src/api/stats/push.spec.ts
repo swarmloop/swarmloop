@@ -2,6 +2,7 @@ import type { StatsView } from '../../contract/api';
 import type { LiveStats, ViewPart } from '../../contract/views/live';
 import { applyViewPart } from '../../contract/views/live-parts';
 import { emptyChange, type BacklogChange, type LiveChange } from '../../live/change';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { LiveHub } from '../../live/live.hub';
 import { StatsPush, type StatsQuery } from './push';
 import type { StatsReport } from './report';
@@ -243,22 +244,34 @@ describe('StatsPush', () => {
     state.next = view(9);
 
     void push.refresh([visit], []);
-    await push.settled();
+    await backgroundWork.settled();
 
     expect(sent.map(({ part }) => ('view' in part ? 'whole' : 'changed'))).toEqual(['whole', 'changed']);
   });
 
-  it('settles only when a refresh queued behind a running pass is done too', async () => {
+  it('settles only when a refresh queued behind a running pass is done too, and one queued from inside that pass', async () => {
     const { push, socket, sent, state } = setup();
-    await push.watch(socket('a'), { days: 0, tz: 0 });
+    const watcher = socket('a');
+    await push.watch(watcher, { days: 0, tz: 0 });
+    // The socket asks again while the second pass sends its part, so a third pass is queued from inside that pass.
+    const sendTo = watcher.emit;
+    let requested = false;
+    watcher.emit = (event, entry) => {
+      sendTo(event, entry);
+      if (!requested && sent.length === 3) {
+        requested = true;
+        state.next = view(12);
+        void push.refresh([visit], []);
+      }
+    };
     state.next = view(10);
     void push.refresh([visit], []);
     await Promise.resolve();
     state.next = view(11);
     void push.refresh([visit], []);
 
-    await push.settled();
+    await backgroundWork.settled();
 
-    expect(sent.at(-1)?.part).toEqual({ changed: { totals: { runs: 11 } }, removed: [] });
+    expect(sent.at(-1)?.part).toEqual({ changed: { totals: { runs: 12 } }, removed: [] });
   });
 });

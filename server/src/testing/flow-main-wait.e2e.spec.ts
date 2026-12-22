@@ -139,7 +139,7 @@ describe('a run that waits for the fix of main is rebased and resumed once the f
     expect(readFileSync(join(attachmentsDir(flow.app.app.get(AppConfig), fix.key), MAIN_FAILED_JOB_FILE), 'utf8')).toBe(
       'main is red',
     );
-    await flow.app.pipeline.whenIdle(fix.key);
+    await flow.app.settled();
   });
 
   it('wakes an epic whose part waits for the fix of main once the fix merged while main still reads red, and moves the part and resumes it', async () => {

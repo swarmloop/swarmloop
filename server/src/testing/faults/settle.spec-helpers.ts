@@ -6,31 +6,19 @@ import { RunListRows } from '../../api/run-queries/run-list/rows';
 import { runTaskStatus } from '../../contract/steps/subtask';
 import type { RunState, StateReason } from '../../contract/states/run-state';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
-import { BacklogPlanner } from '../../pipeline/backlog/planner/backlog-planner';
 import { BacklogTurnState, type TaskState } from '../../pipeline/backlog/planner/turns/turn-state';
-import { CommandService } from '../../pipeline/commands/command.service';
-import { PipelineService } from '../../pipeline/pipeline.service';
 import { Reconciler } from '../../pipeline/reconciler/reconciler';
-import { StartWaits } from '../../steps/shared/agent-start/start-waits';
 import { assertInvariants } from '../flow-invariants';
 import type { TestApp } from '../test-app';
 
 /** The turn key the planner's read is asked for: a read for the check, with no items of any turn. */
 const CHECK_TURN = 'settle-check';
 
-async function drain(app: TestApp): Promise<void> {
-  const runs = await app.app.get(RunRepository).listRuns();
-  await app.app.get(CommandService).idle();
-  for (const run of runs) await app.app.get(PipelineService).whenIdle(run.key);
-  await app.app.get(BacklogPlanner).whenIdle();
-  await app.app.get(StartWaits).settled();
-}
-
 /** Lets the system settle: every running thing ends, the reconciler takes one pass, and what it started ends too. Time moves only through the app's clock. */
 export async function settle(app: TestApp): Promise<void> {
-  await drain(app);
+  await app.settled();
   await app.app.get(Reconciler).reconcileAll();
-  await drain(app);
+  await app.settled();
 }
 
 /** A restart, and the new process settles. Returns the new app. */

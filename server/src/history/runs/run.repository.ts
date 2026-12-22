@@ -52,7 +52,7 @@ async function backlogOpen(manager: EntityManager, run: RunEntity): Promise<bool
 
 @Injectable()
 export class RunRepository {
-  private readonly changes = new KeyedQueue();
+  private readonly changes = new KeyedQueue({ owner: 'RunRepository.changes' });
   private readonly records: RunRecords;
 
   constructor(

@@ -1,13 +1,11 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
 import { join } from 'path';
-import { CommandService } from '../pipeline/commands/command.service';
 import { parseSubtasks, type Subtask } from '../contract/steps/subtask';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
 import { ContainerGate } from '../sandbox/containers/container-gate';
-import { StartWaits } from '../steps/shared/agent-start/start-waits';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { planFields, withPlan } from '../steps/plan/record';
@@ -101,7 +99,7 @@ describe('one limit on agents for the whole server', () => {
       ]);
       for (const key of PARENTS) await splitRun(app, key);
       for (const key of PARENTS) await app.pipeline.step('implement', key);
-      await app.app.get(CommandService).idle();
+      await app.settled();
       expect(flow.launched).toHaveLength(6);
 
       // The 6 subtask runs go through their own implement step; each launch of its agent takes a place in the gate.
@@ -111,7 +109,7 @@ describe('one limit on agents for the whole server', () => {
       expect(agents.open).toBe(4);
 
       const waiting = flow.launched.find((key) => gate.agentWait(key).steps.length > 0) as string;
-      await app.app.get(StartWaits).settled();
+      await app.settled();
       const parent = waiting.slice(0, waiting.lastIndexOf('-'));
       const listed = (await app.app.get(RunQueriesService).list({ part: 'all', q: '', parent })).runs.find(
         (run) => run.key === waiting,
@@ -129,7 +127,7 @@ describe('one limit on agents for the whole server', () => {
         agents.endOldest();
         await flush();
       }
-      await app.app.get(StartWaits).settled();
+      await app.settled();
       expect((await app.app.get(RunRepository).findRun(waiting))?.stateReason).toBeNull();
 
       while (agents.endOldest()) await flush();

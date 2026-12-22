@@ -45,7 +45,7 @@ describe('an unchanged tree is delivered or returned, never failed', () => {
 
   async function tick(): Promise<void> {
     await flow.tick();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await assertInvariants(flow.app);
   }
 
@@ -171,7 +171,7 @@ describe('a run on the real merge request step opens a request only for work', (
 
     await flow.app.app.get(CommitStep).execute(KEY);
     await flow.tick();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect((await runs().findRun(KEY))?.status).toBe('done');
     expect(await documents().latestBody(KEY, 'commit')).toBe('already delivered: src/readme.ts\n');

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { Logger, NotFoundException } from '@nestjs/common';
 import type { AuthService } from '../auth/sessions/auth.service';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { LiveHub } from '../live/live.hub';
@@ -13,15 +14,25 @@ import {
   noUsage,
   rowsOf,
   runChanged,
+  runsOf,
+  runsThrowing,
   serverOf,
+  statsThrowing,
 } from './live.gateway.spec-helpers';
 import type { RunListRows } from './run-queries/run-list/rows';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 
-function gatewayOf(watches: LiveWatches, hub = new LiveHub(), auth: object = {}) {
+/** A gateway over the registry; its runs are the ones given, and its Stats push answers as the one given. */
+function gatewayOf(
+  watches: LiveWatches,
+  hub = new LiveHub(),
+  auth: object = {},
+  runs: RunQueriesService = { flow: jest.fn() } as unknown as RunQueriesService,
+  stats = noStats(),
+) {
   const gateway = new LiveGateway(
     hub,
-    { flow: jest.fn() } as unknown as RunQueriesService,
+    runs,
     auth as AuthService,
     new ContainerGate(),
     rowsOf([{ key: 'run-1' }]) as unknown as RunListRows,
@@ -29,7 +40,7 @@ function gatewayOf(watches: LiveWatches, hub = new LiveHub(), auth: object = {})
     noUsage(),
     noDone(),
     noPush(),
-    noStats(),
+    stats,
     noBacklogLive(),
     watches,
   );
@@ -37,12 +48,15 @@ function gatewayOf(watches: LiveWatches, hub = new LiveHub(), auth: object = {})
   return gateway;
 }
 
-/** A socket that keeps what the watched reads send it. */
+/** A socket that keeps what the watched reads send it, and joins rooms as a socket does. */
 function socketOf(id: string, login?: string) {
   const told: Array<[string, unknown]> = [];
   const client = {
     id,
     data: login === undefined ? {} : { login },
+    rooms: new Set<string>(),
+    join: async () => undefined,
+    to: () => ({ emit: () => undefined }),
     emit: (name: string, entry: unknown) => told.push([name, entry]),
   };
   return {
@@ -66,10 +80,70 @@ describe('the watched reads of LiveGateway', () => {
     const gateway = gatewayOf(watches);
     const { client, told } = socketOf('a', 'ann');
     await gateway.handleConnection(client);
-    await gateway.watchStep(client, [{ key: 'run-1', step: 'plan' }]);
+    expect(await gateway.watchStep(client, [{ key: 'run-1', step: 'plan' }])).toEqual({ answered: true });
     expect(told()).toEqual([
       ['step', { key: 'run-1', step: 'plan', part: { view: { query: { key: 'run-1', step: 'plan' }, login: 'ann' } } }],
     ]);
+  });
+
+  it('acknowledges a watch of an unknown run key as not answered, and sends nothing', async () => {
+    const gateway = gatewayOf(new LiveWatches(), new LiveHub(), {}, runsThrowing(new NotFoundException()));
+    const { client, told } = socketOf('a');
+    expect(await gateway.watch(client, 'run-404')).toEqual({ answered: false });
+    expect(told()).toEqual([]);
+  });
+
+  it('acknowledges a watch whose read throws as not answered, and logs the error', async () => {
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    try {
+      const gateway = gatewayOf(new LiveWatches(), new LiveHub(), {}, runsThrowing(new Error('the runs are down')));
+      const { client } = socketOf('a');
+      expect(await gateway.watch(client, 'run-1')).toEqual({ answered: false });
+      expect(logged).toHaveBeenCalledWith('the runs are down');
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it('acknowledges a watch the session may not see as not answered, and sends nothing', async () => {
+    const watches = new LiveWatches();
+    watches.define('figures', {
+      first: () => Promise.resolve(null),
+      next: () => Promise.resolve(null),
+    });
+    const gateway = gatewayOf(watches);
+    const { client, told } = socketOf('a', 'ann');
+    await gateway.handleConnection(client);
+    expect(await gateway.watchFigures(client, { tz: 0 })).toEqual({ answered: false });
+    expect(told()).toEqual([]);
+  });
+
+  it('acknowledges the watches that were answered as answered', async () => {
+    const watches = new LiveWatches();
+    define(watches, 'step');
+    define(watches, 'readiness');
+    const gateway = gatewayOf(watches, new LiveHub(), {}, runsOf({ 'run-1': { key: 'run-1' } }).service);
+    const { client } = socketOf('a');
+    await gateway.handleConnection(client);
+    const plan = { key: 'run-1', step: 'plan' };
+    const code = { key: 'run-1', step: 'code-review' };
+    expect(await gateway.watchStep(client, [plan, code])).toEqual({ answered: true });
+    expect(await gateway.watchReadiness(client, {})).toEqual({ answered: true });
+    expect(await gateway.watch(client, 'run-1')).toEqual({ answered: true });
+    expect(await gateway.overview(client, { range: 'week', tz: 0 })).toEqual({ answered: true });
+    expect(await gateway.statsOf(client, { days: 7, tz: 0 })).toEqual({ answered: true });
+  });
+
+  it('acknowledges a Stats push that throws as not answered, and logs the error', async () => {
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    try {
+      const gateway = gatewayOf(new LiveWatches(), new LiveHub(), {}, undefined, statsThrowing(new Error('no stats')));
+      const { client } = socketOf('a');
+      expect(await gateway.statsOf(client, { days: 7, tz: 0 })).toEqual({ answered: false });
+      expect(logged).toHaveBeenCalledWith('no stats');
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it('answers each of the step queries of a socket with a whole view, stops them on [] and replaces them by a later list', async () => {
@@ -131,10 +205,11 @@ describe('the watched reads of LiveGateway', () => {
     expect(told().map(([name]) => name)).toEqual(['figures']);
     expect(watches.watching('figures')).toBe(true);
     expect(watches.watching('runs')).toBe(true);
-    await gateway.watchFigures(client, null);
-    await gateway.watchRuns(client, []);
+    expect(await gateway.watchFigures(client, null)).toEqual({ answered: true });
+    expect(await gateway.watchRuns(client, [])).toEqual({ answered: true });
     expect(watches.watching('figures')).toBe(false);
     expect(watches.watching('runs')).toBe(false);
+    expect(told().map(([name]) => name)).toEqual(['figures']);
   });
 
   it('starts the conversation and the brief watch of a run key and stops each on null', async () => {

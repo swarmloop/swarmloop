@@ -5,6 +5,7 @@ import { DataSource, IsNull, LessThan } from 'typeorm';
 import { RunEntity } from '../runs/run.entity';
 import { FIGURE_RUN_COLUMNS } from './final-figures';
 import { FIGURES_BATCH, FinalFiguresStore } from './final-figures.store';
+import { backgroundWork } from '../../core/runtime/background-work';
 
 /** How long the pass waits between two batches, so the server answers requests meanwhile. */
 const PAUSE_MS = 200;
@@ -17,7 +18,7 @@ const PAUSE_MS = 200;
 @Injectable()
 export class FinalFiguresBackfill implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(FinalFiguresBackfill.name);
-  private pass: Promise<void> = Promise.resolve();
+  private readonly work = backgroundWork.owner('FinalFiguresBackfill');
   private closed = false;
   private pause: { timer: NodeJS.Timeout; wake: () => void } | null = null;
 
@@ -27,7 +28,7 @@ export class FinalFiguresBackfill implements OnApplicationBootstrap, OnModuleDes
   ) {}
 
   onApplicationBootstrap(): void {
-    this.pass = this.run();
+    void this.work.track(this.run());
   }
 
   /** Stops the pause and waits for the batch in hand. */
@@ -37,7 +38,7 @@ export class FinalFiguresBackfill implements OnApplicationBootstrap, OnModuleDes
       clearTimeout(this.pause.timer);
       this.pause.wake();
     }
-    await this.pass;
+    await this.work.settled();
   }
 
   private async run(): Promise<void> {

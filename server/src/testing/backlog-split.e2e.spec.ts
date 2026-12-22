@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
-import { CommandService } from '../pipeline/commands/command.service';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { storeRun } from './store-run.spec-helpers';
@@ -47,7 +46,7 @@ describe('a backlog task offers the planner a split by the server SPLIT', () => 
     ]);
     await actions.runMilestone(OWNER, BACKLOG, 1);
     await scheduler.tick();
-    await flow.app.app.get(CommandService).idle();
+    await flow.app.settled();
     const backlogs = flow.app.app.get(BacklogRepository);
     const [task] = await backlogs.tasks((await backlogs.findBacklog(BACKLOG))!.id as number);
     expect(task?.runKey).toBeTruthy();

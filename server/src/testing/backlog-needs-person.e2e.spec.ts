@@ -6,7 +6,6 @@ import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
 import { BacklogQueries } from '../pipeline/backlog/queries';
-import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { createFlowHarness, setOrigin } from './flow-harness';
 import { DEFAULT_RESEARCH, BlockAgentRunner } from './result-answer';
@@ -81,7 +80,7 @@ describe('a backlog whose run waits for a person', () => {
     });
     await remember(app.get(RunRepository), app.get(DocumentRepository), runKey, 'research', 'waiting');
     await flow.app.pipeline.step('research', runKey);
-    await flow.app.pipeline.whenIdle(runKey);
+    await flow.app.settled();
     await flow.tick();
     const run = (await app.get(RunRepository).findRun(runKey))!;
     expect([run.currentStep, run.status]).toEqual(['research', 'waiting']);
@@ -94,7 +93,7 @@ describe('a backlog whose run waits for a person', () => {
 
     // The first turn takes the question as an event of its own and ends without answering it: its end passes it on.
     await flow.backlog().scheduler.tick();
-    await flow.app.app.get(BacklogPlanner).whenIdle();
+    await flow.app.settled();
 
     const run = (await flow.app.app.get(RunRepository).findRun(runKey))!;
     expect(storedState(run)).toMatchObject({ state: 'waiting', reason: { code: 'NEEDS_ANSWERS' } });
@@ -105,7 +104,7 @@ describe('a backlog whose run waits for a person', () => {
 
     // The run is now in the person's phase: one more pass records run-needs-person, which the next turn takes.
     await flow.backlog().scheduler.tick();
-    await flow.app.app.get(BacklogPlanner).whenIdle();
+    await flow.app.settled();
 
     const events = (await backlogs().events(id, 100)).filter((event) => event.kind === 'run-needs-person');
     expect(events).toHaveLength(1);

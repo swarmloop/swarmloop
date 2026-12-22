@@ -4,6 +4,7 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { seededBoot } from '../../api/runs-boot.spec-helpers';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { REASON } from '../../contract/states/run-state';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { seedCall, seedTexts } from '../../history/agent-calls/agent-call.spec-helpers';
@@ -134,7 +135,7 @@ describe('StartGate', () => {
         });
 
         expect(await gate.resume(run, { by: 'machine', event: 'a' })).toBe('accepted');
-        await app.get(CommandService).idle();
+        await backgroundWork.settled();
       } finally {
         await app.close();
       }

@@ -20,6 +20,7 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 
 import { PipelineService } from '../../pipeline/pipeline.service';
+import { backgroundWork } from '../../core/runtime/background-work';
 
 import { PrepareStep } from './prepare.step';
 
@@ -62,7 +63,7 @@ describe('prepare step', () => {
       expect(started.exitCode).toBe(0);
       const pinned = await runs.findRun('PROJ-3');
       expect(pinned?.projects).toBe('app\n');
-      await pipeline.whenIdle('PROJ-3');
+      await backgroundWork.settled();
     } finally {
       await app.close();
     }

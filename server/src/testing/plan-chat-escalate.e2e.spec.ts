@@ -82,7 +82,7 @@ describe('a question the planner cannot settle goes to whoever started the run',
     await escalated();
 
     await flow.app.app.get(CommandService).submit('answer', KEY, { message: 'Cursor', source: 'person' });
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     const reading = launches('plan')[2].prompt;
     expect(reading).toContain(`You escalated a question of the implement step`);
@@ -100,7 +100,7 @@ describe('a question the planner cannot settle goes to whoever started the run',
     await flow.app.app
       .get(RunAnswersService)
       .answers(KEY, { answers: [{ kind: 'question', id, body: 'Cursor' }] }, 'person');
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect(launches('implement')[1].prompt).toContain(`Answer from the planner:\n${DECISION}`);
     expect((await runOf())?.currentStep).toBe('done');

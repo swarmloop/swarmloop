@@ -7,7 +7,6 @@ import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import { CommandService } from '../../pipeline/commands/command.service';
-import { PlannerTurns } from '../../pipeline/planner/turns';
 import { createFlowHarness } from '../flow-harness';
 import { BlockAgentRunner, type ScriptedAnswer } from '../result-answer';
 import { remember } from '../runs.spec-helpers';
@@ -90,7 +89,7 @@ describe('a person’s Stop, then an action of a person on the stopped run', () 
     await stopped({ 'plan-turn': [block({ reply: 'It stays stopped until you resume.' })] });
 
     await flow.app.app.get(PlanChatService).send(KEY, 'Is it right?', 'ana');
-    await flow.app.app.get(PlannerTurns).idle();
+    await flow.app.settled();
     await settle(flow.app);
 
     await expectStopped();

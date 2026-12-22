@@ -13,7 +13,6 @@ import { assertInvariants } from './flow-invariants';
 import { PLAN_CHANGE, BlockAgentRunner, type ScriptedAnswer } from './result-answer';
 import { git, remember } from './runs.spec-helpers';
 import { PlanChatService } from '../api/backlogs/plan-chat.service';
-import { PlannerTurns } from '../pipeline/planner/turns';
 import { writeRunState } from '../history/run-state';
 
 const KEY = 'PROJ-700';
@@ -174,8 +173,7 @@ describe('a person writes to the planner after implement started, on a run that 
     flow.app.clock.advance(1000);
 
     await flow.app.app.get(PlanChatService).send(KEY, 'Also keep the old rows', 'ana');
-    await flow.app.app.get(PlannerTurns).idle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect(blocks.steps.slice(before, before + 3)).toEqual(['plan', 'plan-improve', 'implement']);
     expect((await runOf())?.currentStep).toBe('done');
@@ -188,7 +186,7 @@ describe('a person writes to the planner after implement started, on a run that 
     const steps = blocks.steps.length;
 
     await flow.app.app.get(PlanChatService).send(KEY, 'Is it done?', 'ana');
-    await flow.app.app.get(PlannerTurns).idle();
+    await flow.app.settled();
 
     expect(blocks.steps.slice(steps)).toEqual(['plan']);
     const run = (await runOf())!;
@@ -204,8 +202,7 @@ describe('a person writes to the planner after implement started, on a run that 
     const steps = blocks.steps.length;
 
     await flow.app.app.get(PlanChatService).send(KEY, 'Also keep the old rows', 'ana');
-    await flow.app.app.get(PlannerTurns).idle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect(blocks.steps.slice(steps, steps + 3)).toEqual(['plan', 'plan-improve', 'implement']);
     expect(blocks.prompts.filter((launch) => launch.step === 'implement').at(-1)?.prompt).toContain('Plan amendment');
@@ -249,7 +246,7 @@ describe('a person writes to the planner of a done run whose merge request is op
   const settle = async (): Promise<void> => {
     for (let pass = 0; pass < 5; pass += 1) {
       await flow.tick();
-      await flow.app.pipeline.whenIdle(KEY);
+      await flow.app.settled();
     }
   };
 
@@ -265,10 +262,27 @@ describe('a person writes to the planner of a done run whose merge request is op
     // The amended work is a new commit on the branch, so its review is a new input.
     await flow.recommit();
 
+    // The reopened run holds at implement until the gate opens: the draft check reads the request while it works.
+    const base = blocks.run.bind(blocks);
+    let reach = (): void => undefined;
+    const reached = new Promise<void>((resolve) => (reach = resolve));
+    let open = (): void => undefined;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    blocks.run = async (input) => {
+      if (input.step !== 'implement') return base(input);
+      reach();
+      await gate;
+      return base(input);
+    };
+
     await flow.app.app.get(PlanChatService).send(KEY, 'Also keep the old rows', 'ana');
-    await flow.app.app.get(PlannerTurns).idle();
-    expect((await flow.host.findMergeRequest(request)).record?.draft).toBe(true);
-    await flow.app.pipeline.whenIdle(KEY);
+    await reached;
+    try {
+      expect((await flow.host.findMergeRequest(request)).record?.draft).toBe(true);
+    } finally {
+      open();
+    }
+    await flow.app.settled();
     await settle();
 
     expect(blocks.prompts.filter((launch) => launch.step === 'implement').at(-1)?.prompt).toContain('Plan amendment');

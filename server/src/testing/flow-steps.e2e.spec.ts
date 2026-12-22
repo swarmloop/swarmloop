@@ -41,7 +41,7 @@ describe('the real merge-request and pipeline steps on the fake host', () => {
   async function tick(): Promise<void> {
     await flow.tick();
     await flow.settle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await assertInvariants(flow.app);
   }
 
@@ -58,7 +58,7 @@ describe('the real merge-request and pipeline steps on the fake host', () => {
     flow.host.ci.pass(head());
 
     await flow.app.pipeline.step('merge-request', KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     expect(await request()).toMatchObject({ iid: 1, project: PROJECT, draft: true });
     expect((await find()).currentStep).toBe('pipeline');
 
@@ -74,7 +74,7 @@ describe('the real merge-request and pipeline steps on the fake host', () => {
 
     await flow.app.pipeline.step('merge-request', KEY);
     await flow.app.pipeline.step('merge-request', KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     expect(flow.host.opened).toBe(1);
     expect(await request()).toMatchObject({ iid: 1 });
@@ -109,7 +109,7 @@ describe('the real merge-request and pipeline steps on the fake host', () => {
     await flow.begin('merge-request');
     flow.host.ci.silent(head());
     await flow.app.pipeline.step('merge-request', KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     flow.host.closeRequest(1);
 
     await flow.app.pipeline.runThrough(KEY);
@@ -130,7 +130,7 @@ describe('the real merge-request and pipeline steps on the fake host', () => {
     const stuck = head();
     flow.host.ci.silent(stuck);
     await flow.app.pipeline.step('merge-request', KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     flow.host.conflicts(true);
 
     await flow.app.pipeline.runThrough(KEY);
@@ -311,7 +311,7 @@ describe('a server restart in the middle of the real implement step', () => {
       await flow.tick();
       await flow.settle();
     }
-    await flow.app.pipeline.whenIdle(RESTART_KEY);
+    await flow.app.settled();
 
     const run = await flow.app.app.get(RunRepository).findRun(RESTART_KEY);
     const visits = await flow.app.app.get(VisitRepository).listStats(run!.id);
@@ -341,7 +341,7 @@ describe('stop and resume with the real implement step', () => {
     await approvedRun(flow, STOP_KEY, 'implement');
 
     await flow.app.app.get(CommandService).submit('stop', STOP_KEY, {});
-    await flow.app.pipeline.whenIdle(STOP_KEY);
+    await flow.app.settled();
     expect(blocks.steps).toEqual([]);
 
     await flow.person('resume');

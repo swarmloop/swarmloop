@@ -49,7 +49,7 @@ export async function fetchBranch(
   return origin ? fetchSource(cwd, repo, origin, branch, hosts, 'prepare') : false;
 }
 
-const checkoutFetches = new KeyedQueue();
+const checkoutFetches = new KeyedQueue({ owner: 'CheckoutFetches' });
 
 /** First attempt, then at most three retries when git reports `cannot lock ref`. */
 const FETCH_LOCK_ATTEMPTS = 4;

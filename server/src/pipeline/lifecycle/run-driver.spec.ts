@@ -14,7 +14,6 @@ import {
   task,
   world,
 } from '../../steps/implement/split-implement.spec-helpers';
-import { CommandService } from '../commands/command.service';
 import { drive, installScripts } from './run-driver.spec-helpers';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { textDocument } from '../../steps/shared/visits/handoff';
@@ -190,8 +189,7 @@ describe('run driver and the parent of a subtask', () => {
         app,
         {
           research: async () => {
-            await app.app.get(CommandService).idle();
-            await app.pipeline.whenIdle(PARENT);
+            await app.settled();
             parentDuringVisit = storedState((await app.app.get(RunRepository).findRun(PARENT))!).state;
             return { outcome: 'waiting', exitCode: 0 };
           },

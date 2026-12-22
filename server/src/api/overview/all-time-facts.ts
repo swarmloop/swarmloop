@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import type { RunsView } from '../../contract/api';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { FactsRepository } from '../../history/stats/facts.repository';
 import { epicMs, medianMs, taskMs } from '../stats/units';
 import type { AllTimeFacts } from './period/facts';
@@ -22,6 +23,7 @@ function mergedKeysOf(view: RunsView): string[] {
 @Injectable()
 export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AllTimeFactsService.name);
+  private readonly work = backgroundWork.owner('AllTimeFactsService');
   private counted: { facts: AllTimeFacts; mergedKeys: string } | undefined;
   private tail: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<() => void>();
@@ -34,14 +36,9 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  /** Resolves when the counts started so far have ended: the end of the chain that closing also awaits. */
-  async idle(): Promise<void> {
-    await this.tail.catch(() => undefined);
-  }
-
   /** Ends the count in flight. */
   async onModuleDestroy(): Promise<void> {
-    await this.tail.catch(() => undefined);
+    await this.work.settled();
   }
 
   /**
@@ -104,8 +101,10 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
           return;
         }
         const keys = (await this.facts.mergedKeys()).sort();
+        // A count asked for a run list is kept under that list's keys, the ones the list is asked again with. The keys
+        // the database holds can be ahead of the list; kept as they are, they never match it and each answer counts again.
         this.counted = {
-          mergedKeys: keys.join('\n'),
+          mergedKeys: wanted ?? keys.join('\n'),
           facts: {
             firstTry: await this.facts.firstTry(),
             epics: await this.facts.epics(),
@@ -116,7 +115,7 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
           listener();
         }
       });
-    this.tail = next;
+    this.tail = this.work.track(next);
     return next;
   }
 }

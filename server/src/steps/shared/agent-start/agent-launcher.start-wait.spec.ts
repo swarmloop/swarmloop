@@ -8,6 +8,7 @@ import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import type { StateReason } from '../../../contract/states/run-state';
 import type { RunEntity } from '../../../history/entities';
+import { backgroundWork } from '../../../core/runtime/background-work';
 import { ContainerGate } from '../../../sandbox/containers/container-gate';
 import type { AgentHold } from '../../../sandbox/containers/container-gate';
 import { emptyResult } from '../../../testing/result-answer';
@@ -63,7 +64,7 @@ function setup(failFirst = true) {
     undefined,
     startWaits,
   );
-  return { gate, startWaits, launcher, reachedGate, waited };
+  return { gate, launcher, reachedGate, waited };
 }
 
 /** A launch of the key, with the store its owner writes the start wait through, and what that store was given. */
@@ -103,7 +104,7 @@ function launchOf(
 
 describe('AgentLauncher start wait', () => {
   it('ends the start wait of a launch that throws before it spawns, so the next launch of the key writes its wait through its own store', async () => {
-    const { gate, startWaits, launcher, reachedGate } = setup();
+    const { gate, launcher, reachedGate } = setup();
     const hold: AgentHold = { step: 'implement', onWait: () => undefined };
     const release = await gate.admit(jest.fn(), 'other', hold);
     const first = launchOf();
@@ -111,12 +112,12 @@ describe('AgentLauncher start wait', () => {
     const second = launchOf();
     const launched = launcher.launch(second.request);
     await reachedGate;
-    await startWaits.settled();
+    await backgroundWork.settled();
     expect(second.written).toEqual([{ code: 'AGENT_PLACE', message: PLACE }]);
     expect(first.written).toEqual([]);
     release();
     await launched;
-    await startWaits.settled();
+    await backgroundWork.settled();
     expect(second.written.at(-1)).toBeNull();
     expect(first.written).toEqual([]);
   });
@@ -126,7 +127,7 @@ describe('AgentLauncher start wait', () => {
       gate.admit(jest.fn(), 'other', { step: 'implement', onWait: () => undefined });
 
     it('runs a backlog planner turn and a reply of the run planner without a place, and keeps a plan start in the line', async () => {
-      const { gate, startWaits, launcher, reachedGate, waited } = setup(false);
+      const { gate, launcher, reachedGate, waited } = setup(false);
       const release = await busy(gate);
       const turn = launchOf('turn-1', 'backlog-plan');
       const reply = launchOf('reply', 'plan', { purpose: 'answer-reviewer' });
@@ -138,7 +139,7 @@ describe('AgentLauncher start wait', () => {
       const plan = launchOf('plan-run');
       const launched = launcher.launch(plan.request);
       await reachedGate;
-      await startWaits.settled();
+      await backgroundWork.settled();
       expect(waited).toEqual(['plan-run']);
       expect(plan.written).toEqual([{ code: 'AGENT_PLACE', message: PLACE }]);
       release();

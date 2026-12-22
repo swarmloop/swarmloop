@@ -12,6 +12,7 @@ import { Clock } from '../../core/clock';
 import { failedAttemptLaunches, loopMark } from '../../core/errors/pipeline-result';
 import { AwakeTime } from '../../core/runtime/awake-time';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
+import { backgroundWork } from '../../core/runtime/background-work';
 import type { RunEntity, StepStatEntity } from '../../history/entities';
 import { CommandRepository } from '../../history/commands/command.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -44,6 +45,7 @@ export class Reconciler implements OnModuleDestroy {
   private readonly cleanup: StoppedCleanup;
   private readonly leftovers: EpicLeftovers;
   private claimed: (key: string) => boolean = () => false;
+  private readonly work = backgroundWork.owner('Reconciler');
   private timer: NodeJS.Timeout | null = null;
   /** The pass in flight, or the last one queued. */
   private pass: Promise<void> | null = null;
@@ -123,7 +125,7 @@ export class Reconciler implements OnModuleDestroy {
   /** Stops the timer and waits for the pass that runs, so nothing reads the database after it closes. */
   async onModuleDestroy(): Promise<void> {
     this.stop();
-    await this.pass?.catch(() => undefined);
+    await this.work.settled();
   }
 
   private stop(): void {
@@ -136,13 +138,15 @@ export class Reconciler implements OnModuleDestroy {
     const gap = this.awake?.observe() ?? 0;
     if (gap > 0) this.slept.push({ at: this.clock.now(), ms: gap });
     if (this.tick) return;
-    this.tick = this.reconcileAll()
-      .catch((error: unknown) => {
-        this.logger.warn(`reconcile failed: ${error instanceof Error ? error.message : String(error)}`);
-      })
-      .finally(() => {
-        this.tick = null;
-      });
+    this.tick = this.work.track(
+      this.reconcileAll()
+        .catch((error: unknown) => {
+          this.logger.warn(`reconcile failed: ${error instanceof Error ? error.message : String(error)}`);
+        })
+        .finally(() => {
+          this.tick = null;
+        }),
+    );
   }
 
   /** Runs `work` after the pass in flight has settled, whether it succeeded or failed. The caller sees its own result. */
@@ -151,6 +155,7 @@ export class Reconciler implements OnModuleDestroy {
     const mine = previous.catch(() => undefined).then(work);
     const tail = mine.catch(() => undefined);
     this.pass = tail;
+    void this.work.track(tail);
     void tail.then(() => {
       if (this.pass === tail) this.pass = null;
     });

@@ -4,7 +4,7 @@ import globals from 'globals';
 import boundaries from 'eslint-plugin-boundaries';
 import tseslint from 'typescript-eslint';
 import { dashboardImportBlocks, dashboardRuleBlocks } from './eslint.dashboard-rules.mjs';
-import { DATE_SYNTAX, GIT_PROCESS, RUN_STATE_WRITE, specRuleBlocks } from './eslint.spec-rules.mjs';
+import { DATE_SYNTAX, DOOR_METHOD, GIT_PROCESS, RUN_STATE_WRITE, specRuleBlocks } from './eslint.spec-rules.mjs';
 import { doorRuleBlocks } from './eslint.door-blocks.mjs';
 import { stepRuleBlocks } from './eslint.step-rules.mjs';
 import { mainThreadPlugin, SYNC_DIRECTORY_ALLOWLIST } from './eslint.main-thread-rules.mjs';
@@ -239,13 +239,18 @@ export default tseslint.config(
         { object: 'process', property: 'env', message: 'Read config through AppConfig, or rawEnv() outside Nest.' },
         { object: 'Date', property: 'now', message: 'Read time through Clock.' },
       ],
-      'no-restricted-syntax': ['error', DATE_SYNTAX, RUN_STATE_WRITE, GIT_PROCESS],
+      'no-restricted-syntax': ['error', DATE_SYNTAX, RUN_STATE_WRITE, GIT_PROCESS, DOOR_METHOD],
     },
+  },
+  {
+    // The register of background work, which defines the settled() that the door rule tells everyone else to call. The other selectors are repeated.
+    files: ['server/src/core/runtime/background-work.ts'],
+    rules: { 'no-restricted-syntax': ['error', DATE_SYNTAX, RUN_STATE_WRITE, GIT_PROCESS] },
   },
   {
     // The git runners: the one place that starts git on a checkout. The other selectors are repeated.
     files: ['server/src/git/git.ts', 'server/src/git/worktree-tree.ts', 'server/src/sandbox/mounts/project-git.ts'],
-    rules: { 'no-restricted-syntax': ['error', DATE_SYNTAX, RUN_STATE_WRITE] },
+    rules: { 'no-restricted-syntax': ['error', DATE_SYNTAX, RUN_STATE_WRITE, DOOR_METHOD] },
   },
   ...stepRuleBlocks,
   {
@@ -275,12 +280,12 @@ export default tseslint.config(
     // The git rule stays on where the clock and env rules are off.
     files: ['server/src/config/**', 'server/src/core/clock.ts', 'server/src/api-main.ts'],
     ignores: ['**/*.spec.ts', '**/*.spec-helpers.ts'],
-    rules: { 'no-restricted-syntax': ['error', GIT_PROCESS] },
+    rules: { 'no-restricted-syntax': ['error', GIT_PROCESS, DOOR_METHOD] },
   },
   {
     // The one module that writes the state of a run. The clock rule stays on for it.
     files: ['server/src/history/run-state.ts'],
-    rules: { 'no-restricted-syntax': ['error', DATE_SYNTAX, GIT_PROCESS] },
+    rules: { 'no-restricted-syntax': ['error', DATE_SYNTAX, GIT_PROCESS, DOOR_METHOD] },
   },
   ...dashboardRuleBlocks,
   // After the blocks that turn the rule off or set it for the same files: the last block wins.

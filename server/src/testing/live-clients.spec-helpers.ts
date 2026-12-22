@@ -1,9 +1,3 @@
-import { StatsPush } from '../api/stats/push';
-import { KeptOverview } from '../api/overview/figures/kept-overview';
-import { AllTimeFactsService } from '../api/overview/all-time-facts';
-import { RunWaitLog } from '../history/waits/run-wait.log';
-import { FinalFiguresStore } from '../history/figures/final-figures.store';
-import { RunEtaKeeper } from '../pipeline/run-eta-keeper';
 import { io, type Socket } from 'socket.io-client';
 import type { FlowView, OverviewRange, RunSummary } from '../contract/api';
 import type { ListPart, ViewPart } from '../contract/views/live';
@@ -21,14 +15,11 @@ import {
   type ShownLog,
 } from '../contract/views/live-parts';
 import type { Part, PartCounts, RunsPage, RunsQuery } from '../contract/views/run-list';
-import { LiveFlowRooms } from '../api/live-flow-rooms';
 import { LiveGateway } from '../api/live.gateway';
-import { LivePublisher } from '../api/live-publisher';
 import { LivePush } from '../api/overview/live-push';
+import { backgroundWork } from '../core/runtime/background-work';
 import type { TestApp } from './test-app';
 
-/** The background work of the gateway: the batches it publishes, the pages it sends to a watcher and the Overview it counts for one. */
-let background: jest.SpyInstance<Promise<void>>[] = [];
 /** The app the sockets of the spec connect to, and the sockets it opened: the ones a pass waits for. */
 let served: TestApp | undefined;
 const clients = new Set<Socket>();
@@ -307,40 +298,50 @@ export async function connect(socket: Socket): Promise<void> {
  * received what it sent (a marker sent after the publishes arrives after every message before it).
  */
 export async function published(): Promise<void> {
+  await sendBatches(idleOwners);
+}
+
+/** The batches of a change: the server's work ends before each batch goes out, and the clients' markers come last. */
+async function sendBatches(waitForWork: () => Promise<void>): Promise<void> {
   // What the change started in the server's writers ends first, and the publishes it makes go out with the batch.
-  await idleOwners();
+  await waitForWork();
   await jest.advanceTimersByTimeAsync(BATCH_MS);
   // The publishes of that batch read the database and may set owners going again: they end, and their batch goes out.
-  await Promise.all(backgroundWork());
-  await idleOwners();
+  await waitForWork();
   await jest.advanceTimersByTimeAsync(BATCH_MS);
   // What a client sent before its acknowledgement has reached the server, so work the server started on it is counted.
-  for (let started = -1; started !== backgroundWork().length;) {
-    started = backgroundWork().length;
-    await delivered();
-    await Promise.all(backgroundWork());
-  }
+  await delivered();
+  await waitForWork();
   await delivered();
 }
 
-/** The ends of the write chains that a change sets going: the wait log, the estimates it makes the keeper work out, the final figures and the Overview answers. */
+/** The background work a change sets going ends, the work it queues included, before the batch goes out. */
 async function idleOwners(): Promise<void> {
-  const app = served?.app;
-  if (!app) return;
-  await app.get(RunWaitLog).idle();
-  // The keeper stores the estimate of a changed run, which the wait log hears again: both end before the batch goes out.
-  await app.get(RunEtaKeeper).idle();
-  await app.get(RunWaitLog).idle();
-  await app.get(FinalFiguresStore).idle();
-  await app.get(AllTimeFactsService).idle();
-  await app.get(KeptOverview).idle();
-  await app.get(StatsPush).settled();
-  await app.get(LivePush).idle();
+  if (!served) return;
+  await served.settled();
+}
+
+/** The gateway's own work: the publishes of the batches. A driver a spec holds does not hold up the batch that goes out. */
+function gatewayWork(): Promise<void> {
+  return backgroundWork.settle((entry) => entry.owner.name === 'LiveGateway');
 }
 
 /** The batch is published, and the open pages have made the reads they make on what they received. */
 export async function pass(): Promise<void> {
   await published();
+  await readsEnd();
+}
+
+/**
+ * A pass for a state that work holds on purpose, such as a driver a spec keeps running: the batch goes out without
+ * waiting for that work, which is not settled while it is held.
+ */
+export async function passWhileHeld(): Promise<void> {
+  await sendBatches(gatewayWork);
+  await readsEnd();
+}
+
+async function readsEnd(): Promise<void> {
   while (clientWork.size > 0) await Promise.all([...clientWork]);
   await reading();
 }
@@ -382,10 +383,6 @@ export async function delivered(): Promise<void> {
   await Promise.all(markers);
 }
 
-function backgroundWork(): Promise<void>[] {
-  return background.flatMap((spy) => spy.mock.results.map((result) => result.value as Promise<void>));
-}
-
 /** A socket asks for the Overview of a range; it returns when the server's answer has come, however long that takes. */
 export async function askOverview(socket: Socket, query: { range: OverviewRange; tz: number }): Promise<void> {
   const answered = new Promise<void>((resolve) => socket.once('overview', () => resolve()));
@@ -416,13 +413,6 @@ export async function stopOverview(socket: Socket): Promise<void> {
 
 /** Timers are the only thing faked, from before the app starts, so no real batch timer is pending. */
 export function fakeBatchTimer(): void {
-  background = [
-    jest.spyOn(LivePublisher.prototype, 'publish'),
-    jest.spyOn(LiveFlowRooms.prototype, 'watch'),
-    jest.spyOn(LivePush.prototype, 'watch'),
-    // The Overview's answer every minute and after a count ends: the one background pass the gateway starts on its own.
-    jest.spyOn(LivePush.prototype as unknown as { answerAll(): Promise<void> }, 'answerAll'),
-  ];
   clients.clear();
   served = undefined;
   reading = () => Promise.resolve();

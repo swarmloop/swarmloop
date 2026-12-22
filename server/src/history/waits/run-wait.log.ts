@@ -5,6 +5,7 @@ import { DataSource, In, IsNull, Not } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 import { etaPhase } from '../../contract/views/eta';
 import { Clock } from '../../core/clock';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { LiveHub } from '../../live/live.hub';
 import { FIGURE_RUN_COLUMNS, type SeenRun } from '../figures/final-figures';
 import { FinalFiguresStore } from '../figures/final-figures.store';
@@ -21,6 +22,7 @@ import { RunWaitEntity } from './run-wait.entity';
 @Injectable()
 export class RunWaitLog implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(RunWaitLog.name);
+  private readonly work = backgroundWork.owner('RunWaitLog');
   private tail: Promise<void> = Promise.resolve();
   private stop: (() => void) | null = null;
 
@@ -31,11 +33,6 @@ export class RunWaitLog implements OnApplicationBootstrap, OnModuleDestroy {
     @Optional() private readonly live?: LiveHub,
   ) {
     this.stop = this.live?.onChanged(({ key }) => this.enqueue(() => this.observe(key))) ?? null;
-  }
-
-  /** Resolves when every change seen so far is written: the end of the write chain that closing also awaits. */
-  idle(): Promise<void> {
-    return this.tail;
   }
 
   /** Looks at every run that has not ended or still has an open stretch, so a wait that began while the server was down is still counted. */
@@ -58,13 +55,15 @@ export class RunWaitLog implements OnApplicationBootstrap, OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     this.stop?.();
     this.stop = null;
-    await this.tail;
+    await this.work.settled();
   }
 
   private enqueue(work: () => Promise<void>): void {
-    this.tail = this.tail.then(work).catch((error: unknown) => {
-      this.logger.warn(`Wait log failed: ${error instanceof Error ? error.message : String(error)}`);
-    });
+    this.tail = this.work.track(
+      this.tail.then(work).catch((error: unknown) => {
+        this.logger.warn(`Wait log failed: ${error instanceof Error ? error.message : String(error)}`);
+      }),
+    );
   }
 
   private async observe(key: string): Promise<void> {

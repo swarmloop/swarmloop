@@ -70,7 +70,7 @@ describe('a planned run (a backlog task that has not started)', () => {
 
     await app.app.get(Reconciler).resumeWaits();
     await app.app.get(Reconciler).settleEndedRelaunches();
-    await app.app.get(CommandService).idle();
+    await app.settled();
 
     expect(accepted).toEqual([]);
     const run = (await app.app.get(RunRepository).findRun(KEY))!;

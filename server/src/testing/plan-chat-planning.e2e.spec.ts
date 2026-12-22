@@ -77,7 +77,7 @@ describe('a person writes to the planner while the run plans', () => {
   const plan = async () => readPlan((await app.app.get(DocumentRepository).latestBody(KEY, 'requirements')) ?? '');
   const planned = async () => {
     await app.pipeline.step('plan', KEY);
-    await app.pipeline.whenIdle(KEY);
+    await app.settled();
   };
 
   it('goes from plan to the next step without waiting when nobody writes', async () => {

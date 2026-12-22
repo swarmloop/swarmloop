@@ -171,6 +171,13 @@ The tables of allowed returns and jumps are the only place a route is decided.
     The plan names the mechanism of each item and changes its owner, and a plan that builds a second path is refused, whether it comes as the first plan, as a planner's reply or from plan-improve.
     Implement works in those owners and calls the code of a job that already exists.
     A review that finds a second path, a second copy of shared state, a second read of data the flow already holds, or state kept only in memory returns the run.
+23. **A test reads one settled state.**
+    A test asserts only once the system it drives has settled, and each side has one rule for what settled means.
+    On the server, every piece of work that runs after the call that started it runs through the register in `core/runtime`.
+    `app.settled()` waits until the register is empty, work started by that work included.
+    On the dashboard, the one settled-page rule in `contract/settled` is used by the renderer's capture and by the browser tests.
+    The app marks the document `aria-busy` while any read is in flight.
+    A spec reads that state and never a component's own door, and [tests, CI and releases](architecture/tests-ci-and-releases.md) says how.
 
 ---
 
@@ -194,7 +201,7 @@ The entry files of a layer stay at its root, by kind: its Nest module, its `inde
 | Storage | `history/` (in `runs/`, `commands/`, `visits/`, `agent-calls/`, `backlog/`, `stats/`, `documents/`, `waits/`, `accounts/`, `database/`, `files/`, `kept-figures/` and `upgrade/`), `history/migrations/` | PostgreSQL with a pool, entities, repositories, additive migrations in `history/migrations/postgres/` (the one exception is `1800900000000-drop-http-calls`, which drops the `http_calls` table because only the removed All history page read it; the frozen SQLite list in `history/migrations/` stays for the one-time move), a dump before a migration, visits, waits, stalls. |
 | Integrations | `integrations/code-host/` (with `calls/` and `login/`), `issue-tracker/`, `linked-pages/`, `requirements-source/` | Adapters for GitHub, GitLab, Jira, Confluence, Drive and pasted pages. |
 | Access | `auth/` (in `sessions/`, `people/`, `guard/`, `tokens/`, `oauth/` and `connections/`), `config/` (in `env/`, `defaults/` and `agents/`) | People, sessions, tokens, OAuth apps, connections, the secret box, env and redaction. |
-| Shared language | `contract/` (in `states/`, `reasons/`, `commands/`, `documents/`, `readable-log/`, `steps/`, `backlog/`, `views/` and `people/`), `core/` (in `output/`, `runtime/`, `errors/`, `files/` and `input/`) | Types and words shared with the dashboard: states, reasons, error codes, steps, commands, and the clock. |
+| Shared language | `contract/` (in `states/`, `reasons/`, `commands/`, `documents/`, `readable-log/`, `steps/`, `backlog/`, `views/`, `people/` and `settled/`), `core/` (in `output/`, `runtime/`, `errors/`, `files/` and `input/`) | Types and words shared with the dashboard: states, reasons, error codes, steps, commands, and the clock; `core/runtime` also holds the register of background work, which `app.settled()` waits on. |
 | Side services | `readiness/`, `eta/` | Readiness checks of the server and estimates of time left. |
 
 The ESLint boundaries enforce these layers: input and output → orchestration → steps → storage.
@@ -240,7 +247,7 @@ Each process has its own file under `architecture/` with its target and its rule
 - [3.21 Integrations](architecture/integrations.md): each vendor is one adapter behind the interface of its kind, found by folder, with a fake of each kind for the tests.
 - [3.22 Sandbox and network](architecture/sandbox-and-network.md): a container holds only its run's worktrees, runs with no privileges, reaches the network only through the egress proxy and never outlives its step.
 - [3.23 What a person sees](architecture/what-a-person-sees.md): the dashboard reads the run's own state live, in plain words, and a cut text says how much is left out and where the whole is.
-- [3.24 Tests, CI and releases](architecture/tests-ci-and-releases.md): each behavior is proven once at the cheapest level, no test depends on time or load, CI is one workflow, and golden traces change only when a task names that behavior.
+- [3.24 Tests, CI and releases](architecture/tests-ci-and-releases.md): each behavior is proven once at the cheapest level, no test depends on time or load, a test reads one settled state (rule 23), CI is one workflow, and golden traces change only when a task names that behavior.
 - [3.25 The server process, health and readiness](architecture/the-server-process-health-and-readiness.md): the API server alone drives the reconciler and the scheduler, the main loop does no heavy work, and `/health` and `/readiness` say what the server needs.
 
 ---
