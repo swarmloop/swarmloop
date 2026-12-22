@@ -98,7 +98,6 @@ export function Composer({
       }}
     >
       <TextField
-        // eslint-disable-next-line jsx-a11y/no-autofocus -- only a caller that asks for it (the first field of a dialog) takes the focus
         autoFocus={autoFocus}
         label={label}
         value={value}

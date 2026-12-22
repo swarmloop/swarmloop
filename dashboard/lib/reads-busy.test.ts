@@ -7,10 +7,10 @@ async function load(): Promise<typeof ReadsBusy> {
   return import('./reads-busy');
 }
 
-const busy = (): string | null => document.documentElement.getAttribute('aria-busy');
+const busy = (): string | null => document.body.getAttribute('aria-busy');
 
 beforeEach(() => {
-  document.documentElement.removeAttribute('aria-busy');
+  document.body.removeAttribute('aria-busy');
 });
 
 describe('the busy mark of the document', () => {

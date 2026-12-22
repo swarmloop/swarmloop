@@ -109,7 +109,7 @@ function holdFetch(): PromiseWithResolvers<Response> {
   return hold;
 }
 
-const busy = (): string | null => document.documentElement.getAttribute('aria-busy');
+const busy = (): string | null => document.body.getAttribute('aria-busy');
 
 describe('the busy mark of the reads in flight', () => {
   it('is on while a call is in flight, and off once it answers', async () => {
