@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { HttpException, Injectable, Logger, Optional } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { Clock } from '../../../core/clock';
+import { backgroundWork } from '../../../core/runtime/background-work';
 import type { StartBy } from '../../../core/errors/pipeline-result';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
@@ -37,6 +38,8 @@ export class BacklogPlanner implements OnModuleDestroy {
   private readonly logger = new Logger(BacklogPlanner.name);
   /** The work of each backlog that has a turn running. */
   private readonly running = new Map<number, Promise<void>>();
+  /** The work the planner starts: each backlog's turns, and the timers' work. */
+  private readonly work = backgroundWork.owner('BacklogPlanner');
   /** The backlogs that were woken while a turn ran or waited. */
   private readonly woken = new Set<number>();
   /** The timers of the turns that wait for a usage limit or a code host outage to end. */
@@ -70,13 +73,7 @@ export class BacklogPlanner implements OnModuleDestroy {
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     this.due.clear();
-    await this.whenIdle();
-  }
-
-  /** Resolves when no turn of any backlog runs. A turn that waits for a usage limit or a code host is not running. */
-  async whenIdle(): Promise<void> {
-    while (this.running.size > 0) await Promise.allSettled([...this.running.values()]);
-    await this.takes.idle();
+    await this.work.settled();
   }
 
   /** A person's message: a turn takes what waits. A running turn takes it into itself; while one waits for a limit or a code host, one next turn follows it. */
@@ -139,7 +136,7 @@ export class BacklogPlanner implements OnModuleDestroy {
         this.running.delete(backlogId);
       }
     })();
-    this.running.set(backlogId, work);
+    this.running.set(backlogId, this.work.track(work));
   }
 
   /** Runs the turn whose next try came during the work just done, once, while it still waits for it. */

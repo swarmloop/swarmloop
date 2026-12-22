@@ -24,7 +24,6 @@ import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { BacklogActions } from '../pipeline/backlog/actions/actions';
 import { BacklogScheduler } from '../pipeline/backlog/scheduling/scheduler';
-import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
 import { RepositoryHost } from '../steps/shared/git-work/repository-host';
 import { BacklogStartPort } from '../pipeline/backlog/scheduling/start-port';
 import type { RunEntity } from '../history/entities';
@@ -97,7 +96,9 @@ interface FlowHarness {
   begin(step: 'plan' | 'merge-request' | 'pipeline', options?: { spentUsd?: number }): Promise<RunEntity>;
   /** A new commit on the feature branch, pushed; the run's pipeline ref and review report stand for it. Returns its sha. */
   recommit(): Promise<string>;
-  /** One reconciler pass: the fake clock moves by the reconcile interval, then every pass of a tick runs. */
+  /** One reconciler pass without the wait: the fake clock moves by the reconcile interval, then every pass of a tick runs. A spec that holds work on purpose ticks with this. */
+  reconcile(): Promise<void>;
+  /** One reconciler pass, then the wait until the work it started has ended. */
   tick(): Promise<void>;
   /** Waits until the commands a tick accepted are done or have handed their run to a step. A spec that holds starts does not call it. */
   settle(): Promise<void>;
@@ -240,7 +241,7 @@ async function bootFlowHarness(
       await seedGates(harness, run, feature);
       return git(tree, ['rev-parse', 'HEAD']);
     },
-    tick: async () => {
+    reconcile: async () => {
       harness.app.clock.advance(RECONCILE_MS);
       sandbox.elapse(RECONCILE_MS);
       const reconciler = harness.app.app.get(Reconciler);
@@ -250,7 +251,10 @@ async function bootFlowHarness(
       await reconciler.resumeSubtaskParents();
       await reconciler.watchMerges();
       await reconciler.reconcileCommands();
-      await harness.app.app.get(BacklogPlanner).whenIdle();
+    },
+    tick: async () => {
+      await harness.reconcile();
+      await harness.app.settled();
     },
     settle: () => commandsStarted(harness.app.app.get(CommandRepository), (key) => harness.app.pipeline.claimed(key)),
     backlog: () => {
@@ -273,7 +277,7 @@ async function bootFlowHarness(
     },
     person: async (action) => {
       await harness.app.app.get(CommandService).submit(action, key, { ...PERSON_RESUME });
-      await harness.app.pipeline.whenIdle(key);
+      await harness.app.settled();
     },
     setEnv: async (name, value) => {
       env[name] = value;
@@ -304,8 +308,7 @@ async function openFeature(app: TestApp, key: string, feature: string): Promise<
  * processes, before the app removes the root they write in.
  */
 async function closeFlow(harness: FlowHarness): Promise<void> {
-  await harness.app.app.get(CommandService).idle();
-  for (const run of await harness.app.app.get(RunRepository).listRuns()) await harness.app.pipeline.whenIdle(run.key);
+  await harness.app.settled();
   await harness.app.close();
 }
 

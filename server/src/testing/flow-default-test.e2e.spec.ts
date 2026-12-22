@@ -71,7 +71,7 @@ describe('a CI failure in a test only the default branch has is fixed by a rebas
 
   async function tick(): Promise<void> {
     await flow.tick();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await assertInvariants(flow.app);
   }
 
@@ -136,7 +136,7 @@ describe('a whole run from requirements to done with every agent step answering 
     await flow.app.pipeline.runThrough(KEY);
     for (let pass = 0; pass < 5; pass += 1) {
       await flow.tick();
-      await flow.app.pipeline.whenIdle(KEY);
+      await flow.app.settled();
       await assertInvariants(flow.app);
     }
 

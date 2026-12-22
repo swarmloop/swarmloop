@@ -102,6 +102,103 @@ describe('api', () => {
   });
 });
 
+/** A fetch that is in flight until the test answers it. */
+function holdFetch(): PromiseWithResolvers<Response> {
+  const hold = Promise.withResolvers<Response>();
+  vi.stubGlobal('fetch', vi.fn().mockReturnValue(hold.promise));
+  return hold;
+}
+
+const busy = (): string | null => document.documentElement.getAttribute('aria-busy');
+
+describe('the busy mark of the reads in flight', () => {
+  it('is on while a call is in flight, and off once it answers', async () => {
+    const hold = holdFetch();
+    const call = api('/runs');
+    expect(busy()).toBe('true');
+
+    hold.resolve(new Response('{"runs":[]}'));
+
+    await expect(call).resolves.toEqual({ runs: [] });
+    expect(busy()).toBeNull();
+  });
+
+  it('is off after a 401 that sends the browser to the login page', async () => {
+    vi.stubGlobal('location', { assign: vi.fn(), pathname: '/runs/a', search: '' });
+    const hold = holdFetch();
+    const call = api('/runs');
+
+    hold.resolve(new Response('{"message":"log in first"}', { status: 401 }));
+
+    await expect(call).rejects.toMatchObject({ status: 401 });
+    expect(busy()).toBeNull();
+  });
+
+  it('is off after a busy 503 that the query retries', async () => {
+    const hold = holdFetch();
+    const call = api('/runs');
+
+    hold.resolve(new Response('{"message":"the server is busy"}', { status: 503 }));
+
+    await expect(call).rejects.toMatchObject({ busy: true });
+    expect(busy()).toBeNull();
+  });
+
+  it('is off after a 500', async () => {
+    const hold = holdFetch();
+    const call = api('/runs');
+
+    hold.resolve(new Response('{}', { status: 500 }));
+
+    await expect(call).rejects.toMatchObject({ status: 500 });
+    expect(busy()).toBeNull();
+  });
+
+  it('is off after a network rejection', async () => {
+    const hold = holdFetch();
+    const call = api('/runs');
+
+    hold.reject(new TypeError('Failed to fetch'));
+
+    await expect(call).rejects.toThrow('Failed to fetch');
+    expect(busy()).toBeNull();
+  });
+
+  it('is off after a body that is not JSON', async () => {
+    const hold = holdFetch();
+    const call = api('/runs');
+
+    hold.resolve(new Response('not json'));
+
+    await expect(call).rejects.toThrow();
+    expect(busy()).toBeNull();
+  });
+
+  it('is on while runLogPage reads the text of its answer, and off once the text is read', async () => {
+    const hold = holdFetch();
+    const reading = Promise.withResolvers<void>();
+    const text = Promise.withResolvers<string>();
+    const call = runLogPage('proj-1', 'implement');
+
+    hold.resolve(
+      Object.assign(new Response(''), {
+        text: () => {
+          reading.resolve();
+          return text.promise;
+        },
+      }),
+    );
+
+    await reading.promise;
+    expect(busy()).toBe('true');
+
+    text.resolve('raw log');
+
+    await expect(call).resolves.toMatchObject({ text: 'raw log' });
+    expect(busy()).toBeNull();
+  });
+});
+
 function answer(status: number, body = ''): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn().mockResolvedValue(new Response(body, { status }));
   vi.stubGlobal('fetch', fetchMock);

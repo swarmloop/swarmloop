@@ -60,7 +60,7 @@ function toEvent(
 @Injectable()
 export class StepEventLog {
   /** The writes of one run's events go one after another, so two of them never read the same highest `seq`. */
-  private readonly writes = new KeyedQueue<number>();
+  private readonly writes = new KeyedQueue<number>({ owner: 'StepEventLog' });
 
   constructor(
     private readonly clock: Clock,

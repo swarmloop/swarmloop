@@ -23,8 +23,6 @@ import { plannerChatKey } from '../pipeline/backlog/planner/chat-key';
 import type { SessionState } from '../agent/limits/limits';
 import { sessionHome } from '../history/accounts/session-group';
 import { agentStateDir } from '../sandbox/launch/launch';
-import { BacklogPlanner } from '../pipeline/backlog/planner/backlog-planner';
-import { CommandService } from '../pipeline/commands/command.service';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { FAKE_MODEL_KEY } from './env.spec-helpers';
 import { createFlowHarness, setOrigin } from './flow-harness';
@@ -173,10 +171,9 @@ describe('a backlog of two repositories is planned, run and accepted through the
     const { actions } = flow.backlog();
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: REPOSITORIES, mergeMode: 'green' });
     const id = (await backlogs().findBacklog(BACKLOG))!.id as number;
-    const planner = flow.app.app.get(BacklogPlanner);
 
     await flow.app.app.get(BacklogChatService).post(OWNER, BACKLOG, 'Plan the shop with orders.', 'first');
-    await planner.whenIdle();
+    await flow.app.settled();
 
     // The planner proposed the milestone, and nothing starts before the owner's start.
     expect((await backlogs().milestones(id)).map((milestone) => milestone.status)).toEqual(['proposed']);
@@ -192,7 +189,7 @@ describe('a backlog of two repositories is planned, run and accepted through the
     await flow.backlog().scheduler.tick();
     expect([existsSync(briefOf(id, 'a')), existsSync(briefOf(id, 'b'))]).toEqual([false, true]);
     await drive(id);
-    await planner.whenIdle();
+    await flow.app.settled();
     await flow.tick();
 
     const milestones = await backlogs().milestones(id);
@@ -215,7 +212,7 @@ describe('a backlog of two repositories is planned, run and accepted through the
     const chat = flow.app.app.get(BacklogChatService);
 
     const sent = await chat.post(OWNER, BACKLOG, 'Plan the shop like this mockup.', 'with-file', [file.id]);
-    await flow.app.app.get(BacklogPlanner).whenIdle();
+    await flow.app.settled();
 
     const shown = [{ ...file, path: '/files/backlog.1.messages/attachments/mockup.png' }];
     expect(sent.messages[0].attachments).toEqual(shown);
@@ -231,12 +228,11 @@ describe('a backlog of two repositories is planned, run and accepted through the
     await actions.createBacklog(OWNER, { name: BACKLOG, repositories: REPOSITORIES, mergeMode: 'green' });
     const id = (await backlogs().findBacklog(BACKLOG))!.id as number;
     const chat = flow.app.app.get(BacklogChatService);
-    const planner = flow.app.app.get(BacklogPlanner);
 
     await chat.post(OWNER, BACKLOG, 'Plan the shop with orders.', 'first');
-    await planner.whenIdle();
+    await flow.app.settled();
     await chat.post(OWNER, BACKLOG, 'Thanks, carry on.', 'second');
-    await planner.whenIdle();
+    await flow.app.settled();
 
     expect(launches).toHaveLength(2);
     const [first, second] = launches;
@@ -270,7 +266,7 @@ describe('a backlog of two repositories is planned, run and accepted through the
 
     writeFileSync(briefFile, 'left alone');
     await chat.post(OWNER, BACKLOG, 'One more thing.', 'third');
-    await planner.whenIdle();
+    await flow.app.settled();
     expect(readFileSync(briefFile, 'utf8')).toBe('left alone');
 
     await backlogs().deleteTask(task.id as number);
@@ -323,8 +319,7 @@ describe('the planner acts on a run of its backlog that waits for a person', () 
     const id = (await backlogs().findBacklog(BACKLOG))!.id as number;
     await scheduler.tick();
     const runKey = (await backlogs().tasks(id))[0].runKey as string;
-    await flow.app.pipeline.whenIdle(runKey);
-    await flow.app.app.get(CommandService).idle();
+    await flow.app.settled();
     const run = (await runs().findRun(runKey))!;
     writeRunState(run, {
       status: 'waiting',
@@ -370,8 +365,7 @@ describe('the planner acts on a run of its backlog that waits for a person', () 
         : { say: '', actions: [] };
 
     await flow.backlog().scheduler.tick();
-    await flow.app.app.get(BacklogPlanner).whenIdle();
-    await flow.app.app.get(CommandService).idle();
+    await flow.app.settled();
 
     expect(prompts[0]).toContain(LINT_OUTPUT);
     const refused = (await backlogs().events(id, 100)).filter((event) => event.kind === 'command-refused');
@@ -405,9 +399,7 @@ describe('the planner acts on a run of its backlog that waits for a person', () 
         : { say: '', actions: [] };
 
     await flow.backlog().scheduler.tick();
-    await flow.app.app.get(BacklogPlanner).whenIdle();
-    await flow.app.app.get(CommandService).idle();
-    await flow.app.pipeline.whenIdle(part.key);
+    await flow.app.settled();
 
     const refused = (await backlogs().events(id, 100)).filter((event) => event.kind === 'command-refused');
     expect(refused).toEqual([]);
@@ -452,7 +444,7 @@ describe('a message that comes while the planner works is answered in that turn'
     const chat = flow.app.app.get(BacklogChatService);
 
     await chat.post(OWNER, BACKLOG, 'Plan the shop.', 'first');
-    await flow.app.app.get(BacklogPlanner).whenIdle();
+    await flow.app.settled();
 
     expect(prompts).toHaveLength(2);
     expect(prompts[1]).toContain('And add a search box.');
@@ -508,7 +500,7 @@ describe('a task a person changes while the planner works is not overwritten by 
     ]);
 
     await flow.app.app.get(BacklogChatService).post(OWNER, BACKLOG, 'Tidy task a.', 'first');
-    await flow.app.app.get(BacklogPlanner).whenIdle();
+    await flow.app.settled();
 
     const refused = prompts.findIndex((prompt) => prompt.includes('a changed since it was read'));
     expect(refused).toBeGreaterThan(0);

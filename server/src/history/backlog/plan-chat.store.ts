@@ -14,7 +14,7 @@ import { RunRepository } from '../runs/run.repository';
 /** The plan chat of a run: its entries and plan revisions, written one after another per run. */
 @Injectable()
 export class PlanChatStore {
-  private readonly queue = new KeyedQueue();
+  private readonly queue = new KeyedQueue({ owner: 'PlanChatStore' });
 
   constructor(
     private readonly runs: RunRepository,

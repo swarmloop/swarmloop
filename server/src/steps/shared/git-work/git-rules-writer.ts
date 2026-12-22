@@ -12,7 +12,7 @@ import type { GitRules } from '../../../agent-result/definitions/implementation/
 @Injectable()
 export class GitRulesWriter {
   /** The writes to one file, one after another. */
-  private readonly queue = new KeyedQueue();
+  private readonly queue = new KeyedQueue({ owner: 'GitRulesWriter' });
 
   /**
    * Writes the rules into every repository of the mounts. A repository with only a devcontainer gets no file: the

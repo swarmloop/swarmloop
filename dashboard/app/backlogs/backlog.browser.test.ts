@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { collectApiAnswers, failedAnswers } from '../../test/api-answers.spec-helpers';
+import { settledPage } from '@contract/settled/page';
 import { test } from '../../test/renderer.spec-helpers';
 import { gotoAtSize } from '../../test/worker-start.spec-helpers';
 
@@ -10,18 +10,19 @@ const SIZES = [
 const SCHEMES = ['light', 'dark'] as const;
 
 test('the backlog page shows the fixture tasks of the active milestone in several states', async ({ page }) => {
-  const responses = collectApiAnswers(page);
   await page.goto('/backlogs/swarmloop');
+  await settledPage(page);
   for (const title of ['Task f95', 'Task f121', 'Task f123', 'Task f124']) {
     await expect(page.getByText(title).first()).toBeVisible();
   }
-  expect(await failedAnswers(responses)).toEqual([]);
+  await settledPage(page);
 });
 
 test('the Merged section shows five merged tasks latest first, folds the rest and opens the merged epic without a bar', async ({
   page,
 }) => {
   await page.goto('/backlogs/swarmloop');
+  await settledPage(page);
   const merged = page.getByRole('region', { name: 'MERGED' });
   await expect(merged).toBeVisible();
   const titles = merged.getByRole('link', { name: /^Task f14\d/ });
@@ -37,14 +38,17 @@ test('the Merged section shows five merged tasks latest first, folds the rest an
     'Task f145',
     'Task f146',
   ]);
+  await settledPage(page);
   await expect(merged.getByRole('button', { name: /more merged$/ })).toHaveCount(0);
 
   await expect(merged.getByText('3 subtasks · 3 merged')).toBeVisible();
   await expect(merged.getByRole('img', { name: 'Subtasks' })).toHaveCount(0);
   await merged.getByRole('button', { name: 'Show subtasks of Task f140' }).click();
   await expect(merged.getByRole('button', { name: '✓ 3 merged' })).toBeVisible();
+  await settledPage(page);
   await merged.getByRole('button', { name: '✓ 3 merged' }).click();
   await expect(merged.getByRole('link', { name: 'Write the model' })).toBeVisible();
+  await settledPage(page);
   await expect(merged.getByRole('img', { name: 'Subtasks' })).toHaveCount(0);
 });
 
@@ -55,8 +59,8 @@ for (const size of SIZES) {
     }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await gotoAtSize(page, '/backlogs/swarmloop', { width: size.width, height: size.height });
+      await settledPage(page);
       await expect(page.getByRole('heading', { level: 1, name: 'Record what the legacy system does' })).toBeVisible();
-      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 
       await expect(page.getByRole('banner').getByRole('button', { name: 'swarmloop', exact: true })).toBeVisible();
       await expect(page.getByRole('group', { name: 'Backlog' })).toHaveCount(0);
@@ -108,17 +112,17 @@ for (const size of SIZES) {
 test('the Planner is a drawer over the page, and a click on the backdrop closes it and keeps the page', async ({
   page,
 }) => {
-  const responses = collectApiAnswers(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/backlogs/backlog-02?planner=');
+  await settledPage(page);
   const message = page.getByRole('textbox', { name: 'Message to the planner' });
   await expect(message).toBeVisible();
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 
   await page.locator('.MuiBackdrop-root').click({ position: { x: 100, y: 450 } });
 
   await expect(message).toBeHidden();
   await expect(page).toHaveURL(/\/backlogs\/backlog-02(\?(?!.*planner).*)?$/);
+  await settledPage(page);
   await expect(page.getByRole('navigation', { name: 'Milestones' })).toBeVisible();
-  expect(await failedAnswers(responses)).toEqual([]);
+  await settledPage(page);
 });

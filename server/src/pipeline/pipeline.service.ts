@@ -204,10 +204,6 @@ export class PipelineService implements OnApplicationBootstrap {
     return this.lifecycle.claimed(key);
   }
 
-  whenIdle(key: string): Promise<void> {
-    return this.lifecycle.whenIdle(key);
-  }
-
   private start(name: StepName, key: string, options: StepOptions): Promise<PipelineResult> {
     return this.driver.start(name, key, options, (value) => this.lifecycle.busy(value));
   }

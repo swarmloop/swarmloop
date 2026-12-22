@@ -8,7 +8,6 @@ import { AgentCallRepository } from '../history/agent-calls/agent-call.repositor
 import { DocumentRepository } from '../history/documents/document.repository';
 import { writeRunState } from '../history/run-state';
 import { RunRepository } from '../history/runs/run.repository';
-import { CommandService } from '../pipeline/commands/command.service';
 import { PipelineService } from '../pipeline/pipeline.service';
 import { installScripts } from '../pipeline/lifecycle/run-driver.spec-helpers';
 import { ARTIFACTS } from '../steps/contract/artifacts';
@@ -48,13 +47,9 @@ export function epicLoop(flow: Awaited<ReturnType<typeof createFlowHarness>>, ke
   const runs = () => flow.app.app.get(RunRepository);
   const documents = () => flow.app.app.get(DocumentRepository);
 
-  /** Waits until no command and no driver of the epic or the task is left running. */
+  /** Waits until no command and no background work of the epic or the task is left running. */
   async function settle(): Promise<void> {
-    for (let round = 0; round < 4; round++) {
-      await flow.app.app.get(CommandService).idle();
-      await flow.app.pipeline.whenIdle(key);
-      await flow.app.pipeline.whenIdle(taskKey);
-    }
+    await flow.app.settled();
   }
 
   /** The task runs its own steps: its agent writes the same need on b at every visit. Returns the task's visit count. */
@@ -118,7 +113,7 @@ export function epicLoop(flow: Awaited<ReturnType<typeof createFlowHarness>>, ke
     await documents().putDocument(parent, 'repos', 'demo\n');
     await documents().putDocument(parent, 'subtasks', `${JSON.stringify([task('a'), task('b')])}\n`);
     await flow.app.pipeline.step('implement', key);
-    await flow.app.app.get(CommandService).idle();
+    await flow.app.settled();
     const merged = (await runs().findRun(`${key}-b`))!;
     await documents().putDocument(merged, 'requirements', requirements);
     await documents().putDocument(merged, 'repos', 'demo\n');
@@ -133,7 +128,7 @@ export function epicLoop(flow: Awaited<ReturnType<typeof createFlowHarness>>, ke
     writeRunState(merged, { status: 'done', currentStep: 'done' });
     await storeRun(runs(), merged);
     await flow.app.pipeline.step('implement', key);
-    await flow.app.app.get(CommandService).idle();
+    await flow.app.settled();
     const waiting = (await runs().findRun(taskKey))!;
     await documents().putDocument(waiting, 'requirements', requirements);
     await documents().putDocument(waiting, 'repos', 'demo\n');

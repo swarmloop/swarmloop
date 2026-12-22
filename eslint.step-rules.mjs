@@ -1,9 +1,10 @@
-import { DATE_SYNTAX, GIT_PROCESS, RUN_STATE_WRITE } from './eslint.spec-rules.mjs';
+import { DATE_SYNTAX, DOOR_METHOD, GIT_PROCESS, RUN_STATE_WRITE } from './eslint.spec-rules.mjs';
 
 const STEP_SYNTAX = [
   DATE_SYNTAX,
   RUN_STATE_WRITE,
   GIT_PROCESS,
+  DOOR_METHOD,
   {
     selector: "CallExpression[callee.property.name='end'][arguments.length>=2]",
     message: 'Pass one object to end: { outcome, exitCode, line, ... }.',

@@ -16,6 +16,7 @@ import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-res
 import { assertKey, busyResult, isStep } from '../../core/errors/pipeline-result';
 import { writeRunState } from '../../history/run-state';
 import { reportFailure } from '../../steps/shared/visits/step-failure';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { flagError } from '../commands/flag-error';
 import { STOP_CLEANUP } from '../commands/stopped-cleanup';
 import { closeStopped, stepElapsed, stopReaches, stoppedReason } from '../commands/stop-close';
@@ -29,7 +30,7 @@ import { STEPS } from '../../contract/steps/steps';
 export class RunLifecycle implements OnApplicationBootstrap {
   private readonly logger = new Logger('PipelineService');
   private readonly inflight = new Set<string>();
-  private readonly idleWaiters = new Map<string, Set<() => void>>();
+  private readonly work = backgroundWork.owner('RunLifecycle');
   constructor(
     private readonly runs: RunRepository,
     private readonly documents: DocumentRepository,
@@ -60,45 +61,50 @@ export class RunLifecycle implements OnApplicationBootstrap {
       const { step } = prepared;
       started = true;
       this.runStop.clear(key);
-      void this.driver
-        .drive(step, key, options)
-        .then(
-          () => this.writePassFailure(key, null),
-          async (error: unknown) => {
-            // A failed lookup must not hide the crash: it is reported below with the key as the step.
-            const run = await this.runs.findRun(key).catch(() => null);
-            const failure = reportFailure(run?.currentStep ?? key, error);
-            if (run?.status === 'running' && run.ownerPid === process.pid) {
-              const now = this.clock.iso();
-              writeRunState(run, { status: 'failed', ownerPid: null, at: now });
-              await this.visits.finalize(run.activeAttempt, run, {
-                step: run.currentStep,
-                model: null,
-                mode: null,
-                startedAt: run.stepStartedAt ?? now,
-                finishedAt: now,
-                durationMs: stepElapsed(run.stepStartedAt, this.clock.now()),
-                status: 'failed',
-                exitCode: 1,
-                killReason: null,
-                tokensIn: 0,
-                tokensOut: 0,
-                usd: 0,
-                samples: [],
-                document: null,
-                documents: [{ kind: 'error', fileName: '', body: `${failure.message}\n` }],
-                resumed: false,
-              });
-            } else if (run && run.status !== 'running') {
-              await this.writePassFailure(key, {
-                message: failure.message,
-                errorId: failure.errorId,
-                since: this.clock.iso(),
-              });
-            }
-          },
-        )
-        .finally(() => this.release(key));
+      void this.work.track(
+        this.driver
+          .drive(step, key, options)
+          .then(
+            () => this.writePassFailure(key, null),
+            async (error: unknown) => {
+              // A failed lookup must not hide the crash: it is reported below with the key as the step.
+              const run = await this.runs.findRun(key).catch(() => null);
+              const failure = reportFailure(run?.currentStep ?? key, error);
+              if (run?.status === 'running' && run.ownerPid === process.pid) {
+                const now = this.clock.iso();
+                writeRunState(run, { status: 'failed', ownerPid: null, at: now });
+                await this.visits.finalize(run.activeAttempt, run, {
+                  step: run.currentStep,
+                  model: null,
+                  mode: null,
+                  startedAt: run.stepStartedAt ?? now,
+                  finishedAt: now,
+                  durationMs: stepElapsed(run.stepStartedAt, this.clock.now()),
+                  status: 'failed',
+                  exitCode: 1,
+                  killReason: null,
+                  tokensIn: 0,
+                  tokensOut: 0,
+                  usd: 0,
+                  samples: [],
+                  document: null,
+                  documents: [{ kind: 'error', fileName: '', body: `${failure.message}\n` }],
+                  resumed: false,
+                });
+              } else if (run && run.status !== 'running') {
+                await this.writePassFailure(key, {
+                  message: failure.message,
+                  errorId: failure.errorId,
+                  since: this.clock.iso(),
+                });
+              }
+            },
+          )
+          .catch((error: unknown) => {
+            this.logger.error(`${key} drive failed: ${error instanceof Error ? error.message : String(error)}`);
+          })
+          .finally(() => this.release(key)),
+      );
       return { exitCode: 0, message: `${key} started` };
     } finally {
       if (!started) this.release(key);
@@ -210,22 +216,8 @@ export class RunLifecycle implements OnApplicationBootstrap {
     return this.inflight.has(key);
   }
 
-  whenIdle(key: string): Promise<void> {
-    if (!this.inflight.has(key)) {
-      return Promise.resolve();
-    }
-    return new Promise((resolve) => {
-      const waiters = this.idleWaiters.get(key) ?? new Set<() => void>();
-      waiters.add(resolve);
-      this.idleWaiters.set(key, waiters);
-    });
-  }
-
   private release(key: string): void {
     this.inflight.delete(key);
-    const waiters = this.idleWaiters.get(key);
-    this.idleWaiters.delete(key);
-    waiters?.forEach((resolve) => resolve());
     // The run list shows a held run as running: when the hold ends, what the row says shows again.
     this.runs.notify(key);
   }

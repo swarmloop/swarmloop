@@ -1,4 +1,5 @@
 import type { Browser, BrowserContext, Page, Response } from '@playwright/test';
+import { answerFailures, type AnswerPage } from '@contract/settled/answers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CdpTraffic } from './cdp-traffic.spec-helpers';
 import { rendererFixtures } from './renderer-fixtures.spec-helpers';
@@ -30,6 +31,7 @@ function requestOf(own: boolean, failure?: string): unknown {
     isNavigationRequest: () => own,
     frame: () => mainFrame,
     failure: () => (failure === undefined ? null : { errorText: failure }),
+    resourceType: () => 'document',
   };
 }
 
@@ -63,6 +65,7 @@ function fakeBrowser(log: Log): Browser {
         (log.handlers[event] ??= []).push(handler);
       },
       mainFrame: () => mainFrame,
+      url: () => 'http://app/',
     }) as unknown as Page;
   let count = 0;
   const newContext = (): Promise<BrowserContext> => {
@@ -275,7 +278,7 @@ describe('rendererFixtures', () => {
     const own = requestOf(true);
     const line = await lineOfTestThatSees((emit) => {
       emit('request', own);
-      emit('response', { request: () => own, status: () => 200 });
+      emit('response', { url: () => 'http://app/', request: () => own, status: () => 200 });
     });
     expect(line).toMatch(
       /page teardown \d+ ms, navigation's request \d+ ms, navigation's response 200 at \d+ ms, navigation's failure none, the page's navigate command sent not seen, answered not seen, the browser's navigation request not seen$/,
@@ -297,6 +300,26 @@ describe('rendererFixtures', () => {
   it("a test's phase line has no navigation fields when its page sent no navigation request", async () => {
     const line = await lineOfTestThatSees((emit) => emit('request', requestOf(false)));
     expect(line).not.toContain("navigation's");
+  });
+
+  it("a page's failed answer from its app is named by settledPage's answer check", async () => {
+    const run = await startWorker();
+    const { context, phases } = await runTest(run.worker);
+    const testInfo = { title: 'shows runs', annotations: [] as { type: string; description: string }[] };
+    let failures: string[] = [];
+    await fixtureOf('page').run(
+      { context, phases, worker: run.worker },
+      async (page) => {
+        const fetch = { resourceType: () => 'fetch' };
+        log.handlers.response?.forEach((handler) =>
+          handler({ url: () => 'http://app/swarmloop-api/runs', status: () => 500, request: () => fetch }),
+        );
+        failures = await answerFailures(page as AnswerPage);
+      },
+      testInfo,
+    );
+    await run.finish();
+    expect(failures).toEqual(["the page's request /swarmloop-api/runs answered 500"]);
   });
 
   it("a test's phase line says where the browser's navigation stopped, and the test's end stops the watch", async () => {

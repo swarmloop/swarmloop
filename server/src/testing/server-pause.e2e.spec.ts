@@ -41,7 +41,7 @@ describe('a paused server', () => {
     await storeRun(app.app.get(RunRepository), waiting);
     await app.app.get(DocumentRepository).putDocument(waiting, 'requirements', '{"prompt":"Ship the field"}\n');
     await app.pipeline.startDetached(KEY, {}, 'research');
-    await app.pipeline.whenIdle(KEY);
+    await app.settled();
     expect(app.runner.steps).toContain('research');
   });
 

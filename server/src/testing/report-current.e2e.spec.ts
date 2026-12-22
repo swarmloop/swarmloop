@@ -36,7 +36,7 @@ describe('the report in the merge request stays current', () => {
     const run = await flow.begin('merge-request');
     await flow.app.app.get(DocumentRepository).putDocument(run, 'review_report_result', JSON.stringify(PARTS));
     await flow.app.pipeline.step('merge-request', KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
   }
 
   const runStatus = async (): Promise<string | undefined> =>
@@ -88,7 +88,7 @@ describe('the report in the merge request stays current', () => {
     for (let tick = 0; tick < 5 && (await runStatus()) !== 'done'; tick++) {
       await flow.tick();
       await flow.settle();
-      await flow.app.pipeline.whenIdle(KEY);
+      await flow.app.settled();
     }
     expect(await runStatus()).toBe('done');
     const final = await body();

@@ -58,7 +58,7 @@ describe('a person’s Stop of an epic while its subtasks run', () => {
     await assertSettled(flow.app);
 
     await commands().resume(KEY);
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
     await flow.tick();
     await settle(flow.app);
 

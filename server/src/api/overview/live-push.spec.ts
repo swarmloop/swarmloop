@@ -2,6 +2,7 @@ import type { OverviewRange, OverviewView, RunsView } from '../../contract/api';
 import { applyViewPart } from '../../contract/views/live-parts';
 import type { ViewPart } from '../../contract/views/live';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
+import { backgroundWork } from '../../core/runtime/background-work';
 import type { AllTimeFactsService } from './all-time-facts';
 import type { KeptOverview } from './figures/kept-overview';
 import type { OverviewFigures } from './figures/overview-figures';
@@ -236,7 +237,7 @@ describe('LivePush', () => {
   });
 
   it('does not answer a query that is being counted, and answers it when its count ends', async () => {
-    const { push, kept, listeners } = setup();
+    const { push, kept, state, listeners } = setup();
     const { socket, sent } = socketOf('a');
     await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
     kept.delete('week|0');
@@ -245,9 +246,22 @@ describe('LivePush', () => {
     expect(sent).toHaveLength(1);
 
     kept.set('week|0', answering(5));
+    // The first read of the all-time facts happens inside the first pass, after its kept figures are read: the read
+    // moves the figures on and fires the all-time listener, which queues a second pass from inside the first one.
+    let fired = false;
+    Object.defineProperty(state, 'facts', {
+      get: () => {
+        if (!fired) {
+          fired = true;
+          kept.set('week|0', answering(7));
+          listeners.allTime.forEach((listener) => listener());
+        }
+        return FACTS;
+      },
+    });
     listeners.kept.forEach((listener) => listener());
-    await push.onModuleDestroy(); // waits for the pass the listener started
-    expect(sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 5 } }]);
+    await backgroundWork.settled(); // waits for both passes
+    expect(sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 5 } }, { money: { code: 7 } }]);
   });
 
   it('does not answer a query before the all-time facts are counted, and answers it when they are', async () => {
@@ -262,7 +276,7 @@ describe('LivePush', () => {
 
     state.facts = FACTS;
     listeners.allTime.forEach((listener) => listener());
-    await push.onModuleDestroy(); // waits for the pass the listener started
+    await backgroundWork.settled(); // waits for the pass the listener started
     expect(sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 9 } }]);
   });
 
@@ -298,6 +312,19 @@ describe('LivePush', () => {
 
     beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] }));
     afterEach(() => jest.useRealTimers());
+
+    it('has the minute answer sent once the register is settled, when the timer is advanced without awaiting', async () => {
+      const { push, kept } = setup();
+      const { socket, entries } = socketOf('a');
+      await push.watch(socket, { range: 'week', tz: 0 }, VIEW);
+      await push.refresh(VIEW, [], []);
+      kept.set('week|0', answering(9));
+
+      jest.advanceTimersByTime(MINUTE);
+      await backgroundWork.settled();
+
+      expect(entries.at(-1)).toEqual({ range: 'week', part: { changed: { money: { code: 9 } }, removed: [] } });
+    });
 
     it('sends only the changed parts of a minute answer, and reads the backlog facts again', async () => {
       const { push, kept, backlogReads } = setup();

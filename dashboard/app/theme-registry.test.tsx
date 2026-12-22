@@ -57,3 +57,41 @@ describe('ThemeRegistry query defaults', () => {
     expect(screen.getByText('error')).toBeTruthy();
   });
 });
+
+function Slow({ read }: { read: () => Promise<string> }): React.ReactElement {
+  const { status } = useQuery({ queryKey: ['slow'], queryFn: read });
+  return <p>{status}</p>;
+}
+
+describe('ThemeRegistry busy mark', () => {
+  it('marks the document busy while a query fetches, and clears the mark when the fetch ends', async () => {
+    const answer = Promise.withResolvers<string>();
+    render(
+      <ThemeRegistry>
+        <Slow read={() => answer.promise} />
+      </ThemeRegistry>,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(document.documentElement).toHaveAttribute('aria-busy', 'true');
+
+    answer.resolve('done');
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(screen.getByText('success')).toBeTruthy();
+    expect(document.documentElement).not.toHaveAttribute('aria-busy');
+  });
+
+  it('clears the mark when the registry unmounts while a query still fetches', async () => {
+    const { unmount } = render(
+      <ThemeRegistry>
+        <Slow read={() => new Promise<string>(() => undefined)} />
+      </ThemeRegistry>,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(document.documentElement).toHaveAttribute('aria-busy', 'true');
+
+    unmount();
+
+    expect(document.documentElement).not.toHaveAttribute('aria-busy');
+  });
+});

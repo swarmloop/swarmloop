@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import type { EtaTable, FinishedRunInput } from '../eta/eta.types';
 import { stepNumbers } from '../eta/step-numbers';
+import { backgroundWork } from '../core/runtime/background-work';
 import type { FinalFigures, SeenRun } from '../history/figures/final-figures';
 import { FinalFiguresStore } from '../history/figures/final-figures.store';
 import {
@@ -57,6 +58,7 @@ export class EtaSummary implements OnModuleDestroy {
   private readonly changed: (() => void)[] = [];
   private readonly unsubscribe: () => void;
   private tail: Promise<unknown> = Promise.resolve();
+  private readonly work = backgroundWork.owner('EtaSummary');
 
   constructor(
     private readonly history: EtaHistoryRepository,
@@ -65,8 +67,9 @@ export class EtaSummary implements OnModuleDestroy {
     this.unsubscribe = figures.onRunSeen((run, made) => this.hear(run, made));
   }
 
-  onModuleDestroy(): void {
+  async onModuleDestroy(): Promise<void> {
     this.unsubscribe();
+    await this.work.settled();
   }
 
   /** Calls `listener` when a run heard after the first read enters or leaves a window, so the numbers are different; the result stops the calls. */
@@ -80,7 +83,7 @@ export class EtaSummary implements OnModuleDestroy {
 
   table(): Promise<EtaTable> {
     const next = this.tail.then(() => this.read());
-    this.tail = next.catch(() => undefined);
+    this.tail = this.work.track(next.catch(() => undefined));
     return next;
   }
 

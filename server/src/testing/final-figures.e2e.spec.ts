@@ -16,7 +16,7 @@ import { RunEntity } from '../history/runs/run.entity';
 import { RunRepository } from '../history/runs/run.repository';
 import { EtaHistoryRepository } from '../history/stats/eta-history.repository';
 import { StepStatEntity } from '../history/stats/step-stat.entity';
-import { RunWaitLog } from '../history/waits/run-wait.log';
+import { backgroundWork } from '../core/runtime/background-work';
 import { LiveHub } from '../live/live.hub';
 import { backlogQueriesOn } from '../pipeline/backlog/queries.spec-helpers';
 import { EtaSummary } from '../pipeline/eta-summary';
@@ -49,7 +49,7 @@ async function seedScenario(app: App): Promise<void> {
     run.epicAt = '2026-01-01T00:00:00.000Z';
   });
   await seedAcceptedMilestone(app as never, 'shop', 1, ['epic-1', 'plain-1', 'open-1']);
-  await app.get(RunWaitLog).idle();
+  await backgroundWork.settled();
 }
 
 const storedOf = async (app: App, key: string) =>
@@ -117,7 +117,7 @@ describe('the final figures of a run', () => {
       });
       await app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = 'plain-1'`);
       app.get(LiveHub).changed({ kind: 'run', key: 'plain-1', columns: ['finalFigures'] });
-      await app.get(RunWaitLog).idle();
+      await test.settled();
       const etas = app.get(EtaSummary);
       const freshTable = async () => {
         const fresh = new EtaSummary(app.get(EtaHistoryRepository), app.get(FinalFiguresStore));
@@ -134,14 +134,14 @@ describe('the final figures of a run', () => {
       await app.get(RunCommandsService).replay('plain-1', 'implement', 'Once more');
       expect((await runs.findRun('plain-1'))?.status).toBe('waiting');
       expect(await storedOf(app, 'plain-1')).toBeNull();
-      await app.get(RunWaitLog).idle();
+      await test.settled();
       expect((await etas.table()).plain.steps.implement).toBeUndefined();
       expect(await etas.table()).toEqual(await freshTable());
       await seedCall(app.get(AgentCallRepository), { runKey: 'plain-1', usd: 3 });
       expect((await costsShown(app)).list['plain-1']).toBe(7);
 
       await runs.change('plain-1', (run) => writeRunState(run, { status: 'done', merge: MERGED }));
-      await app.get(RunWaitLog).idle();
+      await test.settled();
 
       expect((await storedOf(app, 'plain-1'))?.usd).toBe(7);
       const shown = await costsShown(app);

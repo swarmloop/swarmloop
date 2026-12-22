@@ -28,7 +28,8 @@ export const metadata = { title: 'swarmloop' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
-    <html lang="en" suppressHydrationWarning>
+    // eslint-disable-next-line jsx-a11y/aria-unsupported-elements -- the busy mark on <html> is what reads-busy.ts keeps from the first byte
+    <html lang="en" aria-busy="true" suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{

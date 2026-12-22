@@ -1,6 +1,9 @@
 import { AsyncLocalStorage } from 'async_hooks';
+import { backgroundWork, type WorkOwner } from './background-work';
 
 interface KeyedQueueOptions {
+  /** The name of the queue's owner in the register of background work; a default name when none is given. */
+  owner?: string;
   /** A run made inside a held section of the same key runs at once instead of waiting for it. */
   reentrant?: boolean;
 }
@@ -17,24 +20,22 @@ export class KeyedQueue<K = string> {
   private readonly holders = new Map<K, symbol>();
   /** The tokens of the sections the current async context holds, across every key (re-entrant queues only). */
   private readonly held = new AsyncLocalStorage<ReadonlySet<symbol>>();
+  private readonly work: WorkOwner;
 
-  constructor(private readonly options: KeyedQueueOptions = {}) {}
+  constructor(private readonly options: KeyedQueueOptions = {}) {
+    this.work = backgroundWork.owner(options.owner ?? 'KeyedQueue');
+  }
 
   /** How many keys have work that is not done. */
   pending(): number {
     return this.tails.size;
   }
 
-  /** Resolves when all the work queued so far, on every key, has ended, whether it failed or not. */
-  async idle(): Promise<void> {
-    await Promise.all([...this.tails.values()]);
-  }
-
   run<T>(key: K, work: () => Promise<T>): Promise<T> {
     if (!this.options.reentrant) return this.enqueue(key, work);
     const held = this.held.getStore() ?? new Set<symbol>();
     const holder = this.holders.get(key);
-    if (holder !== undefined && held.has(holder)) return work();
+    if (holder !== undefined && held.has(holder)) return this.work.track(work());
     const token = Symbol('keyed-queue');
     return this.enqueue(key, async () => {
       this.holders.set(key, token);
@@ -53,9 +54,11 @@ export class KeyedQueue<K = string> {
       () => undefined,
     );
     this.tails.set(key, tail);
-    void tail.then(() => {
-      if (this.tails.get(key) === tail) this.tails.delete(key);
-    });
+    void this.work.track(
+      tail.then(() => {
+        if (this.tails.get(key) === tail) this.tails.delete(key);
+      }),
+    );
     return result;
   }
 }

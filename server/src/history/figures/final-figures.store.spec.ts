@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { seedCall } from '../agent-calls/agent-call.spec-helpers';
@@ -6,7 +7,6 @@ import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunEntity } from '../runs/run.entity';
 import { RunRepository } from '../runs/run.repository';
 import { readFinalFigures } from './final-figures';
-import { RunWaitLog } from '../waits/run-wait.log';
 import { RunWaitEntity } from '../waits/run-wait.entity';
 import { FinalFiguresStore } from './final-figures.store';
 import { seedFinishedRun } from './final-figures.spec-helpers';
@@ -47,6 +47,12 @@ describe('FinalFiguresStore', () => {
         waits: [{ from: '2026-01-01T02:11:00.000Z', to: '2026-01-01T02:12:00.000Z' }],
       });
       expect(readFinalFigures(await rowOf(db, 'done-1'))).toEqual(figures);
+
+      // Not awaited: the register waits for the figures the call queued and stores them on the row.
+      const later = await seedFinishedRun(db, 'done-2', 5);
+      void store.of([later]);
+      await backgroundWork.settled();
+      expect(readFinalFigures(await rowOf(db, 'done-2'))?.usd).toBe(5);
     });
   });
 
@@ -96,7 +102,7 @@ describe('FinalFiguresStore', () => {
       store.onRunSeen((run, figures) => heard.push([run.key, figures?.usd ?? null]));
       const run = await seedFinishedRun(db, 'done-1', 3);
       const open = await db.app.get(RunRepository).openWaiting('open-1', '/t');
-      await db.app.get(RunWaitLog).idle();
+      await backgroundWork.settled();
       heard.length = 0;
 
       await store.seen(run);

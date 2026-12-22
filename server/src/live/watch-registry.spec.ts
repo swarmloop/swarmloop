@@ -31,7 +31,7 @@ describe('LiveWatches', () => {
     const answer = { value: 1 };
     watches.define('step', counter(answer));
     join('a', 'ann');
-    await watches.watch('a', 'step', { key: 'run-1' });
+    expect(await watches.watch('a', 'step', { key: 'run-1' })).toBe(true);
     expect(sent).toEqual([{ id: 'a', event: 'step', payload: { key: 'run-1', part: { view: 1 } } }]);
   });
 
@@ -59,7 +59,7 @@ describe('LiveWatches', () => {
       next: () => Promise.resolve(null),
     });
     join('a', 'ann');
-    await watches.watch('a', 'signIn', {});
+    expect(await watches.watch('a', 'signIn', {})).toBe(false);
     expect(sent).toEqual([]);
     expect(watches.watching('signIn')).toBe(true);
   });
@@ -266,8 +266,19 @@ describe('LiveWatches', () => {
     const started = watches.watch('a', 'step', {});
     watches.forget('a');
     release();
-    await started;
+    expect(await started).toBe(false);
     expect(sent).toEqual([]);
+  });
+
+  it('says a watch replaced before its call ran sent nothing, and the replacing watch sent the whole view', async () => {
+    const { watches, sent, join } = setup();
+    watches.define('step', counter({ value: 1 }));
+    join('a', null);
+    const replaced = watches.watch('a', 'step', { key: 'run-1' });
+    const replacing = watches.watch('a', 'step', { key: 'run-1' });
+    expect(await replaced).toBe(false);
+    expect(await replacing).toBe(true);
+    expect(sent).toHaveLength(1);
   });
 
   it('logs a failing definition, sends nothing, does not reject and tries the whole view again', async () => {
@@ -278,7 +289,7 @@ describe('LiveWatches', () => {
       next: () => Promise.resolve(null),
     });
     join('a', null);
-    await expect(watches.watch('a', 'step', {})).resolves.toBeUndefined();
+    await expect(watches.watch('a', 'step', {})).resolves.toBe(false);
     expect(sent).toEqual([]);
     fail = false;
     await watches.refresh('step');
@@ -288,8 +299,15 @@ describe('LiveWatches', () => {
   it('answers nothing for a name nobody defined', async () => {
     const { watches, sent, join } = setup();
     join('a', null);
-    await watches.watch('a', 'nothing', {});
+    expect(await watches.watch('a', 'nothing', {})).toBe(false);
     expect(sent).toEqual([]);
     expect(watches.watching('nothing')).toBe(false);
+  });
+
+  it('answers nothing for a socket nobody connected', async () => {
+    const { watches, sent } = setup();
+    watches.define('step', counter({ value: 1 }));
+    expect(await watches.watch('zz', 'step', {})).toBe(false);
+    expect(sent).toEqual([]);
   });
 });

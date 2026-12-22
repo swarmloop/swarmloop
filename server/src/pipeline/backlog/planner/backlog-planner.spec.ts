@@ -1,5 +1,6 @@
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import type { BacklogTurnAction } from '../../../agent-result/definitions/backlog-turn';
+import { backgroundWork } from '../../../core/runtime/background-work';
 import { HostUnavailable } from '../../../core/errors/swarmloop-error';
 import { NoFailedTurn } from './backlog-planner';
 import { writeRunState } from '../../../history/run-state';
@@ -38,6 +39,14 @@ async function launched(h: Harness, count: number): Promise<void> {
   expect(h.agent.launches.length).toBeGreaterThanOrEqual(count);
 }
 
+/** Yields to the event loop until `count` running statuses of the turn are shown, bounded as `launched` is; the caller asserts. */
+async function untilRunningShown(h: Harness, count: number): Promise<void> {
+  for (let turn = 0; turn < 100_000; turn += 1) {
+    if (h.shown.filter((entry) => entry.turn?.status === 'running').length >= count) return;
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
 describe('BacklogPlanner', () => {
   it('answers a message with a proposed milestone, starts nothing before the owner runs it, and starts its tasks after', () =>
     withTurns(async (h) => {
@@ -51,12 +60,12 @@ describe('BacklogPlanner', () => {
         ),
       ];
       await h.say(id, 'plan search for me');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       expect(await h.lines(id)).toEqual(['person: plan search for me', 'planner: I propose M1: search. Run it?']);
       expect((await h.chat.lastMessages(id, 10)).messages.map((message) => message.proposes)).toEqual([null, 1]);
       await h.tick();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect(h.started()).toEqual([]);
       expect(h.agent.launches).toHaveLength(1);
 
@@ -73,10 +82,10 @@ describe('BacklogPlanner', () => {
       h.agent.script = [turnResult('First.'), turnResult('Second.')];
       await h.seedMilestone(id, 1, 'proposed');
       await h.say(id, 'before');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       const active = await h.seedMilestone(id, 2);
       await h.say(id, 'after');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       expect((await h.turnsOf(id)).map((turn) => turn.milestoneId)).toEqual([null, active.id]);
     }));
@@ -87,7 +96,7 @@ describe('BacklogPlanner', () => {
       h.agent.script = [turnResult('Done.')];
       const active = await h.seedMilestone(id, 2);
       await h.say(id, 'plan it');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       const [turn] = await h.turnsOf(id);
       expect(turn.usd).toBeGreaterThan(0);
@@ -98,7 +107,7 @@ describe('BacklogPlanner', () => {
     withTurns(async (h) => {
       await h.seedBacklog('one');
       await h.tick();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect(h.agent.launches).toEqual([]);
       expect(h.workspace.opened).toEqual([]);
     }));
@@ -116,7 +125,7 @@ describe('BacklogPlanner', () => {
       h.planner.wake(id);
       h.agent.gate = null;
       release();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       const [only] = await h.turnsOf(id);
       expect(await h.turnsOf(id)).toHaveLength(1);
@@ -140,7 +149,7 @@ describe('BacklogPlanner', () => {
         if (launch <= 2) await h.say(id, launch === 1 ? 'during' : 'late');
       };
       await h.say(id, 'first');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       expect((await h.turnsOf(id)).map((turn) => turn.status)).toEqual(['done', 'done']);
       expect(h.agent.launches).toHaveLength(3);
@@ -165,7 +174,7 @@ describe('BacklogPlanner', () => {
       await h.say(id, 'during');
       h.agent.gate = null;
       release();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       const [failed] = await h.turnsOf(id);
       expect(failed.status).toBe('failed');
@@ -174,7 +183,7 @@ describe('BacklogPlanner', () => {
         'during',
       ]);
       await h.planner.resume('one');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect(h.agent.launches[1].prompt).toContain('plan one in');
       expect((await h.turnsOf(id)).map((turn) => turn.status)).toEqual(['done']);
     }));
@@ -188,11 +197,16 @@ describe('BacklogPlanner', () => {
       await launched(h, 1);
       const before = h.shown.filter((entry) => entry.turn?.status === 'running').length;
       await h.say(id, 'second');
-      await h.takes.idle();
-      expect(h.shown.filter((entry) => entry.turn?.status === 'running').length).toBe(before + 1);
-      h.agent.gate = null;
-      release();
-      await h.planner.whenIdle();
+      // The gate holds the turn until released below, so this waits for the take's status, not the turn.
+      await untilRunningShown(h, before + 1);
+      try {
+        expect(h.shown.filter((entry) => entry.turn?.status === 'running').length).toBe(before + 1);
+      } finally {
+        // Released even when the assertion fails, so the harness can close the turn and report the failure.
+        h.agent.gate = null;
+        release();
+      }
+      await backgroundWork.settled();
     }));
 
   it('applies the actions of a turn once when the server restarts while its commands go out', () =>
@@ -205,7 +219,7 @@ describe('BacklogPlanner', () => {
       ];
       h.failNextSend(new Error('socket closed'));
       await h.say(id, 'tell going to say hi');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       const [applied] = await h.turnsOf(id);
       expect(applied.status).toBe('applied');
@@ -213,7 +227,7 @@ describe('BacklogPlanner', () => {
       expect((await h.backlogs.tasks(id)).map((task) => task.slug)).toEqual(['going', 'extra']);
 
       await h.restart();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       expect((await h.turnsOf(id)).map((turn) => turn.status)).toEqual(['done']);
       expect(h.sent).toEqual([
@@ -229,9 +243,9 @@ describe('BacklogPlanner', () => {
       h.brief.fixed = 'plan the backlog';
       h.agent.script = [turnResult('First.')];
       await h.say(id, 'plan something');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       await h.say(id, 'and then this');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       const [, second] = await h.turnsOf(id);
       expect(second).toMatchObject({
@@ -245,7 +259,7 @@ describe('BacklogPlanner', () => {
 
       h.agent.script = [turnResult('Second.')];
       await h.planner.resume('one');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect(h.agent.launches).toHaveLength(2);
       expect((await h.turnsOf(id)).map((turn) => turn.status)).toEqual(['done', 'done']);
       expect((await h.lines(id)).at(-1)).toBe('planner: Second.');
@@ -256,7 +270,7 @@ describe('BacklogPlanner', () => {
       const id = await backlogOf(h);
       h.agent.script = ['crash'];
       await h.say(id, 'plan something');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       const [failed] = await h.turnsOf(id);
       expect(failed.status).toBe('failed');
@@ -272,12 +286,12 @@ describe('BacklogPlanner', () => {
       expect(h.workspace.closed).toEqual([failed.turnKey]);
 
       await h.tick();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect(h.agent.launches).toHaveLength(1);
 
       h.agent.script = [turnResult('Here is the plan.')];
       await h.planner.resume('one');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect((await h.turnsOf(id)).map((turn) => [turn.turnKey, turn.status])).toEqual([[failed.turnKey, 'done']]);
       expect((await h.chat.itemsOfTurn(failed.turnKey)).messages.map((message) => message.text)).toEqual([
         'plan something',
@@ -291,13 +305,13 @@ describe('BacklogPlanner', () => {
       await h.backlogs.recordEvent(id, 'task-merged:a', 'task-merged', { slug: 'a' });
       h.agent.script = ['crash'];
       await h.tick();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       const [failed] = await h.turnsOf(id);
       expect(failed.status).toBe('failed');
 
       h.agent.script = [turnResult('Hello.')];
       await h.say(id, 'are you there?');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       const ofOne = await h.turnsOf(id);
       expect(ofOne.map((turn) => turn.status)).toEqual(['failed', 'done']);
       const takenByNew = await h.chat.itemsOfTurn(ofOne[1].turnKey);
@@ -313,11 +327,11 @@ describe('BacklogPlanner', () => {
       await h.backlogs.recordEvent(id, 'task-merged:a', 'task-merged', { slug: 'a' });
       h.agent.script = ['crash'];
       await h.say(id, 'first');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       h.agent.script = [turnResult('Hello.')];
       await h.say(id, 'second');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       const ofOne = await h.turnsOf(id);
       expect(ofOne.map((turn) => turn.status)).toEqual(['failed', 'done']);
       const takenByNew = await h.chat.itemsOfTurn(ofOne[1].turnKey);
@@ -327,7 +341,7 @@ describe('BacklogPlanner', () => {
       h.agent.script = [turnResult('Red main read.')];
       await h.backlogs.recordEvent(id, 'main-red:1', 'main-red', { repository: 'web' });
       await h.tick();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect((await h.turnsOf(id)).map((turn) => turn.status)).toEqual(['failed', 'done', 'done']);
     }));
 
@@ -340,14 +354,14 @@ describe('BacklogPlanner', () => {
       await h.backlogs.recordEvent(id, 'task-merged:a', 'task-merged', { slug: 'a' });
       h.agent.script = ['crash'];
       await h.tick();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       await h.tick();
       expect(h.started()).toEqual([]);
       expect((await h.task(id, 'b')).note).toBe('waits for the planner to read the merge of a');
 
       h.agent.script = [turnResult('Noted.')];
       await h.say(id, 'carry on');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       await h.tick();
       expect(h.started()).toEqual(['b']);
     }));
@@ -357,17 +371,17 @@ describe('BacklogPlanner', () => {
       const id = await backlogOf(h);
       h.agent.script = ['crash'];
       await h.say(id, 'plan something');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       const [failed] = await h.turnsOf(id);
       expect(failed.status).toBe('failed');
       await h.tick();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect(h.agent.launches).toHaveLength(1);
 
       h.agent.script = [turnResult('Here it is.')];
       await h.backlogs.recordEvent(id, 'main-red:1', 'main-red', { repository: 'web' });
       await h.tick();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect(h.agent.launches).toHaveLength(2);
       const ofOne = await h.turnsOf(id);
       expect(ofOne.map((turn) => turn.status)).toEqual(['failed', 'done']);
@@ -385,7 +399,7 @@ describe('BacklogPlanner', () => {
       await h.backlogs.recordEvent(other, 'main-red:2', 'main-red', { repository: 'web' });
       h.agent.script = [turnResult('Read both.')];
       await h.tick();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       const turns = await h.turnsOf(other);
       expect(turns).toHaveLength(3);
       const taken = await h.chat.itemsOfTurn(turns[2].turnKey);
@@ -409,11 +423,11 @@ describe('BacklogPlanner', () => {
       await h.backlogs.recordEvent(id, 'asks-planner:going-1:1:abc', 'run-asks-planner', facts);
       h.agent.script = ['crash'];
       await h.tick();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       h.agent.script = [turnResult('Noted.')];
       await h.say(id, 'hello');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       const passed = ARTIFACTS.passedOn.parse((await documents.latestBody('going-1', ARTIFACTS.passedOn.kind)) ?? '[]');
       expect(passed.map((entry) => entry.question)).toEqual(['Which store?']);
@@ -428,7 +442,7 @@ describe('BacklogPlanner', () => {
       await h.openTurn(id, 'turn-a');
       await h.planner.onModuleDestroy();
       h.restartWithoutStart();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect(h.agent.launches).toHaveLength(0);
       expect((await h.chat.findTurn('turn-a'))?.status).toBe('running');
     }));
@@ -441,7 +455,7 @@ describe('BacklogPlanner', () => {
       const open = await h.leaveOpen('turn-a', 0.3);
       await h.planner.onModuleDestroy();
       await h.restart();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       const rows = await h.logOf('turn-a');
       expect(rows.find((row) => row.id === open)).toMatchObject({
@@ -467,7 +481,7 @@ describe('BacklogPlanner', () => {
         nextTryAt: new Date(h.db.clock.now() + 60_000).toISOString(),
       });
       await h.restart();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect((await h.logOf('turn-a')).find((row) => row.id === open)).toMatchObject({ endKind: 'running' });
     }));
 
@@ -478,7 +492,7 @@ describe('BacklogPlanner', () => {
         const id = await backlogOf(h);
         h.agent.script = ['limit', 'limit'];
         await h.say(id, 'plan something');
-        await h.planner.whenIdle();
+        await backgroundWork.settled();
 
         expect(h.agent.launches.map((launch) => launch.runtime)).toEqual(['claude', 'codex']);
         const [waiting] = await h.turnsOf(id);
@@ -491,12 +505,12 @@ describe('BacklogPlanner', () => {
         h.agent.script = [turnResult('Back at it.')];
         await jest.advanceTimersByTimeAsync(59 * 60_000);
         h.db.clock.advance(59 * 60_000);
-        await h.planner.whenIdle();
+        await backgroundWork.settled();
         expect(h.agent.launches).toHaveLength(2);
 
         h.db.clock.advance(60_000);
         await jest.advanceTimersByTimeAsync(60_000);
-        await h.planner.whenIdle();
+        await backgroundWork.settled();
         expect(h.agent.launches).toHaveLength(3);
         expect((await h.turnsOf(id)).map((turn) => turn.status)).toEqual(['done']);
         expect((await h.lines(id)).at(-1)).toBe('planner: Back at it.');
@@ -516,7 +530,7 @@ describe('BacklogPlanner', () => {
       );
       h.failNextOpen(first);
       await h.say(id, 'plan something');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       const [waiting] = await h.turnsOf(id);
       expect(waiting).toMatchObject({ status: 'waiting', nextTryAt: first.retryAt, reason: first.message });
@@ -533,7 +547,7 @@ describe('BacklogPlanner', () => {
       h.failNextOpen(second);
       h.db.clock.advance(fiveMinutes);
       await jest.advanceTimersByTimeAsync(fiveMinutes);
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect(await h.turnsOf(id)).toMatchObject([
         { turnKey: waiting.turnKey, status: 'waiting', nextTryAt: second.retryAt, reason: second.message },
       ]);
@@ -542,7 +556,7 @@ describe('BacklogPlanner', () => {
       h.agent.script = [turnResult('Back at it.')];
       h.db.clock.advance(fiveMinutes);
       await jest.advanceTimersByTimeAsync(fiveMinutes);
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       expect((await h.turnsOf(id)).map((turn) => [turn.turnKey, turn.status])).toEqual([[waiting.turnKey, 'done']]);
       expect((await h.chat.itemsOfTurn(waiting.turnKey)).messages.map((message) => message.text)).toEqual([
@@ -565,7 +579,7 @@ describe('BacklogPlanner', () => {
       const retryAt = new Date(h.db.clock.now() + fiveMinutes).toISOString();
       h.failNextSend(new HostUnavailable('github.com', 'HTTP 503', retryAt));
       await h.say(id, 'tell going to say hi');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       const [applied] = await h.turnsOf(id);
       expect(applied).toMatchObject({ status: 'applied', nextTryAt: retryAt });
@@ -575,7 +589,7 @@ describe('BacklogPlanner', () => {
 
       h.db.clock.advance(fiveMinutes);
       await jest.advanceTimersByTimeAsync(fiveMinutes);
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       expect((await h.turnsOf(id)).map((turn) => turn.status)).toEqual(['done']);
       expect(h.sent).toEqual([
@@ -596,18 +610,18 @@ describe('BacklogPlanner', () => {
       const retryAt = new Date(h.db.clock.now() + fiveMinutes).toISOString();
       h.failNextSend(new HostUnavailable('github.com', 'HTTP 503', retryAt));
       await h.say(id, 'tell going to say hi');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       const [applied] = await h.turnsOf(id);
       expect(applied).toMatchObject({ status: 'applied', nextTryAt: retryAt });
 
       await expect(h.planner.resume('one')).rejects.toBeInstanceOf(NoFailedTurn);
       await h.restart();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect(h.sent).toEqual([]);
 
       h.db.clock.advance(fiveMinutes);
       await jest.advanceTimersByTimeAsync(fiveMinutes);
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect(h.sent).toHaveLength(1);
       expect((await h.turnsOf(id)).map((turn) => turn.status)).toEqual(['done']);
       expect(h.agent.launches).toHaveLength(1);
@@ -624,13 +638,13 @@ describe('BacklogPlanner', () => {
       const retryAt = new Date(h.db.clock.now() + fiveMinutes).toISOString();
       h.failNextSend(new HostUnavailable('github.com', 'HTTP 503', retryAt));
       await h.say(id, 'tell going to say hi');
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect((await h.turnsOf(id))[0]).toMatchObject({ status: 'applied', nextTryAt: retryAt });
 
       h.failNextSend(new Error('socket closed'));
       h.db.clock.advance(fiveMinutes);
       await jest.advanceTimersByTimeAsync(fiveMinutes);
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
 
       expect((await h.turnsOf(id))[0]).toMatchObject({ status: 'applied', nextTryAt: null });
       expect((await h.chat.lastMessages(id, 10)).messages.map((message) => message.kind)).toContain('failed');
@@ -653,7 +667,7 @@ describe('BacklogPlanner', () => {
         }),
       ];
       h.planner.wake(id);
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       const [turn] = await h.turnsOf(id);
       expect(h.sent).toEqual([
         {
@@ -677,7 +691,7 @@ describe('BacklogPlanner', () => {
       h.setMain('web', 'red');
       h.agent.script = [turnResult('Main is red, so I added a fix.', addTask('fix-main', { fixesMain: 'web' }))];
       await h.tick();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       expect(h.agent.launches).toHaveLength(1);
       expect(h.started()).toEqual(['feature']);
 
@@ -703,7 +717,7 @@ describe('BacklogPlanner', () => {
 
       h.agent.gate = null;
       release();
-      await h.planner.whenIdle();
+      await backgroundWork.settled();
       await h.tick();
       expect(h.started()).toEqual(['b']);
     }));

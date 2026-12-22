@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import type { StatsView } from '../../contract/api';
 import type { LiveStats } from '../../contract/views/live';
 import { viewPartOf } from '../../contract/views/live-parts';
+import { backgroundWork } from '../../core/runtime/background-work';
 import type { BacklogChange, LiveChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
 import { figureKeysOf } from '../overview/shown-changes';
@@ -42,6 +43,7 @@ function queryKey({ days, tz }: StatsQuery): string {
 @Injectable()
 export class StatsPush implements OnModuleDestroy {
   private readonly logger = new Logger(StatsPush.name);
+  private readonly work = backgroundWork.owner('StatsPush');
   private readonly watching = new Map<string, Watching>();
   /** The work that answers the queries: one at a time, so answers go out in the order they were worked out. */
   private pass: Promise<void> = Promise.resolve();
@@ -64,16 +66,7 @@ export class StatsPush implements OnModuleDestroy {
   /** Stops listening and waits for the passes that are running or waiting. */
   async onModuleDestroy(): Promise<void> {
     this.stopListening();
-    await this.settled();
-  }
-
-  /** Resolves when no pass is running or waiting, including a pass queued while an earlier one was awaited. */
-  async settled(): Promise<void> {
-    let awaited: Promise<void>;
-    do {
-      awaited = this.pass;
-      await awaited;
-    } while (awaited !== this.pass);
+    await this.work.settled();
   }
 
   /** Records the socket's query, in place of an earlier one, and sends it the whole view. */
@@ -113,11 +106,13 @@ export class StatsPush implements OnModuleDestroy {
   }
 
   private enqueue(work: () => Promise<void>): Promise<void> {
-    this.pass = this.pass
-      .then(work)
-      .catch((error) =>
-        this.logger.warn(`the stats were not answered: ${error instanceof Error ? error.message : String(error)}`),
-      );
+    this.pass = this.work.track(
+      this.pass
+        .then(work)
+        .catch((error) =>
+          this.logger.warn(`the stats were not answered: ${error instanceof Error ? error.message : String(error)}`),
+        ),
+    );
     return this.pass;
   }
 

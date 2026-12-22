@@ -26,7 +26,7 @@ describe('replay after an invalid result', () => {
     expect((await flow.app.app.get(RunRepository).findRun(KEY))?.status).toBe('failed');
 
     await flow.app.app.get(CommandService).submit('replay', KEY, { step: 'plan', prompt: UPDATED_PLAN });
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     const prompt = blocks.prompts.filter((item) => item.step === 'plan').at(-1)?.prompt;
     expect(prompt).toContain('Latest user instructions:');
@@ -45,7 +45,7 @@ describe('replay after an invalid result', () => {
     expect((await flow.app.app.get(RunRepository).findRun(KEY))?.status).toBe('failed');
 
     await flow.app.app.get(CommandService).submit('replay', KEY, { step: 'plan', prompt: UPDATED_PLAN });
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
 
     const prompt = blocks.prompts.filter((item) => item.step === 'implement').at(-1)?.prompt;
     expect(prompt).toContain(UPDATED_PLAN);

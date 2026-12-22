@@ -1,4 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { OnModuleDestroy } from '@nestjs/common';
+import { backgroundWork } from '../../../../core/runtime/background-work';
 import { BacklogChatRepository } from '../../../../history/backlog/chat.repository';
 
 /** The take window of one running turn: its key, the takes chained so far, and what to do after each. */
@@ -14,11 +16,11 @@ interface Window {
  * before the turn waits, fails or ends, so a turn that waits or has failed takes nothing new.
  */
 @Injectable()
-export class TurnTakes {
+export class TurnTakes implements OnModuleDestroy {
   private readonly logger = new Logger(TurnTakes.name);
   private readonly windows = new Map<number, Window>();
   /** Every take chained and not yet finished, so a close of the module can wait for them. */
-  private readonly chained = new Set<Promise<void>>();
+  private readonly work = backgroundWork.owner('TurnTakes');
 
   constructor(private readonly chat: BacklogChatRepository) {}
 
@@ -41,9 +43,7 @@ export class TurnTakes {
         );
       }
     });
-    window.pending = next;
-    this.chained.add(next);
-    void next.finally(() => this.chained.delete(next));
+    window.pending = this.work.track(next);
     return true;
   }
 
@@ -56,8 +56,8 @@ export class TurnTakes {
     }
   }
 
-  /** Resolves when no chained take is left. */
-  async idle(): Promise<void> {
-    while (this.chained.size > 0) await Promise.all([...this.chained]);
+  /** Waits for the takes chained and not yet finished when the module closes. */
+  async onModuleDestroy(): Promise<void> {
+    await this.work.settled();
   }
 }

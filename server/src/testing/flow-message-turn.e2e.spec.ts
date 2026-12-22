@@ -14,7 +14,6 @@ import { storedState, writeRunState, type RunStateChange } from '../history/run-
 import { VisitStartRepository } from '../history/visits/visit-start.repository';
 import { CommandService } from '../pipeline/commands/command.service';
 import { Reconciler } from '../pipeline/reconciler/reconciler';
-import { PlannerTurns } from '../pipeline/planner/turns';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
 import { BlockAgentRunner, type ScriptedAnswer } from './result-answer';
@@ -106,8 +105,7 @@ describe('a person writes to the planner of a run no step drives', () => {
       flow.app.clock.advance(1000);
     }
     await flow.app.app.get(PlanChatService).send(KEY, text, 'ana');
-    await flow.app.app.get(PlannerTurns).idle();
-    await flow.app.pipeline.whenIdle(KEY);
+    await flow.app.settled();
   }
 
   afterEach(() => {
@@ -196,8 +194,7 @@ describe('a person writes to the planner of a run no step drives', () => {
     await start({ 'plan-turn': [OUTAGE, block({ reply: 'Going on.', resume: true })] });
     const wake = () => flow.app.app.get(Reconciler).resumeWaits();
     const idle = async () => {
-      await flow.app.app.get(PlannerTurns).idle();
-      await flow.app.pipeline.whenIdle(KEY);
+      await flow.app.settled();
     };
 
     const wait = await stoppedByOutage();
@@ -228,8 +225,7 @@ describe('a person writes to the planner of a run no step drives', () => {
     await start({ 'plan-turn': [OUTAGE, block({ reply: 'Going on.', resume: true })] });
     const pass = async () => {
       await flow.app.app.get(Reconciler).reconcileAll();
-      await flow.app.app.get(PlannerTurns).idle();
-      await flow.app.pipeline.whenIdle(KEY);
+      await flow.app.settled();
     };
 
     const wait = await stoppedByOutage();
@@ -256,7 +252,7 @@ describe('a person writes to the planner of a run no step drives', () => {
 
     for (let pass = 0; pass < 2; pass++) {
       await flow.app.app.get(Reconciler).resumeWaits();
-      await flow.app.app.get(PlannerTurns).idle();
+      await flow.app.settled();
     }
 
     expect(planTurns()).toBe(2);

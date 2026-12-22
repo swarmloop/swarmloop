@@ -20,7 +20,6 @@ import {
   readingOf,
   type RunsEntry,
 } from './live-clients.spec-helpers';
-import { StatsPush } from '../api/stats/push';
 import { RouteReads } from './route-reads.spec-helpers';
 import { opened, shownBacklog, shownBacklogs, type ShownBacklog } from './shown-backlog.spec-helpers';
 import { shownRunPage, shownRuns } from './shown-runs.spec-helpers';
@@ -438,10 +437,10 @@ export class LivePages {
     await this.settle();
   }
 
-  /** Every read the pages started has ended, and Stats has had its own pass: the publisher does not await it. */
+  /** Every read the pages started has ended, and the server's background work has had its own pass: the publisher does not await it. */
   async settle(): Promise<void> {
     await pass();
-    await this.app.app.get(StatsPush).settled();
+    await this.app.settled();
     await pass();
     await this.reads();
   }
