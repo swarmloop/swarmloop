@@ -20,7 +20,7 @@
 
 <br>
 
-<a href="swarmloop-overview.png"><img src="swarmloop-overview.png" width="100%" alt="The Overview of a backlog: the milestone's progress, time, spend, returns and the runs working now"></a>
+<a href="docs/images/swarmloop-overview.png"><img src="docs/images/swarmloop-overview.png" width="100%" alt="The Overview of a backlog: the milestone's progress, time, spend, returns and the runs working now"></a>
 
 ## Quick start
 
@@ -117,8 +117,8 @@ A pull request reaches you, or merges by itself in a backlog, only after your ch
 ## Screens
 
 <p align="center">
-<a href="swarmloop-run-planner.png"><img src="swarmloop-run-planner.png" width="49%" alt="A run: its steps from plan to CI, and its planner answering a reviewer"></a>
-<a href="swarmloop-run-epic.png"><img src="swarmloop-run-epic.png" width="49%" alt="An epic: its parts with their state, order, time and cost"></a>
+<a href="docs/images/swarmloop-run-planner.png"><img src="docs/images/swarmloop-run-planner.png" width="49%" alt="A run: its steps from plan to CI, and its planner answering a reviewer"></a>
+<a href="docs/images/swarmloop-run-epic.png"><img src="docs/images/swarmloop-run-epic.png" width="49%" alt="An epic: its parts with their state, order, time and cost"></a>
 </p>
 
 <p align="center"><b>A run</b>: every step, and its planner answering a reviewer &nbsp;·&nbsp; <b>An epic</b>: its parts with their state, time and cost</p>
@@ -157,8 +157,8 @@ Measured on the server that builds swarmloop, over the 30 days to 19 December.
 - **[Metrics](docs/metrics.md)**: what swarmloop measures about its own work and where to read it.
 - **[Troubleshooting](docs/troubleshooting.md)**: what each readiness item checks and what to do when it warns or fails.
 
-For contributors: [ARCHITECTURE.md](ARCHITECTURE.md) is the one model of the code, [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up and send a change, and [AGENTS.md](AGENTS.md) holds the rules for every change.
-See also [SECURITY.md](SECURITY.md).
+For contributors: [ARCHITECTURE.md](ARCHITECTURE.md) is the one model of the code, [CONTRIBUTING.md](.github/CONTRIBUTING.md) says how to set up and send a change, and [AGENTS.md](AGENTS.md) holds the rules for every change.
+See also [SECURITY.md](.github/SECURITY.md).
 
 ## License
 

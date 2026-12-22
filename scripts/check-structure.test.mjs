@@ -16,8 +16,8 @@ const oldNested = ['swarmloop', 'nested'].join('-');
 const realRules = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'structure-rules.json'), 'utf8'),
 );
-// The path rules are tried on small made-up trees; the folder rule has its own tests and one wiring test below.
-const { folders, ...rules } = realRules;
+// The path rules run on small made-up trees; the folder and root rules have their own tests and wiring tests below.
+const { folders, root: rootRule, ...rules } = realRules;
 
 function makeRoot(files) {
   const root = mkdtempSync(join(tmpdir(), 'structure-'));
@@ -454,4 +454,13 @@ test('reports a line with two sentences in a file the docs list names', () => {
   const violations = findViolations({ root, rules, files: ['docs/a.md'] });
 
   assert.deepEqual(violations, ['docs/a.md:2: two sentences on one line']);
+});
+
+test('findViolations with the real root rule reports a stray file at the root and not one in an allowed folder', () => {
+  const files = ['stray.txt', 'docs/page.md'];
+  const root = makeRoot(Object.fromEntries(files.map((file) => [file, 'One sentence.\n'])));
+
+  assert.deepEqual(findViolations({ root, rules: { ...rules, root: rootRule }, files }), [
+    'stray.txt: not allowed at the repository root, put it in the folder of its responsibility',
+  ]);
 });
