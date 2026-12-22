@@ -16,3 +16,7 @@ Rule 8.
    A question that names no approver is as above.
    The same words over other images are a new question; the run waits on its open question as any run that asks does, with no state or wait of its own.
    A mockup's OK is such a question.
+
+A person is asked only for spending, a mockup OK that the person approves, and what a planner passed on with its reason.
+A run that cannot go on is held by the nearest planner, and a person holds it only after a pass-on (rule 24 of ARCHITECTURE.md).
+A part's questions, hand-backs and `PIPELINE_UNFIXED` still go up the one question chain of rule 8, not through a stop.

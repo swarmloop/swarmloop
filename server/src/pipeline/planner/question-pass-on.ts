@@ -1,6 +1,9 @@
 import { ConflictException, Injectable } from '@nestjs/common';
+import { heldByPlanner } from '../../contract/states/waits';
+import { REASON } from '../../contract/reasons/reason-words';
 import { Clock } from '../../core/clock';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { storedState, stateColumns } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { QuestionHolds, readPassedOn } from '../../steps/shared/questions/question-holds';
@@ -38,10 +41,44 @@ export class QuestionPassOn {
     return held.map((item) => item.id);
   }
 
-  /** The planner's action: passes the question and refuses, as a run command does, when the planner holds none. */
+  /**
+   * Passes a held stop on to the person: the run waits for the person with the planner's line as its reason, and the line
+   * is recorded as passed on. The check that the run is still held by its planner and the write of its state are one
+   * conditional write of the run, so a run that moved on since the planner read it is left alone. The stop is the run's
+   * own, not a question, so no question matches the entry. Returns false when the run was left alone.
+   */
+  async passStop(runKey: string, line: string): Promise<boolean> {
+    if (!(await this.runs.findRun(runKey))) return false;
+    let held = false;
+    const run = await this.runs.change(runKey, (row) => {
+      const stored = storedState(row);
+      held = heldByPlanner(stored.state, stored.reason);
+      if (!held) return;
+      const at = this.clock.iso();
+      Object.assign(
+        row,
+        stateColumns(row, {
+          status: 'waiting',
+          reason: { code: REASON.passedOn, message: line },
+          activeAttempt: null,
+          at,
+        }),
+      );
+    });
+    if (!held) return false;
+    const passed = readPassedOn(await this.documents.latestBody(run.key, ARTIFACTS.passedOn.kind));
+    const entry = { question: `stop:${run.key}:${run.currentStep}`, line, at: this.clock.iso() };
+    await this.documents.putDocument(run, ARTIFACTS.passedOn.kind, ARTIFACTS.passedOn.format([...passed, entry]));
+    return true;
+  }
+
+  /**
+   * The planner's action: passes the question named, or the run's held stop when no question is named, and refuses, as a
+   * run command does, when neither is held.
+   */
   async passOrRefuse(runKey: string, question: string | undefined, line: string): Promise<void> {
-    if ((await this.pass(runKey, question, line)).length === 0) {
-      throw new ConflictException(`${runKey} has no question that waits for the planner`);
-    }
+    if ((await this.pass(runKey, question, line)).length > 0) return;
+    if (question === undefined && (await this.passStop(runKey, line))) return;
+    throw new ConflictException(`${runKey} has no question that waits for the planner`);
   }
 }

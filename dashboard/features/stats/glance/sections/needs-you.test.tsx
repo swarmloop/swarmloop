@@ -18,6 +18,11 @@ vi.mock('../../../../lib/live', async () => (await import('../../../../test/envi
 
 type Rows = Parameters<typeof runsPage>[0];
 
+/** A run a planner passed on to a person: its card is a Resume one. */
+function passedOn(key: string) {
+  return questionRun(key, { stateReason: { code: 'PASSED_ON', message: 'Passed on to you', on: 'person' } });
+}
+
 /** The runs `load` gives the live list once the section is on the page. */
 let pending: Rows = [];
 
@@ -53,11 +58,17 @@ describe('NeedsYou', () => {
     expect(screen.getByText('Title of ask-1')).toBeInTheDocument();
   });
 
-  it('shows a failure with its Resume button', async () => {
-    load([failedRun('bad-1')]);
+  it('shows a run a planner passed on to a person with its Resume button', async () => {
+    load([passedOn('bad-1')]);
     renderNeedsYou();
     expect(await screen.findByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/runs/bad-1');
     expect(screen.queryByRole('link', { name: 'Answer' })).not.toBeInTheDocument();
+  });
+
+  it('shows no card for a failure its planner holds', async () => {
+    load([failedRun('bad-1')]);
+    const { container } = renderNeedsYou();
+    await vi.waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
   it('shows a run waiting on a git sign-in problem with its Resume button to the run', async () => {
@@ -75,7 +86,7 @@ describe('NeedsYou', () => {
   });
 
   it('shows three cards in order and `+1 more` to the run list for the rest', async () => {
-    load([questionRun('ask-1'), failedRun('bad-1'), failedRun('bad-2')], [proposedMilestoneBacklog('shop')]);
+    load([questionRun('ask-1'), passedOn('bad-1'), passedOn('bad-2')], [proposedMilestoneBacklog('shop')]);
     renderNeedsYou();
     await screen.findByText('+1 more');
     const buttons = screen
@@ -86,7 +97,7 @@ describe('NeedsYou', () => {
   });
 
   it('never shows a subtask on its own', async () => {
-    load([failedRun('epic-1'), subtaskRun('sub-1', 'epic-1', { state: 'failed', status: 'failed' })]);
+    load([passedOn('epic-1'), subtaskRun('sub-1', 'epic-1', { state: 'failed', status: 'failed' })]);
     renderNeedsYou();
     const region = await screen.findByRole('region', { name: 'Needs you' });
     await screen.findByRole('link', { name: 'Resume' });
@@ -115,7 +126,7 @@ describe('NeedsYou', () => {
     act(() =>
       receive('runs', {
         query: { part: 'active', q: '' },
-        rows: { changed: [failedRun('ask-1')], removed: [], order: ['ask-1'] },
+        rows: { changed: [passedOn('ask-1')], removed: [], order: ['ask-1'] },
       }),
     );
 

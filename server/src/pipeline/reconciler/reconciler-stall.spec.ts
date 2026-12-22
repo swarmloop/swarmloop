@@ -110,7 +110,7 @@ describe('a run that stopped moving with no reason', () => {
     expect(await lines()).toEqual(['Stalled for 15 min with no reason; resumed (try 1 of 3)']);
   });
 
-  it('is resumed 30 minutes after the first try and 60 after the second, then goes to a person', async () => {
+  it('is resumed 30 minutes after the first try and 60 after the second, then goes to its planner', async () => {
     await stalledAt('implement');
     await after(15 * MINUTE);
     await stalledAt('implement');
@@ -132,7 +132,7 @@ describe('a run that stopped moving with no reason', () => {
     expect(await tries()).toHaveLength(3);
     expect(await reasonOf()).toEqual({
       code: 'STALLED',
-      on: 'person',
+      on: 'planner',
       since: expect.any(String),
       message: 'Stalled 4 times with no reason; Resume to try again',
     });
@@ -170,7 +170,7 @@ describe('a run that stopped moving with no reason', () => {
     expect(await tries()).toHaveLength(6);
     expect(await reasonOf()).toEqual({
       code: 'STALLED',
-      on: 'person',
+      on: 'planner',
       since: expect.any(String),
       message: 'Stalled 7 times; the server stopped resuming it',
     });
@@ -220,7 +220,7 @@ describe('a run that stopped moving with no reason', () => {
     expect(await reasonOf()).toBeNull();
   });
 
-  it('is not resumed after 24 hours: it goes to a person at once', async () => {
+  it('is not resumed after 24 hours: it goes to its planner at once', async () => {
     await stalledAt('implement');
 
     await after(25 * HOUR);
@@ -228,7 +228,7 @@ describe('a run that stopped moving with no reason', () => {
     expect(await tries()).toHaveLength(0);
     expect(await reasonOf()).toEqual({
       code: 'STALLED',
-      on: 'person',
+      on: 'planner',
       since: expect.any(String),
       message: 'Stalled for over 24 hours with no reason; Resume to try again',
     });

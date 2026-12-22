@@ -76,6 +76,8 @@ export function agentFailure(result: AgentRunResult, step: string, mode: string)
   if (result.killReason) {
     return `process killed: ${result.killReason}`;
   }
+  // A launch a person's Stop ended still carries its signal: the launcher throws no wait for a
+  // halted run, so the step fails here.
   if (result.signal) {
     return `${step} failed: ended by ${result.signal}`;
   }

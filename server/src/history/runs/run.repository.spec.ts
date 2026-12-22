@@ -319,7 +319,7 @@ describe('RunRepository', () => {
         status: 'waiting',
         reason: { code: 'REBASE_CONFLICT', message: 'conflict' },
       });
-      expect(storedState((await runs.findRun('run-1'))!).reason).toMatchObject({ on: 'person', since: began });
+      expect(storedState((await runs.findRun('run-1'))!).reason).toMatchObject({ on: 'planner', since: began });
       db.clock.advance(1000);
       await runs.change('run-1', (row) =>
         writeRunState(row, { status: 'waiting', reason: { code: 'GIT_RULES', message: 'rule' } }),

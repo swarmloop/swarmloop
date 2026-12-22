@@ -6,7 +6,7 @@ import type { OverviewQuery } from '../api/overview/figures/kept-overview';
 import { REASON } from '../contract/states/run-state';
 import type { OverviewView, RunsView } from '../contract/api';
 import type { ViewPart } from '../contract/views/live';
-import { WAITS_FOR_YOU } from '../contract/views/eta';
+import { HELD_BY_PLANNER } from '../contract/views/eta';
 import { applyViewPart } from '../contract/views/live-parts';
 import { backgroundWork } from '../core/runtime/background-work';
 import { readFinalFigures } from '../history/figures/final-figures';
@@ -104,7 +104,7 @@ describe('the app settles one state', () => {
       expect(heldView(overview.parts)).toEqual(heldView(second.parts));
     }));
 
-  it('records the wait of a person and the estimate that shows it, before settled() returns', () =>
+  it('records the wait of the planner that holds the run and the estimate that shows it, before settled() returns', () =>
     withApp(async (app) => {
       await runToEnd(app);
       await app.app.get(RunRepository).change(KEY, (run) =>
@@ -120,7 +120,7 @@ describe('the app settles one state', () => {
       const data = app.app.get(DataSource);
       const row = await data.getRepository(RunEntity).findOneByOrFail({ key: KEY });
       const open = await data.getRepository(RunWaitEntity).findOneBy({ runId: row.id, endedAt: IsNull() });
-      expect(open).toMatchObject({ kind: 'person', code: REASON.loopLimit });
-      expect(JSON.parse(String(row.eta))).toEqual(WAITS_FOR_YOU);
+      expect(open).toMatchObject({ kind: 'held', code: REASON.loopLimit });
+      expect(JSON.parse(String(row.eta))).toEqual(HELD_BY_PLANNER);
     }));
 });

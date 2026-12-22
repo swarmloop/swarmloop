@@ -43,9 +43,9 @@
               "active": 4,
               "all": 5,
               "done": 1,
-              "needs-you": 1,
+              "needs-you": 0,
               "planned": 2,
-              "working": 3
+              "working": 4
             }
           },
           "removed": []
@@ -65,9 +65,9 @@
               "active": 4,
               "all": 5,
               "done": 1,
-              "needs-you": 1,
+              "needs-you": 0,
               "planned": 2,
-              "working": 3
+              "working": 4
             }
           },
           "removed": []
@@ -260,9 +260,9 @@
               "active": 4,
               "all": 5,
               "done": 1,
-              "needs-you": 1,
+              "needs-you": 0,
               "planned": 2,
-              "working": 3
+              "working": 4
             }
           },
           "removed": []
@@ -283,9 +283,9 @@
               "active": 4,
               "all": 5,
               "done": 1,
-              "needs-you": 1,
+              "needs-you": 0,
               "planned": 2,
-              "working": 3
+              "working": 4
             }
           },
           "removed": []
@@ -821,9 +821,9 @@
               "active": 4,
               "all": 5,
               "done": 1,
-              "needs-you": 1,
+              "needs-you": 0,
               "planned": 2,
-              "working": 3
+              "working": 4
             }
           },
           "removed": []
@@ -843,9 +843,9 @@
               "active": 4,
               "all": 5,
               "done": 1,
-              "needs-you": 1,
+              "needs-you": 0,
               "planned": 2,
-              "working": 3
+              "working": 4
             }
           },
           "removed": []
@@ -1382,9 +1382,9 @@
               "active": 4,
               "all": 5,
               "done": 1,
-              "needs-you": 1,
+              "needs-you": 0,
               "planned": 2,
-              "working": 3
+              "working": 4
             }
           },
           "removed": []

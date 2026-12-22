@@ -10,7 +10,7 @@ const START_GATE_FILES = [
   'server/src/api/**',
   'server/src/pipeline/pipeline.service.ts',
   'server/src/pipeline/lifecycle/run-lifecycle.ts',
-  'server/src/pipeline/planner/own-turn.ts', // sends through CommandService and StartGate as a person's start (PERSON_RESUME)
+  'server/src/pipeline/planner/act-sender.ts', // sends a planner's act (its resume, replay or skip) through CommandService, the one send of them
 ];
 
 function door(key, { files = SERVER, ignores = SPECS, ...options }) {

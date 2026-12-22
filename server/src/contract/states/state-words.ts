@@ -1,7 +1,7 @@
 import { ERROR_CODES } from '../reasons/error-codes';
 import { REASON, type StateIcon, type StateReason, type StateTone, type WaitOn } from '../reasons/reason-words';
 import type { MergeOutcome, RunOutcome, RunState, SubtaskStatus } from './run-state';
-import { waitOf } from './waits';
+import { heldByPlanner, waitOf } from './waits';
 
 /** What a person reads of a run's state: the word, who acts next, the icon, and the longer text for the tooltip. */
 export interface StateWord {
@@ -49,13 +49,6 @@ export const BACKLOG_PLANNER_ACTOR = 'the backlog planner';
 export function stoppedWords(by?: string | null): string {
   return `Stopped by ${by ?? 'a person'}. Only a person's Resume starts it again. Commits, pushes and merge requests stay: Stop is not a rollback.`;
 }
-
-/** A run that a repository's own rule stopped: a person puts the rule into `.swarmloop.json`. */
-const GIT_RULES_WORD: WordShape = {
-  word: 'Waits for you: a git rule of the repository',
-  tone: 'person',
-  icon: 'person',
-};
 
 const QUEUED: WordShape = { word: 'Queued to merge into the epic', tone: 'working', icon: 'queued' };
 
@@ -107,7 +100,7 @@ function waitShape(reason: StateReason, wait: ReturnType<typeof waitOf>, time: (
   const on = reason.on ?? wait?.on ?? 'person';
   switch (on) {
     case 'person':
-      return reason.code === ERROR_CODES.GIT_RULES ? GIT_RULES_WORD : STATE_WORDS.waiting;
+      return STATE_WORDS.waiting;
     case 'outside':
       // A lost connection and a full disk end when a person fixes them: the run reads as waiting for that person.
       return wait?.end === 'connection' || wait?.end === 'disk' ? STATE_WORDS.waiting : outsideWord(reason, time);
@@ -156,7 +149,8 @@ export function stateWord(
   if (state === 'done') return doneWord(facts.outcome ?? null, facts.merge, time);
   const shape = shapeOf(state, reason, time);
   if (state === 'waiting' && facts.subtask && shape.icon === 'ready') return { ...QUEUED, tip: facts.mergeWait ?? '' };
-  const explains = shape.tone === 'error' || shape.tone === 'person' || state === 'stopped';
+  const explains =
+    shape.tone === 'error' || shape.tone === 'person' || state === 'stopped' || heldByPlanner(state, reason);
   return { ...shape, tip: explains ? (reason?.message ?? '') : '' };
 }
 

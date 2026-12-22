@@ -137,7 +137,7 @@ describe('a host refusal of a name', () => {
       /^! \[remote rejected\].*\(pre-receive hook declined\) refuses feat\(PROJ-630\): Ship the field\. put the rule into \.swarmloop\.json$/,
     );
     expect(actionsFor(state, reason?.code ?? null)).toContain(NEEDS_PERSON[ERROR_CODES.GIT_RULES]);
-    expect(stateWord(state, reason, {}, (iso) => iso).word).toBe('Waits for you: a git rule of the repository');
+    expect(stateWord(state, reason, {}, (iso) => iso).word).toBe('Waiting for the planner');
     expect(asked()).toBe(1);
 
     writeFileSync(join(flow.tree, FILE), JSON.stringify({ version: 1, git: { commit: '{type}: {subject}' } }));

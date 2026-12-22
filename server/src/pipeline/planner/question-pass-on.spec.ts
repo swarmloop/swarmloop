@@ -28,6 +28,23 @@ async function setup() {
   return { db, documents, run, read, ...services };
 }
 
+/** A run with no question, stored at its step with a reason: failed, or waiting on the code given. */
+async function stopSetup(status: 'failed' | 'waiting', code: string) {
+  const db = await repositoryDatabase();
+  const runs = db.app.get(RunRepository);
+  const documents = db.app.get(DocumentRepository);
+  const services = holdServices(db.app, db.clock);
+  const run = await runs.openWaiting('going-2', '/target');
+  run.currentStep = 'implement';
+  await storeRun(runs, run);
+  await runs.release(run, { status, currentStep: 'implement', reason: { code, message: 'Stuck.' } });
+  const read = async () => {
+    const row = await runs.findRun('going-2');
+    return row && storedState(row);
+  };
+  return { db, documents, run, runs, read, ...services };
+}
+
 describe('QuestionPassOn', () => {
   it('passes the question to the person with the planner line, so the run waits for them', async () => {
     const { db, run, documents, passOn, read } = await setup();
@@ -60,6 +77,64 @@ describe('QuestionPassOn', () => {
       await passOn.passOrRefuse('going-1', QUESTION, 'Yours.');
       await expect(passOn.passOrRefuse('going-1', QUESTION, 'Yours.')).rejects.toBeInstanceOf(HttpException);
       await expect(passOn.passOrRefuse('going-1', 'Another?', 'Yours.')).rejects.toBeInstanceOf(HttpException);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it.each([
+    ['a failed run', 'failed', 'UNKNOWN_FAILURE'],
+    ['a run waiting on a code its planner holds', 'waiting', REASON.stalled],
+  ] as const)(
+    'passes %s on with the planner line: the run waits on PASSED_ON with that line',
+    async (_, status, code) => {
+      const { db, run, documents, passOn, read } = await stopSetup(status, code);
+      try {
+        await passOn.passOrRefuse('going-2', undefined, 'Only you can spend.');
+        expect(await read()).toMatchObject({
+          state: 'waiting',
+          reason: { code: REASON.passedOn, message: 'Only you can spend.' },
+        });
+        const stored = ARTIFACTS.passedOn.parse((await documents.latestBody(run.key, 'passed_on')) ?? '[]');
+        expect(stored).toEqual([
+          { question: 'stop:going-2:implement', line: 'Only you can spend.', at: db.clock.iso() },
+        ]);
+      } finally {
+        await db.close();
+      }
+    },
+  );
+
+  it('leaves a held stop alone when its run moved on before the pass-on: nothing is recorded, and the act is refused', async () => {
+    const { db, documents, run, runs, passOn, read } = await stopSetup('waiting', REASON.stalled);
+    try {
+      await runs.release(run, { status: 'waiting', reason: { code: REASON.queued, message: 'Queued again.' } });
+      expect(await passOn.passStop('going-2', 'Too late.')).toBe(false);
+      await expect(passOn.passOrRefuse('going-2', undefined, 'Too late.')).rejects.toBeInstanceOf(HttpException);
+      expect((await read())?.reason?.code).toBe(REASON.queued);
+      expect(await documents.latestBody(run.key, 'passed_on')).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('refuses a stop of a run its planner does not hold, and a named question it does not hold', async () => {
+    const { db, read, passOn } = await stopSetup('waiting', REASON.queued);
+    try {
+      await expect(passOn.passOrRefuse('going-2', undefined, 'Yours.')).rejects.toBeInstanceOf(HttpException);
+      expect((await read())?.reason?.code).toBe(REASON.queued);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('passes the question a run holds, and not the stop', async () => {
+    const { db, documents, run, passOn, read } = await setup();
+    try {
+      await passOn.passOrRefuse('going-1', undefined, 'Only you can choose.');
+      expect((await read())?.reason?.code).toBe('NEEDS_ANSWERS');
+      const stored = ARTIFACTS.passedOn.parse((await documents.latestBody(run.key, 'passed_on')) ?? '[]');
+      expect(stored.map((entry) => entry.question)).toEqual([QUESTION]);
     } finally {
       await db.close();
     }

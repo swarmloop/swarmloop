@@ -1,4 +1,4 @@
-import { TAKES_LONGER, WAITS_FOR_YOU } from '../contract/views/eta';
+import { HELD_BY_PLANNER, TAKES_LONGER, WAITS_FOR_YOU } from '../contract/views/eta';
 import { etaAfter } from './run-eta';
 import type { SubtaskStatus } from '../contract/states/run-state';
 import type { EtaTable, TaskInput } from './eta.types';
@@ -51,6 +51,14 @@ describe('epicEta', () => {
     expect(epicEta('implement', OWN, [task('a'), task('b', [], 'blocked')], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
     const stuck: TaskInput = { ...task('a', [], 'running'), eta: WAITS_FOR_YOU };
     expect(epicEta('implement', OWN, [stuck], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
+  });
+
+  it('reads held with its planner when a task waits for its planner, and waits for you when a person is waited for too', () => {
+    const held: TaskInput = { ...task('a', [], 'running'), eta: HELD_BY_PLANNER };
+    expect(epicEta('implement', OWN, [held], table(), 3, NOW)).toEqual(HELD_BY_PLANNER);
+    const stuck: TaskInput = { ...task('b', [], 'running'), eta: WAITS_FOR_YOU };
+    expect(epicEta('implement', OWN, [held, stuck], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
+    expect(epicEta('implement', OWN, [held, task('c', [], 'blocked')], table(), 3, NOW)).toEqual(WAITS_FOR_YOU);
   });
 
   it('lets a person wait win over a task that takes longer than usual', () => {

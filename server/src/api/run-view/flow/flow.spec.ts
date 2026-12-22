@@ -71,15 +71,6 @@ describe('a run waiting on a person', () => {
     const documents = [{ stepStatId: 2, kind: 'pipeline_log', body: 'result: fail\njob: test' }] as DocumentEntity[];
     expect(reason(person('PIPELINE_UNFIXED'), documents, stats)).toContain('job: test');
   });
-
-  it('says why it waits, not where the run continues', () => {
-    expect(sentence(person('LOOP_LIMIT'), [], [], [], 3)).toBe(
-      'Automatic retries stopped after 3 attempts. Resume starts another.',
-    );
-    expect(sentence({ ...person('SUBTASK_BLOCKED'), currentStep: 'implement' }, [], [], [], 3)).toBe(
-      'This run waits for a person. Fix the cause the reason names, then Resume tries the step again.',
-    );
-  });
 });
 
 describe('return lines', () => {
@@ -578,27 +569,21 @@ describe('sentence of a stop with its own next step', () => {
     const stalled = run('waiting', 'implement', 'STALLED', {
       message: 'Stalled 4 times with no reason; Resume to try again',
     });
-    expect(say(stalled)).toBe('Stalled 4 times with no reason; Resume to try again');
+    expect(say(stalled)).toBe(
+      'Its planner holds this run and acts on it. Stalled 4 times with no reason; Resume to try again',
+    );
     expect(resumeState(stalled, [])).toBe('ready');
   });
 
   it('says what a loop limit block does on any step', () => {
     expect(say(run('waiting', 'plan', 'LOOP_LIMIT'))).toBe(
-      'Automatic retries stopped after 3 attempts. Resume starts another.',
+      'Its planner holds this run and acts on it. Automatic retries stopped after 3 attempts. Resume starts another.',
     );
   });
 
   it('tells that Resume runs past the spend limit and a higher MAX_RUN_USD goes on by itself', () => {
     expect(say(run('waiting', 'implement', 'SPEND_LIMIT'))).toBe(
       'The run spent as much as MAX_RUN_USD allows. Resume runs the step past the limit; a higher MAX_RUN_USD lets the run go on by itself.',
-    );
-  });
-
-  it('says what the person does for a wait with no sentence of its own, such as one an old run stored for the retired call budget', () => {
-    const sentence = say(run('waiting', 'implement', 'DID_NOT_FIT'));
-    expect(sentence).not.toContain('agent-call budget');
-    expect(sentence).toBe(
-      'This run waits for a person. Fix the cause the reason names, then Resume tries the step again.',
     );
   });
 
@@ -670,7 +655,7 @@ describe('sentence of a stop with its own next step', () => {
       ]);
       expect(resumeState(blocked, [], { parkedConflict: parked })).toBe('ready');
       expect(said(documents)).toBe(
-        'The rebase stopped at a conflict with the base branch. Resume has the implement agent resolve it; checks and code review judge the resolution, then the open tasks move onto the resolved branch.',
+        'Its planner holds this run and acts on it. The rebase stopped at a conflict with the base branch. Resume has the implement agent resolve it; checks and code review judge the resolution, then the open tasks move onto the resolved branch.',
       );
     });
 
@@ -679,7 +664,7 @@ describe('sentence of a stop with its own next step', () => {
       expect(parkedConflictIn(documents, blocked)).toBe(false);
       expect(resumeState(blocked, [], { parkedConflict: false })).toBe('blocked');
       expect(said(documents)).toBe(
-        'This run waits for a person. Fix the cause the reason names, then Replay runs the step again.',
+        'Its planner holds this run and acts on it. Replay runs the step again; the reason below says what stopped it.',
       );
     });
   });
