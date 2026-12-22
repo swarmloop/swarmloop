@@ -5,7 +5,7 @@ import { ERROR_CODES, SUBTASK_WAIT_CODES } from '../../../contract/reasons/error
 import { isRendererWait } from '../../../contract/reasons/renderer-words';
 import { REASON } from '../../../contract/states/run-state';
 import { actionsFor } from '../../../contract/commands/run-actions';
-import { blockedOnPerson, waitsOnMerge } from '../../../contract/states/waits';
+import { blockedOnPerson, heldByPlanner, waitsOnMerge } from '../../../contract/states/waits';
 import { parseSubtasks, statusLine, SUBTASKS_KIND } from '../../../contract/steps/subtask';
 import type { RunAction, RunOutcome, RunState, StateReason } from '../../../contract/states/run-state';
 import type { FlowItem, FlowView } from '../../../contract/api';
@@ -75,6 +75,13 @@ function outageSentence(reason: StateReason): string {
   return `${OUTAGE_NAMES[reason.code]} The step is tried again by itself${when}. Resume tries now.`;
 }
 
+const HELD_BY_PLANNER = 'Its planner holds this run and acts on it.';
+
+/** The next step a person takes, in words, from the actions the run offers. */
+function nextWords(actions: RunAction[]): string {
+  return actions.includes('resume') ? 'Resume tries the step again' : 'Replay runs the step again';
+}
+
 /** What happens next for the codes that carry their own next step, or null for any other. */
 function codeSentence(run: RunEntity, maxReturns: number): string | null {
   const { state, reason, outcome } = storedState(run);
@@ -95,7 +102,8 @@ function codeSentence(run: RunEntity, maxReturns: number): string | null {
   return null;
 }
 
-function blockedSentence(run: RunEntity, maxReturns: number, parkedConflict: boolean): string {
+/** What a run that ends blocked says: its own words for a parked conflict, a failed check, a stop its planner passed on, a blocked part, or else what its planner holds. */
+function blockedSentence(run: RunEntity, parkedConflict: boolean): string {
   const code = storedState(run).reason?.code;
   if (code === ERROR_CODES.REBASE_CONFLICT && parkedConflict) {
     return 'The rebase stopped at a conflict with the base branch. Resume has the implement agent resolve it; checks and code review judge the resolution, then the open tasks move onto the resolved branch.';
@@ -103,19 +111,34 @@ function blockedSentence(run: RunEntity, maxReturns: number, parkedConflict: boo
   if (code === REASON.checkFailed) {
     return CHECK_BLOCK_SENTENCE;
   }
-  if (isLoopStep(run.currentStep)) {
-    return `Automatic retries stopped after ${maxReturns} attempts. Resume starts another.`;
+  const next = nextWords(stateView(run, {}, { parkedConflict }).actions);
+  if (code === REASON.passedOn) {
+    return `The planner passed this run on to you. Its reason is below; once the cause is fixed, ${next}.`;
   }
-  const { actions } = stateView(run, {}, { parkedConflict });
-  return actions.includes('resume')
-    ? 'This run waits for a person. Fix the cause the reason names, then Resume tries the step again.'
-    : 'This run waits for a person. Fix the cause the reason names, then Replay runs the step again.';
+  if (code === ERROR_CODES.SUBTASK_BLOCKED) {
+    return `A part of this run is blocked, and its planner holds the part. ${next}.`;
+  }
+  return `${next}; the reason below says what stopped it.`;
 }
 
-/** A run that cannot go on by itself: a wait on a person or the failed check. */
+/** A run that cannot go on by itself: a wait on its planner or a person, or the failed check. */
 function endsBlocked(run: RunEntity): boolean {
   const { state, reason: ended } = storedState(run);
   return blockedOnPerson(state, ended) || ended?.code === REASON.checkFailed;
+}
+
+/**
+ * The sentence of a run that stops: its code's own next step, else what a run that ends blocked says. A waiting run its
+ * planner holds starts with that. Null for a run that goes on by itself.
+ */
+function stopSentence(run: RunEntity, maxReturns: number, documents: DocumentEntity[]): string | null {
+  const { state, reason } = storedState(run);
+  const text =
+    codeSentence(run, maxReturns) || (endsBlocked(run) ? blockedSentence(run, parkedConflictIn(documents, run)) : null);
+  if (!text) {
+    return null;
+  }
+  return state === 'waiting' && heldByPlanner(state, reason) ? `${HELD_BY_PLANNER} ${text}` : text;
 }
 
 export function sentence(
@@ -125,12 +148,9 @@ export function sentence(
   stats: StepStatEntity[],
   maxReturns: number,
 ): string {
-  const coded = codeSentence(run, maxReturns);
-  if (coded) {
-    return coded;
-  }
-  if (endsBlocked(run)) {
-    return blockedSentence(run, maxReturns, parkedConflictIn(documents, run));
+  const stop = stopSentence(run, maxReturns, documents);
+  if (stop) {
+    return stop;
   }
   if (run.status === 'waiting' && isLoopStep(run.currentStep)) {
     const visits = countedVisits(stats, run.currentStep, loopMark(latest(documents, 'loop_mark')));
@@ -198,12 +218,8 @@ function spendHold(run: RunEntity, documents: DocumentEntity[], stats: StepStatE
   return last === 'waiting' || last === 'failed' || last === 'running' ? null : note;
 }
 
-export function reason(run: RunEntity, documents: DocumentEntity[], stats: StepStatEntity[]): string | null {
-  const { state, reason: held, outcome } = storedState(run);
-  if (run.status !== 'failed' && run.status !== 'stopped' && !blockedOnPerson(state, held)) {
-    return null;
-  }
-  if (outcome === 'skipped') return null;
+/** The log of the step the run is on: its residual or error, with the kill reason of the step in front. */
+function stepLog(run: RunEntity, documents: DocumentEntity[], stats: StepStatEntity[]): string | null {
   const stat = [...stats].reverse().find((item) => item.step === run.currentStep);
   const kind =
     run.currentStep === 'code-review' ? 'review_residual' : run.currentStep === 'pipeline' ? 'pipeline_log' : null;
@@ -215,4 +231,18 @@ export function reason(run: RunEntity, documents: DocumentEntity[], stats: StepS
     return `${head}\n${text}`;
   }
   return text ?? head;
+}
+
+/** The reason a failed or stopped run shows, or a waiting run its planner passed on: the planner's message, then the step's log. */
+export function reason(run: RunEntity, documents: DocumentEntity[], stats: StepStatEntity[]): string | null {
+  const { state, reason: held, outcome } = storedState(run);
+  if (run.status !== 'failed' && run.status !== 'stopped' && !blockedOnPerson(state, held)) {
+    return null;
+  }
+  if (outcome === 'skipped') return null;
+  const log = stepLog(run, documents, stats);
+  if (state !== 'waiting' || held?.code !== REASON.passedOn) {
+    return log;
+  }
+  return log ? `${held.message}\n${log}` : held.message;
 }
