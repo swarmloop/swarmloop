@@ -69,11 +69,6 @@ export class StatsPush implements OnModuleDestroy {
     await this.work.settled();
   }
 
-  /** Resolves when no pass is running or waiting, including a pass queued while an earlier one was awaited. */
-  settled(): Promise<void> {
-    return this.work.settled();
-  }
-
   /** Records the socket's query, in place of an earlier one, and sends it the whole view. */
   watch(socket: StatsSocket, query: StatsQuery): Promise<void> {
     const watching: Watching = { socket, query, last: null };

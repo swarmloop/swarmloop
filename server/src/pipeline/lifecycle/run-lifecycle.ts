@@ -216,11 +216,6 @@ export class RunLifecycle implements OnApplicationBootstrap {
     return this.inflight.has(key);
   }
 
-  /** Resolves when every detached drive has ended and released its claim. The key is not read: the wait is for all runs. */
-  whenIdle(_key: string): Promise<void> {
-    return this.work.settled();
-  }
-
   private release(key: string): void {
     this.inflight.delete(key);
     // The run list shows a held run as running: when the hold ends, what the row says shows again.

@@ -191,11 +191,6 @@ export class CommandService {
     return outcome.value;
   }
 
-  /** Resolves when every command accepted so far has run: the queued ones, and the Stops that bypass the queue. */
-  async idle(): Promise<void> {
-    await Promise.all([this.queue.idle(), this.work.settled()]);
-  }
-
   /**
    * Settles the commands a process left behind. A Stop is kept: its run is halted and it runs again. Another
    * executing command is settled from the facts, an accepted one runs. A command this process holds is left alone.

@@ -242,11 +242,6 @@ export class PlannerTurns implements OnModuleDestroy {
     );
   }
 
-  /** Resolves once every background pass that started has ended, those that the passes start meanwhile included. */
-  idle(): Promise<void> {
-    return this.work.settled();
-  }
-
   async onModuleDestroy(): Promise<void> {
     await this.work.settled();
   }

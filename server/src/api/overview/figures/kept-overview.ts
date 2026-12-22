@@ -60,11 +60,6 @@ export class KeptOverview implements OnModuleDestroy {
     private readonly overview: OverviewService,
   ) {}
 
-  /** Resolves when the counts started so far have ended, counts they start meanwhile included. */
-  idle(): Promise<void> {
-    return this.work.settled();
-  }
-
   /** Ends the count in flight. */
   async onModuleDestroy(): Promise<void> {
     await this.work.settled();

@@ -46,7 +46,7 @@ describe('OpenCall', () => {
     const call = openCall(recordingCalls(stored, false), undefined as never, work);
     call.onRequest(request('m1', 2));
     expect(backgroundWork.left()).toContain('OpenCall');
-    await work.settled();
+    await backgroundWork.settled();
     expect(stored).toEqual([2]);
     expect(backgroundWork.left()).not.toContain('OpenCall');
   });
@@ -59,7 +59,7 @@ describe('OpenCall', () => {
     const call = openCall(recordingCalls(stored, true), logger, work);
     call.onRequest(request('m1', 1));
     call.onRequest(request('m2', 2));
-    await work.settled();
+    await backgroundWork.settled();
     expect(logged).toHaveLength(1);
     expect(stored).toEqual([2]);
   });

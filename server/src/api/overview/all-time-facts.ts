@@ -36,11 +36,6 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  /** Resolves when the counts started so far have ended, work they start meanwhile included. */
-  idle(): Promise<void> {
-    return this.work.settled();
-  }
-
   /** Ends the count in flight. */
   async onModuleDestroy(): Promise<void> {
     await this.work.settled();

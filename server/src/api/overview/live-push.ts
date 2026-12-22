@@ -55,11 +55,6 @@ export class LivePush implements OnModuleDestroy {
     this.stopListening = [this.kept.onCounted(answerAgain), this.allTime.onCounted(answerAgain)];
   }
 
-  /** Resolves when the answers queued so far are sent, answers queued meanwhile included. */
-  idle(): Promise<void> {
-    return this.work.settled();
-  }
-
   /** Stops listening and the timer, and waits for the pass that is running. */
   async onModuleDestroy(): Promise<void> {
     this.stopListening.forEach((stop) => stop());
