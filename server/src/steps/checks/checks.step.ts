@@ -29,6 +29,7 @@ import { drawnMockups } from '../shared/screens/drawn-mockups';
 import { captureScreens } from './screens-check';
 import { picturedPages } from '../shared/screens/approved-looks';
 import { checkMockupsFolder } from './mockups-check';
+import { checkLooks } from './looks-check';
 import type { PlanMockup } from '../../agent-result/definitions/plan/plan';
 import type { RunEntity } from '../../history/entities';
 
@@ -112,6 +113,12 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       if (this.screens) {
         const attempt = opened.run.attemptsChecks + 1;
         await captureScreens(this.screens, { key, attempt }, mounts, (await ctx.reread(ARTIFACTS.checkPages)) ?? []);
+        await checkLooks(
+          { config: this.config, runs: this.kernel.runs, documents: this.kernel.documents },
+          opened.run,
+          mounts,
+          { checkFiles: place.attempt, screens: attempt },
+        );
       }
       return {
         route: { to: 'next' },
