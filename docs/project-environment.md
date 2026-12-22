@@ -28,7 +28,7 @@ Give one of these; swarmloop reads the first it finds on the committed branch:
    | `hosts` | Extra host names the project's steps may reach, within the ceiling `PROJECT_HOSTS_ALLOW` sets. Optional. |
    | `git` | The project's rules for branch names, commit messages and merge request titles. Optional. |
    | `screens` | The screens of the project, how to serve them and how to sign in. See [Screens and design](#screens-and-design). Optional. |
-   | `design` | Where the project's design rules and mockups are and who approves a mockup. See [Screens and design](#screens-and-design). Optional. |
+   | `design` | The project's design rules and who approves a picture of a page. See [Screens and design](#screens-and-design). Optional. |
 
 2. `.devcontainer/devcontainer.json`, if the project already has one: `image`, or `build.dockerfile` with `build.context`, and `onCreateCommand`, `updateContentCommand` and `postCreateCommand` as the setup.
    Add the checks as `"customizations": { "swarmloop": { "checks": ["npm test"] } }`, and `"network": "setup"` there too if you want it. `features` and Docker Compose are not supported yet: put those tools in the Dockerfile.
@@ -134,14 +134,14 @@ The instructions for every step are Markdown files in `skills/` of swarmloop, an
 
 ## Screens and design
 
-A project that has a user interface names its screens in `.swarmloop.json` under `screens`, with how to serve the app and how to sign in. `screens.build` names an optional build that runs before `serve` starts the app, so a slow build never counts against the time the app has to start answering. swarmloop ships one renderer, a browser in its own container, and every step that needs a picture draws it there: a plan can carry a mockup, and the reviewers look at the pages the brief asks to check instead of judging them from code alone.
+A project that has a user interface names its screens in `.swarmloop.json` under `screens`, with how to serve the app and how to sign in. `screens.build` names an optional build that runs before `serve` starts the app, so a slow build never counts against the time the app has to start answering. swarmloop ships one renderer, a browser in its own container, and every step that needs a picture draws it there: a plan draws the pictures of the pages the brief names that have no approved picture, and the reviewers look at the pages the brief asks to check instead of judging them from code alone.
 A run captures nothing unless its brief names pages by their names in `screens.pages`; a page in the config has a name, a path and sizes.
-The screens may name `schemes`, `light` and `dark`, and every page and mockup is drawn at each size in each of them; without it they are drawn in light only.
+The screens may name `schemes`, `light` and `dark`, and every page and every drawn picture is drawn at each size in each of them; without it they are drawn in light only.
 
-- `design` names the project's design rules (`DESIGN.md` by default), the folder of its mockups (`design/mockups/` by default) and who approves a mockup: `person` (the default), `planner` or `agent`.
-- A mockup must be approved before the work that builds on it goes on.
+- `design` names the project's design rules (`DESIGN.md` by default) and who approves a picture: `person` (the default), `planner` or `agent`; `mockups` is still accepted and read by nothing.
+- A picture must be approved before the work that builds on it goes on.
   With `person`, the question reaches a person; with `planner`, the planner above the run decides (in a backlog's run, the backlog planner), and with `agent` the implementing agent does.
-- Only a plan writes the mockups folder, and a page the run builds from a mockup its plan drew is judged against that mockup by look.
+- Every approved picture is held against a real screenshot, a state's saved by the project's browser test as `looks/<page>/<state>-<width>x<height>-<scheme>.png` in its check's artifacts folder.
 - How this fits the flow is in [How it works](how-it-works.md#screens-judged-by-looking).
 
 ## Browser checks

@@ -183,7 +183,7 @@ The tables of allowed returns and jumps are the only place a route is decided.
 24. **A stop has one holder.**
     A run that cannot go on, a failed step or a wait whose code is the planner's, is held by the nearest planner: a part's by its epic's planner, a backlog task's by the backlog planner, and any other run's by its own planner.
     The holder gets one stop event and acts on the run with the actions a person has.
-    A person holds only `SPEND_LIMIT`, a mockup OK whose approval is the person's, and what a planner passed on with its reason.
+    A person holds only `SPEND_LIMIT`, a picture OK that the person approves, and what a planner passed on with its reason.
     A run reads *needs you* only after a pass-on.
     A part's questions, hand-backs and `PIPELINE_UNFIXED` stay with the question chain (rule 8).
 

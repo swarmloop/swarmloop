@@ -115,8 +115,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **Adding a repository** to a backlog clones its pick the same way and adds the folder the clone returns.
   A repository that cannot be cloned is refused with the reason and nothing is written; a code host outage is a wait as everywhere else.
   A repository already in scope, picked or named by its folder, changes nothing.
-- **Attachments and mockup approvals.**
+- **Attachments and picture approvals.**
   A task carries attachments, which are held under its file owner and copied into its run when it starts.
-  A run that waits for the OK of a mockup waits on its open question as any run does and holds only itself: the other tasks of the backlog go on.
-  The backlog planner passes a mockup question the person approves on to the person with its images in the chat, and relays the person's chat words with `answerRun`, naming their message of the turn (the server refuses a relay that names none), and answers what it decides itself as its own decision; it approves a question the planner approves itself, and never passes that on.
-  A picture a task carries as a page's approved look is that page's mockup, so no mockup question is asked for that page.
+  The design task of a backlog draws the pictures of its screens and writes no file of the repository.
+  A run that waits for the OK of a picture waits on its open question as any run does and holds only itself: the other tasks of the backlog go on.
+  The backlog planner passes a picture question the person approves on to the person with its images in the chat, and relays the person's chat words with `answerRun`, naming their message of the turn (the server refuses a relay that names none), and answers what it decides itself as its own decision; it approves a question the planner approves itself, and never passes that on.
+  On the OK the backlog planner attaches the approved pictures to the tasks that build those screens, and a page with such a picture gets no question.
