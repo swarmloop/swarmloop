@@ -24,7 +24,7 @@ const mono = localFont({
 // The socket URL comes from the env at request time, so the page cannot be prerendered.
 export const dynamic = 'force-dynamic';
 
-export const metadata = { title: 'swarmloop' };
+export const metadata = { title: 'swarmloop', icons: { icon: '/logo.svg' } };
 
 export default function RootLayout({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
