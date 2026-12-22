@@ -11,7 +11,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A checks return is the exception: an answer to it that leaves the files as the return found them (`changeFingerprint` of each repository, stored with the return when the checks step writes it, so a visit that runs again after a wait compares with the same tree; the visit that carries the planner's answer to its question is not refused) and has no question and no `needs` is refused with the reason, since the same failing check would only run again; a code review return and a pipeline return keep their no-change answers.
   A code review's input includes implement's account, so only the same tree with the same account is refused as the same input.
 - A failed CI job runs once more on the same commit, with the same matrix values, when a job of its matrix passed on that commit (the matrix jobs are those whose names differ only in a bracketed part, as `server-test-seeds (1)`), or when its log names no file the run changed.
-  The re-run goes through the one re-run the server has for an outage, without its pauses, and it happens once per pipeline visit.
+  The re-run goes through the one re-run the server has for an outage, without its pauses.
+  It happens once per commit and failed jobs: the latest failed log names them with their pipeline, so a new commit or other failed jobs run once more, and a Resume of a failed CI run still starts its failed jobs again.
   A pass is flaky: it is recorded through the flaky path, and the run goes on.
   A second failure returns the run to implement with the reason, as before.
 - A finding that implement refuses comes back to the reviewer with implement's reason.
