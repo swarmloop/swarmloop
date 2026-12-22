@@ -2,6 +2,7 @@ import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'fs/promises';
 import { extname, join } from 'path';
 import type { AppConfig } from '../../config/env/env';
 import { fileRoute, type RunCheckFileKind, type RunCheckFileView } from '../../contract/documents/run-files';
+import { numberedSubfolders, subfolders } from './subfolders';
 import { checkFilesDir } from './run-paths';
 
 const KINDS: Record<string, RunCheckFileKind> = {
@@ -79,14 +80,6 @@ export async function keepCheckFiles(
   return { kept, skipped: names.length - kept.length };
 }
 
-async function subfolders(folder: string): Promise<string[]> {
-  const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
-  return entries
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
-}
-
 async function commandOf(index: string): Promise<string> {
   const text = await readFile(`${index}.json`, 'utf8').catch(() => '{}');
   try {
@@ -101,12 +94,10 @@ async function commandOf(index: string): Promise<string> {
 export async function listRunCheckFiles(config: AppConfig, key: string): Promise<RunCheckFileView[]> {
   const base = checkFilesDir(config, key);
   const found: RunCheckFileView[] = [];
-  const attempts = (await subfolders(base)).filter((name) => /^\d+$/.test(name)).sort((a, b) => +a - +b);
-  for (const attempt of attempts) {
+  for (const attempt of await numberedSubfolders(base)) {
     for (const encoded of await subfolders(join(base, attempt))) {
       const repoDir = join(base, attempt, encoded);
-      const indexes = (await subfolders(repoDir)).filter((name) => /^\d+$/.test(name)).sort((a, b) => +a - +b);
-      for (const index of indexes) {
+      for (const index of await numberedSubfolders(repoDir)) {
         const at = {
           attempt: +attempt,
           repo: decodeURIComponent(encoded),

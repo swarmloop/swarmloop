@@ -32,10 +32,20 @@ export interface PlanResult extends SplitFields {
   outOfScope?: OutOfScope[];
   mockups?: PlanMockup[];
   /** The pictures the person gave as the approved look of a page, each with the page and the colour scheme it shows; a stored plan may name no scheme. */
-  approvedLooks?: { page: string; picture: string; scheme?: ColorScheme }[];
+  approvedLooks?: {
+    page: string;
+    picture: string;
+    scheme?: ColorScheme;
+    state?: string;
+    width?: number;
+    height?: number;
+  }[];
 }
 
 const filled = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
+
+/** A name a path is built from: lowercase letters, digits and "-", starting with a letter or a digit. */
+const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 
 /** The rule of a plan answer: a checklist, questions or a split, and only one of them. */
 export function planShapeError(value: Partial<PlanResult>): string | null {
@@ -86,12 +96,32 @@ const keys = {
   approvedLooks: Joi.array()
     .items(
       Joi.object({
-        page: Joi.string().required().description('The name of the page the picture shows'),
+        page: Joi.string()
+          .pattern(SLUG)
+          .required()
+          .description('The name of the page the picture shows: lowercase letters, digits and "-"'),
         picture: Joi.string().required().description('The picture path as the Attachments section lists it'),
         scheme: Joi.string()
           .valid('light', 'dark')
           .description("The colour scheme the picture shows: light or dark, one of the project's screens schemes"),
-      }),
+        state: Joi.string()
+          .pattern(SLUG)
+          .description(
+            'The state of the page the picture shows, as a slug (an open tab, list, menu, dialog, drawer or hover); left out for the whole page',
+          ),
+        width: Joi.number()
+          .integer()
+          .positive()
+          .description(
+            'The width a drawn picture shows, in pixels; given with height, and left out for a person picture',
+          ),
+        height: Joi.number()
+          .integer()
+          .positive()
+          .description(
+            'The height a drawn picture shows, in pixels; given with width, and left out for a person picture',
+          ),
+      }).and('width', 'height'),
     )
     .description(
       'The pictures the person gave as the approved look of a page (a file attached to the task or to its epic), by their path in the Attachments section, each with the page it shows; such a page gets no mockup: the picture is its mockup.',

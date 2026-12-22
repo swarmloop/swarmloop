@@ -10,12 +10,30 @@ import type { RunRepository } from '../../../history/runs/run.repository';
 import { epicsAbove } from '../../../history/runs/subtasks/epics-above';
 import { ARTIFACTS } from '../../contract/artifacts';
 
-/** A picture the person gave as the approved look of a page: the page, the colour scheme it shows, the run that holds the file in its attachments and its name. */
+/**
+ * A picture the person gave, or the plan drew and got approved, as the approved look of a page: the page, the colour
+ * scheme it shows, the run that holds the file in its attachments and its name. A state look names its state, and a
+ * drawn picture carries the width and height it shows; a person's picture carries neither.
+ */
 export interface ApprovedLook {
   page: string;
   scheme: ColorScheme;
   owner: string;
   name: string;
+  state?: string;
+  width?: number;
+  height?: number;
+}
+
+/** The optional fields a plan names for a look, as the plan result holds them. */
+type LookFields = Pick<ApprovedLook, 'state' | 'width' | 'height'>;
+
+/** The optional fields of a look that are set, and no others: a person's picture gets no key for a size it does not have. */
+function carriedFields(entry: LookFields): LookFields {
+  return {
+    ...(entry.state !== undefined ? { state: entry.state } : {}),
+    ...(entry.width !== undefined && entry.height !== undefined ? { width: entry.width, height: entry.height } : {}),
+  };
 }
 
 interface ResolveDeps {
@@ -86,17 +104,14 @@ export async function approvedLooks(
   const chain = [run, ...(await epicsAbove(deps.runs, run))];
   const looks = new Map<string, ApprovedLook>();
   for (const [index, namer] of chain.entries()) {
-    for (const { page, picture, scheme } of await namedLooks(
-      deps.documents,
-      namer.key,
-      index === 0 ? own : undefined,
-    )) {
-      const resolvedPicture = await resolved(deps.config, picture, chain.slice(index));
+    for (const entry of await namedLooks(deps.documents, namer.key, index === 0 ? own : undefined)) {
+      const resolvedPicture = await resolved(deps.config, entry.picture, chain.slice(index));
       if (resolvedPicture)
-        looks.set(`${page}\n${resolvedPicture.owner}\n${resolvedPicture.name}`, {
-          page,
-          scheme: scheme ?? 'light',
+        looks.set(`${entry.page}\n${resolvedPicture.owner}\n${resolvedPicture.name}`, {
+          page: entry.page,
+          scheme: entry.scheme ?? 'light',
           ...resolvedPicture,
+          ...carriedFields(entry),
         });
     }
   }

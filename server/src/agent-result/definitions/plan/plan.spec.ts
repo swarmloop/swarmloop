@@ -108,11 +108,48 @@ describe('plan result', () => {
     const read = readResult(plan, block({ ...PLAN, approvedLooks: looks }));
     expect(read.ok && (read.value as PlanResult).approvedLooks).toEqual(looks);
     expect(readResult(plan, block({ ...PLAN, approvedLooks: [{ page: 'backlogs' }] })).ok).toBe(false);
+    for (const page of ['../backlogs', 'Back Log', '-x']) {
+      expect(readResult(plan, block({ ...PLAN, approvedLooks: [{ page, picture: looks[0].picture }] })).ok).toBe(false);
+    }
     expect(resultPrompt(planFor({ split: false, subtask: false, screens: true }))).toContain('- approvedLooks[].page');
     expect(resultPrompt(planFor({ split: false, subtask: false, screens: true }))).toContain(
       '- approvedLooks[].scheme',
     );
     expect(resultPrompt(planFor({ split: false, subtask: false }))).not.toContain('approvedLooks');
+    expect(resultPrompt(planFor({ split: false, subtask: false, screens: true }))).toContain('- approvedLooks[].state');
+    expect(resultPrompt(planFor({ split: false, subtask: false, screens: true }))).toContain('- approvedLooks[].width');
+    expect(resultPrompt(planFor({ split: false, subtask: false, screens: true }))).toContain(
+      '- approvedLooks[].height',
+    );
+  });
+
+  it('reads the state, width and height of an approved look, back unchanged, and refuses a size without its pair', () => {
+    const picture = '/work/brief/attachments/menu.png';
+    const drawn = { page: 'backlogs', picture, scheme: 'dark', state: 'menu-open', width: 390, height: 844 };
+    const read = readResult(plan, block({ ...PLAN, approvedLooks: [drawn] }));
+    expect(read.ok && (read.value as PlanResult).approvedLooks).toEqual([drawn]);
+    const stateOnly = readResult(
+      plan,
+      block({ ...PLAN, approvedLooks: [{ page: 'backlogs', picture, state: 'open' }] }),
+    );
+    expect(stateOnly.ok).toBe(true);
+    const widthOnly = readResult(plan, block({ ...PLAN, approvedLooks: [{ page: 'backlogs', picture, width: 390 }] }));
+    expect(widthOnly.ok).toBe(false);
+    const heightOnly = readResult(
+      plan,
+      block({ ...PLAN, approvedLooks: [{ page: 'backlogs', picture, height: 844 }] }),
+    );
+    expect(heightOnly.ok).toBe(false);
+    const sized = (size: object) =>
+      readResult(plan, block({ ...PLAN, approvedLooks: [{ page: 'backlogs', picture, ...size }] }));
+    expect(sized({ width: 0, height: 844 }).ok).toBe(false);
+    expect(sized({ width: 390.5, height: 844 }).ok).toBe(false);
+    expect(
+      readResult(plan, block({ ...PLAN, approvedLooks: [{ page: 'backlogs', picture, state: 'Open Menu' }] })).ok,
+    ).toBe(false);
+    expect(readResult(plan, block({ ...PLAN, approvedLooks: [{ page: 'backlogs', picture, state: '-x' }] })).ok).toBe(
+      false,
+    );
   });
 
   it('reads the scheme of an approved look, refuses one that is not light or dark, and reads a stored look without one', () => {
