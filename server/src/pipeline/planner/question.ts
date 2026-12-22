@@ -10,7 +10,11 @@ import { planReplyFor, type PlanReplyResult } from '../../agent-result/definitio
 import { resultPromptFor } from '../../agent-result/result-prompt';
 
 /** What the planner left of a step's question: an answer, an escalation for the person, or nothing usable. */
-type QuestionOutcome = { kind: 'answered' | 'none' | 'refused' } | { kind: 'escalated'; escalation: PlanChatEntry };
+type QuestionOutcome =
+  | { kind: 'answered' | 'none' }
+  /** The door refused the planner's turn: `sameInput` when it is the same input again, not a limit or another refusal. */
+  | { kind: 'refused'; sameInput: boolean }
+  | { kind: 'escalated'; escalation: PlanChatEntry };
 
 /** What a question turn needs. */
 interface QuestionDeps {
@@ -85,7 +89,7 @@ export async function askPlanner(
     'answer-reviewer',
   );
   if (!visit) return { kind: 'none' };
-  if ('refused' in visit) return { kind: 'refused' };
+  if ('refused' in visit) return { kind: 'refused', sameInput: visit.refused.kind === 'same-input' };
   const reply = visit.value as PlanReplyResult;
   const escalation = replyEscalation(reply.escalate, question, deps.clock.iso());
   if (escalation) {
@@ -128,7 +132,7 @@ export async function readPersonAnswer(
     'answer-person',
   );
   if (!visit) return { kind: 'none' };
-  if ('refused' in visit) return { kind: 'refused' };
+  if ('refused' in visit) return { kind: 'refused', sameInput: visit.refused.kind === 'same-input' };
   await recordAnswer(deps, run, question, visit.value as PlanReplyResult);
   return { kind: 'answered' };
 }

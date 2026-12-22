@@ -263,7 +263,7 @@ describe('StartGate admit', () => {
       expect(seen).toMatchObject({
         kind: 'refused',
         startLevel: 1,
-        message: "Not started again: same input as visit 1; asked the epic's planner",
+        message: 'Not started again: same input as visit 1; asked the person who started the run',
       });
     } finally {
       await app.close();

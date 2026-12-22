@@ -2,7 +2,7 @@ import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
-import { closeEscalation, escalateToPerson, escalationLine, isAsked } from './escalation';
+import { closeEscalation, escalateToPerson, escalationLine, isAsked, refusedEscalation } from './escalation';
 
 describe('an escalated question for the person', () => {
   const escalation: PlanChatEntry = {
@@ -113,5 +113,63 @@ describe('an escalated question for the person', () => {
     } finally {
       await db.close();
     }
+  });
+});
+
+describe('the escalation of a question the door refused', () => {
+  const question: PlanChatEntry = {
+    key: 'ask-2',
+    role: 'planner',
+    kind: 'question',
+    from: 'implement',
+    text: 'Keep the cursor or the page number?',
+    at: '2026-01-01T00:00:05.000Z',
+    state: 'pending',
+  };
+  /** A question of `from` already answered by the planner: its taken question and the answer the planner gave it. */
+  const answered = (key: string, from: string, text: string, answer: string, at: string): PlanChatEntry[] => [
+    { ...question, key: `ask-${key}`, from, text, state: 'taken' },
+    { key: `answer-ask-${key}`, role: 'planner', kind: 'answer', from, text: answer, at, state: 'taken' },
+  ];
+
+  it('is the question alone, pending for the person, keyed by the question and from the asking step', () => {
+    const entry = refusedEscalation([question], question, '2026-01-01T00:01:00.000Z');
+    expect(entry).toEqual({
+      key: 'escalate-ask-2',
+      role: 'planner',
+      kind: 'escalation',
+      from: 'implement',
+      text: 'Keep the cursor or the page number?',
+      at: '2026-01-01T00:01:00.000Z',
+      state: 'pending',
+    });
+  });
+
+  it("adds the planner's earlier answer to the same question of the same step", () => {
+    const entries = [
+      question,
+      ...answered('1', 'implement', question.text, 'Cursor, as in the brief.', '2026-01-01T00:00:10.000Z'),
+    ];
+    const entry = refusedEscalation(entries, question, '2026-01-01T00:01:00.000Z');
+    expect(entry.text).toBe(
+      "Keep the cursor or the page number?\n\nThe planner's earlier answer: Cursor, as in the brief.",
+    );
+  });
+
+  it('uses no answer of another step or of another question', () => {
+    const otherStep = answered('1', 'plan', question.text, 'Cursor.', '2026-01-01T00:00:10.000Z');
+    const otherText = answered('3', 'implement', 'Which retry policy?', 'Three retries.', '2026-01-01T00:00:20.000Z');
+    const entry = refusedEscalation([question, ...otherStep, ...otherText], question, '2026-01-01T00:01:00.000Z');
+    expect(entry.text).toBe('Keep the cursor or the page number?');
+  });
+
+  it('uses the latest answer the planner gave to that question before', () => {
+    const entries = [
+      question,
+      ...answered('1', 'implement', question.text, 'Cursor, as in the brief.', '2026-01-01T00:00:10.000Z'),
+      ...answered('4', 'implement', question.text, 'Page, as the person said.', '2026-01-01T00:00:30.000Z'),
+    ];
+    const entry = refusedEscalation(entries, question, '2026-01-01T00:01:00.000Z');
+    expect(entry.text).toContain("The planner's earlier answer: Page, as the person said.");
   });
 });

@@ -96,6 +96,16 @@ export function refusalLine(visit: number, who: string): string {
 }
 
 /**
+ * Who a refused start asks, by the level it starts at: this run's planner at level 0, the epic's planner while the level
+ * is among the epics above, else the backlog's planner for a backlog's run, else the person who started the run.
+ */
+export function refusalWho(startLevel: number, epicsAbove: number, ofBacklog: boolean): string {
+  if (startLevel === 0) return 'the planner of this run';
+  if (startLevel <= epicsAbove) return "the epic's planner";
+  return ofBacklog ? "the backlog's planner" : STARTER_WHO;
+}
+
+/**
  * The question a refused start puts up the planners' chain: the refusal line, then the step's last words whole, then the errors its answer was refused for. The
  * line names the person, who the question ends with, so the text is the same at every level.
  */
