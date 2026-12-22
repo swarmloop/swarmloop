@@ -6,7 +6,6 @@ import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import type { RunEntity } from '../../../history/entities';
 import { storedState } from '../../../history/run-state';
 import { RunRepository } from '../../../history/runs/run.repository';
-import { VisitRepository } from '../../../history/visits/visit.repository';
 import { planReplyFor, type PlanReplyResult } from '../../../agent-result/definitions/plan/reply';
 import { resultPromptFor } from '../../../agent-result/result-prompt';
 import { PlanConversation } from '../../../steps/shared/planning/plan-conversation';
@@ -15,7 +14,7 @@ import { CommandService } from '../../commands/command.service';
 import { sendAct, type Act } from '../act-sender';
 import { openedFor } from '../question';
 import { QuestionPassOn } from '../question-pass-on';
-import { stopKeyOf } from './stop-facts';
+import { stopEventOf, stopKeyOf } from './stop-facts';
 import { REPEAT_LIMIT, repeatedEnd, sameWayEnds } from './repeat-ends';
 
 /** What a planner starts a run with: its own start, at the level of the planner that asks. */
@@ -89,7 +88,6 @@ export class HeldTurn {
     private readonly runs: RunRepository,
     private readonly commands: CommandService,
     private readonly passOn: QuestionPassOn,
-    private readonly visits: VisitRepository,
   ) {}
 
   /**
@@ -99,7 +97,7 @@ export class HeldTurn {
    */
   async ask(chatKey: string, entry: PlanChatEntry): Promise<PlanReplyResult | null> {
     const held = entry.link ? await this.runs.findRun(entry.link) : null;
-    if (!held || !(await this.isCurrent(held, entry))) {
+    if (!held || !this.isCurrent(held, entry)) {
       await this.chat.markTaken(chatKey, [entry.key]);
       return null;
     }
@@ -141,12 +139,11 @@ export class HeldTurn {
     return reply;
   }
 
-  /** Whether the stop is the run's current one: its run is held by the planner, and the stop is the one of its latest visit. */
-  private async isCurrent(held: RunEntity, entry: PlanChatEntry): Promise<boolean> {
+  /** Whether the stop is the run's current one: its run is held by the planner, and the stop is the one of the event it is in. */
+  private isCurrent(held: RunEntity, entry: PlanChatEntry): boolean {
     const stored = storedState(held);
     if (!heldByPlanner(stored.state, stored.reason)) return false;
-    const visit = (await this.visits.latestVisits([held.id])).get(held.id)?.id;
-    return entry.key === stopKeyOf(held.key, visit);
+    return entry.key === stopKeyOf(held.key, stopEventOf(held));
   }
 
   /**

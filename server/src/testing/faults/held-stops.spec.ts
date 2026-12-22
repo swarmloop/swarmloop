@@ -79,6 +79,7 @@ describe('a stop of a free run', () => {
       expect(stops).toHaveLength(1);
       expect(stops[0]).toMatchObject({ role: 'planner', link: KEY, state: 'taken' });
       expect(stops[0].text).toContain(cause.text);
+      expect(stops[0].text).not.toContain('Resume');
       expect(await needsYouOf(flow.app, KEY)).toBe(true);
       await wakeHolder(flow.app, KEY);
       expect(await stopEntries(flow.app, KEY)).toHaveLength(1);
@@ -98,6 +99,22 @@ describe('a stop of a free run', () => {
     expect(commands.map((command) => command.type)).toContain('resume');
     expect((await stateOf(flow)).state).not.toBe('failed');
     expect(await needsYouOf(flow.app, KEY)).toBe(false);
+  });
+
+  it('a free run that fails, is resumed, and fails again before any visit gets a stop for each end', async () => {
+    const cause = CAUSES[0];
+    const flow = await failedFreeRun(cause, [resumeAct('Plan fixed.')]);
+    await wakeHolder(flow.app, KEY);
+
+    flow.app.clock.advance(1_000);
+    await cause.reproduce(flow, KEY);
+    await wakeHolder(flow.app, KEY);
+    const stops = await stopEntries(flow.app, KEY);
+    expect(stops).toHaveLength(2);
+    expect(stops[0].key).not.toBe(stops[1].key);
+
+    await wakeHolder(flow.app, KEY);
+    expect(await stopEntries(flow.app, KEY)).toHaveLength(2);
   });
 });
 

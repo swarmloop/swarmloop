@@ -6,8 +6,11 @@ import type { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { REBASE_JOURNAL } from '../../git/rebase';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
+import { storedState } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
+import { HELD_ACTION } from '../../steps/contract/route';
 import { commitFile, git } from '../../steps/prepare/prepare.step.spec-helpers';
+import { RunGuards } from './run-guards';
 import { WorkspaceGuard } from './workspace-guard';
 import { clean, freshRun, makeWorld, type World } from './workspace.spec-helpers';
 
@@ -24,6 +27,19 @@ async function failure(world: World): Promise<SwarmloopError> {
     return error as SwarmloopError;
   }
   throw new Error('ensure did not throw');
+}
+
+/** Makes the branch of the world diverge: a local commit here, and a pushed commit from another clone. Returns the remote tip. */
+function diverge(world: World): string {
+  git(world.clone, ['checkout', world.branch]);
+  commitFile(world.clone, 'local.txt', 'local\n', 'local');
+  git(world.clone, ['checkout', 'main']);
+  const other = join(world.parent, 'other');
+  git(world.parent, ['clone', world.remote, other]);
+  git(other, ['checkout', world.branch]);
+  commitFile(other, 'remote.txt', 'remote\n', 'remote');
+  git(other, ['push', 'origin', world.branch]);
+  return git(other, ['rev-parse', 'HEAD']);
 }
 
 describe('WorkspaceGuard', () => {
@@ -170,7 +186,21 @@ describe('WorkspaceGuard', () => {
     expect(error.code).toBe(ERROR_CODES.BRANCH_IN_USE);
     expect(error.message).toContain(world.clone);
     expect(error.message).toContain(`swarmloop/${world.branch}`);
+    expect(error.message).not.toContain('Resume');
     expect(existsSync(world.worktree)).toBe(false);
+  });
+
+  it('stores a held BRANCH_IN_USE block with the planner that holds it, and no Resume', async () => {
+    world = await makeWorld('PROJ-12');
+    await clean(world);
+    git(world.clone, ['checkout', world.branch]);
+
+    const message = await world.app.get(RunGuards).workspaceStop(world.key, 'implement');
+
+    const { reason } = storedState(await freshRun(world));
+    expect(reason).toMatchObject({ code: ERROR_CODES.BRANCH_IN_USE, on: 'planner' });
+    expect(reason?.message).toBe(`${message} ${HELD_ACTION}`);
+    expect(reason?.message).not.toContain('Resume');
   });
 
   it('adopts local commits the published SHA lacks, once, and continues from that tip', async () => {
@@ -193,21 +223,27 @@ describe('WorkspaceGuard', () => {
   it('blocks with BRANCH_DIVERGED and pushes nothing when local and remote both moved', async () => {
     world = await makeWorld('PROJ-10');
     await clean(world);
-    git(world.clone, ['checkout', world.branch]);
-    commitFile(world.clone, 'local.txt', 'local\n', 'local');
-    git(world.clone, ['checkout', 'main']);
-    const other = join(world.parent, 'other');
-    git(world.parent, ['clone', world.remote, other]);
-    git(other, ['checkout', world.branch]);
-    commitFile(other, 'remote.txt', 'remote\n', 'remote');
-    git(other, ['push', 'origin', world.branch]);
-    const remoteTip = git(other, ['rev-parse', 'HEAD']);
+    const remoteTip = diverge(world);
 
     const error = await failure(world);
 
     expect(error.code).toBe(ERROR_CODES.BRANCH_DIVERGED);
+    expect(error.message).not.toContain('Resume');
     expect(git(world.remote, ['rev-parse', world.branch])).toBe(remoteTip);
     expect(existsSync(world.worktree)).toBe(false);
+  });
+
+  it('stores a held BRANCH_DIVERGED block with the planner that holds it, and no Resume', async () => {
+    world = await makeWorld('PROJ-13');
+    await clean(world);
+    diverge(world);
+
+    const message = await world.app.get(RunGuards).workspaceStop(world.key, 'implement');
+
+    const { reason } = storedState(await freshRun(world));
+    expect(reason).toMatchObject({ code: ERROR_CODES.BRANCH_DIVERGED, on: 'planner' });
+    expect(reason?.message).toBe(`${message} ${HELD_ACTION}`);
+    expect(reason?.message).not.toContain('Resume');
   });
 
   it('blocks with REBASE_CONFLICT, naming the repo, instead of using a recreated worktree', async () => {

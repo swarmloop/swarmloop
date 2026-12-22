@@ -237,8 +237,10 @@ const WRITERS: [string, () => Promise<string | undefined>, string][] = [
     'closeStopped',
     async () => {
       const run = { id: 1, key: 'K-1', status: 'running', currentStep: 'implement' } as RunEntity;
-      await closeStopped({ finalize: jest.fn().mockResolvedValue(null) } as never, new FakeClock(), run, 'octocat');
+      const clock = new FakeClock();
+      await closeStopped({ finalize: jest.fn().mockResolvedValue(null) } as never, clock, run, 'octocat');
       expect(storedState(run).reason?.message).toBe(stoppedWords('octocat'));
+      expect(storedState(run).reason?.since).toBe(clock.iso());
       return storedEnd(run);
     },
     `stopped:${REASON.stopped}:octocat`,

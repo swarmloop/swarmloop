@@ -6,7 +6,7 @@ import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { writeRunState } from '../../../history/run-state';
 import { isHostOutage } from '../../../core/errors/swarmloop-error';
-import { PERSON_ACTION } from '../../contract/route';
+import { reasonText } from '../../contract/route';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { subtasksWait } from './subtasks-wait';
 
@@ -51,7 +51,10 @@ export function automaticRebase(input: {
       await runs.change(run.key, (fresh) => {
         writeRunState(fresh, {
           status: 'waiting',
-          reason: { code: ERROR_CODES.REBASE_CONFLICT, message: `${detail}. ${PERSON_ACTION}` },
+          reason: {
+            code: ERROR_CODES.REBASE_CONFLICT,
+            message: reasonText(ERROR_CODES.REBASE_CONFLICT, detail),
+          },
           at: ctx.clock.iso(),
         });
         fresh.stepStartedAt = null;

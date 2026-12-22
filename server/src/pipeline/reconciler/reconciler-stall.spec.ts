@@ -14,6 +14,7 @@ import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { createTestApp } from '../../testing/test-app';
 import type { TestApp } from '../../testing/test-app';
 import { save } from '../../testing/runs.spec-helpers';
+import { HELD_ACTION } from '../../steps/contract/route';
 import { CommandService } from '../commands/command.service';
 import { Reconciler } from './reconciler';
 import { PERSON_RESUME } from '../commands/resume-sender';
@@ -134,7 +135,7 @@ describe('a run that stopped moving with no reason', () => {
       code: 'STALLED',
       on: 'planner',
       since: expect.any(String),
-      message: 'Stalled 4 times with no reason; Resume to try again',
+      message: `Stalled 4 times with no reason. ${HELD_ACTION}`,
     });
     expect(await find()).toMatchObject({ status: 'waiting', state: 'waiting' });
     expect(actionsFor('waiting', 'STALLED')).toContain('resume');
@@ -172,7 +173,7 @@ describe('a run that stopped moving with no reason', () => {
       code: 'STALLED',
       on: 'planner',
       since: expect.any(String),
-      message: 'Stalled 7 times; the server stopped resuming it',
+      message: `Stalled 7 times; the server stopped resuming it. ${HELD_ACTION}`,
     });
   });
 
@@ -230,7 +231,7 @@ describe('a run that stopped moving with no reason', () => {
       code: 'STALLED',
       on: 'planner',
       since: expect.any(String),
-      message: 'Stalled for over 24 hours with no reason; Resume to try again',
+      message: `Stalled for over 24 hours with no reason. ${HELD_ACTION}`,
     });
   });
 

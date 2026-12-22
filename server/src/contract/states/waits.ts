@@ -131,9 +131,14 @@ export function waitsOnMerge(state: RunState, reason: StateReason | null | undef
 /** The waits on a person that no stop of the run caused: an answer to a question, a return, a run that went quiet. */
 const OPEN_WAITS: readonly string[] = [NEEDS_ANSWERS, REASON.returned, REASON.stalled];
 
+/** Whether a code is one a planner holds: its row is the held row. */
+export function heldCode(code: unknown): boolean {
+  return waitOf(code) === HELD;
+}
+
 /** Whether a planner holds the run: it failed, or it waits on a code the planner holds. Read by the code's row, not the stored `on`. */
 export function heldByPlanner(state: RunState, reason: StateReason | null | undefined): boolean {
-  return state === 'failed' || (state === 'waiting' && waitOf(reason?.code) === HELD);
+  return state === 'failed' || (state === 'waiting' && heldCode(reason?.code));
 }
 
 /** Whether a run waits on a person: a code whose row is a person row, read by the code's row, not the stored `on`. */

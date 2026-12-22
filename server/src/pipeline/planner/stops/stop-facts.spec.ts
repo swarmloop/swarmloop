@@ -5,10 +5,18 @@ import { CheckCommandRepository } from '../../../history/commands/check-command.
 import { repositoryVisit } from '../../../history/repository.spec-helpers';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import { copyMainWithOrigin, git } from '../../../testing/git-fixture';
+import { REASON } from '../../../contract/states/run-state';
+import { stoppedWords } from '../../../contract/states/state-words';
 import { plannerFacts, stopFactsOf } from '../../backlog/planner/planner-facts.spec-helpers';
-import type { StopFacts } from './stop-facts';
+import { stopEventOf, stopKeyOf, type StopFacts } from './stop-facts';
 
 type Harness = Awaited<ReturnType<typeof plannerFacts>>;
+
+const refused = { code: 'GIT_RULES', message: 'the branch was refused' };
+
+async function runOf(h: Harness, key: string) {
+  return (await h.runs.findRun(key)) as NonNullable<Awaited<ReturnType<typeof h.runs.findRun>>>;
+}
 
 async function withFacts(body: (h: Harness, facts: StopFacts) => Promise<void>): Promise<void> {
   const h = await plannerFacts();
@@ -99,5 +107,46 @@ describe('StopFacts', () => {
       const run = (await h.runs.findRun('run-1')) as NonNullable<Awaited<ReturnType<typeof h.runs.findRun>>>;
 
       expect((await facts.of(run)).endHeads).toBe('');
+    }));
+});
+
+describe('stopEventOf and stopKeyOf', () => {
+  it('reads the since of the Stop that stopped a run', () =>
+    withFacts(async (h) => {
+      await h.addRun('run-1');
+      await h.moveRun('run-1', {
+        status: 'stopped',
+        currentStep: 'implement',
+        reason: { code: REASON.stopped, message: stoppedWords() },
+      });
+
+      expect(stopEventOf(await runOf(h, 'run-1'))).toBe(h.clock.iso());
+    }));
+
+  it('stamps a waiting held run with the since of its wait, and a failed run with its end', () =>
+    withFacts(async (h) => {
+      await h.addRun('run-1');
+      await h.endRun('run-1', 'waiting', 'implement', 'stopped', refused);
+      await h.addRun('run-2');
+      await h.endRun('run-2', 'failed', 'implement', 'stopped', refused);
+
+      expect(stopEventOf(await runOf(h, 'run-1'))).toBe(h.clock.iso());
+      expect(stopEventOf(await runOf(h, 'run-2'))).toBe(h.clock.iso());
+    }));
+
+  it('keys one wait the same on every read, and a wait entered again apart', () =>
+    withFacts(async (h) => {
+      await h.addRun('run-1');
+      await h.endRun('run-1', 'waiting', 'implement', 'stopped', refused);
+      const first = stopKeyOf('run-1', stopEventOf(await runOf(h, 'run-1')));
+
+      h.clock.advance(1_000);
+      await h.moveRun('run-1', { status: 'waiting', currentStep: 'implement', reason: refused });
+      expect(stopKeyOf('run-1', stopEventOf(await runOf(h, 'run-1')))).toBe(first);
+
+      await h.moveRun('run-1', { status: 'running', currentStep: 'implement' });
+      h.clock.advance(1_000);
+      await h.moveRun('run-1', { status: 'waiting', currentStep: 'implement', reason: refused });
+      expect(stopKeyOf('run-1', stopEventOf(await runOf(h, 'run-1')))).not.toBe(first);
     }));
 });

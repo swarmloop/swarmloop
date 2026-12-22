@@ -3,6 +3,7 @@ import type { StepName } from '../../contract/steps/steps';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
+import { reasonText } from '../../steps/contract/route';
 import { SpendLimit } from '../../steps/shared/limits/spend-limit';
 import { DiskGuard } from '../housekeeping/disk-guard';
 import { WorkspaceGuard, workspaceBlock } from './workspace-guard';
@@ -25,9 +26,12 @@ export class RunGuards implements OnModuleDestroy {
     return (await this.limit.overLimit(run)) === null;
   }
 
-  /** Releases the run on a step, waiting on a person or failed by the table of waits, with the reason a person reads. */
+  /**
+   * Releases the run on a step, waiting on a person or failed by the table of waits, with the reason a person reads: the
+   * reason text names who acts on a wait, as every step end does.
+   */
   async block(run: RunEntity, step: StepName, code: string, message: string): Promise<void> {
-    await this.limit.block(run, step, code, message);
+    await this.limit.block(run, step, code, reasonText(code, message));
   }
 
   /**
