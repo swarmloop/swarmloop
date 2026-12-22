@@ -51,11 +51,17 @@ describe('history migrations', () => {
     expect(missing).toEqual([]);
   });
 
-  it('keeps backlog_tasks, which no entity maps, for one release and asks for no change to it', async () => {
-    const kept = await dataSource.query(
+  it('drop backlog_tasks and the split column of runs, and no entity maps either', async () => {
+    const table = await dataSource.query(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'backlog_tasks'`,
     );
-    expect(kept).toEqual([{ table_name: 'backlog_tasks' }]);
+    const column = await dataSource.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'runs' AND column_name = 'split'`,
+    );
+    expect(table).toEqual([]);
+    expect(column).toEqual([]);
     expect(dataSource.entityMetadatas.map((metadata) => metadata.tableName)).not.toContain('backlog_tasks');
+    const runs = dataSource.entityMetadatas.find((metadata) => metadata.tableName === 'runs');
+    expect(runs?.columns.map((mapped) => mapped.databaseName)).not.toContain('split');
   });
 });
