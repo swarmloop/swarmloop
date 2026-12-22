@@ -1,7 +1,7 @@
 import type { RunSummary } from '../api';
 import type { RunState, StateReason } from '../states/run-state';
 import { isPlanned } from '../states/planned';
-import { waitsOnMerge } from '../states/waits';
+import { heldByPlanner, waitsOnMerge } from '../states/waits';
 import { stateWord } from '../states/state-words';
 
 export type Part = 'active' | 'needs-you' | 'done' | 'planned' | 'all';
@@ -99,20 +99,22 @@ export function nested(visible: RunSummary[]): { tops: RunSummary[]; children: M
   return { tops, children };
 }
 
-/** Whether a top-level active run waits for a person or has failed. */
+/** Whether a top-level active run needs you: a planner passed it on to a person, or it waits for an answer. */
 export function needsYou(run: RunSummary): boolean {
   if (groupPart(run) !== 'active') return false;
   const { tone } = stateWord(run.state, run.stateReason ?? null, {}, (iso) => iso);
-  return tone === 'person' || tone === 'error';
+  return tone === 'person';
 }
 
-/** Whether a listed task needs a person or has failed: the group of its epic then opens by itself. */
+/**
+ * Whether a listed task needs a person, has failed or is held by its planner: the group of its epic then opens by itself.
+ */
 export function needsLook(
   run: Pick<RunSummary, 'state' | 'stateReason' | 'parentKey' | 'merge' | 'mergeWait'>,
 ): boolean {
   const facts = { subtask: Boolean(run.parentKey), merge: run.merge, mergeWait: run.mergeWait };
   const { tone } = stateWord(run.state, run.stateReason, facts, (iso) => iso);
-  return tone === 'person' || tone === 'error';
+  return tone === 'person' || tone === 'error' || heldByPlanner(run.state, run.stateReason);
 }
 
 function groupPart(top: RunSummary): GroupPart {

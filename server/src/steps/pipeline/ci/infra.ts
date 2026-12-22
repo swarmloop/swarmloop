@@ -24,6 +24,7 @@ interface InfraDeps {
     verdict: Verdict,
     host: CodeHost,
     reruns: number,
+    rerun: boolean,
   ) => Promise<StepResult>;
 }
 
@@ -41,6 +42,7 @@ interface InfraCase {
   code: InfraCode;
   host: CodeHost;
   reruns: number;
+  rerun: boolean;
 }
 
 /**
@@ -48,7 +50,7 @@ interface InfraCase {
  * Its jobs are re-run after each pause of RERUN_PAUSES_MS, then the run is routed again; when the last one ends the same way the run blocks.
  */
 export async function infraRoute(deps: InfraDeps, infra: InfraCase): Promise<StepResult> {
-  const { ctx, env, scope, seen, code, host, reruns } = infra;
+  const { ctx, env, scope, seen, code, host, reruns, rerun } = infra;
   const { opened } = ctx;
   const finished = finishedRuns(seen);
   const unstarted = unstartedRuns(seen);
@@ -60,7 +62,7 @@ export async function infraRoute(deps: InfraDeps, infra: InfraCase): Promise<Ste
     errors.push(...(await rerunJobs(host, finished)));
     if (errors.length === 0) {
       const watched = await deps.watch(ctx, scope.records, env, host);
-      return deps.route(ctx, env, scope, watched.seen, watched.verdict, host, reruns + 1);
+      return deps.route(ctx, env, scope, watched.seen, watched.verdict, host, reruns + 1, rerun);
     }
   }
   return infraBlockedEnd({

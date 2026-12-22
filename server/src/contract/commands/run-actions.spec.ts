@@ -23,4 +23,26 @@ describe('actionsFor a waiting run', () => {
   ])('keeps the actions of the wait %s', (code, actions) => {
     expect(actionsFor('waiting', code)).toEqual(actions);
   });
+
+  it.each([REASON.passedOn, ERROR_CODES.GIT_RULES, REASON.stalled, REASON.loopLimit, ERROR_CODES.SUBTASK_BLOCKED])(
+    'lets a person resume, replay or rebase the wait %s',
+    (code) => {
+      expect(actionsFor('waiting', code)).toEqual(['resume', 'replay', 'rebase']);
+    },
+  );
+
+  it('lets a person replay or rebase a rebase conflict, and resume it once it is parked', () => {
+    expect(actionsFor('waiting', ERROR_CODES.REBASE_CONFLICT)).toEqual(['replay', 'rebase']);
+    expect(actionsFor('waiting', ERROR_CODES.REBASE_CONFLICT, { parkedConflict: true })).toEqual([
+      'resume',
+      'replay',
+      'rebase',
+    ]);
+  });
+});
+
+describe('actionsFor a failed run', () => {
+  it('lets a person resume, replay or rebase it', () => {
+    expect(actionsFor('failed', ERROR_CODES.STEP_FAILED)).toEqual(['resume', 'replay', 'rebase']);
+  });
 });

@@ -1,0 +1,91 @@
+import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
+import { REASON } from '../../../contract/states/run-state';
+import { stateColumns } from '../../../history/run-state';
+import { reason, resumeState, sentence } from './waiting';
+
+const HELD = 'Its planner holds this run and acts on it.';
+const HELD_CODES: string[] = [
+  ERROR_CODES.GIT_RULES,
+  ERROR_CODES.PARENT_TREE_CONFLICT,
+  ERROR_CODES.BRANCH_IN_USE,
+  ERROR_CODES.BRANCH_DIVERGED,
+  ERROR_CODES.CI_NOT_RUN,
+  ERROR_CODES.TEST_FLAKY,
+  REASON.ciLogUnavailable,
+  REASON.ciTimeout,
+  REASON.stalled,
+  REASON.didNotFit,
+];
+
+const run = (status: string, step: string, code: string, extra: object = {}): RunEntity =>
+  ({
+    ...stateColumns(
+      { currentStep: step, ownerInstance: null, activeAttempt: null },
+      { status, reason: { code, message: 'm', ...extra } },
+    ),
+  }) as RunEntity;
+const say = (entity: RunEntity): string => sentence(entity, [], [], [], 3);
+
+describe('a run its planner holds', () => {
+  describe.each(['implement', 'pipeline'])('on the %s step', (step) => {
+    it.each(HELD_CODES)('says its planner holds a %s wait, and never a person or a retry stop', (code) => {
+      const said = say(run('waiting', step, code));
+      expect(said.startsWith(`${HELD} `)).toBe(true);
+      expect(said).not.toContain('waits for a person');
+      expect(said).not.toContain('Automatic retries stopped');
+    });
+  });
+
+  it('says a loop limit block is held by the planner and still says the retries stopped', () => {
+    expect(say(run('waiting', 'plan', 'LOOP_LIMIT'))).toBe(
+      `${HELD} Automatic retries stopped after 3 attempts. Resume starts another.`,
+    );
+  });
+
+  it('says a did-not-fit wait is held, with no agent-call budget text from an old run', () => {
+    const said = say(run('waiting', 'implement', 'DID_NOT_FIT'));
+    expect(said).not.toContain('agent-call budget');
+    expect(said).toBe(`${HELD} Resume tries the step again; the reason below says what stopped it.`);
+  });
+
+  it('follows the actions for its Resume state: ready when Resume is offered, blocked when only Replay is', () => {
+    expect(resumeState(run('waiting', 'implement', 'GIT_RULES'), [])).toBe('ready');
+    expect(resumeState(run('waiting', 'implement', 'REBASE_CONFLICT'), [], { parkedConflict: false })).toBe('blocked');
+  });
+
+  it('keeps the sentence of a failed run', () => {
+    expect(say(run('failed', 'implement', 'GIT_RULES'))).toBe('This step failed. Resume retries it.');
+  });
+});
+
+describe('a part that is blocked', () => {
+  it('reads as a blocked part that its planner holds, with the next step the actions give', () => {
+    expect(say(run('waiting', 'implement', 'SUBTASK_BLOCKED'))).toBe(
+      'A part of this run is blocked, and its planner holds the part. Resume tries the step again.',
+    );
+  });
+});
+
+describe('a stop a planner passed on', () => {
+  const passed = (message: string): RunEntity => run('waiting', 'pipeline', 'PASSED_ON', { message });
+
+  it('says the planner passed the run on to a person, who acts once the cause is fixed', () => {
+    expect(say(passed('Pick the other branch'))).toBe(
+      'The planner passed this run on to you. Its reason is below; once the cause is fixed, Resume tries the step again.',
+    );
+    expect(resumeState(passed('Pick the other branch'), [])).toBe('ready');
+  });
+
+  it("shows the planner's reason first, then the log of its step", () => {
+    const stats = [{ id: 2, step: 'pipeline', killReason: null }] as StepStatEntity[];
+    const documents = [{ stepStatId: 2, kind: 'pipeline_log', body: 'result: fail\njob: test' }] as DocumentEntity[];
+    expect(reason(passed('Pick the other branch'), documents, stats)).toBe(
+      'Pick the other branch\nresult: fail\njob: test',
+    );
+  });
+
+  it("shows only the planner's reason when its step has no log", () => {
+    expect(reason(passed('Pick the other branch'), [], [])).toBe('Pick the other branch');
+  });
+});

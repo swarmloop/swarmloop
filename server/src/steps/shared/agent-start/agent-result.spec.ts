@@ -27,7 +27,7 @@ describe('agentFailure', () => {
       expect(agentFailure(agent({ exitCode: 1, output: 'boom\n' }), 'implement', mode)).toBe('implement failed: boom');
     });
 
-    it(`names the signal that ended the process in ${mode} mode`, () => {
+    it(`names the signal of a Stopped launch in ${mode} mode`, () => {
       expect(agentFailure(agent({ exitCode: 139, signal: 'SIGSEGV', output: 'boom\n' }), 'implement', mode)).toBe(
         'implement failed: ended by SIGSEGV',
       );

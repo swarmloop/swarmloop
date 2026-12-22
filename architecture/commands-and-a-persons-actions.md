@@ -21,12 +21,16 @@ A run in any wait (an outside service, main, another task or its parts, a planne
 A run that no start has taken yet (a planned backlog task, a part its epic has not launched) has nothing to stop and starts only through its owner's start.
 Stop is not a rollback: commits, pushes and merge requests stay.
 A Stop of an ended run changes nothing.
-Only a Resume with a person's word starts a stopped run, and it continues the step it was in: a pipeline step reads its CI again, and a wait for main or for a task waits again.
+Only a Resume with a person's word starts a stopped run, and it continues the step it was in.
+A pipeline step reads its CI again, but a Resume of a run whose last CI run failed starts that run's failed jobs again on the same commit, instead of reading the old result.
+A wait for main or for a task waits again.
 
 Each one is a command with an idempotency key that names its event (rule 11) and an expected revision.
 The server says which actions each state allows.
 A dangerous action asks through one confirm dialog.
 A planner sends the same commands; the backlog planner's skip of a started task (`skipBacklogTask`) is the person's Skip.
+The nearest planner holds a run that cannot go on and acts on it with one set of actions: resume, replay with an instruction, amend the plan (name a file, change an item), skip, answer, or a fix task.
+A planner that cannot clear the stop passes it on with its reason, and only then does a person hold it (rule 24 of ARCHITECTURE.md).
 
 A command ended is replayed for its idempotency key: sending the same event again gives the same result without running it again.
 A command refused as already running (code `RUN_BUSY`) is the one exception: it is a wait and not an answer, so it releases its key and the same event sent again runs.

@@ -232,7 +232,7 @@ describe('split implement', () => {
 
     const blocked = await parentState(app);
     expect(blocked.state).toBe('waiting');
-    expect(blocked.reason).toMatchObject({ code: ERROR_CODES.SUBTASK_BLOCKED, on: 'person' });
+    expect(blocked.reason).toMatchObject({ code: ERROR_CODES.SUBTASK_BLOCKED, on: 'run' });
     expect(blocked.reason?.message).toContain('subtask a');
 
     await app.app.get(CommandService).submit('skip', KEY, { taskId: 'a' });

@@ -11,8 +11,11 @@ Rule 12.
   For each one it:
   - relaunches the step it cut, or waits for the agent that a dead process started;
   - finishes a rebase from its journal;
-  - settles the command.
+  - settles the command;
+  - starts again a step whose agent a signal ended when the step did not send that signal (a restart, a stopped container), as a cut step does after a crash;
+  - keeps a step ended by its own time limit at that limit, so it is not a cut step.
 - **The stall watch** finds a run that stopped moving with no reason.
-  It tries the step again up to three times, then waits for a person.
+  It tries the step again up to three times, then the planner that holds the run decides.
+  A person gets the stall only as a pass-on.
 - **A planned restart** pauses the server: running visits end, no new ones start, and the dashboard says so.
 - **Server stalls**, when the main loop was blocked or the machine slept, are recorded.

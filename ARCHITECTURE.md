@@ -42,7 +42,7 @@ How the page is used:
 | **Chat** | The session an agent keeps across visits. Research, plan and plan-improve share one chat; implement and implement-improve share another; each reviewer has its own. |
 | **Skill** | The instructions of one step's agent, kept in `skills/`. A skill is generic and knows no project. A project's own rules come from its `AGENTS.md`. |
 | **Result block** | The only way an agent hands data to the server: a JSON block that is checked against the step's schema. An answer that fails the check gets up to two follow-ups, each listing every error with the part of the definition it is about. |
-| **Planner** | The agent that owns a plan and answers questions about it. A run's planner is its plan chat, and an epic's planner answers for its child runs. The backlog planner works in *turns*. Planners form one chain: run → parent run → backlog → person. |
+| **Planner** | The agent that owns a plan and answers questions about it. A run's planner is its plan chat, and an epic's planner answers for its child runs. The backlog planner works in *turns*. Planners form one chain: run → parent run → backlog → person. The nearest planner holds a run that cannot go on (rule 24). |
 | **Question** | What an agent or a planner cannot decide. It goes up the chain (rule 9). |
 | **Check** | A command from the project's `.swarmloop.json`, run in the project's image: tests, lint, types, build. The same commands run in CI. |
 | **Reviewer** | One of three agents that judge a change: `requirements`; `code`, with a quality and a security section; and `behavior`, with a regressions and a performance section. A fourth visit writes the *report* a person reads. |
@@ -61,10 +61,10 @@ A run is in exactly one of five states:
 | State | Meaning |
 |---|---|
 | **working** | A step runs. |
-| **waiting** | It waits on one named thing, with the time of its next try when there is one. The thing is one of: a child run, a planner's answer, a person, a merge, an outside service (model provider, code host, CI, docker, disk), a free place or its turn in the backlog. A backlog task that has not started is such a run, a planned run: it holds no place and nothing runs for it. |
-| **stopped** | A person or a planner stopped it, and it says which. Only a Resume that carries a person's word starts it again: a person's own, the backlog planner's, or the run's own planner acting on a person's message; the machine and a subtask's planner cannot. |
+| **waiting** | It waits on one named thing, with the time of its next try when there is one. The thing is one of: a child run, a planner's answer, the planner that holds it, a person, a merge, an outside service (model provider, code host, CI, docker, disk), a free place or its turn in the backlog. A backlog task that has not started is such a run, a planned run: it holds no place and nothing runs for it. |
+| **stopped** | A person or a planner stopped it, and it says which. Only a Resume that carries a person's word starts it again: a person's own, the backlog planner's, or the run's own planner acting on a person's message; the machine and a subtask's planner cannot. A stopped run stays with whoever stopped it, and rule 24 covers the failed and waiting runs. |
 | **done** | It is merged, or it was closed or skipped, and it says which. A skip ends a started run as skipped through one path and closes each of its open questions, a planner's escalation among them, with the skip as the reason, so no one is asked it again. |
-| **failed** | A step could not go on, and no planner could decide. It says which step failed and why. |
+| **failed** | A step could not go on; the nearest planner holds it, and the run says which step failed and why; a person is asked only after a planner passed it on. |
 
 What a person may do in each state comes from the server, never from the dashboard.
 
@@ -100,6 +100,7 @@ The tables of allowed returns and jumps are the only place a route is decided.
 5. **Returns go to the step that can fix.**
    A defect found by checks, review, commit or CI returns the run to implement with the reason.
    A run is never left waiting for a fix that no step will make.
+   A defect that no step can fix goes to the planner that holds the run.
 6. **Base moves.**
    When a run's base moves, the run moves onto it.
    A conflict goes to that run's implement agent, and the resolution passes checks and review like any change.
@@ -112,6 +113,7 @@ The tables of allowed returns and jumps are the only place a route is decided.
    A planner that cannot decide asks the next one up, and the last one asks the person.
    The answer comes back the same way.
    No question is dropped and none is asked twice.
+   A stop goes up the same chain, and a person gets it only as a pass-on with the planner's reason.
 9. **A person steers through planners.**
    A person's message goes to a run's planner.
    The planner changes the plan, answers, or sends a command, and a person's command goes the same way.
@@ -119,7 +121,7 @@ The tables of allowed returns and jumps are the only place a route is decided.
     A run waits only on a named thing.
     It says what that thing is and when the next try comes, and it wakes by one rule when the thing changes.
     A delay or outage of anything outside swarmloop is a wait, never a failure.
-    A person is asked only when such a wait runs out.
+    A wait that runs out is held by the nearest planner, and a person is asked only after a pass-on.
 11. **Commands are events.**
     Every command carries an idempotency key that names its event (the attempt that died, the outage, the commit), never a counter.
     Sending it twice does the work once.
@@ -178,6 +180,12 @@ The tables of allowed returns and jumps are the only place a route is decided.
     On the dashboard, the one settled-page rule in `contract/settled` is used by the renderer's capture and by the browser tests.
     The app marks the body `aria-busy` while any read is in flight.
     A spec reads that state and never a component's own door, and [tests, CI and releases](architecture/tests-ci-and-releases.md) says how.
+24. **A stop has one holder.**
+    A run that cannot go on, a failed step or a wait whose code is the planner's, is held by the nearest planner: a part's by its epic's planner, a backlog task's by the backlog planner, and any other run's by its own planner.
+    The holder gets one stop event and acts on the run with the actions a person has.
+    A person holds only `SPEND_LIMIT`, a mockup OK whose approval is the person's, and what a planner passed on with its reason.
+    A run reads *needs you* only after a pass-on.
+    A part's questions, hand-backs and `PIPELINE_UNFIXED` stay with the question chain (rule 8).
 
 ---
 
@@ -230,19 +238,19 @@ Each process has its own file under `architecture/` with its target and its rule
 - [3.2 Steps one by one](architecture/steps-one-by-one.md): each step of the flow runs as an agent or as server code, does one job and ends by a route, research names the mechanisms a task touches with their owners, and one clone path places every repository in its checkout folder.
 - [3.3 An agent visit](architecture/an-agent-visit.md): every agent start goes through the one door, then a launch, a logged stream, a limit failover, a result block checked against the step's schema and one row of the call log.
 - [3.4 Documents, gates and generations](architecture/documents-gates-and-generations.md): a step reads and writes only the document kinds it declares, and a gate counts only for the generation and files it judged.
-- [3.5 Returns and loops](architecture/returns-and-loops.md): checks, code review, commit and pipeline return to implement with the reason, and a loop past its limits stops in a wait for the planner.
+- [3.5 Returns and loops](architecture/returns-and-loops.md): checks, code review, commit and pipeline return to implement with the reason, and a loop past its limits stops in a wait its planner holds, a failed CI job being re-run once on its commit first.
 - [3.6 Checks and the project environment](architecture/checks-and-the-project-environment.md): a check runs from the project's `.swarmloop.json` in the project's image, only when the change touches its paths and once per tree, and the tests run once in full, in CI.
 - [3.7 Code review](architecture/code-review.md): three reviewers judge the change together, the code reviewer also judges its architecture, a result cannot be ok while a section holds a finding, any return sends the run to implement, and when all say ok a report visit writes the merge request report.
-- [3.8 Commit, merge request and CI](architecture/commit-merge-request-and-ci.md): the server commits only the planned paths, opens the merge request with the report and reads CI on the exact head commit, and a run writes only to the projects it changed.
+- [3.8 Commit, merge request and CI](architecture/commit-merge-request-and-ci.md): the server commits only the planned paths, opens the merge request with the report and reads CI on the exact head commit and re-runs a failed job once on its commit, and a run writes only to the projects it changed.
 - [3.9 Merge](architecture/merge.md): one merge rule with one queue per target branch, children into the epic's branch and backlog tasks into `main` in order, and every merge stores the files it changed.
 - [3.10 Epics](architecture/epics.md): an epic is a run whose plan splits the work into tasks and whose implement step is the split pass that answers, merges and starts them.
 - [3.11 Base moves and conflicts](architecture/base-moves-and-conflicts.md): when the base moves, the run's branch is rebased onto it with a journal, a conflict goes to implement, and no conflict waits for a person.
-- [3.12 Planners and the conversation](architecture/planners-and-the-conversation.md): a run's planner is its plan chat, an epic's planner also answers its child runs, the backlog planner works in turns, and all three read one core text.
+- [3.12 Planners and the conversation](architecture/planners-and-the-conversation.md): a run's planner is its plan chat, an epic's planner also answers its child runs, the backlog planner works in turns, the planners hold every stop of a run that cannot go on, and all three read one core text.
 - [3.13 Questions to a person](architecture/questions-to-a-person.md): a question reaches a person only after every planner below them has tried, and an answer goes back down to the step that asked and is never asked again.
 - [3.14 Commands and a person's actions](architecture/commands-and-a-persons-actions.md): a person acts by a message, an answer, Stop and Resume or a confirmed dangerous action, each a command with an idempotency key that names its event and an expected revision.
-- [3.15 Waits, places and timers](architecture/waits-places-and-timers.md): a run waits only on a named thing, stored as one record with its next try and woken by one rule, and a place is held only while work is in flight.
-- [3.16 Recovery after a crash or restart](architecture/recovery-after-a-crash-or-restart.md): one reconciler looks at every run and command after a crash or restart, and a stall watch and a planned pause cover the rest, so nothing needs a person to edit data.
-- [3.17 Backlog](architecture/backlog.md): each tick the scheduler merges the done tasks, starts the ready ones and says what every waiting task waits for, and tasks that share a file go one after another, a repository with no architecture map gets its map task first, and a merged run's notes reach the backlog planner.
+- [3.15 Waits, places and timers](architecture/waits-places-and-timers.md): a run waits only on a named thing, stored as one record with its next try and woken by one rule, a wait that runs out is held by the nearest planner, and a place is held only while work is in flight.
+- [3.16 Recovery after a crash or restart](architecture/recovery-after-a-crash-or-restart.md): one reconciler looks at every run and command after a crash or restart, a step ended by a signal it did not send starts again as a cut step, and a stall watch and a planned pause cover the rest, so nothing needs a person to edit data.
+- [3.17 Backlog](architecture/backlog.md): each tick the scheduler merges the done tasks, starts the ready ones and says what every waiting task waits for, and tasks that share a file go one after another, a repository with no architecture map gets its map task first, a fix task for a flaky check takes its place in the active milestone as a red main's does, and a merged run's notes reach the backlog planner.
 - [3.18 Limits, cost and estimates](architecture/limits-cost-and-estimates.md): money, step and agent limits stop a run in a wait that names the limit, the run's one budget is `MAX_RUN_USD`, and every call is one row of the log.
 - [3.19 Storage and housekeeping](architecture/storage-and-housekeeping.md): one PostgreSQL database with additive migrations, documents appended and never rewritten, one door to change a run's row, a disk guard and retention.
 - [3.20 People, access and connections](architecture/people-access-and-connections.md): sign-in through a code host or a token, each person's own encrypted connections, a guard on every mutating request, and secrets never logged or sent to the browser.
@@ -254,7 +262,7 @@ Each process has its own file under `architecture/` with its target and its rule
 
 ---
 
-# Part 4. Decisions (24.11, 20.12)
+# Part 4. Decisions (24.11, 20.12, 22.12)
 
 1. **An epic is a run with child runs**, not a separate concept (rule 1).
 2. **`blocked` goes.**
@@ -273,3 +281,6 @@ Each process has its own file under `architecture/` with its target and its rule
    Reviewers named second paths and still said ok: in the 30 days to 20.12, 36 of 325 merged runs passed their last review with a finding called minor or non-blocking, among them a re-run loop that repeated another and a value read twice.
    Other second paths no review named: a figure computed in two places and a failed job's log read twice.
    So research names each mechanism with its owner, the plan refuses a second path, and the review returns a second path before merge (rule 22).
+9. **A stop has one holder (22.12).**
+   Stops of 07.12 to 21.12 stood from one to fifty-two hours with no planner able to act, and a part's stop reached only its epic as a blocked child.
+   The nearest planner now holds every stop (rule 24), so each stop has one owner who can act on it.

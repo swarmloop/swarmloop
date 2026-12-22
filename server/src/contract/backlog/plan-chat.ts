@@ -37,9 +37,10 @@ export interface PlanChatEntry {
   /**
    * `question` is a step's question to the planner; `answer` is the planner's answer to it; `escalation` is what the
    * planner could not settle and left to whoever started the run; `info` tells the parent's chat that a person
-   * talked to a subtask's planner. Missing for a message and a reply.
+   * talked to a subtask's planner; `stop` tells the planner that holds a run that the run cannot go on. Missing for a
+   * message and a reply.
    */
-  kind?: 'question' | 'answer' | 'escalation' | 'info';
+  kind?: 'question' | 'answer' | 'escalation' | 'info' | 'stop';
   /** The step that asked, for a `question`, its `answer` and its `escalation`. */
   from?: string;
   /** A `question` about a reviewer's finding: the planner's answer to it carries `finding` and may carry `instruction`. */

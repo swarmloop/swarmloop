@@ -14,8 +14,13 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **CI.**
   The pipeline step reads CI on the exact head commit.
   A red whose jobs never ran, timed out or failed before any of the project's own steps ran (the code host or the network could not be reached) is infra: nothing goes to an agent.
-  Its failed jobs are re-run after set pauses, and the run blocks with what was tried when the last re-run ends the same way.
+  Its failed jobs are re-run after set pauses, and the planner that holds the run gets what was tried when the last re-run ends the same way.
   One rule in `steps/shared/ci-outage` serves this step and the reading of main's CI.
+  A failed CI job runs once more on the same commit, with the same matrix values, when a job of its matrix (one whose name differs only in a bracketed part, as `server-test-seeds (1)`) passed on that commit, or when its log names no file the run changed.
+  That re-run is the one re-run of a failed CI job: it goes through the same re-run as an outage (`steps/shared/ci-outage`), without its pauses.
+  A pass is recorded flaky by the one flaky recorder, and the run goes on.
+  A second failure returns the run to implement with the trace, as below.
+  A Resume of a run whose last CI run failed starts that run's failed jobs again on the same commit, instead of reading the old result.
   A red job that failed in a step of the project has its cleaned trace saved, and the run returns to implement with it.
   A job that only CI fails, on the same content the checks passed, is marked CI-only.
   A job that failed and then passes on the same code is flaky: the one flaky recorder stores it, shows it on the run and in its merge request, and never stops the run; a run of a backlog also sends one `flaky-check` event to the backlog's planner.

@@ -116,11 +116,11 @@ describe('deriveState', () => {
     });
   });
 
-  it('keeps the stored STALLED reason on a waiting run, waiting on a person', () => {
+  it('keeps the stored STALLED reason on a waiting run, waiting on its planner', () => {
     const run = { status: 'waiting', currentStep: 'implement', stateReason: null } as RunEntity;
     writeRunState(run, { status: 'waiting', reason: { code: REASON.stalled, message: 'Stalled' } });
     expect(run.state).toBe('waiting');
-    expect(storedState(run).reason).toEqual({ code: 'STALLED', message: 'Stalled', on: 'person' });
+    expect(storedState(run).reason).toEqual({ code: 'STALLED', message: 'Stalled', on: 'planner' });
   });
 
   it('keeps a stored SAME_INPUT reason on a waiting run with its message, waiting on the planner', () => {
@@ -335,17 +335,17 @@ describe('deriveState of a split run between passes', () => {
     });
   });
 
-  it('keeps SUBTASK_BLOCKED for a run that waits on a person', () => {
+  it('keeps SUBTASK_BLOCKED for a run that waits on its children', () => {
     expect(storedState({ ...writtenColumns('waiting', ERROR_CODES.SUBTASK_BLOCKED) })).toMatchObject({
       state: 'waiting',
-      reason: { code: ERROR_CODES.SUBTASK_BLOCKED, on: 'person' },
+      reason: { code: ERROR_CODES.SUBTASK_BLOCKED, on: 'run' },
     });
   });
 
-  it('keeps PARENT_TREE_CONFLICT for a run that waits on a person', () => {
+  it('keeps PARENT_TREE_CONFLICT for a run that its planner holds', () => {
     expect(storedState({ ...writtenColumns('waiting', ERROR_CODES.PARENT_TREE_CONFLICT) })).toMatchObject({
       state: 'waiting',
-      reason: { code: ERROR_CODES.PARENT_TREE_CONFLICT, on: 'person' },
+      reason: { code: ERROR_CODES.PARENT_TREE_CONFLICT, on: 'planner' },
     });
   });
 });
@@ -397,15 +397,16 @@ describe('deriveState of a run with a next try', () => {
 });
 
 describe('deriveState of a stop that a person must clear', () => {
-  it.each([REASON.loopLimit, ERROR_CODES.SPEND_LIMIT, ERROR_CODES.PIPELINE_UNFIXED])(
-    'keeps the stored %s as a wait on a person',
-    (code) => {
-      expect(storedState({ ...writtenColumns('waiting', code) })).toMatchObject({
-        state: 'waiting',
-        reason: { code, on: 'person' },
-      });
-    },
-  );
+  it.each([
+    [REASON.loopLimit, 'planner'],
+    [ERROR_CODES.SPEND_LIMIT, 'person'],
+    [ERROR_CODES.PIPELINE_UNFIXED, 'person'],
+  ])('keeps the stored %s as a wait on %s', (code, on) => {
+    expect(storedState({ ...writtenColumns('waiting', code) })).toMatchObject({
+      state: 'waiting',
+      reason: { code, on },
+    });
+  });
 
   it.each([ERROR_CODES.PIPELINE_UNFIXED, ERROR_CODES.SPEND_LIMIT])(
     'keeps %s as the wait of a run at implement that a review, checks or pipeline sent back',

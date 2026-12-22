@@ -120,7 +120,7 @@ describe('pipeline step on a run that did not run', () => {
     }
   });
 
-  it('keeps today path when one job failed, even with jobs that never ran', async () => {
+  it('keeps the failed-job path when one job failed, even with jobs that never ran', async () => {
     fakeWait();
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-infra-failed-'));
     const read = jest.fn(() =>
@@ -134,7 +134,8 @@ describe('pipeline step on a run that did not run', () => {
     try {
       await seed(app, 'PROJ-402');
       await app.get(PipelineService).step('pipeline', 'PROJ-402');
-      expect(rerunFailedJobs).not.toHaveBeenCalled();
+      // A Resume runs the failed job again before it returns the run; the queued job does not make it an infra case.
+      expect(rerunFailedJobs.mock.calls).toEqual([['group/demo', 9]]);
       expect(trace).toHaveBeenCalledWith('group/demo', 7);
       const run = await app.get(RunRepository).findRun('PROJ-402');
       expect(run?.currentStep).toBe('implement');

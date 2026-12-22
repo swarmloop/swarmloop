@@ -14,9 +14,9 @@ import { REASON } from '../../../contract/states/run-state';
 import { stopEnd, finish } from './result';
 import { noteSkippedByPaths } from '../ci/skipped';
 import { defaultBranchTests, type DefaultBranchDeps } from './default-branch-tests';
-import { saveJobTrace } from './job-trace-log';
+import { saveFailureTraces } from './job-trace-log';
 import { failureIssues, renderFail, renderUnreadable } from './failure-report';
-import type { Seen } from './report';
+import type { Failure, Seen } from './report';
 
 export interface RedDeps {
   environments: EnvironmentService;
@@ -26,35 +26,40 @@ export interface RedDeps {
   defaultBranch: DefaultBranchDeps;
 }
 
+/** What a red pipeline is told: its note, whether its logs are read, whether this visit re-ran the failed jobs, and the failures read already. */
+interface RedOptions {
+  note?: string;
+  traces?: boolean;
+  rerun?: boolean;
+  failures?: Failure[];
+}
+
 export async function red(
   deps: RedDeps,
   ctx: StepContext,
   env: SwarmloopEnv,
   seen: Seen[],
   host: CodeHost,
-  note = '',
-  traces = true,
+  options: RedOptions = {},
 ): Promise<StepResult> {
   const { opened } = ctx;
+  const { note = '', traces = true, rerun = false } = options;
   // A run swarmloop canceled itself (it comes with a note) has canceled jobs that are its failure; otherwise only failed jobs are.
   const counted = note ? ['failed', 'canceled', 'timed_out'] : ['failed'];
-  const failures = traces ? await readFailures(seen, host, counted) : [];
+  const failures = options.failures ?? (traces ? await readFailures(seen, host, counted) : []);
   const unreadable = renderUnreadable(failures);
   if (unreadable) {
     return stopEnd(report(opened, 'pipeline log unavailable', unreadable), REASON.ciLogUnavailable, unreadable);
   }
-  failures.forEach((failure, index) => {
-    if (!failure.check && failure.trace) {
-      failure.log = saveJobTrace(root(deps.config), opened.run.key, opened.run.activeAttempt ?? '', index, failure);
-    }
-  });
+  saveFailureTraces(root(deps.config), opened.run.key, opened.run.activeAttempt ?? '', failures);
   const rebased = note ? null : await defaultBranchTests(deps.defaultBranch, ctx, failures);
   if (rebased) {
     return rebased;
   }
   await noteSkippedByPaths(deps.environments, opened.run.key, failures);
   const body = traces ? renderFail(failures, seen, note) : `${note.trim()}\n`;
-  if (ctx.options.auto && (await sameFailure(ctx, seen))) {
+  // A visit that re-ran the failed jobs wrote this log itself, so it is not the same failure as an earlier one.
+  if (ctx.options.auto && !rerun && (await sameFailure(ctx, seen))) {
     return finish('failed', report(opened, 'pipeline already failed for this commit', body), 'failed', body);
   }
   if (opened.run.attemptsPipeline >= env.MAX_PIPELINE_RETURNS) {
