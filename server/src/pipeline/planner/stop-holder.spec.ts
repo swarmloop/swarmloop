@@ -1,0 +1,143 @@
+import { join } from 'path';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { NEEDS_ANSWERS } from '../../contract/reasons/reason-words';
+import type { RunEntity } from '../../history/entities';
+import { repositoryVisit } from '../../history/repository.spec-helpers';
+import { VisitRepository } from '../../history/visits/visit.repository';
+import { storeRun } from '../../testing/store-run.spec-helpers';
+import { copyMainWithOrigin, git } from '../../testing/git-fixture';
+import { plannerFacts, stopFactsOf } from '../backlog/planner/planner-facts.spec-helpers';
+import type { StopFacts } from './stop-facts';
+import { StopHolder } from './stop-holder';
+
+type Harness = Awaited<ReturnType<typeof plannerFacts>>;
+
+async function withHarness(body: (h: Harness) => Promise<void>): Promise<void> {
+  const h = await plannerFacts();
+  try {
+    await body(h);
+  } finally {
+    await h.close();
+  }
+}
+
+function holderOf(h: Harness, facts: StopFacts = stopFactsOf(h.app)): StopHolder {
+  return new StopHolder(h.chats, h.runs, h.backlogs, h.app.get(VisitRepository), facts, h.clock);
+}
+
+async function runOf(h: Harness, key: string): Promise<RunEntity> {
+  return (await h.runs.findRun(key)) as NonNullable<Awaited<ReturnType<typeof h.runs.findRun>>>;
+}
+
+/** A run that is a part of the run `parent`, with the run's own state set by the caller. */
+async function partOf(h: Harness, key: string, parent: string): Promise<void> {
+  await h.addRun(key);
+  const part = await runOf(h, key);
+  part.parentRunId = (await runOf(h, parent)).id;
+  await storeRun(h.runs, part);
+}
+
+const refused = { code: 'GIT_RULES', message: 'the branch was refused' };
+
+describe('StopHolder', () => {
+  it("writes a failed part's stop into its epic's chat, with its step, its reason and the heads of its work trees", () =>
+    withHarness(async (h) => {
+      await h.addRun('epic-1');
+      await partOf(h, 'part-1', 'epic-1');
+      await h.endRun('part-1', 'failed', 'review', 'stopped', refused);
+      const { clone } = copyMainWithOrigin(join(h.root, 'worktrees', 'part-1'), 'web');
+
+      await holderOf(h).hold(await runOf(h, 'part-1'));
+
+      const { entries } = await h.chats.read('epic-1');
+      expect(entries).toMatchObject([
+        { kind: 'stop', role: 'planner', state: 'pending', from: 'review', link: 'part-1' },
+      ]);
+      expect(entries[0].text).toContain('Run part-1 cannot go on at review (GIT_RULES): the branch was refused.');
+      expect(entries[0].text).toContain(`web=${git(clone, ['rev-parse', 'HEAD'])}`);
+      expect((await h.chats.read('part-1')).entries).toEqual([]);
+    }));
+
+  it("writes a free run's stop into its own chat", () =>
+    withHarness(async (h) => {
+      await h.addRun('free-1');
+      await h.endRun('free-1', 'failed', 'implement', 'stopped', refused);
+
+      await holderOf(h).hold(await runOf(h, 'free-1'));
+
+      expect((await h.chats.read('free-1')).entries).toMatchObject([{ kind: 'stop', link: 'free-1' }]);
+    }));
+
+  it("writes nothing for a backlog task's own run, whose event the backlog planner gets", () =>
+    withHarness(async (h) => {
+      const backlogId = await h.addBacklog();
+      await h.addRun('a-1');
+      await h.addTask(backlogId, 'a', { runKey: 'a-1' });
+      await h.endRun('a-1', 'failed', 'implement', 'stopped', refused);
+
+      await holderOf(h).hold(await runOf(h, 'a-1'));
+
+      expect((await h.chats.read('a-1')).entries).toEqual([]);
+    }));
+
+  it('writes nothing for a part that runs, waits on a question, waits on its children or waits on a person', () =>
+    withHarness(async (h) => {
+      await h.addRun('epic-1');
+      const states = [
+        { key: 'p-run', status: 'running' as const, reason: undefined },
+        { key: 'p-ask', status: 'waiting' as const, reason: { code: NEEDS_ANSWERS, message: 'a question' } },
+        {
+          key: 'p-kids',
+          status: 'waiting' as const,
+          reason: { code: ERROR_CODES.SUBTASK_BLOCKED, message: 'blocked' },
+        },
+        { key: 'p-spend', status: 'waiting' as const, reason: { code: ERROR_CODES.SPEND_LIMIT, message: 'spend' } },
+      ];
+      for (const { key, status, reason } of states) {
+        await partOf(h, key, 'epic-1');
+        await h.endRun(key, status, 'review', 'summary', reason);
+        await holderOf(h).hold(await runOf(h, key));
+      }
+
+      expect((await h.chats.read('epic-1')).entries).toEqual([]);
+    }));
+
+  it('writes the stop once per visit, and reads no facts for a visit already held', () =>
+    withHarness(async (h) => {
+      await h.addRun('epic-1');
+      await partOf(h, 'part-1', 'epic-1');
+      await h.endRun('part-1', 'failed', 'review', 'stopped', refused);
+      const facts = stopFactsOf(h.app);
+      let reading = true;
+      const guarded = {
+        of: (run: RunEntity) => {
+          if (!reading) throw new Error('the facts of a held visit were read again');
+          return facts.of(run);
+        },
+      } as unknown as StopFacts;
+      const holder = holderOf(h, guarded);
+
+      await holder.hold(await runOf(h, 'part-1'));
+      reading = false;
+      await holder.hold(await runOf(h, 'part-1'));
+
+      expect((await h.chats.read('epic-1')).entries).toHaveLength(1);
+    }));
+
+  it('writes a second stop for a later visit of the run', () =>
+    withHarness(async (h) => {
+      await h.addRun('epic-1');
+      await partOf(h, 'part-1', 'epic-1');
+      await h.endRun('part-1', 'failed', 'review', 'stopped', refused);
+      const holder = holderOf(h);
+      await holder.hold(await runOf(h, 'part-1'));
+      const part = await runOf(h, 'part-1');
+      await h.app.get(VisitRepository).finishVisit(part, { ...repositoryVisit(), step: 'review', document: null });
+
+      await holder.hold(part);
+
+      const keys = (await h.chats.read('epic-1')).entries.map((entry) => entry.key);
+      expect(keys).toHaveLength(2);
+      expect(new Set(keys).size).toBe(2);
+    }));
+});

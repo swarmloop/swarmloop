@@ -1,8 +1,5 @@
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
 import { Injectable } from '@nestjs/common';
-import { AppConfig } from '../../config/env/env';
-import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/reasons/reason-words';
 import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../contract/states/environment-build';
 import { etaPhase } from '../../contract/views/eta';
@@ -13,13 +10,13 @@ import { BacklogRepository, type BacklogTaskRecord } from '../../history/backlog
 import { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
-import { root } from '../../history/files/run-paths';
 import { storedState } from '../../history/run-state';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { RepositoryHost } from '../../steps/shared/git-work/repository-host';
-import { headsOf } from '../../steps/shared/visits/visit-input';
+import { StopFacts } from '../planner/stop-facts';
+import { StopHolder } from '../planner/stop-holder';
 import { backlogProgress } from './progress';
 import { heldBack } from './scheduling/held-back';
 import { readMains } from './main/readings';
@@ -30,10 +27,10 @@ import type { TaskRunState } from '../../contract/steps/subtask';
 
 type Backlog = Awaited<ReturnType<BacklogRepository['listBacklogs']>>[number];
 
-/** Whether a run waits for someone to act on it: a person, the planner that holds it, or a part that is blocked on one. */
+/** Whether a run waits for someone to act on it: a person, or the planner that holds it (a failed run included). */
 function waitsForSomeone(state: RunState, reason: StateReason | null | undefined): boolean {
   const phase = etaPhase(state, reason);
-  return phase === 'person' || phase === 'held' || reason?.code === ERROR_CODES.SUBTASK_BLOCKED;
+  return phase === 'person' || phase === 'held';
 }
 
 /**
@@ -50,7 +47,8 @@ export class BacklogEvents {
     private readonly host: RepositoryHost,
     private readonly chats: PlanChatStore,
     private readonly holds: QuestionHolds,
-    private readonly config: AppConfig,
+    private readonly stops: StopFacts,
+    private readonly holder: StopHolder,
   ) {}
 
   taskMerged(backlogId: number, slug: string): Promise<boolean> {
@@ -100,6 +98,7 @@ export class BacklogEvents {
       if (!run) continue;
       await this.observeHeld(backlogId, record.slug, run);
       await this.observeBroken(backlogId, record.slug, run);
+      await this.holdParts(run);
       const { state, reason } = storedState(run);
       if (waitsForSomeone(state, reason)) {
         const visit = visits.get(run.id)?.id;
@@ -112,7 +111,7 @@ export class BacklogEvents {
           holds: heldBack(record.slug, tasks).join(', '),
         };
         // The end is read only for a key not told yet, so a run that keeps waiting makes no git read on later ticks.
-        const end = (await this.backlogs.hasEvent(backlogId, key)) ? {} : await this.endFacts(run, reason?.code);
+        const end = (await this.backlogs.hasEvent(backlogId, key)) ? {} : await this.stops.of(run);
         await this.backlogs.recordEvent(backlogId, key, 'run-needs-person', { ...facts, ...end });
       } else if (waitsOnMerge(state, reason) && !(await this.documents.latestBody(run.key, 'merge_request'))) {
         await this.backlogs.recordEvent(backlogId, `no-request:${run.key}`, 'run-done-without-request', {
@@ -123,33 +122,15 @@ export class BacklogEvents {
     }
   }
 
-  /** The run that ended (an epic held by a part: the first part that needs a person), its step, its reason code and the heads of its worktrees. */
-  private async endFacts(run: RunEntity, code: string | undefined) {
-    let ended = run;
-    if (code === ERROR_CODES.SUBTASK_BLOCKED) {
-      for (const child of await this.runs.childRuns(run)) {
-        const { state, reason } = storedState(child);
-        if (waitsForSomeone(state, reason)) {
-          ended = child;
-          break;
-        }
-      }
+  /**
+   * Holds the stop of every part below a task's run in the chat of its epic's planner. The holder writes each stop once
+   * per visit, so a stop the wake-up of the part already held adds nothing, and one it missed is held here.
+   */
+  private async holdParts(run: RunEntity): Promise<void> {
+    for (const child of await this.runs.childRuns(run)) {
+      await this.holder.hold(child);
+      await this.holdParts(child);
     }
-    const worktrees = join(root(this.config), 'worktrees', ended.key);
-    // A run with no work trees yet has no heads; that is an end with no tree, not a failure of the tick.
-    const heads = await headsOf({ documents: this.documents, worktrees }, ended).then(
-      (found) => found.heads,
-      () => [],
-    );
-    return {
-      endRun: ended.key,
-      endStep: ended.currentStep,
-      endCode: storedState(ended).reason?.code ?? '',
-      endHeads: heads
-        .map(({ repo, commit }) => `${repo}=${commit}`)
-        .sort()
-        .join('\n'),
-    };
   }
 
   /** One event per question of the run, or of a run below it, that waits for the planner; the key names the run, its visit and the question. */
