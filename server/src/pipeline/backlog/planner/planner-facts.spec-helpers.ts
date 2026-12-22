@@ -7,7 +7,7 @@ import { DocumentRepository } from '../../../history/documents/document.reposito
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { RunRepository } from '../../../history/runs/run.repository';
 import type { StepEvent } from '../../../contract/steps/step-events';
-import { writeRunState } from '../../../history/run-state';
+import { writeRunState, type RunStateChange } from '../../../history/run-state';
 import { StepEventLog } from '../../../history/documents/step-event.log';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import type { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
@@ -89,6 +89,10 @@ export async function plannerFacts() {
       if (!(await runs.findRun(key))) await storeRun(runs, runs.newWaitingRun(key, null, 'owner'));
       const run = (await runs.findRun(key)) as NonNullable<Awaited<ReturnType<RunRepository['findRun']>>>;
       for (const [kind, body] of Object.entries(kinds)) await documents.putDocument(run, kind, body);
+    },
+    /** Moves a run to the state `change` gives, in the store, as the run's own writes do: no step event is written. */
+    async moveRun(key: string, change: RunStateChange): Promise<void> {
+      await runs.change(key, (row) => writeRunState(row, change));
     },
     /** A run that ended at `step` in `status`, with the summary its attempt ended with and the stored reason, when given. */
     async endRun(

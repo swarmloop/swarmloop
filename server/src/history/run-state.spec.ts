@@ -274,6 +274,19 @@ describe('deriveState of a done run', () => {
     expect(stateColumns({ ...row, endedAt: at }, { status: 'running', at }).endedAt).toBeNull();
   });
 
+  it('stamps a stopped reason with the time of its Stop, keeps it while the stop is written again, and leaves endedAt out', () => {
+    const row = { currentStep: 'implement', ownerInstance: null, activeAttempt: null, endedAt: null };
+    const reason = { code: REASON.stopped, message: stoppedWords() };
+    const stop = stateColumns(row, { status: 'stopped', reason, at: '2026-05-03T00:00:00Z' });
+    expect(JSON.parse(stop.stateReason ?? '{}')).toMatchObject({ since: '2026-05-03T00:00:00Z' });
+    expect(stop.endedAt).toBeNull();
+    const again = stateColumns(
+      { ...row, stateReason: stop.stateReason },
+      { status: 'stopped', reason, at: '2026-05-04T00:00:00Z' },
+    );
+    expect(JSON.parse(again.stateReason ?? '{}')).toMatchObject({ since: '2026-05-03T00:00:00Z' });
+  });
+
   it('clears the final figures when the run leaves done, and leaves the column out of a done write', () => {
     const row = { currentStep: 'done', ownerInstance: null, activeAttempt: null };
     for (const status of ['waiting', 'running'] as const) {

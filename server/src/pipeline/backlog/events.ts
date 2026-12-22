@@ -15,7 +15,7 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { RepositoryHost } from '../../steps/shared/git-work/repository-host';
-import { StopFacts } from '../planner/stops/stop-facts';
+import { StopFacts, stopEventOf } from '../planner/stops/stop-facts';
 import { StopHolder } from '../planner/stops/stop-holder';
 import { backlogProgress } from './progress';
 import { heldBack } from './scheduling/held-back';
@@ -92,7 +92,6 @@ export class BacklogEvents {
       facts.set(run.key, taskRunState(run));
     }
     const tasks = backlogTasks(records, active, facts);
-    const visits = await this.visits.latestVisits([...found.values()].map((run) => run.id));
     for (const record of records.filter((task) => !settled(task))) {
       const run = found.get(record.runKey ?? '');
       if (!run) continue;
@@ -101,8 +100,7 @@ export class BacklogEvents {
       await this.holdParts(run);
       const { state, reason } = storedState(run);
       if (waitsForSomeone(state, reason)) {
-        const visit = visits.get(run.id)?.id;
-        const key = `needs-person:${run.key}:${visit ?? 'none'}`;
+        const key = `needs-person:${run.key}:${stopEventOf(run)}`;
         const facts = {
           slug: record.slug,
           runKey: run.key,
@@ -124,7 +122,7 @@ export class BacklogEvents {
 
   /**
    * Holds the stop of every part below a task's run in the chat of its epic's planner. The holder writes each stop once
-   * per visit, so a stop the wake-up of the part already held adds nothing, and one it missed is held here.
+   * per event, so a stop the wake-up of the part already held adds nothing, and one it missed is held here.
    */
   private async holdParts(run: RunEntity): Promise<void> {
     for (const child of await this.runs.childRuns(run)) {

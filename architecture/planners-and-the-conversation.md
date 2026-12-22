@@ -22,7 +22,10 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A turn hands heavy reading (code, long briefs, logs, diffs) to read-only helpers and decides itself (so does every planner by default): its skill takes the shared text `Reading with a reader`: it hands the reading to the reader, reads itself only to settle a doubt, and checks a fact it acts on by its quote with one search.
 - **A stop has one holder.**
   The nearest planner holds a run that cannot go on: an epic's part is held by its epic's planner, a backlog task's run by the backlog planner, and any other run by its own planner.
-  The holder gets one stop event per run visit, and its key names that visit, so one visit sends it once.
+  The holder gets one stop event for each event of the run: each held wait it enters, each end of a failed run, and each Stop of a run.
+  The key names that event by its stamp, the `since` of the wait or of the Stop or the `endedAt` of the failed run, so each event is written once.
+  A second stop of a run before any visit is an event of its own, and the guard of rule 24 counts every such event.
+  The text of a held stop names its holder; a person's text stays for a stop a planner passed on.
   The event names the step, the code, the reason, the end of the failed step's log with how many lines were left out and where the whole is, and the heads of the repositories.
   For a part and for a run with no backlog it is a chat entry of the kind `stop`; for a backlog task's run it is the backlog event `run-needs-person`, with the same facts.
 - **The holder acts on every run it holds, its parts included, with one set of actions:** resume, replay with an instruction, amend the plan (name a file, change an item), skip, answer, or a fix task.

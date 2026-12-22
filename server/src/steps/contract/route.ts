@@ -1,9 +1,13 @@
 import type { StepName } from '../../contract/steps/steps';
-import { waitOf, waitOrFail } from '../../contract/states/waits';
+import { heldCode, waitOf, waitOrFail } from '../../contract/states/waits';
 import type { Route } from './step-contract';
 
 /** What a person does with a run that waits on them. */
 export const PERSON_ACTION = 'Fix the cause and press Resume, or press Replay to run the step again.';
+
+/** Who acts on a run its planner holds: the planner, and a person only when the planner passes the stop on. */
+export const HELD_ACTION =
+  'The planner that holds this run acts on it; a person is asked only if it passes the stop on.';
 
 interface RouteEnd {
   outcome: 'ok' | 'failed' | 'waiting';
@@ -33,11 +37,25 @@ export function routeToEnd(route: Route, exitCode?: number): RouteEnd {
   }
 }
 
+/** A text as the end of a sentence: one period, whether or not the text already ends with one. */
+export function asSentence(text: string): string {
+  return text.endsWith('.') ? text : `${text}.`;
+}
+
+/**
+ * The reason text of a run that waits on `code`: the message, then the sentence of who acts on it. A held code names its
+ * planner, a person's code says what a person does, and any other code keeps the message as it is.
+ */
+export function reasonText(code: string, message: string): string {
+  if (heldCode(code)) return `${asSentence(message)} ${HELD_ACTION}`;
+  return waitsOnPerson(code) ? `${asSentence(message)} ${PERSON_ACTION}` : message;
+}
+
 /** The route of a step that cannot go on: a wait when the code has a row in WAITS, a failure with the code otherwise. */
 export function stopRoute(code: string, message: string): Route {
   const { wait } = waitOrFail(code);
   if (!wait) return { to: 'fail', error: { code, message }, code };
-  return { to: 'wait', reason: waitsOnPerson(code) ? `${message}. ${PERSON_ACTION}` : message, code };
+  return { to: 'wait', reason: reasonText(code, message), code };
 }
 
 function end(outcome: RouteEnd['outcome'], exitCode: number, moveTo?: StepName): RouteEnd {
