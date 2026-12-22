@@ -11,7 +11,6 @@ import { PlannerOwnTurn } from './own-turn';
 import { PlannerTurns } from './turns';
 import { HeldTurn } from './stops/held-turn';
 import type { QuestionPassOn } from './question-pass-on';
-import type { VisitRepository } from '../../history/visits/visit.repository';
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
 import type { StartGate } from '../commands/start-gate';
 
@@ -322,7 +321,7 @@ describe('PlannerOwnTurn', () => {
     /** A failed run that holds its own stop in its chat, with the real held turn and turns over fake boundaries. */
     function stopSetup(visit: () => Promise<unknown>) {
       const stop: PlanChatEntry = {
-        key: 'stop:run-1:visit-1',
+        key: `stop:run-1:${AT}`,
         role: 'planner',
         kind: 'stop',
         link: 'run-1',
@@ -339,6 +338,7 @@ describe('PlannerOwnTurn', () => {
         stateReason: null,
         currentStep: 'implement',
         parentRunId: null,
+        endedAt: AT,
       } as unknown as RunEntity;
       const runs = { findRun: async () => failed } as unknown as RunRepository;
       const submit = jest.fn(async () => ({}));
@@ -353,9 +353,6 @@ describe('PlannerOwnTurn', () => {
         {
           passStop: jest.fn(),
         } as unknown as QuestionPassOn,
-        {
-          latestVisits: async (ids: string[]) => new Map(ids.map((id) => [id, { id: 'visit-1' }])),
-        } as unknown as VisitRepository,
       );
       const turns = new PlannerTurns(
         chat as unknown as PlanChatStore,

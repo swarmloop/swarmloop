@@ -13,6 +13,5 @@ export function rendererGaveUp(input: { waitedMs: number; everyMs: number; detai
   return [
     `The renderer did not answer for ${minutes(input.waitedMs)} minutes.`,
     `Tried: connecting to it again every ${minutes(input.everyMs)} minutes; the last answer was: ${input.detail}.`,
-    'Start the renderer, then Resume tries the step again.',
   ].join(' ');
 }

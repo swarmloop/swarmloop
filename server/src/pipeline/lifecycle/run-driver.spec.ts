@@ -16,6 +16,7 @@ import {
 } from '../../steps/implement/split-implement.spec-helpers';
 import { drive, installScripts } from './run-driver.spec-helpers';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
+import { HELD_ACTION } from '../../steps/contract/route';
 import { textDocument } from '../../steps/shared/visits/handoff';
 
 describe('run driver blocks', () => {
@@ -28,7 +29,7 @@ describe('run driver blocks', () => {
     );
     expect(state).toBe('waiting');
     expect(reason?.code).toBe('LOOP_LIMIT');
-    expect(reason?.message).toBe('checks ran 3 times (MAX_RETURNS); Resume starts another round');
+    expect(reason?.message).toBe(`checks ran 3 times (MAX_RETURNS). ${HELD_ACTION}`);
     expect(actions).toContain('resume');
   });
 

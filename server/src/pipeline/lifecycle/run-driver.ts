@@ -231,12 +231,7 @@ export class RunDriver {
     const following = autoContinues(step, run, visits, this.config.env.MAX_RETURNS, lastVisit);
     if (following) return { next: following };
     if (next && run) {
-      await this.guards.block(
-        run,
-        next,
-        REASON.loopLimit,
-        `${next} ran ${visits} times (MAX_RETURNS); Resume starts another round`,
-      );
+      await this.guards.block(run, next, REASON.loopLimit, `${next} ran ${visits} times (MAX_RETURNS)`);
     }
     return { end: result };
   }

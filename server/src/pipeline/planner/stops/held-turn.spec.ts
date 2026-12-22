@@ -7,9 +7,10 @@ import type { PlanConversation } from '../../../steps/shared/planning/plan-conve
 import { plannerCoreSection } from '../../../steps/shared/planning/planner-core';
 import type { CommandService } from '../../commands/command.service';
 import type { QuestionPassOn } from '../question-pass-on';
-import type { VisitRepository } from '../../../history/visits/visit.repository';
 import { HeldTurn, pendingStops } from './held-turn';
 
+const EARLIEST = '2025-12-31T23:50:00.000Z';
+const EARLIER = '2025-12-31T23:55:00.000Z';
 const AT = '2026-01-01T00:00:00.000Z';
 const LATER = '2026-01-01T00:05:00.000Z';
 
@@ -38,8 +39,8 @@ function fakeChat(entries: PlanChatEntry[]) {
   };
 }
 
-/** A run that is failed, so the planner holds it; `state` other than failed is a run the planner no longer holds. */
-const run = (key: string, state = 'failed') =>
+/** A run that is failed, so the planner holds it, and ended at `endedAt`; `state` other than failed is a run the planner no longer holds. */
+const run = (key: string, state = 'failed', endedAt = AT) =>
   ({
     id: key,
     key,
@@ -48,6 +49,7 @@ const run = (key: string, state = 'failed') =>
     stateReason: null,
     status: 'failed',
     currentStep: 'implement',
+    endedAt,
   }) as unknown as RunEntity;
 
 function setup(options: {
@@ -55,13 +57,13 @@ function setup(options: {
   visit?: 'none' | 'refused';
   submit?: () => Promise<unknown>;
   state?: string;
-  /** The visit the run's latest step ran in; the stop of visit-1 is the run's current stop by default. */
-  latest?: string;
+  /** The stamp of the event the run is in now; the stop written at AT is the run's current stop by default. */
+  event?: string;
 }) {
-  const entries = [stop('stop:part-1:visit-1')];
+  const entries = [stop(`stop:part-1:${AT}`)];
   const chat = fakeChat(entries);
   const runs = new Map([
-    ['part-1', run('part-1', options.state)],
+    ['part-1', run('part-1', options.state, options.event)],
     ['epic-1', run('epic-1', 'waiting')],
   ]);
   const visit = jest.fn(async () => {
@@ -71,8 +73,6 @@ function setup(options: {
   });
   const submit = jest.fn(options.submit ?? (async () => ({})));
   const passStop = jest.fn(async () => undefined);
-  const latest = options.latest ?? 'visit-1';
-  const visits = { latestVisits: async (ids: string[]) => new Map(ids.map((id) => [id, { id: latest }])) };
   const held = new HeldTurn(
     chat as unknown as PlanChatStore,
     { visit } as unknown as PlanConversation,
@@ -80,7 +80,6 @@ function setup(options: {
     { findRun: async (key: string) => runs.get(key) ?? null } as unknown as RunRepository,
     { submit } as unknown as CommandService,
     { passStop } as unknown as QuestionPassOn,
-    visits as unknown as VisitRepository,
   );
   return { held, entries, visit, submit, passStop, stopEntry: entries[0] };
 }
@@ -225,6 +224,19 @@ describe('HeldTurn', () => {
     );
   });
 
+  it('passes the run on at the third end of the same way when its stops sit before any visit', async () => {
+    const ends = { endRun: 'part-1', endStep: 'implement', endCode: 'STALLED', endHeads: 'web=abc' };
+    const before = (key: string) => ({ ...stop(key), state: 'taken' as const, ends });
+    const { held, submit, passStop, entries, stopEntry } = setup({});
+    stopEntry.ends = ends;
+    entries.push(before(`stop:part-1:${EARLIER}`), before(`stop:part-1:${EARLIEST}`));
+
+    await held.act('epic-1', stopEntry, { reply: 'Again.', resume: true });
+
+    expect(submit).not.toHaveBeenCalled();
+    expect(passStop).toHaveBeenCalledWith('part-1', expect.stringContaining('ended the same way a third time'));
+  });
+
   it('takes a stop whose run is no longer held, with no visit', async () => {
     const { held, visit, entries, stopEntry } = setup({ state: 'done' });
     expect(await held.ask('epic-1', stopEntry)).toBeNull();
@@ -232,8 +244,8 @@ describe('HeldTurn', () => {
     expect(entries[0].state).toBe('taken');
   });
 
-  it("takes a stop of an older visit with no visit, when the run's latest visit has a stop of its own", async () => {
-    const { held, visit, entries, stopEntry } = setup({ latest: 'visit-2' });
+  it('takes a stop of an earlier wait with no visit, when the run is in a later wait of its own', async () => {
+    const { held, visit, entries, stopEntry } = setup({ event: LATER });
     expect(await held.ask('epic-1', stopEntry)).toBeNull();
     expect(visit).not.toHaveBeenCalled();
     expect(entries[0].state).toBe('taken');

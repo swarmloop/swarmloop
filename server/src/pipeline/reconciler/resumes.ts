@@ -20,6 +20,7 @@ import { isRendererWait, rendererWords } from '../../contract/reasons/renderer-w
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import { cooldownKeys } from '../../steps/shared/limits/limit-failover';
 import { dockerWait } from '../../steps/step-error-end';
+import { reasonText } from '../../steps/contract/route';
 import type { DiskGuard } from '../housekeeping/disk-guard';
 import { RENDERER_WAIT_LIMIT_MS, rendererGaveUp, type RendererProbe } from './renderer-wait';
 import type { StallWatch } from './stall-watch';
@@ -285,7 +286,7 @@ export class ReconcilerResumes {
       writeRunState(row, {
         status: 'waiting',
         ownerPid: null,
-        reason: { code: REASON.stalled, message },
+        reason: { code: REASON.stalled, message: reasonText(REASON.stalled, message) },
         at: this.clock.iso(),
       });
     });
