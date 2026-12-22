@@ -14,7 +14,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - `screens`, when the project has pages a picture can be taken of: `build`, the optional command that builds the app before `serve` starts it, the command that serves the app in the check image on its own fixture data, its URL, the pages (each with its name, path and sizes), `schemes` (`light` and `dark`, `light` only when it is absent), how to sign in (none, a form, or a command that writes the browser's session state), `fonts` (font files of the repository) and `hosts` (outside hosts the pages may reach, never more than `PROJECT_HOSTS_ALLOW`, none by default).
   Every step reads `screens` from the run's own committed `.swarmloop.json` through the one reader, `repositoryScreens`: the screen captures of plan, implement and checks, research's pages and the browser check, so a run that changes `screens.build` or `screens.serve` is served with its own settings.
   The rest of the environment (checks, setup, image) is the one the run read from its base;
-- `design`: `rules` (the design rules file, `DESIGN.md` by default), `approval` (`person`, `planner` or `agent`) and `mockups` (the folder of approved mockups, `design/mockups/` by default).
+- `design`: `rules` (the design rules file, `DESIGN.md` by default), `approval` (`person`, `planner` or `agent`); `mockups` is accepted by the schema and read by nothing, as the two-step rule below says.
 
 A check runs:
 - a command with `paths` runs only when the change touches them.
@@ -29,34 +29,41 @@ A capture of the pages in `screens`:
   The serve command listens on an address that is reachable on that network, not on loopback alone, and the capture waits for `screens.url` to answer, within a bound that covers only the app's start (`READY_WAIT_MS`), never the build, so a slow build on a busy machine never fails the wait;
 - signs in as the config says, with values from the project's own config and fixtures only, never a real credential;
 - renders each page at each of its sizes in each scheme of `screens.schemes` through the one renderer (`RendererClient`, called by `ScreenCapture` and by the browser check below, and by no other code), with the browser's colour scheme (`prefers-color-scheme`) set for that scheme, and keeps the PNGs as files of the run, named `<name>-<width>x<height>-<scheme>.png`.
-  A mockup and a reference image are rendered the same way, at each of the page's sizes in each scheme.
+  A drawing of the plan is rendered the same way, from its HTML file of the run, at each of the page's sizes in each scheme.
   The lease of a render holds the serve container's address and the `screens.hosts` that pass `PROJECT_HOSTS_ALLOW`; a host that does not is left out and named in the capture log;
+- the renderer draws WebGL: Chromium starts with `--enable-unsafe-swiftshader`.
+  It renders only the project's own pages and the plan's drawings, in its container with no credentials and no network but the egress proxy.
+  A page marks its scene `aria-busy="true"` until the scene's first frame is drawn, and the capture already waits for it.
 - ends when the call ends: the serve container is killed and the network removed, also on failure;
 - fails as a check when a page renders and fails (the build fails, the serve command exits, the app does not answer, the sign-in fails, a font does not load, a page is refused, or a fetch or xhr request of the page to the app gets a 404 or an empty answer, which the log names by its request path, or the page still shows an element marked `aria-busy="true"` after the limit, that is, it is still loading, or the boxes of the page's landmarks still move between two animation frames after the limit): the renderer opens an app page until its network is idle and then waits until no such element is left, so a loading screen is never kept as a result; the app marks what stands for data that has not arrived (the dashboard's theme marks every skeleton); a failed capture is a failed check with its log, which holds the serve output, the sign-in, the renderer's request lines and the font failures;
 - the capture and the dashboard's browser tests judge a page by the one settled-page rule in `server/src/contract/settled/`, which runs the same checks in the same order for both.
 - is never a failure when the renderer cannot be reached: that is the docker wait with its next try, as for any container outage; the wait says the renderer did not answer, its next try asks the renderer, and a person is asked only when it has lasted an hour (`sandbox-and-network.md`).
 - keeps the log of every call, with the renderer's request lines, as a file of the run beside its images, also when the capture went through.
 
-One approved mockup per page, and a page built from it is judged against it:
-- the plan draws a page's mockup from the picture a brief brings as the approved look of the page when that picture is not attached to the task or its epic (`new` when the page has no committed mockup, `redesign` when the committed one differs).
-  A reference image does not keep the plan from drawing it.
-  A picture attached to a task or its epic as a page's approved look is that page's mockup: the plan names it in `approvedLooks`, the server refuses a name that is not such an attachment, and nobody redraws or approves it.
+Approved looks:
+- A page's look is an approved picture.
+  A person's picture is attached to the task, its epic or its backlog task, and it always comes first.
+  Nothing is drawn for a page that has a person's picture.
+  The plan names a person's picture in `approvedLooks`, the server refuses a name that is not such an attachment, and nobody redraws or approves it.
   The plan adds that page to the checked pages of the task and of each of its parts, whatever research names.
-  Its committed HTML is not rendered as a reference, and its removal is the run's own write in the mockups check.
+- Otherwise the look is one the plan drew from the brief alone and got approved as `design.approval` says.
+  The brief alone decides which pages are drawn: the plan draws a page the brief names to check that has no approved picture, and it never judges a change small.
+  A drawn picture is of the page or of a state, at each of the page's sizes in each scheme.
+  Its HTML is a file of the run beside its renders, never in the worktree.
+  The plan sees its renders and redraws until they follow the brief and the design rules, before anything is asked.
+  An answer with changes is drawn and asked again.
+- On the OK the pictures become approved looks of the run, and an epic's become approved looks of the epic, so its parts see them.
+  From then on they are judged as a person's pictures are.
+  The run that builds a page with an approved picture gives the page's fixture the data the picture shows.
   Each entry also names in `scheme` the colour scheme its picture shows, one of the schemes of `screens`; the server refuses an entry that names none or one the screens do not draw.
   `judgedLooks` judges every checked page with approved pictures against each of them, the whole page and its pieces, in the task and in its parts.
-  A picture is paired with the screenshot of its page at the page's first size in the scheme the picture shows.
-  A page with no such picture is drawn and asked as `design.approval` says.
-  A new or redesign mockup shows the page with its data at real size, and the run that builds the page gives the page's fixture exactly the mockup's data;
-- only a plan writes the mockups folder (`design.mockups`).
-  The checks step compares the run's branch with where it meets its base (the merge base with the base ref the run's prompt names, as the code review's diff reads it) and returns to implement, as a failed check named `mockups` that names each file, every change in that folder that neither the run's plan nor the plans of its parts wrote with the HTML they stored, a deleted mockup included.
-  It reads the writes through the one `ownWrites` and `foreignPaths` that the branch step's switch uses, and runs before the other checks.
-  A plan removes a mockup by naming it in `mockups` with `change: removed` and no `html`.
-  The plan visit removes the file where it writes a drawn one, nothing is rendered or asked, and the removal is the run's own write, as a drawn mockup's HTML is;
-- the look is judged, besides a page with an approved picture, only in the run that builds a page from a mockup its work drew: the run whose plan items or whose own task list the page's mockup file, while that file differs from the base of the run's root.
-  Implement and the requirements reviewer compare each screenshot of such a page with the render of its mockup at the same size and in the same scheme, by the one rule in `judgedLooks`, and every other run, the other parts of an epic included, is judged as before.
-  For such a page both images come from the one renderer.
-  An approved picture is the person's own image, which the renderer does not draw.
+- No mockup lives in the repository.
+- Every picture of a page, a piece, a state, a page the task adds or a 3D scene is held against a real screenshot from the newest checks round.
+  A page's picture as it opens is paired with the screenshot of its page at the page's first size in the picture's scheme, and a drawn picture at its own size and scheme.
+  A state is saved by the project's browser test in its check's artifacts folder as `looks/<page>/<state>-<width>x<height>-<scheme>.png`, and the entry of `approvedLooks` names its `state`.
+  A state or page screenshot the checks did not produce, and a page that the run's own `.swarmloop.json` lacks, is a failed check named `looks` that returns to implement and names the missing files.
+  A page the task adds is accepted at plan time when the plan's own items change `.swarmloop.json`, and the checks step checks it against the run's own `.swarmloop.json`.
+  Implement sees the difference in a return, and the requirements reviewer judges each picture against its screenshot.
 
 Screens are served steady, for a capture and a browser check alike: the app gets a fixed clock and seed (`SWARMLOOP_NOW`, `SWARMLOOP_SEED`) and UTC, and every browser context of the renderer has the same clock, the same seeded `Math.random`, UTC and reduced motion, so the same app is seen on every run.
 
