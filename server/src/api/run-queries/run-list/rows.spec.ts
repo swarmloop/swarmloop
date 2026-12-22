@@ -19,6 +19,7 @@ import { LiveHub } from '../../../live/live.hub';
 import { LiveWatches } from '../../../live/watch-registry';
 import type { LiveChange } from '../../../live/change';
 import { CommandService } from '../../../pipeline/commands/command.service';
+import { REASON } from '../../../contract/states/run-state';
 import { writeRunState } from '../../../history/run-state';
 import { visit } from '../../../testing/runs.spec-helpers';
 import { pageOf } from './page';
@@ -521,6 +522,29 @@ describe('RunListRows', () => {
   it('answers a watch of the active list with the runs of a fresh build', () =>
     withApp(async (app) => {
       await seedRuns(app, 40);
+      const watches = app.get(LiveWatches);
+      const told: Array<[string, unknown]> = [];
+      watches.connect({ id: 'socket', login: null, emit: (name, entry) => told.push([name, entry]) });
+      const query = { part: 'active' as const, q: '' };
+      await watches.watch('socket', 'runs', query);
+      const { runs, ...rest } = pageOf((await freshView(app)).runs, query);
+      expect(told).toEqual([['runs', { query, rows: { items: runs }, page: { view: rest } }]]);
+    }));
+
+  it('answers a watch with a change made while no socket was connected, which no read has taken yet', () =>
+    withApp(async (app) => {
+      await seedRuns(app, 10);
+      await app.get(RunListRows).read();
+      await app.get(RunRepository).change(SEEDED.open, (run) =>
+        writeRunState(run, {
+          status: 'waiting',
+          currentStep: 'implement',
+          reason: { code: REASON.loopLimit, message: 'waits for a person' },
+        }),
+      );
+      // No socket is connected, so the publish reads nothing: the change waits, marked, for the next read.
+      app.get(LiveHub).changed(runChanged(SEEDED.open));
+      await backgroundWork.settled();
       const watches = app.get(LiveWatches);
       const told: Array<[string, unknown]> = [];
       watches.connect({ id: 'socket', login: null, emit: (name, entry) => told.push([name, entry]) });
