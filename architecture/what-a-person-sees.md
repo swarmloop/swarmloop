@@ -79,8 +79,8 @@ Its screens:
 - **Backlogs:** the page of one backlog shows its milestone at a glance:
   the backlog switch of the header names the backlog, and the page holds no pill row of backlogs;
   a milestone switch with the pills of the Overview, the proposed milestones included;
-  when a task has no milestone, the switch holds a `Backlog items <n>` pill after the milestone pills and before `All milestones`, with n the tasks not merged or skipped and the URL word `milestone=items`;
-  picking it shows the heading `Backlog items` with the line `Tasks with no milestone. They start only when you start them or move them into a milestone.`, no progress card and no milestone actions, the same three sections for those tasks, and `+ Task` adds a task with no milestone;
+  when a task has no milestone, the switch holds a `Backlog items <n>` pill after the milestone pills and before `All milestones`, with n the running and waiting tasks of the scope's items block, which the server counts as a milestone's tasks are, and the URL word `milestone=items`;
+  picking it shows the heading `Backlog items`, its count the total of that block with skipped tasks left out as a milestone's count leaves them, with the line `Tasks with no milestone. They start only when you start them or move them into a milestone.`, no progress card and no milestone actions, the same three sections for those tasks, and `+ Task` adds a task with no milestone;
   in All milestones every task row names its milestone (`M8`) or `Backlog items`;
   the milestone's title and goal with three chips (the state in words, the time since the last merge, main) and its repositories, above the same milestone progress card as the Overview's (which holds the running count), which stack on a narrow area;
   the tabs `Tasks <n>` and `Planner chat`, a path segment each (`/backlogs/<name>` and `/backlogs/<name>/chat`);

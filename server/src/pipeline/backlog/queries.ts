@@ -14,8 +14,9 @@ import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { timed, type PhaseTimes } from '../../core/output/phase-times';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import type { RunEntity } from '../../history/entities';
-import { BacklogChatRepository } from '../../history/backlog/chat.repository';
+import { FigureReads } from '../../history/kept-figures/figure-reads';
 import type { BacklogChange } from '../../live/change';
+import { milestoneCosts, type MilestoneCost } from './milestone-cost';
 import { TaskFigures } from './task-figures';
 import { BacklogSummaries } from './summaries';
 import { eventViewsOf, milestoneViewOf, requirementViewsOf, rowSources, taskViewOf } from './view-rows';
@@ -38,7 +39,7 @@ interface BacklogReads {
   tasks: Awaited<ReturnType<BacklogRepository['taskRuns']>>['tasks'];
   decisions: Awaited<ReturnType<BacklogRepository['decisions']>>;
   events: Awaited<ReturnType<BacklogRepository['events']>>;
-  turnUsd: Awaited<ReturnType<BacklogChatRepository['usdByMilestone']>>;
+  costs: ReadonlyMap<number, MilestoneCost>;
   runs: ReadonlyMap<string, RunEntity>;
   figures: Awaited<ReturnType<TaskFigures['of']>>;
 }
@@ -48,7 +49,7 @@ interface BacklogReads {
 export class BacklogQueries {
   constructor(
     private readonly backlogs: BacklogRepository,
-    private readonly chat: BacklogChatRepository,
+    private readonly keptFigures: FigureReads,
     private readonly figures: TaskFigures,
     private readonly summaries: BacklogSummaries,
   ) {}
@@ -99,7 +100,10 @@ export class BacklogQueries {
     const figures = await this.figures.of(runs, memory && this.unchangedMergeRequests(memory, read?.tasks ?? []));
     if (memory) for (const [key, figure] of figures.byRun) memory.known.set(key, figure.mergeRequests);
     const sources = rowSources(backlog, milestones, runs, figures);
-    const turnUsd = wanted.length > 0 ? await this.chat.usdByMilestone(id) : new Map<number, number>();
+    const costs = await milestoneCosts(
+      this.keptFigures,
+      wanted.map((item) => item.id as number),
+    );
     return {
       ...(change.own
         ? { own: { repositories: backlog.repositories, mergeMode: backlog.mergeMode, paused: backlog.paused } }
@@ -110,7 +114,7 @@ export class BacklogQueries {
         order: await this.backlogs.taskSlugs(id),
       },
       milestones: {
-        changed: wanted.map((item) => milestoneViewOf(item, sources, { tasks: kept?.tasks ?? [], figures, turnUsd })),
+        changed: wanted.map((item) => milestoneViewOf(item, sources, { tasks: kept?.tasks ?? [], figures, costs })),
         removed: [],
         order: milestones.map((item) => String(item.number)),
       },
@@ -244,22 +248,25 @@ export class BacklogQueries {
 
   private async build(backlog: StoredBacklog, phases?: PhaseTimes): Promise<BacklogView> {
     const id = backlog.id as number;
-    const [milestones, requirements, { tasks, runs }, decisions, events, turnUsd] = await timed(phases, 'tasks', () =>
+    const [milestones, requirements, { tasks, runs }, decisions, events] = await timed(phases, 'tasks', () =>
       Promise.all([
         this.backlogs.milestones(id),
         this.backlogs.requirements(id),
         this.backlogs.taskRuns(id),
         this.backlogs.decisions(id),
         this.backlogs.events(id, BACKLOG_EVENTS_SHOWN),
-        this.chat.usdByMilestone(id),
       ]),
     );
+    const costs = await milestoneCosts(
+      this.keptFigures,
+      milestones.map((milestone) => milestone.id as number),
+    );
     const figures = await timed(phases, 'figures', () => this.figures.of(runs));
-    return this.assemble(backlog, { milestones, requirements, tasks, decisions, events, turnUsd, runs, figures });
+    return this.assemble(backlog, { milestones, requirements, tasks, decisions, events, costs, runs, figures });
   }
 
   private assemble(backlog: StoredBacklog, reads: BacklogReads): BacklogView {
-    const { milestones, requirements, tasks, decisions, events, turnUsd, runs, figures } = reads;
+    const { milestones, requirements, tasks, decisions, events, costs, runs, figures } = reads;
     const sources = rowSources(backlog, milestones, runs, figures);
     return {
       name: backlog.name,
@@ -267,7 +274,7 @@ export class BacklogQueries {
       repositories: backlog.repositories,
       mergeMode: backlog.mergeMode,
       paused: backlog.paused,
-      milestones: milestones.map((milestone) => milestoneViewOf(milestone, sources, { tasks, figures, turnUsd })),
+      milestones: milestones.map((milestone) => milestoneViewOf(milestone, sources, { tasks, figures, costs })),
       requirements: requirementViewsOf(requirements, tasks, sources.numberOf),
       tasks: tasks.map((task) => taskViewOf(task, sources)),
       decisionCount: decisions.length,

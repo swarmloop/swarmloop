@@ -80,7 +80,8 @@ export class LivePush implements OnModuleDestroy {
       // The socket left, or asked again, while the answer was worked out.
       if (this.watching.get(socket.id) === watching) {
         const figures = await this.kept.seed(query, counted, window);
-        this.send(watching, figures.answer(view, facts, backlogFacts, this.clock.now()));
+        const blockCosts = await this.backlogs.blockCostsOf(figures, backlogFacts);
+        this.send(watching, figures.answer(view, facts, backlogFacts, this.clock.now(), blockCosts));
       }
     } finally {
       this.kept.release(window);
@@ -150,7 +151,8 @@ export class LivePush implements OnModuleDestroy {
       const figures = this.kept.figures(first.query);
       const allTime = this.allTime.current(view);
       if (figures && allTime) {
-        const answer = figures.answer(view, allTime, backlogFacts, this.clock.now());
+        const blockCosts = await this.backlogs.blockCostsOf(figures, backlogFacts);
+        const answer = figures.answer(view, allTime, backlogFacts, this.clock.now(), blockCosts);
         for (const watching of [first, ...rest]) {
           this.send(watching, answer);
         }

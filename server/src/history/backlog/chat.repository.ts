@@ -222,17 +222,6 @@ export class BacklogChatRepository {
     return row ? toTurn(row) : null;
   }
 
-  /** The planner spend stored with each milestone of the backlog, by milestone id; a turn with no milestone is in none. */
-  async usdByMilestone(backlogId: number): Promise<Map<number, number>> {
-    const found = await readRows<{ milestoneId: number; usd: number | null }>(
-      this.dataSource,
-      `SELECT milestone_id AS "milestoneId", SUM(usd) AS usd FROM backlog_turns
-       WHERE backlog_id = :backlogId AND milestone_id IS NOT NULL GROUP BY milestone_id`,
-      { backlogId },
-    );
-    return new Map(found.map((row) => [row.milestoneId, Number(row.usd) || 0]));
-  }
-
   /** The backlogs that have a person's message or an event no turn has taken, in id order. */
   async backlogsWithWaitingWork(): Promise<number[]> {
     const manager = this.dataSource.manager;

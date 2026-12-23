@@ -222,9 +222,14 @@ export async function addChatSpend(manager: EntityManager, chatId: string, usd: 
   );
 }
 
+/** The scope of a milestone's figures: the one key its writers add to and its readers read. */
+export function milestoneScope(milestoneId: number): string {
+  return `milestone:${milestoneId}`;
+}
+
 /** The scopes of a figure that belongs to a backlog, and to a milestone when it has one. */
 export function scopesOf(backlogId: number, milestoneId: number | null): string[] {
-  return ['all', `backlog:${backlogId}`, ...(milestoneId === null ? [] : [`milestone:${milestoneId}`])];
+  return ['all', `backlog:${backlogId}`, ...(milestoneId === null ? [] : [milestoneScope(milestoneId)])];
 }
 
 /** The split and the scopes of a run's figures: those of its top-level run, a subtask's included. */

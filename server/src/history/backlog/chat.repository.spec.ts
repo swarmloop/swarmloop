@@ -1,7 +1,5 @@
 import { DataSource } from 'typeorm';
 import { FigureReads } from '../kept-figures/figure-reads';
-import { queryPlan } from '../database/query-plan.spec-helpers';
-import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { plannerDatabase } from '../../pipeline/backlog/planner/planner.spec-helpers';
 
 async function withPlanner(body: (db: Awaited<ReturnType<typeof plannerDatabase>>) => Promise<void>): Promise<void> {
@@ -18,24 +16,6 @@ function turn(backlogId: number, turnKey: string, status: 'running' | 'applied' 
 }
 
 describe('BacklogChatRepository', () => {
-  it('sums the planner spend by the milestone each turn stored, and leaves a turn with none out', () =>
-    withPlanner(async (db) => {
-      const id = await db.addBacklog();
-      const first = await db.backlogs.saveMilestone({
-        backlogId: id,
-        number: 1,
-        title: 'M1',
-        goal: '',
-        status: 'active',
-        createdAt: '2026-11-12T10:00:00Z',
-      });
-      await db.chat.saveTurn({ ...turn(id, 'a', 'done'), milestoneId: first.id, usd: 1.5 });
-      await db.chat.saveTurn({ ...turn(id, 'b', 'done'), milestoneId: first.id, usd: 0.25 });
-      await db.chat.saveTurn({ ...turn(id, 'c', 'done'), milestoneId: null, usd: 4 });
-
-      expect(await db.chat.usdByMilestone(id)).toEqual(new Map([[first.id as number, 1.75]]));
-    }));
-
   it('keeps the usd and tokens of a turn that a save of its row updates', () =>
     withPlanner(async (db) => {
       const id = await db.addBacklog();
@@ -44,18 +24,6 @@ describe('BacklogChatRepository', () => {
       const saved = await db.chat.saveTurn({ ...stored, status: 'done', usd: 0, tokensIn: 0, tokensOut: 0 });
       expect(saved).toMatchObject({ status: 'done', usd: 1.5, tokensIn: 7, tokensOut: 3 });
       expect(await db.chat.findTurn('a')).toMatchObject({ status: 'done', usd: 1.5, tokensIn: 7, tokensOut: 3 });
-    }));
-
-  it('answers the spend per milestone from the index of backlog, milestone and spend, not from the turns', () =>
-    withPlanner(async (db) => {
-      const id = await db.addBacklog();
-      const data = db.app.get(DataSource);
-      const { sources } = await meterDatabase(data).measure(() => db.chat.usdByMilestone(id));
-      const source = sources.find((statement) => statement.includes('FROM backlog_turns'));
-
-      const plan = await queryPlan(data, source as string, [id]);
-
-      expect(plan.indexes).toContain('IDX_backlog_turns_backlog_milestone_usd');
     }));
 
   it("keeps a person's backlog message as one person message of its backlog, once per key", () =>

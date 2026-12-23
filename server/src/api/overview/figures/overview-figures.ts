@@ -6,9 +6,6 @@ import type {
   OverviewView,
   RunsView,
 } from '../../../contract/api';
-import type { MilestoneStatus } from '../../../contract/backlog/backlog';
-import type { RunEta } from '../../../contract/views/eta';
-import { statusOf } from '../../../history/backlog/task-rows';
 import { activeMilestonesOf, type StatsTaskRow } from '../../../history/stats/milestone-tasks';
 import type { FamilyRows } from '../../../history/stats/stats.repository';
 import type { StatsTurnRow, TurnFloor } from '../../../history/stats/turns';
@@ -16,12 +13,9 @@ import { localDay } from '../../done-lately/local-day';
 import { bucketsOf } from '../../stats/counting';
 import { round } from '../../stats/groups';
 import { rangeStart } from '../../stats/stats';
-import { blockOf } from '../milestones/block';
 import { MilestoneSums } from '../milestones/milestone-sums';
-import { timeOf } from '../milestones/milestone-time';
 import { runningNow } from '../progress/running-now';
 import type { BacklogFactsRead } from '../scopes/backlog-facts';
-import { scopesOf } from '../scopes/scopes';
 import { whereWeAre } from '../progress/where-we-are';
 import { factsOf, type AllTimeFacts } from '../period/facts';
 import { periodOf, RANGE_DAYS, windowOf } from '../period/period';
@@ -37,6 +31,9 @@ import {
   type MicroBucket,
   type TurnContribution,
 } from './family-figures';
+import type { MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
+import type { CostRange } from './range-costs';
+import { answerScopes, blocksByMilestone, type BlockParts, type BlockReads } from './scope-blocks';
 import { SortedValues } from './sorted-values';
 
 /** What one full read gives: the family rows, the first run, the planner turns and the tasks of the milestones. */
@@ -119,7 +116,6 @@ export class OverviewFigures {
   private readonly turns = new Map<number, TurnContribution>();
   private readonly openTurns = new Set<number>();
   private readonly turnDays = new Map<string, { count: number; at: string }>();
-  private readonly turnUsd = new Map<number, number>();
   private readonly buckets = new Map<string, MicroBucket>();
   private readonly money = { reviewers: 0, planning: 0, code: 0, backlogPlanner: 0 };
   private readonly reasons = new Map<string, number>();
@@ -229,37 +225,9 @@ export class OverviewFigures {
     this.tasks = tasks;
   }
 
-  /**
-   * The block of each of `milestones` by id, for `now`: a milestone with no task rows gets a zero one. `etaOf` is the
-   * one milestone estimate of an active milestone; `repositoriesOf` the repository count of a backlog by its name.
-   */
-  blocksByMilestone(
-    now: number,
-    reads: {
-      milestones: readonly { id: number; status: MilestoneStatus; backlogName: string }[];
-      etaOf: (milestoneId: number) => RunEta | null;
-      repositoriesOf: (backlog: string) => number;
-    },
-  ): Map<number, OverviewBlock> {
-    const rowsOf = new Map<number, StatsTaskRow[]>();
-    for (const row of this.tasks) rowsOf.set(row.milestoneId, [...(rowsOf.get(row.milestoneId) ?? []), row]);
-    return new Map(
-      reads.milestones.map(({ id, status, backlogName }) => {
-        const rows = rowsOf.get(id) ?? [];
-        const time = timeOf({ rows, status, now, eta: status === 'active' ? reads.etaOf(id) : null });
-        return [
-          id,
-          blockOf({
-            milestoneId: id,
-            statuses: rows.map(({ taskState }) => statusOf(taskState)),
-            sum: this.milestones.of(id),
-            time,
-            turnUsd: this.turnUsd,
-            repositories: reads.repositoriesOf(backlogName),
-          }),
-        ];
-      }),
-    );
+  /** The block of each of `reads.milestones` by id, for `now`: a milestone with no task rows gets a zero one. */
+  blocksByMilestone(now: number, reads: BlockReads): Map<number, OverviewBlock> {
+    return blocksByMilestone(this.blockParts(), now, reads);
   }
 
   /** The returns kept for the family of a run: its sent-back count; 0 for a run the figures do not keep. */
@@ -269,8 +237,22 @@ export class OverviewFigures {
     return kinds ? kinds.review + kinds.checks + kinds.pipeline : 0;
   }
 
-  /** The Overview's answer for `now`: the same one a fresh count of the kept rows gives. */
-  answer(view: RunsView, allTime: AllTimeFacts, facts: BacklogFactsRead, now: number): OverviewView {
+  /** What the blocks' costs are read for: this range and its task rows. */
+  get costRange(): CostRange {
+    return { since: this.query.since, to: this.query.to, tzOffset: this.query.tzOffset, tasks: this.tasks };
+  }
+
+  /**
+   * The Overview's answer for `now`: the same one a fresh count of the kept rows gives. The milestones' blocks show
+   * `blockCosts`, their cost over the range; Where we are shows the facts' cost of the whole milestone.
+   */
+  answer(
+    view: RunsView,
+    allTime: AllTimeFacts,
+    facts: BacklogFactsRead,
+    now: number,
+    blockCosts: ReadonlyMap<number, MilestoneCost> = facts.costs,
+  ): OverviewView {
     const { range, tzOffset } = this.query;
     const instants = [...this.turnDays.values()].map(({ at }) => ({ usd: 0, finishedAt: at }));
     const window = windowOf({ firstRunAt: this.firstRunAt, turns: instants }, range, now, tzOffset);
@@ -286,7 +268,7 @@ export class OverviewFigures {
       milestones: whereWeAre(
         activeMilestonesOf(this.tasks),
         new Map(view.runs.map((run) => [run.key, run])),
-        this.turnUsd,
+        facts.costs,
       ),
       period: periodOf(counted, window, now),
       units: this.kept.units(),
@@ -298,19 +280,22 @@ export class OverviewFigures {
         backlogPlanner: backlogPlanner / MICRO,
       },
       facts: factsOf(this.firstTry, allTime),
-      scopes: this.scopesOf(view, facts, now),
+      scopes: this.scopesOf(view, facts, now, blockCosts),
     };
   }
 
   /** The scopes of the answer: the milestones' blocks from the kept sums, the one estimate from the facts. */
-  private scopesOf(view: RunsView, facts: BacklogFactsRead, now: number): OverviewScope[] {
-    const repositories = new Map(facts.backlogs.map(({ name, repositories: list }) => [name, list.length]));
-    const blocks = this.blocksByMilestone(now, {
-      milestones: facts.milestones,
-      etaOf: (id) => facts.etas.get(id) ?? null,
-      repositoriesOf: (name) => repositories.get(name) ?? 0,
-    });
-    return scopesOf({ facts, view, blocks, rows: this.tasks, now, sentBackOf: (key) => this.sentBackOf(key) });
+  private scopesOf(
+    view: RunsView,
+    facts: BacklogFactsRead,
+    now: number,
+    costs: ReadonlyMap<number, MilestoneCost>,
+  ): OverviewScope[] {
+    return answerScopes(this.blockParts(), { view, facts, now, costs, sentBackOf: (key) => this.sentBackOf(key) });
+  }
+
+  private blockParts(): BlockParts {
+    return { tasks: this.tasks, milestones: this.milestones };
   }
 
   private removeFamily(id: number): void {
@@ -340,7 +325,6 @@ export class OverviewFigures {
 
   private moveTurn(turn: TurnContribution, sign: 1 | -1): void {
     this.moveTotals(turn, sign);
-    if (turn.milestoneId !== null) this.moveCount(this.turnUsd, turn.milestoneId, (sign * turn.usd) / MICRO);
     const day = localDay(turn.finishedAt, this.query.tzOffset);
     const kept = this.turnDays.get(day) ?? { count: 0, at: turn.finishedAt };
     kept.count += sign;

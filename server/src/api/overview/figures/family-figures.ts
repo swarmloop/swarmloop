@@ -58,8 +58,6 @@ export interface MilestoneUnits {
 export interface FamilyContribution extends Contribution {
   /** The milestone of the family's top-level run; null for none. */
   milestoneId: number | null;
-  /** The family's whole step spend, subtasks included, in micro-dollars. */
-  usd: number;
   /** The returns recorded inside the window, by source. */
   kinds: ReturnKinds;
   milestoneUnits: MilestoneUnits;
@@ -75,7 +73,6 @@ export interface FamilyContribution extends Contribution {
 
 export interface TurnContribution extends Contribution {
   id: number;
-  milestoneId: number | null;
   /** The turn's whole spend, whenever it ended. */
   usd: number;
   finishedAt: string;
@@ -198,7 +195,6 @@ export function contributionOf(family: FamilyReading, query: FigureQuery): Famil
   const subtasks = family.runs.filter((one) => (one.parentRunId ?? null) !== null).length;
   return {
     milestoneId: top?.milestoneId ?? null,
-    usd: micro(sumOver([...runById.keys()], reads.usdOf)),
     kinds: kindsOf(returnsIn(loops, window)),
     milestoneUnits: milestoneUnitsOf(merged, reads),
     shape: { epics: subtasks > 0 ? 1 : 0, subtasks },
@@ -223,12 +219,11 @@ export function contributionOf(family: FamilyReading, query: FigureQuery): Famil
   };
 }
 
-/** What one backlog planner turn adds: its spend at the instant its last launch ended, and its cost for its milestone. */
+/** What one backlog planner turn adds: its spend at the instant its last launch ended. */
 export function turnContributionOf(turn: StatsTurnRow, query: FigureQuery): TurnContribution {
   const window = contributionWindow(query, spanOf([turn.finishedAt], query));
   return {
     id: turn.id,
-    milestoneId: turn.milestoneId,
     usd: micro(turn.usd),
     finishedAt: turn.finishedAt,
     buckets: bucketsInMicro({ steps: [], turns: [turn], doneRuns: [], loops: [] }, window),

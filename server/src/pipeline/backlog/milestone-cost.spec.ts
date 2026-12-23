@@ -1,22 +1,58 @@
 import { TAKES_LONGER, WAITS_FOR_YOU, type RunEta } from '../../contract/views/eta';
 import { emptyTable } from '../../eta/eta.spec-helpers';
 import { etaAfter } from '../../eta/run-eta';
-import { milestoneCost, milestoneEta, type MilestoneTask } from './milestone-cost';
+import type { FigureReads } from '../../history/kept-figures/figure-reads';
+import { milestoneCosts, milestoneEta, type MilestoneTask } from './milestone-cost';
 
-describe('milestoneCost', () => {
-  const tasks = [
-    { milestoneId: 1, usd: 3.5 },
-    { milestoneId: 1, usd: 1 },
-    { milestoneId: 2, usd: 7 },
-    { milestoneId: null, usd: 11 },
-  ];
+describe('milestoneCosts', () => {
+  const KEPT: Record<string, { taskUsd: number; plannerUsd: number }> = {
+    'milestone:1': { taskUsd: 4.5, plannerUsd: 0.5 },
+    'milestone:2': { taskUsd: 7, plannerUsd: 0 },
+    'items:9': { taskUsd: 11, plannerUsd: 0 },
+  };
+  /** A FigureReads that answers the kept totals of the scopes it is asked, and notes what it was asked. */
+  const readsOf = () => {
+    const asked: string[][] = [];
+    const reads = {
+      totals: (scopes: string[]) => {
+        asked.push(scopes);
+        return Promise.resolve(scopes.filter((scope) => scope in KEPT).map((scope) => ({ scope, ...KEPT[scope] })));
+      },
+    } as unknown as FigureReads;
+    return { reads, asked };
+  };
 
-  it('adds the planner turns stored with the milestone to its tasks, which hold their subtasks', () => {
-    expect(milestoneCost(1, tasks, new Map([[1, 0.5]]))).toEqual({ usd: 5, tasksUsd: 4.5, plannerUsd: 0.5 });
+  it("takes a milestone's cost and its tasks and planner parts from its kept totals", async () => {
+    const { reads, asked } = readsOf();
+
+    const costs = await milestoneCosts(reads, [1, 2]);
+
+    expect(costs.get(1)).toEqual({ usd: 5, tasksUsd: 4.5, plannerUsd: 0.5 });
+    expect(costs.get(2)).toEqual({ usd: 7, tasksUsd: 7, plannerUsd: 0 });
+    expect(asked).toEqual([['milestone:1', 'milestone:2']]);
   });
 
-  it('counts a turn in no milestone it was not stored with, and a backlog item in none', () => {
-    expect(milestoneCost(2, tasks, new Map([[1, 0.5]]))).toEqual({ usd: 7, tasksUsd: 7, plannerUsd: 0 });
+  it('gives the cost to a micro-dollar, as a sum of many floats is kept', async () => {
+    const reads = {
+      totals: () => Promise.resolve([{ scope: 'milestone:4', taskUsd: 0.42 * 3, plannerUsd: 0.1 + 0.2 }]),
+    };
+
+    const costs = await milestoneCosts(reads as unknown as FigureReads, [4]);
+
+    expect(costs.get(4)).toEqual({ usd: 1.56, tasksUsd: 1.26, plannerUsd: 0.3 });
+  });
+
+  it('gives zeros to a milestone with no kept totals', async () => {
+    const { reads } = readsOf();
+
+    expect((await milestoneCosts(reads, [3])).get(3)).toEqual({ usd: 0, tasksUsd: 0, plannerUsd: 0 });
+  });
+
+  it('reads nothing for no milestone', async () => {
+    const { reads, asked } = readsOf();
+
+    expect((await milestoneCosts(reads, [])).size).toBe(0);
+    expect(asked).toEqual([]);
   });
 });
 

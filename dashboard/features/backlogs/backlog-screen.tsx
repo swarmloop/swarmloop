@@ -8,8 +8,7 @@ import { BoardPlaceholder } from './first-paint';
 import { BacklogHeading } from './head/backlog-heading';
 import { MilestoneHead } from './head/milestone-head';
 import { useMilestoneWord } from './head/use-milestone-word';
-import { backlogItems } from './milestones/backlog-items';
-import { milestonesByNumber } from './milestones/milestone-words';
+import { milestonesByNumber, shownTaskCount } from './milestones/milestone-words';
 import { useBacklog } from './data/use-backlog';
 import type { TaskSelection } from './tasks/section-tasks';
 import { useBacklogFigures, usePanelPage, useSidePanel } from '../shell';
@@ -35,12 +34,12 @@ export function BacklogScreen({ name }: { name: string }): ReactElement {
   usePanelPage({ backlog: name, task: null });
   const entry = figures?.backlogs.find((item) => item.backlog === name) ?? null;
   const milestones = milestonesByNumber(entry);
-  const itemCounts = backlogItems(view);
+  const items = entry?.scope.items ?? null;
   const {
     pick,
     items: selectedItems,
     setMilestone,
-  } = useMilestoneWord(milestones, entry?.scope.activeMilestone ?? null, itemCounts !== null);
+  } = useMilestoneWord(milestones, entry?.scope.activeMilestone ?? null, items !== null);
   // The Planner panel opens by itself only on the first visit, when the backlog has no tasks to show.
   const decided = useRef<string | null>(null);
   const empty = view !== null && view.tasks.length === 0;
@@ -66,7 +65,7 @@ export function BacklogScreen({ name }: { name: string }): ReactElement {
   const scope = { ...entry.scope, milestones };
   const owner = login !== null && login === view.owner;
   const shown: TaskSelection = selectedItems ? 'items' : (pick?.number ?? 'all');
-  const shownCount = itemCounts !== null && selectedItems ? itemCounts.total : (pick?.block ?? scope.all).tasks.total;
+  const shownCount = shownTaskCount(scope, pick, selectedItems);
   return (
     <Box sx={PAGE_SX}>
       <MilestoneHead
@@ -76,7 +75,7 @@ export function BacklogScreen({ name }: { name: string }): ReactElement {
         owner={owner}
         login={login}
         onView={onView}
-        items={itemCounts}
+        items={items}
         itemsPicked={selectedItems}
         onSelect={setMilestone}
       />

@@ -14,7 +14,7 @@
       "blocked": 1,
       "cost": {
         "plannerUsd": 0.25,
-        "tasksUsd": 1.7599999999999998,
+        "tasksUsd": 1.76,
         "usd": 2.01
       },
       "merged": 0,
@@ -2509,6 +2509,12 @@
         }
       },
       "backlog": "swarmloop",
+      "items": {
+        "merged": 0,
+        "running": 0,
+        "total": 1,
+        "waiting": 1
+      },
       "lastMergeAt": "2026-11-30T10:00:00Z",
       "main": {
         "green": 0,
@@ -2699,6 +2705,12 @@
         }
       },
       "backlog": null,
+      "items": {
+        "merged": 0,
+        "running": 0,
+        "total": 1,
+        "waiting": 1
+      },
       "lastMergeAt": "2026-11-30T10:00:00Z",
       "main": {
         "green": 0,

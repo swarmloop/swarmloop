@@ -4,9 +4,9 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import type { OverviewMilestonePick, OverviewScope } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
+import type { StatusCounts } from '@contract/steps/status-counts';
 import { MilestoneHeading } from '../../../components/ui/milestone/heading';
 import { MilestoneProgress } from '../../../components/ui/milestone/progress';
-import type { BacklogItems } from '../milestones/backlog-items';
 import { MilestoneActions } from './milestone-actions';
 
 interface MilestoneHeadProps {
@@ -18,7 +18,7 @@ interface MilestoneHeadProps {
   login: string | null;
   onView: (view: BacklogView) => void;
   /** The tasks with no milestone, or null when there are none; they get the Backlog items pill. */
-  items: BacklogItems | null;
+  items: StatusCounts | null;
   itemsPicked: boolean;
   onSelect: (selection: number | 'all' | 'items') => void;
 }
@@ -37,7 +37,9 @@ export function MilestoneHead({
 }: MilestoneHeadProps): ReactElement {
   const block = pick?.block ?? scope.all;
   const itemsPill =
-    items === null ? undefined : { count: items.open, selected: itemsPicked, onSelect: () => onSelect('items') };
+    items === null
+      ? undefined
+      : { count: items.running + items.waiting, selected: itemsPicked, onSelect: () => onSelect('items') };
   return (
     <Box className="backlog-heading">
       <MilestoneHeading scope={scope} pick={pick} onSelect={onSelect} items={itemsPill} />
