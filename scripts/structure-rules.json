@@ -54,6 +54,11 @@
     },
     {
       "include": "server/src/",
+      "exclude": "^server/src/integrations/|^server/src/config/env/env\\.schema\\.ts$|^server/src/history/migrations/|^server/src/testing/|\\.spec(-helpers)?\\.ts$|/fixtures?/|\\.expected\\.json$",
+      "pattern": "[Cc][Ll][Aa][Uu][Dd][Ee]|[Aa][Nn][Tt][Hh][Rr][Oo][Pp][Ii][Cc]|[Cc][Oo][Dd][Ee][Xx]|[Jj][Ii][Rr][Aa]|[Aa][Tt][Ll][Aa][Ss][Ss][Ii][Aa][Nn]|[Cc][Oo][Nn][Ff][Ll][Uu][Ee][Nn][Cc][Ee]|\\bCursor|CURSOR|'cursor'|'\\.cursor'"
+    },
+    {
+      "include": "server/src/",
       "exclude": "^server/src/git/naming/|^server/src/testing/|\\.spec(-helpers)?\\.ts$",
       "pattern": "feature/|feat\\(|renderTemplate\\("
     },
