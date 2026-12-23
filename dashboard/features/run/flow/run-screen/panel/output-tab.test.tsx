@@ -224,7 +224,10 @@ describe('OutputTab', () => {
       detail();
 
       expect(await screen.findByText('latest visit line')).toBeInTheDocument();
-      expect(getRunLogPage).toHaveBeenCalledWith('run-1', 'implement', 'att-2', { size: LOG_CHUNK });
+      expect(getRunLogPage).toHaveBeenCalledWith('run-1', 'implement', 'att-2', {
+        size: LOG_CHUNK,
+        messages: true,
+      });
     });
 
     it('loads the bytes before the first loaded ones when the log is scrolled to the top', async () => {
@@ -235,6 +238,7 @@ describe('OutputTab', () => {
       expect(getRunLogPage).toHaveBeenLastCalledWith('run-1', 'implement', 'att-2', {
         before: 60_000,
         size: LOG_CHUNK,
+        messages: true,
       });
     });
 
@@ -246,7 +250,10 @@ describe('OutputTab', () => {
       await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: '1' }));
 
       expect(await screen.findByText('first visit line')).toBeInTheDocument();
-      expect(getRunLogPage).toHaveBeenLastCalledWith('run-1', 'implement', 'att-1', { size: LOG_CHUNK });
+      expect(getRunLogPage).toHaveBeenLastCalledWith('run-1', 'implement', 'att-1', {
+        size: LOG_CHUNK,
+        messages: true,
+      });
     });
   });
 
