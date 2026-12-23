@@ -14,6 +14,9 @@ import type {
 import { ClaudeConnection } from './connection';
 import type { LimitHit } from '../runtime-limit';
 import type { FinalUsage } from '../runtime-usage';
+import { readJsonStreamLine } from '../json-stream-line';
+import type { StreamPiece } from '../runtime-stream';
+import { countShellEdits } from './shell-edits';
 import { CLAUDE_LIMITS } from './limit';
 import { claudeFinalUsage } from './final-usage';
 import { claudePaidUse } from './paid-use';
@@ -141,6 +144,14 @@ export class ClaudeRuntime extends AbstractAgentRuntime {
 
   finalUsage(line: string): FinalUsage | null {
     return claudeFinalUsage(line);
+  }
+
+  readStreamLine(line: string): StreamPiece | null {
+    return readJsonStreamLine(line);
+  }
+
+  override countShellEdits(output: string): number {
+    return countShellEdits(output);
   }
 
   credential(keys: RuntimeKeys): { name: string; value: string } {

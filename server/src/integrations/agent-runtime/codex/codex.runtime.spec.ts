@@ -12,6 +12,14 @@ describe('CodexRuntime', () => {
     expect(runtime.planModeHasPlanTool).toBe(false);
   });
 
+  it('counts no shell edits, whatever the stream holds', () => {
+    const bash = JSON.stringify({
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: "sed -i 's/a/b/' a.ts" } }] },
+    });
+    expect(runtime.countShellEdits(bash)).toBe(0);
+  });
+
   it('has no helpers and launches a print the same with one', () => {
     const input = { model: 'm', prompt: 'p', mounts, resumeChatId: null, tools: 'plan' as const };
     expect(runtime.hasHelpers).toBe(false);

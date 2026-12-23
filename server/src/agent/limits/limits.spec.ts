@@ -9,11 +9,12 @@ import {
   shouldResume,
 } from './limits';
 import { withRetries } from '../../integrations/http';
-import { readStreamLine } from '../stream/stream';
+import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { reviewDefinition } from '../../agent-result/definitions/review';
 import { readResult } from '../../agent-result/read-result';
 import { resultAnswer } from '../../testing/result-answer';
 
+const claude = runtimeFor('claude');
 const quality = reviewDefinition('quality');
 const accepted = (text: string): boolean => readResult(quality, text).ok;
 const BLOCK = resultAnswer('notes', { decision: 'return', review: 'notes', summary: ['notes'] });
@@ -21,7 +22,7 @@ const BLOCK = resultAnswer('notes', { decision: 'return', review: 'notes', summa
 function watched(output: string, answered: ((text: string) => boolean) | undefined = accepted): boolean {
   let state: DecisionWatch = { text: '', locked: false };
   for (const line of output.split(/\r?\n/)) {
-    state = noteDecision(state, readStreamLine(line));
+    state = noteDecision(state, claude.readStreamLine(line));
   }
   return hasModelDecision(state, answered);
 }

@@ -2,6 +2,8 @@ import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import type { Effort } from '../../../contract/steps/effort';
 import type { LimitHit } from '../runtime-limit';
 import type { FinalUsage } from '../runtime-usage';
+import { readJsonStreamLine } from '../json-stream-line';
+import type { StreamPiece } from '../runtime-stream';
 import { AbstractAgentRuntime } from '../abstract-agent-runtime';
 import type { AgentPrintInput, EffortLaunch, PromptCache, RuntimeKeys } from '../agent-runtime';
 import { syncChatMode } from './chat-mode';
@@ -42,6 +44,10 @@ export class CursorRuntime extends AbstractAgentRuntime {
 
   finalUsage(line: string): FinalUsage | null {
     return cursorFinalUsage(line);
+  }
+
+  readStreamLine(line: string): StreamPiece | null {
+    return readJsonStreamLine(line);
   }
 
   secrets(keys: RuntimeKeys): string[] {

@@ -13,6 +13,7 @@ import type {
 } from './agent-runtime';
 import { classifyLimit, type LimitHit, type LimitInput, type LimitRule } from './runtime-limit';
 import { classifyOutage, type ModelHostOutage, type OutageRule } from './runtime-outage';
+import type { StreamPiece } from './runtime-stream';
 import type { FinalUsage } from './runtime-usage';
 
 export abstract class AbstractAgentRuntime implements AgentRuntime {
@@ -44,6 +45,13 @@ export abstract class AbstractAgentRuntime implements AgentRuntime {
   abstract paidUseLimit(line: string): LimitHit | null;
 
   abstract finalUsage(line: string): FinalUsage | null;
+
+  abstract readStreamLine(line: string): StreamPiece | null;
+
+  /** A CLI whose stream has no shell-edit tool calls counts none. */
+  countShellEdits(_output: string): number {
+    return 0;
+  }
 
   classifyOutage(input: LimitInput): ModelHostOutage | null {
     return classifyOutage(this.outages, this.modelHost, input);

@@ -4,6 +4,7 @@ import type { Clock } from '../../core/clock';
 import type { LimitHit, LimitInput } from './runtime-limit';
 import type { ModelHostOutage } from './runtime-outage';
 import type { RuntimeName } from './runtime-name';
+import type { StreamPiece } from './runtime-stream';
 import type { FinalUsage } from './runtime-usage';
 
 export type { RuntimeName };
@@ -95,6 +96,10 @@ export interface AgentRuntime {
    * reports none. The lines before it only give the live figures; the CLI's final usage replaces them.
    */
   finalUsage(line: string): FinalUsage | null;
+  /** What one line of this CLI's stream says, or null when the line is not a stream event. */
+  readStreamLine(line: string): StreamPiece | null;
+  /** How many times the agent changed files through the shell, in the stream a launch wrote. 0 for a CLI whose stream has no such calls. */
+  countShellEdits(output: string): number;
   /**
    * The model host the launch could not reach after the CLI's own retries, or null. An answer, an answer without a result block, a
    * usage limit, an auth or billing error give null.

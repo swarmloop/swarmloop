@@ -12,6 +12,14 @@ describe('CursorRuntime', () => {
     expect(runtime.displayName).toBe('Cursor');
   });
 
+  it('counts no shell edits, whatever the stream holds', () => {
+    const bash = JSON.stringify({
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: "sed -i 's/a/b/' a.ts" } }] },
+    });
+    expect(runtime.countShellEdits(bash)).toBe(0);
+  });
+
   it('sets the stored chat mode before a resumed launch', () => {
     const root = mkdtempSync(join(tmpdir(), 'cursor-resume-'));
     try {

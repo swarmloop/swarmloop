@@ -4,6 +4,8 @@ import type { Clock } from '../../../core/clock';
 import type { Effort } from '../../../contract/steps/effort';
 import type { LimitHit } from '../runtime-limit';
 import type { FinalUsage } from '../runtime-usage';
+import type { StreamPiece } from '../runtime-stream';
+import { readCodexStreamLine } from './stream-line';
 import { AbstractAgentRuntime } from '../abstract-agent-runtime';
 import type { AgentPrintInput, EffortLaunch, PromptCache, EgressCredential, RuntimeKeys } from '../agent-runtime';
 import { CodexAuthStore, codexAuthDeps } from './auth';
@@ -47,6 +49,10 @@ export class CodexRuntime extends AbstractAgentRuntime {
 
   finalUsage(line: string): FinalUsage | null {
     return codexFinalUsage(line);
+  }
+
+  readStreamLine(line: string): StreamPiece | null {
+    return readCodexStreamLine(line);
   }
 
   secrets(keys: RuntimeKeys): string[] {

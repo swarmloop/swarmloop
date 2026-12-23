@@ -67,6 +67,24 @@ describe('combineAgentResults', () => {
     const combined = combineAgentResults([agent({}), agent({ exitCode: 143, signal: 'SIGTERM' })]);
     expect(combined?.signal).toBe('SIGTERM');
   });
+
+  it('sums the shell edits of the launches', () => {
+    const combined = combineAgentResults([
+      agent({ output: 'one', shellEdits: 2 }),
+      agent({ output: 'two', shellEdits: 1 }),
+      agent({ output: 'three' }),
+    ]);
+    expect(combined?.shellEdits).toBe(3);
+  });
+
+  it('does not count the edits of a launch whose output a later launch covers', () => {
+    const combined = combineAgentResults([
+      agent({ output: 'first', shellEdits: 2 }),
+      agent({ output: 'first\nsecond', shellEdits: 3 }),
+    ]);
+    expect(combined?.output).toBe('first\nsecond');
+    expect(combined?.shellEdits).toBe(3);
+  });
 });
 
 describe('refusedWrite', () => {

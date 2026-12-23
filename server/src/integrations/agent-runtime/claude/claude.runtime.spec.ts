@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import {
   CLAUDE_OAUTH_PLACEHOLDER,
@@ -6,9 +8,42 @@ import {
   claudeDisallowedTools,
 } from './claude.runtime';
 
+const RECORDED = readFileSync(join(__dirname, 'stream.recorded.jsonl'), 'utf8').trim().split('\n');
+
 describe('ClaudeRuntime', () => {
   const runtime = new ClaudeRuntime();
   const mounts = [{ containerPath: '/work/demo' }];
+
+  describe('reading a recorded stream', () => {
+    const pieces = RECORDED.map((line) => runtime.readStreamLine(line));
+
+    it('takes the chat id of the first line', () => {
+      expect(pieces[0]?.chatId).toBe('chat-rec-1');
+    });
+
+    it('reads a rate limit event as no usage, no text and no result', () => {
+      for (const piece of pieces.filter((_, index) => index === 1 || index === 2)) {
+        expect(piece).toMatchObject({ tokensIn: null, tokensOut: null, text: null, result: false });
+      }
+    });
+
+    it('reads the assistant line as the finished message', () => {
+      expect(pieces[3]).toMatchObject({ finalMessage: true, text: 'Done.' });
+    });
+
+    it('reads the result line as the end of the process', () => {
+      expect(pieces[4]).toMatchObject({ result: true, stops: true, text: 'Done.' });
+    });
+  });
+
+  it('counts the shell edits of a stream', () => {
+    const bash = (command: string): string =>
+      JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', name: 'Bash', input: { command } }] },
+      });
+    expect(runtime.countShellEdits([bash("sed -i 's/a/b/' a.ts"), bash('npm test')].join('\n'))).toBe(1);
+  });
 
   it('says whether its plan mode has a plan tool', () => {
     expect(runtime.planModeHasPlanTool).toBe(false);

@@ -3,7 +3,8 @@ import type { FinalUsage } from '../../integrations/agent-runtime/runtime-usage'
 import { sinceRecorded, type ChatUsage } from '../stream/since-recorded';
 import { FinalTally, priceFinal } from '../stream/final-usage';
 import { type PricedRequest, RequestLedger } from '../stream/request-usage';
-import { readStreamLine, type StreamPiece, takeAnswer } from '../stream/stream';
+import type { StreamPiece } from '../../integrations/agent-runtime/runtime-stream';
+import { takeAnswer } from '../stream/stream';
 import { addGuessedLine, emptyUsageGuess } from '../stream/guess';
 
 interface AttemptBilling {
@@ -13,6 +14,8 @@ interface AttemptBilling {
   prior: ChatUsage;
   /** The launch's final usage that one stream line reports, as its runtime reads it, or null. */
   finalUsage: (line: string) => FinalUsage | null;
+  /** What one stream line says, as its runtime reads it, or null when the line is not a stream event. */
+  readStreamLine: (line: string) => StreamPiece | null;
   /** Tells this launch's synthetic request ids from those of the other launches of one call. */
   idPrefix?: string;
 }
@@ -57,7 +60,7 @@ export class AttemptMeter {
 
   /** Notes the decision in one complete stream line. Returns the parsed piece, or null when the line is not a stream event. */
   ingest(line: string): StreamPiece | null {
-    const piece = readStreamLine(line);
+    const piece = this.billing.readStreamLine(line);
     this.decision = noteDecision(this.decision, piece);
     const final = piece ? this.billing.finalUsage(line) : null;
     if (piece && final) {
@@ -95,7 +98,7 @@ export class AttemptMeter {
   /** Applies the trailing partial line after the process has exited. */
   flush(buffer: string): void {
     if (buffer !== '') {
-      this.decision = noteDecision(this.decision, readStreamLine(buffer));
+      this.decision = noteDecision(this.decision, this.billing.readStreamLine(buffer));
     }
   }
 
@@ -204,7 +207,7 @@ export class AttemptMeter {
     }
   }
 
-  /** A result line holds the session's totals, or the visit's own usage when it reports that apart. A Codex turn is always its own. */
+  /** A result line holds the session's totals, or the visit's own usage when it reports that apart. A turn that reports its own usage is always its own. */
   private noteResultUsage(piece: StreamPiece): void {
     if (!piece.result || piece.addUsage) {
       return;

@@ -1,9 +1,7 @@
+import type { StreamPiece } from '../../integrations/agent-runtime/runtime-stream';
+
 /** What one stream line adds to a usage guess. A stream piece has these fields. */
-interface GuessedLine {
-  guessKind: 'user' | 'output' | 'tool-result' | 'none';
-  guessedIn: number;
-  guessedOut: number;
-}
+type GuessedLine = Pick<StreamPiece, 'guessKind' | 'guessedIn' | 'guessedOut'>;
 
 interface UsageGuess {
   context: number;
@@ -12,7 +10,7 @@ interface UsageGuess {
   replay: boolean;
 }
 
-/** Cursor only puts usage on the result line. Live spend counts each model round until that line arrives. */
+/** A stream that reports usage only on its result line: live spend counts each model round until that line arrives. */
 export function emptyUsageGuess(): UsageGuess {
   return { context: 0, tokensIn: 0, tokensOut: 0, replay: false };
 }
@@ -36,50 +34,4 @@ export function addGuessedLine(state: UsageGuess, piece: GuessedLine): void {
     state.tokensOut += piece.guessedOut;
     state.context += piece.guessedOut;
   }
-}
-
-/** `text` is the message text of the record, which the stream reader finds. */
-export function guessLineTokens(
-  record: Record<string, unknown>,
-  text: string | null,
-): { kind: GuessedLine['guessKind']; tokensIn: number; tokensOut: number } {
-  if (record.type === 'thinking') {
-    return { kind: 'output', tokensIn: 0, tokensOut: tokensOf(typeof record.text === 'string' ? record.text : '') };
-  }
-  if (record.type === 'assistant') {
-    return { kind: 'output', tokensIn: 0, tokensOut: tokensOf(text ?? '') };
-  }
-  if (record.type === 'user') {
-    return { kind: 'user', tokensIn: tokensOf(text ?? ''), tokensOut: 0 };
-  }
-  if (record.type === 'tool_call') {
-    const { args, result } = toolParts(record);
-    if (record.subtype === 'completed') {
-      return { kind: 'tool-result', tokensIn: tokensOf(result), tokensOut: 0 };
-    }
-    return { kind: 'output', tokensIn: 0, tokensOut: tokensOf(args) };
-  }
-  return { kind: 'none', tokensIn: 0, tokensOut: 0 };
-}
-
-function toolParts(record: Record<string, unknown>): { args: unknown; result: unknown } {
-  const call = record.tool_call;
-  if (!call || typeof call !== 'object') {
-    return { args: null, result: null };
-  }
-  for (const body of Object.values(call as Record<string, unknown>)) {
-    if (body && typeof body === 'object') {
-      const item = body as { args?: unknown; result?: unknown };
-      return { args: item.args ?? null, result: item.result ?? null };
-    }
-  }
-  return { args: null, result: null };
-}
-
-function tokensOf(value: unknown): number {
-  if (value === null || value === undefined) {
-    return 0;
-  }
-  const text = typeof value === 'string' ? value : JSON.stringify(value);
-  return text.length === 0 ? 0 : Math.ceil(text.length / 4);
 }
