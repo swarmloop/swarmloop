@@ -1,19 +1,14 @@
 import type { EnvironmentConfig, ScreensConfig } from '../../../environment/image/manifest-types';
 import { screenSchemes } from '../../../environment/project/screens-schema';
-import { picturedPages } from '../../shared/screens/approved-looks';
 import { checkedPages } from '../../shared/screens/checked-pages';
 import { designFiles } from '../../shared/screens/design-files';
 
 /**
- * The pages the plan draws: the pages the brief checks, minus those that already have an approved picture of the run
- * or of an epic above it, which a part takes as its look.
+ * The pages the plan draws: the pages the brief checks, minus those that already have an approved look: a picture of the
+ * run or of an epic above it, which a part takes as its look. `looks` are the approved looks of the run and of the epics above.
  */
-export async function pagesToDraw(
-  checkPages: string[],
-  run: { key: string; parentRunId?: number | null },
-  deps: Parameters<typeof picturedPages>[1],
-): Promise<string[]> {
-  const pictured = new Set(await picturedPages(run, deps));
+export function pagesToDraw(checkPages: string[], looks: { page: string }[]): string[] {
+  const pictured = new Set(looks.map((look) => look.page));
   return checkPages.filter((page) => !pictured.has(page));
 }
 
@@ -37,6 +32,16 @@ export function drawingPromptLines(input: {
     'A drawing is an HTML file of the run beside its renders, never a file of the repository; only its renders are pictures.',
     'The plan lists the fixture files of each page in the items that build it, so the fixture holds the data the picture shows.',
     'A canvas or WebGL scene keeps aria-busy="true" until its first frame is drawn, and then clears it.',
+  ];
+}
+
+/** The line that tells the plan agent which pages the run checks, and that it adds none; none for a project without screens. */
+export function checkedPageLines(environment: EnvironmentConfig | undefined, checkPages: string[]): string[] {
+  if (!environment?.screens) return [];
+  return [
+    checkPages.length === 0
+      ? 'This run checks no page: nothing is captured.'
+      : `This run checks these pages: ${checkPages.join(', ')}. Do not add a page the brief did not ask for; a split task that changes one names it in its description as a page to check.`,
   ];
 }
 

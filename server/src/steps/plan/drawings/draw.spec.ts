@@ -33,6 +33,12 @@ describe('drawingErrors', () => {
     expect(drawingErrors(result, ['overview'])).toHaveLength(1);
   });
 
+  it('refuses a drawing of a checked page that the same result names as an approved look of its own', () => {
+    const look = { page: 'overview', picture: '/work/brief/attachments/look.png', scheme: 'light' as const };
+    const result = { drawings: [{ page: 'overview', html: HTML }], approvedLooks: [look] };
+    expect(drawingErrors(result, ['overview'])).toEqual([expect.stringContaining('"overview"')]);
+  });
+
   it('refuses nothing for a result with no drawings', () => {
     expect(drawingErrors({}, [])).toEqual([]);
   });

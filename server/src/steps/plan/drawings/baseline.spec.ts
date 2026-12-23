@@ -2,10 +2,10 @@ import { captureBaseline } from './baseline';
 import { drawingRenderIn } from './drawings.spec-helpers';
 
 const OVERVIEW = [
-  '/work/brief/images/plan/7/overview-20x10-light.png',
-  '/work/brief/images/plan/7/overview-20x10-dark.png',
-  '/work/brief/images/plan/7/overview-390x844-light.png',
-  '/work/brief/images/plan/7/overview-390x844-dark.png',
+  '/work/brief/images/plan/baseline/overview-20x10-light.png',
+  '/work/brief/images/plan/baseline/overview-20x10-dark.png',
+  '/work/brief/images/plan/baseline/overview-390x844-light.png',
+  '/work/brief/images/plan/baseline/overview-390x844-dark.png',
 ];
 
 describe('captureBaseline', () => {
@@ -15,13 +15,13 @@ describe('captureBaseline', () => {
       const { paths, failure } = await captureBaseline(render, ['overview', 'settings']);
       expect(failure).toBeNull();
       expect(capture.pageCalls).toEqual([
-        expect.objectContaining({ step: 'plan', round: '7', pages: ['overview', 'settings'] }),
+        expect.objectContaining({ step: 'plan', round: 'baseline', pages: ['overview', 'settings'] }),
       ]);
       expect([...paths].sort()).toEqual(
         [
           ...OVERVIEW,
-          '/work/brief/images/plan/7/settings-20x10-light.png',
-          '/work/brief/images/plan/7/settings-20x10-dark.png',
+          '/work/brief/images/plan/baseline/settings-20x10-light.png',
+          '/work/brief/images/plan/baseline/settings-20x10-dark.png',
         ].sort(),
       );
     } finally {
@@ -29,7 +29,7 @@ describe('captureBaseline', () => {
     }
   });
 
-  it('makes no second capture in the same round and returns the same paths', async () => {
+  it('makes no second capture in the same visit and returns the same paths', async () => {
     const { render, capture, remove } = drawingRenderIn();
     try {
       const first = await captureBaseline(render, ['overview']);
@@ -42,13 +42,13 @@ describe('captureBaseline', () => {
     }
   });
 
-  it('captures again in a new round', async () => {
+  it('makes no capture in a later visit of the run, since the page as it is now does not change', async () => {
     const { render, capture, remove } = drawingRenderIn();
     try {
-      await captureBaseline(render, ['overview']);
-      const next = await captureBaseline({ ...render, round: '8' }, ['overview']);
-      expect(capture.pageCalls).toHaveLength(2);
-      expect(next.paths).toEqual(expect.arrayContaining(OVERVIEW.map((path) => path.replace('/7/', '/8/'))));
+      const first = await captureBaseline(render, ['overview']);
+      const later = await captureBaseline({ ...render, round: '8' }, ['overview']);
+      expect(capture.pageCalls).toHaveLength(1);
+      expect(later).toEqual(first);
     } finally {
       remove();
     }

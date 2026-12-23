@@ -214,57 +214,88 @@ describe('the planner prompts that carry the rule', () => {
 });
 
 describe('the plan skill, Screens', () => {
-  it('draws a mockup only for a project with screens', () => {
+  const design = readFileSync(join(__dirname, '../../../../skills/plan/design.md'), 'utf8');
+
+  it('keeps the Screens section for a project with screens only', () => {
     expect(raw.indexOf('## Screens')).toBeLessThan(raw.indexOf('## Split'));
     const without = skillPrompt('plan', '{}', ['api'], [], [], { split: true });
     expect(without).not.toContain('## Screens');
     expect(without).toContain('## Split');
     for (const split of [false, true]) {
       const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split, screens: true });
-      expect(prompt).toContain('draw one: a single HTML file that follows the project');
-      expect(prompt).toContain('List the mockup file in the `files` of the plan items');
+      expect(prompt).toContain('## Screens');
+      expect(prompt).toContain('an entry of `drawings` in your result');
+      expect(prompt).toContain('/work/brief/skills/plan/design.md');
     }
   });
 
-  describe('one approved mockup per page', () => {
+  describe('the pictures of the pages to draw', () => {
     const screens = raw.split(/^## Screens$/m)[1]?.split(/^## Split$/m)[0] ?? '';
 
-    it('draws the mockup of a page from the approved picture of a brief, whatever reference images there are', () => {
-      expect(screens).toContain("draw that page's mockup from the picture");
+    it('draws only the listed pages with no approved picture, and nothing for a person picture', () => {
+      expect(screens).toContain('the checked pages with no approved picture');
       expect(screens).toContain(
-        '`new` when the page has no committed mockup, `redesign` when the committed mockup differs',
+        "A picture the person attached to the task, its epic or its backlog task is a page's approved look: nothing is drawn for that page",
       );
-      expect(screens).not.toContain("among the run's reference images");
     });
 
-    it('takes an attached picture as the mockup of its page, named in approvedLooks, with nothing drawn or asked', () => {
-      expect(screens).toContain(
-        "A picture the person attached to the task or its epic as a page's approved look is that page's mockup.",
-      );
-      expect(screens).toContain('Name it with its page in `approvedLooks`, by its path in the Attachments section.');
-      expect(screens).toContain('Draw no mockup for that page and ask no one to approve it.');
-      expect(screens).not.toContain('it is approved as any drawn mockup is');
+    it('names every approved picture of a page in approvedLooks, one entry each', () => {
+      expect(screens).toContain('gets one entry in `approvedLooks` for each');
     });
 
-    it('removes a committed mockup by naming it with change removed and no html', () => {
-      expect(screens).toContain("with the screen's name, `change: removed` and no `html`");
+    it('gives each drawing as page, state and html, never as a file of the repository', () => {
+      expect(screens).toContain('`html` is one HTML file that draws it');
+      expect(screens).toContain('never a file of the repository');
     });
 
-    it('draws a mockup with its data at real size, and asks the planner when the brief names none', () => {
-      expect(screens).toContain('the most entries each list on it shows and the longest texts');
+    it('starts from the page as it is now and draws the data at real size', () => {
+      expect(screens).toContain('starts from the page as it is now');
+      expect(screens).toContain('the most entries each list on the page shows and the longest texts');
       expect(screens).toContain('ask your planner through `questions` (a part: `question`) before you draw');
     });
 
-    it('shows the same thing with the same data in every mockup of one plan', () => {
-      expect(screens).toContain('The mockups you draw in one plan show the same thing with the same data');
+    it('lists the fixture files of the page in the items that build it', () => {
+      expect(screens).toContain("List the page's fixture files in the `files` of the plan items that build the page");
     });
 
-    it('lists the fixture files of the page with the mockup file in the items that build the screen', () => {
-      expect(screens).toContain("list the page's fixture files there too");
+    it('sees its renders, redraws them, and sends the final result without drawings when they follow the brief', () => {
+      expect(screens).toContain('Your renders come back to you in your next message');
+      expect(screens).toContain('send the final result without `drawings` when all of them follow them');
     });
 
-    it('says only a plan writes the mockups folder', () => {
-      expect(screens).toContain('only a plan writes the mockups folder');
+    it('sends no change, judges no small change and removes no picture', () => {
+      expect(screens).toContain(
+        'Do not send `change` for a drawing, do not judge whether a change is small, and do not remove a picture.',
+      );
+      expect(screens).not.toContain('change: removed');
     });
+
+    it('asks the OK as the picture question, and redraws an answer with changes', () => {
+      expect(screens).toContain('`Do you approve the picture of <page>[, <state>]? Answer OK, or say what to change.`');
+      expect(screens).toContain('When it asks for changes, draw the picture again with them and send it in `drawings`');
+    });
+
+    it('points to the method file of drawing', () => {
+      expect(screens).toContain('/work/brief/skills/plan/design.md');
+    });
+
+    it('has no mockup wording', () => {
+      expect(screens).not.toMatch(/mockup/i);
+    });
+  });
+
+  it('gives the method of a page, its states and a scene marked busy until its first frame', () => {
+    expect(design).toContain('# Drawing a page');
+    for (const state of ['open tab', 'list', 'menu', 'dialog', 'drawer', 'hover']) {
+      expect(design).toContain(state);
+    }
+    expect(design).toContain('## Start from the page as it is now');
+    expect(design).toContain('aria-busy="true"');
+    expect(design).toContain('composition, camera and materials');
+  });
+
+  it('has no small change decided against a mockup in the planner core', () => {
+    expect(core).not.toContain('mockup');
+    expect(core).not.toContain('small change');
   });
 });

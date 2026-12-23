@@ -1,28 +1,15 @@
-import { drawingPromptLines, pagesToDraw } from './prompt-lines';
-import { DRAWINGS_ENVIRONMENT, EPIC_RUN, PART_RUN, looksDepsIn } from './drawings.spec-helpers';
+import { checkedPageLines, drawingPromptLines, pagesToDraw } from './prompt-lines';
+import { DRAWINGS_ENVIRONMENT } from './drawings.spec-helpers';
 
-const PICTURE = '/work/brief/attachments/look.png';
 const BASELINE = { paths: ['/work/brief/images/plan/7/overview-20x10-light.png'], failure: null };
 
 describe('pagesToDraw', () => {
-  it('offers a page the brief checks that has no approved picture', async () => {
-    const deps = looksDepsIn({}, {});
-    expect(await pagesToDraw(['overview', 'settings'], EPIC_RUN, deps)).toEqual(['overview', 'settings']);
+  it('offers every page the brief checks when no page has an approved look', () => {
+    expect(pagesToDraw(['overview', 'settings'], [])).toEqual(['overview', 'settings']);
   });
 
-  it('drops a page with a picture the person attached to the run', async () => {
-    const deps = looksDepsIn({ 'EPIC-1-a': ['look.png'] }, { 'EPIC-1-a': [{ page: 'overview', picture: PICTURE }] });
-    expect(await pagesToDraw(['overview', 'settings'], PART_RUN, deps)).toEqual(['settings']);
-  });
-
-  it('drops a page its epic has a picture of, so a part draws nothing for it', async () => {
-    const deps = looksDepsIn({ 'EPIC-1': ['look.png'] }, { 'EPIC-1': [{ page: 'overview', picture: PICTURE }] });
-    expect(await pagesToDraw(['overview', 'settings'], PART_RUN, deps)).toEqual(['settings']);
-  });
-
-  it('does not offer a page the brief does not check', async () => {
-    const deps = looksDepsIn({}, {});
-    expect(await pagesToDraw(['settings'], EPIC_RUN, deps)).toEqual(['settings']);
+  it('drops a page that has an approved look, so the plan draws nothing for it', () => {
+    expect(pagesToDraw(['overview', 'settings'], [{ page: 'overview' }])).toEqual(['settings']);
   });
 });
 
@@ -69,5 +56,23 @@ describe('drawingPromptLines', () => {
     expect(text).toContain('never a file of the repository');
     expect(text).toContain('fixture');
     expect(text).toContain('aria-busy="true"');
+  });
+});
+
+describe('the plan prompt line of the pages a run checks', () => {
+  it('lists the pages and says the plan adds none', () => {
+    const [line] = checkedPageLines(DRAWINGS_ENVIRONMENT, ['run', 'settings']);
+    expect(line).toContain('This run checks these pages: run, settings.');
+    expect(line).toContain('Do not add a page the brief did not ask for');
+    expect(line).toContain('names it in its description as a page to check');
+  });
+
+  it('says nothing is captured when the brief asks for none', () => {
+    expect(checkedPageLines(DRAWINGS_ENVIRONMENT, [])).toEqual(['This run checks no page: nothing is captured.']);
+  });
+
+  it('adds nothing for a project without screens', () => {
+    expect(checkedPageLines({ ...DRAWINGS_ENVIRONMENT, screens: undefined }, ['run'])).toEqual([]);
+    expect(checkedPageLines(undefined, [])).toEqual([]);
   });
 });
