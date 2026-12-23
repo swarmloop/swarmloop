@@ -10,6 +10,7 @@ import { AgentCallTextRepository } from '../agent-calls/agent-call-text.reposito
 import type { ExchangeLog } from '../agent-calls/agent-call';
 import { adoptRow, changedColumns } from '../runs/run-read';
 import { RunOpenItems } from '../runs/run-open-items';
+import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
 import { releasedColumns, stampWaitSince } from '../run-state';
 import { transaction } from '../database/transaction';
 import type { VisitDraft } from './visit';
@@ -109,6 +110,7 @@ export class VisitRepository {
       }
       const { id } = run;
       stampWaitSince(run, visit.finishedAt);
+      const before = await lockOutcome(manager, id);
       const moved = await manager
         .getRepository(RunEntity)
         .createQueryBuilder()
@@ -123,6 +125,7 @@ export class VisitRepository {
         .where('id = :id AND active_attempt IS NOT DISTINCT FROM :attemptId', { id, attemptId })
         .execute();
       if (!moved.affected) return null;
+      if (before) await addOutcomeChange(manager, id, before);
       await touchBacklog(manager, run.backlogId, visit.finishedAt);
       if (command) {
         await insertAcceptedCommand(manager, {
@@ -165,6 +168,7 @@ export class VisitRepository {
     const ended = await transaction(this.dataSource, async (manager) => {
       const { id } = run;
       stampWaitSince(run, at);
+      const before = await lockOutcome(manager, id);
       const moved = await manager
         .getRepository(RunEntity)
         .createQueryBuilder()
@@ -173,6 +177,7 @@ export class VisitRepository {
         .where('id = :id AND revision = :revision', { id, revision: run.revision })
         .execute();
       if (!moved.affected) return false;
+      if (before) await addOutcomeChange(manager, id, before);
       await touchBacklog(manager, run.backlogId, at);
       const where = { stepStatId: stat.id, kind: 'interruption' };
       rewritten = await manager.getRepository(DocumentEntity).find({ select: { id: true }, where });

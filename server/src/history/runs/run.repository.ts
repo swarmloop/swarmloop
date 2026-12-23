@@ -9,9 +9,12 @@ import { Clock } from '../../core/clock';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { adoptRow, changedColumns, readValue } from './run-read';
-import { claimedColumns, OPEN_ITEM_COLUMNS, stampEndedAt, stampWaitSince, stateColumns } from '../run-state';
+import { claimedColumns, mergedRunSql, OPEN_ITEM_COLUMNS, stampEndedAt, stampWaitSince } from '../run-state';
+import { rows } from '../database/raw-query';
+import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
+import { keepRequirementsOf, releaseRun, type ReleaseChange } from './run-release';
 import { claimedRow, waitingRow } from './run-new-rows';
-import { conditionalUpdate } from './conditional-write';
+import { conditionalRunUpdate } from './conditional-write';
 import { RunOpenItems } from './run-open-items';
 import { RunRecords } from './run-records';
 import { RunRemoval } from './run-removal';
@@ -26,7 +29,6 @@ import { listDoneEpicsWithOpenSubtasks } from './subtasks/open-epics';
 import { listedRuns, type ListedRun } from './reads/listed-runs';
 import { listByKeys, listRuns } from './reads/run-lists';
 import { durationByRun, type DurationRows } from './reads/run-durations';
-import type { RunStateChange } from '../run-state';
 import { LiveHub } from '../../live/live.hub';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { isUniqueViolation, isWriteConflict, uniqueConstraintOf } from '../database/driver-errors';
@@ -190,7 +192,9 @@ export class RunRepository {
       const updatedAt = this.clock.iso();
       const extra = quiet ? {} : { updatedAt };
       if (seen.columns.length > 0) {
-        if (!(await conditionalUpdate(runs, run.id, changed, (column) => readValue(run, column), extra))) return LOST;
+        if (!(await conditionalRunUpdate(manager, run, changed, (column) => readValue(run, column), extra))) {
+          return LOST;
+        }
         if (!quiet) await touchBacklog(manager, run.backlogId, updatedAt);
       }
       const held = await this.openItems.hold(manager, { id: run.id });
@@ -279,6 +283,7 @@ export class RunRepository {
         revision: () => 'revision + 1',
       };
       const claimed = await transaction(this.dataSource, async (manager) => {
+        const before = await lockOutcome(manager, existing.id);
         const result = await manager
           .getRepository(RunEntity)
           .createQueryBuilder()
@@ -286,7 +291,10 @@ export class RunRepository {
           .set(columns)
           .where('key = :key AND revision = :revision', { key, revision: existing.revision })
           .execute();
-        if (result.affected) await touchBacklog(manager, existing.backlogId, now);
+        if (result.affected) {
+          await touchBacklog(manager, existing.backlogId, now);
+          if (before) await addOutcomeChange(manager, existing.id, before);
+        }
         return result;
       });
       if (claimed.affected) {
@@ -304,30 +312,29 @@ export class RunRepository {
    * Gives the run back after a hold that stored no visit, if it is still the holder's.
    * Another writer that took the run in between keeps it. Either way the row in the database is returned.
    */
-  async release(run: RunEntity, change: RunStateChange & { stepStartedAt?: string | null }): Promise<RunEntity> {
-    const { stepStartedAt, ...state } = change;
-    const attempt = run.activeAttempt;
-    Object.assign(
-      run,
-      stateColumns(run, { ...state, activeAttempt: null, at: this.clock.iso() }),
-      stepStartedAt === undefined ? {} : { stepStartedAt },
+  async release(run: RunEntity, change: ReleaseChange): Promise<RunEntity> {
+    const deps = {
+      dataSource: this.dataSource,
+      runs: this.runs,
+      clock: this.clock,
+      openItems: this.openItems,
+      notify: (key: string, columns: readonly string[]) => this.notify(key, columns),
+    };
+    return releaseRun(deps, run, change);
+  }
+
+  /** The ids of the merged runs that have no requirements stored, oldest first. */
+  async mergedWithoutRequirements(): Promise<number[]> {
+    const found = await rows<{ id: number }>(
+      this.dataSource,
+      `SELECT r.id AS id FROM runs r WHERE ${mergedRunSql('r')} AND r.requirements_total IS NULL ORDER BY r.id`,
     );
-    const at = this.clock.iso();
-    const columns = { ...changedColumns(run), updatedAt: at, revision: () => 'revision + 1' };
-    await transaction(this.dataSource, async (manager) => {
-      const released = await manager
-        .getRepository(RunEntity)
-        .createQueryBuilder()
-        .update()
-        .set(columns)
-        .where('id = :id AND active_attempt IS NOT DISTINCT FROM :attempt', { id: run.id, attempt })
-        .execute();
-      if (released.affected) await touchBacklog(manager, run.backlogId, at);
-      await this.openItems.hold(manager, { id: run.id });
-    });
-    adoptRow(run, await this.runs.findOneByOrFail({ id: run.id }));
-    this.notify(run.key, Object.keys(columns));
-    return run;
+    return found.map(({ id }) => id);
+  }
+
+  /** Stores the requirements of a merged run that has none and adds them to its kept figures; false when it has them. */
+  keepRequirements(runId: number, fact: { met: number; total: number }): Promise<boolean> {
+    return keepRequirementsOf(this.dataSource, runId, fact);
   }
 
   private async insertClaimed(key: string, step: string): Promise<RunEntity> {
