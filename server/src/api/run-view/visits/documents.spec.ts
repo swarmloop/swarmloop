@@ -12,9 +12,11 @@ import {
   taskLine,
   taskView,
   documentView,
+  visitLogMessages,
   withoutServerRecords,
   type TaskRuns,
 } from './documents';
+import { logMessages } from '../../../contract/readable-log/readable-log';
 import { STEP_KINDS } from '../run-view.types';
 
 const READY = { code: 'READY_TO_MERGE', message: 'ready', on: 'merge' as const };
@@ -360,5 +362,20 @@ describe('the one rule of the task section', () => {
     ];
     const tasks = { kind: 'subtasks', body: JSON.stringify(plan) } as DocumentEntity;
     expect([...sourceNotes([tasks])]).toEqual([['a', 'one']]);
+  });
+});
+
+describe('visitLogMessages', () => {
+  it('reads the log documents joined by a newline, and leaves other kinds out', () => {
+    const documents = [
+      { kind: 'log', body: 'one' },
+      { kind: 'issues', body: 'not a log' },
+      { kind: 'log', body: 'two' },
+    ];
+    expect(visitLogMessages(documents)).toEqual(logMessages('one\ntwo'));
+  });
+
+  it('is empty for a visit with no log document', () => {
+    expect(visitLogMessages([{ kind: 'issues', body: 'x' }])).toEqual([]);
   });
 });

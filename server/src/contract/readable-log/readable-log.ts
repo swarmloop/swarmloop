@@ -2,7 +2,6 @@ import { claudeEvent } from './claude';
 import { codexEvent } from './codex';
 import { commonEvent } from './events';
 import type { ParsedToolCall, ReadableLogEvent } from './events';
-export { usageFromLog } from './usage';
 export interface LogMessage {
   type: string;
   text: string;

@@ -25,7 +25,7 @@ import { StepRegistry } from '../../steps/step.registry';
 import type { AgentCallTextsView } from '../../contract/steps/agent-call';
 import type { RawLogPage } from '../../contract/readable-log/raw-page';
 import type { StepEventPage } from '../../contract/steps/step-events';
-import { DocumentView, FlowView, StepView } from '../../contract/api';
+import { DocumentView, FlowView, LogPage, StepView } from '../../contract/api';
 import type { ConversationView } from '../../contract/backlog/plan-chat';
 import type { RunBriefView } from '../../contract/views/run-brief';
 import { BRIEF_VIEW_KINDS, briefViewOf } from '../run-view/flow/brief';
@@ -34,7 +34,7 @@ import { briefWatch } from './watches/brief-watch';
 import type { TaskNotes } from '../run-view/visits/documents';
 import { ReviewerSteps } from '../run-view/visits/reviewer-steps';
 import { eventPaging, requireRun, stepMeta } from './run';
-import { type LogRead, readCheckLog, readStepLog } from './log';
+import { readCheckLog, readStepLog } from './log';
 import { readRawLog } from './raw-log';
 import { transcriptWatch } from './watches/transcript-watch';
 import { RunFiles } from '../files/run-files';
@@ -249,7 +249,7 @@ export class RunQueriesService {
     step: string,
     attempt: string | null,
     query: { before?: string; size?: string; command?: string } = {},
-  ): Promise<LogRead> {
+  ): Promise<LogPage> {
     const at = attempt || null;
     return query.command === undefined
       ? readStepLog(this.runs, this.config, key, step, query)

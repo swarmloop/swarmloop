@@ -1,17 +1,9 @@
-import { logFinished, usageFromLog } from './readable-log';
+import { logFinished } from './readable-log';
 import { AgentWorkFeed } from './work-feed';
 import { agentDecision } from './agent';
 import { reviewChipStatus } from './review';
 
 describe('readableLog', () => {
-  it('counts cache tokens as input', () => {
-    const raw = JSON.stringify({
-      type: 'result',
-      usage: { inputTokens: 10, outputTokens: 2, cacheReadTokens: 100, cacheWriteTokens: 4 },
-    });
-    expect(usageFromLog(raw)).toStrictEqual({ tokensIn: 114, tokensOut: 2 });
-  });
-
   it('treats a result or exit line as finished', () => {
     expect(logFinished(`${JSON.stringify({ type: 'thinking', text: 'look' })}\n`)).toBe(false);
     expect(logFinished(`${JSON.stringify({ type: 'result', usage: {} })}\n`)).toBe(true);

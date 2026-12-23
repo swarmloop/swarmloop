@@ -18,6 +18,7 @@ import { composedReturn, handoffText } from '../../../steps/shared/visits/handof
 import { latest } from '../status';
 import { isResultKind } from '../../../agent-result/result-definition';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
+import { logMessages, type LogMessage } from '../../../contract/readable-log/readable-log';
 
 /** The documents a person reads: the stored result objects, the answer errors, the plan chat and the interruption notes are server records, left out. */
 export function withoutServerRecords<T extends { kind: string }>(documents: T[]): T[] {
@@ -85,6 +86,12 @@ export function documentView(document: DocumentEntity): {
 } {
   const body = document.kind === ARTIFACTS.handoff.kind ? handoffText(document.body) : document.body;
   return { kind: document.kind, attempt: document.attempt, body, createdAt: document.createdAt };
+}
+
+/** The visit's 'log' documents read into messages, from the same text the dashboard showed when it read them itself. */
+export function visitLogMessages(documents: { kind: string; body: string }[]): LogMessage[] {
+  const bodies = documents.filter((document) => document.kind === 'log').map((document) => document.body);
+  return bodies.length === 0 ? [] : logMessages(bodies.join('\n'));
 }
 
 /** The plan's note of each task, by task id: what a task's note is when no live wait of its run replaces it. */
