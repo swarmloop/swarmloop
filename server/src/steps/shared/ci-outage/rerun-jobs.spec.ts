@@ -12,9 +12,16 @@ describe('rerunJobs', () => {
     const host = {
       rerunFailedJobs: async (project: string, id: number) => {
         asked.push(`${project}#${id}`);
+        return { attempt: id + 1 };
       },
     };
-    await expect(rerunJobs(host, runs)).resolves.toEqual([]);
+    await expect(rerunJobs(host, runs)).resolves.toEqual({
+      refused: [],
+      started: [
+        { project: 'acme/web', id: 1, attempt: 2 },
+        { project: 'acme/api', id: 2, attempt: 3 },
+      ],
+    });
 
     expect(asked).toEqual(['acme/web#1', 'acme/api#2']);
   });
@@ -25,10 +32,14 @@ describe('rerunJobs', () => {
       rerunFailedJobs: async (_project: string, id: number) => {
         asked.push(id);
         if (id === 1) throw new Error('the run is too old');
+        return { attempt: 2 };
       },
     };
 
-    await expect(rerunJobs(host, runs)).resolves.toEqual(['acme/web: the run is too old']);
+    await expect(rerunJobs(host, runs)).resolves.toEqual({
+      refused: ['acme/web: the run is too old'],
+      started: [{ project: 'acme/api', id: 2, attempt: 2 }],
+    });
 
     expect(asked).toEqual([1, 2]);
   });
@@ -40,7 +51,10 @@ describe('rerunJobs', () => {
       },
     };
 
-    await expect(rerunJobs(host, runs.slice(0, 1))).resolves.toEqual(['acme/web: re-run failed']);
+    await expect(rerunJobs(host, runs.slice(0, 1))).resolves.toEqual({
+      refused: ['acme/web: re-run failed'],
+      started: [],
+    });
   });
 
   it('rethrows a host outage', async () => {

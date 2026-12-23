@@ -21,6 +21,7 @@ import {
   ciTitle,
   jobResults,
   parsePipelineRefs,
+  parseStartedAttempts,
   stopLine,
   isRunning,
   pendingNote,
@@ -38,6 +39,7 @@ import { cancelRunning } from './delivery/cancel-running';
 import { loadSeen } from './delivery/load-seen';
 import { atBranchHeads } from './delivery/branch-heads';
 import { runChangedFiles, type ChangedDeps } from './report/changed-files';
+import type { StartedAttempt } from '../shared/ci-outage/rerun-jobs';
 import { FlakyRecorder } from '../shared/reports/flaky-recorder';
 import { finish } from './report/result';
 import { infraRoute } from './ci/infra';
@@ -150,7 +152,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     const records = await atBranchHeads(host, recorded);
     const waited = await ctx.activity(
       ciTitle(records),
-      () => this.firstLookAndWait(ctx, env, records, host),
+      () => this.firstLookAndWait(ctx, env, records, host, parseStartedAttempts(input.pipelineRef ?? '')),
       (value) => (value.watched ? ciResult(value.watched) : 'no CI to wait for'),
     );
     const { scope, watched } = waited;
@@ -160,18 +162,19 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     return this.withFacts(ctx, await this.route(ctx, env, scope, watched.seen, watched.verdict, host), watched.seen);
   }
 
-  /** Decides which projects have CI on the first look, and waits for the ones that do. */
+  /** Decides which projects have CI on the first look, and waits for the ones that do, and for the attempts a re-run before this visit started. */
   private async firstLookAndWait(
     ctx: StepContext,
     env: SwarmloopEnv,
     records: PipelineRef[],
     host: CodeHost,
+    started: StartedAttempt[],
   ): Promise<{ scope: CiScope; watched: { seen: Seen[]; verdict: Verdict } | null }> {
     const scope = await this.scopeOf(ctx, records, host);
     if (scope.records.length === 0) {
       return { scope, watched: null };
     }
-    return { scope, watched: await this.watch(ctx, scope.records, env, host, scope.seen) };
+    return { scope, watched: await this.watch(ctx, scope.records, env, host, scope.seen, started) };
   }
 
   /** The first look at the CI of every ref, before any wait: the projects with no CI are left out of it. */
@@ -193,6 +196,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     env: SwarmloopEnv,
     host: CodeHost,
     firstLook?: Seen[],
+    started?: StartedAttempt[],
   ): Promise<{ seen: Seen[]; verdict: Verdict }> {
     return watchCi(
       ctx,
@@ -201,6 +205,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
       host,
       { awake: this.awakeTime(env), runStop: this.runStop, origins: this.checkouts },
       firstLook,
+      started,
     );
   }
 
@@ -279,11 +284,12 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     }
     const failures = await readFailures(seen, host, ['failed']);
     const why = await rerunReason(this.rerunDeps, ctx, seen, failures);
-    if (why === null || !(await rerunFailedOnce(this.rerunDeps, ctx, seen, host, failures, why))) {
+    const started = why === null ? null : await rerunFailedOnce(this.rerunDeps, ctx, seen, host, failures, why);
+    if (started === null) {
       // A reason with no re-run left this visit's log in place, so the failure is not an earlier one.
       return red(this.redDeps, ctx, env, seen, host, { failures, rerun: why !== null });
     }
-    const watched = await this.watch(ctx, scope.records, env, host);
+    const watched = await this.watch(ctx, scope.records, env, host, undefined, started);
     return this.route(ctx, env, scope, watched.seen, watched.verdict, host, reruns, true);
   }
 
@@ -348,7 +354,8 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
   ): Promise<StepResult> {
     const deps = {
       runStop: this.runStop,
-      watch: (c: StepContext, records: PipelineRef[], e: SwarmloopEnv, h: CodeHost) => this.watch(c, records, e, h),
+      watch: (c: StepContext, records: PipelineRef[], e: SwarmloopEnv, h: CodeHost, started: StartedAttempt[]) =>
+        this.watch(c, records, e, h, undefined, started),
       route: (...args: Parameters<PipelineStep['route']>) => this.route(...args),
     };
     return infraRoute(deps, { ctx, env, scope, seen, code, host, reruns, rerun });

@@ -5,6 +5,7 @@ import { git } from '../../../git/git';
 import { git as quietGit, requireTree } from '../../../git/worktree-tree';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { remoteProject } from '../../merge-request/record';
+import type { StartedAttempt } from '../../shared/ci-outage/rerun-jobs';
 import { appChecksIn, ciCause, didNotRun, type CiCause } from '../../shared/ci-outage/outage-cause';
 
 export interface Seen {
@@ -102,6 +103,31 @@ export function parsePipelineRefs(body: string): PipelineRef[] {
   }
   flush();
   return records;
+}
+
+/** The pipeline_ref lines that name the attempts a re-run request started, one `rerun: <project> <run id> <attempt>` each. */
+export function renderStartedAttempts(started: StartedAttempt[]): string {
+  return started.map((item) => `rerun: ${item.project} ${item.id} ${item.attempt}\n`).join('');
+}
+
+/** The attempts a re-run request started, as a pipeline_ref body names them. Other lines are not read. */
+export function parseStartedAttempts(body: string): StartedAttempt[] {
+  const started: StartedAttempt[] = [];
+  for (const line of body.split('\n')) {
+    const [word, project, id, attempt] = line.trim().split(' ');
+    if (word === 'rerun:' && project && Number.isInteger(Number(id)) && Number.isInteger(Number(attempt))) {
+      started.push({ project, id: Number(id), attempt: Number(attempt) });
+    }
+  }
+  return started;
+}
+
+/** A pipeline_ref body without its started-attempt lines: the refs and commits CI judged, whatever re-runs asked for them. */
+export function withoutStartedAttempts(body: string): string {
+  return body
+    .split('\n')
+    .filter((line) => !line.startsWith('rerun: '))
+    .join('\n');
 }
 
 function safeProject(origin: string): string | null {

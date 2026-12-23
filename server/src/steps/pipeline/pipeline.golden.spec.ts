@@ -88,7 +88,7 @@ describe('pipeline step golden traces', () => {
       ),
       jest.fn((_project: string, jobId: number) => Promise.resolve({ trace: `log ${jobId}\n` })),
       one,
-      { rerunFailedJobs: jest.fn(() => Promise.resolve()) },
+      { rerunFailedJobs: jest.fn(() => Promise.resolve({ attempt: 2 })) },
     );
   });
 

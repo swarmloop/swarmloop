@@ -5,7 +5,7 @@ import { delay } from '../../../core/runtime/delay';
 import type { CodeHost } from '../../../integrations/code-host/code-host';
 import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
-import { rerunJobs } from '../../shared/ci-outage/rerun-jobs';
+import { rerunJobs, type StartedAttempt } from '../../shared/ci-outage/rerun-jobs';
 import { RERUN_PAUSES_MS } from '../../shared/ci-outage/rerun-pauses';
 import { finishedRuns } from './host';
 import { infraBlockedEnd } from './infra-end';
@@ -15,7 +15,13 @@ import { unstartedRuns, type InfraCode, type Seen, type Verdict } from '../repor
 /** What the infra route needs from the pipeline step: the stop signal, a new wait and the routing of what it saw. */
 interface InfraDeps {
   runStop: RunStop;
-  watch: (ctx: StepContext, records: CiScope['records'], env: SwarmloopEnv, host: CodeHost) => Promise<WatchedCi>;
+  watch: (
+    ctx: StepContext,
+    records: CiScope['records'],
+    env: SwarmloopEnv,
+    host: CodeHost,
+    started: StartedAttempt[],
+  ) => Promise<WatchedCi>;
   route: (
     ctx: StepContext,
     env: SwarmloopEnv,
@@ -59,9 +65,10 @@ export async function infraRoute(deps: InfraDeps, infra: InfraCase): Promise<Ste
   if (pause !== undefined) {
     await delay(pause);
     assertNotStopped(deps.runStop, opened.run.key);
-    errors.push(...(await rerunJobs(host, finished)));
+    const { refused, started } = await rerunJobs(host, finished);
+    errors.push(...refused);
     if (errors.length === 0) {
-      const watched = await deps.watch(ctx, scope.records, env, host);
+      const watched = await deps.watch(ctx, scope.records, env, host, started);
       return deps.route(ctx, env, scope, watched.seen, watched.verdict, host, reruns + 1, rerun);
     }
   }

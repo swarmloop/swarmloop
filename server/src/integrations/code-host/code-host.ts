@@ -133,6 +133,8 @@ export interface PipelineRun {
   total?: number;
   /** The host has accepted the run but not started it. */
   queued?: boolean;
+  /** The attempt of the run the host shows. A re-run of the same run shows a later one. Absent when the host does not say. */
+  attempt?: number;
 }
 
 /** Every check on the head commit. `id`, `status`, `url` and `jobs` are the aggregate of `runs` and the app `checks`. */
@@ -245,8 +247,8 @@ export interface CodeHost {
   readCurrentUser(): Promise<void>;
   readJobTrace(project: string, jobId: number): Promise<{ trace: string }>;
   cancelPipeline(project: string, id: number): Promise<void>;
-  /** Re-runs the failed and never-started jobs of a run on the same commit. */
-  rerunFailedJobs(project: string, id: number): Promise<void>;
+  /** Re-runs the failed and never-started jobs of a run on the same commit. Returns the attempt the request started. */
+  rerunFailedJobs(project: string, id: number): Promise<{ attempt: number }>;
   /** The text the host gives for a run that did not run: check annotations or the pipeline's failure reason. */
   readRunNotes(project: string, id: number): Promise<{ notes: string }>;
 }

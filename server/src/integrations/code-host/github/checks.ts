@@ -7,6 +7,7 @@ export interface GithubRun {
   name?: string;
   workflow_id?: number;
   run_number?: number;
+  run_attempt?: number;
   event?: string;
   head_sha?: string;
   status?: string;

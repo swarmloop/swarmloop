@@ -79,7 +79,7 @@ describe('commit step on a clean tree', () => {
   /** A pushed head with a ci_rerun pending, on a host whose last pipeline of the branch is red. */
   async function rerunWorld(
     key: string,
-    rerun: (project: string, id: number) => Promise<void>,
+    rerun: (project: string, id: number) => Promise<{ attempt: number }>,
   ): Promise<{ app: Awaited<ReturnType<typeof boot>>; tree: string; head: string; restore: () => void }> {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-commit-rerun-'));
     const tree = featureTree(root, key);
@@ -113,6 +113,7 @@ describe('commit step on a clean tree', () => {
     const asked: string[] = [];
     const { app, tree, head, restore } = await rerunWorld('PROJ-130', async (project, id) => {
       asked.push(`${project} ${id}`);
+      return { attempt: 2 };
     });
     try {
       const done = await app.get(PipelineService).step('commit', 'PROJ-130');
@@ -122,6 +123,9 @@ describe('commit step on a clean tree', () => {
       expect(git(tree, ['rev-parse', 'HEAD'])).toBe(head);
       expect(await app.get(DocumentRepository).latestBody('PROJ-130', 'pipeline_ref')).toContain(`sha: ${head}`);
       expect(await app.get(DocumentRepository).latestBody('PROJ-130', 'commit')).toContain(`demo ${head}`);
+      expect(await app.get(DocumentRepository).latestBody('PROJ-130', 'pipeline_ref')).toContain(
+        'rerun: group/demo 5 2\n',
+      );
     } finally {
       restore();
       await app.close();

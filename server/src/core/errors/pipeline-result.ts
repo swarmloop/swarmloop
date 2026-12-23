@@ -221,6 +221,14 @@ export interface StepOptions {
   opened?: () => Promise<void>;
 }
 
+/**
+ * True when a person or a planner started this visit: a Resume. An automatic visit and every machine wake (a timer, the
+ * reconciler, a relaunch) are not a Resume, whatever else they carry.
+ */
+export function isResume(options: StepOptions): boolean {
+  return options.auto !== true && (options.startBy ?? 'person') !== 'machine';
+}
+
 /** Keep the output already on disk when the process dies. */
 /** A finished success is done. Waiting is only a real pause for a person. */
 export function visitStatus(
