@@ -1,6 +1,7 @@
 import type { AgentRuntime, RuntimeKeys } from './agent-runtime';
 import { envFields } from '../env-fields';
 import type { Connection } from '../connection';
+import type { ReadableLogEvent } from '../../contract/readable-log/events';
 import { RUNTIME_NAMES, type RuntimeName } from './runtime-name';
 export { RUNTIME_NAMES, type RuntimeName } from './runtime-name';
 import { ClaudeRuntime } from './claude/claude.runtime';
@@ -61,4 +62,15 @@ export function runtimeKeysOf(env: object): RuntimeKeys {
       RUNTIME_NAMES.flatMap((name) => runtimeFor(name).credentialNames),
     ) ?? {}
   );
+}
+
+/** The event of the first runtime that reads the record, for old files that carry no runtime. */
+export function logEventOfAnyRuntime(record: Record<string, unknown>): ReadableLogEvent | null {
+  for (const runtime of allRuntimes()) {
+    const event = runtime.logEvent(record);
+    if (event !== null) {
+      return event;
+    }
+  }
+  return null;
 }

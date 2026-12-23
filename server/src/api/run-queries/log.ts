@@ -5,7 +5,9 @@ import { checkOutputPath } from '../../core/output/check-output';
 import { runLogFile } from '../../core/output/run-logs';
 import { redact } from '../../config/env/redact';
 import type { LogPage } from '../../contract/api';
+import type { LogEventReader } from '../../contract/readable-log/events';
 import { logMessages } from '../../contract/readable-log/readable-log';
+import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { root } from '../../history/files/run-paths';
@@ -43,8 +45,8 @@ export async function visitLogSize(
 const DEFAULT_LOG_BYTES = 1024 * 1024;
 
 /** A redacted log text with its position and its messages. */
-function page(text: string, length: number, from: number): LogPage {
-  return { text, length, from, messages: logMessages(text) };
+function page(text: string, length: number, from: number, reader: LogEventReader): LogPage {
+  return { text, length, from, messages: logMessages(text, reader) };
 }
 
 /**
@@ -54,6 +56,7 @@ function page(text: string, length: number, from: number): LogPage {
 async function readSlice(
   path: string,
   { before, size = DEFAULT_LOG_BYTES }: { before?: number; size?: number },
+  reader: LogEventReader,
 ): Promise<LogPage | null> {
   try {
     const length = (await stat(path)).size;
@@ -70,13 +73,18 @@ async function readSlice(
     }
     const bytes = buffer.subarray(0, read);
     if (start === 0) {
-      return page(redact(bytes.toString('utf8')), length, 0);
+      return page(redact(bytes.toString('utf8')), length, 0, reader);
     }
     // bytes[0] is the byte before the slice: a newline there, or the first one after it, ends the partial line. A slice
     // that would be left empty is one long line, so it is served whole from its start and the earlier part still moves.
     const skip = bytes.indexOf(10) + 1 || 1;
     const whole = skip >= bytes.length;
-    return page(redact(bytes.subarray(whole ? 1 : skip).toString('utf8')), length, start - 1 + (whole ? 1 : skip));
+    return page(
+      redact(bytes.subarray(whole ? 1 : skip).toString('utf8')),
+      length,
+      start - 1 + (whole ? 1 : skip),
+      reader,
+    );
   } catch {
     return null;
   }
@@ -97,7 +105,11 @@ export async function readStepLog(
   if (!SHELL_LOG_STEPS.includes(step)) {
     throw new NotFoundException(`${step} has no log`);
   }
-  const slice = await readSlice(runLogFile(root(config), run.key, `${step}-output`), logPaging(query));
+  const slice = await readSlice(
+    runLogFile(root(config), run.key, `${step}-output`),
+    logPaging(query),
+    runtimeFor(run.runtime).logEvent,
+  );
   if (slice === null) {
     throw new NotFoundException(`${step} has no log`);
   }
@@ -126,7 +138,7 @@ export async function readCheckLog(
     throw new NotFoundException(`${command} is not a check command of ${attemptId || 'this run'}`);
   }
   const path = checkOutputPath(root(config), run.key, 'checks', stored.attemptId, stored.commandIndex);
-  const slice = await readSlice(path, logPaging(query));
+  const slice = await readSlice(path, logPaging(query), runtimeFor(run.runtime).logEvent);
   if (slice === null) {
     throw new NotFoundException(`check command ${command} has no log yet`);
   }

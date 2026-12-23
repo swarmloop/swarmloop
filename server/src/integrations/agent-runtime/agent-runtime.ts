@@ -1,6 +1,7 @@
 import type { Connection } from '../connection';
 import type { Effort } from '../../contract/steps/effort';
 import type { Clock } from '../../core/clock';
+import type { LogEventReader } from '../../contract/readable-log/events';
 import type { LimitHit, LimitInput } from './runtime-limit';
 import type { ModelHostOutage } from './runtime-outage';
 import type { RuntimeName } from './runtime-name';
@@ -98,6 +99,8 @@ export interface AgentRuntime {
   finalUsage(line: string): FinalUsage | null;
   /** What one line of this CLI's stream says, or null when the line is not a stream event. */
   readStreamLine(line: string): StreamPiece | null;
+  /** How this CLI's stream records read as readable-log events; null for a record that is not one of its own. */
+  readonly logEvent: LogEventReader;
   /** How many times the agent changed files through the shell, in the stream a launch wrote. 0 for a CLI whose stream has no such calls. */
   countShellEdits(output: string): number;
   /**

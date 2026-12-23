@@ -17,6 +17,7 @@ import {
   type TaskRuns,
 } from './documents';
 import { logMessages } from '../../../contract/readable-log/readable-log';
+import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
 import { STEP_KINDS } from '../run-view.types';
 
 const READY = { code: 'READY_TO_MERGE', message: 'ready', on: 'merge' as const };
@@ -372,10 +373,22 @@ describe('visitLogMessages', () => {
       { kind: 'issues', body: 'not a log' },
       { kind: 'log', body: 'two' },
     ];
-    expect(visitLogMessages(documents)).toEqual(logMessages('one\ntwo'));
+    const read = runtimeFor('claude').logEvent;
+    expect(visitLogMessages(documents, read)).toEqual(logMessages('one\ntwo', read));
   });
 
   it('is empty for a visit with no log document', () => {
-    expect(visitLogMessages([{ kind: 'issues', body: 'x' }])).toEqual([]);
+    expect(visitLogMessages([{ kind: 'issues', body: 'x' }], runtimeFor('claude').logEvent)).toEqual([]);
+  });
+
+  it('reads a Codex record with the Codex reader and leaves it unread by the Claude reader', () => {
+    const record = JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'All done' } });
+    const documents = [{ kind: 'log', body: record }];
+    expect(visitLogMessages(documents, runtimeFor('codex').logEvent)).toEqual([
+      { type: 'assistant', text: 'All done', code: null },
+    ]);
+    expect(visitLogMessages(documents, runtimeFor('claude').logEvent)).not.toEqual(
+      visitLogMessages(documents, runtimeFor('codex').logEvent),
+    );
   });
 });

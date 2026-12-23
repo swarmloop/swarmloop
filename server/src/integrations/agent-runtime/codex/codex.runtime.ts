@@ -6,6 +6,7 @@ import type { LimitHit } from '../runtime-limit';
 import type { FinalUsage } from '../runtime-usage';
 import type { StreamPiece } from '../runtime-stream';
 import { readCodexStreamLine } from './stream-line';
+import { codexEvent } from './log-events';
 import { AbstractAgentRuntime } from '../abstract-agent-runtime';
 import type { AgentPrintInput, EffortLaunch, PromptCache, EgressCredential, RuntimeKeys } from '../agent-runtime';
 import { CodexAuthStore, codexAuthDeps } from './auth';
@@ -54,6 +55,8 @@ export class CodexRuntime extends AbstractAgentRuntime {
   readStreamLine(line: string): StreamPiece | null {
     return readCodexStreamLine(line);
   }
+
+  readonly logEvent = codexEvent;
 
   secrets(keys: RuntimeKeys): string[] {
     return [keys['CODEX_AUTH'] ?? '', keys['CODEX_API_KEY'] ?? ''].filter(Boolean);

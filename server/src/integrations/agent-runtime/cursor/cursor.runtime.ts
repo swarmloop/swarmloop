@@ -3,6 +3,7 @@ import type { Effort } from '../../../contract/steps/effort';
 import type { LimitHit } from '../runtime-limit';
 import type { FinalUsage } from '../runtime-usage';
 import { readJsonStreamLine } from '../json-stream-line';
+import { claudeEvent } from '../json-stream-events';
 import type { StreamPiece } from '../runtime-stream';
 import { AbstractAgentRuntime } from '../abstract-agent-runtime';
 import type { AgentPrintInput, EffortLaunch, PromptCache, RuntimeKeys } from '../agent-runtime';
@@ -49,6 +50,8 @@ export class CursorRuntime extends AbstractAgentRuntime {
   readStreamLine(line: string): StreamPiece | null {
     return readJsonStreamLine(line);
   }
+
+  readonly logEvent = claudeEvent;
 
   secrets(keys: RuntimeKeys): string[] {
     return [keys['CURSOR_API_KEY'] ?? ''].filter(Boolean);

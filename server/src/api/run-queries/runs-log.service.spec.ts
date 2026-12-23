@@ -5,6 +5,7 @@ import { existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { logMessages } from '../../contract/readable-log/readable-log';
+import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { checkOutputPath } from '../../core/output/check-output';
 import { runLogDir, runLogPath } from '../../core/output/run-logs';
 import { CheckCommandRepository } from '../../history/commands/check-command.repository';
@@ -14,6 +15,8 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 import { save } from '../../testing/runs.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { RunQueriesService } from './run-queries.service';
+
+const reader = runtimeFor('claude').logEvent;
 
 async function withApp(
   test: (queries: RunQueriesService, app: Awaited<ReturnType<typeof seededBoot>>, root: string) => Promise<void>,
@@ -43,7 +46,7 @@ describe('step log api', () => {
       await shellOutput(root, 'proj-1', 'checks', 'checking\n');
       const setup = await queries.stepLog('proj-1', 'setup', null);
       expect(setup.text).toBe('installing\n');
-      expect(setup.messages).toEqual(logMessages('installing\n'));
+      expect(setup.messages).toEqual(logMessages('installing\n', reader));
       expect((await queries.stepLog('proj-1', 'checks', null)).text).toBe('checking\n');
       expect((await queries.step('proj-1', 'checks')).visits[0].logBytes).toBe('checking\n'.length);
     });
@@ -109,7 +112,7 @@ describe('step log api', () => {
           text: 'line 9\nline 10\n',
           length: numbered.length,
           from: numbered.length - 15,
-          messages: logMessages('line 9\nline 10\n'),
+          messages: logMessages('line 9\nline 10\n', reader),
         });
         const earlier = await read({ before: String(last.from), size: '20' });
         expect(earlier.text).toBe('line 7\nline 8\n');
@@ -119,7 +122,7 @@ describe('step log api', () => {
           text: numbered,
           length: numbered.length,
           from: 0,
-          messages: logMessages(numbered),
+          messages: logMessages(numbered, reader),
         });
         expect((await read({})).text).toBe(numbered);
       });
@@ -188,8 +191,8 @@ describe('step log api', () => {
           size: '12',
         });
         expect(earlier.text).toBe('line 49997\n');
-        expect(last.messages).toEqual(logMessages('line 49998\nline 49999\n'));
-        expect(earlier.messages).toEqual(logMessages('line 49997\n'));
+        expect(last.messages).toEqual(logMessages('line 49998\nline 49999\n', reader));
+        expect(earlier.messages).toEqual(logMessages('line 49997\n', reader));
       });
     });
 

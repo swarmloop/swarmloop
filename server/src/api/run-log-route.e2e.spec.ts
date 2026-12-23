@@ -1,9 +1,12 @@
 import { writeFileSync } from 'fs';
 import { logMessages } from '../contract/readable-log/readable-log';
+import { runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';
 import { runLogPath } from '../core/output/run-logs';
 import { RunRepository } from '../history/runs/run.repository';
 import { save } from '../testing/runs.spec-helpers';
 import { createTestApp, type TestApp } from '../testing/test-app';
+
+const reader = runtimeFor('claude').logEvent;
 
 describe('the run log route for a signed-in person', () => {
   let app: TestApp;
@@ -40,12 +43,17 @@ describe('the run log route for a signed-in person', () => {
       expect(response.headers.get('content-type')).toContain('application/json');
       return response.json();
     };
-    expect(await read('size=8')).toEqual({ text: 'three\n', length: 14, from: 8, messages: logMessages('three\n') });
+    expect(await read('size=8')).toEqual({
+      text: 'three\n',
+      length: 14,
+      from: 8,
+      messages: logMessages('three\n', reader),
+    });
     expect(await read('before=8&size=4')).toEqual({
       text: 'two\n',
       length: 14,
       from: 4,
-      messages: logMessages('two\n'),
+      messages: logMessages('two\n', reader),
     });
   });
 });

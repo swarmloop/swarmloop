@@ -1,5 +1,6 @@
 import type { Effort } from '../../contract/steps/effort';
 import type { Clock } from '../../core/clock';
+import type { LogEventReader } from '../../contract/readable-log/events';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type {
   AgentPrintInput,
@@ -47,6 +48,8 @@ export abstract class AbstractAgentRuntime implements AgentRuntime {
   abstract finalUsage(line: string): FinalUsage | null;
 
   abstract readStreamLine(line: string): StreamPiece | null;
+
+  abstract readonly logEvent: LogEventReader;
 
   /** A CLI whose stream has no shell-edit tool calls counts none. */
   countShellEdits(_output: string): number {

@@ -1,12 +1,16 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { readFile, stat } from 'fs/promises';
+import type { LogEventReader } from '../../contract/readable-log/events';
 import { AgentWorkFeed } from '../../contract/readable-log/work-feed';
 import { workEvent } from '../../contract/readable-log/work-event';
 import type { StepEventDraft } from '../../contract/steps/step-events';
 import { withoutLaunchMarkers } from '../../core/files/legacy-output-name';
 import { StepEventLog } from '../documents/step-event.log';
 import { pastRetention, type LegacyFile } from './legacy-files';
+
+/** Old attempt files carry no runtime, so their reader is any runtime's. */
+export const LOG_EVENT_READER = Symbol('LOG_EVENT_READER');
 
 /** Where the events of one attempt go. */
 interface Scope {
@@ -20,8 +24,9 @@ interface Scope {
 function eventsOf(
   stream: string,
   scope: Scope,
+  read: LogEventReader,
 ): { events: StepEventDraft[]; outputs: Array<{ index: number; text: string }> } {
-  const feed = new AgentWorkFeed([], () => 0);
+  const feed = new AgentWorkFeed([], read, () => 0);
   const work = [...feed.push(withoutLaunchMarkers(stream)), ...feed.finish()];
   const events: StepEventDraft[] = [];
   const outputs: Array<{ index: number; text: string }> = [];
@@ -40,7 +45,10 @@ function eventsOf(
 export class OutputImport {
   private readonly logger = new Logger(OutputImport.name);
 
-  constructor(private readonly events: StepEventLog) {}
+  constructor(
+    private readonly events: StepEventLog,
+    @Inject(LOG_EVENT_READER) private readonly read: LogEventReader,
+  ) {}
 
   /**
    * Parses each agent output file of a run within retention, with the parser a running step uses, and replaces the
@@ -67,7 +75,7 @@ export class OutputImport {
     try {
       const [text, info] = await Promise.all([readFile(file.path, 'utf8'), stat(file.path)]);
       const scope = { runId, step: file.step, attemptId: file.attemptId ?? '', occurredAt: info.mtime.toISOString() };
-      const { events, outputs } = eventsOf(text, scope);
+      const { events, outputs } = eventsOf(text, scope, this.read);
       if (events.length > 0) {
         await this.events.replaceAgentEvents(runId, file.step, scope.attemptId, events, outputs);
       }

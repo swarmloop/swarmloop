@@ -1,6 +1,7 @@
 import type { StepEventLog } from '../../../history/documents/step-event.log';
 import type { LaunchView, VisitView } from '../../../contract/api';
 import type { LiveSample } from '../../../contract/views/live';
+import type { LogEventReader } from '../../../contract/readable-log/events';
 import { liveVisitKey } from '../../../contract/steps/visit-key';
 import { textSize } from '../../run-queries/log';
 import { visitLogMessages } from './documents';
@@ -24,6 +25,7 @@ async function waitBefore(
 export async function liveVisit(
   events: Pick<StepEventLog, 'launchState' | 'openCommand' | 'slowestBefore' | 'startedAt'>,
   runId: number,
+  read: LogEventReader,
   step: string,
   attemptId: string | null,
   previousAttempt: number,
@@ -61,7 +63,7 @@ export async function liveVisit(
     attemptId,
     ...textSize(body),
     documents,
-    logMessages: visitLogMessages(documents),
+    logMessages: visitLogMessages(documents, read),
     exchanges: [],
     samples,
   };

@@ -1,5 +1,6 @@
 import { logFinished } from './readable-log';
 import { AgentWorkFeed } from './work-feed';
+import { logEventOfAnyRuntime } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { agentDecision } from './agent';
 import { reviewChipStatus } from './review';
 
@@ -42,7 +43,7 @@ describe('AgentWorkFeed', () => {
   })}\n`;
 
   it('settles the tools of a later launch as they arrive after a tool of an earlier launch was left open', () => {
-    const feed = new AgentWorkFeed(['/work'], () => 0);
+    const feed = new AgentWorkFeed(['/work'], logEventOfAnyRuntime, () => 0);
     feed.push(started('sleep 100'));
     expect(feed.finish()).toMatchObject([{ kind: 'tool', target: 'sleep 100', status: 'unfinished' }]);
     expect(feed.push(started('npm test'))).toEqual([]);

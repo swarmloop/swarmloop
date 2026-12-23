@@ -15,6 +15,7 @@ import { ClaudeConnection } from './connection';
 import type { LimitHit } from '../runtime-limit';
 import type { FinalUsage } from '../runtime-usage';
 import { readJsonStreamLine } from '../json-stream-line';
+import { claudeEvent } from '../json-stream-events';
 import type { StreamPiece } from '../runtime-stream';
 import { countShellEdits } from './shell-edits';
 import { CLAUDE_LIMITS } from './limit';
@@ -149,6 +150,8 @@ export class ClaudeRuntime extends AbstractAgentRuntime {
   readStreamLine(line: string): StreamPiece | null {
     return readJsonStreamLine(line);
   }
+
+  readonly logEvent = claudeEvent;
 
   override countShellEdits(output: string): number {
     return countShellEdits(output);
