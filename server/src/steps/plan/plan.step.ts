@@ -1,5 +1,6 @@
 import { agentFor } from '../../config/agents/agents';
 import type { RunEntity } from '../../history/entities';
+import { AttachmentStore } from '../../history/files/attachment-store';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { AgentProfile, InputSpec, StepCapabilities, StepInput, StepResult } from '../contract/step-contract';
 import { StepKernel } from '../step-kernel';
@@ -35,12 +36,12 @@ import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-cap
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { designRulesOf } from '../shared/git-work/project-rules';
 import { repositoryScreens } from '../../environment/screens/repository-screens';
-import { pictureApproval } from './mockups/visit-mockups';
 import { approvedLooks, withLookPages, type ApprovedLook } from '../shared/screens/approved-looks';
-import type { LooksDeps } from './mockups/approved-image';
+import type { LooksDeps } from './drawings/approved-image';
 import type { PlanReads, PlanVisit } from './visit-state';
 import { launchPlan, withDrawings, type PlanLaunchDeps } from './visit-launch';
-import { drawingOf } from './drawings/visit-pictures';
+import { drawingOf, pictureApproval } from './drawings/visit-pictures';
+import { approvedDrawings } from './drawings/approved-drawings';
 
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,
@@ -85,6 +86,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     @Optional() private readonly planChat?: PlanChatStore,
     @Optional() private readonly conversation?: PlanConversation,
     @Optional() private readonly subtasks?: SubtaskOps,
+    @Optional() private readonly files?: AttachmentStore,
   ) {
     super(kernel, sandbox, door);
   }
@@ -256,7 +258,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     assumedQuestions: Parameters<typeof renderQuestions>[0],
   ): Promise<StepResult> {
     const { limits } = visit;
-    const result = withDrawings(coverage?.value ?? first, first.drawings);
+    const result = await this.withDrawnLooks(ctx.opened.run, withDrawings(coverage?.value ?? first, first.drawings));
     const gaps = gapLines(coverage?.problems ?? []);
     const graph = isSplit(result) ? buildGraph(result, await this.repositoryDocs.of(visit.names)) : null;
     const fields = graph
@@ -285,6 +287,17 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
 
   private looksDeps(): LooksDeps {
     return { config: this.config, runs: this.runs, documents: this.documents };
+  }
+
+  /**
+   * The result with the approved looks of its drawn pictures added after the person's: their renders are copied into the
+   * run's attachments here, before the looks are resolved. Without an attachment store the result stays as it is.
+   */
+  private async withDrawnLooks(run: RunEntity, result: PlanResult): Promise<PlanResult> {
+    if (!this.files) return result;
+    const deps = { ...this.looksDeps(), files: this.files };
+    const drawn = await approvedDrawings(deps, run, result.approvedLooks, result.drawings);
+    return drawn.length > 0 ? { ...result, approvedLooks: [...(result.approvedLooks ?? []), ...drawn] } : result;
   }
 
   /**

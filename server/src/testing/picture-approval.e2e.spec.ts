@@ -17,6 +17,14 @@ const KEY = 'm53';
 const QUESTION_TEXT = 'Do you approve the picture of home? Answer OK, or say what to change.';
 const HOME = { html: '<html><body>Home</body></html>' };
 const WIDER = { html: '<html><body>Wider</body></html>' };
+/** The approved look of the page `home` the fake renderer's one size and scheme give, as the stored plan result names it. */
+const HOME_LOOK = {
+  page: 'home',
+  picture: '/work/brief/attachments/drawn-home-20x10-light.png',
+  scheme: 'light',
+  width: 20,
+  height: 10,
+};
 
 type World = Awaited<ReturnType<typeof bootPictureFlow>>;
 
@@ -124,6 +132,8 @@ describe('a new page waits for the OK of its picture through the one question pa
 
     await world.again(runs.a);
     expect((await world.run(runs.a)).currentStep).toBe('plan-improve');
+    expect(world.attached(runs.a)).toEqual(['drawn-home-20x10-light.png']);
+    expect((await world.storedPlan(runs.a)).approvedLooks).toEqual([HOME_LOOK]);
     expect(readFileSync(join(imagesOf(runs.a), 'plan', '1', 'home.html'), 'utf8')).toBe(HOME.html);
     expect(readdirSync(world.tree(runs.a)).filter((name) => name.endsWith('.html'))).toEqual([]);
     const last = world.blocks.prompts.filter((launch) => launch.step === 'plan').at(-1);
@@ -199,6 +209,8 @@ describe('a new page waits for the OK of its picture through the one question pa
 
     expect((await world.run(runs.a)).currentStep).toBe('plan-improve');
     expect(await world.items(runs.a)).toEqual([]);
+    expect(world.attached(runs.a)).toEqual(['drawn-home-20x10-light.png']);
+    expect((await world.storedPlan(runs.a)).approvedLooks).toEqual([HOME_LOOK]);
     expect(existsSync(join(imagesOf(runs.a), 'plan', '1', 'home.html'))).toBe(true);
     expect(readdirSync(world.tree(runs.a)).filter((name) => name.endsWith('.html'))).toEqual([]);
   });

@@ -15,7 +15,7 @@ import { completePlan, type PlanDrawing, type PlanResult } from '../../agent-res
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import { planErrors } from '../shared/planning/answer-checks/plan-errors';
 import { StarterExchange } from '../shared/starters/starter-exchange';
-import { looksErrors, type LooksDeps } from './mockups/approved-image';
+import { looksErrors, type LooksDeps } from './drawings/approved-image';
 import { drawingErrors, drawPictures, latestDrawings, type DrawingRender, type DrawnPicture } from './drawings/draw';
 import { seeRenders } from './drawings/see-renders';
 import { checkedPageLines, drawingPromptLines } from './drawings/prompt-lines';

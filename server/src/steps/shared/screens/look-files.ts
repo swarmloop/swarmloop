@@ -20,3 +20,8 @@ export function stateScreenshotName(look: {
 export function drawingName(page: string, state?: string): string {
   return state ? `${page}--${state}` : page;
 }
+
+/** The name of a drawn picture once it is an approved look of the run: a copy of its render in the run's attachments. */
+export function drawnLookName(look: { name: string; width: number; height: number; scheme: ColorScheme }): string {
+  return `drawn-${look.name}-${look.width}x${look.height}-${look.scheme}.png`;
+}

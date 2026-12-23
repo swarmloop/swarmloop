@@ -2,8 +2,8 @@ import type { PlanDrawing } from '../../../agent-result/definitions/plan/plan';
 import type { RunEntity } from '../../../history/entities';
 import { imagesDir } from '../../../history/files/run-paths';
 import type { ChainAsked, ChainQuestion } from '../../shared/subtasks/subtask-ops';
-import { drawPictures, type DrawnPicture } from '../drawings/draw';
-import { drawingRenderIn } from '../drawings/drawings.spec-helpers';
+import { drawPictures, type DrawnPicture } from './draw';
+import { drawingRenderIn } from './drawings.spec-helpers';
 import { approvalQuestion, askApproval } from './approval';
 
 const RUN = { key: 'PROJ-1' } as RunEntity;
