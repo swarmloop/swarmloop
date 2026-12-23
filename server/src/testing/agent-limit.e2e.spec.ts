@@ -79,27 +79,44 @@ async function finish(app: TestApp, key: string, iid: number): Promise<void> {
 
 const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
+/** The flow of two split runs under a limit of 4 agents, with every subtask run launched and waiting. */
+async function twoSplitRuns(): Promise<{
+  flow: Awaited<ReturnType<typeof createFlowHarness>>;
+  app: TestApp;
+  agents: GatedAgents;
+  gate: ContainerGate;
+}> {
+  const agents = new GatedAgents();
+  const flow = await createFlowHarness(PARENTS[0], { env: { AGENTS_PARALLEL: '4' }, runner: agents });
+  const { app } = flow;
+  try {
+    flow.fastWaits();
+    const gate = app.app.get(ContainerGate);
+    agents.through(gate);
+    const second = PARENTS[1];
+    git(join(app.root, 'demo'), [
+      'worktree',
+      'add',
+      '-b',
+      `feature/${second}-ship-the-field`,
+      join(app.root, 'worktrees', second, 'demo'),
+      'main',
+    ]);
+    for (const key of PARENTS) await splitRun(app, key);
+    for (const key of PARENTS) await app.pipeline.step('implement', key);
+    await app.settled();
+    return { flow, app, agents, gate };
+  } catch (error) {
+    agents.endAll();
+    await flow.close();
+    throw error;
+  }
+}
+
 describe('one limit on agents for the whole server', () => {
   it('two split runs of 3 subtasks never run more than 4 agent containers at once, and both finish', async () => {
-    const agents = new GatedAgents();
-    const flow = await createFlowHarness(PARENTS[0], { env: { AGENTS_PARALLEL: '4' }, runner: agents });
-    const { app } = flow;
+    const { flow, app, agents, gate } = await twoSplitRuns();
     try {
-      flow.fastWaits();
-      const gate = app.app.get(ContainerGate);
-      agents.through(gate);
-      const second = PARENTS[1];
-      git(join(app.root, 'demo'), [
-        'worktree',
-        'add',
-        '-b',
-        `feature/${second}-ship-the-field`,
-        join(app.root, 'worktrees', second, 'demo'),
-        'main',
-      ]);
-      for (const key of PARENTS) await splitRun(app, key);
-      for (const key of PARENTS) await app.pipeline.step('implement', key);
-      await app.settled();
       expect(flow.launched).toHaveLength(6);
 
       // The 6 subtask runs go through their own implement step; each launch of its agent takes a place in the gate.
@@ -135,10 +152,25 @@ describe('one limit on agents for the whole server', () => {
       await Promise.all(steps);
       expect(agents.peak).toBe(4);
       expect(agents.waited.length).toBeGreaterThan(0);
+    } finally {
+      agents.endAll();
+      jest.restoreAllMocks();
+      await flow.close();
+    }
+  });
 
-      let iid = 0;
-      for (const key of flow.launched) await finish(app, key, (iid += 1));
-      for (const key of PARENTS) {
+  // Each parent has its own test, so the real-git steps of one parent are the stretch of one test.
+  for (const key of PARENTS) {
+    it(`two split runs of 3 subtasks: ${key} merges its tasks and ends done`, async () => {
+      const { flow, app, agents } = await twoSplitRuns();
+      try {
+        expect(flow.launched).toHaveLength(6);
+
+        // Every later agent ends as it runs, still through the gate of 4.
+        agents.endAll();
+        for (const [index, launched] of flow.launched.entries()) {
+          if (launched.startsWith(`${key}-`)) await finish(app, launched, index + 1);
+        }
         await app.pipeline.step('implement', key);
         const tasks = parseSubtasks(await app.app.get(DocumentRepository).latestBody(key, 'subtasks'));
         expect(tasks.map((item) => item.status)).toEqual(['merged', 'merged', 'merged']);
@@ -146,11 +178,11 @@ describe('one limit on agents for the whole server', () => {
           await app.pipeline.step(step, key);
         }
         expect((await app.app.get(RunRepository).findRun(key))?.currentStep).toBe('done');
+      } finally {
+        agents.endAll();
+        jest.restoreAllMocks();
+        await flow.close();
       }
-    } finally {
-      agents.endAll();
-      jest.restoreAllMocks();
-      await flow.close();
-    }
-  });
+    });
+  }
 });
