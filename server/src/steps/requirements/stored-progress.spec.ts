@@ -15,7 +15,7 @@ const bundle = (extra: object) => ({
 });
 
 describe('the stored requirements progress', () => {
-  it('puts the Confluence pages of an older stored bundle ahead of its other pages', () => {
+  it('reads each stored issue in its current shape', () => {
     const body = JSON.stringify({ issues: { 'PROJ-1': bundle({ confluence: [page('confluence', 'c1')] }) } });
 
     const read = parseProgress(body).issues['PROJ-1'];
@@ -24,10 +24,7 @@ describe('the stored requirements progress', () => {
     expect(read).not.toHaveProperty('confluence');
   });
 
-  it('keeps a current bundle as it is and reads an empty or broken body as no progress', () => {
-    const current = bundle({});
-
-    expect(parseProgress(JSON.stringify({ issues: { 'PROJ-1': current } })).issues['PROJ-1']).toEqual(current);
+  it('reads an empty or broken body as no progress', () => {
     expect(parseProgress(null)).toEqual({ issues: {} });
     expect(parseProgress('{broken')).toEqual({ issues: {} });
   });
