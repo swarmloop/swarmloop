@@ -64,6 +64,31 @@ describe('DocumentRepository', () => {
     }
   });
 
+  it('runs the given step in the transaction that saves the row', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
+      const heard: LiveChange[] = [];
+      db.app.get(LiveHub).onChanged((change) => heard.push(change));
+      let seen: string[] = [];
+
+      await documents.putDocument(run, 'requirements', 'first', '', async (manager) => {
+        seen = (await manager.getRepository(DocumentEntity).find({ where: { runId: run.id } })).map((row) => row.body);
+      });
+      await documents.putDocument(run, 'requirements', 'first', '', () => Promise.reject(new Error('not run')));
+      await expect(
+        documents.putDocument(run, 'requirements', 'second', '', () => Promise.reject(new Error('refused'))),
+      ).rejects.toThrow('refused');
+
+      expect(seen).toEqual(['first']);
+      expect((await documents.listDocuments(run.id)).map((row) => row.body)).toEqual(['first']);
+      expect(heard).toHaveLength(1);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('keeps who wrote a document, and an empty author for a document with none', async () => {
     const db = await repositoryDatabase();
     try {

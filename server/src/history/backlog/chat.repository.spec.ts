@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { FigureReads } from '../kept-figures/figure-reads';
 import { queryPlan } from '../database/query-plan.spec-helpers';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { plannerDatabase } from '../../pipeline/backlog/planner/planner.spec-helpers';
@@ -56,6 +57,99 @@ describe('BacklogChatRepository', () => {
 
       expect(plan.indexes).toContain('IDX_backlog_turns_backlog_milestone_usd');
     }));
+
+  it("keeps a person's backlog message as one person message of its backlog, once per key", () =>
+    withPlanner(async (db) => {
+      const id = await db.addBacklog();
+      const reads = db.app.get(FigureReads);
+      const day = db.clock.iso().slice(0, 10);
+
+      const first = await db.chat.addPersonMessage(id, 'plan it', 'm1', []);
+      const again = await db.chat.addPersonMessage(id, 'plan it', 'm1', []);
+
+      expect(first).not.toBeNull();
+      expect(again).toBeNull();
+      const quarters = await reads.quarters({ from: day, to: day, tzOffset: 0, unit: 'day' });
+      expect(quarters.map(({ backlogId, personMessages }) => [backlogId, personMessages])).toEqual([[id, 1]]);
+      const totals = await reads.totals(['all', `backlog:${id}`]);
+      expect(totals.map(({ scope, personMessages }) => [scope, personMessages])).toEqual([
+        ['all', 1],
+        [`backlog:${id}`, 1],
+      ]);
+    }));
+
+  describe('finishLaunch', () => {
+    const planner = async (db: Awaited<ReturnType<typeof plannerDatabase>>) => {
+      const reads = db.app.get(FigureReads);
+      const from = db.clock.iso().slice(0, 10);
+      const rows = await reads.quarters({ from, to: '2999-01-01', tzOffset: 0, unit: 'day' });
+      return rows
+        .filter(({ step }) => step === 'Backlog planner')
+        .map(({ at, model, usd, tokensIn, tokensOut }) => ({ at, model, usd, tokensIn, tokensOut }));
+    };
+
+    it('adds the spend of a turn whose first finish is written to its quarter under its agent', () =>
+      withPlanner(async (db) => {
+        const id = await db.addBacklog();
+        await db.chat.saveTurn({ ...turn(id, 'a', 'running'), usd: 1.5, tokensIn: 100, tokensOut: 20 });
+        const before = (await db.chat.findTurn('a'))!;
+
+        const saved = await db.chat.finishLaunch(before, {
+          status: 'done',
+          runtime: 'claude',
+          model: 'm1',
+          effort: 'high',
+        });
+
+        expect(saved).toMatchObject({ status: 'done', finishedAt: db.clock.iso(), usd: 1.5 });
+        expect(await planner(db)).toEqual([
+          { at: expect.any(String), model: 'm1', usd: 1.5, tokensIn: 100, tokensOut: 20 },
+        ]);
+      }));
+
+    it('moves the turn to the quarter and agent of its last finish, with the spend it has by then, and counts it once', () =>
+      withPlanner(async (db) => {
+        const id = await db.addBacklog();
+        await db.chat.saveTurn({ ...turn(id, 'a', 'running'), usd: 1.5, tokensIn: 100, tokensOut: 20 });
+        const first = await db.chat.finishLaunch((await db.chat.findTurn('a'))!, { runtime: 'claude', model: 'm1' });
+        await db.app.get(DataSource).query('UPDATE backlog_turns SET usd = 2 WHERE turn_key = $1', ['a']);
+        db.clock.advance(3_600_000);
+
+        await db.chat.finishLaunch(first, { runtime: 'claude', model: 'm2' });
+
+        const rows = await planner(db);
+        expect(rows.find(({ model }) => model === 'm1')).toMatchObject({ usd: 0, tokensIn: 0, tokensOut: 0 });
+        expect(rows.find(({ model }) => model === 'm2')).toMatchObject({ usd: 2, tokensIn: 100, tokensOut: 20 });
+        expect(rows.reduce((sum, row) => sum + row.usd, 0)).toBe(2);
+      }));
+
+    it('takes out what the last finish put in, not the spend a turn that runs again has grown to since', () =>
+      withPlanner(async (db) => {
+        const id = await db.addBacklog();
+        await db.chat.saveTurn({ ...turn(id, 'a', 'running'), usd: 1.5, tokensIn: 100, tokensOut: 20 });
+        await db.chat.finishLaunch((await db.chat.findTurn('a'))!, { runtime: 'claude', model: 'm1' });
+        await db.app
+          .get(DataSource)
+          .query('UPDATE backlog_turns SET usd = 2, tokens_in = 130 WHERE turn_key = $1', ['a']);
+        db.clock.advance(3_600_000);
+
+        await db.chat.finishLaunch((await db.chat.findTurn('a'))!, { runtime: 'claude', model: 'm2' });
+
+        const rows = await planner(db);
+        expect(rows.find(({ model }) => model === 'm1')).toMatchObject({ usd: 0, tokensIn: 0, tokensOut: 0 });
+        expect(rows.find(({ model }) => model === 'm2')).toMatchObject({ usd: 2, tokensIn: 130, tokensOut: 20 });
+      }));
+
+    it('never changes the scope totals', () =>
+      withPlanner(async (db) => {
+        const id = await db.addBacklog();
+        await db.chat.saveTurn({ ...turn(id, 'a', 'running'), usd: 1.5, tokensIn: 100, tokensOut: 20 });
+
+        await db.chat.finishLaunch((await db.chat.findTurn('a'))!, { runtime: 'claude', model: 'm1' });
+
+        expect(await db.app.get(FigureReads).totals(['all', `backlog:${id}`])).toEqual([]);
+      }));
+  });
 
   it('writes a message once per key', () =>
     withPlanner(async (db) => {

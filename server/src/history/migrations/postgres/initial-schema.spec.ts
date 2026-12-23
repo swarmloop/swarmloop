@@ -221,6 +221,9 @@ describe('the PostgreSQL initial schema', () => {
     const extra = [...postgres.columns.keys()].filter((name) => !sqlite.columns.has(name));
     const missing = [...sqlite.columns.keys()].filter((name) => !postgres.columns.has(name));
     expect(extra.sort()).toEqual([
+      'backlog_turns.placed_tokens_in',
+      'backlog_turns.placed_tokens_out',
+      'backlog_turns.placed_usd',
       'backlogs.changed_at',
       'backlogs.last_message_at',
       'commands.seq',
