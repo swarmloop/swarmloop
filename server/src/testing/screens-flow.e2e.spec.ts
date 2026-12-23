@@ -95,13 +95,12 @@ describe('a change to a named screen is captured for the implementer and in the 
       implement: [{ block: { implementation: ['changed the page'], summary: ['did it'], render: ['overview'] } }],
     });
     const references = imagesDir(config(), KEY);
-    mkdirSync(join(references, 'plan', '1'), { recursive: true });
-    writeFileSync(join(references, 'plan', '1', 'mockup-overview-20x10-light.png'), 'x');
     mkdirSync(attachmentsDir(config(), KEY), { recursive: true });
     writeFileSync(join(attachmentsDir(config(), KEY), 'sketch.png'), 'x');
     await start();
 
     expect(capture.mock.calls.map(([input]) => [input.step, input.round, input.pages])).toEqual([
+      ['plan', 'baseline', ['overview']],
       ['implement', '1', ['overview']],
       ['checks', '1', ['overview']],
     ]);
@@ -110,7 +109,6 @@ describe('a change to a named screen is captured for the implementer and in the 
     expect(existsSync(join(references, 'checks', '1', 'overview-20x10-light.png'))).toBe(true);
     const requirements = reviewerPrompt(blocks, 'requirements');
     expect(requirements).toContain('/work/brief/images/checks/1/overview-20x10-light.png');
-    expect(requirements).toContain('/work/brief/images/plan/1/mockup-overview-20x10-light.png');
     expect(requirements).toContain('/work/brief/attachments/sketch.png');
     expect(requirements).toContain('The design rules of the project are in DESIGN.md.');
     expect(requirements).toContain('what the reference shows and the screen lacks');
@@ -169,7 +167,9 @@ describe('a change to a named screen is captured for the implementer and in the 
     expect(blocks.prompts.find((launch) => launch.step === 'plan')?.prompt).toContain(
       'This run checks these pages: run.',
     );
+    // The plan captures the page as it is now, the baseline its drawings start from.
     expect(capture.mock.calls.map(([input]) => [input.step, input.pages])).toEqual([
+      ['plan', ['run']],
       ['implement', ['run']],
       ['checks', ['run']],
     ]);
@@ -208,11 +208,13 @@ describe('a change to a named screen is captured for the implementer and in the 
 
   it('fails the checks with the capture log, which the implementer reads, and passes after the fix', async () => {
     await boot(manifest(SCREENS));
+    // The plan's baseline capture goes through; the first capture of the checks fails, and the fix passes it.
+    capture.mockImplementationOnce((input) => fake.capturePages(input));
     capture.mockResolvedValueOnce({ ok: false, images: [], log: 'font "Plex Sans" did not load' });
     await start();
 
-    expect(capture).toHaveBeenCalledTimes(2);
-    expect(capture.mock.calls.map(([input]) => input.round)).toEqual(['1', '2']);
+    expect(capture.mock.calls.map(([input]) => input.step)).toEqual(['plan', 'checks', 'checks']);
+    expect(capture.mock.calls.map(([input]) => input.round)).toEqual(['baseline', '1', '2']);
     const implement = blocks.prompts.filter((launch) => launch.step === 'implement');
     expect(implement[1]?.prompt).toContain('font "Plex Sans" did not load');
     expect(await stepOf()).toBe('done');
@@ -220,6 +222,8 @@ describe('a change to a named screen is captured for the implementer and in the 
 
   it('leaves the run waiting with its next try when the renderer cannot be reached', async () => {
     await boot(manifest(SCREENS));
+    // The plan's baseline capture goes through; the checks' capture finds the renderer down.
+    capture.mockImplementationOnce((input) => fake.capturePages(input));
     capture.mockRejectedValue(new SwarmloopError('the renderer is down', { code: ERROR_CODES.DOCKER_UNAVAILABLE }));
     await start();
 

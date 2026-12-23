@@ -7,7 +7,7 @@ import type { EnvironmentConfig } from '../../../environment/image/manifest-type
 import { imagesDir } from '../../../history/files/run-paths';
 import { drawingName } from '../../shared/screens/look-files';
 import type { ScreenCapture } from '../../shared/screens/screen-capture';
-import { freeOfLinks } from '../mockups/worktree-path';
+import { freeOfLinks } from './worktree-path';
 
 /** What a drawing render of the plan step is for: the run, the round it is shown under and the worktree it reads. */
 export interface DrawingRender {
@@ -32,14 +32,17 @@ function labelOf(drawing: PlanDrawing): string {
 }
 
 /**
- * The lines for each drawing whose page is not in `pagesToDraw`: a page the brief does not name as one to draw, or one
- * with an approved picture of the run or of an epic above. `pagesToDraw` holds the brief's pages even where the screens
- * lack them, so a page the plan adds to the screens is drawn too.
+ * The lines for each drawing whose page may not be drawn: a page the brief does not name as one to draw, one with an
+ * approved picture of the run or of an epic above (`pagesToDraw` leaves those out), or one the result names in its own
+ * `approvedLooks`. `pagesToDraw` holds the brief's pages even where the screens lack them, so a page the plan adds to
+ * the screens is drawn too.
  */
-export function drawingErrors(result: Pick<PlanResult, 'drawings'>, pagesToDraw: string[]): string[] {
-  const may = pagesToDraw.length > 0 ? pagesToDraw.join(', ') : 'none';
+export function drawingErrors(result: Pick<PlanResult, 'drawings' | 'approvedLooks'>, pagesToDraw: string[]): string[] {
+  const named = new Set((result.approvedLooks ?? []).map((look) => look.page));
+  const mayDraw = pagesToDraw.filter((page) => !named.has(page));
+  const may = mayDraw.length > 0 ? mayDraw.join(', ') : 'none';
   return (result.drawings ?? [])
-    .filter((drawing) => !pagesToDraw.includes(drawing.page))
+    .filter((drawing) => !mayDraw.includes(drawing.page))
     .map(
       (drawing) =>
         `drawings: the drawing of ${labelOf(drawing)} may not be drawn: its page has an approved picture or is not checked by the brief. The pages that may be drawn are: ${may}.`,
