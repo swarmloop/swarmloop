@@ -17,6 +17,9 @@ import { RebasedPublisher } from './rebased-publisher';
 const branch = 'feature/proj-80-ship-the-field';
 const HOST_ORIGIN = 'https://gitlab.example/group/demo.git';
 
+/** The identity of a run with no person: its commits keep the server's. */
+const noPerson = async () => null;
+
 async function setup() {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-publisher-'));
   const { tree } = featureWorktree(root, 'proj-80');
@@ -65,7 +68,7 @@ describe('RebasedPublisher unknown push result', () => {
     const pushes = countPushes(origin);
     loseFirstPush(true);
     await expect(
-      publisher.pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit'),
+      publisher.pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit', noPerson),
     ).resolves.toBe(true);
     expect(pushes()).toBe(1);
     expect(remoteTip()).toBe(git(tree.path, ['rev-parse', 'HEAD']));
@@ -77,7 +80,7 @@ describe('RebasedPublisher unknown push result', () => {
     const pushes = countPushes(origin);
     loseFirstPush(false);
     await expect(
-      publisher.pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit'),
+      publisher.pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit', noPerson),
     ).resolves.toBe(true);
     expect(pushes()).toBe(1);
     expect(remoteTip()).toBe(git(tree.path, ['rev-parse', 'HEAD']));
@@ -89,7 +92,7 @@ describe('RebasedPublisher unknown push result', () => {
     const pushes = countPushes(origin);
     loseFirstPush(false);
     await expect(
-      publisher.pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit'),
+      publisher.pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit', noPerson),
     ).rejects.toThrow('push result unknown');
     expect(pushes()).toBe(0);
   });
@@ -121,7 +124,7 @@ describe('RebasedPublisher host outage', () => {
     const { tree, origin, publisher, remoteTip } = await setup();
     dropPushes(1);
     await expect(
-      publisher.pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit'),
+      publisher.pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit', noPerson),
     ).resolves.toBe(true);
     expect(remoteTip()).toBe(git(tree.path, ['rev-parse', 'HEAD']));
   });
@@ -130,7 +133,7 @@ describe('RebasedPublisher host outage', () => {
     const { tree, origin, publisher } = await setup();
     dropPushes(99);
     const error = await publisher
-      .pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit')
+      .pushRef(tree, branch, null, { codeHost: '', startedBy: null }, origin, 'commit', noPerson)
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(HostUnavailable);
     expect((error as HostUnavailable).retryAt).toEqual(expect.any(String));
@@ -151,7 +154,9 @@ describe('RebasedPublisher host rule refusal', () => {
   it('throws the refusal with the host words and the head commit message for a commit', async () => {
     const { tree, origin, publisher } = await setup();
     refuseWith(origin, 'commit message must be conventional');
-    const refused = await publisher.pushRef(tree, branch, null, run, origin, 'commit').catch((error: unknown) => error);
+    const refused = await publisher
+      .pushRef(tree, branch, null, run, origin, 'commit', noPerson)
+      .catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(GitRuleRefused);
     expect(refused).toMatchObject({ kind: 'commit', name: 'field' });
     expect((refused as GitRuleRefused).hostMessage).toContain('remote rejected');
@@ -160,7 +165,7 @@ describe('RebasedPublisher host rule refusal', () => {
   it('throws the refusal with the branch as the refused name for a branch', async () => {
     const { tree, origin, publisher } = await setup();
     refuseWith(origin, 'branch name refused');
-    await expect(publisher.pushRef(tree, branch, null, run, origin, 'branch')).rejects.toMatchObject({
+    await expect(publisher.pushRef(tree, branch, null, run, origin, 'branch', noPerson)).rejects.toMatchObject({
       kind: 'branch',
       name: branch,
     });
@@ -172,7 +177,9 @@ describe('RebasedPublisher host rule refusal', () => {
       origin,
       "GitLab: You cannot push commits for 'dev@example.com'. You can only push commits if the committer email is one of your own verified emails.",
     );
-    const refused = await publisher.pushRef(tree, branch, null, run, origin, 'commit').catch((error: unknown) => error);
+    const refused = await publisher
+      .pushRef(tree, branch, null, run, origin, 'commit', noPerson)
+      .catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(GitAuthorRefused);
     expect(refused).not.toBeInstanceOf(GitRuleRefused);
     expect(refused).toMatchObject({ commit: git(tree.path, ['rev-parse', 'HEAD']), address: 'dev@example.com' });
@@ -187,7 +194,9 @@ describe('RebasedPublisher host rule refusal', () => {
         'demo push failed: ! [remote rejected] HEAD -> feature/x (push declined due to email privacy restrictions)',
       );
     });
-    const refused = await publisher.pushRef(tree, branch, null, run, origin, 'commit').catch((error: unknown) => error);
+    const refused = await publisher
+      .pushRef(tree, branch, null, run, origin, 'commit', noPerson)
+      .catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(GitAuthorRefused);
     expect((refused as GitAuthorRefused).address).toBe(git(tree.path, ['log', '-1', '--format=%ae']));
   });
@@ -196,7 +205,9 @@ describe('RebasedPublisher host rule refusal', () => {
     const { tree, origin, publisher } = await setup();
     const other = git(tree.path, ['commit-tree', '-m', 'other', 'HEAD^{tree}']);
     git(tree.path, ['push', origin, `${other}:refs/heads/${branch}`]);
-    const refused = await publisher.pushRef(tree, branch, null, run, origin, 'commit').catch((error: unknown) => error);
+    const refused = await publisher
+      .pushRef(tree, branch, null, run, origin, 'commit', noPerson)
+      .catch((error: unknown) => error);
     expect(refused).not.toBeInstanceOf(GitRuleRefused);
     expect((refused as Error).message).toContain('push failed');
   });
@@ -276,7 +287,7 @@ describe('RebasedPublisher changed projects only', () => {
   it('does not push a tree with no commit beyond its base and no branch on origin', async () => {
     const { tree, publisher, written, remoteTip } = await unchangedWorld();
 
-    await publisher.publishRebased('proj-80', branch, [{ repo: tree.repo, tip: null }]);
+    await publisher.publishRebased('proj-80', branch, [{ repo: tree.repo, tip: null }], noPerson);
 
     expect(remoteTip()).toBe('');
     expect(written).toEqual([]);
@@ -289,7 +300,7 @@ describe('RebasedPublisher changed projects only', () => {
     git(tree.path, ['commit', '-m', 'field']);
     stored.origin = none;
 
-    await publisher.publishRebased('proj-80', branch, [{ repo: tree.repo, tip: null }]);
+    await publisher.publishRebased('proj-80', branch, [{ repo: tree.repo, tip: null }], noPerson);
 
     expect(remoteTip()).toBe('');
   });
@@ -300,7 +311,7 @@ describe('RebasedPublisher changed projects only', () => {
     git(tree.path, ['add', 'src/field.ts']);
     git(tree.path, ['commit', '-m', 'field']);
 
-    await publisher.publishRebased('proj-80', branch, [{ repo: tree.repo, tip: null }]);
+    await publisher.publishRebased('proj-80', branch, [{ repo: tree.repo, tip: null }], noPerson);
 
     expect(remoteTip()).toBe(git(tree.path, ['rev-parse', 'HEAD']));
   });
@@ -310,8 +321,85 @@ describe('RebasedPublisher changed projects only', () => {
     const early = git(tree.path, ['commit-tree', '-m', 'early', 'HEAD^{tree}']);
     git(tree.path, ['push', git(tree.path, ['remote', 'get-url', 'origin']), `${early}:refs/heads/${branch}`]);
 
-    await publisher.publishRebased('proj-80', branch, [{ repo: tree.repo, tip: early }]);
+    await publisher.publishRebased('proj-80', branch, [{ repo: tree.repo, tip: early }], noPerson);
 
     expect(remoteTip()).toBe(git(tree.path, ['rev-parse', 'HEAD']));
+  });
+});
+
+describe('RebasedPublisher run identity', () => {
+  const ann = { name: 'Ann Lee', email: '1+ann@users.noreply.gitlab.example' };
+  const run = { codeHost: '', startedBy: 'ann' };
+  const asAnn = async () => ann;
+  const AUTHORED = '2020-01-02T03:04:05Z';
+  const bob = ['-c', 'user.name=Bob', '-c', 'user.email=bob@home.example'];
+
+  /** One commit already on the remote, and one more made by Bob on top of it and not pushed. */
+  async function pushedAndUnpushed() {
+    const world = await setup();
+    const { tree, origin } = world;
+    git(tree.path, ['push', origin, `HEAD:refs/heads/${branch}`]);
+    git(tree.path, ['update-ref', `refs/remotes/origin/${branch}`, 'HEAD']);
+    const pushed = git(tree.path, ['rev-parse', 'HEAD']);
+    writeFileSync(join(tree.path, 'src', 'more.ts'), 'export const more = 2;\n');
+    git(tree.path, ['add', 'src/more.ts']);
+    git(tree.path, [...bob, 'commit', '-m', 'more', '--date', AUTHORED]);
+    return { ...world, pushed };
+  }
+
+  /** The commit at the remote's tip, as `author|committer|date|message`. */
+  function remoteTipFacts(origin: string): string {
+    return git(origin, ['log', '-1', '--date=unix', '--format=%an <%ae>|%cn <%ce>|%ad|%s', branch]);
+  }
+
+  it('pushes an unpushed commit of another author as the person, with its tree, message and author date', async () => {
+    const { tree, origin, publisher, pushed } = await pushedAndUnpushed();
+    const treeBefore = git(tree.path, ['rev-parse', 'HEAD^{tree}']);
+
+    await publisher.pushRef(tree, branch, pushed, run, origin, 'commit', asAnn);
+
+    expect(remoteTipFacts(origin)).toBe(
+      `Ann Lee <${ann.email}>|Ann Lee <${ann.email}>|${Date.parse(AUTHORED) / 1000}|more`,
+    );
+    expect(git(origin, ['rev-parse', `${branch}^{tree}`])).toBe(treeBefore);
+    expect(git(origin, ['rev-parse', `${branch}^`])).toBe(pushed);
+    expect(git(tree.path, ['rev-parse', 'HEAD'])).toBe(git(origin, ['rev-parse', branch]));
+    expect(git(tree.path, ['status', '--porcelain'])).toBe('');
+  });
+
+  it('does the same after a rebase that replays the commit of another author onto a moved base', async () => {
+    const { tree, origin, publisher } = await setup();
+    const moved = git(tree.path, ['commit-tree', '-p', 'main', '-m', 'moved', 'main^{tree}']);
+    git(tree.path, ['update-ref', 'refs/remotes/origin/moved', moved]);
+    git(tree.path, ['rebase', '--onto', moved, 'main']);
+    expect(git(tree.path, ['log', '-1', '--format=%an'])).toBe('Dev');
+
+    await publisher.pushRef(tree, branch, null, run, origin, 'commit', asAnn);
+
+    expect(git(origin, ['log', '-1', '--format=%an <%ae>|%cn <%ce>|%s', branch])).toBe(
+      `Ann Lee <${ann.email}>|Ann Lee <${ann.email}>|field`,
+    );
+    expect(git(origin, ['rev-parse', `${branch}^`])).toBe(moved);
+  });
+
+  it('keeps the commits as they are for a run with no person', async () => {
+    const { tree, origin, publisher, pushed } = await pushedAndUnpushed();
+    const before = git(tree.path, ['rev-parse', 'HEAD']);
+
+    await publisher.pushRef(tree, branch, pushed, run, origin, 'commit', noPerson);
+
+    expect(git(origin, ['rev-parse', branch])).toBe(before);
+    expect(remoteTipFacts(origin)).toContain('Bob <bob@home.example>|Bob <bob@home.example>');
+  });
+
+  it('asks for the identity only when a commit is not on the remote yet', async () => {
+    const { tree, origin, publisher } = await setup();
+    git(tree.path, ['push', origin, `HEAD:refs/heads/${branch}`]);
+    git(tree.path, ['update-ref', `refs/remotes/origin/${branch}`, 'HEAD']);
+    const unread = async () => {
+      throw new Error('the identity was read');
+    };
+
+    await expect(publisher.pushRef(tree, branch, null, run, origin, 'commit', unread)).resolves.toBe(true);
   });
 });

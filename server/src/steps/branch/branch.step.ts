@@ -7,6 +7,7 @@ import { BaseStep } from '../base-step';
 import { StepContext } from '../step-core';
 import { BranchCheckout } from '../shared/git-work/branch-checkout';
 import { RunNames } from '../shared/reports/run-names';
+import { RunAuthor } from '../shared/reports/run-author';
 import { GitRefusal } from '../shared/git-work/git-refusal';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import { drawnMockups } from '../shared/screens/drawn-mockups';
@@ -34,6 +35,7 @@ export class BranchStep extends BaseStep<typeof INPUTS> {
     private readonly names: RunNames,
     private readonly publisher: RebasedPublisher,
     private readonly refusal: GitRefusal,
+    private readonly author: RunAuthor,
   ) {
     super(kernel);
   }
@@ -93,7 +95,9 @@ export class BranchStep extends BaseStep<typeof INPUTS> {
       const origin = await this.publisher.origin(tree);
       if (origin) {
         await this.refusal.guard({ run, repo: tree.repo, repos }, 'branch', async () =>
-          this.publisher.pushRef(tree, await this.names.branch(run, tree.repo), null, run, origin, 'branch'),
+          this.publisher.pushRef(tree, await this.names.branch(run, tree.repo), null, run, origin, 'branch', () =>
+            this.author.of(run),
+          ),
         );
       }
     }

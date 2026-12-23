@@ -97,6 +97,26 @@ export abstract class HostCalls {
     return this.parse(response.body, failure);
   }
 
+  /**
+   * Reads a JSON answer about an account. A 404, or a 403 that no rate limit gave, is the host refusing to show the
+   * account: null. A 403 from a rate limit is the outage wait; a 401 is a rejected token and keeps its own error.
+   */
+  protected async readAccountJson(url: string, headers: Record<string, string>): Promise<unknown> {
+    const response = await this.hostRequest(url, headers);
+    if (response.status === 403 && rateLimited(response.headers)) {
+      throw new HostUnavailable(
+        this.apiHost(),
+        'HTTP 403: rate limit reached',
+        nextTryAt(this.clock.now(), HOST_RETRY_MS),
+      );
+    }
+    if (response.status === 403 || response.status === 404) {
+      return null;
+    }
+    this.assertStatus(response, this.failure);
+    return this.parse(response.body);
+  }
+
   protected parse(body: Buffer, failure = this.failure): unknown {
     try {
       return JSON.parse(body.toString('utf8')) as unknown;

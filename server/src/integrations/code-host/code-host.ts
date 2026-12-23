@@ -199,7 +199,7 @@ export interface CodeHost {
   readBranchHead(ref: PipelineRef): Promise<{ sha: string }>;
   /** The merge methods the repository allows, in the order squash, rebase, merge. */
   readMergeMethods(project: string): Promise<{ methods: MergeMethod[] }>;
-  /** The name and the no-reply address of an account. A value is null when the host gives none; the caller then uses the connection's. */
+  /** The name and the no-reply address of an account. A value is null when the host gives none; an account's own or primary email is never an answer. */
   readAuthor(login: string): Promise<{ name: string | null; email: string | null }>;
   /**
    * Merges the request into the target branch it already has: by squash when `how` is absent, else by `how.method`

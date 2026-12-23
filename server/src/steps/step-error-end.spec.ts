@@ -6,7 +6,7 @@ import { ContainerDropped } from '../sandbox/containers/container-gate';
 import { stoppedWords } from '../contract/states/state-words';
 import { StepStopped } from '../agent/run/step-stopped';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
-import { GitAuthorRefused, SwarmloopError } from '../core/errors/swarmloop-error';
+import { GitAuthorRefused, NoReplyAddressUnread, SwarmloopError } from '../core/errors/swarmloop-error';
 import { RendererUnavailable } from '../sandbox/render/renderer-unavailable';
 import { errorEnd, stoppedEndReason } from './step-error-end';
 
@@ -66,6 +66,18 @@ describe('a push refused for its author address', () => {
     expect(end?.line).toContain('dev@example.com');
     expect(end?.line).toContain(error.hint);
     expect(end?.line).not.toContain('put the rule into .swarmloop.json');
+  });
+});
+
+describe('a starter with no no-reply address', () => {
+  it('ends waiting on GIT_RULES with the person, the host and what to do', () => {
+    const error = new NoReplyAddressUnread('ann', 'GitLab');
+    const end = errorEnd(error, '10:00', new FakeClock(), { RECONCILE_MS: 1000 });
+    expect(end).toMatchObject({ outcome: 'waiting', exitCode: 1, code: ERROR_CODES.GIT_RULES });
+    expect(end?.line).toContain('ann');
+    expect(end?.line).toContain('GitLab');
+    expect(end?.line).toContain('no-reply address');
+    expect(end?.line).toContain(error.hint);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { Clock } from '../../../core/clock';
-import { FetchFailed, SwarmloopError } from '../../../core/errors/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { gitlabRules } from './rules';
 import { remoteProject } from '../remote-project';
 import { gitlabAuthor } from './author';
@@ -105,14 +105,8 @@ export class GitlabCodeHost extends GitlabCi {
     try {
       const { root, headers } = this.credentials();
       const host = new URL(root).hostname.toLowerCase();
-      const read = (url: string): Promise<unknown> => this.readJson(url, headers);
-      const own = (url: string): Promise<unknown> =>
-        read(url).catch((error: unknown) => {
-          if (error instanceof FetchFailed) return null;
-          throw error;
-        });
-      const author = await gitlabAuthor(read, own, root, login, host);
-      return author;
+      const read = (url: string): Promise<unknown> => this.readAccountJson(url, headers);
+      return await gitlabAuthor(read, root, login, host);
     } catch (error) {
       this.rethrow(error);
     }
