@@ -22,6 +22,7 @@ import { AgentCallRepository } from '../../../history/agent-calls/agent-call.rep
 import { AgentCallTextRepository } from '../../../history/agent-calls/agent-call-text.repository';
 import { AgentExchangeEntity } from '../../../history/entities';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
+import { FigureReads } from '../../../history/kept-figures/figure-reads';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import { RunRepository } from '../../../history/runs/run.repository';
@@ -91,6 +92,7 @@ async function harness(script: Behavior[], failover?: unknown) {
     calls,
     db.app.get(RunRepository),
     db.app.get(BacklogChatRepository),
+    db.app.get(FigureReads),
     contexts,
     db.clock,
   );

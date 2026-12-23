@@ -171,6 +171,10 @@ export async function seedKeptFixtures(db: Awaited<ReturnType<typeof repositoryD
   await seedCall(log, { runKey: 'merged', usd: 0.5, input: 20, output: 2, chatId: 'chat-b' });
   await seedCall(log, { runKey: 'loose', usd: 3, input: 300, output: 30, chatId: 'chat-c' });
   await seedPingCall(data, log, { runKey: 'loose', usd: 0.125, input: 10, cacheRead: 5, output: 1, step: 'implement' });
+  // The call writer keeps these figures as it writes; the fill is for the rows an install already had, before any writer kept them.
+  await data.query('DELETE FROM figure_totals');
+  await data.query('DELETE FROM chat_spend');
+  await data.query('UPDATE runs SET subtasks_usd = 0, subtasks_tokens = 0');
   const turn = (key: string, extra: Partial<BacklogTurnEntity>): Partial<BacklogTurnEntity> => ({
     backlogId: 1,
     turnKey: key,
