@@ -4,6 +4,10 @@ import type { AppConfig } from '../../config/env/env';
 import { checkOutputPath } from '../../core/output/check-output';
 import { runLogFile } from '../../core/output/run-logs';
 import { redact } from '../../config/env/redact';
+import type { LogPage } from '../../contract/api';
+import type { LogEventReader } from '../../contract/readable-log/events';
+import { logMessages } from '../../contract/readable-log/readable-log';
+import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { root } from '../../history/files/run-paths';
@@ -37,24 +41,31 @@ export async function visitLogSize(
   return { attemptId, logBytes };
 }
 
-/** A log text read for a client: the part asked for, where it starts and where the whole file ends, both in bytes. */
-export interface LogRead {
-  text: string;
-  length: number;
-  from: number;
-}
-
 /** How many bytes a log read serves when the client names no size. */
 const DEFAULT_LOG_BYTES = 1024 * 1024;
+
+/** What a log read is asked for: its size and place, and whether the text is also read into messages. */
+interface LogRead {
+  before?: number;
+  size?: number;
+  reader: LogEventReader | null;
+}
+
+/** A redacted log text with its position, and its messages when the read has a reader for them. */
+function page(text: string, length: number, from: number, reader: LogEventReader | null): LogPage {
+  return { text, length, from, ...(reader ? { messages: logMessages(text, reader) } : {}) };
+}
+
+/** The reader of a read that asks for messages: the run's runtime's. A read that does not ask gets none, so its text is not parsed. */
+function readerOf(query: { messages?: string }, run: { runtime: string }): LogEventReader | null {
+  return query.messages === '1' ? runtimeFor(run.runtime).logEvent : null;
+}
 
 /**
  * One positioned read of a file log: `size` bytes ending at `before` (the end of the file when absent). The slice starts at
  * a line start, so the first partial line is left to the earlier part. Null when the file is gone.
  */
-async function readSlice(
-  path: string,
-  { before, size = DEFAULT_LOG_BYTES }: { before?: number; size?: number },
-): Promise<LogRead | null> {
+async function readSlice(path: string, { before, size = DEFAULT_LOG_BYTES, reader }: LogRead): Promise<LogPage | null> {
   try {
     const length = (await stat(path)).size;
     const end = Math.min(before ?? length, length);
@@ -70,17 +81,18 @@ async function readSlice(
     }
     const bytes = buffer.subarray(0, read);
     if (start === 0) {
-      return { text: redact(bytes.toString('utf8')), length, from: 0 };
+      return page(redact(bytes.toString('utf8')), length, 0, reader);
     }
     // bytes[0] is the byte before the slice: a newline there, or the first one after it, ends the partial line. A slice
     // that would be left empty is one long line, so it is served whole from its start and the earlier part still moves.
     const skip = bytes.indexOf(10) + 1 || 1;
     const whole = skip >= bytes.length;
-    return {
-      text: redact(bytes.subarray(whole ? 1 : skip).toString('utf8')),
+    return page(
+      redact(bytes.subarray(whole ? 1 : skip).toString('utf8')),
       length,
-      from: start - 1 + (whole ? 1 : skip),
-    };
+      start - 1 + (whole ? 1 : skip),
+      reader,
+    );
   } catch {
     return null;
   }
@@ -95,13 +107,16 @@ export async function readStepLog(
   config: AppConfig,
   key: string,
   step: string,
-  query: { before?: string; size?: string } = {},
-): Promise<LogRead> {
+  query: { before?: string; size?: string; messages?: string } = {},
+): Promise<LogPage> {
   const run = await requireRun(runs, key);
   if (!SHELL_LOG_STEPS.includes(step)) {
     throw new NotFoundException(`${step} has no log`);
   }
-  const slice = await readSlice(runLogFile(root(config), run.key, `${step}-output`), logPaging(query));
+  const slice = await readSlice(runLogFile(root(config), run.key, `${step}-output`), {
+    ...logPaging(query),
+    reader: readerOf(query, run),
+  });
   if (slice === null) {
     throw new NotFoundException(`${step} has no log`);
   }
@@ -119,8 +134,8 @@ export async function readCheckLog(
   key: string,
   attempt: string | null,
   command: string,
-  query: { before?: string; size?: string } = {},
-): Promise<LogRead> {
+  query: { before?: string; size?: string; messages?: string } = {},
+): Promise<LogPage> {
   const run = await requireRun(runs, key);
   const index = /^\d+$/.test(command) ? Number(command) : -1;
   const rows = await commands.list(run.id);
@@ -130,7 +145,7 @@ export async function readCheckLog(
     throw new NotFoundException(`${command} is not a check command of ${attemptId || 'this run'}`);
   }
   const path = checkOutputPath(root(config), run.key, 'checks', stored.attemptId, stored.commandIndex);
-  const slice = await readSlice(path, logPaging(query));
+  const slice = await readSlice(path, { ...logPaging(query), reader: readerOf(query, run) });
   if (slice === null) {
     throw new NotFoundException(`check command ${command} has no log yet`);
   }

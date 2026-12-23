@@ -107,7 +107,7 @@ export class AgentLaunch {
     const hold = new StartHold(input.onStartWait);
     const scope = new LaunchScope(input, this.live);
     const { live } = scope;
-    const workMounts = readOnlyTree(runtime.name, input.mode)
+    const workMounts = readOnlyTree(runtime, input.mode)
       ? input.mounts.map((mount) => ({ ...mount, readonly: true }))
       : input.mounts;
     const step = input.liveStep ?? input.step;
@@ -132,7 +132,7 @@ export class AgentLaunch {
         statePath: launch.statePath,
         allowHosts: [...new Set([...(input.allowHosts ?? []), ...modelApiHosts(runtime.name)])],
         manifestHosts: input.manifestHosts,
-        env: [await this.launchEnv.credential(runtime.name, credential, env)],
+        env: [await this.launchEnv.credential(runtime, credential, env)],
         command: [runtime.command, ...launch.args],
         unsetEnv: launch.unsetEnv,
         userId: launch.userId,
@@ -153,6 +153,7 @@ export class AgentLaunch {
         prices,
         prior: input.prior ?? NO_USAGE,
         finalUsage: (line) => runtime.finalUsage(line),
+        readStreamLine: (line) => runtime.readStreamLine(line),
         idPrefix: `launch-${input.agentCalls}:`,
       },
       input.onRequest,
@@ -302,6 +303,7 @@ export class AgentLaunch {
         exitCode: exit.code,
         ...endedBySignal(exitCode, finishedByResult || killReason !== null, this.runStop.halted(input.runKey), process),
         output,
+        shellEdits: runtime.countShellEdits(output),
         resumed,
         decided: meter.decided(input.answered),
         backgroundKilled: meter.backgroundKilled(input.answered),

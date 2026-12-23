@@ -80,8 +80,8 @@ export default tseslint.config(
     },
   },
   {
-    // The loader finds the code-host adapters by folder, so it requires them by path (the base config says the same).
-    files: ['server/src/integrations/code-host/adapters.ts'],
+    // The loader finds the adapters by folder, so it requires them by path (the base config says the same).
+    files: ['server/src/integrations/adapter-folders.ts'],
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   {

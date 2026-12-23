@@ -160,7 +160,7 @@ function uniquePages(bundles: IssueBundle[]): RecordPage[] {
   const seen = new Set<string>();
   const pages: RecordPage[] = [];
   for (const bundle of bundles) {
-    for (const page of [...bundle.confluence, ...bundle.pages]) {
+    for (const page of bundle.pages) {
       const key = `${page.source}:${page.id}`;
       if (seen.has(key)) {
         continue;

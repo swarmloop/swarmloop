@@ -184,7 +184,7 @@ describe('the probe', () => {
 
   it('lists the trimmed non-empty lines the model list of the image prints', async () => {
     const probe = started.app.get(SandboxConnectionProbe);
-    expect(await probe.listModels('cursor', { cursorKey: 'key' })).toEqual([
+    expect(await probe.listModels('cursor', { CURSOR_API_KEY: 'key' })).toEqual([
       'grok-4.7 - Grok 4.7',
       'composer-2 - Composer 2',
     ]);

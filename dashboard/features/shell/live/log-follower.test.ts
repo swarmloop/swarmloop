@@ -1,3 +1,4 @@
+import type { LogPage } from '@contract/api';
 import { describe, expect, it, vi } from 'vitest';
 import type { LiveLog, LiveLogPart } from '@contract/views/live';
 import type { ShownLog } from '@contract/views/live-parts';
@@ -11,7 +12,7 @@ const part = (at: number, text: string, command?: number): LiveLogPart => ({
   text,
 });
 
-type Tail = { text: string; from: number; length: number } | null;
+type Tail = LogPage | null;
 
 function follower(read: (command: number | undefined) => Promise<Tail>) {
   const shown: { logs: ShownLog[] } = { logs: [] };
@@ -58,7 +59,7 @@ describe('LogFollower', () => {
     instance.take(part(17, 'five\n'));
     instance.take(part(22, 'six\n'));
     expect(reads).toEqual([undefined]);
-    wait.answer({ text: 'two\nthree\n', from: 7, length: 17 });
+    wait.answer({ text: 'two\nthree\n', from: 7, length: 17, messages: [] });
     await settle();
     expect(bodyOf()).toBe('two\nthree\nfive\nsix\n');
     expect(reads).toHaveLength(1);
@@ -69,14 +70,14 @@ describe('LogFollower', () => {
     const { instance, bodyOf } = follower(wait.read);
     instance.take(part(10, 'late\n'));
     instance.take(part(15, 'later\n'));
-    wait.answer({ text: 'a\nb\nlate\n', from: 6, length: 15 });
+    wait.answer({ text: 'a\nb\nlate\n', from: 6, length: 15, messages: [] });
     await settle();
     expect(bodyOf()).toBe('a\nb\nlate\nlater\n');
   });
 
   it('shows the same log as a client that watched from the start', async () => {
     const watching = follower(async () => null);
-    const joining = follower(async () => ({ text: 'one\ntwo\n', from: 0, length: 8 }));
+    const joining = follower(async () => ({ text: 'one\ntwo\n', from: 0, length: 8, messages: [] }));
     const parts = [part(0, 'one\n'), part(4, 'two\n'), part(8, 'three\n'), part(14, 'four\n')];
     parts.forEach((entry) => watching.instance.take(entry));
     parts.slice(2).forEach((entry) => joining.instance.take(entry));
@@ -90,12 +91,12 @@ describe('LogFollower', () => {
     instance.take(part(10, 'a\n'));
     instance.take(part(40, 'far\n'));
     expect(reads).toHaveLength(1);
-    answers[0]({ text: 'x\n', from: 8, length: 10 });
+    answers[0]({ text: 'x\n', from: 8, length: 10, messages: [] });
     await settle();
     expect(bodyOf()).toBe('x\na\n');
     instance.take(part(46, 'next\n'));
     expect(reads).toHaveLength(2);
-    answers[1]({ text: 'y\n', from: 44, length: 46 });
+    answers[1]({ text: 'y\n', from: 44, length: 46, messages: [] });
     await settle();
     expect(bodyOf()).toBe('y\nnext\n');
   });
@@ -133,7 +134,7 @@ describe('LogFollower', () => {
     const { instance, bodyOf } = follower(wait.read);
     instance.take(part(10, 'a\n'));
     instance.reset();
-    wait.answer({ text: 'x\n', from: 8, length: 10 });
+    wait.answer({ text: 'x\n', from: 8, length: 10, messages: [] });
     await settle();
     expect(bodyOf()).toBeUndefined();
   });

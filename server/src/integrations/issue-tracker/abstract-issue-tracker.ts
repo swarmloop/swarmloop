@@ -3,6 +3,8 @@ import type { IssueBundle } from './issue-bundle';
 import type { IssueTracker } from './issue-tracker';
 
 export abstract class AbstractIssueTracker implements IssueTracker {
+  abstract readonly label: string;
+
   async fetch(key: string, runDir: string, login?: string | null): Promise<{ bundle: IssueBundle }> {
     try {
       const bundle = await this.loadIssue(key, runDir, login);

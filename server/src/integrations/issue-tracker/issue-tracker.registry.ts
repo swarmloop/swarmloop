@@ -1,9 +1,29 @@
 import { Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { registerSecretSource } from '../../core/files/secret-sources';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { adaptersOfFolders } from '../adapter-folders';
 import { JiraIssueTracker } from './jira/issue-tracker';
 import type { Connection } from '../connection';
-import { IssueTracker } from './issue-tracker';
+import { IssueTracker, type IssueTrackerAdapter } from './issue-tracker';
+
+let loaded: readonly IssueTrackerAdapter[] | undefined;
+
+/** The adapters of every tracker folder next to this file, by name. Found on the first call and kept. */
+export function issueTrackerAdapters(): readonly IssueTrackerAdapter[] {
+  loaded ??= adaptersOfFolders<IssueTrackerAdapter>(__dirname);
+  return loaded;
+}
+
+/** The key of the ticket a url points at, from the first tracker that knows the url, or null. */
+export function issueKeyOf(url: string): string | null {
+  for (const adapter of issueTrackerAdapters()) {
+    const key = adapter.issueKey(url);
+    if (key) {
+      return key;
+    }
+  }
+  return null;
+}
 
 export function createIssueTracker(value: string, jira: IssueTracker): IssueTracker {
   if (value === 'jira') {

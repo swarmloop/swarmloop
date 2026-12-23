@@ -2,6 +2,7 @@ import { utimesSync } from 'fs';
 import { readFile } from 'fs/promises';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { StepEventLog } from '../documents/step-event.log';
+import { logEventOfAnyRuntime } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { RunRepository } from '../runs/run.repository';
 import { OutputImport } from './output-import';
 import { legacyFile, listedFile, seedFinishedRun } from './upgrade.spec-helpers';
@@ -38,7 +39,7 @@ describe('OutputImport', () => {
   beforeEach(async () => {
     db = await repositoryDatabase();
     events = db.app.get(StepEventLog);
-    upgrade = new OutputImport(events);
+    upgrade = new OutputImport(events, logEventOfAnyRuntime);
     await seedFinishedRun(db, 'run-1', 1);
     runId = (await db.app.get(RunRepository).findRun('run-1'))!.id;
   });

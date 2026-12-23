@@ -1,8 +1,5 @@
-import { claudeEvent } from './claude';
-import { codexEvent } from './codex';
 import { commonEvent } from './events';
-import type { ParsedToolCall, ReadableLogEvent } from './events';
-export { usageFromLog } from './usage';
+import type { LogEventReader, ParsedToolCall, ReadableLogEvent } from './events';
 export interface LogMessage {
   type: string;
   text: string;
@@ -19,12 +16,20 @@ export function logFinished(raw: string): boolean {
 }
 
 /** One block per stream message, so the panel can separate them. */
-export function logMessages(raw: string): LogMessage[] {
-  const writer = new LogWriter();
+export function logMessages(raw: string, read: LogEventReader): LogMessage[] {
+  const writer = new LogWriter(read);
   for (const line of raw.split('\n')) {
     writer.add(line);
   }
   return writer.messages();
+}
+
+/**
+ * The blocks of a text that no agent wrote: a shell log or a note of words. It reads no runtime's records, since an
+ * agent's output never travels as a live log.
+ */
+export function plainLogMessages(raw: string): LogMessage[] {
+  return logMessages(raw, () => null);
 }
 
 /** What a tool block holds beyond its text, for the events of the agent's work. */
@@ -51,7 +56,10 @@ export class LogWriter {
   private readonly openIds = new Map<string, number>();
   private taken = 0;
 
-  constructor(private readonly now: () => number = () => 0) {}
+  constructor(
+    private readonly read: LogEventReader,
+    private readonly now: () => number = () => 0,
+  ) {}
 
   add(line: string): void {
     const trimmed = line.trim();
@@ -69,7 +77,7 @@ export class LogWriter {
     } catch {
       return;
     }
-    const event = claudeEvent(record) ?? codexEvent(record) ?? commonEvent(record) ?? fallbackEvent(record);
+    const event = this.read(record) ?? commonEvent(record) ?? fallbackEvent(record);
     this.apply(event);
   }
 

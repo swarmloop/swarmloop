@@ -28,7 +28,9 @@ export class LinkedPagesService {
     const site = await this.confluenceSite(context);
     const confluence = new ConfluencePageReader(site.base);
     if (confluence.accepts(url)) {
-      bundle.confluence.push(await confluence.read(url, { ...context, ...site }));
+      const page = await confluence.read(url, { ...context, ...site });
+      const firstOther = bundle.pages.findIndex((other) => other.source !== 'confluence');
+      bundle.pages.splice(firstOther < 0 ? bundle.pages.length : firstOther, 0, page);
       return true;
     }
     if (this.drive.accepts(url)) {

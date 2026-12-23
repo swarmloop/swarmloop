@@ -1,9 +1,15 @@
+import { join } from 'path';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
+import type { Clock } from '../../../core/clock';
 import type { Effort } from '../../../contract/steps/effort';
 import type { LimitHit } from '../runtime-limit';
 import type { FinalUsage } from '../runtime-usage';
+import type { StreamPiece } from '../runtime-stream';
+import { readCodexStreamLine } from './stream-line';
+import { codexEvent } from './log-events';
 import { AbstractAgentRuntime } from '../abstract-agent-runtime';
 import type { AgentPrintInput, EffortLaunch, PromptCache, EgressCredential, RuntimeKeys } from '../agent-runtime';
+import { CodexAuthStore, codexAuthDeps } from './auth';
 import { CodexConnection } from './connection';
 import { codexFinalUsage } from './final-usage';
 import { CODEX_LIMITS } from './limit';
@@ -16,7 +22,7 @@ const CODEX_EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh'];
 export class CodexRuntime extends AbstractAgentRuntime {
   readonly name = 'codex' as const;
   readonly command = 'codex' as const;
-  readonly syncsChatMode = false;
+  readonly displayName = 'Codex';
   readonly planModeHasPlanTool = false;
   // Not read for Codex 0.167.0 in this change: no helper is declared, and a print launch is as before.
   readonly hasHelpers = false;
@@ -35,6 +41,7 @@ export class CodexRuntime extends AbstractAgentRuntime {
   protected readonly limits = CODEX_LIMITS;
   protected readonly outages = CODEX_OUTAGES;
   protected readonly modelHost = 'api.openai.com';
+  private readonly authStores = new Map<string, CodexAuthStore>();
 
   /** Null for every line: this CLI's paid-use signal is not read yet, so swarmloop cannot see paid use here. */
   paidUseLimit(_line: string): LimitHit | null {
@@ -45,18 +52,48 @@ export class CodexRuntime extends AbstractAgentRuntime {
     return codexFinalUsage(line);
   }
 
+  readStreamLine(line: string): StreamPiece | null {
+    return readCodexStreamLine(line);
+  }
+
+  readonly logEvent = codexEvent;
+
   secrets(keys: RuntimeKeys): string[] {
-    return [keys.codexAuth, keys.codexApiKey].filter(Boolean);
+    return [keys['CODEX_AUTH'] ?? '', keys['CODEX_API_KEY'] ?? ''].filter(Boolean);
   }
 
   credential(keys: RuntimeKeys): { name: string; value: string } {
-    if (keys.codexAuth !== '') {
-      return { name: 'CODEX_AUTH', value: keys.codexAuth };
+    const auth = keys['CODEX_AUTH'] ?? '';
+    if (auth !== '') {
+      return { name: 'CODEX_AUTH', value: auth };
     }
-    if (keys.codexApiKey !== '') {
-      return { name: 'CODEX_API_KEY', value: keys.codexApiKey };
+    const apiKey = keys['CODEX_API_KEY'] ?? '';
+    if (apiKey !== '') {
+      return { name: 'CODEX_API_KEY', value: apiKey };
     }
     throw new SwarmloopError('CODEX_AUTH or CODEX_API_KEY is missing');
+  }
+
+  /** Plan and ask launches get the tree read-only: Codex runs with its own sandbox off, so the mount is what holds it back. */
+  override mountsTreeReadOnly(mode: string | undefined): boolean {
+    return mode === 'plan' || mode === 'ask';
+  }
+
+  /** The subscription login, refreshed once by the server so parallel containers never race on it. */
+  override async launchValue(
+    credential: { name: string; value: string; owner?: string | null },
+    context: { dataDir: string; clock: Clock },
+  ): Promise<string> {
+    if (credential.name !== 'CODEX_AUTH') {
+      return credential.value;
+    }
+    const dir = join(context.dataDir, 'codex');
+    let store = this.authStores.get(dir);
+    if (!store) {
+      store = new CodexAuthStore(dir, codexAuthDeps(context.clock));
+      this.authStores.set(dir, store);
+    }
+    return store.current(credential.value, credential.owner ?? 'env');
   }
 
   /**

@@ -1,5 +1,6 @@
 import { LogWriter } from './readable-log';
 import type { Block } from './readable-log';
+import type { LogEventReader } from './events';
 
 /** One thing the agent did: a tool call, or a stretch of its own text. */
 export type AgentWork =
@@ -68,9 +69,10 @@ export class AgentWorkFeed {
   /** `roots` are the directories a path is shown relative to. */
   constructor(
     private readonly roots: string[],
+    read: LogEventReader,
     now: () => number,
   ) {
-    this.writer = new LogWriter(now);
+    this.writer = new LogWriter(read, now);
   }
 
   /** The work that a chunk of output settled. */

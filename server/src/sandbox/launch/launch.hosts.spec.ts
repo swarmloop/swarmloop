@@ -35,7 +35,7 @@ describe('sandbox launch', () => {
       expect(hostRefusal(host, 'agent', [])).toBe(reason);
     });
 
-    it('refuses the hosts of the code hosts, Jira and the checkout origin', () => {
+    it('refuses the hosts of the code hosts, the issue tracker and the checkout origin', () => {
       process.env.GITLAB_BASE_URL = 'https://git.corp.example/api/v4';
       process.env.GITHUB_BASE_URL = 'https://ghe.corp.example';
       process.env.JIRA_BASE_URL = 'https://corp.atlassian.net';

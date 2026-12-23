@@ -12,6 +12,7 @@ import { recordStepEvent } from '../../../core/output/step-event-scope';
 import type { VisitDraft } from '../../../history/visits/visit';
 import type { RunEntity } from '../../../history/entities';
 import type { LaunchOwner } from '../agent-start/agent-launch-request';
+import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
 import { RuntimeCooldownRepository } from '../../../history/waits/runtime-cooldown.repository';
 import type { CooldownKey } from '../../../history/waits/runtime-cooldown.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
@@ -43,15 +44,13 @@ interface FailoverTarget extends EffortFields {
 /** The furthest reset a provider's text may name. Provider windows are hours to a week. */
 const MAX_RESET_MS = 7 * 24 * 3_600_000;
 
-const NAMES: Record<RuntimeName, string> = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor' };
-
 function clock(iso: string): string {
   return `${iso.slice(11, 16)} UTC`;
 }
 
-/** `Claude hit its usage limit (resets 21:50 UTC).` The time is left out when the provider gave none. */
+/** `<Runtime> hit its usage limit (resets 21:50 UTC).` The time is left out when the provider gave none. */
 function limitText(runtime: RuntimeName, resetsAt: string | undefined): string {
-  return `${NAMES[runtime]} hit its usage limit${resetsAt ? ` (resets ${clock(resetsAt)})` : ''}.`;
+  return `${runtimeFor(runtime).displayName} hit its usage limit${resetsAt ? ` (resets ${clock(resetsAt)})` : ''}.`;
 }
 
 /** The cooldown keys of `runtimes` for the credentials of the run's starter. Without a store they are the server's own, `env`. */

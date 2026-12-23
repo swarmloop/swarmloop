@@ -1,4 +1,4 @@
-import { jiraIssueKey } from '../../../integrations/issue-tracker/jira/url';
+import { issueKeyOf } from '../../../integrations/issue-tracker/issue-tracker.registry';
 
 interface BriefNote {
   author?: string;
@@ -165,7 +165,7 @@ function contextLines(record: BriefRecord, workKeys: Set<string>): string[] {
 
 function contextFile(file: BriefFile, workKeys: Set<string>): string | null {
   const url = file.url?.trim() ?? '';
-  const key = url ? jiraIssueKey(url) : null;
+  const key = url ? issueKeyOf(url) : null;
   if (key) {
     if (workKeys.has(key)) {
       return null;

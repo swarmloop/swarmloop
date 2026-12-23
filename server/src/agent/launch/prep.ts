@@ -7,7 +7,6 @@ import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { prepareRunTmp, runTmpDir } from '../../sandbox/mounts/run-tmp';
 import { agentStateDir, prepareStateDir, writeHomeFiles, sandboxUserId } from '../../sandbox/launch/launch';
 import type { AgentRunInput as BaseAgentRunInput } from '../run/input';
-import { syncChatMode } from './chat-mode';
 import { attachmentsDir, imagesDir } from '../../history/files/run-paths';
 import { sessionHome } from '../../history/accounts/session-group';
 import { RUN_LOGS_PATH, runLogMount } from '../../core/output/run-logs';
@@ -54,8 +53,8 @@ export class AgentLaunchPrep {
     const statePath = agentStateDir(root, input.chatKey ?? input.runKey, sessionHome(input.step));
     prepareStateDir(statePath, userId);
     writeHomeFiles(runtime.homeFiles(), statePath, userId);
-    if (runtime.syncsChatMode && input.resumeChatId) {
-      syncChatMode(statePath, input.resumeChatId, input.mode);
+    if (input.resumeChatId) {
+      runtime.beforeResume(statePath, input.resumeChatId, input.mode);
     }
     const delivered = spillPrompt(input.prompt, statePath, input.step);
     const briefs = briefMounts(statePath, input.step, delivered.mounts);

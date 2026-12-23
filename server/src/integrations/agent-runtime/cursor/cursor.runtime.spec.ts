@@ -1,8 +1,44 @@
+import Database from 'better-sqlite3';
+import { mkdirSync, mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { CursorRuntime } from './cursor.runtime';
 
 describe('CursorRuntime', () => {
   const runtime = new CursorRuntime();
   const mounts = [{ containerPath: '/work/demo' }];
+
+  it('names itself for a person', () => {
+    expect(runtime.displayName).toBe('Cursor');
+  });
+
+  it('counts no shell edits, whatever the stream holds', () => {
+    const bash = JSON.stringify({
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: "sed -i 's/a/b/' a.ts" } }] },
+    });
+    expect(runtime.countShellEdits(bash)).toBe(0);
+  });
+
+  it('sets the stored chat mode before a resumed launch', () => {
+    const root = mkdtempSync(join(tmpdir(), 'cursor-resume-'));
+    try {
+      const dir = join(root, '.cursor', 'chats', 'hash', 'chat-1');
+      mkdirSync(dir, { recursive: true });
+      const db = new Database(join(dir, 'store.db'));
+      db.exec('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)');
+      const stored = Buffer.from(JSON.stringify({ agentId: 'chat-1', mode: 'plan' }), 'utf8').toString('hex');
+      db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('0', stored);
+      db.close();
+      runtime.beforeResume(root, 'chat-1', 'agent');
+      const after = new Database(join(dir, 'store.db'), { readonly: true });
+      const row = after.prepare('SELECT value FROM meta').get() as { value: string };
+      after.close();
+      expect(JSON.parse(Buffer.from(row.value, 'hex').toString('utf8')).mode).toBe('default');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 
   it('says whether its plan mode has a plan tool', () => {
     expect(runtime.planModeHasPlanTool).toBe(true);

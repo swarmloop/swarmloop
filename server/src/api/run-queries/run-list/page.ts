@@ -7,21 +7,21 @@ const PAGE_SIZE = 20;
 
 type Direction = 'older' | 'newer';
 
-interface Cursor {
+interface PageCursor {
   createdAt: string;
   key: string;
   dir: Direction;
 }
 
 function encode(top: RunSummary, dir: Direction): string {
-  const cursor: Cursor = { createdAt: top.createdAt, key: top.key, dir };
+  const cursor: PageCursor = { createdAt: top.createdAt, key: top.key, dir };
   return Buffer.from(JSON.stringify(cursor)).toString('base64url');
 }
 
-function decode(value: string): Cursor {
+function decode(value: string): PageCursor {
   try {
     const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
-    const { createdAt, key, dir } = (parsed ?? {}) as Partial<Cursor>;
+    const { createdAt, key, dir } = (parsed ?? {}) as Partial<PageCursor>;
     if (typeof createdAt === 'string' && typeof key === 'string') {
       return { createdAt, key, dir: dir === 'newer' ? 'newer' : 'older' };
     }
@@ -32,7 +32,7 @@ function decode(value: string): Cursor {
 }
 
 /** The index of the first top after the cursor; a run that left the part is replaced by the first older one. */
-function startAfter(tops: RunSummary[], cursor: Cursor): number {
+function startAfter(tops: RunSummary[], cursor: PageCursor): number {
   const at = tops.findIndex((top) => top.key === cursor.key);
   if (at >= 0) {
     return at + 1;
@@ -42,7 +42,7 @@ function startAfter(tops: RunSummary[], cursor: Cursor): number {
 }
 
 /** The tops before the cursor, at most one page; a run that left the part is replaced by the first run not newer than it. */
-function rangeBefore(tops: RunSummary[], cursor: Cursor): [number, number] {
+function rangeBefore(tops: RunSummary[], cursor: PageCursor): [number, number] {
   const at = tops.findIndex((top) => top.key === cursor.key);
   const end = at >= 0 ? at : startAfter(tops, cursor);
   return end > 0 ? [Math.max(0, end - PAGE_SIZE), end] : [0, PAGE_SIZE];
