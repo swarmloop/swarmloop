@@ -2,7 +2,7 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
  * The record of a run's HTTP calls is gone: only the removed All history page read it.
- * This is the one migration that drops a table; the step events keep each call for the transcript.
+ * The table goes because nothing reads it; the step events keep each call for the transcript.
  */
 export class DropHttpCalls1800900000000 implements MigrationInterface {
   async up(queryRunner: QueryRunner): Promise<void> {

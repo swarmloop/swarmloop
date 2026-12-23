@@ -127,8 +127,10 @@ function sortedRows(rows: Record<string, Normalized>[]): string[] {
   return rows.map((row) => JSON.stringify(Object.entries(row).sort(([a], [b]) => a.localeCompare(b)))).sort();
 }
 
-/** The tables the move copies and the PostgreSQL migration 1800900000000 then drops, so none is left to read. */
-const DROPPED_AFTER_MOVE = ['http_calls'];
+/** The tables the move copies and the PostgreSQL migrations 1800900000000 and 1801100000000 then drop, so none is left to read. */
+const DROPPED_AFTER_MOVE = ['http_calls', 'backlog_tasks'];
+/** The columns the move copies and the migration 1801100000000 then drops. */
+const DROPPED_COLUMNS_AFTER_MOVE: Record<string, string[]> = { runs: ['split'] };
 
 function keptRows(install: { rows: Record<string, InstallRow[]> }): [string, InstallRow[]][] {
   return Object.entries(install.rows).filter(([table]) => !DROPPED_AFTER_MOVE.includes(table));
@@ -145,7 +147,9 @@ describe('the move of an install into PostgreSQL', () => {
     for (const [table, expectedRows] of keptRows(install)) {
       expect(expectedRows.length).toBeGreaterThan(0);
       const stored = await query<Record<string, unknown>>(`SELECT * FROM "${table}"`);
-      const shared = Object.keys(expectedRows[0]);
+      const shared = Object.keys(expectedRows[0]).filter(
+        (column) => !DROPPED_COLUMNS_AFTER_MOVE[table]?.includes(column),
+      );
       const read = (row: InstallRow): Record<string, Normalized> =>
         Object.fromEntries(shared.map((column) => [column, expectedValue(row[column])]));
       const actual = stored.map((row) => Object.fromEntries(shared.map((name) => [name, storedValue(row[name])])));

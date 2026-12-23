@@ -94,8 +94,10 @@ async function sqliteIndexes(dataSource: DataSource, table: string): Promise<str
 
 async function readSqlite(file: string, booleans: Set<string>): Promise<Schema> {
   const dataSource = await new DataSource(sqliteMigrationOptions(file)).initialize();
-  // The SQLite list is frozen and still creates http_calls, which the PostgreSQL migration 1800900000000 drops.
-  const dropped = ['http_calls'];
+  // The SQLite list is frozen and still creates http_calls, backlog_tasks and runs.split, which the PostgreSQL
+  // migrations 1800900000000 and 1801100000000 drop.
+  const dropped = ['http_calls', 'backlog_tasks'];
+  const droppedColumns = ['runs.split'];
   const schema: Schema = { columns: new Map(), primaryKeys: [], indexes: [], foreignKeys: [] };
   const tables = await dataSource.query<{ name: string }[]>(
     `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'migrations'`,
@@ -104,7 +106,8 @@ async function readSqlite(file: string, booleans: Set<string>): Promise<Schema> 
     const rows = await dataSource.query<Row[]>(`PRAGMA table_info("${table}")`);
     const primaryCount = rows.filter((row) => Number(row.pk) > 0).length;
     for (const row of rows) {
-      schema.columns.set(`${table}.${String(row.name)}`, sqliteColumn(table, row, booleans, primaryCount));
+      const name = `${table}.${String(row.name)}`;
+      if (!droppedColumns.includes(name)) schema.columns.set(name, sqliteColumn(table, row, booleans, primaryCount));
     }
     const keys = rows.filter((row) => Number(row.pk) > 0).sort((a, b) => Number(a.pk) - Number(b.pk));
     schema.primaryKeys.push(`${table}(${keys.map((row) => String(row.name)).join(',')})`);

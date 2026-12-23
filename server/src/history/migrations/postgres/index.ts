@@ -6,6 +6,7 @@ import { RunEta1800700000000 } from './1800700000000-run-eta';
 import { BacklogChangeTimes1800800000000 } from './1800800000000-backlog-change-times';
 import { DropHttpCalls1800900000000 } from './1800900000000-drop-http-calls';
 import { HeldWaits1801000000000 } from './1801000000000-held-waits';
+import { DropBacklogTasksAndRunSplit1801100000000 } from './1801100000000-drop-backlog-tasks-and-run-split';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -19,5 +20,6 @@ export function postgresMigrations(root: string): MigrationClass[] {
     BacklogChangeTimes1800800000000,
     DropHttpCalls1800900000000,
     HeldWaits1801000000000,
+    DropBacklogTasksAndRunSplit1801100000000,
   ];
 }
