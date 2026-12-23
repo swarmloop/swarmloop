@@ -5,7 +5,10 @@ import { waitingPage } from './waiting-page.spec-helpers';
 const SIZE = { width: 390, height: 844 };
 
 function pageWithFaces(faces: FontFace[], holdsAfter: Record<string, number> = {}) {
-  return { ...waitingPage(holdsAfter), evaluate: (_script: () => unknown) => Promise.resolve(faces) };
+  return {
+    ...waitingPage(holdsAfter),
+    evaluate: <R>(_script: () => R | Promise<R>) => Promise.resolve(faces) as unknown as Promise<R>,
+  };
 }
 
 describe('missingFonts', () => {
