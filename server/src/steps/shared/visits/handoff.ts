@@ -12,6 +12,7 @@ import type { FailedCommand } from '../../../environment/project/types';
 import type { Issue } from '../../contract/step-contract';
 import { isPipelineReturn } from '../../follow-up';
 import { stampGate } from './gate';
+import { withoutStartedAttempts } from '../../pipeline/report/report';
 
 export function textDocument(kind: string, body: string): DocumentDraft {
   return { kind, fileName: '', body };
@@ -252,9 +253,9 @@ export function reviewReturn(returned: string | null): boolean {
   return Boolean(returned?.trim()) && !isPipelineReturn(returned);
 }
 
-/** What an unfixed mark was recorded for: the commits the failed pipeline ran on. */
+/** What an unfixed mark was recorded for: the commits the failed pipeline ran on, not the re-runs asked for them. */
 function unfixedFingerprint(pipelineRef: string | null): string {
-  return (pipelineRef ?? '').trim();
+  return withoutStartedAttempts(pipelineRef ?? '').trim();
 }
 
 /** Records the issues a pipeline return left unchanged, as a gate for this generation and the commits CI judged. */

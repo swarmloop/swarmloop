@@ -58,7 +58,7 @@ describe('pipeline step while the host is down', () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-outage-notes-'));
     const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', NEVER_STARTED) }));
     const app = await boot(root, read, jest.fn(), undefined, undefined, undefined, {
-      rerunFailedJobs: jest.fn(() => Promise.resolve()),
+      rerunFailedJobs: jest.fn(() => Promise.resolve({ attempt: 2 })),
       readRunNotes: jest.fn(() => Promise.reject(down())),
     });
     try {

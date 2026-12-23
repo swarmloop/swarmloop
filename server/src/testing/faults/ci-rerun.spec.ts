@@ -104,6 +104,21 @@ describe('a failed CI job runs once more on the same commit', () => {
     expect(await flow.app.app.get(DocumentRepository).latestBody(KEY, 'flaky')).toBeNull();
   });
 
+  it('a machine wake of a failed CI step after the re-run failed again asks the host no more', async () => {
+    const flow = await createFlowHarness(KEY, { realHost: true });
+    await flow.begin('pipeline');
+    flow.host.ci.fail(head(flow), UNIT_LOG);
+    scriptPipeline(flow, MATRIX_FAILED, null);
+    await flow.app.pipeline.step('pipeline', KEY, { auto: true, startBy: 'machine' });
+    const second = await flow.app.pipeline.step('pipeline', KEY, { auto: true, startBy: 'machine' });
+    expect(second.message).toContain('pipeline already failed for this commit');
+
+    await flow.app.pipeline.step('pipeline', KEY, { startBy: 'machine' });
+
+    expect(flow.host.reruns).toEqual([{ project: 'group/demo', id: 9 }]);
+    expect(await flow.app.app.get(DocumentRepository).latestBody(KEY, 'flaky')).toBeNull();
+  });
+
   it('a Resume after a failed CI run starts the failed jobs again on the same commit, and the run goes on', async () => {
     const flow = await createFlowHarness(KEY, { realHost: true });
     const run = await flow.begin('pipeline');

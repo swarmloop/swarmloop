@@ -46,8 +46,7 @@ export abstract class FakeCodeHostCi {
   rerunFailedJobs(project: string, id: number): Answer<'rerunFailedJobs'> {
     this.guard();
     this.reruns.push({ project, id });
-    this.ci.rerunRequested();
-    return Promise.resolve();
+    return Promise.resolve({ attempt: this.ci.rerunRequested() });
   }
 
   cancelPipeline(): Answer<'cancelPipeline'> {

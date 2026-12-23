@@ -121,7 +121,7 @@ export abstract class AbstractCodeHost extends AbstractMergeRequests implements 
 
   abstract cancelPipeline(project: string, id: number): Promise<void>;
 
-  abstract rerunFailedJobs(project: string, id: number): Promise<void>;
+  abstract rerunFailedJobs(project: string, id: number): Promise<{ attempt: number }>;
 
   abstract readRunNotes(project: string, id: number): Promise<{ notes: string }>;
 

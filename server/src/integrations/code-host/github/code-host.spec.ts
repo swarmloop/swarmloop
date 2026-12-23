@@ -65,10 +65,28 @@ describe('github host', () => {
   });
 
   it('re-runs the failed jobs of an actions run', async () => {
-    const seen = mockFetch([{}]);
-    await service().rerunFailedJobs('acme/demo', 9);
-    expect(seen[0]?.method).toBe('POST');
-    expect(seen[0]?.url).toBe('https://api.github.com/repos/acme/demo/actions/runs/9/rerun-failed-jobs');
+    const seen = mockFetch([{ run_attempt: 1 }, {}]);
+    await expect(service().rerunFailedJobs('acme/demo', 9)).resolves.toEqual({ attempt: 2 });
+    expect(seen[1]?.method).toBe('POST');
+    expect(seen[1]?.url).toBe('https://api.github.com/repos/acme/demo/actions/runs/9/rerun-failed-jobs');
+  });
+
+  it('reads the attempt of an actions run', async () => {
+    mockFetch([
+      {
+        workflow_runs: [
+          { id: 9, event: 'push', head_sha: 'abc', status: 'completed', conclusion: 'failure', run_attempt: 2 },
+        ],
+      },
+      { jobs: [] },
+      ...QUIET,
+    ]);
+    const pipeline = await service().readBranchPipeline({
+      project: 'acme/demo',
+      ref: 'feature/PROJ-1-ship',
+      sha: 'abc',
+    });
+    expect(pipeline.snapshot?.runs[0]?.attempt).toBe(2);
   });
 
   it('reads the annotations of the check runs of a run', async () => {
