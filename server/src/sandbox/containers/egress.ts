@@ -7,6 +7,7 @@ import { sandboxMount } from '../launch/checks';
 import { imageMissing, imageName } from '../images/image-resolver';
 import { dropExpired, removePolicyFile, writeAddressLease, writeDoorFile, type LeaseFiles } from './leases/lease-files';
 import { RenderLeases } from './leases/render-leases';
+import { networkContainers } from './network-containers';
 
 /** The internal network every sandbox lives on. It has no route out: the egress proxy is the only way. */
 export const EGRESS_NETWORK = 'swarmloop-sandbox';
@@ -232,14 +233,8 @@ export class Egress {
    * no renderer to serve, so nothing is attached and nothing fails.
    */
   private async joinRenderNetwork(): Promise<void> {
-    let raw: string;
-    try {
-      raw = await this.deps.docker(['network', 'inspect', '--format', '{{json .Containers}}', RENDER_NETWORK]);
-    } catch {
-      return;
-    }
-    const containers = (JSON.parse(raw.trim() || '{}') ?? {}) as Record<string, { Name?: string }>;
-    if (Object.values(containers).some((item) => item.Name === EGRESS_CONTAINER)) {
+    const containers = await networkContainers(this.deps.docker, RENDER_NETWORK);
+    if (!containers || Object.values(containers).some((item) => item.Name === EGRESS_CONTAINER)) {
       return;
     }
     try {

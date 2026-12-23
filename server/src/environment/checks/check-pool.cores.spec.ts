@@ -1,0 +1,258 @@
+import type { BrowserRunner } from './browser/check-run';
+import { coreListText } from '../../sandbox/limits/core-slices';
+import { rendererSandbox, setup } from './check-pool.spec-helpers';
+
+// The folder work is real file I/O, which these specs' counted turns of the event loop do not wait for.
+jest.mock('../../sandbox/mounts/run-tmp', () => ({
+  runTmpDir: (root: string, key: string, unit: string) => `${root}/worktrees/.tmp/${key}/${unit}`,
+  prepareRunTmp: (path: string) => Promise.resolve({ hostPath: path, containerPath: '/tmp' }),
+}));
+
+describe('CheckPool', () => {
+  describe('the cores of a check', () => {
+    const eight = async () => ({ cpus: 8 });
+    const e2e = { run: 'npx e2e run', browser: true, artifacts: 'shots', cores: 2, browserCores: 2 };
+    /** A fake sandbox that keeps the cores a browser holds, and runs the renderer on them, as MachineLimits does. */
+    const holds = () => {
+      const held = new Set<number>();
+      const events: string[] = [];
+      const all = [0, 1, 2, 3, 4, 5, 6, 7];
+      let renderer = all;
+      /** The renderer's cores change in a later turn, as the docker call that sets them does. */
+      const pin = async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+        renderer = held.size > 0 ? [...held].sort() : all;
+      };
+      return {
+        held,
+        events,
+        rendererCores: () => renderer,
+        holdCores: async (cores: number[]) => {
+          cores.forEach((core) => held.add(core));
+          events.push(`hold ${cores.join(',')}`);
+          await pin();
+          return async () => {
+            cores.forEach((core) => held.delete(core));
+            events.push(`release ${cores.join(',')}`);
+            await pin();
+          };
+        },
+      };
+    };
+
+    it('runs a check that names no cores on four cores, and one that names cores on those', async () => {
+      const { pool, input, repoOf, spawned } = setup({ exits: () => 0, readCores: eight, limit: { value: 1 } });
+      const repo = repoOf(
+        ['npm test', 'node a.js', 'node b.js'],
+        ['npm test', { run: 'node a.js', cores: 1 }, { run: 'node b.js', cores: 12 }],
+      );
+      await pool.runAll(input, 'a1', [repo]);
+      const byCommand = Object.fromEntries(spawned.map((launch) => [launch.project?.shell, launch.cpuSlice]));
+      expect(byCommand).toEqual({
+        'npm test': { cores: [0, 1, 2, 3] },
+        'node a.js': { cores: [0] },
+        'node b.js': { cores: [0, 1, 2, 3, 4, 5, 6, 7] },
+      });
+    });
+
+    it('holds the browser cores of a browser check until it ends and gives its command the others', async () => {
+      const sandbox = holds();
+      const seen: { held: number[]; events: string[] }[] = [];
+      const browser: BrowserRunner = async (_input, _repo, _entry, run) => {
+        const outcome = await run({ network: 'swarmloop-check-r1-1', env: [] });
+        seen.push({ held: [...sandbox.held], events: [...sandbox.events] });
+        return outcome;
+      };
+      const { pool, input, repoOf, spawned } = setup({
+        exits: () => 0,
+        readCores: eight,
+        holdCores: sandbox.holdCores,
+        browser,
+      });
+      await pool.runAll(input, 'a1', [repoOf(['npx e2e run'], [e2e])]);
+      expect(spawned[0]?.cpuSlice).toEqual({ cores: [0, 1] });
+      expect(seen).toEqual([{ held: [2, 3], events: ['hold 2,3'] }]);
+      expect(sandbox.events).toEqual(['hold 2,3', 'release 2,3']);
+    });
+
+    it('releases the browser cores when the browser check fails', async () => {
+      const sandbox = holds();
+      const browser: BrowserRunner = () => Promise.reject(new Error('serve failed'));
+      const { pool, input, repoOf } = setup({
+        exits: () => 0,
+        readCores: eight,
+        holdCores: sandbox.holdCores,
+        browser,
+      });
+      await expect(pool.runAll(input, 'a1', [repoOf(['npx e2e run'], [e2e])])).rejects.toThrow('serve failed');
+      expect(sandbox.events).toEqual(['hold 2,3', 'release 2,3']);
+    });
+
+    it('shares eight CPUs between two runs in turn, never above CHECKS_PARALLEL, with the browser cores held to its end', async () => {
+      const sandbox = holds();
+      let finishBrowser: () => void = () => undefined;
+      const browserDone = new Promise<void>((resolve) => (finishBrowser = resolve));
+      const browser: BrowserRunner = async (_input, _repo, _entry, run) => {
+        const outcome = await run({ network: 'swarmloop-check-r2-1', env: [] });
+        const during = [...sandbox.held];
+        finishBrowser();
+        return Object.assign(outcome, { tail: JSON.stringify(during) });
+      };
+      const { pool, inputOf, repoOf, spawned, alive } = setup({
+        exits: () => 0,
+        readCores: eight,
+        holdCores: sandbox.holdCores,
+        browser,
+        limit: { value: 3 },
+        holdClose: (launch) => (['a', 'b'].includes(launch.project?.shell ?? '') ? browserDone : undefined),
+      });
+      const small = repoOf(
+        ['a', 'b'],
+        [
+          { run: 'a', cores: 1 },
+          { run: 'b', cores: 2 },
+        ],
+      );
+      const big = repoOf(['c', 'npx e2e run'], ['c', { ...e2e, cores: 1, browserCores: 3 }]);
+      await Promise.all([pool.runAll(inputOf('r1'), 'a1', [small]), pool.runAll(inputOf('r2'), 'a2', [big])]);
+      const cores = Object.fromEntries(spawned.map((launch) => [launch.project?.shell, launch.cpuSlice?.cores]));
+      expect(cores).toEqual({ a: [0], b: [1, 2], c: [3, 4, 5, 6], 'npx e2e run': [3] });
+      expect(big.results[1]?.tail).toContain('[4,5,6]');
+      expect(sandbox.events).toEqual(['hold 4,5,6', 'release 4,5,6']);
+      expect(alive.max).toBeLessThanOrEqual(3);
+    });
+
+    it('runs the renderer of a browser check on the cores its place holds, and no other place takes them while it runs', async () => {
+      const sandbox = holds();
+      let finishBrowser: () => void = () => undefined;
+      const browserDone = new Promise<void>((resolve) => (finishBrowser = resolve));
+      const renderer: { atStart?: number[]; during?: number[] } = {};
+      const browser: BrowserRunner = async (_input, _repo, _entry, run) => {
+        renderer.atStart = [...sandbox.rendererCores()];
+        const outcome = await run({ network: 'swarmloop-check-r2-1', env: [] });
+        renderer.during = [...sandbox.rendererCores()];
+        finishBrowser();
+        return outcome;
+      };
+      const { pool, inputOf, repoOf, spawned } = setup({
+        exits: () => 0,
+        readCores: eight,
+        holdCores: sandbox.holdCores,
+        browser,
+        limit: { value: 3 },
+        holdClose: (launch) => (['a', 'b'].includes(launch.project?.shell ?? '') ? browserDone : undefined),
+      });
+      const small = repoOf(
+        ['a', 'b'],
+        [
+          { run: 'a', cores: 1 },
+          { run: 'b', cores: 2 },
+        ],
+      );
+      const big = repoOf(['npx e2e run'], [{ ...e2e, cores: 1, browserCores: 3 }]);
+      await Promise.all([pool.runAll(inputOf('r1'), 'a1', [small]), pool.runAll(inputOf('r2'), 'a2', [big])]);
+      expect(renderer).toEqual({ atStart: [4, 5, 6], during: [4, 5, 6] });
+      const others = spawned
+        .filter((launch) => ['a', 'b'].includes(launch.project?.shell ?? ''))
+        .flatMap((launch) => launch.cpuSlice?.cores ?? []);
+      expect(others.sort()).toEqual([0, 1, 2]);
+      expect(sandbox.rendererCores()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    });
+
+    describe('on the sandbox hold code', () => {
+      const browserEntry = (name: string) => ({
+        run: name,
+        browser: true,
+        artifacts: name,
+        cores: 1,
+        browserCores: 2,
+      });
+
+      it('runs the renderer on the union of the browser cores of two running browser checks, and keeps the other’s when one ends', async () => {
+        const renderer = await rendererSandbox();
+        let started = 0;
+        let bothStarted: () => void = () => undefined;
+        const both = new Promise<void>((resolve) => (bothStarted = resolve));
+        const seen: { both?: string; afterFirst?: string } = {};
+        const browser: BrowserRunner = async (_input, _repo, _entry, run) => {
+          started += 1;
+          if (started === 2) bothStarted();
+          return run({ network: `swarmloop-check-${started}`, env: [] });
+        };
+        const { pool, inputOf, repoOf, spawned } = setup({
+          exits: () => 0,
+          readCores: eight,
+          holdCores: (cores) => renderer.sandbox.holdCores(cores),
+          browser,
+          limit: { value: 3 },
+          holdClose: (launch) =>
+            launch.project?.shell === 'e2e a'
+              ? both.then(() => void (seen.both = renderer.current()))
+              : both.then(() => renderer.changed()).then(() => void (seen.afterFirst = renderer.current())),
+        });
+        const first = repoOf(['e2e a'], [browserEntry('e2e a')]);
+        const second = repoOf(['e2e b'], [browserEntry('e2e b')]);
+        await Promise.all([pool.runAll(inputOf('r1'), 'a1', [first]), pool.runAll(inputOf('r2'), 'a2', [second])]);
+        const browserCores = (shell: string) => {
+          const own = spawned.find((launch) => launch.project?.shell === shell)?.cpuSlice?.cores[0] ?? 0;
+          return [own + 1, own + 2];
+        };
+        expect(seen).toEqual({
+          both: coreListText({ cores: [...browserCores('e2e a'), ...browserCores('e2e b')] }),
+          afterFirst: coreListText({ cores: browserCores('e2e b') }),
+        });
+        expect(renderer.current()).toBe('0-7');
+      });
+
+      it('gives the renderer back to what the checks hold when a browser check fails', async () => {
+        const renderer = await rendererSandbox();
+        const browser: BrowserRunner = () => Promise.reject(new Error('serve failed'));
+        const { pool, input, repoOf } = setup({
+          exits: () => 0,
+          readCores: eight,
+          holdCores: (cores) => renderer.sandbox.holdCores(cores),
+          browser,
+        });
+        await expect(pool.runAll(input, 'a1', [repoOf(['e2e a'], [browserEntry('e2e a')])])).rejects.toThrow(
+          'serve failed',
+        );
+        expect(renderer.written).toEqual(['1-2', '0-7']);
+      });
+
+      it('gives the renderer back when the browser check’s command goes away', async () => {
+        const renderer = await rendererSandbox();
+        const browser: BrowserRunner = (_input, _repo, _entry, run) =>
+          run({ network: 'swarmloop-check-r1-1', env: [] });
+        const { pool, input, repoOf } = setup({
+          exits: () => 137,
+          readCores: eight,
+          holdCores: (cores) => renderer.sandbox.holdCores(cores),
+          browser,
+        });
+        await expect(pool.runAll(input, 'a1', [repoOf(['e2e a'], [browserEntry('e2e a')])])).rejects.toThrow(
+          'ran out of memory',
+        );
+        expect(renderer.written).toEqual(['1-2', '0-7']);
+      });
+
+      it('gives the renderer back when the renderer goes away during a browser check', async () => {
+        const renderer = await rendererSandbox();
+        const browser: BrowserRunner = async () => ({
+          exitCode: 1,
+          tail: '',
+          rendererDown: 'the renderer did not answer',
+        });
+        const { pool, input, repoOf } = setup({
+          exits: () => 0,
+          readCores: eight,
+          holdCores: (cores) => renderer.sandbox.holdCores(cores),
+          browser,
+        });
+        const repo = repoOf(['e2e a'], [browserEntry('e2e a')]);
+        await pool.runAll(input, 'a1', [repo]);
+        expect(repo.results[0]?.rendererDown).toBe('the renderer did not answer');
+        expect(renderer.written).toEqual(['1-2', '0-7']);
+      });
+    });
+  });
+});

@@ -24,8 +24,8 @@ interface CheckPoolDeps {
   checksParallel: () => number;
   /** Reads the cores Docker has, so the cores a command takes are known before it takes a place. */
   readCores?: () => Promise<{ cpus: number } | undefined>;
-  /** Keeps cores from the agents and setup that start while a browser check's browser uses them. Gives them back once. */
-  holdCores?: (cores: number[]) => () => void;
+  /** Keeps cores from the agents and setup that start while a browser check's browser uses them, and runs the renderer on them. Gives them back once. */
+  holdCores?: (cores: number[]) => Promise<() => Promise<void>>;
   clock: Clock;
   documents: Pick<DocumentRepository, 'putDocument'>;
   commands: Pick<CheckCommandRepository, 'save'>;
@@ -116,7 +116,8 @@ export class CheckPool {
 
   /**
    * Runs `fn` in a place of the line, with the cores its command takes as its own. A browser check's place also holds the
-   * cores of its browser until `fn` ends, so no check takes them and no agent or setup that starts meanwhile gets them.
+   * cores of its browser until `fn` ends, so no check takes them and no agent or setup that starts meanwhile gets them,
+   * and the renderer's browser runs on them: the hold is made before `fn` starts and given back before the place is.
    * Null when a Stop took the command out of the line.
    */
   async withPlace<T>(
@@ -135,20 +136,17 @@ export class CheckPool {
       });
       if (!taken) return null;
       const own = taken.cores?.slice(0, need.command);
-      const releaseBrowser = this.holdBrowser(taken.cores?.slice(need.command) ?? []);
+      const browserCores = taken.cores?.slice(need.command) ?? [];
+      const releaseBrowser = browserCores.length > 0 ? await this.deps.holdCores?.(browserCores) : undefined;
       try {
         return await fn(taken.place, own ? { cores: own } : null);
       } finally {
-        releaseBrowser();
+        if (releaseBrowser) await releaseBrowser();
         taken.release();
       }
     } finally {
       if (this.deps.readCores) this.capacity.leave();
     }
-  }
-
-  private holdBrowser(cores: number[]): () => void {
-    return cores.length > 0 && this.deps.holdCores ? this.deps.holdCores(cores) : () => undefined;
   }
 
   /**
