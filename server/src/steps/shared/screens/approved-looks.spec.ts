@@ -7,7 +7,7 @@ import type { DocumentRepository } from '../../../history/documents/document.rep
 import type { RunEntity } from '../../../history/entities';
 import { attachmentsDir } from '../../../history/files/run-paths';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { approvedLooks, lookPicturePath, picturedPages, resolvePicture } from './approved-looks';
+import { approvedLooks, lookPicturePath, resolvePicture } from './approved-looks';
 
 const EPIC = { id: 1, key: 'EPIC-1', parentRunId: null } as RunEntity;
 const PART = { id: 2, key: 'EPIC-1-a', parentRunId: 1 } as RunEntity;
@@ -163,20 +163,6 @@ describe('approvedLooks', () => {
     );
     expect(await approvedLooks(EPIC, deps)).toEqual([]);
     expect(await approvedLooks(PART, setup({}, {}))).toEqual([]);
-  });
-});
-
-describe('picturedPages', () => {
-  it('gives the page of every look of the run and of the epics above it', async () => {
-    const deps = setup(
-      { 'EPIC-1': ['far.png'], 'EPIC-1-a': ['near.png'] },
-      {
-        'EPIC-1': [{ page: 'backlogs', picture: '/work/brief/attachments/far.png' }],
-        'EPIC-1-a': [{ page: 'settings', picture: '/work/brief/attachments/near.png' }],
-      },
-    );
-    expect(await picturedPages(PART, deps)).toEqual(['settings', 'backlogs']);
-    expect(await picturedPages(EPIC, deps)).toEqual(['backlogs']);
   });
 });
 

@@ -3,10 +3,10 @@ import { readdir } from 'fs/promises';
 import { join } from 'path';
 import type { AppConfig } from '../../../config/env/env';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
+import { DEFAULT_DESIGN } from '../../../environment/project/screens-schema';
 import { repositoryScreens } from '../../../environment/screens/repository-screens';
 import { attachmentsDir, imagesDir } from '../../../history/files/run-paths';
 import type { OutsideRead } from '../../shared/requirement-reads/outside-reads';
-import { designFiles } from '../../shared/screens/design-files';
 import type { LookPage } from '../../shared/screens/look-judgement';
 import { lookLabel, NO_SCREENSHOT, pairedLooks, type PairedLook } from '../../shared/screens/look-pairs';
 
@@ -43,7 +43,7 @@ async function rulesPath(mounts: SandboxMount[]): Promise<string | null> {
   for (const mount of mounts) {
     const screens = await repositoryScreens(mount.hostPath);
     if (screens) {
-      return designFiles(screens.environment).rules;
+      return (screens.environment.design ?? DEFAULT_DESIGN).rules;
     }
   }
   return null;

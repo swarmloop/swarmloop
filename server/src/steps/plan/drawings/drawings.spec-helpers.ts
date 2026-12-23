@@ -62,7 +62,7 @@ export const EPIC_RUN = { id: 1, key: 'EPIC-1', parentRunId: null } as RunEntity
 export const PART_RUN = { id: 2, key: 'EPIC-1-a', parentRunId: 1 } as RunEntity;
 
 /**
- * The config, runs and documents that `picturedPages` reads: the pictures each run holds in its attachments (`held`),
+ * The config, runs and documents that `approvedLooks` reads: the pictures each run holds in its attachments (`held`),
  * and the approved looks each run's stored plan names (`plans`), for the epic and its part above.
  */
 export function looksDepsIn(
