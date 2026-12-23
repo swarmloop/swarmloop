@@ -31,6 +31,11 @@ export class AgentCallRepository {
 
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
+  /** The queued writes end before the database closes, and a later write is refused. */
+  async onModuleDestroy(): Promise<void> {
+    await this.queue.close();
+  }
+
   /** Opens the row of a call that starts now. It is persisted at once, so a call that dies leaves it. */
   open(draft: CallStart): Promise<number> {
     return transaction(this.dataSource, async (manager) => {

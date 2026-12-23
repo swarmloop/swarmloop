@@ -16,13 +16,24 @@ type Matches = (entry: Entry) => boolean;
  */
 class BackgroundWork {
   private readonly entries = new Set<Entry>();
+  private readonly processOwners: WorkOwner[] = [];
 
   /**
    * A handle that tracks work under the owner's name, and waits for that work only. `fedBy` names the owners whose
    * work feeds this one: its close waits for their work as well, so their late work on it is never refused.
+   * `ownedByProcess` marks an owner whose work every app in the process shares, such as the lock over shared
+   * worktrees, the fetches into shared checkouts or the refresh of a shared login: no app closes it, the process
+   * does, through `closeProcessOwners`.
    */
-  owner(name: string, options: { fedBy?: readonly string[] } = {}): WorkOwner {
-    return new WorkOwner(name, this, options.fedBy ?? []);
+  owner(name: string, options: { fedBy?: readonly string[]; ownedByProcess?: boolean } = {}): WorkOwner {
+    const owner = new WorkOwner(name, this, options.fedBy ?? []);
+    if (options.ownedByProcess) this.processOwners.push(owner);
+    return owner;
+  }
+
+  /** Closes every owner of the process at once, each by its own close rule, when the process stops. */
+  async closeProcessOwners(): Promise<void> {
+    await Promise.all(this.processOwners.map((owner) => owner.close()));
   }
 
   /** Counts the promise as work until it settles. The register forgets a rejection; the caller still gets it. */
@@ -102,7 +113,8 @@ class BackgroundWork {
 
 /**
  * One owner's handle on the register: the work it tracks is the owner's, and its wait is for that work only. Work
- * started through `run` or `queue` is refused once `close` has returned, so a closed owner runs none of it.
+ * started through `run` or `queue`, or handed to `track`, is refused once `close` has returned, so a closed owner
+ * counts none of it.
  */
 export class WorkOwner {
   private tail: Promise<unknown> = Promise.resolve();
@@ -114,8 +126,15 @@ export class WorkOwner {
     private readonly fedBy: readonly string[] = [],
   ) {}
 
-  /** Counts the promise as this owner's work from now until it settles, and returns it. */
+  /**
+   * Counts the promise as this owner's work from now until it settles, and returns it. A closed owner counts none: it
+   * returns the refusal, and the promise, already started, keeps running with its failure left to nobody.
+   */
   track<T>(promise: Promise<T>): Promise<T> {
+    if (this.closed) {
+      void promise.catch(() => undefined);
+      return this.refuse();
+    }
     return this.register.track(this, promise);
   }
 

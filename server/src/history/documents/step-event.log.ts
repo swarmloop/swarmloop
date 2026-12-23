@@ -70,6 +70,11 @@ export class StepEventLog {
     @Optional() private readonly live?: LiveHub,
   ) {}
 
+  /** The queued writes end before the database closes, and a later write is refused. */
+  async onModuleDestroy(): Promise<void> {
+    await this.writes.close();
+  }
+
   /**
    * Stores events, and the output of the tool calls among them. The log gives each event its `seq` in the
    * statement that inserts it: the run's highest `seq` plus one. The writes of one run go one after another, in

@@ -3,7 +3,7 @@ import { resolve } from 'path';
 import { KeyedQueue } from '../core/runtime/keyed-queue';
 
 /** One queue for every worktree, keyed by its real path. */
-const queue = new KeyedQueue({ owner: 'WorktreeLock', reentrant: true });
+const queue = new KeyedQueue({ owner: 'WorktreeLock', reentrant: true, ownedByProcess: true });
 
 function keyOf(path: string): string {
   try {
