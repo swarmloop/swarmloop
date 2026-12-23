@@ -1,0 +1,78 @@
+import { Column, Entity, PrimaryColumn } from 'typeorm';
+
+/**
+ * The totals of one scope: `all`, `backlog:<id>`, `milestone:<id>`, or `items:<backlogId>` for a backlog's tasks with no
+ * milestone. Added to by the writer of each figure.
+ */
+@Entity('figure_totals')
+export class FigureTotalEntity {
+  @PrimaryColumn({ type: 'text' })
+  scope!: string;
+
+  /** The spend of the scope's task runs, the subtasks of each included. */
+  @Column({ name: 'task_usd', type: 'double precision', default: 0 })
+  taskUsd!: number;
+
+  /** The spend of the backlog planner's turns of the scope. */
+  @Column({ name: 'planner_usd', type: 'double precision', default: 0 })
+  plannerUsd!: number;
+
+  @Column({ type: 'integer', default: 0 })
+  tokens!: number;
+
+  /** The tasks merged: a merged run with no subtasks, or a merged subtask. */
+  @Column({ type: 'integer', default: 0 })
+  merged!: number;
+
+  /** The spend of the tasks merged. */
+  @Column({ name: 'merged_task_usd', type: 'double precision', default: 0 })
+  mergedTaskUsd!: number;
+
+  /** The counted top-level runs that failed. */
+  @Column({ type: 'integer', default: 0 })
+  failed!: number;
+
+  /** The tasks merged with no return of their own. */
+  @Column({ name: 'first_try', type: 'integer', default: 0 })
+  firstTry!: number;
+
+  @Column({ name: 'active_ms', type: 'integer', default: 0 })
+  activeMs!: number;
+
+  @Column({ name: 'requirements_met', type: 'integer', default: 0 })
+  requirementsMet!: number;
+
+  @Column({ name: 'requirements_total', type: 'integer', default: 0 })
+  requirementsTotal!: number;
+
+  @Column({ name: 'person_messages', type: 'integer', default: 0 })
+  personMessages!: number;
+
+  /** The epics merged: counted top-level runs with subtasks. */
+  @Column({ name: 'epics_merged', type: 'integer', default: 0 })
+  epicsMerged!: number;
+
+  /** The spend of the epics merged, their subtasks' included. */
+  @Column({ name: 'epic_usd', type: 'double precision', default: 0 })
+  epicUsd!: number;
+
+  /** The subtasks of the epics merged that were not skipped. */
+  @Column({ name: 'epic_tasks', type: 'integer', default: 0 })
+  epicTasks!: number;
+
+  /** The returns of the epics merged, their subtasks' included. */
+  @Column({ name: 'epic_returns', type: 'integer', default: 0 })
+  epicReturns!: number;
+
+  /** The spend of the priciest epic merged. */
+  @Column({ name: 'priciest_epic_usd', type: 'double precision', default: 0 })
+  priciestEpicUsd!: number;
+
+  /** The key of the priciest epic merged. */
+  @Column({ name: 'priciest_epic_key', type: 'text', nullable: true })
+  priciestEpicKey!: string | null;
+
+  /** The returns of the scope's runs by loop counter. */
+  @Column({ type: 'jsonb', default: () => `'{}'` })
+  returns!: Record<string, number>;
+}
