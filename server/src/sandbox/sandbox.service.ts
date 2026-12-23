@@ -1,6 +1,6 @@
 import { spawn, ChildProcess } from 'child_process';
 import { dirname, join } from 'path';
-import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
 import { AppConfig, splitList } from '../config/env/env';
 import { rawEnv } from '../config/env/process-env';
 import { resolveRepoRoot } from '../config/env/repo-root';
@@ -41,7 +41,7 @@ export interface SandboxChild extends ChildProcess {
 }
 
 @Injectable()
-export class SandboxService implements OnModuleDestroy {
+export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
   private docker: DockerRunner = defaultDocker;
   private readonly ownMounts = new OwnMounts(() => this.docker);
   private ownership = new SandboxOwnership();
@@ -63,6 +63,11 @@ export class SandboxService implements OnModuleDestroy {
     this.work = work ?? new RunningWork();
     this.limits = new MachineLimits(() => this.docker, config);
     this.containerStats = new ContainerStats((args) => this.docker(args), this.work, clock ?? new SystemClock());
+  }
+
+  /** Sets the renderer's cores from what the checks hold now, so a pin a crash left never stays: nothing is held at start. */
+  onApplicationBootstrap(): Promise<void> {
+    return this.limits.pinRenderer();
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -95,8 +100,8 @@ export class SandboxService implements OnModuleDestroy {
     return this.limits.knownMachine();
   }
 
-  /** Keeps cores from the agent and setup containers that start after this call, until the returned function gives them back. */
-  holdCores(cores: number[]): () => void {
+  /** Keeps cores from the agent and setup containers that start after this call and runs the renderer on them, until the returned function gives them back. */
+  holdCores(cores: number[]): Promise<() => Promise<void>> {
     return this.limits.holdCores(cores);
   }
 
