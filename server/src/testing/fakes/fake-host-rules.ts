@@ -33,10 +33,18 @@ export interface FakeNameRule {
   message: string;
 }
 
-/** What the origin's pre-receive hook refuses: a new branch or a new commit whose name does not match. */
+/** An author address the origin accepts only when it matches `pattern` (an extended regular expression). */
+export interface FakeAuthorRule {
+  pattern: string;
+  /** The host's words in the refusal, as a printf format that takes the refused address once. */
+  line: string;
+}
+
+/** What the origin's pre-receive hook refuses: a new branch or a new commit whose name or author address does not match. */
 export interface FakeOriginRules {
   branch?: FakeNameRule;
   commit?: FakeNameRule;
+  author?: FakeAuthorRule;
 }
 
 /** What a spec may set on the fake code host; each part is optional and a default boot sets none. */
@@ -68,9 +76,14 @@ function hookCheck(rule: FakeNameRule, names: string): string {
   return `bad=$(${names} | grep -Ev -e ${quoted(rule.pattern)} | head -n 1); [ -z "$bad" ] || { printf '%s%s\\n' ${message} "$bad" >&2; exit 1; }`;
 }
 
+/** The check of the author addresses of a push: the first that does not match `rule` refuses the push with the rule's line. */
+function authorCheck(rule: FakeAuthorRule): string {
+  return `bad=$(git log --format=%ae $range | grep -Ev -e ${quoted(rule.pattern)} | head -n 1); [ -z "$bad" ] || { printf ${quoted(`${rule.line}\\n`)} "$bad" >&2; exit 1; }`;
+}
+
 /**
  * A pre-receive hook on the bare origin. A branch created by a push and every commit a push brings must match the
- * rules. Pushes to `except` (the branch the host merges into) pass, as the host's own merges do.
+ * rules, and so must the author address of each commit. Pushes to `except` (the branch the host merges into) pass, as the host's own merges do.
  */
 export function installOriginHook(bare: string, except: string, rules: FakeOriginRules): void {
   const lines = [
@@ -87,11 +100,14 @@ export function installOriginHook(bare: string, except: string, rules: FakeOrigi
       '  fi',
     );
   }
+  if (rules.commit || rules.author) {
+    lines.push('  if [ "$old" = "$zero" ]; then range="$new --not --all"; else range="$old..$new"; fi');
+  }
   if (rules.commit) {
-    lines.push(
-      '  if [ "$old" = "$zero" ]; then range="$new --not --all"; else range="$old..$new"; fi',
-      `  ${hookCheck(rules.commit, 'git log --format=%s $range')}`,
-    );
+    lines.push(`  ${hookCheck(rules.commit, 'git log --format=%s $range')}`);
+  }
+  if (rules.author) {
+    lines.push(`  ${authorCheck(rules.author)}`);
   }
   lines.push('done', 'exit 0', '');
   mkdirSync(join(bare, 'hooks'), { recursive: true });

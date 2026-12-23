@@ -23,6 +23,7 @@ const rules: CodeHostRules = {
   label: LABEL,
   mergeRequestTemplates: ['.forge/merge_request_template.md'],
   pushRejection: remotePushRejection,
+  authorRefusal: () => undefined,
 };
 
 function endpointsOf(base: string): Endpoints {

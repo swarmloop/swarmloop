@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { actionsFor, NEEDS_PERSON } from '../contract/commands/run-actions';
 import { stateWord } from '../contract/states/state-words';
@@ -22,6 +22,10 @@ const FEATURE = `feature/${KEY}-ship-the-field`;
 const FILE = '.swarmloop.json';
 const COMMIT_RULE = { pattern: '^[a-z]+: ', message: 'commit message must be conventional' };
 const TITLE_RULE = { pattern: '^[a-z]+: ', message: 'title must be conventional' };
+const AUTHOR_RULE = {
+  pattern: 'noreply',
+  line: "GitLab: You cannot push commits for '%s'. You can only push commits if the committer email is one of your own verified emails.",
+};
 const BRANCH_RULE = { pattern: '^work/', message: 'branch name must start with work/' };
 
 const SUBTASKS = JSON.stringify([
@@ -72,6 +76,7 @@ describe('a host refusal of a name', () => {
     answers: ReturnType<typeof answerWith>[],
     step: 'plan' | 'merge-request' = 'plan',
     repoFiles?: Record<string, string>,
+    startedBy: string | null = null,
   ): Promise<void> {
     agent = new RefusalAgent(answers);
     flow = await createFlowHarness(KEY, {
@@ -82,9 +87,10 @@ describe('a host refusal of a name', () => {
       ...(repoFiles ? { repoFiles } : {}),
     });
     // The host's own hook lets the feature branch through, as its merges do; here the work of the run is what it checks.
-    if (origin.branch || origin.commit) installOriginHook(join(flow.app.root, 'demo.git'), 'main', origin);
+    if (origin.branch || origin.commit || origin.author)
+      installOriginHook(join(flow.app.root, 'demo.git'), 'main', origin);
     const run = await flow.begin(step);
-    await storeRun(flow.app.app.get(RunRepository), { ...run, startedBy: null });
+    await storeRun(flow.app.app.get(RunRepository), { ...run, startedBy });
     const registry = flow.app.app.get(CodeHostRegistry);
     const hosts = await registry.forRun(null);
     jest.spyOn(registry, 'forRun').mockResolvedValue(hosts);
@@ -145,6 +151,29 @@ describe('a host refusal of a name', () => {
     expect(asked()).toBe(1);
     expect(git(flow.tree, ['log', '-1', '--format=%s'])).toBe('feat: Ship the field');
     expect(git(flow.tree, ['rev-parse', 'HEAD'])).toBe(git(flow.tree, ['rev-parse', `refs/remotes/origin/${FEATURE}`]));
+  });
+
+  it('stops a push refused for the commit author with the commit, its address and what to do, and asks no agent', async () => {
+    await start(
+      { author: { name: 'Dev', email: 'dev@example.com' } },
+      { author: AUTHOR_RULE },
+      [answerWith({})],
+      'plan',
+      undefined,
+      'dev',
+    );
+    await commitOne();
+    const run = (await flow.app.app.get(RunRepository).findRun(KEY))!;
+    const { state, reason } = storedState(run);
+    expect(state).toBe('waiting');
+    expect(reason?.code).toBe(ERROR_CODES.GIT_RULES);
+    expect(reason?.message).toContain(git(flow.tree, ['rev-parse', 'HEAD']));
+    expect(reason?.message).toContain('dev@example.com');
+    expect(reason?.message).toContain('say which address');
+    expect(reason?.message).not.toContain('put the rule into .swarmloop.json');
+    expect(asked()).toBe(0);
+    expect(existsSync(join(flow.tree, FILE))).toBe(false);
+    expect(await flow.app.app.get(DocumentRepository).latestBody(KEY, 'git_refusal')).toBeNull();
   });
 
   it('passes the next run with the rule already in the repository and asks nothing', async () => {

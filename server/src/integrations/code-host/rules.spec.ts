@@ -1,5 +1,5 @@
 import { gitDetail } from '../../git/git';
-import { codeHostLabel, pushRejectionOfAnyHost } from './rules';
+import { authorRefusalOfAnyHost, codeHostLabel, pushRejectionOfAnyHost } from './rules';
 
 describe('code host rules', () => {
   describe('push rejection', () => {
@@ -23,6 +23,43 @@ describe('code host rules', () => {
     it('falls back to the fatal line when no host explains the push', () => {
       expect(gitDetail(new Error(lines('hint: try again', 'fatal: unable to access')))).toBe('fatal: unable to access');
       expect(pushRejectionOfAnyHost(['fatal: unable to access'])).toBeUndefined();
+    });
+  });
+
+  describe('author refusal', () => {
+    const privacy = '! [remote rejected] HEAD -> feature/x (push declined due to email privacy restrictions)';
+    const repositoryRule = '! [remote rejected] HEAD -> feature/x (push declined due to repository rule violations)';
+
+    it('reads GitHub email privacy as an author refusal with no address, and still as the push rejection line', () => {
+      expect(pushRejectionOfAnyHost(['fatal: could not push', privacy])).toBe(privacy);
+      expect(authorRefusalOfAnyHost(privacy)).toEqual({ address: null });
+    });
+
+    it('reads a refused name as no author refusal', () => {
+      expect(authorRefusalOfAnyHost(repositoryRule)).toBeUndefined();
+    });
+
+    it("reads the address that GitLab's committer refusal quotes", () => {
+      const line =
+        "remote: GitLab: You cannot push commits for 'dev@example.com'. You can only push commits if the committer email is one of your own verified emails.";
+      expect(authorRefusalOfAnyHost(line)).toEqual({ address: 'dev@example.com' });
+    });
+
+    it("reads the address that GitLab's author push rules quote", () => {
+      expect(authorRefusalOfAnyHost("remote: GitLab: Author 'dev@example.com' is not a member of team")).toEqual({
+        address: 'dev@example.com',
+      });
+      expect(authorRefusalOfAnyHost("remote: GitLab: Commit author's email 'dev@example.com' does not follow")).toEqual(
+        {
+          address: 'dev@example.com',
+        },
+      );
+    });
+
+    it('reads a GitLab line that is not about an address as no author refusal', () => {
+      expect(
+        authorRefusalOfAnyHost('remote: GitLab: You are not allowed to push code to protected branches'),
+      ).toBeUndefined();
     });
   });
 
