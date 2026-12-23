@@ -48,11 +48,12 @@ describe('EpicFiles', () => {
       expect((await h.backlogs.decisions(id)).map(({ text }) => text)).toEqual([
         'other depends on epic: both change server/src/db/run.ts',
       ]);
-      const revision = (await h.task(id, 'epic')).revision;
+      expect((await h.task(id, 'epic')).revision).toBe(0);
+      expect((await h.task(id, 'other')).revision).toBe(0);
 
       await h.epicFiles.run(backlogs);
 
-      expect((await h.task(id, 'epic')).revision).toBe(revision);
+      expect((await h.task(id, 'epic')).revision).toBe(0);
       expect(await h.backlogs.decisions(id)).toHaveLength(1);
     }));
 

@@ -306,6 +306,31 @@ describe('PlannerTurnActions', () => {
       expect(await harness.lines(backlogId)).toEqual(['Moved.']);
     }));
 
+  it('applies a later change at the revision the brief showed of a task an earlier move of the answer renumbered and re-chained', () =>
+    withPlanner(async (harness) => {
+      const { backlogId, milestoneId } = await harness.seed(['web']);
+      await harness.task(backlogId, milestoneId, 'cap', { files: ['shared.ts'], position: 5 });
+      await harness.task(backlogId, milestoneId, 'mid', { position: 6 });
+      await harness.turns.apply(
+        'alpha',
+        'turn-1',
+        turnResult(
+          'Moved and renamed.',
+          addFix,
+          { action: 'changeTask', task: 'fix', revision: 0, position: 0, depends: [] },
+          { action: 'changeTask', task: 'cap', revision: 0, title: 'Cap again' },
+        ),
+      );
+      const tasks = (await harness.tasks(backlogId)).sort((a, b) => a.position - b.position);
+      expect(tasks.map((task) => [task.slug, task.position, task.revision, task.depends])).toEqual([
+        ['fix', 0, 1, []],
+        ['cap', 1, 1, ['fix']],
+        ['mid', 2, 0, []],
+      ]);
+      expect(tasks[1].title).toBe('Cap again');
+      expect(await harness.lines(backlogId)).toEqual(['Moved and renamed.']);
+    }));
+
   it('refuses a planner move above a task it waits for with the words a person gets', () =>
     withPlanner(async (harness) => {
       const { backlogId, milestoneId } = await harness.seed(['web']);

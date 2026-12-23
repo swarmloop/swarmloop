@@ -250,6 +250,10 @@ export class BacklogRepository implements BacklogWriters {
     return this.writers.claimTask(id, expectedRevision);
   }
 
+  holdTask(id: number, readRevision: number): Promise<boolean> {
+    return this.writers.holdTask(id, readRevision);
+  }
+
   recordEvent(backlogId: number, key: string, kind: BacklogEventKind, facts: Facts): Promise<boolean> {
     return this.writers.recordEvent(backlogId, key, kind, facts);
   }
