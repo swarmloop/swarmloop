@@ -8,6 +8,7 @@ const SECTION = new RegExp(`\\n*${SECTION_START}[\\s\\S]*?${SECTION_END}\\n*`);
 const KINDS: Record<RunImageKind, string> = {
   reference: 'Reference image',
   mockup: 'Mockup',
+  drawing: 'Drawing',
   screenshot: 'Screenshot',
 };
 

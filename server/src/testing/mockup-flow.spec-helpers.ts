@@ -15,6 +15,7 @@ import { RunNames } from '../steps/shared/reports/run-names';
 import type {
   CapturePagesInput,
   CaptureResult,
+  RenderDrawingInput,
   RenderMockupInput,
   ScreenCapture,
 } from '../steps/shared/screens/screen-capture';
@@ -39,6 +40,10 @@ class LateCapture implements ScreenCapture {
 
   renderMockup(input: RenderMockupInput): Promise<CaptureResult> {
     return (this.inner as FakeScreenCapture).renderMockup(input);
+  }
+
+  renderDrawing(input: RenderDrawingInput): Promise<CaptureResult> {
+    return (this.inner as FakeScreenCapture).renderDrawing(input);
   }
 }
 

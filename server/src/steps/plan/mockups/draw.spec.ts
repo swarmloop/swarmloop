@@ -48,7 +48,11 @@ describe('drawing the mockups of a plan', () => {
 
   it('lets an unreachable renderer through, for the docker wait', async () => {
     const outage = new SwarmloopError('docker did not answer', { code: ERROR_CODES.DOCKER_UNAVAILABLE });
-    const capture = { capturePages: jest.fn(), renderMockup: jest.fn().mockRejectedValue(outage) };
+    const capture = {
+      capturePages: jest.fn(),
+      renderMockup: jest.fn().mockRejectedValue(outage),
+      renderDrawing: jest.fn(),
+    };
     await expect(drawMockups({ ...made.render, capture }, [MOCKUP])).rejects.toBe(outage);
   });
 

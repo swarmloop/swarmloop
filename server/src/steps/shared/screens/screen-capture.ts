@@ -4,6 +4,7 @@ export const SCREEN_CAPTURE = Symbol('SCREEN_CAPTURE');
 export type {
   CapturePagesInput,
   CaptureResult,
+  RenderDrawingInput,
   RenderMockupInput,
   ScreenCapture,
 } from '../../../environment/screens/capture-types';

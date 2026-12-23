@@ -13,6 +13,7 @@ import type { RenderRequest, RendererClient } from '../../sandbox/render/rendere
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import type { EnvironmentService } from '../environment.service';
 import type { ScreensConfig } from '../image/manifest-types';
+import type { RenderDrawingInput } from './capture-types';
 import { CaptureService } from './capture-service';
 import { BUILD, screens as baseScreens, setupServing, type ServingOptions } from './serve-container.spec-helpers';
 
@@ -92,6 +93,15 @@ function sent(render: jest.Mock<unknown, [RenderRequest]>, index = 0): RenderReq
     throw new Error(`render call ${index} was not made`);
   }
   return request;
+}
+
+/** An HTML file of a drawing in the run's images folder, where the plan keeps it beside its renders. */
+function drawingFile(root: string, name: string): string {
+  const folder = join(root, 'data', 'runs', 'r1', 'images', 'plan', '1');
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, `${name}.html`);
+  writeFileSync(file, '<h1>x</h1>');
+  return file;
 }
 
 const gone = (docker: string[][]) =>
@@ -406,6 +416,99 @@ describe('CaptureService', () => {
       await expect(service.renderMockup({ ...mockup('home', 'home.html'), environment, tree })).rejects.toBe(
         unavailable,
       );
+    });
+  });
+
+  describe('drawings', () => {
+    /** Draws `home--tab` of `home` from its HTML file in the run's images folder, unless the test names other input. */
+    function draw(made: ReturnType<typeof setup>, overrides: Partial<RenderDrawingInput> = {}) {
+      return made.service.renderDrawing({
+        key: 'r1',
+        step: 'plan',
+        round: '1',
+        environment: made.environment,
+        tree: made.tree,
+        page: 'home',
+        name: 'home--tab',
+        htmlFile: drawingFile(made.root, 'home--tab'),
+        ...overrides,
+      });
+    }
+
+    it('renders the HTML file at each size of its page, with no network and no container, with the fonts of the worktree', async () => {
+      const pages = [
+        {
+          name: 'home',
+          path: '/',
+          sizes: [
+            { width: 1440, height: 900 },
+            { width: 390, height: 844 },
+          ],
+        },
+      ];
+      const made = setup({ screens: { pages, fonts: ['fonts/a.woff2'] } });
+      mkdirSync(join(made.tree, 'fonts'));
+      writeFileSync(join(made.tree, 'fonts', 'a.woff2'), 'x');
+      const htmlFile = drawingFile(made.root, 'home--tab');
+      const result = await draw(made, { htmlFile });
+      expect(result.images.map((image) => [image.width, image.height])).toEqual([
+        [1440, 900],
+        [390, 844],
+      ]);
+      const request = sent(made.render, 0);
+      expect(request.source).toEqual({ htmlFile });
+      expect(request.hosts).toEqual([]);
+      expect(request.fonts).toHaveLength(1);
+      expect(request.fonts[0]).toMatch(/fonts\/a\.woff2$/);
+      expect(made.docker).toEqual([]);
+      expect(made.sandbox.spawn).not.toHaveBeenCalled();
+    });
+
+    it('gives each scheme of the screens its own PNG, named for the drawing and kept as its screen', async () => {
+      const pages = [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }] }];
+      const made = setup({ screens: { pages, schemes: ['light', 'dark'] } });
+      const result = await draw(made);
+      expect(made.render.mock.calls.map(([request]) => request.scheme)).toEqual(['light', 'dark']);
+      expect(result.images.map((image) => [image.kind, image.screen, image.scheme, image.path])).toEqual([
+        ['drawing', 'home--tab', 'light', fileRoute('r1', 'images', 'plan/1/drawing-home--tab-1440x900-light.png')],
+        ['drawing', 'home--tab', 'dark', fileRoute('r1', 'images', 'plan/1/drawing-home--tab-1440x900-dark.png')],
+      ]);
+      expect(sent(made.render, 1).sizes.map((size) => size.output)).toEqual([
+        join(made.root, 'data', 'runs', 'r1', 'images', 'plan', '1', 'drawing-home--tab-1440x900-dark.png'),
+      ]);
+    });
+
+    it('draws a page the screens lack at 1440x900 and 390x844', async () => {
+      const made = setup();
+      const result = await draw(made, { page: 'new', name: 'new', htmlFile: drawingFile(made.root, 'new') });
+      expect(result.images.map((image) => [image.screen, image.width, image.height])).toEqual([
+        ['new', 1440, 900],
+        ['new', 390, 844],
+      ]);
+    });
+
+    it('reports a drawing file that is missing, and renders nothing', async () => {
+      const made = setup();
+      const htmlFile = join(made.root, 'data', 'runs', 'r1', 'images', 'plan', '1', 'gone.html');
+      const result = await draw(made, { htmlFile });
+      expect(result).toEqual({ ok: false, images: [], log: `${htmlFile} is not a file` });
+      expect(made.render).not.toHaveBeenCalled();
+    });
+
+    it('keeps the log of a drawing as drawing-<name>.log beside its images, a failed render too', async () => {
+      const made = setup({ render: () => Promise.resolve({ ok: false, log: 'font did not load: Plex Sans' }) });
+      await draw(made);
+      const kept = readFileSync(
+        join(made.root, 'data', 'runs', 'r1', 'images', 'plan', '1', 'drawing-home--tab.log'),
+        'utf8',
+      );
+      expect(kept).toContain('font did not load: Plex Sans');
+    });
+
+    it('lets an unreachable renderer through as DOCKER_UNAVAILABLE', async () => {
+      const unavailable = new SwarmloopError('the renderer did not answer', { code: ERROR_CODES.DOCKER_UNAVAILABLE });
+      const made = setup({ render: () => Promise.reject(unavailable) });
+      await expect(draw(made)).rejects.toBe(unavailable);
     });
   });
 });
