@@ -16,10 +16,9 @@ import { storedReview } from '../../../agent-result/stored-review';
 import { requireRun } from '../../run-queries/run';
 import type { stepMeta } from '../../run-queries/run';
 import { textSize } from '../../run-queries/log';
-import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
 import { decisionStatus } from '../flow/chips';
 import { reviewDecision, reviewLaunch, type ReviewReads } from '../flow/review-launch';
-import { belongsToVisit, documentView, visitLogMessages } from './documents';
+import { belongsToVisit, documentView, visitLogMessages, visitLogReader } from './documents';
 import { effortOf, exchangesOf, samplesOf } from './visit-parts';
 
 /** What the reviewer steps read of the service that builds them. */
@@ -98,7 +97,7 @@ export class ReviewerSteps {
           decision: verdict ? `decision: ${verdict}` : null,
           ...(await this.loggedSize(run, name, stat.attemptId)),
           documents: shown,
-          logMessages: visitLogMessages(shown, runtimeFor(run.runtime).logEvent),
+          logMessages: visitLogMessages(shown, visitLogReader(stat, run)),
           exchanges: [],
           samples: samplesOf(samples, stat.id),
         };
@@ -199,7 +198,7 @@ export class ReviewerSteps {
             await this.attemptOf(stat, parentRunning && index === stats.length - 1 ? run.activeAttempt : null),
           )),
           documents: shown,
-          logMessages: visitLogMessages(shown, runtimeFor(run.runtime).logEvent),
+          logMessages: visitLogMessages(shown, visitLogReader(stat, run)),
           exchanges: exchangesOf(exchanges, stat.id),
           samples: samplesOf(samples, stat.id),
         };

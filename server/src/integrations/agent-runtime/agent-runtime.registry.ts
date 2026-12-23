@@ -64,10 +64,10 @@ export function runtimeKeysOf(env: object): RuntimeKeys {
   );
 }
 
-/** The event of the first runtime that reads the record, for old files that carry no runtime. */
+/** The event of the first reader that reads the record, for old files that carry no runtime. A reader two runtimes share is asked once. */
 export function logEventOfAnyRuntime(record: Record<string, unknown>): ReadableLogEvent | null {
-  for (const runtime of allRuntimes()) {
-    const event = runtime.logEvent(record);
+  for (const read of new Set(allRuntimes().map((runtime) => runtime.logEvent))) {
+    const event = read(record);
     if (event !== null) {
       return event;
     }

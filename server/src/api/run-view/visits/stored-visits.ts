@@ -4,9 +4,8 @@ import type { AppConfig } from '../../../config/env/env';
 import type { ExchangeLog } from '../../../history/agent-calls/agent-call';
 import type { DocumentEntity, ResourceSampleEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import { visitLogSize } from '../../run-queries/log';
-import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
 import { angleVerdict, decisionLine, decisionStatus } from '../flow/chips';
-import { belongsToVisit, documentView, interruptionOf, visitLogMessages } from './documents';
+import { belongsToVisit, documentView, interruptionOf, visitLogMessages, visitLogReader } from './documents';
 import { effortOf, exchangesOf, samplesOf } from './visit-parts';
 
 /** What a step's stored visits are built from. */
@@ -64,7 +63,7 @@ export async function storedVisits({
         decision: verdict ? `decision: ${verdict}` : decisionLine(owned.map((document) => document.body).join('\n')),
         ...(await visitLogSize(config, run.key, name, stat.attemptId)),
         documents: shown,
-        logMessages: visitLogMessages(shown, runtimeFor(run.runtime).logEvent),
+        logMessages: visitLogMessages(shown, visitLogReader(stat, run)),
         exchanges: exchangesOf(exchanges, stat.id),
         samples: samplesOf(samples, stat.id),
       };
