@@ -20,4 +20,28 @@ describe('modelVisit', () => {
     });
     expect(visit.samples).toEqual([setup, agent]);
   });
+
+  describe('the shell edits of its agent', () => {
+    const visit = (agent: AgentRunResult | null): number | undefined =>
+      modelVisit({
+        opened: { run: { stepStartedAt: null }, startedAt: '2026-01-01T00:00:00.000Z' } as unknown as OpenedStep,
+        now: 0,
+        step: 'implement',
+        mode: 'agent',
+        runtime: 'claude',
+        model: 'm',
+        agent,
+        status: 'done',
+        exitCode: 0,
+      }).shellEdits;
+
+    it('takes the count the agent carries', () => {
+      expect(visit({ shellEdits: 3, samples: [], calls: 1 } as unknown as AgentRunResult)).toBe(3);
+    });
+
+    it('counts none for an agent without a count or without an agent', () => {
+      expect(visit({ samples: [], calls: 1 } as unknown as AgentRunResult)).toBe(0);
+      expect(visit(null)).toBe(0);
+    });
+  });
 });

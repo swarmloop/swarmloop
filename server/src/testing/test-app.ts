@@ -65,6 +65,7 @@ import { FakeClock } from '../core/fake-clock.spec-helpers';
 import type { StepName } from '../contract/steps/steps';
 import { HistoryModule } from '../history/history.module';
 import { LiveModule } from '../live/live.module';
+import { LogEventReaderModule } from '../agent/stream/log-event-reader.module';
 import { ProvidersModule } from '../integrations/providers.module';
 import { SandboxModule } from '../sandbox/sandbox.module';
 import { SandboxService } from '../sandbox/sandbox.service';
@@ -217,6 +218,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       AuthModule,
       PipelineModule,
       LiveModule,
+      LogEventReaderModule,
       ProvidersModule,
       SandboxModule,
       ReadinessModule,

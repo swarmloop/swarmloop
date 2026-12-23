@@ -10,6 +10,7 @@ import { resultAnswer } from '../../testing/result-answer';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { priceTokens } from '../limits/limits';
 import { AttemptMeter } from './attempt';
+import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { PricedRequest } from '../stream/request-usage';
 import { NO_USAGE, type ChatUsage } from '../stream/since-recorded';
 
@@ -17,10 +18,19 @@ const prices = {
   'test-model': { inputPerMillion: 1, outputPerMillion: 2, cacheReadPerMillion: 0.1, cacheWritePerMillion: 1 },
 };
 
-const claudeFinal = (line: string) => runtimeFor('claude').finalUsage(line);
+type Billing = ConstructorParameters<typeof AttemptMeter>[0];
 
-function meter(prior: ChatUsage = NO_USAGE): AttemptMeter {
-  return new AttemptMeter({ model: 'test-model', prices, prior, finalUsage: claudeFinal });
+/** What the meter takes from a runtime: its final usage and its stream reader. */
+function billing(name: RuntimeName = 'claude'): Pick<Billing, 'finalUsage' | 'readStreamLine'> {
+  const runtime = runtimeFor(name);
+  return {
+    finalUsage: (line) => runtime.finalUsage(line),
+    readStreamLine: (line) => runtime.readStreamLine(line),
+  };
+}
+
+function meter(prior: ChatUsage = NO_USAGE, runtime: RuntimeName = 'claude'): AttemptMeter {
+  return new AttemptMeter({ model: 'test-model', prices, prior, ...billing(runtime) });
 }
 
 /** One stream line, read the way the runner reads it: note the decision, then count the piece. */
@@ -126,7 +136,7 @@ describe('AttemptMeter', () => {
       const attempt = new AttemptMeter({
         model: 'main',
         prior,
-        finalUsage: claudeFinal,
+        ...billing(),
         prices: {
           main: { inputPerMillion: 10, outputPerMillion: 20, cacheReadPerMillion: 0, cacheWritePerMillion: 0 },
           helper: { inputPerMillion: 1, outputPerMillion: 2, cacheReadPerMillion: 0, cacheWritePerMillion: 0 },
@@ -170,7 +180,7 @@ describe('AttemptMeter', () => {
         session({ model_usage_since_last_result: { a: { inputTokens: 5, outputTokens: 2, costUSD: 0.5 } } }),
       );
       expect(attempt.reported()).toEqual({ tokensIn: 120, tokensOut: 26, usd: 4 });
-      const codex = meter(prior);
+      const codex = meter(prior, 'codex');
       feed(codex, JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 150, output_tokens: 30 } }));
       expect(codex.reported()).toBeNull();
     });
@@ -185,7 +195,7 @@ describe('AttemptMeter', () => {
     });
 
     it('does not reduce a Codex turn, which reports its own usage', () => {
-      const attempt = meter(prior);
+      const attempt = meter(prior, 'codex');
       feed(attempt, JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 150, output_tokens: 30 } }));
       expect(attempt.billed()).toMatchObject({ tokensIn: 150, tokensOut: 30 });
     });
@@ -197,9 +207,8 @@ describe('AttemptMeter', () => {
 
     it('grows request by request and tells onRequest about each priced request', () => {
       const seen: { messageId: string; usd: number }[] = [];
-      const attempt = new AttemptMeter(
-        { model: 'test-model', prices, prior: NO_USAGE, finalUsage: claudeFinal },
-        (request) => seen.push({ messageId: request.messageId, usd: request.usd }),
+      const attempt = new AttemptMeter({ model: 'test-model', prices, prior: NO_USAGE, ...billing() }, (request) =>
+        seen.push({ messageId: request.messageId, usd: request.usd }),
       );
       feed(attempt, message('m1', { input_tokens: 1_000_000 }));
       expect(attempt.billed()).toEqual({ tokensIn: 1_000_000, tokensOut: 0, usd: 1 });
@@ -228,7 +237,7 @@ describe('AttemptMeter', () => {
     });
 
     it('keeps the cost the final line reports when the price table has no row for the model', () => {
-      const attempt = new AttemptMeter({ model: 'unknown', prices: {}, prior: NO_USAGE, finalUsage: claudeFinal });
+      const attempt = new AttemptMeter({ model: 'unknown', prices: {}, prior: NO_USAGE, ...billing() });
       feed(
         attempt,
         JSON.stringify({ type: 'assistant', message: { id: 'm1', model: 'unknown', usage: { input_tokens: 10 } } }),
@@ -248,9 +257,7 @@ describe('AttemptMeter', () => {
 
     it('bills the per-model usage of the result line in place of the under-reported lines, and tells onFinal', () => {
       const finals: PricedRequest[][] = [];
-      const attempt = new AttemptMeter({ ...recorded, finalUsage: claudeFinal }, undefined, (requests) =>
-        finals.push(requests),
-      );
+      const attempt = new AttemptMeter({ ...recorded, ...billing() }, undefined, (requests) => finals.push(requests));
       FINAL_USAGE_LINES.slice(0, -1).forEach((line) => feed(attempt, line));
       expect(attempt.billed()).toMatchObject({ tokensOut: 1110 + 13 });
       expect(finals).toEqual([]);
@@ -267,7 +274,7 @@ describe('AttemptMeter', () => {
     });
 
     it('bills the lines of a stream cut before its result line', () => {
-      const attempt = new AttemptMeter({ ...recorded, finalUsage: claudeFinal });
+      const attempt = new AttemptMeter({ ...recorded, ...billing() });
       FINAL_USAGE_LINES.slice(0, -1).forEach((line) => feed(attempt, line));
       expect(attempt.billed()).toMatchObject({ tokensIn: FINAL.tokensIn, tokensOut: 1110 + 13 });
     });
@@ -279,7 +286,7 @@ describe('AttemptMeter', () => {
           model: 'test-model',
           prices,
           prior: NO_USAGE,
-          finalUsage: runtimeFor('codex').finalUsage.bind(runtimeFor('codex')),
+          ...billing('codex'),
         },
         undefined,
         (requests) => finals.push(requests),
@@ -305,7 +312,7 @@ describe('AttemptMeter', () => {
           model: 'test-model',
           prices,
           prior: { usd: 3, tokensIn: 100, tokensOut: 20 },
-          finalUsage: runtimeFor('cursor').finalUsage.bind(runtimeFor('cursor')),
+          ...billing('cursor'),
           idPrefix: 'launch-2:',
         },
         undefined,
@@ -326,7 +333,7 @@ describe('AttemptMeter', () => {
       const turn = JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 1 } });
       for (const idPrefix of ['launch-0:', 'launch-1:']) {
         const attempt = new AttemptMeter(
-          { model: 'test-model', prices, prior: NO_USAGE, idPrefix, finalUsage: claudeFinal },
+          { model: 'test-model', prices, prior: NO_USAGE, idPrefix, ...billing('codex') },
           (request) => ids.push(request.messageId),
         );
         feed(attempt, turn);

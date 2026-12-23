@@ -10,12 +10,11 @@ const bundle: IssueBundle = {
   comments: [],
   attachments: [],
   links: [],
-  confluence: [],
   pages: [],
 };
 
 describe('service context', () => {
-  const tracker = { fetch: jest.fn(), ticketKeys: jest.fn() };
+  const tracker = { label: 'Jira', fetch: jest.fn(), ticketKeys: jest.fn() };
   const host = { findMergeRequest: jest.fn() };
   const hosts = { hostFor: jest.fn(() => Promise.resolve(host)) };
   const config = { env: { SWARMLOOP_ROOT: '/tmp/swarmloop' } };

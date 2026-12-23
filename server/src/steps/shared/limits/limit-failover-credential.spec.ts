@@ -100,6 +100,7 @@ describe('limit failover per credential', () => {
       const error = await failover.limited(request(ann, 'codex'), limit()).catch((caught: unknown) => caught);
       expect(error).toBeInstanceOf(RuntimeLimit);
       expect((error as RuntimeLimit).resumesAt).toBe(new Date(now + 60 * MINUTE).toISOString());
+      expect((error as RuntimeLimit).message).toMatch(/^Codex hit its usage limit/);
     } finally {
       await db.close();
     }

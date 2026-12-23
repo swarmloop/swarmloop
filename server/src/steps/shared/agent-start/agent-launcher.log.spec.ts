@@ -579,6 +579,7 @@ describe('the final usage of the CLI in the log', () => {
             prices: FINAL_USAGE_PRICES,
             prior: NO_USAGE,
             finalUsage: (line) => runtime.finalUsage(line),
+            readStreamLine: (line) => runtime.readStreamLine(line),
             idPrefix: `launch-${input.agentCalls + index}:`,
           },
           input.onRequest,

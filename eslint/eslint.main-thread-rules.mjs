@@ -64,7 +64,6 @@ export const mainThreadPlugin = {
 // The product files that still do sync directory work, each with the reason it has not moved to the async form.
 export const SYNC_DIRECTORY_ALLOWLIST = {
   'server/src/agent/launch/args.ts': 'builds the argument list of one launch in a sync function',
-  'server/src/agent/launch/chat-mode.ts': 'reads the skill folders while it builds a prompt in a sync function',
   'server/src/agent/launch/skill-briefs.ts': 'reads the skill folders while it builds a prompt in a sync function',
   'server/src/config/agents/checkout-path.ts': 'resolves a checkout path at start-up',
   'server/src/environment/image/project-image.ts': 'looks for the project image files at start-up',
@@ -76,7 +75,9 @@ export const SYNC_DIRECTORY_ALLOWLIST = {
   'server/src/history/database/migration-guard.ts': 'lists the migration folder at start-up',
   'server/src/history/files/run-paths.ts': 'removes a run folder in a sync function',
   'server/src/history/files/stored-files.ts': 'lists the stored files of one run in a sync function',
-  'server/src/integrations/code-host/adapters.ts': 'lists the adapters at start-up',
+  'server/src/integrations/agent-runtime/cursor/chat-mode.ts':
+    'looks for the stored chat of a resumed launch in a sync function',
+  'server/src/integrations/adapter-folders.ts': 'lists the adapters at start-up',
   'server/src/pipeline/backlog/planner/turns/turn-brief-files.ts':
     'replaces the small task brief folder of a turn in a sync function',
   'server/src/pipeline/backlog/planner/turns/turn-workspace.ts': 'prepares a small turn folder in a sync function',

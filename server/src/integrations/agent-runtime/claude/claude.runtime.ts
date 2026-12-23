@@ -14,6 +14,10 @@ import type {
 import { ClaudeConnection } from './connection';
 import type { LimitHit } from '../runtime-limit';
 import type { FinalUsage } from '../runtime-usage';
+import { readJsonStreamLine } from '../json-stream-line';
+import { claudeEvent } from '../json-stream-events';
+import type { StreamPiece } from '../runtime-stream';
+import { countShellEdits } from './shell-edits';
 import { CLAUDE_LIMITS } from './limit';
 import { claudeFinalUsage } from './final-usage';
 import { claudePaidUse } from './paid-use';
@@ -119,7 +123,7 @@ const HOOK_DIR = '.claude';
 export class ClaudeRuntime extends AbstractAgentRuntime {
   readonly name = 'claude' as const;
   readonly command = 'claude' as const;
-  readonly syncsChatMode = false;
+  readonly displayName = 'Claude';
   readonly planModeHasPlanTool = false;
   readonly hasHelpers = true;
   readonly readsPaidUse = true;
@@ -132,7 +136,7 @@ export class ClaudeRuntime extends AbstractAgentRuntime {
   protected readonly modelHost = 'api.anthropic.com';
 
   secrets(keys: RuntimeKeys): string[] {
-    return [keys.oauthToken, keys.anthropicKey].filter(Boolean);
+    return [keys['CLAUDE_CODE_OAUTH_TOKEN'] ?? '', keys['ANTHROPIC_API_KEY'] ?? ''].filter(Boolean);
   }
 
   paidUseLimit(line: string): LimitHit | null {
@@ -143,22 +147,39 @@ export class ClaudeRuntime extends AbstractAgentRuntime {
     return claudeFinalUsage(line);
   }
 
+  readStreamLine(line: string): StreamPiece | null {
+    return readJsonStreamLine(line);
+  }
+
+  readonly logEvent = claudeEvent;
+
+  override countShellEdits(output: string): number {
+    return countShellEdits(output);
+  }
+
   credential(keys: RuntimeKeys): { name: string; value: string } {
-    if (keys.oauthToken !== '') {
-      return { name: 'CLAUDE_CODE_OAUTH_TOKEN', value: keys.oauthToken };
+    const oauthToken = keys['CLAUDE_CODE_OAUTH_TOKEN'] ?? '';
+    if (oauthToken !== '') {
+      return { name: 'CLAUDE_CODE_OAUTH_TOKEN', value: oauthToken };
     }
-    if (keys.anthropicKey === '') {
+    const apiKey = keys['ANTHROPIC_API_KEY'] ?? '';
+    if (apiKey === '') {
       throw new SwarmloopError('ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN is missing');
     }
-    return { name: 'ANTHROPIC_API_KEY', value: keys.anthropicKey };
+    return { name: 'ANTHROPIC_API_KEY', value: apiKey };
+  }
+
+  /** Claude Code sends its traffic to ANTHROPIC_BASE_URL, and sends none it does not need. */
+  override egressSettings(api: string): { name: string; value: string }[] {
+    return [
+      { name: 'ANTHROPIC_BASE_URL', value: api },
+      { name: 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', value: '1' },
+    ];
   }
 
   /** Claude Code sends the API key or the OAuth token to ANTHROPIC_BASE_URL. The proxy puts the real one in. */
   override egressCredential(credential: { name: string; value: string }, api: string): EgressCredential {
-    const shared = [
-      { name: 'ANTHROPIC_BASE_URL', value: api },
-      { name: 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', value: '1' },
-    ];
+    const shared = this.egressSettings(api);
     const upstream = 'https://api.anthropic.com';
     if (credential.name === 'CLAUDE_CODE_OAUTH_TOKEN') {
       return {

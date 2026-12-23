@@ -1,13 +1,14 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { CODE_REVIEWERS, STEPS } from '../../contract/steps/steps';
-import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
+import { runtimeFor, runtimeKeysOf } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { testEnv } from '../env/env.spec-helpers';
 import { shippedDefaults, validateSettings } from '../env/env.schema.spec-helpers';
 import {
   agentFor,
   agentsFor,
   assertAgents,
+  credentialFor,
   firstAvailable,
   backlogPlanAgents,
   helperFor,
@@ -667,5 +668,37 @@ describe('the readers', () => {
     expect(helperFor(helpers, 'cursor')).toBeUndefined();
     expect(helperFor(helpers, 'codex')).toBeUndefined();
     expect(helperFor(undefined, 'claude')).toBeUndefined();
+  });
+});
+
+describe('credentials by env name', () => {
+  it('gives Claude the OAuth token before the API key, and the API key without one', () => {
+    const both = { CLAUDE_CODE_OAUTH_TOKEN: 'oat', ANTHROPIC_API_KEY: 'key' };
+    expect(credentialFor(both, 'claude')).toEqual({ name: 'CLAUDE_CODE_OAUTH_TOKEN', value: 'oat' });
+    expect(credentialFor({ ANTHROPIC_API_KEY: 'key' }, 'claude')).toEqual({ name: 'ANTHROPIC_API_KEY', value: 'key' });
+  });
+
+  it('gives Codex the login before the API key', () => {
+    expect(credentialFor({ CODEX_AUTH: 'auth', CODEX_API_KEY: 'key' }, 'codex')).toEqual({
+      name: 'CODEX_AUTH',
+      value: 'auth',
+    });
+    expect(credentialFor({ CODEX_API_KEY: 'key' }, 'codex')).toEqual({ name: 'CODEX_API_KEY', value: 'key' });
+  });
+
+  it('gives Cursor its key', () => {
+    expect(credentialFor({ CURSOR_API_KEY: 'c' }, 'cursor')).toEqual({ name: 'CURSOR_API_KEY', value: 'c' });
+  });
+
+  it('counts an empty or absent name as missing', () => {
+    expect(() => credentialFor({ CURSOR_API_KEY: '' }, 'cursor')).toThrow('CURSOR_API_KEY is missing');
+    expect(() => credentialFor({}, 'cursor')).toThrow('CURSOR_API_KEY is missing');
+    expect(() => credentialFor({ ANTHROPIC_API_KEY: '' }, 'claude')).toThrow(
+      'ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN is missing',
+    );
+  });
+
+  it('leaves out a name that no runtime lists', () => {
+    expect(runtimeKeysOf({ CURSOR_API_KEY: 'c', OTHER_KEY: 'x', CODEX_AUTH: '' })).toEqual({ CURSOR_API_KEY: 'c' });
   });
 });

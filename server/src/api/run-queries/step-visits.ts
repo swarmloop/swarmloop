@@ -2,6 +2,7 @@ import type { Clock } from '../../core/clock';
 import type { VisitView } from '../../contract/api';
 import type { LiveSample } from '../../contract/views/live';
 import type { RunEntity } from '../../history/entities';
+import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import type { StepEventLog } from '../../history/documents/step-event.log';
 import type { LiveHub } from '../../live/live.hub';
 import type { VisitRepository } from '../../history/visits/visit.repository';
@@ -36,6 +37,7 @@ export async function runningVisit(
   return liveVisit(
     events,
     run.id,
+    runtimeFor(run.runtime).logEvent,
     name,
     run.activeAttempt,
     previousAttempt,

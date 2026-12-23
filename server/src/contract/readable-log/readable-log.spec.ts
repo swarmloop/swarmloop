@@ -1,15 +1,15 @@
-import { logFinished, usageFromLog } from './readable-log';
+import { logFinished, plainLogMessages } from './readable-log';
 import { AgentWorkFeed } from './work-feed';
+import { logEventOfAnyRuntime } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { agentDecision } from './agent';
 import { reviewChipStatus } from './review';
 
 describe('readableLog', () => {
-  it('counts cache tokens as input', () => {
-    const raw = JSON.stringify({
-      type: 'result',
-      usage: { inputTokens: 10, outputTokens: 2, cacheReadTokens: 100, cacheWriteTokens: 4 },
-    });
-    expect(usageFromLog(raw)).toStrictEqual({ tokensIn: 114, tokensOut: 2 });
+  it('reads a shell log or a note as plain blocks, one per line', () => {
+    expect(plainLogMessages('waiting for output\n$ npm ci\n')).toEqual([
+      { type: 'status', text: 'waiting for output', code: null },
+      { type: 'note', text: '$ npm ci', code: null },
+    ]);
   });
 
   it('treats a result or exit line as finished', () => {
@@ -50,7 +50,7 @@ describe('AgentWorkFeed', () => {
   })}\n`;
 
   it('settles the tools of a later launch as they arrive after a tool of an earlier launch was left open', () => {
-    const feed = new AgentWorkFeed(['/work'], () => 0);
+    const feed = new AgentWorkFeed(['/work'], logEventOfAnyRuntime, () => 0);
     feed.push(started('sleep 100'));
     expect(feed.finish()).toMatchObject([{ kind: 'tool', target: 'sleep 100', status: 'unfinished' }]);
     expect(feed.push(started('npm test'))).toEqual([]);

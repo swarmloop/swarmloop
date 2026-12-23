@@ -4,7 +4,7 @@ import { join, relative } from 'path';
 import { DataSource } from 'typeorm';
 import { RetentionSetting } from '../history/accounts/retention-setting';
 import { runFolder } from '../core/files/run-folder';
-import type { FlowView } from '../contract/api';
+import type { FlowView, LogPage } from '../contract/api';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { StepEventLog } from '../history/documents/step-event.log';
 import { RunRepository } from '../history/runs/run.repository';
@@ -168,7 +168,8 @@ describe('the one-time upgrade of an installation from before a run kept its fil
 
   const log = async (path: string, query = '') => {
     const response = await fetch(`${flow.app.url}/runs/${KEY}/steps/${path}${query}`, { headers: flow.app.auth });
-    return { status: response.status, text: await response.text(), length: response.headers.get('x-log-length') };
+    const page = response.ok ? ((await response.json()) as LogPage) : null;
+    return { status: response.status, text: page?.text ?? '', length: page?.length ?? null };
   };
   const chipAttempts = async (name: string): Promise<number | undefined> => {
     const view = (await (await fetch(`${flow.app.url}/runs/${KEY}`, { headers: flow.app.auth })).json()) as FlowView;
@@ -190,7 +191,7 @@ describe('the one-time upgrade of an installation from before a run kept its fil
 
     // A shell step output and a check log are read by byte paging at their new paths.
     expect(existsSync(join(runFolder(root(), KEY), 'logs', 'setup-output-log.txt'))).toBe(true);
-    expect(await log('setup/log', '?size=6')).toEqual({ status: 200, text: 'ready\n', length: '17' });
+    expect(await log('setup/log', '?size=6')).toEqual({ status: 200, text: 'ready\n', length: 17 });
     expect(await log('checks/log', '?attempt=att-1&command=0')).toMatchObject({
       status: 200,
       text: 'npm test\nfield is not 2\n',

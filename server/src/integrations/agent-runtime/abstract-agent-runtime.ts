@@ -1,4 +1,6 @@
 import type { Effort } from '../../contract/steps/effort';
+import type { Clock } from '../../core/clock';
+import type { LogEventReader } from '../../contract/readable-log/events';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type {
   AgentPrintInput,
@@ -12,12 +14,13 @@ import type {
 } from './agent-runtime';
 import { classifyLimit, type LimitHit, type LimitInput, type LimitRule } from './runtime-limit';
 import { classifyOutage, type ModelHostOutage, type OutageRule } from './runtime-outage';
+import type { StreamPiece } from './runtime-stream';
 import type { FinalUsage } from './runtime-usage';
 
 export abstract class AbstractAgentRuntime implements AgentRuntime {
   abstract readonly name: RuntimeName;
   abstract readonly command: 'agent' | 'claude' | 'codex';
-  abstract readonly syncsChatMode: boolean;
+  abstract readonly displayName: string;
   abstract readonly planModeHasPlanTool: boolean;
   abstract readonly hasHelpers: boolean;
   abstract readonly readsPaidUse: boolean;
@@ -44,6 +47,15 @@ export abstract class AbstractAgentRuntime implements AgentRuntime {
 
   abstract finalUsage(line: string): FinalUsage | null;
 
+  abstract readStreamLine(line: string): StreamPiece | null;
+
+  abstract readonly logEvent: LogEventReader;
+
+  /** A CLI whose stream has no shell-edit tool calls counts none. */
+  countShellEdits(_output: string): number {
+    return 0;
+  }
+
   classifyOutage(input: LimitInput): ModelHostOutage | null {
     return classifyOutage(this.outages, this.modelHost, input);
   }
@@ -52,6 +64,23 @@ export abstract class AbstractAgentRuntime implements AgentRuntime {
   egressCredential(credential: { name: string; value: string }, _api: string): EgressCredential {
     return { env: [credential] };
   }
+
+  egressSettings(_api: string): { name: string; value: string }[] {
+    return [];
+  }
+
+  mountsTreeReadOnly(_mode: string | undefined): boolean {
+    return false;
+  }
+
+  launchValue(
+    credential: { name: string; value: string; owner?: string | null },
+    _context: { dataDir: string; clock: Clock },
+  ): Promise<string> {
+    return Promise.resolve(credential.value);
+  }
+
+  beforeResume(_statePath: string, _chatId: string, _mode: string | undefined): void {}
 
   abstract credential(keys: RuntimeKeys): { name: string; value: string };
   abstract secrets(keys: RuntimeKeys): string[];

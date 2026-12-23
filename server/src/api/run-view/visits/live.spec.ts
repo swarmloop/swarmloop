@@ -1,5 +1,9 @@
+import { logMessages } from '../../../contract/readable-log/readable-log';
 import { liveVisitKey, visitKey } from '../../../contract/steps/visit-key';
 import { liveVisit } from './live';
+import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
+
+const read = runtimeFor('claude').logEvent;
 
 /** The launch state an attempt's stored events give: 'none' until the agent launched. */
 function eventsOf(
@@ -25,6 +29,7 @@ describe('visit keys', () => {
     const live = await liveVisit(
       NO_EVENTS,
       1,
+      read,
       'implement',
       null,
       13,
@@ -34,6 +39,7 @@ describe('visit keys', () => {
     const other = await liveVisit(
       NO_EVENTS,
       1,
+      read,
       'commit',
       null,
       13,
@@ -57,6 +63,7 @@ describe('running visit log', () => {
     const live = await liveVisit(
       eventsOf('launched'),
       1,
+      read,
       'implement',
       'aaa',
       1,
@@ -64,12 +71,14 @@ describe('running visit log', () => {
       Date.now(),
     );
     expect(live.documents[0]?.body).toBe('');
+    expect(live.logMessages).toEqual([]);
     expect(live).toMatchObject({ attemptId: 'aaa', logBytes: 0 });
   });
 
   it('shows the placeholder while the attempt has stored nothing', async () => {
-    const live = await liveVisit(NO_EVENTS, 1, 'implement', 'aaa', 0, '2026-11-07T10:00:00.000Z', Date.now());
+    const live = await liveVisit(NO_EVENTS, 1, read, 'implement', 'aaa', 0, '2026-11-07T10:00:00.000Z', Date.now());
     expect(live.documents[0]?.body).toBe('waiting for output\n');
+    expect(live.logMessages).toEqual(logMessages('waiting for output\n', read));
   });
 });
 
@@ -82,6 +91,7 @@ describe('running visit commands', () => {
     liveVisit(
       eventsOf('launched', reads),
       1,
+      read,
       'checks',
       'aaa',
       0,

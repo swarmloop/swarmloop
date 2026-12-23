@@ -155,7 +155,12 @@ describe('OutputTab', () => {
 
   it('keeps the log of a step with no events, marked legacy', async () => {
     vi.mocked(getStep).mockResolvedValue(stepView({ visits: [visitView({ attemptId: 'att-1', logBytes: 12 })] }));
-    vi.mocked(getRunLogPage).mockResolvedValue({ text: 'old log line\n', from: 0, length: 12 });
+    vi.mocked(getRunLogPage).mockResolvedValue({
+      text: 'old log line\n',
+      from: 0,
+      length: 12,
+      messages: [{ type: 'note', text: 'old log line', code: null }],
+    });
 
     detail();
 
@@ -204,18 +209,25 @@ describe('OutputTab', () => {
           ],
         }),
       );
-      vi.mocked(getRunLogPage).mockImplementation(async (_key, _step, attemptId, paging) => ({
-        text: attemptId === 'att-1' ? 'first visit line\n' : paging?.before ? 'earlier line\n' : 'latest visit line\n',
-        from: paging?.before ? 0 : 60_000,
-        length: 90_000,
-      }));
+      vi.mocked(getRunLogPage).mockImplementation(async (_key, _step, attemptId, paging) => {
+        const line = attemptId === 'att-1' ? 'first visit line' : paging?.before ? 'earlier line' : 'latest visit line';
+        return {
+          text: `${line}\n`,
+          from: paging?.before ? 0 : 60_000,
+          length: 90_000,
+          messages: [{ type: 'note', text: line, code: null }],
+        };
+      });
     });
 
     it('fetches the last bytes of the latest visit, and no other visit', async () => {
       detail();
 
       expect(await screen.findByText('latest visit line')).toBeInTheDocument();
-      expect(getRunLogPage).toHaveBeenCalledWith('run-1', 'implement', 'att-2', { size: LOG_CHUNK });
+      expect(getRunLogPage).toHaveBeenCalledWith('run-1', 'implement', 'att-2', {
+        size: LOG_CHUNK,
+        messages: true,
+      });
     });
 
     it('loads the bytes before the first loaded ones when the log is scrolled to the top', async () => {
@@ -226,6 +238,7 @@ describe('OutputTab', () => {
       expect(getRunLogPage).toHaveBeenLastCalledWith('run-1', 'implement', 'att-2', {
         before: 60_000,
         size: LOG_CHUNK,
+        messages: true,
       });
     });
 
@@ -237,7 +250,10 @@ describe('OutputTab', () => {
       await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: '1' }));
 
       expect(await screen.findByText('first visit line')).toBeInTheDocument();
-      expect(getRunLogPage).toHaveBeenLastCalledWith('run-1', 'implement', 'att-1', { size: LOG_CHUNK });
+      expect(getRunLogPage).toHaveBeenLastCalledWith('run-1', 'implement', 'att-1', {
+        size: LOG_CHUNK,
+        messages: true,
+      });
     });
   });
 

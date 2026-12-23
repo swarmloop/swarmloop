@@ -2,6 +2,7 @@ import type { StepEvent } from '../steps/step-events';
 import { eventMessages } from './event-messages';
 import { logMessages } from './readable-log';
 import { AgentWorkFeed, type AgentWork } from './work-feed';
+import { logEventOfAnyRuntime } from '../../integrations/agent-runtime/agent-runtime.registry';
 
 function lines(...records: object[]): string {
   return records.map((record) => `${JSON.stringify(record)}\n`).join('');
@@ -10,7 +11,7 @@ function lines(...records: object[]): string {
 /** The work of a stream as the stored events and outputs of one attempt, the way recordWork stores it. */
 function storedOf(stream: string): { event: StepEvent; output: string | null }[] {
   let tick = 0;
-  const feed = new AgentWorkFeed(['/work/demo'], () => (tick += 10));
+  const feed = new AgentWorkFeed(['/work/demo'], logEventOfAnyRuntime, () => (tick += 10));
   const work: AgentWork[] = [...feed.push(stream), ...feed.finish()];
   return work.map((item, index) => {
     const base = {
@@ -103,8 +104,8 @@ describe('eventMessages', () => {
     ['codex', CODEX],
     ['cursor', CURSOR],
   ])('gives the same messages for the stored events of a %s stream as for the stream', (_name, stream) => {
-    expect(eventMessages(storedOf(stream))).toEqual(logMessages(stream));
-    expect(logMessages(stream).length).toBeGreaterThan(1);
+    expect(eventMessages(storedOf(stream))).toEqual(logMessages(stream, logEventOfAnyRuntime));
+    expect(logMessages(stream, logEventOfAnyRuntime).length).toBeGreaterThan(1);
   });
 
   it('gives nothing for a relaunch marker', () => {

@@ -1,11 +1,86 @@
-import { ClaudeRuntime, claudeDisallowedTools } from './claude.runtime';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { FakeClock } from '../../../core/fake-clock.spec-helpers';
+import {
+  CLAUDE_OAUTH_PLACEHOLDER,
+  CLAUDE_KEY_PLACEHOLDER,
+  ClaudeRuntime,
+  claudeDisallowedTools,
+} from './claude.runtime';
+
+const RECORDED = readFileSync(join(__dirname, 'stream.recorded.jsonl'), 'utf8').trim().split('\n');
 
 describe('ClaudeRuntime', () => {
   const runtime = new ClaudeRuntime();
   const mounts = [{ containerPath: '/work/demo' }];
 
+  describe('reading a recorded stream', () => {
+    const pieces = RECORDED.map((line) => runtime.readStreamLine(line));
+
+    it('takes the chat id of the first line', () => {
+      expect(pieces[0]?.chatId).toBe('chat-rec-1');
+    });
+
+    it('reads a rate limit event as no usage, no text and no result', () => {
+      for (const piece of pieces.filter((_, index) => index === 1 || index === 2)) {
+        expect(piece).toMatchObject({ tokensIn: null, tokensOut: null, text: null, result: false });
+      }
+    });
+
+    it('reads the assistant line as the finished message', () => {
+      expect(pieces[3]).toMatchObject({ finalMessage: true, text: 'Done.' });
+    });
+
+    it('reads the result line as the end of the process', () => {
+      expect(pieces[4]).toMatchObject({ result: true, stops: true, text: 'Done.' });
+    });
+  });
+
+  it('counts the shell edits of a stream', () => {
+    const bash = (command: string): string =>
+      JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', name: 'Bash', input: { command } }] },
+      });
+    expect(runtime.countShellEdits([bash("sed -i 's/a/b/' a.ts"), bash('npm test')].join('\n'))).toBe(1);
+  });
+
   it('says whether its plan mode has a plan tool', () => {
     expect(runtime.planModeHasPlanTool).toBe(false);
+  });
+
+  it('names itself for a person', () => {
+    expect(runtime.displayName).toBe('Claude');
+  });
+
+  it('launches with the credential value as it is', async () => {
+    const context = { dataDir: '/unused', clock: new FakeClock() };
+    expect(await runtime.launchValue({ name: 'CLAUDE_CODE_OAUTH_TOKEN', value: 'token', owner: 'me' }, context)).toBe(
+      'token',
+    );
+  });
+
+  it('keeps the tree writable in every mode', () => {
+    expect(runtime.mountsTreeReadOnly('plan')).toBe(false);
+    expect(runtime.mountsTreeReadOnly('ask')).toBe(false);
+  });
+
+  it('gives the base url and the traffic setting behind the egress proxy', () => {
+    expect(runtime.egressSettings('http://proxy:1')).toEqual([
+      { name: 'ANTHROPIC_BASE_URL', value: 'http://proxy:1' },
+      { name: 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', value: '1' },
+    ]);
+  });
+
+  it('puts the placeholder first and the settings after it in the egress env', () => {
+    const settings = runtime.egressSettings('http://proxy:1');
+    expect(runtime.egressCredential({ name: 'CLAUDE_CODE_OAUTH_TOKEN', value: 'token' }, 'http://proxy:1').env).toEqual(
+      [{ name: 'CLAUDE_CODE_OAUTH_TOKEN', value: CLAUDE_OAUTH_PLACEHOLDER }, ...settings],
+    );
+    expect(runtime.egressCredential({ name: 'ANTHROPIC_API_KEY', value: 'key' }, 'http://proxy:1').env).toEqual([
+      { name: 'ANTHROPIC_API_KEY', value: CLAUDE_KEY_PLACEHOLDER },
+      ...settings,
+    ]);
   });
 
   it('loads CLAUDE.md by itself', () => {

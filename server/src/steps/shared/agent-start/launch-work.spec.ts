@@ -1,4 +1,5 @@
 import { AgentWorkFeed } from '../../../contract/readable-log/work-feed';
+import { logEventOfAnyRuntime } from '../../../integrations/agent-runtime/agent-runtime.registry';
 import type { StepEventDraft } from '../../../contract/steps/step-events';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import { runInStepScope } from '../../../core/output/step-event-scope';
@@ -35,7 +36,7 @@ describe('recordWork', () => {
     await runInStepScope(
       { runId: 1, attemptId: 'a', step: 'implement', root: '/', clock: new FakeClock(), sink },
       () => {
-        const feed = new AgentWorkFeed(['/work/demo'], () => 0);
+        const feed = new AgentWorkFeed(['/work/demo'], logEventOfAnyRuntime, () => 0);
         [...feed.push(STREAM), ...feed.finish()].forEach(recordWork);
         return Promise.resolve();
       },

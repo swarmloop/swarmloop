@@ -32,7 +32,7 @@ export class CursorConnection implements Connection {
 
   async test(fields: Record<string, string>, probe: ConnectionProbe): Promise<ConnectionTestResult> {
     try {
-      const models = await probe.listModels('cursor', { cursorKey: fields[KEY] ?? '' });
+      const models = await probe.listModels('cursor', { [KEY]: fields[KEY] ?? '' });
       return models.length > 0 ? { ok: true, account: null } : { ok: false, message: 'Cursor listed no models' };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };

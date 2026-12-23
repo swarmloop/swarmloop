@@ -1,6 +1,8 @@
-import type { AgentRuntime } from './agent-runtime';
+import type { AgentRuntime, RuntimeKeys } from './agent-runtime';
+import { envFields } from '../env-fields';
 import type { Connection } from '../connection';
-import type { RuntimeName } from './runtime-name';
+import type { ReadableLogEvent } from '../../contract/readable-log/events';
+import { RUNTIME_NAMES, type RuntimeName } from './runtime-name';
 export { RUNTIME_NAMES, type RuntimeName } from './runtime-name';
 import { ClaudeRuntime } from './claude/claude.runtime';
 import { CodexRuntime } from './codex/codex.runtime';
@@ -50,4 +52,25 @@ export function withoutRuntimeSignatures(text: string): string {
 /** The connections of the runtimes whose stream shows no paid use past the plan's limit: a spend cap there belongs at the provider. */
 export function paidUseUnseenConnections(): Connection[] {
   return allRuntimes().flatMap((runtime) => (!runtime.readsPaidUse && runtime.connection ? [runtime.connection] : []));
+}
+
+/** The keys of every runtime, read from env names. A name that is absent or empty is left out. */
+export function runtimeKeysOf(env: object): RuntimeKeys {
+  return (
+    envFields(
+      env,
+      RUNTIME_NAMES.flatMap((name) => runtimeFor(name).credentialNames),
+    ) ?? {}
+  );
+}
+
+/** The event of the first reader that reads the record, for old files that carry no runtime. A reader two runtimes share is asked once. */
+export function logEventOfAnyRuntime(record: Record<string, unknown>): ReadableLogEvent | null {
+  for (const read of new Set(allRuntimes().map((runtime) => runtime.logEvent))) {
+    const event = read(record);
+    if (event !== null) {
+      return event;
+    }
+  }
+  return null;
 }
