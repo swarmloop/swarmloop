@@ -12,7 +12,7 @@ import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { seedBacklogTask } from '../shared/questions/question-holds.spec-helpers';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { renderMergeRequest } from '../merge-request/record';
-import { boot, commitAll, gitRepo, job, one, seed, shot, stampSettled } from './pipeline.step.spec-helpers';
+import { boot, commitAll, fakeWait, gitRepo, job, one, seed, shot, stampSettled } from './pipeline.step.spec-helpers';
 import { FlakyTestEntity } from '../../history/stats/flaky-test.entity';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
@@ -69,6 +69,8 @@ const earlier = {
 };
 
 describe('pipeline step and flaky tests', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   it('stores a job that failed and passed on the same sha, shows it and goes on', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-flaky-'));
     const trace = jest.fn(() => Promise.resolve({ trace: 'passed log\n' }));
@@ -263,7 +265,8 @@ describe('pipeline step and flaky tests', () => {
         return Promise.resolve({ attempt: 2 });
       });
       const env = 'TICK_MS=1\nPIPELINE_START_TIMEOUT_MS=50\nPIPELINE_TIMEOUT_MS=1500\n';
-      const app = await boot(root, read, trace(), env, undefined, undefined, { rerunFailedJobs });
+      const clock = fakeWait();
+      const app = await boot(root, read, trace(), env, undefined, clock, { rerunFailedJobs });
       try {
         await seed(app, KEY, `${one}sha: ${SHA_A}\n`);
         await seedBacklogTask(app, KEY);
@@ -289,7 +292,8 @@ describe('pipeline step and flaky tests', () => {
         .mockResolvedValue({ snapshot: atAttempt(matrixPassed, 2) });
       const rerunFailedJobs = jest.fn(() => Promise.resolve({ attempt: 3 }));
       const env = 'TICK_MS=1\nPIPELINE_START_TIMEOUT_MS=50\nPIPELINE_TIMEOUT_MS=1500\n';
-      const app = await boot(root, read, trace(), env, undefined, undefined, { rerunFailedJobs });
+      const clock = fakeWait();
+      const app = await boot(root, read, trace(), env, undefined, clock, { rerunFailedJobs });
       try {
         await seed(app, KEY, `${one}sha: ${SHA_A}\nrerun: group/demo 9 2\n`);
         const run = (await app.get(RunRepository).findRun(KEY))!;
