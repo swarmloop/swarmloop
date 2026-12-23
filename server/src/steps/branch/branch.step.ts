@@ -17,7 +17,6 @@ const INPUTS = {
   requirements: { artifact: ARTIFACTS.requirements, need: 'run' },
   repos: { artifact: ARTIFACTS.repos, need: 'start' },
   pipelineRef: { artifact: ARTIFACTS.pipelineRef, need: 'optional' },
-  planResult: { artifact: ARTIFACTS.planResult, need: 'optional', late: true },
 } as const satisfies InputSpec;
 
 @Injectable()
