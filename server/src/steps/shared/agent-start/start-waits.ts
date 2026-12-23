@@ -21,7 +21,6 @@ export class StartWaits implements OnModuleInit, OnModuleDestroy {
   private readonly work = backgroundWork.owner('StartWaits');
   /** One entry per start key: the owner's store (none for a run) and whether a wait was written for it. */
   private readonly entries = new Map<string, { store?: WaitStore; written: boolean }>();
-  private tail: Promise<void> = Promise.resolve();
   private stops: (() => void)[] = [];
 
   constructor(
@@ -56,14 +55,17 @@ export class StartWaits implements OnModuleInit, OnModuleDestroy {
 
   /** Queues a write of what the agent starts of `key` wait for now. Resolves when it is written. */
   changed(key: string): Promise<void> {
-    this.tail = this.work.track(this.tail.then(() => this.write(key)));
-    return this.tail;
+    return this.work.queue(() => this.write(key)).catch((error: unknown) => this.warnNotStored(key, error));
   }
 
   async onModuleDestroy(): Promise<void> {
     this.stops.forEach((stop) => stop());
     this.stops = [];
-    await this.work.settled();
+    await this.work.close();
+  }
+
+  private warnNotStored(key: string, error: unknown): void {
+    this.logger.warn(`Start wait of ${key} was not stored: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   private async write(key: string): Promise<void> {
@@ -84,9 +86,7 @@ export class StartWaits implements OnModuleInit, OnModuleDestroy {
         this.entries.delete(key);
       }
     } catch (error) {
-      this.logger.warn(
-        `Start wait of ${key} was not stored: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.warnNotStored(key, error);
     }
   }
 

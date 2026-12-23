@@ -33,17 +33,18 @@ export class TurnTakes implements OnModuleDestroy {
   take(backlogId: number): boolean {
     const window = this.windows.get(backlogId);
     if (!window) return false;
-    const next = window.pending.then(async () => {
-      try {
-        await this.chat.takeInto(backlogId, window.turnKey);
-        await window.onTaken();
-      } catch (error) {
+    window.pending = this.work
+      .run(() =>
+        window.pending.then(async () => {
+          await this.chat.takeInto(backlogId, window.turnKey);
+          await window.onTaken();
+        }),
+      )
+      .catch((error: unknown) => {
         this.logger.warn(
           `turn ${window.turnKey}: a take failed: ${error instanceof Error ? error.message : String(error)}`,
         );
-      }
-    });
-    window.pending = this.work.track(next);
+      });
     return true;
   }
 
@@ -58,6 +59,6 @@ export class TurnTakes implements OnModuleDestroy {
 
   /** Waits for the takes chained and not yet finished when the module closes. */
   async onModuleDestroy(): Promise<void> {
-    await this.work.settled();
+    await this.work.close();
   }
 }

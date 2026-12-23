@@ -7,6 +7,7 @@ import type { OverviewRange, OverviewView } from '../../contract/api';
 import { NEEDS_ANSWERS } from '../../contract/reasons/reason-words';
 import type { ReadinessItem } from '../../contract/views/readiness';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { FactsRepository } from '../../history/stats/facts.repository';
@@ -109,7 +110,7 @@ async function overviewOf(app: App, range: OverviewRange, tz = WARSAW): Promise<
   try {
     return await overviewOn(app).answer((await rows.read()).view, range, tz);
   } finally {
-    rows.onModuleDestroy();
+    await backgroundWork.settled();
   }
 }
 
@@ -549,7 +550,7 @@ describe('OverviewService', () => {
       try {
         return await meter.measure(() => service.answer(view, range, WARSAW));
       } finally {
-        rows.onModuleDestroy();
+        await backgroundWork.settled();
       }
     }
 

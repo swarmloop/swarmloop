@@ -17,9 +17,12 @@ type Matches = (entry: Entry) => boolean;
 class BackgroundWork {
   private readonly entries = new Set<Entry>();
 
-  /** A handle that tracks work under the owner's name, and waits for that work only. */
-  owner(name: string): WorkOwner {
-    return new WorkOwner(name, this);
+  /**
+   * A handle that tracks work under the owner's name, and waits for that work only. `fedBy` names the owners whose
+   * work feeds this one: its close waits for their work as well, so their late work on it is never refused.
+   */
+  owner(name: string, options: { fedBy?: readonly string[] } = {}): WorkOwner {
+    return new WorkOwner(name, this, options.fedBy ?? []);
   }
 
   /** Counts the promise as work until it settles. The register forgets a rejection; the caller still gets it. */
@@ -64,6 +67,11 @@ class BackgroundWork {
     return this.namesWhere(() => true);
   }
 
+  /** Whether any entry matches right now. */
+  holds(matches: Matches): boolean {
+    return this.entriesWhere(matches).length > 0;
+  }
+
   /** Waits until no entry matches, and checks again after each round so that work queued meanwhile is waited for. */
   settle(matches: Matches, giveUp?: Promise<void>): Promise<void> {
     const drained = this.drain(matches);
@@ -92,11 +100,18 @@ class BackgroundWork {
   }
 }
 
-/** One owner's handle on the register: the work it tracks is the owner's, and its wait is for that work only. */
+/**
+ * One owner's handle on the register: the work it tracks is the owner's, and its wait is for that work only. Work
+ * started through `run` or `queue` is refused once `close` has returned, so a closed owner runs none of it.
+ */
 export class WorkOwner {
+  private tail: Promise<unknown> = Promise.resolve();
+  private closed = false;
+
   constructor(
     readonly name: string,
     private readonly register: BackgroundWork,
+    private readonly fedBy: readonly string[] = [],
   ) {}
 
   /** Counts the promise as this owner's work from now until it settles, and returns it. */
@@ -104,9 +119,42 @@ export class WorkOwner {
     return this.register.track(this, promise);
   }
 
+  /** Starts the work as this owner's, or rejects at once, running none of it, when the owner is closed. */
+  run<T>(work: () => Promise<T>): Promise<T> {
+    if (this.closed) return this.refuse();
+    return this.track(work());
+  }
+
+  /**
+   * Runs the work after the work queued before it on this owner. A failure does not stop the next work, and the
+   * caller gets the failure, or the refusal of a closed owner.
+   */
+  queue<T>(work: () => Promise<T>): Promise<T> {
+    if (this.closed) return this.refuse();
+    const next = this.tail.then(work);
+    this.tail = this.track(next.catch(() => undefined));
+    return next;
+  }
+
+  /**
+   * Resolves when this owner and the owners that feed it hold no work, work queued meanwhile included, and from then
+   * on refuses new work. The mark is set in the tick that finds no work left, so work queued before that is run.
+   */
+  async close(): Promise<void> {
+    const matches: Matches = (entry) => entry.owner === this || this.fedBy.includes(entry.owner.name);
+    do {
+      await this.register.settle(matches);
+    } while (this.register.holds(matches));
+    this.closed = true;
+  }
+
   /** Resolves when this owner holds no work, work it queues meanwhile included. */
   settled(): Promise<void> {
     return this.register.settle((entry) => entry.owner === this);
+  }
+
+  private refuse(): Promise<never> {
+    return Promise.reject(new Error(`${this.name} is closed`));
   }
 }
 

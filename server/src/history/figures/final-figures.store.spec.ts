@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { backgroundWork } from '../../core/runtime/background-work';
+import { flushPromises, gate } from '../../core/runtime/background-work.spec-helpers';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { seedCall } from '../agent-calls/agent-call.spec-helpers';
@@ -152,6 +153,41 @@ describe('FinalFiguresStore', () => {
       expect(late?.waits.at(-1)).toEqual({ from: '2026-01-01T04:00:00.000Z', to: '2026-01-01T04:30:00.000Z' });
       expect(late?.waits.every((wait) => wait.to !== null)).toBe(true);
       expect(readFinalFigures(await rowOf(db, 'done-1'))).toEqual(late);
+    });
+  });
+
+  it('its close waits for figures that RunWaitLog asks for after the close began, and stores them', async () => {
+    await withDatabase(async (db) => {
+      const run = await seedFinishedRun(db, 'done-1', 3);
+      const store = db.app.get(FinalFiguresStore);
+      const waitLog = backgroundWork.owner('RunWaitLog');
+      const asked = gate();
+      const answer = waitLog.track(asked.passed.then(() => store.of([run])));
+      let closed = false;
+      const closing = store.onModuleDestroy().then(() => {
+        closed = true;
+      });
+      try {
+        await flushPromises();
+        expect(closed).toBe(false);
+      } finally {
+        asked.open();
+      }
+      await closing;
+      await answer;
+      expect(readFinalFigures(await rowOf(db, 'done-1'))?.usd).toBe(3);
+    });
+  });
+
+  it('refuses figures asked for after its close has returned, and stores nothing', async () => {
+    await withDatabase(async (db) => {
+      const run = await seedFinishedRun(db, 'done-1', 3);
+      const store = db.app.get(FinalFiguresStore);
+      await store.onModuleDestroy();
+
+      await expect(store.of([run])).rejects.toThrow('FinalFiguresStore is closed');
+
+      expect((await rowOf(db, 'done-1')).finalFigures).toBeNull();
     });
   });
 });

@@ -25,7 +25,6 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AllTimeFactsService.name);
   private readonly work = backgroundWork.owner('AllTimeFactsService');
   private counted: { facts: AllTimeFacts; mergedKeys: string } | undefined;
-  private tail: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<() => void>();
 
   constructor(private readonly facts: FactsRepository) {}
@@ -38,7 +37,7 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
 
   /** Ends the count in flight. */
   async onModuleDestroy(): Promise<void> {
-    await this.work.settled();
+    await this.work.close();
   }
 
   /**
@@ -61,8 +60,8 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * The figures counted so far, at once: never waits for a count. When the runs that merged moved, a count starts on the
-   * tail and the figures counted before are given (none before the first). A failed count is logged, and the next call
+   * The figures counted so far, at once: never waits for a count. When the runs that merged moved, a count is queued on the
+   * owner and the figures counted before are given (none before the first). A failed count is logged, and the next call
    * tries again.
    */
   current(view: RunsView): AllTimeFacts | undefined {
@@ -94,28 +93,24 @@ export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
 
   /** Counts from the aggregates, one count after another; none when the figures are already counted for `wanted` keys. */
   private count(wanted?: string): Promise<void> {
-    const next = this.tail
-      .catch(() => undefined)
-      .then(async () => {
-        if (wanted !== undefined && this.counted?.mergedKeys === wanted) {
-          return;
-        }
-        const keys = (await this.facts.mergedKeys()).sort();
-        // A count asked for a run list is kept under that list's keys, the ones the list is asked again with. The keys
-        // the database holds can be ahead of the list; kept as they are, they never match it and each answer counts again.
-        this.counted = {
-          mergedKeys: wanted ?? keys.join('\n'),
-          facts: {
-            firstTry: await this.facts.firstTry(),
-            epics: await this.facts.epics(),
-            times: await this.timesOf(),
-          },
-        };
-        for (const listener of this.listeners) {
-          listener();
-        }
-      });
-    this.tail = this.work.track(next);
-    return next;
+    return this.work.queue(async () => {
+      if (wanted !== undefined && this.counted?.mergedKeys === wanted) {
+        return;
+      }
+      const keys = (await this.facts.mergedKeys()).sort();
+      // A count asked for a run list is kept under that list's keys, the ones the list is asked again with. The keys
+      // the database holds can be ahead of the list; kept as they are, they never match it and each answer counts again.
+      this.counted = {
+        mergedKeys: wanted ?? keys.join('\n'),
+        facts: {
+          firstTry: await this.facts.firstTry(),
+          epics: await this.facts.epics(),
+          times: await this.timesOf(),
+        },
+      };
+      for (const listener of this.listeners) {
+        listener();
+      }
+    });
   }
 }
