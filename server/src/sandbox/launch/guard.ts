@@ -10,10 +10,7 @@ import { RUNTIME_NAMES, runtimeFor } from '../../integrations/agent-runtime/agen
 export const CHECK_NETWORK_ENV = ['SWARMLOOP_CDP_URL', 'SWARMLOOP_APP_URL', 'SWARMLOOP_SEED', 'SWARMLOOP_NOW', 'TZ'];
 const MODEL_ENV = new Set(RUNTIME_NAMES.flatMap((name) => runtimeFor(name).credentialNames));
 /** Settings a CLI behind the egress proxy may get on top of its placeholder key. */
-const EGRESS_ENV: Record<string, (value: string) => boolean> = {
-  ANTHROPIC_BASE_URL: (value) => value === EGRESS_API,
-  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: (value) => value === '1',
-};
+const EGRESS_SETTINGS = RUNTIME_NAMES.flatMap((name) => runtimeFor(name).egressSettings(EGRESS_API));
 
 function assertHostsAllowed(launch: SandboxLaunch): void {
   const manifest = launch.manifestHosts;
@@ -72,7 +69,9 @@ export function assertLaunchAllowed(launch: SandboxLaunch, home: string): void {
 export function envArgs(launch: SandboxLaunch): string[] {
   const args: string[] = [];
   for (const item of launch.env ?? []) {
-    const proxied = launch.egress !== undefined && EGRESS_ENV[item.name]?.(item.value) === true;
+    const proxied =
+      launch.egress !== undefined &&
+      EGRESS_SETTINGS.some((setting) => setting.name === item.name && setting.value === item.value);
     const checked = launch.network !== undefined && CHECK_NETWORK_PATTERN.test(launch.network);
     const allowed = MODEL_ENV.has(item.name) || proxied || (checked && CHECK_NETWORK_ENV.includes(item.name));
     if (!allowed || item.value === '' || /[\r\n\0]/.test(item.value)) {

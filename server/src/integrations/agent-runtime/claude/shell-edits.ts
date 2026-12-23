@@ -1,9 +1,9 @@
 const SCRIPT_EDIT = /(^|[\s;&|(])(python3?\s+-(\s|$)|sed\s+(-[a-zA-Z]*i|--in-place))/;
 
 /** The Bash tool calls of a Claude stream that change files through the shell: a `python3 -` script or `sed -i`. */
-export function countShellEdits(output: string | undefined): number {
+export function countShellEdits(output: string): number {
   let count = 0;
-  for (const line of (output ?? '').split('\n')) {
+  for (const line of output.split('\n')) {
     if (!line.startsWith('{') || !line.includes('"Bash"')) {
       continue;
     }

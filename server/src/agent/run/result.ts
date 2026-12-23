@@ -21,6 +21,8 @@ export interface AgentRunResult {
   /** The signal that ended the process, when it ended by one that no kill of ours and no answer explains. */
   signal?: string;
   output?: string;
+  /** The shell commands in the output that changed files, as the launch's runtime counts them. Absent counts as none. */
+  shellEdits?: number;
   resumed: boolean;
   /** Set while the stream was read. A later check does not parse the log again. */
   decided?: boolean;

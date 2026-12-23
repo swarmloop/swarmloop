@@ -117,6 +117,7 @@ export function visitView(overrides: Partial<StepView['visits'][number]> = {}): 
     attemptId: null,
     logBytes: 0,
     documents: [],
+    logMessages: [],
     exchanges: [],
     samples: [],
     ...overrides,

@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LogMessage } from '@contract/readable-log/readable-log';
 import { LiveBridgeProvider } from '../../../shell';
 import { getRunTranscript } from '../../../../lib/endpoints/endpoints';
 import { duration } from '../../../../lib/format/format';
@@ -27,6 +28,8 @@ const checks = [
   { name: 'security', decision: 'decision: return', body: 'token leaked' },
 ];
 
+const note = (text: string): LogMessage => ({ type: 'note', text, code: null });
+
 function documents(overrides: Partial<ComponentProps<typeof StepDocuments>> = {}) {
   const props = {
     shownChecks: checks,
@@ -35,7 +38,7 @@ function documents(overrides: Partial<ComponentProps<typeof StepDocuments>> = {}
     visit: visitView(),
     step: 'implement',
     filesRemoved: false,
-    logs: '',
+    logs: [],
     document: '',
     runKey: 'run-1',
     events: [],
@@ -64,7 +67,7 @@ describe('StepDocuments', () => {
   });
 
   it('shows the log text and the markdown document', () => {
-    documents({ logs: 'starting the agent', document: '# Report heading' });
+    documents({ logs: [note('starting the agent')], document: '# Report heading' });
 
     expect(screen.getByText('starting the agent')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Report heading' })).toBeInTheDocument();
@@ -81,7 +84,7 @@ describe('StepDocuments', () => {
   });
 
   it('puts the log of a visit with no events in a card marked legacy', () => {
-    documents({ logs: 'starting the agent' });
+    documents({ logs: [note('starting the agent')] });
 
     expect(screen.getByText('legacy: details not recorded')).toBeInTheDocument();
     expect(screen.getByText('starting the agent')).toBeInTheDocument();
@@ -105,7 +108,7 @@ describe('StepDocuments', () => {
   });
 
   it('shows neither the transcript nor the legacy log while the events load', () => {
-    documents({ logs: 'starting the agent', events: null });
+    documents({ logs: [note('starting the agent')], events: null });
 
     expect(screen.queryByText('legacy: details not recorded')).not.toBeInTheDocument();
     expect(screen.queryByText('starting the agent')).not.toBeInTheDocument();
@@ -155,7 +158,7 @@ describe('StepDocuments', () => {
         visit: visitView({
           documents: [...stored, { kind: 'plan_notes', attempt: 1, body: '# Notes', createdAt: 't' }],
         }),
-        logs: streamLine,
+        logs: [note('session started')],
       });
 
       expect(screen.getAllByText('requirements')).toHaveLength(1);

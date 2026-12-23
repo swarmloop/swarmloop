@@ -119,9 +119,12 @@ class StreamWriter implements FakeAgentRunner {
   }
 }
 
-/** One agent step of a run that streams `runtime`'s lines, and what the log view then shows. */
+/** One agent step of a run on `runtime` that streams its lines, and what the log view then shows. */
 async function viewOf(runtime: string): Promise<LogMessage[]> {
-  const flow = await createFlowHarness(KEY, { runner: new StreamWriter(STREAMS[runtime]) });
+  const flow = await createFlowHarness(KEY, {
+    env: { AGENTS_PLAN: `${runtime}:model` },
+    runner: new StreamWriter(STREAMS[runtime]),
+  });
   try {
     await remember(flow.app.app.get(RunRepository), flow.app.app.get(DocumentRepository), KEY, 'research', 'waiting');
     await flow.app.pipeline.step('research', KEY);

@@ -227,7 +227,7 @@ describe('StatusTab', () => {
     ] as const;
 
     beforeEach(() => {
-      vi.mocked(getRunLogPage).mockResolvedValue({ text: '', from: 0, length: 0 });
+      vi.mocked(getRunLogPage).mockResolvedValue({ text: '', from: 0, length: 0, messages: [] });
       vi.mocked(getStep).mockResolvedValue(
         stepView({
           step: 'checks',
@@ -330,6 +330,7 @@ describe('StatusTab', () => {
         text: '$ npm run lint\nerror: no-unused-vars\nexit 2\n',
         from: 0,
         length: 40,
+        messages: [],
       });
       detail({ step: 'checks' });
 

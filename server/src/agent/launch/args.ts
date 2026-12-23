@@ -4,7 +4,7 @@ import { runtimeForCommand } from '../../integrations/agent-runtime/agent-runtim
 import { cleanFileName } from '../../core/files/clean-file-name';
 import { BRIEF_FOLDERS, BRIEF_MOUNT, briefFolderPath, epicFolderPath } from '../../core/files/brief-folders';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
-import type { AgentTools } from '../../integrations/agent-runtime/agent-runtime';
+import type { AgentRuntime, AgentTools } from '../../integrations/agent-runtime/agent-runtime';
 import { sessionGroup } from '../../history/accounts/session-group';
 
 /** Brief files for a chat. A code reviewer mounts its own directory, and so does the backlog planner, whose turns read its task and decision files. */
@@ -116,6 +116,6 @@ export function buildAgentArgs(
 }
 
 /** A read-only plan or ask run mounts the work tree read-only, so the agent cannot edit it. */
-export function readOnlyTree(runtime: string, mode: string | undefined): boolean {
-  return runtime === 'codex' && (mode === 'plan' || mode === 'ask');
+export function readOnlyTree(runtime: AgentRuntime, mode: string | undefined): boolean {
+  return runtime.mountsTreeReadOnly(mode);
 }

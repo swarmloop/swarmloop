@@ -6,6 +6,7 @@ import { HistoryModule } from '../history/history.module';
 import { LiveGateway } from './live.gateway';
 import { RunUsageReader } from './run-usage';
 import { LiveModule } from '../live/live.module';
+import { LogEventReaderModule } from '../agent/stream/log-event-reader.module';
 import { PipelineModule } from '../pipeline/pipeline.module';
 import { RepositoryOrigins } from '../steps/shared/git-work/repository-origins';
 import { StoredModels } from '../agent/models/stored-models';
@@ -68,6 +69,7 @@ import { RequestTiming } from './request/timing';
     ConnectionCatalogModule,
     PipelineModule,
     LiveModule,
+    LogEventReaderModule,
     ProvidersModule,
     SandboxModule,
     ReadinessModule,

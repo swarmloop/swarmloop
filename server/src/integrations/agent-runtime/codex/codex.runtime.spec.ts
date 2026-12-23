@@ -1,3 +1,7 @@
+import { mkdtempSync, existsSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import { CodexRuntime } from './codex.runtime';
 
 describe('CodexRuntime', () => {
@@ -6,6 +10,14 @@ describe('CodexRuntime', () => {
 
   it('says whether its plan mode has a plan tool', () => {
     expect(runtime.planModeHasPlanTool).toBe(false);
+  });
+
+  it('counts no shell edits, whatever the stream holds', () => {
+    const bash = JSON.stringify({
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: "sed -i 's/a/b/' a.ts" } }] },
+    });
+    expect(runtime.countShellEdits(bash)).toBe(0);
   });
 
   it('has no helpers and launches a print the same with one', () => {
@@ -46,21 +58,62 @@ describe('CodexRuntime', () => {
   });
 
   it('prefers the subscription file and rejects an empty pair', () => {
-    expect(
-      runtime.credential({ cursorKey: '', anthropicKey: '', oauthToken: '', codexAuth: 'auth', codexApiKey: 'key' }),
-    ).toEqual({
+    expect(runtime.credential({ CODEX_AUTH: 'auth', CODEX_API_KEY: 'key' })).toEqual({
       name: 'CODEX_AUTH',
       value: 'auth',
     });
-    expect(
-      runtime.credential({ cursorKey: '', anthropicKey: '', oauthToken: '', codexAuth: '', codexApiKey: 'key' }),
-    ).toEqual({
+    expect(runtime.credential({ CODEX_API_KEY: 'key' })).toEqual({
       name: 'CODEX_API_KEY',
       value: 'key',
     });
-    expect(() =>
-      runtime.credential({ cursorKey: '', anthropicKey: '', oauthToken: '', codexAuth: '', codexApiKey: '' }),
-    ).toThrow('CODEX_AUTH or CODEX_API_KEY is missing');
+    expect(() => runtime.credential({})).toThrow('CODEX_AUTH or CODEX_API_KEY is missing');
+  });
+
+  it('names itself for a person', () => {
+    expect(runtime.displayName).toBe('Codex');
+  });
+
+  it('mounts the tree read-only for plan and ask only', () => {
+    expect(runtime.mountsTreeReadOnly('plan')).toBe(true);
+    expect(runtime.mountsTreeReadOnly('ask')).toBe(true);
+    expect(runtime.mountsTreeReadOnly('agent')).toBe(false);
+    expect(runtime.mountsTreeReadOnly(undefined)).toBe(false);
+  });
+
+  describe('launchValue', () => {
+    let dataDir: string;
+    beforeEach(() => {
+      dataDir = mkdtempSync(join(tmpdir(), 'codex-launch-'));
+    });
+    afterEach(() => {
+      rmSync(dataDir, { recursive: true, force: true });
+    });
+
+    it('hands the login of CODEX_AUTH refreshed by the store under the data folder', async () => {
+      const clock = new FakeClock();
+      const auth = { tokens: { access_token: 'a', refresh_token: 'r' }, last_refresh: clock.iso() };
+      const seed = Buffer.from(JSON.stringify(auth)).toString('base64');
+      // A login new to the server is refreshed at once, so the token endpoint answers here and never the network.
+      const answer = { access_token: 'a2', refresh_token: 'r2' };
+      const endpoint = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(answer));
+      try {
+        const value = await runtime.launchValue({ name: 'CODEX_AUTH', value: seed, owner: null }, { dataDir, clock });
+        const launched = JSON.parse(Buffer.from(value, 'base64').toString('utf8')) as typeof auth;
+        expect(launched.tokens).toEqual(answer);
+        expect(existsSync(join(dataDir, 'codex', 'env', 'auth.json'))).toBe(true);
+      } finally {
+        endpoint.mockRestore();
+      }
+    });
+
+    it('hands any other credential as it is', async () => {
+      const value = await runtime.launchValue(
+        { name: 'CODEX_API_KEY', value: 'key' },
+        { dataDir, clock: new FakeClock() },
+      );
+      expect(value).toBe('key');
+      expect(existsSync(join(dataDir, 'codex'))).toBe(false);
+    });
   });
 
   it('prints a fresh run, a resumed run, plan mode, and a brief mount', () => {

@@ -43,6 +43,7 @@
       "key": "visit-2",
       "killReason": null,
       "logBytes": 0,
+      "logMessages": [],
       "memAvg": 2048,
       "memPeak": 2048,
       "mode": null,
@@ -81,6 +82,13 @@
       "key": "live-implement-2",
       "killReason": null,
       "logBytes": 19,
+      "logMessages": [
+        {
+          "code": null,
+          "text": "waiting for output",
+          "type": "status"
+        }
+      ],
       "memAvg": 0,
       "memPeak": 0,
       "mode": null,

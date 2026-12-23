@@ -1,4 +1,4 @@
-import type { CheckCommandView, StepView } from '@contract/api';
+import type { CheckCommandView, LogPage, StepView } from '@contract/api';
 import type { StepEvent, StepEventPage } from '@contract/steps/step-events';
 import { STEPS } from '@contract/steps/steps';
 import { stepView, visitView } from './fixtures';
@@ -120,7 +120,18 @@ export function runEvents(name: string | null): StepEventPage {
   return { events, next: null };
 }
 
-/** The log of one step as text: the reviewer's result for code-review, one line for every other step. */
-export function runLog(name: string): string {
-  return name === 'code-review' ? reviewLog('ok') : `${name} ran as planned\nprocess exited 0`;
+/** The log page of one step: the reviewer's result for code-review, one line for every other step, with the messages the server reads from it. */
+export function runLog(name: string): LogPage {
+  const text = name === 'code-review' ? reviewLog('ok') : `${name} ran as planned\nprocess exited 0`;
+  const messages =
+    name === 'code-review'
+      ? [
+          { type: 'assistant', text: 'notes', code: null },
+          { type: 'note', text: 'process exited 0', code: null },
+        ]
+      : [
+          { type: 'note', text: `${name} ran as planned`, code: null },
+          { type: 'note', text: 'process exited 0', code: null },
+        ];
+  return { text, from: 0, length: Buffer.byteLength(text), messages };
 }

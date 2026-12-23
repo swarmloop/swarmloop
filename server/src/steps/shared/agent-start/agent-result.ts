@@ -26,6 +26,7 @@ export function combineAgentResults(results: AgentRunResult[]): AgentRunResult |
     ...endOf(last),
     exitCode: last?.exitCode ?? 0,
     output: foldedOutput(results),
+    shellEdits: foldedShellEdits(results),
     resumed: results.some((item) => item.resumed),
     calls: results.reduce((sum, item) => sum + item.calls, 0),
     samples: results.flatMap((item) => item.samples),
@@ -52,19 +53,28 @@ function outputCovers(later: string, earlier: string): boolean {
   return plain.length > 0 && withoutLaunchMarkers(later).includes(plain);
 }
 
-/** A later output that already contains an earlier launch replaces it. One that does not is appended. */
-function foldedOutput(results: AgentRunResult[]): string | undefined {
-  const parts: string[] = [];
+/** The launches whose output the fold keeps: a later output that already contains an earlier launch replaces it. */
+function keptLaunches(results: AgentRunResult[]): AgentRunResult[] {
+  let kept: AgentRunResult[] = [];
   for (const item of results) {
     const next = item.output ?? '';
     if (!next) {
       continue;
     }
-    const kept = parts.filter((part) => !outputCovers(next, part));
-    parts.length = 0;
-    parts.push(...kept, next);
+    kept = [...kept.filter((part) => !outputCovers(next, part.output ?? '')), item];
   }
-  return parts.length > 0 ? parts.join('\n') : undefined;
+  return kept;
+}
+
+/** The kept outputs, one after another. A later output that already contains an earlier launch replaces it. */
+function foldedOutput(results: AgentRunResult[]): string | undefined {
+  const kept = keptLaunches(results);
+  return kept.length > 0 ? kept.map((item) => item.output).join('\n') : undefined;
+}
+
+/** The shell edits of the launches whose output is kept: an output a later one covers has its edits in that one. */
+function foldedShellEdits(results: AgentRunResult[]): number {
+  return keptLaunches(results).reduce((sum, item) => sum + (item.shellEdits ?? 0), 0);
 }
 
 /** Plan and ask steps only read, so a refused Write or Edit there says nothing about their answer. */

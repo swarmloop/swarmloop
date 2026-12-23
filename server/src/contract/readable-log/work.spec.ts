@@ -1,4 +1,5 @@
 import { AgentWorkFeed, type AgentWork } from './work-feed';
+import { logEventOfAnyRuntime } from '../../integrations/agent-runtime/agent-runtime.registry';
 
 function lines(...records: object[]): string {
   return records.map((record) => `${JSON.stringify(record)}\n`).join('');
@@ -6,7 +7,7 @@ function lines(...records: object[]): string {
 
 function run(stream: string, chunk = 40): AgentWork[] {
   let tick = 0;
-  const feed = new AgentWorkFeed(['/work/demo'], () => (tick += 10));
+  const feed = new AgentWorkFeed(['/work/demo'], logEventOfAnyRuntime, () => (tick += 10));
   const work: AgentWork[] = [];
   for (let index = 0; index < stream.length; index += chunk) {
     work.push(...feed.push(stream.slice(index, index + chunk)));

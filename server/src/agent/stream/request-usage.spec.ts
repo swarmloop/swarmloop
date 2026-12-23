@@ -1,5 +1,7 @@
 import { type PricedRequest, RequestLedger } from './request-usage';
-import { readStreamLine } from './stream';
+import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
+
+const claude = runtimeFor('claude');
 
 const prices = {
   opus: { inputPerMillion: 10, outputPerMillion: 20, cacheReadPerMillion: 1, cacheWritePerMillion: 5 },
@@ -30,10 +32,17 @@ function assistant(
 
 /** The ledger after the lines, and each request it priced on the way. */
 function takenFrom(...lines: string[]): { ledger: RequestLedger; priced: PricedRequest[] } {
+  return takenWith(claude, lines);
+}
+
+function takenWith(
+  runtime: ReturnType<typeof runtimeFor>,
+  lines: string[],
+): { ledger: RequestLedger; priced: PricedRequest[] } {
   const ledger = new RequestLedger(prices, 'opus');
   const priced: PricedRequest[] = [];
   for (const line of lines) {
-    const request = readStreamLine(line)?.request;
+    const request = runtime.readStreamLine(line)?.request;
     const taken = request ? ledger.add(request) : null;
     if (taken) {
       priced.push(taken);
@@ -58,7 +67,7 @@ describe('RequestLedger', () => {
 
   it('reports a request again only when its id is new or its usage changed', () => {
     const ledger = new RequestLedger(prices, 'opus');
-    const raw = readStreamLine(assistant('m1', 'opus', { output: 5 }))?.request;
+    const raw = claude.readStreamLine(assistant('m1', 'opus', { output: 5 }))?.request;
     if (!raw) {
       throw new Error('expected a request');
     }
@@ -113,7 +122,7 @@ describe('RequestLedger', () => {
         },
       },
     });
-    const taken = ledger.add(readStreamLine(line)!.request!);
+    const taken = ledger.add(claude.readStreamLine(line)!.request!);
     expect(taken?.cacheWrite).toBe(3000);
     expect(taken?.usd).toBeCloseTo((2000 * 1 + 1000 * 2 + 2000 * 7) / 1e6);
   });
@@ -128,7 +137,7 @@ describe('RequestLedger', () => {
       type: 'turn.completed',
       usage: { input_tokens: 1000, cached_input_tokens: 800, output_tokens: 10 },
     });
-    const { ledger, priced } = takenFrom(turn, turn);
+    const { ledger, priced } = takenWith(runtimeFor('codex'), [turn, turn]);
     expect(ledger.size).toBe(2);
     expect(priced).toEqual([
       expect.objectContaining({ model: 'opus', input: 200, cacheRead: 800, cacheWrite: 0, output: 10 }),
