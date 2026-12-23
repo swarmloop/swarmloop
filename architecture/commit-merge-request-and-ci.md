@@ -5,10 +5,15 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 **Target.**
 - **Commit.**
   The server commits only the planned paths, as the starter (`run-author`), and pushes.
+  Every commit the server makes for a run carries the starter's identity from `run-author`.
+  A run with no starter keeps the server's identity.
   Branch names, commit messages and titles follow the repository's own format, which is Conventional Commits by default.
   The words of these names come from the run's `change` (type, scope and subject), which the plan always gives in English; a run planned with no `change` keeps its title.
-  A name that the host refuses goes to the implement agent once.
+  Only a name that the host refuses (a branch, a commit message or a title) goes to the implement agent once.
   The rule it learns is written into the `git` section of the repository's `.swarmloop.json`.
+  A push that the host refuses because of a commit's author address goes to no agent and writes no rule.
+  It ends in the held stop of a refused push, whose words name the cause, the commit, its address and what a person can do.
+  Each code host adapter tells the two refusals apart in its own words.
 - **Merge request.**
   The server opens or updates it from the repository's template, with the report in its body between markers, and keeps the report current.
 - **CI.**
