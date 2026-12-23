@@ -8,6 +8,8 @@ interface GitlabPipeline {
   id?: number;
   sha?: string;
   status?: string;
+  /** Set by GitLab only on a finished pipeline. */
+  finished_at?: string | null;
   web_url?: string;
   source?: string;
   tag?: boolean;
@@ -17,6 +19,9 @@ interface GitlabPipeline {
 
 /** The sources of a pipeline that is no run of the branch: a schedule's pipeline is shown, never counted. */
 const UNCOUNTED_SOURCES = ['schedule'];
+
+/** The detail statuses GitLab stamps a finished_at on. */
+const FINISHED = ['success', 'failed', 'canceled'];
 
 /** The detail statuses of a pipeline that has not started. */
 const QUEUED = ['pending', 'created', 'waiting_for_resource'];
@@ -94,10 +99,10 @@ export abstract class GitlabCi extends GitlabMergeRequests {
           undefined,
           'gitlab pipeline failed',
         )) as GitlabPipeline;
-        const rows = (await this.allPages(
-          `${base}/api/v4/projects/${project}/pipelines/${id}/jobs?include_retried=false`,
+        const { jobs: rows, bridges } = await this.readCurrentRows(
+          `${base}/api/v4/projects/${project}/pipelines/${id}`,
           headers,
-        )) as GitlabJob[];
+        );
         rows.forEach((row) => jobIds.add(row.id ?? 0));
         const own = rows.filter((row) => row.retried !== true).map(jobCheck);
         if (detail.tag === true || !countsAsRun(pipeline)) {
@@ -106,16 +111,15 @@ export abstract class GitlabCi extends GitlabMergeRequests {
           continue;
         }
         checks.push(...own);
-        const scopes = jobScopes(detail.status ?? '');
+        const raw = detailBeforeAttempt(detail, [...rows, ...bridges]) ? 'running' : (detail.status ?? '');
+        const scopes = jobScopes(raw);
         const listed = scopes && (jobs || scopes.includes('failed')) ? rows.flatMap((row) => asJob(row) ?? []) : [];
         runs.push({
           id: id as number,
-          status: pipelineStatus(detail.status),
+          status: pipelineStatus(raw),
           url: detail.web_url ?? '',
-          attempt: highestJobId(rows),
-          ...(pipelineStatus(detail.status) === 'running'
-            ? { total: rows.length, queued: QUEUED.includes(detail.status ?? '') }
-            : {}),
+          attempt: highestId(rows, bridges),
+          ...(pipelineStatus(raw) === 'running' ? { total: rows.length, queued: QUEUED.includes(raw) } : {}),
           jobs: listed.filter(
             (job, at) => scopes?.includes(job.status) && listed.findIndex((j) => j.id === job.id) === at,
           ),
@@ -145,15 +149,15 @@ export abstract class GitlabCi extends GitlabMergeRequests {
     }
   }
 
-  /** A retry creates its jobs with ids above every job the pipeline has, so the highest current job id names the attempt. */
+  /** A retry creates its jobs and bridges with ids above every one the pipeline has, so the highest current id of both names the attempt. */
   async rerunFailedJobs(project: string, id: number): Promise<{ attempt: number }> {
     try {
       const { root: base, headers } = this.credentials();
       const url = `${base}/api/v4/projects/${encodeURIComponent(project)}/pipelines/${id}`;
-      const rows = (await this.allPages(`${url}/jobs?include_retried=false`, headers)) as GitlabJob[];
+      const { jobs, bridges } = await this.readCurrentRows(url, headers);
       const response = await this.hostRequest(`${url}/retry`, headers, { method: 'POST' });
       this.assertStatus(response, 'gitlab pipeline failed');
-      return { attempt: highestJobId(rows) + 1 };
+      return { attempt: highestId(jobs, bridges) + 1 };
     } catch (error) {
       this.rethrow(error);
     }
@@ -179,6 +183,16 @@ export abstract class GitlabCi extends GitlabMergeRequests {
     }
   }
 
+  /** The current jobs of a pipeline and its bridges (trigger jobs, which GitLab lists apart), kept apart. */
+  private async readCurrentRows(
+    pipelineUrl: string,
+    headers: Record<string, string>,
+  ): Promise<{ jobs: GitlabJob[]; bridges: GitlabJob[] }> {
+    const jobs = (await this.allPages(`${pipelineUrl}/jobs?include_retried=false`, headers)) as GitlabJob[];
+    const bridges = (await this.allPages(`${pipelineUrl}/bridges`, headers)) as GitlabJob[];
+    return { jobs, bridges };
+  }
+
   /** Every row of a list, following the pages GitLab announces. */
   protected async allPages(url: string, headers: Record<string, string>): Promise<unknown[]> {
     const rows: unknown[] = [];
@@ -199,9 +213,21 @@ export abstract class GitlabCi extends GitlabMergeRequests {
   }
 }
 
-/** The highest id among the current jobs of a pipeline; 0 when it has none. */
-function highestJobId(rows: GitlabJob[]): number {
-  return Math.max(0, ...rows.map((row) => row.id ?? 0));
+/** The highest id among the current jobs and bridges of a pipeline; 0 when it has none. */
+function highestId(jobs: GitlabJob[], bridges: GitlabJob[]): number {
+  return Math.max(0, ...[...jobs, ...bridges].map((row) => row.id ?? 0));
+}
+
+/**
+ * True when a detail that shows a finished status finished before its newest current job or bridge was created.
+ * Such a detail is from before the attempt: a retry landed between the detail and the job reads,
+ * or GitLab has not yet updated the pipeline status after the retry.
+ * Any other status (running, manual, skipped) is current: GitLab keeps the finished_at of an earlier finish on it.
+ */
+function detailBeforeAttempt(detail: GitlabPipeline, rows: GitlabJob[]): boolean {
+  if (!FINISHED.includes(detail.status ?? '')) return false;
+  const finished = Date.parse(detail.finished_at ?? '');
+  return rows.some((row) => Date.parse(row.created_at ?? '') > finished);
 }
 
 function countsAsRun(pipeline: GitlabPipeline): boolean {
