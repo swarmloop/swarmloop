@@ -16,23 +16,33 @@ describe('layoutFailure', () => {
         waits.push(options.timeout);
         return Promise.resolve();
       },
+      evaluate: () => Promise.reject(new Error('this case asks for no single check')),
     };
     expect(await layoutFailure(page, SIZE)).toBeNull();
     expect(waits).toEqual([15_000]);
   });
 
   it('says the layout still moves, with the size, when the wait runs out', async () => {
-    const page = { waitForFunction: () => Promise.reject(timeout()) };
+    const page = {
+      waitForFunction: () => Promise.reject(timeout()),
+      evaluate: () => Promise.reject(new Error('this case asks for no single check')),
+    };
     expect(await layoutFailure(page, SIZE)).toBe("the page's layout still moves after 15 s at 1440x900");
   });
 
   it('leaves the size out of the line when the check has none', async () => {
-    const page = { waitForFunction: () => Promise.reject(timeout()) };
+    const page = {
+      waitForFunction: () => Promise.reject(timeout()),
+      evaluate: () => Promise.reject(new Error('this case asks for no single check')),
+    };
     expect(await layoutFailure(page)).toBe("the page's layout still moves after 15 s");
   });
 
   it('does not call a lost browser a moving layout', async () => {
-    const page = { waitForFunction: () => Promise.reject(new Error('Target closed')) };
+    const page = {
+      waitForFunction: () => Promise.reject(new Error('Target closed')),
+      evaluate: () => Promise.reject(new Error('this case asks for no single check')),
+    };
     await expect(layoutFailure(page, SIZE)).rejects.toThrow('Target closed');
   });
 });

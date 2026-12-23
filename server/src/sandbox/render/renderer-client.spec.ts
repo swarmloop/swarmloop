@@ -97,7 +97,7 @@ function fakeBrowser(options: FakeOptions = {}) {
       seen.waits.push(contentOptions.waitUntil);
       return Promise.resolve();
     },
-    evaluate: () => Promise.resolve(options.faces ?? []),
+    evaluate: <R>() => Promise.resolve(options.faces ?? []) as unknown as Promise<R>,
     waitForFunction: (script: { name: string }) => {
       const timedOut = Object.assign(new Error('Timeout 15000ms exceeded'), { name: 'TimeoutError' });
       if (script.name === 'landmarksStill') {

@@ -33,9 +33,9 @@ function fakePage(options: { layoutMoves?: boolean; faces?: { family: string; st
         throw timeoutError();
       }
     },
-    evaluate: () => {
+    evaluate: <R>() => {
       calls.push('fonts');
-      return Promise.resolve(options.faces ?? []);
+      return Promise.resolve(options.faces ?? []) as unknown as Promise<R>;
     },
   };
   const emit = (response: AnswerResponse) => listeners.forEach((listener) => listener(response));
@@ -130,12 +130,18 @@ describe('pageFailure on fake time', () => {
     jest.useRealTimers();
   });
 
-  /** A page whose waits each hold after `holdsAfter[name]` ms, or never, within their own timeout. */
-  function slowPage(holdsAfter: Record<string, number>): SettledPage {
+  /**
+   * A page whose waits each hold after `holdsAfter[name]` ms, or never, within their own timeout. A single check of a
+   * script is answered by the same table, takes no time and is recorded in `checks`.
+   */
+  function slowPage(holdsAfter: Record<string, number>): SettledPage & { checks: string[] } {
     const waiting = waitingPage(holdsAfter);
+    const fonts = fakePage().page;
     return {
-      ...fakePage().page,
+      ...fonts,
+      checks: waiting.checks,
       waitForFunction: (script, arg, options) => waiting.waitForFunction(script, arg, options),
+      evaluate: (script) => (script.name === 'declaredFaces' ? fonts.evaluate(script) : waiting.evaluate(script)),
     };
   }
 
@@ -150,6 +156,22 @@ describe('pageFailure on fake time', () => {
     const started = performance.now();
     const page = slowPage({ nothingBusy: 5_000, fontsSettled: 4_999, landmarksStill: Infinity });
     expect(await pageFailure(page, { size: SIZE })).toBe("the page's layout still moves after 15 s at 390x844");
+    expect(performance.now() - started).toBe(15_000);
+  });
+
+  it('passes a later wait whose state is there when an earlier wait spent the budget', async () => {
+    const started = performance.now();
+    const page = slowPage({ nothingBusy: 15_000 });
+    expect(await pageFailure(page, { size: SIZE })).toBeNull();
+    expect(page.checks).toEqual(['fontsSettled', 'landmarksStill']);
+    expect(performance.now() - started).toBe(15_000);
+  });
+
+  it('gives the font line of a state it checked once when an earlier wait spent the budget', async () => {
+    const started = performance.now();
+    const page = slowPage({ nothingBusy: 15_000, fontsSettled: Infinity });
+    expect(await pageFailure(page, { size: SIZE })).toBe("the page's fonts are still loading after 15 s at 390x844");
+    expect(page.checks).toEqual(['fontsSettled']);
     expect(performance.now() - started).toBe(15_000);
   });
 
