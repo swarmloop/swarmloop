@@ -21,6 +21,11 @@ export class BriefingRecords {
 
   constructor(private readonly documents: DocumentRepository) {}
 
+  /** Waits for the writes in flight; a write after it is refused. */
+  close(): Promise<void> {
+    return this.queue.close();
+  }
+
   /** The record of a chat, or null when none was kept: the chat was never told, or the document is unreadable. */
   async read(key: string, chatId: string): Promise<BriefingRecord | null> {
     return (await this.all(key))[chatId] ?? null;

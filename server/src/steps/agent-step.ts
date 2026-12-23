@@ -90,6 +90,11 @@ export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseSte
 
   private readonly briefing = new StarterBriefing(this.runs, this.documents);
 
+  /** The briefing records being written end before the server stops, and a later record is refused. */
+  async onModuleDestroy(): Promise<void> {
+    await this.briefing.close();
+  }
+
   /** The newest body of a kind in the parent of a subtask, or null when the run has no parent or the parent has none. */
   protected async parentDocument(run: RunEntity, kind: string): Promise<string | null> {
     const parentId = run.parentRunId;

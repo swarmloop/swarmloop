@@ -51,6 +51,11 @@ export class PlannerOwnTurn {
     private readonly gate: StartGate,
   ) {}
 
+  /** The queued takes end before the server stops, and a later take is refused. */
+  async onModuleDestroy(): Promise<void> {
+    await this.queue.close();
+  }
+
   /**
    * Takes the messages of the run that wait, in one turn. Takes of one run go one after another and ask `busy` once
    * their turn comes, so a take that waited behind a reply's resume sees the run started and leaves the messages that

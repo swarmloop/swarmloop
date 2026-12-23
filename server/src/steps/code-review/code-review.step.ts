@@ -107,6 +107,11 @@ export class CodeReviewStep extends BaseStep<typeof INPUTS> {
     this.briefing = new StarterBriefing(this.runs, this.documents);
   }
 
+  /** The briefing records being written end before the server stops, and a later record is refused. */
+  async onModuleDestroy(): Promise<void> {
+    await this.briefing.close();
+  }
+
   private prepareDeps(): PrepareDeps {
     return {
       runs: this.runs,
