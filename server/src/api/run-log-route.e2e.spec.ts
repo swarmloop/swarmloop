@@ -43,13 +43,14 @@ describe('the run log route for a signed-in person', () => {
       expect(response.headers.get('content-type')).toContain('application/json');
       return response.json();
     };
-    expect(await read('size=8')).toEqual({
+    expect(await read('size=8')).toEqual({ text: 'three\n', length: 14, from: 8 });
+    expect(await read('size=8&messages=1')).toEqual({
       text: 'three\n',
       length: 14,
       from: 8,
       messages: logMessages('three\n', reader),
     });
-    expect(await read('before=8&size=4')).toEqual({
+    expect(await read('before=8&size=4&messages=1')).toEqual({
       text: 'two\n',
       length: 14,
       from: 4,

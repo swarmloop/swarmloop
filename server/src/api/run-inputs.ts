@@ -68,7 +68,7 @@ export const runsWatchMessage = Joi.array().items(runsQuery).required();
 
 export const eventsQuery = Joi.object({ step: word, after: count, limit: count });
 
-export const logQuery = Joi.object({ attempt: word, before: count, size: count, command: word });
+export const logQuery = Joi.object({ attempt: word, before: count, size: count, command: word, messages: word });
 
 export const transcriptQuery = Joi.object({ attempt: word, before: count, after: count, limit: count });
 

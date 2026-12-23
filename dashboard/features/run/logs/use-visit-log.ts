@@ -20,7 +20,7 @@ export function useVisitLog(
   const bytes = visit?.logBytes ?? 0;
   const { text, messages, hasEarlier, loadEarlier } = usePagedLog(
     attemptId && bytes > 0 ? `${attemptId}:${bytes}` : null,
-    (paging) => getRunLogPage(runKey, step, attemptId ?? undefined, paging),
+    (paging) => getRunLogPage(runKey, step, attemptId ?? undefined, { ...paging, messages: true }),
   );
   return { messages: text === undefined ? null : messages, hasEarlier, loadEarlier };
 }

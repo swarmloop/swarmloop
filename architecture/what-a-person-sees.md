@@ -57,8 +57,9 @@ Its screens:
   The blocks of a running agent step reach the page as step events carried in appended parts, a list that only grows at its end, with no read after them.
   A client that joins mid-step, or whose next part starts past the end it holds, reads the log's last bytes once from the log route and applies the appended text after it; both clients then show the same window of the log (its last 128 KiB, 16 KiB for a check command, cut at a line start), with one line saying how many bytes are left out.
   The log route pages a file log by byte offset: it takes `before` (a byte offset) and `size` (bytes), serves the last `size` bytes, or the `size` bytes that end at `before`, starting at a line start, with one positioned read and never the whole file.
-  It answers one JSON page: `text`, `from` (the offset of the first byte served), `length` (the file size from stat) and `messages`, the text read into readable messages on the server.
+  It answers one JSON page: `text`, `from` (the offset of the first byte served), `length` (the file size from stat) and, when the read asks with `messages=1`, `messages`, the text read into readable messages on the server.
   The dashboard parses no agent output: a visit's log from before events were kept reaches it as `logMessages` of the visit and as `messages` of a log page.
+  The live text of a running visit is a shell log or a note of words, never agent output, so the dashboard reads it as plain blocks.
   A client reads the last bytes first and earlier parts as the person scrolls up, and a visit has a log when its `logBytes` is above 0.
   No code counts the lines of a log.
   The flow is sent to a room as the top-level parts that changed since the last one that room got, with removed keys named; the first message after `watch` is the whole view.

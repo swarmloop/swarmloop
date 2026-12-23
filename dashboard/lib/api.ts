@@ -83,6 +83,8 @@ export interface LogPaging {
   size?: number;
   /** The index of a check command: the log is that command's output, not the step's. */
   command?: number;
+  /** The server also reads the text into messages, for a log a person reads as them. */
+  messages?: boolean;
 }
 
 async function logResponse(
@@ -103,6 +105,9 @@ async function logResponse(
   }
   if (paging.command !== undefined) {
     params.set('command', String(paging.command));
+  }
+  if (paging.messages) {
+    params.set('messages', '1');
   }
   const query = params.toString() ? `?${params}` : '';
   const path = `/runs/${encodeURIComponent(runKey)}/steps/${encodeURIComponent(name)}/log${query}`;

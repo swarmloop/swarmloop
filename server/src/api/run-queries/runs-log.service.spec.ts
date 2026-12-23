@@ -45,8 +45,9 @@ describe('step log api', () => {
       await shellOutput(root, 'proj-1', 'setup', 'installing\n');
       await shellOutput(root, 'proj-1', 'checks', 'checking\n');
       const setup = await queries.stepLog('proj-1', 'setup', null);
-      expect(setup.text).toBe('installing\n');
-      expect(setup.messages).toEqual(logMessages('installing\n', reader));
+      expect(setup).toEqual({ text: 'installing\n', from: 0, length: 11 });
+      const asked = await queries.stepLog('proj-1', 'setup', null, { messages: '1' });
+      expect(asked.messages).toEqual(logMessages('installing\n', reader));
       expect((await queries.stepLog('proj-1', 'checks', null)).text).toBe('checking\n');
       expect((await queries.step('proj-1', 'checks')).visits[0].logBytes).toBe('checking\n'.length);
     });
@@ -106,7 +107,8 @@ describe('step log api', () => {
 
     it('answers the last bytes first, an earlier slice by before, and starts each slice at a line start', async () => {
       await seeded(async (queries) => {
-        const read = (paging: { before?: string; size?: string }) => queries.stepLog('proj-5', 'setup', null, paging);
+        const read = (paging: { before?: string; size?: string }) =>
+          queries.stepLog('proj-5', 'setup', null, { ...paging, messages: '1' });
         const last = await read({ size: '20' });
         expect(last).toEqual({
           text: 'line 9\nline 10\n',
@@ -183,12 +185,13 @@ describe('step log api', () => {
       await withApp(async (queries, app, root) => {
         const body = `${Array.from({ length: 50_000 }, (_, line) => `line ${line}`).join('\n')}\n`;
         await checksRun(app, root, 'proj-8', body);
-        const last = await queries.stepLog('proj-8', 'checks', null, { command: '0', size: '30' });
+        const last = await queries.stepLog('proj-8', 'checks', null, { command: '0', size: '30', messages: '1' });
         expect(last).toMatchObject({ text: 'line 49998\nline 49999\n', length: Buffer.byteLength(body) });
         const earlier = await queries.stepLog('proj-8', 'checks', 'att-1', {
           command: '0',
           before: String(last.from),
           size: '12',
+          messages: '1',
         });
         expect(earlier.text).toBe('line 49997\n');
         expect(last.messages).toEqual(logMessages('line 49998\nline 49999\n', reader));

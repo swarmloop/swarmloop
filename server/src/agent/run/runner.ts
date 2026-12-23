@@ -132,9 +132,7 @@ export class AgentProcessRunner {
           runtime,
           resumed,
         );
-        const folded = foldAttempt(merged, attempt);
-        // The count is over the folded output, so every result this loop returns carries the whole call's edits.
-        merged = { ...folded, shellEdits: runtime.countShellEdits(folded.output ?? '') };
+        merged = foldAttempt(merged, attempt);
         calls += attempt.calls;
         chat = chatSpendAfter(chat, attempt);
         if (attempt.limit) {

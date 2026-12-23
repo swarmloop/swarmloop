@@ -20,7 +20,7 @@ import { isResultKind } from '../../../agent-result/result-definition';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
 import type { LogEventReader } from '../../../contract/readable-log/events';
 import { logMessages, type LogMessage } from '../../../contract/readable-log/readable-log';
-import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
+import { logEventOfAnyRuntime, runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
 
 /** The documents a person reads: the stored result objects, the answer errors, the plan chat and the interruption notes are server records, left out. */
 export function withoutServerRecords<T extends { kind: string }>(documents: T[]): T[] {
@@ -90,9 +90,13 @@ export function documentView(document: DocumentEntity): {
   return { kind: document.kind, attempt: document.attempt, body, createdAt: document.createdAt };
 }
 
-/** The reader of the runtime a visit ran on, else its run's: a plan or review visit, or a failover launch, can run on another runtime than the run's. */
-export function visitLogReader(stat: { runtime: string | null }, run: { runtime: string }): LogEventReader {
-  return runtimeFor(stat.runtime || run.runtime).logEvent;
+/**
+ * The reader of the runtime a visit ran on: a plan or review visit, or a failover launch, can run on another runtime than
+ * the run's. A visit from before the runtime was kept names none, and its run's runtime may have changed since, so every
+ * runtime is asked, as for any data that carries no runtime.
+ */
+export function visitLogReader(stat: { runtime: string | null }): LogEventReader {
+  return stat.runtime ? runtimeFor(stat.runtime).logEvent : logEventOfAnyRuntime;
 }
 
 /** The visit's 'log' documents read into messages, from the same text the dashboard showed when it read them itself. */

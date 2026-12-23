@@ -79,7 +79,7 @@ export function usePagedLog(
             ...current,
             from: page.from,
             text: page.text + (current.text ?? ''),
-            messages: [...page.messages, ...current.messages],
+            messages: [...(page.messages ?? []), ...current.messages],
           }),
       )
       .catch(() => undefined)

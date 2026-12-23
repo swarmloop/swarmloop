@@ -23,12 +23,19 @@ describe('useVisitLog', () => {
     const { result } = renderHook(() => useVisitLog('run-1', 'implement', visit));
 
     await waitFor(() => expect(result.current.messages).toEqual([message('last')]));
-    expect(getRunLogPage).toHaveBeenCalledWith('run-1', 'implement', 'att-1', { size: LOG_CHUNK });
+    expect(getRunLogPage).toHaveBeenCalledWith('run-1', 'implement', 'att-1', {
+      size: LOG_CHUNK,
+      messages: true,
+    });
     expect(result.current.hasEarlier).toBe(true);
 
     act(() => result.current.loadEarlier());
     await waitFor(() => expect(result.current.messages).toEqual([message('middle'), message('last')]));
-    expect(getRunLogPage).toHaveBeenLastCalledWith('run-1', 'implement', 'att-1', { before: 500, size: LOG_CHUNK });
+    expect(getRunLogPage).toHaveBeenLastCalledWith('run-1', 'implement', 'att-1', {
+      before: 500,
+      size: LOG_CHUNK,
+      messages: true,
+    });
   });
 
   it('has no earlier part once the log is loaded from its first byte', async () => {

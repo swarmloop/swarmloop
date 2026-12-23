@@ -269,6 +269,7 @@ describe('withLog', () => {
     });
     const replaced = withLog({ step: 'implement', checks: [], ...recorded, visits: [logged] }, 'new', []);
     assert.equal(replaced.visits[0]?.documents[0]?.body, 'new');
+    assert.deepEqual(replaced.visits[0]?.logMessages, [{ type: 'note', text: 'new', code: null }]);
     assert.equal(replaced.visits[0]?.documents[0]?.createdAt, '2020-01-01T00:00:00.000Z');
     assert.equal(replaced.visits[0]?.status, 'running');
     assert.equal(replaced.visits[0]?.tokensIn, 1);
@@ -401,6 +402,12 @@ describe('withSamples and withLog samples', () => {
     const note = { kind: 'log', attempt: 1, body: 'waiting for a place', createdAt: 't' };
     const running: StepView = { ...base([]), visits: [visit({ status: 'running', documents: [note] })] };
     assert.deepEqual(withPush(running, [sample('t1')]).visits[0]?.documents, []);
+    const shown = visit({
+      status: 'running',
+      documents: [note],
+      logMessages: [{ type: 'note', text: 'waiting for a place', code: null }],
+    });
+    assert.deepEqual(withPush({ ...base([]), visits: [shown] }, [sample('t1')]).visits[0]?.logMessages, []);
     const done: StepView = { ...base([]), visits: [visit({ status: 'done', documents: [note] })] };
     assert.equal(withPush(done, [sample('t1')]), done);
   });

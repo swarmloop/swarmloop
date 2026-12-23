@@ -28,8 +28,8 @@ describe('the log messages of a stored visit', () => {
     expect(await logMessagesOf('claude', 'codex')).toEqual(ASSISTANT);
   });
 
-  it("reads an old log with the run's reader when the visit stored no runtime", async () => {
+  it("reads an old log with every runtime's reader when the visit stored no runtime, whatever the run's runtime is now", async () => {
     expect(await logMessagesOf('codex', null)).toEqual(ASSISTANT);
-    expect(await logMessagesOf('claude', null)).not.toEqual(ASSISTANT);
+    expect(await logMessagesOf('claude', null)).toEqual(ASSISTANT);
   });
 });
