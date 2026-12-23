@@ -601,7 +601,6 @@ describe('ProjectEnvironments checks', () => {
       { run: 'npm run e2e', name: 'end to end' },
       { run: 'npm test --prefix server', name: 'server tests', paths: ['server/'] },
     ];
-    // A change must lie inside some list, or every command runs.
     const withDashboard = [
       ...entries,
       { run: 'npm test --prefix dashboard', name: 'dashboard tests', paths: ['dashboard/'] },

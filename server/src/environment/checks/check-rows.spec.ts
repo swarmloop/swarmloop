@@ -1,7 +1,7 @@
 import type { CheckCommandEntity, RunEntity } from '../../history/entities';
 import { commitFiles, makeRepo, runGit, writeFiles } from '../../git/repo.spec-helpers';
 import type { CheckEntry } from '../image/manifest-types';
-import type { EnvironmentInput, PreparedEnvironment } from '../project/types';
+import type { EnvironmentInput, FailedCommand, PreparedEnvironment } from '../project/types';
 import { addCheckRows } from './check-rows';
 
 const E2E: CheckEntry = { run: 'npx e2e run', name: 'e2e', paths: ['web/'], browser: true };
@@ -11,6 +11,7 @@ function setup(
   files: Record<string, string>,
   moved?: Record<string, string>,
   config: { checks?: CheckEntry[]; docs?: string[] } = {},
+  named: FailedCommand[] = [],
 ) {
   const repo = makeRepo({ 'README.md': 'x\n', 'web/index.html': '<p>a</p>\n', 'api/main.ts': 'a\n' });
   const ref = runGit(repo, ['rev-parse', 'HEAD']).trim();
@@ -44,7 +45,7 @@ function setup(
       input,
       mount: { hostPath: repo, containerPath: '/work' },
       prepared,
-      named: [],
+      named,
       skipped: false,
       offset: 0,
       start: null,
@@ -89,9 +90,12 @@ describe('a base that moved after the run started', () => {
     expect((await rows()).rows.map((row) => row.command)).toEqual(['npx e2e run']);
   });
 
-  it('runs every check when the run changes a file outside every list', async () => {
-    const { rows } = setup({ 'README.md': 'own\n' }, webMoved);
-    expect((await rows()).rows.map((row) => row.command)).toEqual(['npx e2e run', 'npm test api']);
+  it('skips every command with paths when the run changes only a file outside every list', async () => {
+    const { rows, deps } = setup({ 'README.md': 'own\n' }, webMoved);
+    const result = await rows();
+    expect(result.rows).toEqual([]);
+    expect(result.byPaths).toBe(2);
+    expect(deps.live.log).toHaveBeenCalledWith(expect.objectContaining({ body: 'e2e: no change under web/\n' }));
   });
 
   it('does not count what main gained outside every list as a change of the run', async () => {
@@ -119,8 +123,25 @@ describe('a change under docs', () => {
     expect((await rows()).rows.map((row) => row.command)).toEqual(['npm run readme']);
   });
 
-  it('does not hide a file outside the docs', async () => {
+  it('skips the commands with paths for a file outside the docs as well', async () => {
     const { rows } = setup({ 'notes.txt': 'own\n' }, undefined, { docs });
+    expect((await rows()).rows).toEqual([]);
+  });
+});
+
+describe('a command the last return named', () => {
+  it('runs, though the change does not touch its paths', async () => {
+    const named = [{ repo: 'web', command: 'npx e2e run', tail: 'failed' }];
+    const { rows } = setup({ 'api/main.ts': 'b\n' }, undefined, {}, named);
     expect((await rows()).rows.map((row) => row.command)).toEqual(['npx e2e run', 'npm test api']);
+  });
+});
+
+describe('a change under one command and outside every list', () => {
+  it('runs only the command whose paths the change touches', async () => {
+    const { rows } = setup({ 'README.md': 'own\n', 'web/index.html': '<p>b</p>\n' });
+    const result = await rows();
+    expect(result.rows.map((row) => row.command)).toEqual(['npx e2e run']);
+    expect(result.byPaths).toBe(1);
   });
 });
