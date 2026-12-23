@@ -13,6 +13,7 @@ import { LiveModule } from '../live/live.module';
 import { closeMigratedDatabase, seedMigratedDatabase } from '../testing/migrated-database.spec-helpers';
 import type { VisitDraft } from './visits/visit';
 import { AgentCallRepository } from './agent-calls/agent-call.repository';
+import type { CallStart } from './agent-calls/agent-call';
 
 export async function repositoryDatabase() {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-repository-'));
@@ -74,6 +75,40 @@ export async function repositoryCall(app: {
     finishedAt: '2026-01-01T00:00:01.000Z',
     durationMs: 1000,
     responseText: 'response',
+  });
+  return id;
+}
+
+/** Seeds one finished call that cost `usd`, with the fields of `values` over the defaults, and returns its id. */
+export async function repositoryPaidCall(
+  app: Parameters<typeof repositoryCall>[0],
+  values: Partial<CallStart>,
+  usd: number,
+) {
+  const calls = app.get(AgentCallRepository);
+  const id = await calls.open({
+    kind: 'call',
+    startedAt: '2026-01-01T00:00:00.000Z',
+    resumed: false,
+    runtime: 'claude',
+    model: 'm',
+    requestText: '',
+    ...values,
+  });
+  await calls.addRequest(id, {
+    model: 'm',
+    input: 1,
+    cacheRead: 2,
+    cacheWrite: 3,
+    output: 4,
+    usd,
+    price: { input: 5, output: 25 },
+  });
+  await calls.finish(id, {
+    endKind: 'done',
+    finishedAt: '2026-01-01T00:00:01.000Z',
+    durationMs: 500,
+    responseText: '',
   });
   return id;
 }
