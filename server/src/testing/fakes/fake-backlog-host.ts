@@ -301,7 +301,9 @@ export class FakeBacklogHost implements CodeHost {
   readonly reruns: { project: string; id: number }[] = [];
   rerunFailedJobs(project: string, id: number): Promise<{ attempt: number }> {
     this.reruns.push({ project, id });
-    return Promise.resolve({ attempt: this.reruns.filter((run) => run.id === id).length + 1 });
+    return Promise.resolve({
+      attempt: this.reruns.filter((run) => run.project === project && run.id === id).length + 1,
+    });
   }
   readRunNotes = unsupported;
 }

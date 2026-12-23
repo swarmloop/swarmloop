@@ -550,6 +550,7 @@ describe('gitlab host', () => {
       [{ id: 9, status: 'failed' }],
       { id: 9, status: 'failed', web_url: 'https://gitlab.example/group/demo/-/pipelines/9' },
       [{ id: 7, name: 'unit', stage: 'test', status: 'failed', allow_failure: false }],
+      [],
     ]);
     const result = await gitlabService().readBranchPipeline({ project: 'group/demo', ref: 'feature/PROJ-1' }, false);
     expect(result.snapshot?.jobs.map((job) => job.name)).toEqual(['unit']);
