@@ -57,6 +57,7 @@ import { KeptFiguresCatchUp } from './kept-figures/catch-up';
 import { LegacyFiles } from './upgrade/legacy-files';
 import { StateImport } from './upgrade/state-import';
 import { OutputImport } from './upgrade/output-import';
+import { LogEventReaderModule } from '../agent/stream/log-event-reader.module';
 import { AttachmentsMove } from './upgrade/attachments-move';
 import { RunFilesUpgrade } from './upgrade/run-files-upgrade';
 
@@ -115,6 +116,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
         new GuardedDataSource(options as DataSourceOptions, dataFolderOf(options as object)).initialize(),
     }),
     TypeOrmModule.forFeature(entities),
+    LogEventReaderModule,
   ],
   providers: [
     RunRepository,

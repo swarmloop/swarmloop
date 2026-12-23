@@ -19,6 +19,9 @@ export type ReadableLogEvent =
   | { kind: 'block'; type: string; text: string | null }
   | { kind: 'many'; events: ReadableLogEvent[] };
 
+/** Reads one stream record as an event, or null when the record is not one of the reader's own. */
+export type LogEventReader = (record: Record<string, unknown>) => ReadableLogEvent | null;
+
 /** The text of a tool result: a string, or the text parts of a list. */
 export function resultText(content: unknown): string {
   if (typeof content === 'string') {

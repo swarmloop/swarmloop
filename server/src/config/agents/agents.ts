@@ -5,7 +5,7 @@ import { effortsOfList, highestOf, isEffort, raisesEffort } from '../../contract
 import { defaultLevelOf } from '../defaults/default-levels';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { assertReadRoles, readRoleOf, readRolesOf } from './read-roles';
-import { RUNTIME_NAMES, runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
+import { RUNTIME_NAMES, runtimeFor, runtimeKeysOf } from '../../integrations/agent-runtime/agent-runtime.registry';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime.registry';
 
 /**
@@ -101,7 +101,7 @@ function roleFor(step: string): Role | null {
 
 /**
  * One agent, `runtime:model[:effort]`. The runtime is everything before the first colon. A trailing `:<word>` is the
- * effort only when the word is one of the five levels, so `cursor:grok-4.7-high` keeps its model id. `name` is the
+ * effort only when the word is one of the five levels, so `runtime:model-high` keeps its model id. `name` is the
  * env name or the role, and it is in every error.
  */
 export function parseAgent(name: string, entry: string): Agent {
@@ -398,32 +398,11 @@ export function missingCredential(runtime: RuntimeName): string {
   return `${runtime} has no credential for you: connect it in Connections (/connections#${runtime})`;
 }
 
-interface CredentialEnv {
-  CURSOR_API_KEY: string;
-  ANTHROPIC_API_KEY: string;
-  CLAUDE_CODE_OAUTH_TOKEN: string;
-  CODEX_AUTH: string;
-  CODEX_API_KEY: string;
-}
-
-type RuntimeKeys = Parameters<ReturnType<typeof runtimeFor>['credential']>[0];
-
-/** The keys of every runtime, read from env names. A name that is absent counts as empty. */
-export function runtimeKeysOf(env: Partial<CredentialEnv>): RuntimeKeys {
-  return {
-    cursorKey: env.CURSOR_API_KEY ?? '',
-    anthropicKey: env.ANTHROPIC_API_KEY ?? '',
-    oauthToken: env.CLAUDE_CODE_OAUTH_TOKEN ?? '',
-    codexAuth: env.CODEX_AUTH ?? '',
-    codexApiKey: env.CODEX_API_KEY ?? '',
-  };
-}
-
 /**
  * The credential a runtime launches with, read from env names: the server's env, or the fields a person stored for a
  * connection, which use the same names. A name that is absent counts as empty. Throws when none is set.
  */
-export function credentialFor(env: Partial<CredentialEnv>, runtime: RuntimeName): { name: string; value: string } {
+export function credentialFor(env: object, runtime: RuntimeName): { name: string; value: string } {
   return runtimeFor(runtime).credential(runtimeKeysOf(env));
 }
 

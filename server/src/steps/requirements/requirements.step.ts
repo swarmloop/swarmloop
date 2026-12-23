@@ -11,6 +11,7 @@ import type { ErrorCode } from '../../contract/reasons/error-codes';
 import { waitingEnd } from '../step-error-end';
 import { StepName } from '../../contract/steps/steps';
 import { IssueBundle } from '../../integrations/issue-tracker/issue-bundle';
+import { parseProgress } from './stored-progress';
 import { IssueTracker, runKeys } from '../../integrations/issue-tracker/issue-tracker';
 import { REQUIREMENTS_SOURCE } from '../../integrations/requirements-source/requirements-source.module';
 import { RequirementsSource } from '../../integrations/requirements-source/requirements-source';
@@ -141,7 +142,7 @@ export class RequirementsStep extends BaseStep<typeof INPUTS> {
         outcome: 'ok',
         exitCode: 0,
         message: 'requirements done',
-        notes: fetched.missing.map((issueKey) => `${issueKey} was not found in Jira`),
+        notes: fetched.missing.map((issueKey) => `${issueKey} was not found in ${this.tracker.label}`),
         body: written.body,
       });
     } catch (error) {
@@ -260,18 +261,6 @@ function resuming(prior: RunEntity | null): boolean {
   return prior.status === 'failed' || prior.status === 'running' || prior.status === 'waiting';
 }
 
-function parseProgress(body: string | null): { issues: Record<string, IssueBundle> } {
-  if (!body) {
-    return { issues: {} };
-  }
-  try {
-    const parsed = JSON.parse(body) as { issues?: Record<string, IssueBundle> };
-    return { issues: parsed.issues ?? {} };
-  } catch {
-    return { issues: {} };
-  }
-}
-
 function promptBundle(key: string, prompt: string): IssueBundle {
   return {
     key,
@@ -282,7 +271,6 @@ function promptBundle(key: string, prompt: string): IssueBundle {
     comments: [],
     attachments: [],
     links: [],
-    confluence: [],
     pages: [],
   };
 }

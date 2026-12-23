@@ -12,6 +12,7 @@ import { AbstractIssueTracker } from '../abstract-issue-tracker';
 import { IssueBundle } from '../issue-bundle';
 import { adfToMarkdown, collectUrls } from './adf';
 import { jiraConnection } from './connection';
+import { adapter } from './index';
 import { jiraConfigured, JiraSite, JiraTicketKeys } from './ticket-keys';
 import { JiraComment, JiraIssue, JiraLinks, textValue, toNote } from './links';
 
@@ -22,6 +23,7 @@ interface JiraField {
 
 @Injectable()
 export class JiraIssueTracker extends AbstractIssueTracker {
+  readonly label = adapter.label;
   readonly connection = jiraConnection;
   private readonly keys: JiraTicketKeys;
   private readonly linkFollower: JiraLinks;
@@ -66,7 +68,6 @@ export class JiraIssueTracker extends AbstractIssueTracker {
       comments: comments.map(toNote),
       attachments,
       links: [],
-      confluence: [],
       pages: [],
     };
     await this.linkFollower.links(bundle, urls, issue, base, headers, basename(runDir), acceptanceId, login);

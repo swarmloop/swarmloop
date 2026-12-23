@@ -66,6 +66,7 @@ describe('CommandOutput', () => {
       text: `${long('a')}\n${long('b')}\n${long('c')}\n`,
       from: 0,
       length: 0,
+      messages: [],
     });
     show(command());
 
@@ -84,6 +85,7 @@ describe('CommandOutput', () => {
       text: 'src/a.ts(1,1): error TS2741: missing\nFound 0 errors.\n',
       from: 0,
       length: 0,
+      messages: [],
     });
     show(command());
 
@@ -96,6 +98,7 @@ describe('CommandOutput', () => {
       text: 'start\nsrc/a.ts: error TS1\nmore\nsrc/b.ts: error TS2\n',
       from: 0,
       length: 0,
+      messages: [],
     });
     show(command({ status: 'failed', exitCode: 2 }));
 
@@ -110,7 +113,7 @@ describe('CommandOutput', () => {
 
   it('draws a row for every line of a very long output, the first and the last included', async () => {
     const lines = Array.from({ length: 5000 }, (_, index) => `line ${index + 1}`);
-    vi.mocked(getRunLogPage).mockResolvedValue({ text: `${lines.join('\n')}\n`, from: 0, length: 0 });
+    vi.mocked(getRunLogPage).mockResolvedValue({ text: `${lines.join('\n')}\n`, from: 0, length: 0, messages: [] });
     show(command());
 
     const output = await screen.findByLabelText('Output of tsc --noEmit');
@@ -120,7 +123,7 @@ describe('CommandOutput', () => {
   });
 
   it('has no first error link for a command that passed', async () => {
-    vi.mocked(getRunLogPage).mockResolvedValue({ text: 'error TS1\n', from: 0, length: 0 });
+    vi.mocked(getRunLogPage).mockResolvedValue({ text: 'error TS1\n', from: 0, length: 0, messages: [] });
     show(command());
 
     await screen.findByText('error TS1');

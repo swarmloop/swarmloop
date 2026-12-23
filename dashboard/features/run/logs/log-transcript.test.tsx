@@ -1,11 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { logMessages } from '@contract/readable-log/readable-log';
+import type { LogMessage } from '@contract/readable-log/readable-log';
 import { LogTranscript } from './log-transcript';
 
+const note = (text: string): LogMessage => ({ type: 'note', text, code: null });
+
 describe('LogTranscript', () => {
-  it('renders each message from the raw log', () => {
-    render(<LogTranscript messages={logMessages('starting the agent\nreading the plan')} />);
+  it('renders each message', () => {
+    render(<LogTranscript messages={[note('starting the agent'), note('reading the plan')]} />);
 
     expect(screen.getByText('starting the agent')).toBeInTheDocument();
     expect(screen.getByText('reading the plan')).toBeInTheDocument();
@@ -18,17 +20,11 @@ describe('LogTranscript', () => {
   });
 
   it('shows the message type in the UI font and a shell block in the monospace font', () => {
-    const raw = [
-      { type: 'assistant', message: { content: [{ type: 'text', text: 'Running the tests.' }] } },
-      {
-        type: 'assistant',
-        message: { content: [{ type: 'tool_use', id: 'b', name: 'Bash', input: { command: 'npm test' } }] },
-      },
-      { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'b', content: 'ok' }] } },
-    ]
-      .map((line) => JSON.stringify(line))
-      .join('\n');
-    const { container } = render(<LogTranscript messages={logMessages(raw)} />);
+    const messages: LogMessage[] = [
+      { type: 'assistant', text: 'Running the tests.', code: null },
+      { type: 'shell', text: 'npm test\nok', code: 'shell' },
+    ];
+    const { container } = render(<LogTranscript messages={messages} />);
 
     const fontOf = (element: Element | null) => getComputedStyle(element as HTMLElement).fontFamily;
     const header = container.firstElementChild?.firstElementChild?.firstElementChild;
@@ -39,7 +35,7 @@ describe('LogTranscript', () => {
 
   it('asks for earlier output when the person scrolls the log to its top, and only when there is some', () => {
     const loadEarlier = vi.fn();
-    const messages = logMessages('starting the agent');
+    const messages = [note('starting the agent')];
     const { container, rerender } = render(<LogTranscript messages={messages} loadEarlier={loadEarlier} />);
     expect(screen.queryByRole('button', { name: 'Show earlier output' })).toBeNull();
     fireEvent.scroll(container.firstElementChild as Element);
@@ -55,7 +51,7 @@ describe('LogTranscript', () => {
     const { rerender } = render(<LogTranscript messages={[]} filesRemoved />);
     expect(screen.getByText(/full transcript was removed with the run.s old files/)).toBeInTheDocument();
 
-    rerender(<LogTranscript messages={logMessages('starting the agent')} />);
+    rerender(<LogTranscript messages={[note('starting the agent')]} />);
     expect(screen.queryByText(/removed/)).toBeNull();
   });
 });

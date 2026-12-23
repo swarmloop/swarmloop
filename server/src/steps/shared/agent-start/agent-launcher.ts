@@ -10,6 +10,7 @@ import type { AgentProcessRunner, AgentRunInput as RunnerInput, AgentRunResult }
 import { RunStop } from '../../../agent/run/stop';
 import { AgentWorkFeed } from '../../../contract/readable-log/work-feed';
 import type { AgentWork } from '../../../contract/readable-log/work-feed';
+import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.registry';
 import { bindToStepScope, recordStepEvent, withScopeStep } from '../../../core/output/step-event-scope';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { RunRepository } from '../../../history/runs/run.repository';
@@ -224,8 +225,10 @@ export class AgentLauncher {
     };
     recordStart(request, launch, (await this.agentSteps.session(chat, home)) !== null, removed);
     const call = await this.calls?.begin(request, { chatId, ...link });
-    const feed = new AgentWorkFeed([request.workspace, ...request.mounts.map((mount) => mount.containerPath)], () =>
-      performance.now(),
+    const feed = new AgentWorkFeed(
+      [request.workspace, ...request.mounts.map((mount) => mount.containerPath)],
+      runtimeFor(request.runtime).logEvent,
+      () => performance.now(),
     );
     const ending = request.result ? RESULT_AS_BEFORE : undefined;
     const loop = this.config ? loopWatch(new LoopDetector(this.config.env.LOOP_REPEAT), ending) : undefined;

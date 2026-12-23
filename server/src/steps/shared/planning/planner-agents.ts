@@ -10,7 +10,7 @@ function agentText({ runtime, model, effort }: Agent): string {
   return [runtime, model, effort].filter(Boolean).join(' ');
 }
 
-/** The agents of one tier of a run as they will launch, one entry per role: `plan claude sonnet medium, implement …`. */
+/** The agents of one tier of a run as they will launch, one entry per role: `plan <runtime> <model> <level>, implement …`. */
 function agentsLine(env: Env, run: RunAgents, tier: Tier): string {
   const agents = tierAgents(env, run, tier);
   return ROLE_ORDER.map((role) => `${role} ${agentText(agents[role])}`).join(', ');

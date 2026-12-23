@@ -247,7 +247,7 @@ describe('endpoints', () => {
   });
 
   it('reads a part of a run log through runLogPage', async () => {
-    const page = { text: 'notes', from: 12, length: 40 };
+    const page = { text: 'notes', from: 12, length: 40, messages: [] };
     vi.mocked(runLogPage).mockResolvedValue(page);
 
     await expect(getRunLogPage('run-1', 'checks', 'att-1', { size: 8, command: 1 })).resolves.toBe(page);

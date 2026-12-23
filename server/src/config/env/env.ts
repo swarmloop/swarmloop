@@ -11,18 +11,17 @@ export interface CodeHostServerEnv {}
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- declaration merging: the keys are added in env.schema.ts
 export interface CodeHostLoginEnv {}
 
-export interface SwarmloopEnv extends CodeHostServerEnv, CodeHostLoginEnv {
+/** The credentials of the agent runtimes. `env.schema.ts` declares the keys, next to their list. */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- declaration merging: the keys are added in env.schema.ts
+export interface RuntimeEnv {}
+
+/** The connection settings of the issue trackers. `env.schema.ts` declares the keys, next to their list. */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- declaration merging: the keys are added in env.schema.ts
+export interface IssueTrackerEnv {}
+
+export interface SwarmloopEnv extends CodeHostServerEnv, CodeHostLoginEnv, RuntimeEnv, IssueTrackerEnv {
   REQUIREMENTS_VIA: RequirementsVia;
   ISSUE_TRACKER: string;
-  JIRA_BASE_URL: string;
-  JIRA_EMAIL: string;
-  JIRA_API_TOKEN: string;
-  JIRA_PROJECTS: string;
-  CURSOR_API_KEY: string;
-  ANTHROPIC_API_KEY: string;
-  CLAUDE_CODE_OAUTH_TOKEN: string;
-  CODEX_AUTH: string;
-  CODEX_API_KEY: string;
   MAX_RETURNS: number;
   MAX_PIPELINE_RETURNS: number;
   MAX_LAUNCHES: number;
@@ -156,7 +155,13 @@ export interface HostEnvKeys {
   readonly login: readonly string[];
 }
 
-export function readEnv(config: ConfigService, hostKeys: HostEnvKeys): SwarmloopEnv {
+/** The env keys the agent runtimes and the issue trackers own, given by their adapters. */
+export interface AdapterEnvKeys {
+  readonly runtime: readonly (keyof RuntimeEnv)[];
+  readonly tracker: readonly (keyof IssueTrackerEnv)[];
+}
+
+export function readEnv(config: ConfigService, hostKeys: HostEnvKeys, adapterKeys: AdapterEnvKeys): SwarmloopEnv {
   if (config.get('MODEL_RESEARCH') !== undefined) {
     new Logger('Config').warn('MODEL_RESEARCH is set but was never read: research runs on AGENTS_PLAN');
   }
@@ -168,16 +173,9 @@ export function readEnv(config: ConfigService, hostKeys: HostEnvKeys): Swarmloop
   const env = {
     REQUIREMENTS_VIA: config.getOrThrow<RequirementsVia>('REQUIREMENTS_VIA'),
     ISSUE_TRACKER: config.getOrThrow<string>('ISSUE_TRACKER'),
-    JIRA_BASE_URL: config.getOrThrow<string>('JIRA_BASE_URL'),
-    JIRA_EMAIL: config.getOrThrow<string>('JIRA_EMAIL'),
-    JIRA_API_TOKEN: config.getOrThrow<string>('JIRA_API_TOKEN'),
-    JIRA_PROJECTS: config.getOrThrow<string>('JIRA_PROJECTS'),
+    ...readStrings(config, adapterKeys.tracker),
     ...readStrings(config, hostKeys.server),
-    CURSOR_API_KEY: config.getOrThrow<string>('CURSOR_API_KEY'),
-    ANTHROPIC_API_KEY: config.getOrThrow<string>('ANTHROPIC_API_KEY'),
-    CLAUDE_CODE_OAUTH_TOKEN: config.getOrThrow<string>('CLAUDE_CODE_OAUTH_TOKEN'),
-    CODEX_AUTH: config.getOrThrow<string>('CODEX_AUTH'),
-    CODEX_API_KEY: config.getOrThrow<string>('CODEX_API_KEY'),
+    ...readStrings(config, adapterKeys.runtime),
     MAX_RETURNS: config.getOrThrow<number>('MAX_RETURNS'),
     MAX_PIPELINE_RETURNS: config.getOrThrow<number>('MAX_PIPELINE_RETURNS'),
     MAX_LAUNCHES: config.getOrThrow<number>('MAX_LAUNCHES'),

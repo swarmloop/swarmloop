@@ -631,7 +631,7 @@ describe('implement step', () => {
     const agent = jest.fn(async () => {
       writeFileSync(join(worktree, 'field.ts'), 'export const field = 2;\n');
       const stream = [bash("python3 - <<'EOF'\nprint(1)\nEOF"), bash("sed -i 's/a/b/' field.ts"), bash('npm test')];
-      return { ...result(reply), output: stream.join('\n') };
+      return { ...result(reply), output: stream.join('\n'), shellEdits: 2 };
     });
     const app = once.app();
     once.use(agent);
