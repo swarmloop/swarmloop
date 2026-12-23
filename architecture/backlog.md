@@ -69,8 +69,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Skipping a task that has not started ends its run `done` with the reason `SKIPPED` through the one skip path, with nothing to stop; a started run is stopped first.
 - **The old table.**
   The migration `backlog-tasks-into-runs` copies every row of `backlog_tasks` into `runs`: a task with a run fills that run's backlog fields, one without becomes a planned run (a done run when it is merged or skipped).
-  No code reads or writes `backlog_tasks` after it, and the table is kept for one release so that a rollback finds it; the backlog item `drop-backlog-tasks` drops it.
-  This is the one exception to the additive rule for migrations.
+  No code reads or writes `backlog_tasks` after it.
+  The table was kept for one release so that a rollback found it, and the migration `1801100000000-drop-backlog-tasks-and-run-split` now drops it.
 - **A flaky check** never stops a run.
   A finding comes from two places: a local check that failed and then passed on the same code, and a CI job that failed and then passed on its one re-run on the same commit.
   The flaky recorder sends one `flaky-check` event per finding to the backlog of a run that is a task or a part of one (the event key names the run, the project and the check), naming the project, the check and the run; the logs stay in the `flaky_tests` record of that run and are read from it when a turn needs them, each cut with how much is left out and where the whole is, so no log rides in the event rows the backlog view and the planner's windows load.
