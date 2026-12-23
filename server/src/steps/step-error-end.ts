@@ -5,7 +5,13 @@ import { REASON } from '../contract/states/run-state';
 import type { StateReason } from '../contract/states/run-state';
 import { stoppedWords } from '../contract/states/state-words';
 import { nextTryAt, outsideWaitOf } from '../contract/states/waits';
-import { GitAuthError, GitRulesError, isHostOutage, SwarmloopError } from '../core/errors/swarmloop-error';
+import {
+  GitAuthError,
+  GitAuthorRefused,
+  GitRulesError,
+  isHostOutage,
+  SwarmloopError,
+} from '../core/errors/swarmloop-error';
 import { ChecksStopped } from '../environment/checks/check-pool';
 import { EnvironmentDoesNotBuild } from '../environment/project/preparation';
 import { ContainerDropped } from '../sandbox/containers/container-gate';
@@ -94,7 +100,7 @@ export function errorEnd(
       retryAt: waiting.retryAt,
     };
   }
-  if (error instanceof GitRulesError) {
+  if (error instanceof GitRulesError || error instanceof GitAuthorRefused) {
     // The reason a person reads says what to do as well as what was refused.
     return { outcome: 'waiting', exitCode: 1, line: `${startedAt} ${error.message}. ${error.hint}`, code: error.code };
   }

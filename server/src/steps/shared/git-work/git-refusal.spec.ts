@@ -5,7 +5,7 @@ import { join } from 'path';
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import { GitRuleRefused } from '../../../core/errors/git-rule-refused';
-import { GitRulesError } from '../../../core/errors/swarmloop-error';
+import { GitAuthorRefused, GitRulesError } from '../../../core/errors/swarmloop-error';
 import type { RunEntity } from '../../../history/entities';
 import { featureWorktree, git } from '../../../testing/runs.spec-helpers';
 import { GitRefusal } from './git-refusal';
@@ -25,6 +25,7 @@ const run = {
   targetPath: null,
 } as unknown as RunEntity;
 const scope = { run, repo: 'demo', repos: ['demo'] };
+const RUN_AUTHOR = { name: 'Sam Starter', email: 'sam@users.noreply.example' };
 const answer = { change: { type: 'feat' as const, subject: 'Ship it' } };
 
 let root: string;
@@ -67,7 +68,7 @@ function setup(answers: ChatAnswer[]) {
   const names = new RunNames(kernel as never);
   const publisher = new RebasedPublisher(kernel as never, {} as never, { originOf: async () => null } as never);
   const refusal = new GitRefusal(kernel as never, chat as never, names, new GitRulesWriter(), publisher, {
-    of: async () => null,
+    of: async () => RUN_AUTHOR,
   } as never);
   return { refusal, asked, stored, names };
 }
@@ -109,6 +110,20 @@ describe('GitRefusal', () => {
     });
     expect(git(tree, ['log', '-1', '--format=%s'])).toBe('feat: Ship it');
     expect(git(tree, ['show', '--name-only', '--format=', 'HEAD'])).toBe('.swarmloop.json');
+    expect(git(tree, ['log', '-1', '--format=%ae %ce'])).toBe(`${RUN_AUTHOR.email} ${RUN_AUTHOR.email}`);
+  });
+
+  it('asks no agent and writes no rule for a push refused for its author address', async () => {
+    const { refusal, asked, stored } = setup([{ value: answer }]);
+    const error = new GitAuthorRefused('host says no', 'demo', 'abc123', 'dev@example.com');
+    await expect(
+      refusal.guard(scope, 'commit', async () => {
+        throw error;
+      }),
+    ).rejects.toBe(error);
+    expect(asked).toHaveLength(0);
+    expect(stored.some((item) => item.kind === 'git_refusal')).toBe(false);
+    expect(existsSync(join(tree, '.swarmloop.json'))).toBe(false);
   });
 
   it('tries a refused title again with the change of the answer', async () => {

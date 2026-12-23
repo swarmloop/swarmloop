@@ -35,7 +35,7 @@ import type { OpenedStep } from '../../steps/step-run';
 import { REASON } from '../../contract/reasons/reason-words';
 import { DELIVERED_PREFIX } from '../../steps/commit/result';
 import { ReportRefresh } from '../../steps/shared/reports/report-refresh';
-import type { RunAuthor } from '../../steps/shared/reports/run-author';
+import { RunAuthor } from '../../steps/shared/reports/run-author';
 import type { RunNames } from '../../steps/shared/reports/run-names';
 import { RunRebase } from '../../steps/run-rebase';
 import { CommandService } from '../commands/command.service';
@@ -91,12 +91,12 @@ export class SubtaskPort extends SubtaskOps {
     private readonly clock: Clock,
     gate: StartGate,
     checkouts: CheckoutRepository,
+    private readonly runAuthor: RunAuthor,
     @Optional() publisher?: RebasedPublisher,
     @Optional() private readonly rebaser?: RunRebase,
     @Optional() reportRefresh?: ReportRefresh,
     @Optional() conversation?: PlanConversation,
     @Optional() private readonly runNames?: RunNames,
-    @Optional() private readonly runAuthor?: RunAuthor,
     @Optional() private readonly closer?: SubtaskRequestCloser,
     @Optional() retention?: RunRetention,
     @Optional() holds?: QuestionHolds,
@@ -298,7 +298,7 @@ export class SubtaskPort extends SubtaskOps {
     const repos = await this.reposOf(parent);
     const commitAs = async () => ({
       message: this.runNames ? await this.runNames.commitMessageOf(parent, repos) : await this.builtInMessage(parent),
-      author: (await this.runAuthor?.of(parent)) ?? null,
+      author: await this.runAuthor.of(parent),
     });
     return this.worktrees.commitOwnEdits(parent, repos, await this.branchOf(parent), commitAs, park);
   }

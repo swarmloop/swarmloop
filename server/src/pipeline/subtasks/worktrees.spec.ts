@@ -3,6 +3,7 @@ import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import type { AppConfig } from '../../config/env/env';
+import type { CommitAuthor } from '../../git/git';
 import type { Clock } from '../../core/clock';
 import type { RunEntity } from '../../history/entities';
 import { featureWorktree, git } from '../../testing/runs.spec-helpers';
@@ -180,7 +181,7 @@ describe('committing the own edits of the parent before it is brought to the fea
     const tip = git(tree, ['rev-parse', 'HEAD']);
     git(tree, ['reset', '--hard', 'HEAD~1']);
     const memory = memoryDocuments();
-    const commit = (park = false) =>
+    const commit = (park = false, author: CommitAuthor | null = null) =>
       new SubtaskWorktrees(
         config,
         clock,
@@ -192,7 +193,7 @@ describe('committing the own edits of the parent before it is brought to the fea
         { key: 'proj-93' } as RunEntity,
         ['demo'],
         branch,
-        async () => ({ message: () => 'own edits', author: null }),
+        async () => ({ message: () => 'own edits', author }),
         park,
       );
     return { tree, shared, tip, commit, journal: memory.journal };
@@ -220,6 +221,18 @@ describe('committing the own edits of the parent before it is brought to the fea
     expect(result.committed).toContain('src/own.ts');
     expect(git(tree, ['rev-parse', 'HEAD~1'])).toBe(tip);
     expect(git(tree, ['status', '--porcelain'])).toBe('');
+  });
+
+  it("commits the edits as the run's author and committer, also after they are replayed on the fetched branch", async () => {
+    const { tree, shared, commit } = await setup();
+    writeFileSync(shared, lines('one', 'own five'));
+    const author = { name: 'Sam Starter', email: 'sam@users.noreply.example' };
+
+    await commit(false, author);
+
+    expect(git(tree, ['log', '-1', '--format=%an <%ae> %cn <%ce>'])).toBe(
+      'Sam Starter <sam@users.noreply.example> Sam Starter <sam@users.noreply.example>',
+    );
   });
 
   it('leaves conflicting edits uncommitted and names the file and both heads', async () => {
