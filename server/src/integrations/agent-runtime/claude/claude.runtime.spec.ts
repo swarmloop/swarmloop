@@ -1,4 +1,10 @@
-import { ClaudeRuntime, claudeDisallowedTools } from './claude.runtime';
+import { FakeClock } from '../../../core/fake-clock.spec-helpers';
+import {
+  CLAUDE_OAUTH_PLACEHOLDER,
+  CLAUDE_KEY_PLACEHOLDER,
+  ClaudeRuntime,
+  claudeDisallowedTools,
+} from './claude.runtime';
 
 describe('ClaudeRuntime', () => {
   const runtime = new ClaudeRuntime();
@@ -6,6 +12,40 @@ describe('ClaudeRuntime', () => {
 
   it('says whether its plan mode has a plan tool', () => {
     expect(runtime.planModeHasPlanTool).toBe(false);
+  });
+
+  it('names itself for a person', () => {
+    expect(runtime.displayName).toBe('Claude');
+  });
+
+  it('launches with the credential value as it is', async () => {
+    const context = { dataDir: '/unused', clock: new FakeClock() };
+    expect(await runtime.launchValue({ name: 'CLAUDE_CODE_OAUTH_TOKEN', value: 'token', owner: 'me' }, context)).toBe(
+      'token',
+    );
+  });
+
+  it('keeps the tree writable in every mode', () => {
+    expect(runtime.mountsTreeReadOnly('plan')).toBe(false);
+    expect(runtime.mountsTreeReadOnly('ask')).toBe(false);
+  });
+
+  it('gives the base url and the traffic setting behind the egress proxy', () => {
+    expect(runtime.egressSettings('http://proxy:1')).toEqual([
+      { name: 'ANTHROPIC_BASE_URL', value: 'http://proxy:1' },
+      { name: 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', value: '1' },
+    ]);
+  });
+
+  it('puts the placeholder first and the settings after it in the egress env', () => {
+    const settings = runtime.egressSettings('http://proxy:1');
+    expect(runtime.egressCredential({ name: 'CLAUDE_CODE_OAUTH_TOKEN', value: 'token' }, 'http://proxy:1').env).toEqual(
+      [{ name: 'CLAUDE_CODE_OAUTH_TOKEN', value: CLAUDE_OAUTH_PLACEHOLDER }, ...settings],
+    );
+    expect(runtime.egressCredential({ name: 'ANTHROPIC_API_KEY', value: 'key' }, 'http://proxy:1').env).toEqual([
+      { name: 'ANTHROPIC_API_KEY', value: CLAUDE_KEY_PLACEHOLDER },
+      ...settings,
+    ]);
   });
 
   it('loads CLAUDE.md by itself', () => {

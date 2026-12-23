@@ -107,7 +107,7 @@ describe('SandboxConnectionProbe.listModels', () => {
 
   it('mounts only an empty folder, never a path under worktrees', async () => {
     sandbox.script = (child) => child.exit(0);
-    const pending = probe.listModels('cursor', { cursorKey: 'k' });
+    const pending = probe.listModels('cursor', { CURSOR_API_KEY: 'k' });
     await jest.advanceTimersByTimeAsync(0);
     await expect(pending).resolves.toEqual([]);
     expect(sandbox.launches[0].mounts).toEqual([
@@ -121,7 +121,7 @@ describe('SandboxConnectionProbe.listModels', () => {
       child.say('grok-4.7 - Grok 4.7\ngrok-4.7-high - Grok 4.7 High\n');
       child.exit(0);
     };
-    const pending = probe.listModels('cursor', { cursorKey: 'k' });
+    const pending = probe.listModels('cursor', { CURSOR_API_KEY: 'k' });
     await jest.advanceTimersByTimeAsync(0);
     await expect(pending).resolves.toEqual(['grok-4.7 - Grok 4.7', 'grok-4.7-high - Grok 4.7 High']);
     expect(rows.get('cursor')?.modelList).toContain('grok-4.7-high');

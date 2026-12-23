@@ -1,5 +1,6 @@
 import type { Connection } from '../connection';
 import type { Effort } from '../../contract/steps/effort';
+import type { Clock } from '../../core/clock';
 import type { LimitHit, LimitInput } from './runtime-limit';
 import type { ModelHostOutage } from './runtime-outage';
 import type { RuntimeName } from './runtime-name';
@@ -7,13 +8,8 @@ import type { FinalUsage } from './runtime-usage';
 
 export type { RuntimeName };
 
-export interface RuntimeKeys {
-  cursorKey: string;
-  anthropicKey: string;
-  oauthToken: string;
-  codexAuth: string;
-  codexApiKey: string;
-}
+/** The credential values by env name. A name that is not there reads as ''. */
+export type RuntimeKeys = Readonly<Record<string, string>>;
 
 /**
  * `none` leaves a step no tool: it only answers; `read` leaves a step the tools that read; `plan` leaves those plus skills;
@@ -78,7 +74,8 @@ export interface AgentRuntime {
   readonly component: `agent-${RuntimeName}`;
   readonly apiHosts: readonly string[];
   readonly credentialNames: readonly string[];
-  readonly syncsChatMode: boolean;
+  /** The runtime's name in a person's words. */
+  readonly displayName: string;
   /** True when the plan mode of this CLI has a tool that takes the checklist. */
   readonly planModeHasPlanTool: boolean;
   /** True when this CLI can give a print launch read-only helpers on another model. */
@@ -131,4 +128,15 @@ export interface AgentRuntime {
   modelId(priced: string): string;
   /** The credential for a container behind the egress proxy. */
   egressCredential(credential: { name: string; value: string }, api: string): EgressCredential;
+  /** The env settings this CLI may get behind the egress proxy, on top of its placeholder key. */
+  egressSettings(api: string): { name: string; value: string }[];
+  /** True when a launch in this mode gets the work tree read-only, so the agent cannot edit it. */
+  mountsTreeReadOnly(mode: string | undefined): boolean;
+  /** The value a launch gets for this credential. */
+  launchValue(
+    credential: { name: string; value: string; owner?: string | null },
+    context: { dataDir: string; clock: Clock },
+  ): Promise<string>;
+  /** Prepares the CLI's stored chat before a resumed launch. */
+  beforeResume(statePath: string, chatId: string, mode: string | undefined): void;
 }
