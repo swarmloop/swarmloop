@@ -200,6 +200,8 @@ export async function settleRebase(
     return null;
   }
   const { leases } = outcome;
-  await withWorktrees(paths, () => deps.publisher.publishRebased(key, branch, leases));
+  await withWorktrees(paths, () =>
+    deps.publisher.publishRebased(key, branch, leases, () => Promise.resolve(input.author)),
+  );
   return resolvedResult(deps, ctx, mounts, resolvedNote(own));
 }

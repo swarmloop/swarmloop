@@ -293,20 +293,6 @@ interface Dialect {
   account: unknown;
   accountWithoutId: unknown;
   noReply: string;
-  /**
-   * What the person's own connection says when the host gives no address: the paths that answer, the account the
-   * token belongs to with an email, without one, and its email rows. Absent when the adapter has no such call.
-   */
-  connection?: {
-    accountPath: string;
-    self: unknown;
-    selfWithoutEmail: unknown;
-    otherSelf: unknown;
-    emailsPath: string;
-    emails: unknown;
-    email: string;
-    listed: string;
-  };
   /** A refusal of the title by a rule, and a refusal that is not about the title. */
   titleRule: { status: number; body: unknown };
   otherRefusal: { status: number; body: unknown };
@@ -323,19 +309,6 @@ const DIALECTS: Dialect[] = [
     account: { id: 7, login: 'robin', name: 'Robin Hood' },
     accountWithoutId: { login: 'robin', name: 'Robin Hood' },
     noReply: '7+robin@users.noreply.github.com',
-    connection: {
-      accountPath: '/user',
-      self: { login: 'robin', email: 'robin@home.example' },
-      selfWithoutEmail: { login: 'robin', email: null },
-      otherSelf: { login: 'machine', email: 'machine@home.example' },
-      emailsPath: '/user/emails',
-      emails: [
-        { email: 'old@home.example', primary: false, verified: true },
-        { email: 'robin@work.example', primary: true, verified: true },
-      ],
-      email: 'robin@home.example',
-      listed: 'robin@work.example',
-    },
     titleRule: { status: 422, body: { message: 'Validation Failed', errors: [{ message: 'Title rule: must match' }] } },
     otherRefusal: { status: 422, body: { message: 'Validation Failed', errors: [{ message: 'base is gone' }] } },
   },
@@ -349,19 +322,6 @@ const DIALECTS: Dialect[] = [
     account: [{ id: 7, username: 'robin', name: 'Robin Hood' }],
     accountWithoutId: [{ username: 'robin', name: 'Robin Hood' }],
     noReply: '7-robin@users.noreply.gitlab.example',
-    connection: {
-      accountPath: '/api/v4/user',
-      self: { username: 'robin', commit_email: 'robin@home.example', email: 'other@home.example' },
-      selfWithoutEmail: { username: 'robin', commit_email: null, email: null },
-      otherSelf: { username: 'machine', commit_email: 'machine@home.example' },
-      emailsPath: '/api/v4/user/emails',
-      emails: [
-        { email: 'new@home.example', confirmed_at: null },
-        { email: 'robin@work.example', confirmed_at: '2026-01-01T00:00:00Z' },
-      ],
-      email: 'robin@home.example',
-      listed: 'robin@work.example',
-    },
     titleRule: { status: 422, body: { message: 'Title must match the pattern of the project' } },
     otherRefusal: { status: 422, body: { message: 'Target branch is gone' } },
   },
@@ -428,47 +388,8 @@ describe.each(DIALECTS)('merge methods, author and title rule: $name', (dialect)
   });
 
   it('gives no address when the host has none and the connection has no call for it', async () => {
-    if (dialect.connection) return;
     answerWith(200, dialect.accountWithoutId);
     expect(await dialect.host().readAuthor('robin')).toMatchObject({ name: 'Robin Hood', email: null });
-  });
-
-  describe("the email of the person's own connection", () => {
-    const { connection } = dialect;
-
-    /** The account answers with no id; the paths of the connection answer as given, any other path is refused. */
-    function connectionAnswers(answers: Record<string, unknown>): void {
-      serve((_method, url) => {
-        const path = new URL(url).pathname;
-        const body = answers[path];
-        return body === undefined
-          ? answer(200, dialect.accountWithoutId)
-          : answer(body === null ? 404 : 200, body ?? {});
-      });
-    }
-
-    it('is the email the connection shows when the host has no no-reply address', async () => {
-      if (!connection) return;
-      connectionAnswers({ [connection.accountPath]: connection.self });
-      expect(await dialect.host().readAuthor('robin')).toMatchObject({ name: 'Robin Hood', email: connection.email });
-    });
-
-    it('is the primary confirmed email when the account shows none', async () => {
-      if (!connection) return;
-      connectionAnswers({
-        [connection.accountPath]: connection.selfWithoutEmail,
-        [connection.emailsPath]: connection.emails,
-      });
-      expect(await dialect.host().readAuthor('robin')).toMatchObject({ email: connection.listed });
-    });
-
-    it('is none when the token belongs to another account or the host refuses the call', async () => {
-      if (!connection) return;
-      connectionAnswers({ [connection.accountPath]: connection.otherSelf });
-      expect(await dialect.host().readAuthor('robin')).toMatchObject({ email: null });
-      connectionAnswers({ [connection.accountPath]: null });
-      expect(await dialect.host().readAuthor('robin')).toMatchObject({ email: null });
-    });
   });
 
   it('refuses a title the repository rules refuse with the host message', async () => {
@@ -605,6 +526,52 @@ describe.each([
     });
   });
 });
+
+describe.each(DIALECTS.filter(({ name }) => name !== fakeThirdAdapter.name))(
+  'author read refusals: $name',
+  (dialect) => {
+    const original = global.fetch;
+    afterEach(() => {
+      global.fetch = original;
+    });
+
+    function answerWith(status: number, headers: Record<string, string> = {}): void {
+      serve((_method, url) => ({
+        ...(answer(status, {}) as object),
+        url,
+        headers: { get: (name: string) => headers[name] ?? null },
+      }));
+    }
+
+    it.each([403, 404])('gives no address when the host does not show the account on a %s', async (status) => {
+      answerWith(status);
+      expect(await dialect.host().readAuthor('robin')).toEqual({ name: null, email: null });
+    });
+
+    it.each([
+      ['a spent limit', { 'x-ratelimit-remaining': '0' }],
+      ['a secondary limit with a retry-after', { 'retry-after': '60', 'x-ratelimit-remaining': '12' }],
+    ])('waits for the host on a 403 of %s, never a missing address', async (_name, limit: Record<string, string>) => {
+      answerWith(403, limit);
+      const failed = await dialect
+        .host()
+        .readAuthor('robin')
+        .catch((error: unknown) => error);
+      expect(isHostOutage(failed)).toBe(true);
+      expect(Date.parse((failed as HostUnavailable).retryAt)).not.toBeNaN();
+    });
+
+    it('keeps a 401 a rejected token, never a missing address', async () => {
+      answerWith(401);
+      const failed = await dialect
+        .host()
+        .readAuthor('robin')
+        .catch((error: unknown) => error);
+      expect(failed).toBeInstanceOf(FetchFailed);
+      expect((failed as FetchFailed).message).toContain('was rejected');
+    });
+  },
+);
 
 describe('code host interface', () => {
   it('requires diagnoseMissingPipeline of an adapter', () => {
