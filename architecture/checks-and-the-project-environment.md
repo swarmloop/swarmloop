@@ -8,7 +8,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - the image (a base image or a Dockerfile);
 - the setup command;
 - the checks, each with an optional name and the paths it covers, and `browser` and `artifacts` when it is a browser check;
-- `docs`, optional: git pathspecs of files that no check command reads unless its own `paths` name them, such as documentation;
+- `docs`, optional: git pathspecs of the documentation files;
 - the cache folders;
 - the network mode (`setup` keeps the agent off the registries);
 - `screens`, when the project has pages a picture can be taken of: `build`, the optional command that builds the app before `serve` starts it, the command that serves the app in the check image on its own fixture data, its URL, the pages (each with its name, path and sizes), `schemes` (`light` and `dark`, `light` only when it is absent), how to sign in (none, a form, or a command that writes the browser's session state), `fonts` (font files of the repository) and `hosts` (outside hosts the pages may reach, never more than `PROJECT_HOSTS_ALLOW`, none by default).
@@ -17,11 +17,10 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - `design`: `rules` (the design rules file, `DESIGN.md` by default), `approval` (`person`, `planner` or `agent`) and `mockups` (the folder of approved mockups, `design/mockups/` by default).
 
 A check runs:
-- a command with `paths` runs only when the change touches them.
-  A change outside every `paths` list runs every command with `paths`, because a file nothing names may be read by any of them; a change under `docs` is not outside every list, for the skip by paths and for the skip on the same files alike, but a command whose own `paths` name such a file still runs on its change;
+- a command with `paths` runs only when the run's change touches its own `paths`, or when the last return named it; a change outside every `paths` list runs no command with `paths`;
 - a command without `paths` covers the whole tree and runs on every change of it, `docs` included;
 - only once per tree: the checks of a repository that already passed on the same tree, image and server revision (`SWARMLOOP_BUILD_REVISION`) are not run again as a whole; a server update ends that whole skip.
-  Within a run, a command that passed earlier on the same files (a command with `paths`: the same files under its `paths` and outside every list; a command without `paths`: the very same tree this visit starts on), under the same generation, image, command, setup and hosts, and that the last return did not name, is skipped with the reason `passed on these files at <time>`; a command whose start or pass cannot be read runs.
+  Within a run, a command that passed earlier on the same files (a command with `paths`: the same files under its `paths`; a command without `paths`: the very same tree this visit starts on), under the same generation, image, command, setup and hosts, and that the last return did not name, is skipped with the reason `passed on these files at <time>`; a command whose start or pass cannot be read runs.
 
 A capture of the pages in `screens`:
 - runs after the other checks are green, and only for the pages the run's brief explicitly asks to check, by their names in `screens.pages`, as research recorded them; none means no capture, no renders and no design rules for that reason;
@@ -107,6 +106,6 @@ CI runs every command of a run's checks from the one workflow, and more besides.
 A run's checks run the strict lint of the changed files against `origin/main`, the type checks, knip, the worktree, structure, script tests and dashboard tree checks, and the browser check.
 Only CI runs eslint over the whole repository, the strict config over the whole repository, cycles, the dashboard build and the server and dashboard tests, the server suite also under the seeds.
 The one exception is swarmloop's own `.swarmloop.json`: its browser check runs the dashboard's Playwright tests (`npm run test:browser --prefix dashboard`) on the renderer when a change touches `dashboard/` or `server/src/contract`, so their failure returns to implement at checks.
-The Playwright config records a trace for a failing test, and only for one that fails, under `dashboard/test-results/`, the check's artifacts folder, so the trace is kept with the check's files and a flaky failure can be read; CI still runs every test in full.
+The Playwright config records a trace for a failing test, and only for one that fails, under `dashboard/test-results/`, the check's artifacts folder, so the trace is kept with the check's files and a flaky failure can be read; CI runs every test in full on a pull request into the default branch and on a push to it, and on a pull request into another branch only the related server specs ([tests, CI and releases](tests-ci-and-releases.md)).
 Before handing over, the implement agent runs the specs of the files it changed and the golden specs.
-The tests therefore run once in full, on the code host's runners, not on the machine that runs the agents.
+The tests therefore run in full on the code host's runners, once for a pull request into the default branch, not on the machine that runs the agents.

@@ -6,6 +6,59 @@ on:
   pull_request:
 
 jobs:
+  # Decides once which jobs a pull request needs. A pull request into the default branch and a push run everything.
+  # A pull request into another branch runs dashboard-test and docker only for their files, and the server specs
+  # related to its changed .ts files under server/, or the whole suite when it changes a file those specs may read.
+  # A job this skips reads `skipped`, which swarmloop counts as green.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      dashboard: ${{ steps.files.outputs.dashboard }}
+      docker: ${{ steps.files.outputs.docker }}
+      server: ${{ steps.files.outputs.server }}
+      related: ${{ steps.files.outputs.related }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: files
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != pull_request ] || [ "$BASE" = "$DEFAULT" ]; then
+            {
+              echo dashboard=true
+              echo docker=true
+              echo server=all
+              echo related=
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          range="origin/$BASE...HEAD"
+          # flag <output> <pathspec...>: true when the pull request changes a file under one of the pathspecs.
+          flag() { if [ -n "$(git diff --name-only "$range" -- "${@:2}")" ]; then echo "$1=true"; else echo "$1=false"; fi; }
+          mapfile -t docs < <(node -e "for (const p of require('./.swarmloop.json').docs ?? []) console.log(':(exclude)' + p)")
+          other=$(git diff --name-only "$range" -- . ':(exclude)dashboard/' ':(exclude,glob)server/**/*.ts' "${docs[@]}")
+          related=$(git diff --name-only --diff-filter=d "$range" -- ':(glob)server/**/*.ts' | sed 's#^server/##')
+          if [ -n "$other" ]; then
+            server=all
+          elif [ -n "$related" ]; then
+            server=related
+          else
+            server=none
+          fi
+          {
+            flag dashboard dashboard/ server/src/contract docker/renderer/ scripts/ci-tools.sh package.json package-lock.json .github/workflows/ci.yml
+            flag docker docker/ compose.yml defaults.env scripts/smoke-stack.sh ':(glob)**/package.json' ':(glob)**/package-lock.json' .github/workflows/ci.yml
+            echo "server=$server"
+            echo "related<<EOF_RELATED"
+            echo "$related"
+            echo "EOF_RELATED"
+          } >> "$GITHUB_OUTPUT"
+
   server-typecheck:
     runs-on: ubuntu-latest
     steps:
@@ -122,6 +175,8 @@ jobs:
       - run: bash scripts/autofix.sh origin/${{ github.event.repository.default_branch }}
 
   server-test:
+    needs: changes
+    if: needs.changes.outputs.server != 'none'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -157,15 +212,25 @@ jobs:
           sudo apt-get install -y postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y postgresql-client-16
-      - run: npx jest --randomize --maxWorkers=100%
+      - run: |
+          set --
+          if [ "$SERVER" = related ]; then
+            mapfile -t files < <(printf '%s\n' "$RELATED" | sed '/^$/d')
+            set -- --passWithNoTests --findRelatedTests "${files[@]}"
+          fi
+          npx jest --randomize --maxWorkers=100% "$@"
         working-directory: server
         env:
+          SERVER: ${{ needs.changes.outputs.server }}
+          RELATED: ${{ needs.changes.outputs.related }}
           DATABASE_HOST: localhost
           DATABASE_PORT: '5432'
           DATABASE_USER: postgres
           DATABASE_PASSWORD: pg-9f3c51e7a2d84b60
 
   server-test-seeds:
+    needs: changes
+    if: needs.changes.outputs.server != 'none'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -205,15 +270,25 @@ jobs:
           sudo apt-get install -y postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y postgresql-client-16
-      - run: npx jest --randomize --maxWorkers=100% --seed=${{ matrix.seed }}
+      - run: |
+          set --
+          if [ "$SERVER" = related ]; then
+            mapfile -t files < <(printf '%s\n' "$RELATED" | sed '/^$/d')
+            set -- --passWithNoTests --findRelatedTests "${files[@]}"
+          fi
+          npx jest --randomize --maxWorkers=100% --seed=${{ matrix.seed }} "$@"
         working-directory: server
         env:
+          SERVER: ${{ needs.changes.outputs.server }}
+          RELATED: ${{ needs.changes.outputs.related }}
           DATABASE_HOST: localhost
           DATABASE_PORT: '5432'
           DATABASE_USER: postgres
           DATABASE_PASSWORD: pg-9f3c51e7a2d84b60
 
   dashboard-test:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -269,6 +344,8 @@ jobs:
         working-directory: dashboard
 
   docker:
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
