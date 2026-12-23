@@ -6,28 +6,34 @@
     {
       "run": "npm run typecheck --prefix server",
       "name": "server types",
+      "cores": 2,
       "paths": ["server/"]
     },
     {
       "run": "npm run typecheck --prefix dashboard",
       "name": "dashboard types",
+      "cores": 2,
       "paths": ["dashboard/", "server/src/contract", "package.json", "package-lock.json", "scripts/ci-tools.sh"]
     },
     {
       "run": "bash scripts/lint-changed.sh origin/main",
-      "name": "strict lint of changed files"
+      "name": "strict lint of changed files",
+      "cores": 2
     },
     {
       "run": "node scripts/check-installed.mjs dashboard",
-      "name": "dashboard tree"
+      "name": "dashboard tree",
+      "cores": 2
     },
     {
       "run": "node_modules/.bin/knip --include files,exports,types",
-      "name": "knip"
+      "name": "knip",
+      "cores": 2
     },
     {
       "run": "node --test scripts/ci-tools.test.mjs scripts/check-installed.test.mjs scripts/lint-run-state.test.mjs scripts/lint-run-write.test.mjs scripts/lint-browser-settled.test.mjs scripts/lint-a11y-disable.test.mjs scripts/lint-door-rules.test.mjs scripts/lint-host-door.test.mjs scripts/lint-state-door.test.mjs scripts/lint-git-process.test.mjs scripts/lint-sync-directory.test.mjs scripts/lint-test-imports.test.mjs scripts/lint-spec-rules.test.mjs scripts/complexity-baseline.test.mjs scripts/changed-files.test.mjs scripts/autofix.test.mjs scripts/slowest-files.test.mjs scripts/move-to-volumes.test.mjs scripts/update-command.test.mjs docker/egress/proxy.test.mjs docker/server/build-version.test.mjs",
       "name": "script tests",
+      "cores": 2,
       "paths": [
         "scripts/",
         "docker/egress/",
@@ -44,16 +50,20 @@
     },
     {
       "run": "node --test scripts/architecture-files.test.mjs scripts/check-structure.test.mjs scripts/folder-structure.test.mjs scripts/root-structure.test.mjs scripts/doc-sentences.test.mjs scripts/check-worktree.test.mjs scripts/check-paths.test.mjs && node scripts/check-structure.mjs",
-      "name": "structure"
+      "name": "structure",
+      "cores": 2
     },
     {
       "run": "node scripts/check-worktree.mjs",
-      "name": "worktree lint"
+      "name": "worktree lint",
+      "cores": 2
     },
     {
       "run": "npm run test:browser --prefix dashboard",
       "name": "dashboard browser",
+      "cores": 2,
       "paths": ["dashboard/", "server/src/contract"],
+      "browserCores": 4,
       "browser": true,
       "artifacts": "dashboard/test-results/"
     }

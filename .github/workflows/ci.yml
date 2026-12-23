@@ -177,60 +177,7 @@ jobs:
   server-test:
     needs: changes
     if: needs.changes.outputs.server != 'none'
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: pg-9f3c51e7a2d84b60
-          POSTGRES_INITDB_ARGS: '--locale=C --encoding=UTF8'
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-        ports:
-          - 5432:5432
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: server/package-lock.json
-      - run: npm ci
-        working-directory: server
-      - uses: actions/cache@v4
-        with:
-          path: server/.jest-cache
-          key: server-jest-${{ github.job }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-${{ github.sha }}
-          restore-keys: server-jest-${{ github.job }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-
-      # This runner runs only this job, so jest uses all its cores; `npm test` keeps half the cores for a host that agents and checks share.
-      # The runner's own Ubuntu release may not carry version 16, so the client comes from the PostgreSQL apt repository.
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-common
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-client-16
-      - run: |
-          set --
-          if [ "$SERVER" = related ]; then
-            mapfile -t files < <(printf '%s\n' "$RELATED" | sed '/^$/d')
-            set -- --passWithNoTests --findRelatedTests "${files[@]}"
-          fi
-          npx jest --randomize --maxWorkers=100% "$@"
-        working-directory: server
-        env:
-          SERVER: ${{ needs.changes.outputs.server }}
-          RELATED: ${{ needs.changes.outputs.related }}
-          DATABASE_HOST: localhost
-          DATABASE_PORT: '5432'
-          DATABASE_USER: postgres
-          DATABASE_PASSWORD: pg-9f3c51e7a2d84b60
-
-  server-test-seeds:
-    needs: changes
-    if: needs.changes.outputs.server != 'none'
+    name: server-test part ${{ matrix.part }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -248,7 +195,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        seed: [1, 20260101, 987654321]
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -261,8 +208,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: server/.jest-cache
-          key: server-jest-${{ github.job }}-${{ matrix.seed }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-${{ github.sha }}
-          restore-keys: server-jest-${{ github.job }}-${{ matrix.seed }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-
+          key: server-jest-${{ github.job }}-part${{ matrix.part }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-${{ github.sha }}
+          restore-keys: server-jest-${{ github.job }}-part${{ matrix.part }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-
       # This runner runs only this job, so jest uses all its cores; `npm test` keeps half the cores for a host that agents and checks share.
       # The runner's own Ubuntu release may not carry version 16, so the client comes from the PostgreSQL apt repository.
       - run: |
@@ -276,7 +223,67 @@ jobs:
             mapfile -t files < <(printf '%s\n' "$RELATED" | sed '/^$/d')
             set -- --passWithNoTests --findRelatedTests "${files[@]}"
           fi
-          npx jest --randomize --maxWorkers=100% --seed=${{ matrix.seed }} "$@"
+          npx jest --randomize --maxWorkers=100% --shard=${{ matrix.part }}/2 "$@"
+        working-directory: server
+        env:
+          SERVER: ${{ needs.changes.outputs.server }}
+          RELATED: ${{ needs.changes.outputs.related }}
+          DATABASE_HOST: localhost
+          DATABASE_PORT: '5432'
+          DATABASE_USER: postgres
+          DATABASE_PASSWORD: pg-9f3c51e7a2d84b60
+
+  server-test-seeds:
+    needs: changes
+    if: needs.changes.outputs.server != 'none'
+    name: server-test-seeds part ${{ matrix.part }} (${{ matrix.seed }})
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: pg-9f3c51e7a2d84b60
+          POSTGRES_INITDB_ARGS: '--locale=C --encoding=UTF8'
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+        seed: [1, 20260101, 987654321]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - uses: actions/cache@v4
+        with:
+          path: server/.jest-cache
+          key: server-jest-${{ github.job }}-${{ matrix.seed }}-part${{ matrix.part }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-${{ github.sha }}
+          restore-keys: server-jest-${{ github.job }}-${{ matrix.seed }}-part${{ matrix.part }}-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}-
+      # This runner runs only this job, so jest uses all its cores; `npm test` keeps half the cores for a host that agents and checks share.
+      # The runner's own Ubuntu release may not carry version 16, so the client comes from the PostgreSQL apt repository.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-16
+      - run: |
+          set --
+          if [ "$SERVER" = related ]; then
+            mapfile -t files < <(printf '%s\n' "$RELATED" | sed '/^$/d')
+            set -- --passWithNoTests --findRelatedTests "${files[@]}"
+          fi
+          npx jest --randomize --maxWorkers=100% --seed=${{ matrix.seed }} --shard=${{ matrix.part }}/2 "$@"
         working-directory: server
         env:
           SERVER: ${{ needs.changes.outputs.server }}
