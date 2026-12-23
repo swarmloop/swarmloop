@@ -1,7 +1,7 @@
 {
   "documentsOutsideVisits": [
     {
-      "body": "{\"issues\":{\"PROJ-1\":{\"key\":\"PROJ-1\",\"summary\":\"Summary of PROJ-1\",\"descriptionMarkdown\":\"Description of PROJ-1\",\"acceptanceCriteria\":\"Must ship\",\"epic\":null,\"comments\":[],\"attachments\":[],\"links\":[],\"confluence\":[],\"pages\":[]}}}\n",
+      "body": "{\"issues\":{\"PROJ-1\":{\"key\":\"PROJ-1\",\"summary\":\"Summary of PROJ-1\",\"descriptionMarkdown\":\"Description of PROJ-1\",\"acceptanceCriteria\":\"Must ship\",\"epic\":null,\"comments\":[],\"attachments\":[],\"links\":[],\"pages\":[]}}}\n",
       "kind": "requirements_progress"
     }
   ],

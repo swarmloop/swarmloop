@@ -1,5 +1,5 @@
-import { resultText, toolLabel } from './events';
-import type { ParsedToolCall, ReadableLogEvent } from './events';
+import { resultText, toolLabel } from '../../contract/readable-log/events';
+import type { ParsedToolCall, ReadableLogEvent } from '../../contract/readable-log/events';
 
 export function claudeEvent(record: Record<string, unknown>): ReadableLogEvent | null {
   if (record.type === 'thinking') {

@@ -1,5 +1,5 @@
 import { findPrice, type ModelPrice, priceTokens } from '../limits/limits';
-import type { RawRequest } from './usage';
+import type { RawRequest } from '../../integrations/agent-runtime/runtime-stream';
 
 /** A model request counted at the launch's price table. */
 export interface PricedRequest {

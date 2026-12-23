@@ -1,5 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
-import type { FlowView, OverviewRange, RunSummary } from '../contract/api';
+import type { FlowView, LogPage, OverviewRange, RunSummary } from '../contract/api';
 import type { ListPart, ViewPart } from '../contract/views/live';
 import { applyListPart, applyViewPart } from '../contract/views/live-parts';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
@@ -188,10 +188,7 @@ export class HeldRunPage {
   }
 
   /** The tail of a log from the log route, as the dashboard reads it on a gap; null when the route has none. */
-  private async readTail(
-    step: string,
-    command?: number,
-  ): Promise<{ text: string; from: number; length: number } | null> {
+  private async readTail(step: string, command?: number): Promise<LogPage | null> {
     const size = command === undefined ? LIVE_LOG_BYTES : LIVE_CHECK_BYTES;
     const query = new URLSearchParams({
       size: String(size),
@@ -200,13 +197,7 @@ export class HeldRunPage {
     const response = await fetch(`${this.app.url}/runs/${this.key}/steps/${step}/log?${query.toString()}`, {
       headers: this.app.auth,
     });
-    return response.ok
-      ? {
-          text: await response.text(),
-          from: Number(response.headers.get('x-log-from')),
-          length: Number(response.headers.get('x-log-length')),
-        }
-      : null;
+    return response.ok ? ((await response.json()) as LogPage) : null;
   }
 
   /** A `log` message by the rule of the dashboard's log follower: a part is applied, or follows a read of the tail when it leaves a gap; a note shows in place of the text. */

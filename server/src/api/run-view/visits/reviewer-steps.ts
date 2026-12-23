@@ -18,7 +18,7 @@ import type { stepMeta } from '../../run-queries/run';
 import { textSize } from '../../run-queries/log';
 import { decisionStatus } from '../flow/chips';
 import { reviewDecision, reviewLaunch, type ReviewReads } from '../flow/review-launch';
-import { belongsToVisit, documentView } from './documents';
+import { belongsToVisit, documentView, visitLogMessages, visitLogReader } from './documents';
 import { effortOf, exchangesOf, samplesOf } from './visit-parts';
 
 /** What the reviewer steps read of the service that builds them. */
@@ -69,6 +69,7 @@ export class ReviewerSteps {
       ownedStats.map(async (stat, index) => {
         const latestDone = index === ownedStats.length - 1 && !parentRunning;
         const owned = documents.filter((document) => document.stepStatId === stat.id && document.kind === kind);
+        const shown = owned.map(documentView);
         const verdict =
           (latestDone ? await reviewDecision(this.reads(), run, name, stat.attemptId) : null) ??
           storedReview(
@@ -95,7 +96,8 @@ export class ReviewerSteps {
           killReason: stat.killReason,
           decision: verdict ? `decision: ${verdict}` : null,
           ...(await this.loggedSize(run, name, stat.attemptId)),
-          documents: owned.map(documentView),
+          documents: shown,
+          logMessages: visitLogMessages(shown, visitLogReader(stat, run)),
           exchanges: [],
           samples: samplesOf(samples, stat.id),
         };
@@ -169,6 +171,9 @@ export class ReviewerSteps {
             requireReviewer(name),
             documents.filter((document) => document.stepStatId === stat.id),
           )?.decision ?? null;
+        const shown = documents
+          .filter((document) => belongsToVisit(document, stat.id, kinds, index === stats.length - 1))
+          .map(documentView);
         return {
           id: stat.id,
           key: visitKey(stat.id),
@@ -192,9 +197,8 @@ export class ReviewerSteps {
             name,
             await this.attemptOf(stat, parentRunning && index === stats.length - 1 ? run.activeAttempt : null),
           )),
-          documents: documents
-            .filter((document) => belongsToVisit(document, stat.id, kinds, index === stats.length - 1))
-            .map(documentView),
+          documents: shown,
+          logMessages: visitLogMessages(shown, visitLogReader(stat, run)),
           exchanges: exchangesOf(exchanges, stat.id),
           samples: samplesOf(samples, stat.id),
         };

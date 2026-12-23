@@ -1,7 +1,23 @@
+import type { IssueTrackerEnv } from '../../config/env/env';
 import type { Connection } from '../connection';
 import type { IssueBundle } from './issue-bundle';
 
+/** Everything the core knows of one issue tracker. A tracker is one folder with an index module that exports it as `adapter`. */
+export interface IssueTrackerAdapter {
+  readonly name: string;
+  /** The display name of the tracker. */
+  readonly label: string;
+  /** The env key of the tracker's base url. */
+  readonly baseKey: keyof IssueTrackerEnv;
+  /** The env keys the tracker reads, its base url included. */
+  readonly envKeys: readonly (keyof IssueTrackerEnv)[];
+  /** The key of the ticket a url points at, or null when the url is no ticket of this tracker. */
+  issueKey(url: string): string | null;
+}
+
 export interface IssueTracker {
+  /** The display name of the tracker. */
+  readonly label: string;
   /** How a person connects this tracker on the Connections page. */
   readonly connection?: Connection;
   /** Optional so a literal tracker lists none. The secrets this tracker holds. */

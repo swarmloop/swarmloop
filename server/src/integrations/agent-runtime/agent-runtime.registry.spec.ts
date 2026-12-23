@@ -1,4 +1,7 @@
+import { claudeEvent } from './json-stream-events';
+import { codexEvent } from './codex/log-events';
 import {
+  logEventOfAnyRuntime,
   paidUseUnseenConnections,
   runtimeFor,
   runtimeForCommand,
@@ -43,5 +46,38 @@ describe('agent runtime registry', () => {
 
   it('lists the connections of the runtimes whose paid use it cannot see', () => {
     expect(paidUseUnseenConnections().map((connection) => connection.id)).toEqual(['cursor', 'codex']);
+  });
+
+  describe('log events', () => {
+    const claudeMessage = { type: 'assistant', message: { content: [{ type: 'text', text: 'Hi' }] } };
+    const cursorTool = {
+      type: 'tool_call',
+      subtype: 'started',
+      tool_call: { shellToolCall: { args: { command: 'ls' } } },
+    };
+    const codexMessage = { type: 'item.completed', item: { type: 'agent_message', text: 'Hi' } };
+    const codexFailure = { type: 'turn.failed', message: 'quota used' };
+
+    it('reads a record of any runtime as the Claude reader or else the Codex reader did', () => {
+      for (const record of [
+        claudeMessage,
+        cursorTool,
+        codexMessage,
+        codexFailure,
+        { type: 'error' },
+        { type: 'other' },
+      ]) {
+        expect(logEventOfAnyRuntime(record)).toEqual(claudeEvent(record) ?? codexEvent(record));
+      }
+      expect(logEventOfAnyRuntime(codexMessage)).toEqual({ kind: 'speech', type: 'assistant', text: 'Hi' });
+      expect(logEventOfAnyRuntime({ type: 'other' })).toBeNull();
+    });
+
+    it('reads only its own records with a runtime reader', () => {
+      expect(runtimeFor('codex').logEvent(codexMessage)).toEqual({ kind: 'speech', type: 'assistant', text: 'Hi' });
+      expect(runtimeFor('claude').logEvent(codexMessage)).toBeNull();
+      expect(runtimeFor('cursor').logEvent(cursorTool)).toEqual(runtimeFor('claude').logEvent(cursorTool));
+      expect(runtimeFor('codex').logEvent(cursorTool)).toBeNull();
+    });
   });
 });

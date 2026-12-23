@@ -30,7 +30,7 @@ function kebab(summary: string): string {
     .replace(/-+$/g, '');
 }
 
-/** The ticket key a run key starts with: a Jira key, with no suffix of a subtask. */
+/** The ticket key a run key starts with, with no suffix of a subtask. */
 function ticketOf(key: string): string {
   return /^([A-Z][A-Z0-9]*-\d+)/.exec(key)?.[1] ?? '';
 }
@@ -75,7 +75,7 @@ export function branchName(key: string, summary: string, rendering: Rendering = 
   return typeof rendering.template === 'string' ? name.slice(0, BRANCH_LIMIT).replace(/[-/]+$/g, '') : name;
 }
 
-/** A code host rejects a subject that is only the ticket title. Scope is the Jira key, not the run id. */
+/** A code host rejects a subject that is only the ticket title. Scope is the ticket key, not the run id. */
 export function commitMessage(key: string, summary: string, rendering: Rendering = {}): string {
   const values = valuesOf(key, summary.trim().replace(/\.+$/, ''), rendering);
   const subject = values.subject?.replace(/\.+$/, '');

@@ -184,7 +184,7 @@ const SESSION = `(?:${TICKET}|[a-z][a-z0-9-]{1,40})--[1-9]\\d*`;
 const PART_ID = '[a-z0-9][a-z0-9-]{0,40}';
 /** The longest part id: the part of a part's key after its parent's key. */
 export const PART_ID_MAX_LENGTH = 41;
-const JIRA_KEY = new RegExp(`^${TICKET}$`);
+const TICKET_KEY = new RegExp(`^${TICKET}$`);
 const RUN_ID = new RegExp(`^${SLUG_RUN}$`);
 const SESSION_KEY = new RegExp(`^${SESSION}$`);
 /** `<parent key>-<part id>`: the key of a part of a ticket, slug or session run. */
@@ -244,7 +244,7 @@ export function continuesSameStep(status: string, currentStep: string, step: str
 }
 
 export function assertKey(key: string): void {
-  if (!JIRA_KEY.test(key) && !RUN_ID.test(key) && !SESSION_KEY.test(key) && !PART_KEY.test(key)) {
+  if (!TICKET_KEY.test(key) && !RUN_ID.test(key) && !SESSION_KEY.test(key) && !PART_KEY.test(key)) {
     throw new Error(`${key} is not a run id`);
   }
 }

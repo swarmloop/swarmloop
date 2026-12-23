@@ -13,6 +13,7 @@ import type { DeliveryView } from './documents/delivery';
 import type { AttachmentRef } from './documents/attachments';
 import type { RunFilesView } from './documents/run-files';
 import type { LastPassFailure } from './views/run-summary';
+import type { LogMessage } from './readable-log/readable-log';
 
 export type { SettingsBody, StoredAgents } from './views/settings';
 export type { ConnectionView, ConnectionsView, TokenSignInView, ProvidersView } from './people/host-login';
@@ -226,6 +227,14 @@ export interface FlowView {
   files: RunFilesView;
 }
 
+/** A part of a stored log: the redacted bytes asked for, where they start and where the file ends (both in bytes), and that text read into messages. */
+export interface LogPage {
+  text: string;
+  from: number;
+  length: number;
+  messages: LogMessage[];
+}
+
 export interface VisitView {
   id: number;
   /** Unique in a `StepView`: `visit-<id>` for a stored visit, `live-<step>-<attempt>` for a live one. */
@@ -260,6 +269,8 @@ export interface VisitView {
   attemptId: string | null;
   logBytes: number;
   documents: { kind: string; attempt: number; body: string; createdAt: string }[];
+  /** The visit's 'log' documents, read into messages for the log of a visit from before events were kept. */
+  logMessages: LogMessage[];
   exchanges: AgentCallView[];
   /** `source` is `agent`, `setup`, or the index of the check command whose container was sampled. */
   samples: { at: string; cpu: number; memory: number; source: string }[];

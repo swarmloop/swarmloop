@@ -1,6 +1,9 @@
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
+import { RUNTIME_NAMES, runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
+import { issueTrackerAdapters } from '../../integrations/issue-tracker/issue-tracker.registry';
 import { optionalLimit } from './env';
+import { ISSUE_TRACKER_ENV_KEYS, RUNTIME_ENV_KEYS } from './env.schema';
 import { compileWith, shippedDefaults, validateSettings } from './env.schema.spec-helpers';
 
 const complete = {
@@ -360,6 +363,33 @@ describe('env schema', () => {
     const { error, value } = validateSettings(without, { abortEarly: false, convert: true });
     expect(error).toBeUndefined();
     expect(keys.map((name) => value[name])).toEqual(['', '', '', '', '']);
+  });
+
+  it('lists the runtime and tracker keys the adapters read', () => {
+    expect(RUNTIME_NAMES.flatMap((name) => runtimeFor(name).credentialNames).sort()).toEqual(
+      [...RUNTIME_ENV_KEYS].sort(),
+    );
+    expect(
+      issueTrackerAdapters()
+        .flatMap((adapter) => adapter.envKeys)
+        .sort(),
+    ).toEqual([...ISSUE_TRACKER_ENV_KEYS].sort());
+  });
+
+  it('reads the runtime and Jira values that are set', async () => {
+    const config = await compileWith({
+      ...complete,
+      CURSOR_API_KEY: 'cursor-key',
+      CODEX_AUTH: 'codex-auth',
+      JIRA_BASE_URL: 'https://corp.atlassian.net',
+      JIRA_PROJECTS: 'PROJ',
+    });
+    expect(config.env).toMatchObject({
+      CURSOR_API_KEY: 'cursor-key',
+      CODEX_AUTH: 'codex-auth',
+      JIRA_BASE_URL: 'https://corp.atlassian.net',
+      JIRA_PROJECTS: 'PROJ',
+    });
   });
 
   it('fails bootstrap when a variable is missing', async () => {

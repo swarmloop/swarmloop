@@ -23,7 +23,6 @@ function bundle(key: string): IssueBundle {
     comments: [],
     attachments: [],
     links: [],
-    confluence: [],
     pages: [],
   };
 }
@@ -32,6 +31,7 @@ type Fetch = IssueTracker['fetch'];
 
 async function requirements(fetch: Fetch) {
   const tracker: IssueTracker = {
+    label: 'Jira',
     fetch: (...args) => fetch(...args),
     ticketKeys: async (text) => text.match(/PROJ-\d+/g) ?? [],
   };

@@ -9,7 +9,6 @@ import type { FinalUsage } from '../../integrations/agent-runtime/runtime-usage'
 import { FinalTally, priceFinal } from './final-usage';
 import { type PricedRequest, RequestLedger } from './request-usage';
 import { NO_USAGE } from './since-recorded';
-import { readStreamLine } from './stream';
 
 const claude = runtimeFor('claude');
 
@@ -26,7 +25,7 @@ function tallyOf(lines: string[]): FinalTally {
   const ledger = new RequestLedger(prices, FINAL_USAGE_MODEL);
   const tally = new FinalTally();
   for (const line of lines) {
-    const raw = readStreamLine(line)?.request;
+    const raw = claude.readStreamLine(line)?.request;
     const request = raw ? ledger.add(raw) : null;
     if (request) {
       tally.line(request);

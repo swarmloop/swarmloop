@@ -67,6 +67,7 @@
       "key": "visit-1",
       "killReason": null,
       "logBytes": 0,
+      "logMessages": [],
       "memAvg": 2048,
       "memPeak": 2048,
       "mode": null,

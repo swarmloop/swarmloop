@@ -1,3 +1,4 @@
+import type { LogPage } from '@contract/api';
 import { SERVER_BUSY_MESSAGE } from '@contract/states/server-pause';
 import { reportRead } from './reads-busy';
 import { apiBaseUrl } from './runtime-config';
@@ -110,13 +111,6 @@ async function logResponse(
   return response.ok ? response : null;
 }
 
-/** A part of a log: the bytes asked for, where they start in the file (`X-Log-From`) and where the file ends (`X-Log-Length`). */
-export interface LogPage {
-  text: string;
-  from: number;
-  length: number;
-}
-
 /** One part of a log, with where it starts and where the whole log ends; null when the answer is not ok. */
 export function runLogPage(
   runKey: string,
@@ -137,14 +131,7 @@ async function readLogPage(
   if (!response) {
     return null;
   }
-  const text = await response.text();
-  const length = response.headers.get('X-Log-Length');
-  const from = response.headers.get('X-Log-From');
-  return {
-    text,
-    from: from === null || !Number.isFinite(Number(from)) ? 0 : Number(from),
-    length: length === null || !Number.isFinite(Number(length)) ? text.length : Number(length),
-  };
+  return (await response.json()) as LogPage;
 }
 
 async function errorBody(response: Response): Promise<{ message: string; code?: string }> {

@@ -1,5 +1,5 @@
-import { failureText, toolLabel } from './events';
-import type { ParsedToolCall, ReadableLogEvent } from './events';
+import { failureText, toolLabel } from '../../../contract/readable-log/events';
+import type { ParsedToolCall, ReadableLogEvent } from '../../../contract/readable-log/events';
 
 export function codexEvent(record: Record<string, unknown>): ReadableLogEvent | null {
   if (record.type === 'item.started' || record.type === 'item.completed') {

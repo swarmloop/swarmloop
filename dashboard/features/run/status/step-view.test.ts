@@ -19,7 +19,6 @@ import { reviewLog } from '../../../test/fixtures/review-log.ts';
 const doneLog = `${reviewLog('ok')}\n`;
 const waitingLog = `${reviewLog('return')}\n`;
 const failedLog = '{"type":"result"}\n';
-const usageLog = '{"usage":{"inputTokens":10,"outputTokens":4}}';
 
 function visit(partial: Partial<StepView['visits'][number]> = {}): StepView['visits'][number] {
   return {
@@ -42,6 +41,7 @@ function visit(partial: Partial<StepView['visits'][number]> = {}): StepView['vis
     attemptId: null,
     logBytes: 0,
     documents: [],
+    logMessages: [],
     exchanges: [],
     samples: [],
     ...partial,
@@ -130,36 +130,40 @@ describe('visitChecks', () => {
 });
 
 describe('stepText', () => {
+  const logs = [
+    { type: 'text', text: 'L1', code: null },
+    { type: 'text', text: 'L2', code: null },
+  ];
   const stored = visit({
     decision: 'decision: return',
+    logMessages: logs,
     documents: [
-      { kind: 'log', attempt: 1, body: 'L1', createdAt: 't' },
-      { kind: 'log', attempt: 1, body: 'L2', createdAt: 't' },
+      { kind: 'log', attempt: 1, body: 'L1\nL2', createdAt: 't' },
       { kind: 'review_report', attempt: 1, body: 'report\ndecision: ok', createdAt: 't' },
       { kind: 'plan', attempt: 1, body: 'plan', createdAt: 't' },
       { kind: 'note', attempt: 1, body: '', createdAt: 't' },
     ],
   });
 
-  it('joins logs and prefers a selected check, then an agreeing report, then angle notes, then other documents', () => {
-    assert.deepEqual(stepText('implement', undefined, undefined, []), { logs: '', document: '' });
+  it("gives the visit's log messages and prefers a selected check, then an agreeing report, then angle notes, then other documents", () => {
+    assert.deepEqual(stepText('implement', undefined, undefined, []), { logs: [], document: '' });
     assert.deepEqual(stepText('code-review', stored, { body: 'picked' }, [{ body: 'angle' }]), {
-      logs: '',
+      logs: [],
       document: 'picked',
     });
-    assert.deepEqual(stepText('code-review', stored, undefined, []), { logs: 'L1\nL2', document: '' });
+    assert.deepEqual(stepText('code-review', stored, undefined, []), { logs, document: '' });
     assert.deepEqual(stepText('code-review', { ...stored, decision: 'decision: ok' }, undefined, [{ body: 'angle' }]), {
-      logs: 'L1\nL2',
+      logs,
       document: 'report\ndecision: ok',
     });
     assert.deepEqual(
       stepText('implement', visit({ documents: [] }), undefined, [{ body: 'one' }, { body: '' }, { body: 'two' }]),
       {
-        logs: '',
+        logs: [],
         document: 'one\n\ntwo',
       },
     );
-    assert.deepEqual(stepText('implement', stored, undefined, []), { logs: 'L1\nL2', document: '' });
+    assert.deepEqual(stepText('implement', stored, undefined, []), { logs, document: '' });
   });
 });
 
@@ -181,20 +185,13 @@ describe('stepText report', () => {
 });
 
 describe('tokenUsage', () => {
-  it('prefers a positive reported count and otherwise the log', () => {
-    assert.deepEqual(tokenUsage('plain'), {});
-    assert.deepEqual(tokenUsage(usageLog), { tokensIn: 10, tokensOut: 4, usd: 0 });
-    assert.deepEqual(tokenUsage('plain', { tokensIn: 0, tokensOut: 0, usd: 1 }), { tokensIn: 0, tokensOut: 0, usd: 1 });
-    assert.deepEqual(tokenUsage(usageLog, { tokensIn: 0, tokensOut: 9, usd: 1.25 }), {
-      tokensIn: 10,
-      tokensOut: 9,
-      usd: 1.25,
-    });
-    assert.deepEqual(tokenUsage(usageLog, { tokensIn: 7, tokensOut: 0, usd: 2 }), {
-      tokensIn: 7,
-      tokensOut: 4,
-      usd: 2,
-    });
+  it('gives nothing when the server reports no usage', () => {
+    assert.deepEqual(tokenUsage(), {});
+  });
+
+  it('gives the counts and money the server reports', () => {
+    assert.deepEqual(tokenUsage({ tokensIn: 7, tokensOut: 9, usd: 1.25 }), { tokensIn: 7, tokensOut: 9, usd: 1.25 });
+    assert.deepEqual(tokenUsage({ tokensIn: 0, tokensOut: 0, usd: 1 }), { tokensIn: 0, tokensOut: 0, usd: 1 });
   });
 });
 

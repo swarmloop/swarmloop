@@ -5,7 +5,7 @@ import type { RunsPage } from '@contract/views/run-list';
 import type { ReadinessView } from '@contract/views/readiness';
 import type { BacklogSubtaskView, BacklogView } from '@contract/backlog/backlog';
 import type { BacklogFiguresView } from '@contract/backlog/figures';
-import type { FlowView, StepView } from '@contract/api';
+import type { FlowView, LogPage, StepView } from '@contract/api';
 import type { ConversationView } from '@contract/backlog/plan-chat';
 import type { RunBriefView } from '@contract/views/run-brief';
 import type { StepEventPage } from '@contract/steps/step-events';
@@ -265,11 +265,14 @@ describe('the fixture API', () => {
     expect(all).toEqual(expect.arrayContaining(['implement:command.started', 'checks:command.started']));
   });
 
-  it('answers the log of a step as text: the reviewer result for code-review', async () => {
-    expect((await answer('/runs/run-working/steps/code-review/log')).body).toBe(reviewLog('ok'));
+  it('answers the log of a step as a page with its messages: the reviewer result for code-review', async () => {
+    const review = (await answer('/runs/run-working/steps/code-review/log')).body as LogPage;
+    expect(review).toMatchObject({ text: reviewLog('ok'), from: 0 });
+    expect(review.messages.length).toBeGreaterThan(0);
     for (const name of STEPS.filter((step) => step !== 'code-review')) {
-      const { body } = await answer(`/runs/run-working/steps/${name}/log`);
-      expect(typeof body === 'string' && body.length > 0).toBe(true);
+      const page = (await answer(`/runs/run-working/steps/${name}/log`)).body as LogPage;
+      expect(page.text.length).toBeGreaterThan(0);
+      expect(page.messages.map((message) => message.text)).toEqual([`${name} ran as planned`, 'process exited 0']);
     }
   });
 

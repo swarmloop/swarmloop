@@ -3,6 +3,7 @@ import { RUN_LOGS_PATH } from '../../core/output/run-logs';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { BRIEF_MOUNT, isBriefFolderPath } from '../../core/files/brief-folders';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
+import { RUNTIME_NAMES, runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { assertInsideWork } from '../mounts/allowed-path';
 import type { ProjectLaunch } from './types';
 
@@ -13,7 +14,7 @@ const GIT_METADATA = /^\/swarmloop-git\/git-[A-Za-z0-9]+$/;
 const GIT_OBJECTS =
   /^(?:\/work(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,63})?\/\.git|\/swarmloop-git\/git-[A-Za-z0-9]+)\/objects$/;
 const SUBPATH = /^[A-Za-z0-9._/-]+$/;
-const AGENT_COMMANDS = new Set(['agent', 'claude', 'codex']);
+const AGENT_COMMANDS = new Set<string>(RUNTIME_NAMES.map((name) => runtimeFor(name).command));
 
 export function assertProject(project: ProjectLaunch, command: string[], home: string): void {
   const valid =

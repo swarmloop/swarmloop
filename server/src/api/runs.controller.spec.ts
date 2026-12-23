@@ -76,14 +76,15 @@ describe('RunsController', () => {
   });
 
   it('passes the key, step and attempt of a log to the queries', async () => {
-    const queries = { stepLog: jest.fn().mockResolvedValue({ text: 'log', length: 3 }) };
+    const page = { text: 'log', length: 3, from: 0, messages: [] };
+    const queries = { stepLog: jest.fn().mockResolvedValue(page) };
     const controller = new RunsController(
       queries as unknown as RunQueriesService,
       {} as RunCommandsService,
       {} as CommandService,
       {} as UserSettingRepository,
     );
-    expect(await controller.stepLog('proj-1', 'plan', { attempt: 'a-1' })).toBe('log');
+    expect(await controller.stepLog('proj-1', 'plan', { attempt: 'a-1' })).toBe(page);
     expect(queries.stepLog).toHaveBeenCalledWith('proj-1', 'plan', 'a-1', { tail: undefined, from: undefined });
     await controller.stepLog('proj-1', 'plan', {});
     expect(queries.stepLog).toHaveBeenLastCalledWith('proj-1', 'plan', null, { tail: undefined, from: undefined });

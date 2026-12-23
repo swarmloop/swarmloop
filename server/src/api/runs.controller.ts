@@ -1,13 +1,14 @@
 import { PERSON_RESUME } from '../pipeline/commands/resume-sender';
 import type { ConversationView } from '../contract/backlog/plan-chat';
 import type { RunBriefView } from '../contract/views/run-brief';
-import { Body, Controller, Delete, Get, Header, Headers, Param, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Post, Query, Res } from '@nestjs/common';
 import {
   AddProjectBody,
   AnswersBody,
   CreateRunBody,
   DocumentView,
   FlowView,
+  LogPage,
   ProjectsView,
   RemovedRunView,
   ReplayBody,
@@ -92,17 +93,12 @@ export class RunsController {
   }
 
   @Get('runs/:key/steps/:step/log')
-  @Header('Content-Type', 'text/plain; charset=utf-8')
-  async stepLog(
+  stepLog(
     @Param('key', input(keyParam)) key: string,
     @Param('step', input(stepParam)) step: string,
     @Query(input(logQuery)) { attempt, before, size, command }: Record<string, string | undefined>,
-    @Res({ passthrough: true }) response?: { setHeader(name: string, value: string): void },
-  ): Promise<string> {
-    const { text, length, from } = await this.queries.stepLog(key, step, attempt || null, { before, size, command });
-    response?.setHeader('X-Log-Length', String(length));
-    response?.setHeader('X-Log-From', String(from));
-    return text;
+  ): Promise<LogPage> {
+    return this.queries.stepLog(key, step, attempt || null, { before, size, command });
   }
 
   @Get('runs/:key/steps/:step/transcript')

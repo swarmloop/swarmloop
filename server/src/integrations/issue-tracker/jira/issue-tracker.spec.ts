@@ -164,7 +164,7 @@ describe('JiraIssueTracker for a person', () => {
     await app.catalog.save('confluence', 'ann', form(wiki, ANN));
     wiki.requests.length = 0;
     const { bundle } = await trackerFor({}).fetch('PROJ-1', '/tmp/run-a', 'ann');
-    expect(bundle.confluence.map((page) => page.title)).toEqual(['Design']);
+    expect(bundle.pages.map((page) => page.title)).toEqual(['Design']);
     expect(wiki.authorizations('/wiki/rest/api/content')).toEqual([basic(ANN)]);
   });
 
@@ -176,7 +176,7 @@ describe('JiraIssueTracker for a person', () => {
     try {
       await app.catalog.save('jira', 'bob', form(own, ANN));
       const { bundle } = await trackerFor({}).fetch('PROJ-2', '/tmp/run-b', 'bob');
-      expect(bundle.confluence.map((page) => page.title)).toEqual(['Design']);
+      expect(bundle.pages.map((page) => page.title)).toEqual(['Design']);
       expect(own.authorizations('/wiki/rest/api/content')).toEqual([basic(ANN)]);
     } finally {
       await own.close();

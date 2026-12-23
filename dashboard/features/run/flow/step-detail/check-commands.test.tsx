@@ -55,7 +55,7 @@ function list(commands: CheckCommandView[], files = runFilesView()) {
 }
 
 beforeEach(() => {
-  vi.mocked(getRunLogPage).mockResolvedValue({ text: 'all green\n', from: 0, length: 0 });
+  vi.mocked(getRunLogPage).mockResolvedValue({ text: 'all green\n', from: 0, length: 0, messages: [] });
 });
 
 describe('CheckCommands', () => {

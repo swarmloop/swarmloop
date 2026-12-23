@@ -5,6 +5,7 @@ import { MarkdownBody } from '../../../../components/ui/markdown-body';
 import type { CheckCommandView, StepView } from '@contract/api';
 import type { InterruptionNote } from '@contract/states/interruption';
 import type { PlanRevision } from '@contract/backlog/plan-chat';
+import type { LogMessage } from '@contract/readable-log/readable-log';
 import type { StepEvent } from '@contract/steps/step-events';
 import { PlanRevisionContext } from '../../conversation/entries/revision-marks';
 import type { AgentRole } from '../../transcript/cards/agent-card';
@@ -63,7 +64,7 @@ export function StepDocuments({
   step: string;
   /** The run's old files were removed: the full transcript and the resource samples are gone. */
   filesRemoved: boolean;
-  logs: string;
+  logs: LogMessage[];
   document: string;
   /** The role and tier of the step's agent, from its descriptor. */
   role?: AgentRole | null;
@@ -93,7 +94,7 @@ export function StepDocuments({
         now={now}
         restarted={restarted}
       />
-      {legacy && logs ? <LegacyLog logs={logs} /> : null}
+      {legacy && logs.length > 0 ? <LegacyLog messages={logs} /> : null}
       {document ? <MarkdownBody text={document} /> : null}
       {legacy ? <LegacyDocuments runKey={runKey} visit={visit} commands={commands !== undefined} /> : null}
     </PlanRevisionContext.Provider>

@@ -174,17 +174,17 @@ describe('the busy mark of the reads in flight', () => {
     expect(busy()).toBeNull();
   });
 
-  it('is on while runLogPage reads the text of its answer, and off once the text is read', async () => {
+  it('is on while runLogPage reads its answer, and off once the page is read', async () => {
     const hold = holdFetch();
     const reading = Promise.withResolvers<void>();
-    const text = Promise.withResolvers<string>();
+    const page = Promise.withResolvers<unknown>();
     const call = runLogPage('proj-1', 'implement');
 
     hold.resolve(
       Object.assign(new Response(''), {
-        text: () => {
+        json: () => {
           reading.resolve();
-          return text.promise;
+          return page.promise;
         },
       }),
     );
@@ -192,28 +192,30 @@ describe('the busy mark of the reads in flight', () => {
     await reading.promise;
     expect(busy()).toBe('true');
 
-    text.resolve('raw log');
+    page.resolve({ text: 'raw log', from: 0, length: 7, messages: [] });
 
     await expect(call).resolves.toMatchObject({ text: 'raw log' });
     expect(busy()).toBeNull();
   });
 });
 
-function answer(status: number, body = ''): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn().mockResolvedValue(new Response(body, { status }));
+const PAGE = { text: 'raw log', from: 0, length: 7, messages: [] };
+
+function answer(status: number, body: unknown = PAGE): ReturnType<typeof vi.fn> {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
 
 describe('the log request', () => {
   it('reads the log through the API', async () => {
-    const fetchMock = answer(200, 'raw log');
+    const fetchMock = answer(200);
     await expect(runLogPage('proj-1', 'implement')).resolves.toMatchObject({ text: 'raw log' });
     expect(fetchMock.mock.calls[0][0]).toBe('/swarmloop-api/runs/proj-1/steps/implement/log');
   });
 
   it('adds the attempt and encodes every part', async () => {
-    const fetchMock = answer(200, '');
+    const fetchMock = answer(200);
     await runLogPage('../x', 'a/b', 'id&1');
     expect(fetchMock.mock.calls[0][0]).toBe('/swarmloop-api/runs/..%2Fx/steps/a%2Fb/log?attempt=id%261');
   });
@@ -230,7 +232,7 @@ describe('the log request', () => {
   });
 
   it('adds before and size to the query', async () => {
-    const fetchMock = answer(200, '');
+    const fetchMock = answer(200);
     await runLogPage('proj-1', 'implement', 'att-1', { before: 4096, size: 2048 });
     expect(fetchMock.mock.calls[0][0]).toBe(
       '/swarmloop-api/runs/proj-1/steps/implement/log?attempt=att-1&before=4096&size=2048',
@@ -238,7 +240,7 @@ describe('the log request', () => {
   });
 
   it('sends a before of 0', async () => {
-    const fetchMock = answer(200, '');
+    const fetchMock = answer(200);
     await runLogPage('proj-1', 'implement', undefined, { before: 0 });
     expect(fetchMock.mock.calls[0][0]).toBe('/swarmloop-api/runs/proj-1/steps/implement/log?before=0');
   });
@@ -250,22 +252,16 @@ describe('the log request', () => {
 });
 
 describe('runLogPage', () => {
-  it('reads the text, where it starts and where the whole log ends, for a check command', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(new Response('b\nc\n', { headers: { 'X-Log-Length': '1234', 'X-Log-From': '1230' } }));
-    vi.stubGlobal('fetch', fetchMock);
-    await expect(runLogPage('proj-1', 'checks', undefined, { size: 200, command: 2 })).resolves.toEqual({
+  it('reads the text, where it starts, where the whole log ends and the messages, for a check command', async () => {
+    const page = {
       text: 'b\nc\n',
       from: 1230,
       length: 1234,
-    });
+      messages: [{ type: 'note', text: 'b\nc\n', code: null }],
+    };
+    const fetchMock = answer(200, page);
+    await expect(runLogPage('proj-1', 'checks', undefined, { size: 200, command: 2 })).resolves.toEqual(page);
     expect(fetchMock.mock.calls[0][0]).toBe('/swarmloop-api/runs/proj-1/steps/checks/log?size=200&command=2');
-  });
-
-  it('falls back to the whole text when the headers are missing', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('abc')));
-    await expect(runLogPage('proj-1', 'plan')).resolves.toEqual({ text: 'abc', from: 0, length: 3 });
   });
 
   it('answers null when the API refuses', async () => {

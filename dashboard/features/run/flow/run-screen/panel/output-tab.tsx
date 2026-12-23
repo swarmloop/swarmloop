@@ -50,7 +50,7 @@ function StepOutput({
         latest: loaded.facts.latest,
         check,
         recorded: events !== null && events.length > 0,
-        storedText: stored.text,
+        storedMessages: stored.messages,
       })
     : null;
   return (
