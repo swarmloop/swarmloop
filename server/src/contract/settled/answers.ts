@@ -1,3 +1,5 @@
+import type { WaitBudget } from './wait-budget';
+
 /** The part of a response the answers rule reads. */
 export interface AnswerResponse {
   url(): string;
@@ -18,8 +20,14 @@ const LOADS_DATA = new Set(['fetch', 'xhr']);
 const JUDGED_TYPE = /^(text\/|application\/json\b|application\/.*\+json\b)/i;
 const decoder = new TextDecoder();
 
-/** The judged lines of each page's latest watch. A new watch replaces the page's entry. */
-const watches = new WeakMap<AnswerPage, Promise<string | null>[]>();
+/** One request of a watch: its path, and its line once its answer is judged. */
+interface Judged {
+  path: string;
+  line: Promise<string | null>;
+}
+
+/** The judged requests of each page's latest watch. A new watch replaces the page's entry. */
+const watches = new WeakMap<AnswerPage, Judged[]>();
 
 function isEmptyObject(value: unknown): boolean {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length === 0;
@@ -43,9 +51,12 @@ function isJudgedType(contentType: string | undefined): boolean {
   return contentType === undefined || JUDGED_TYPE.test(contentType.trim());
 }
 
-async function judge(response: AnswerResponse): Promise<string | null> {
+function pathOf(response: AnswerResponse): string {
   const url = new URL(response.url());
-  const path = `${url.pathname}${url.search}`;
+  return `${url.pathname}${url.search}`;
+}
+
+async function judge(response: AnswerResponse, path: string): Promise<string | null> {
   const status = response.status();
   if (status >= 400) {
     return `the page's request ${path} answered ${status}`;
@@ -66,18 +77,41 @@ async function judge(response: AnswerResponse): Promise<string | null> {
  * origin when none is given). Each body is read as its answer arrives, so a page that navigates on is still judged.
  */
 export function watchAnswers(page: AnswerPage, origin?: string): void {
-  const judged: Promise<string | null>[] = [];
+  const judged: Judged[] = [];
   watches.set(page, judged);
   page.on('response', (response) => {
     const appOrigin = origin ?? new URL(page.url()).origin;
     if (new URL(response.url()).origin === appOrigin && LOADS_DATA.has(response.request().resourceType())) {
-      judged.push(judge(response));
+      const path = pathOf(response);
+      judged.push({ path, line: judge(response, path) });
     }
   });
 }
 
-/** One line for each request of the page's watch that answered 400 or more, or empty, in arrival order. */
-export async function answerFailures(page: AnswerPage): Promise<string[]> {
+/** Stands for an answer that was still being read when the budget ran out. */
+const UNREAD = Symbol('unread');
+
+/**
+ * One line for each request of the page's watch that answered 400 or more, or empty, in arrival order. With a budget,
+ * the answers are read for what it leaves; each request still unread then gives a line of its own, after the others.
+ */
+export async function answerFailures(page: AnswerPage, budget?: WaitBudget): Promise<string[]> {
   const judged = watches.get(page) ?? [];
-  return (await Promise.all(judged)).filter((line): line is string => line !== null);
+  if (!budget) {
+    return (await Promise.all(judged.map(({ line }) => line))).filter((line): line is string => line !== null);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const ranOut = new Promise<typeof UNREAD>((resolve) => {
+    timer = setTimeout(() => resolve(UNREAD), budget.leftMs());
+  });
+  try {
+    const read = await Promise.all(judged.map(({ line }) => Promise.race([line, ranOut])));
+    const lines = read.filter((line): line is string => line !== null && line !== UNREAD);
+    const unread = judged
+      .filter((_, index) => read[index] === UNREAD)
+      .map(({ path }) => `the page's request ${path} had not finished answering after ${budget.limitMs / 1000} s`);
+    return [...lines, ...unread];
+  } finally {
+    clearTimeout(timer);
+  }
 }

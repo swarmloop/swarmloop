@@ -1,4 +1,6 @@
 import { answerFailures, watchAnswers, type AnswerPage, type AnswerResponse } from './answers';
+import { startBudget } from './wait-budget';
+import { track } from './waiting-page.spec-helpers';
 
 const ORIGIN = 'http://localhost:3921';
 const GONE = new Error('Target page, context or browser has been closed');
@@ -203,5 +205,45 @@ describe('watchAnswers', () => {
 
   it('gives nothing for a page that has no watch', async () => {
     expect(await answerFailures(pageAt(`${ORIGIN}/`).page)).toEqual([]);
+  });
+});
+
+describe('answerFailures within a budget', () => {
+  /** A response whose body never ends. */
+  function endless(path: string): AnswerResponse {
+    return { ...answer(path, 200, ''), body: () => new Promise<Uint8Array>(() => undefined) };
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('names a request whose body never ends when the budget runs out, after the lines already judged', async () => {
+    const { page, emit } = pageAt(`${ORIGIN}/`);
+    watchAnswers(page, ORIGIN);
+    emit(endless('/api/slow'));
+    emit(answer('/api/gone', 404, ''));
+    const result = track(answerFailures(page, startBudget(15_000)));
+    await jest.advanceTimersByTimeAsync(14_999);
+    expect(result.done()).toBe(false);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(result.value()).toEqual([
+      "the page's request /api/gone answered 404",
+      "the page's request /api/slow had not finished answering after 15 s",
+    ]);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('judges a body that ends in time as without a budget, and leaves no timer pending', async () => {
+    const { page, emit } = pageAt(`${ORIGIN}/`);
+    watchAnswers(page, ORIGIN);
+    emit(answer('/api/runs', 200, ''));
+    emit(answer('/api/ok', 200, '[1]'));
+    expect(await answerFailures(page, startBudget(15_000))).toEqual(["the page's request /api/runs answered empty"]);
+    expect(jest.getTimerCount()).toBe(0);
   });
 });
