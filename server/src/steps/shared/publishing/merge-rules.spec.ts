@@ -5,7 +5,6 @@ type MainTarget = Extract<MergeFacts['target'], { kind: 'main' }>;
 function facts(overrides: Partial<MergeFacts> = {}, gate: Partial<MergeFacts['gate']> = {}): MergeFacts {
   return {
     repository: 'web',
-    behind: false,
     target: main(),
     gate: {
       state: 'open',
@@ -60,8 +59,9 @@ describe('decideMerge', () => {
     expect(decideMerge(facts({}, { mergeability: 'conflicting' }))).toEqual({ kind: 'rebase' });
   });
 
-  it('rebases a request the target reads as behind, though the host calls it clean', () => {
-    expect(decideMerge(facts({ behind: true }))).toEqual({ kind: 'rebase' });
+  it('merges a clean request with no failing checks whatever the target', () => {
+    expect(decideMerge(facts())).toEqual({ kind: 'merge', head: 'h1' });
+    expect(decideMerge(facts({ target: { kind: 'branch' } }))).toEqual({ kind: 'merge', head: 'h1' });
   });
 
   it('names failing checks before pending checks before reviews', () => {
