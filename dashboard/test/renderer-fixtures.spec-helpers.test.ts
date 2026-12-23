@@ -55,6 +55,9 @@ function fakeBrowser(log: Log): Browser {
       },
       bringToFront: () => Promise.resolve(),
       setViewportSize: () => Promise.resolve(),
+      viewportSize: () => null,
+      // The page's own read of its size: not the size gotoAtSize was given, so the sizing goes on to the report's wait.
+      evaluate: () => Promise.resolve({ width: 1280, height: 720 }),
       waitForFunction: () => (log.sizeNeverReported ? new Promise<void>(() => undefined) : Promise.resolve()),
       goto: () => {
         if (log.appFails) return Promise.reject(new Error('net::ERR_CONNECTION_REFUSED'));

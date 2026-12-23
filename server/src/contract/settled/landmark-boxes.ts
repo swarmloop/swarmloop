@@ -1,5 +1,6 @@
 import { BUSY_LIMIT_MS, waitWithinLimit, type WaitingPage } from './busy-marks';
 import { atSize, type PageSize } from './page-size';
+import type { WaitBudget } from './wait-budget';
 
 /**
  * Reads the boxes of the page's landmarks, waits two animation frames, reads them again and tells whether they are the
@@ -23,10 +24,11 @@ export async function landmarksStill(): Promise<boolean> {
 }
 
 /** The layout line when the boxes of the page's landmarks still move after the limit, or null. */
-export function layoutFailure(page: WaitingPage, size?: PageSize): Promise<string | null> {
+export function layoutFailure(page: WaitingPage, size?: PageSize, budget?: WaitBudget): Promise<string | null> {
   return waitWithinLimit(
     page,
     landmarksStill,
     `the page's layout still moves after ${BUSY_LIMIT_MS / 1000} s${atSize(size)}`,
+    budget,
   );
 }

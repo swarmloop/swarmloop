@@ -173,12 +173,14 @@ interface Size {
  * A page that behaves as the failed check's page did: a size is sent only when it differs from the last one sent, and a
  * `goto` leaves the page at 1280x720 whatever was sent. `reportsSent: false` leaves the reported size to the test, and
  * `sendEnds: false` leaves a sent size never acknowledged, and `sendEndsAfterGoto: false` only a size sent after a `goto`.
- * `sentAtGoto` holds the last size sent when each `goto` was called.
+ * `sentAtGoto` holds the last size sent when each `goto` was called. `gotoKeepsSize: true` leaves the page at the size it
+ * had before a `goto`, and `readEnds: false` leaves the page's own read of its size never answered.
  */
 function fakeSizedPage(
   reportsSent = true,
   sendEnds = true,
   sendEndsAfterGoto = true,
+  { gotoKeepsSize = false, readEnds = true }: { gotoKeepsSize?: boolean; readEnds?: boolean } = {},
 ): {
   page: Page;
   sent: Size[];
@@ -206,11 +208,13 @@ function fakeSizedPage(
       const ends = sendEnds && (sendEndsAfterGoto || !navigated);
       return ends ? Promise.resolve() : new Promise<void>(() => undefined);
     },
+    viewportSize: () => last ?? null,
+    evaluate: (read: () => Size) => (readEnds ? Promise.resolve(read()) : new Promise<Size>(() => undefined)),
     goto: (url: string) => {
       navigated = true;
       urls.push(url);
       sentAtGoto.push(last);
-      report(1280, 720);
+      if (!gotoKeepsSize) report(1280, 720);
       return Promise.resolve(null);
     },
     waitForFunction: <Arg>(predicate: (arg: Arg) => boolean, arg: Arg) =>
@@ -304,6 +308,29 @@ describe('gotoAtSize', () => {
     const sizing = sizingAfterNavigation(fake.page, performance.now());
     expect(sizing?.finished).toBe(false);
     expect(sizing?.stage).toBe('sending the size');
+  });
+
+  it('sends no size after a load that kept the size, and is done at once', async () => {
+    const fake = fakeSizedPage(true, true, true, { gotoKeepsSize: true });
+    await gotoAtSize(fake.page, '/runs', { width: 390, height: 844 });
+    expect(fake.sent).toEqual([{ width: 390, height: 844 }]);
+    expect(sizingAfterNavigation(fake.page, performance.now())?.finished).toBe(true);
+  });
+
+  it('sends the size before the navigation once, with no size beside it, when it differs from the last one sent', async () => {
+    const fake = fakeSizedPage(true, true, true, { gotoKeepsSize: true });
+    await gotoAtSize(fake.page, '/runs', { width: 390, height: 844 });
+    expect(fake.sentAtGoto).toEqual([{ width: 390, height: 844 }]);
+    expect(fake.sent).toHaveLength(1);
+  });
+
+  it("records a sizing after the navigation that stands reading the page's size when the read never answers", async () => {
+    const fake = fakeSizedPage(true, true, true, { readEnds: false });
+    void gotoAtSize(fake.page, '/runs', { width: 390, height: 844 });
+    await settle();
+    const sizing = sizingAfterNavigation(fake.page, performance.now() + 1000);
+    expect(sizing?.finished).toBe(false);
+    expect(sizing?.stage).toBe("reading the page's size");
   });
 
   it('records no sizing after the navigation for a page that was never sized', () => {
