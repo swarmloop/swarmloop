@@ -38,9 +38,9 @@ interface FakeOptions {
   missingSelector?: string;
   /** The answers the app page gets while it opens. */
   answers?: { path: string; status: number; body: string; type?: string }[];
-  /** The app page still shows a loading state when the wait for it runs out. */
+  /** The page, an app page or a drawing, still shows a loading state when the wait for it runs out. */
   stillLoading?: boolean;
-  /** The boxes of the app page's landmarks still move when the wait for them runs out. */
+  /** The boxes of an app page's landmarks still move when the wait for them runs out. A drawing is not waited for. */
   layoutMoves?: boolean;
 }
 
@@ -326,7 +326,7 @@ describe('RendererClient', () => {
       expect(existsSync(join(dir, 'out', 'desktop.png'))).toBe(false);
     });
 
-    it('does not wait for the layout of a mockup', async () => {
+    it('does not wait for the layout of a drawing', async () => {
       const { client, dir } = setup({ layoutMoves: true });
       const htmlFile = join(dir, 'page.html');
       writeFileSync(htmlFile, '<h1>Overview</h1>');
@@ -342,28 +342,42 @@ describe('RendererClient', () => {
       expect(result.log).not.toContain('font did not load');
     });
 
-    it('waits for the loading to end before the picture, for an app page only', async () => {
+    it('waits for the loading to end before the picture, for an app page and a drawing', async () => {
       const page = setup();
       await page.client.render({ ...app(page.dir), sizes: sizes(page.dir).slice(0, 1) });
       expect(page.fake.seen.events.filter((event) => event !== 'page closed')).toEqual([
         'waited for loading to end',
         'screenshot',
       ]);
-      const mockup = setup({ stillLoading: true });
-      const htmlFile = join(mockup.dir, 'page.html');
+      const drawing = setup();
+      const htmlFile = join(drawing.dir, 'page.html');
       writeFileSync(htmlFile, '<h1>Overview</h1>');
-      expect((await mockup.client.render({ ...app(mockup.dir), source: { htmlFile } })).ok).toBe(true);
+      await drawing.client.render({ ...app(drawing.dir), sizes: sizes(drawing.dir).slice(0, 1), source: { htmlFile } });
+      expect(drawing.fake.seen.events.filter((event) => event !== 'page closed')).toEqual([
+        'waited for loading to end',
+        'screenshot',
+      ]);
     });
 
-    it('opens an app page when the network is idle and sets a mockup when it loads', async () => {
+    it('fails a drawing that still shows a loading state and writes no picture', async () => {
+      const { client, fake, dir } = setup({ stillLoading: true });
+      const htmlFile = join(dir, 'page.html');
+      writeFileSync(htmlFile, '<h1>Overview</h1>');
+      const result = await client.render({ ...app(dir), source: { htmlFile } });
+      expect(result.ok).toBe(false);
+      expect(result.log).toContain('the page still shows a loading state');
+      expect(fake.seen.events).not.toContain('screenshot');
+    });
+
+    it('opens an app page when the network is idle and a drawing when it loads', async () => {
       const page = setup();
       await page.client.render(app(page.dir));
       expect(page.fake.seen.waits).toEqual(['networkidle', 'networkidle']);
-      const mockup = setup();
-      const htmlFile = join(mockup.dir, 'page.html');
+      const drawing = setup();
+      const htmlFile = join(drawing.dir, 'page.html');
       writeFileSync(htmlFile, '<h1>Overview</h1>');
-      await mockup.client.render({ ...app(mockup.dir), source: { htmlFile } });
-      expect(mockup.fake.seen.waits).toEqual(['load', 'load']);
+      await drawing.client.render({ ...app(drawing.dir), source: { htmlFile } });
+      expect(drawing.fake.seen.waits).toEqual(['load', 'load']);
     });
   });
 
