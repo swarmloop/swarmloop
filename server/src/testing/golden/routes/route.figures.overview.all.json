@@ -1,0 +1,2780 @@
+{
+  "facts": {
+    "epicInTasks": null,
+    "firstTry": {
+      "allTimeOneIn": 1,
+      "firstTry": 1,
+      "merged": 1
+    },
+    "priciestEpic": null
+  },
+  "milestones": [
+    {
+      "backlog": "swarmloop",
+      "blocked": 1,
+      "cost": {
+        "plannerUsd": 0.25,
+        "tasksUsd": 1.7599999999999998,
+        "usd": 2.01
+      },
+      "merged": 0,
+      "number": 2,
+      "percent": 0,
+      "running": 2,
+      "title": "Milestone 2",
+      "total": 3,
+      "upNext": [],
+      "waiting": 0
+    }
+  ],
+  "money": {
+    "backlogPlanner": 0.25,
+    "code": 1.26,
+    "planning": 0,
+    "reviewers": 0.92
+  },
+  "period": {
+    "buckets": [
+      {
+        "future": false,
+        "label": "31 Dec",
+        "merged": 0,
+        "start": "2025-12-31T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "1 Jan",
+        "merged": 0,
+        "start": "2026-01-01T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "2 Jan",
+        "merged": 0,
+        "start": "2026-01-02T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "3 Jan",
+        "merged": 0,
+        "start": "2026-01-03T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "4 Jan",
+        "merged": 0,
+        "start": "2026-01-04T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "5 Jan",
+        "merged": 0,
+        "start": "2026-01-05T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "6 Jan",
+        "merged": 0,
+        "start": "2026-01-06T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "7 Jan",
+        "merged": 0,
+        "start": "2026-01-07T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "8 Jan",
+        "merged": 0,
+        "start": "2026-01-08T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "9 Jan",
+        "merged": 0,
+        "start": "2026-01-09T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "10 Jan",
+        "merged": 0,
+        "start": "2026-01-10T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "11 Jan",
+        "merged": 0,
+        "start": "2026-01-11T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "12 Jan",
+        "merged": 0,
+        "start": "2026-01-12T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "13 Jan",
+        "merged": 0,
+        "start": "2026-01-13T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "14 Jan",
+        "merged": 0,
+        "start": "2026-01-14T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "15 Jan",
+        "merged": 0,
+        "start": "2026-01-15T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "16 Jan",
+        "merged": 0,
+        "start": "2026-01-16T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "17 Jan",
+        "merged": 0,
+        "start": "2026-01-17T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "18 Jan",
+        "merged": 0,
+        "start": "2026-01-18T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "19 Jan",
+        "merged": 0,
+        "start": "2026-01-19T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "20 Jan",
+        "merged": 0,
+        "start": "2026-01-20T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "21 Jan",
+        "merged": 0,
+        "start": "2026-01-21T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "22 Jan",
+        "merged": 0,
+        "start": "2026-01-22T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "23 Jan",
+        "merged": 0,
+        "start": "2026-01-23T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "24 Jan",
+        "merged": 0,
+        "start": "2026-01-24T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "25 Jan",
+        "merged": 0,
+        "start": "2026-01-25T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "26 Jan",
+        "merged": 0,
+        "start": "2026-01-26T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "27 Jan",
+        "merged": 0,
+        "start": "2026-01-27T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "28 Jan",
+        "merged": 0,
+        "start": "2026-01-28T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "29 Jan",
+        "merged": 0,
+        "start": "2026-01-29T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "30 Jan",
+        "merged": 0,
+        "start": "2026-01-30T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "31 Jan",
+        "merged": 0,
+        "start": "2026-01-31T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "1 Feb",
+        "merged": 0,
+        "start": "2026-02-01T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "2 Feb",
+        "merged": 0,
+        "start": "2026-02-02T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "3 Feb",
+        "merged": 0,
+        "start": "2026-02-03T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "4 Feb",
+        "merged": 0,
+        "start": "2026-02-04T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "5 Feb",
+        "merged": 0,
+        "start": "2026-02-05T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "6 Feb",
+        "merged": 0,
+        "start": "2026-02-06T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "7 Feb",
+        "merged": 0,
+        "start": "2026-02-07T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "8 Feb",
+        "merged": 0,
+        "start": "2026-02-08T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "9 Feb",
+        "merged": 0,
+        "start": "2026-02-09T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "10 Feb",
+        "merged": 0,
+        "start": "2026-02-10T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "11 Feb",
+        "merged": 0,
+        "start": "2026-02-11T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "12 Feb",
+        "merged": 0,
+        "start": "2026-02-12T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "13 Feb",
+        "merged": 0,
+        "start": "2026-02-13T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "14 Feb",
+        "merged": 0,
+        "start": "2026-02-14T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "15 Feb",
+        "merged": 0,
+        "start": "2026-02-15T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "16 Feb",
+        "merged": 0,
+        "start": "2026-02-16T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "17 Feb",
+        "merged": 0,
+        "start": "2026-02-17T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "18 Feb",
+        "merged": 0,
+        "start": "2026-02-18T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "19 Feb",
+        "merged": 0,
+        "start": "2026-02-19T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "20 Feb",
+        "merged": 0,
+        "start": "2026-02-20T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "21 Feb",
+        "merged": 0,
+        "start": "2026-02-21T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "22 Feb",
+        "merged": 0,
+        "start": "2026-02-22T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "23 Feb",
+        "merged": 0,
+        "start": "2026-02-23T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "24 Feb",
+        "merged": 0,
+        "start": "2026-02-24T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "25 Feb",
+        "merged": 0,
+        "start": "2026-02-25T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "26 Feb",
+        "merged": 0,
+        "start": "2026-02-26T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "27 Feb",
+        "merged": 0,
+        "start": "2026-02-27T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "28 Feb",
+        "merged": 0,
+        "start": "2026-02-28T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "1 Mar",
+        "merged": 0,
+        "start": "2026-03-01T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "2 Mar",
+        "merged": 0,
+        "start": "2026-03-02T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "3 Mar",
+        "merged": 0,
+        "start": "2026-03-03T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "4 Mar",
+        "merged": 0,
+        "start": "2026-03-04T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "5 Mar",
+        "merged": 0,
+        "start": "2026-03-05T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "6 Mar",
+        "merged": 0,
+        "start": "2026-03-06T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "7 Mar",
+        "merged": 0,
+        "start": "2026-03-07T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "8 Mar",
+        "merged": 0,
+        "start": "2026-03-08T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "9 Mar",
+        "merged": 0,
+        "start": "2026-03-09T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "10 Mar",
+        "merged": 0,
+        "start": "2026-03-10T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "11 Mar",
+        "merged": 0,
+        "start": "2026-03-11T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "12 Mar",
+        "merged": 0,
+        "start": "2026-03-12T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "13 Mar",
+        "merged": 0,
+        "start": "2026-03-13T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "14 Mar",
+        "merged": 0,
+        "start": "2026-03-14T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "15 Mar",
+        "merged": 0,
+        "start": "2026-03-15T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "16 Mar",
+        "merged": 0,
+        "start": "2026-03-16T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "17 Mar",
+        "merged": 0,
+        "start": "2026-03-17T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "18 Mar",
+        "merged": 0,
+        "start": "2026-03-18T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "19 Mar",
+        "merged": 0,
+        "start": "2026-03-19T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "20 Mar",
+        "merged": 0,
+        "start": "2026-03-20T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "21 Mar",
+        "merged": 0,
+        "start": "2026-03-21T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "22 Mar",
+        "merged": 0,
+        "start": "2026-03-22T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "23 Mar",
+        "merged": 0,
+        "start": "2026-03-23T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "24 Mar",
+        "merged": 0,
+        "start": "2026-03-24T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "25 Mar",
+        "merged": 0,
+        "start": "2026-03-25T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "26 Mar",
+        "merged": 0,
+        "start": "2026-03-26T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "27 Mar",
+        "merged": 0,
+        "start": "2026-03-27T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "28 Mar",
+        "merged": 0,
+        "start": "2026-03-28T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "29 Mar",
+        "merged": 0,
+        "start": "2026-03-29T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "30 Mar",
+        "merged": 0,
+        "start": "2026-03-30T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "31 Mar",
+        "merged": 0,
+        "start": "2026-03-31T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "1 Apr",
+        "merged": 0,
+        "start": "2026-04-01T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "2 Apr",
+        "merged": 0,
+        "start": "2026-04-02T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "3 Apr",
+        "merged": 0,
+        "start": "2026-04-03T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "4 Apr",
+        "merged": 0,
+        "start": "2026-04-04T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "5 Apr",
+        "merged": 0,
+        "start": "2026-04-05T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "6 Apr",
+        "merged": 0,
+        "start": "2026-04-06T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "7 Apr",
+        "merged": 0,
+        "start": "2026-04-07T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "8 Apr",
+        "merged": 0,
+        "start": "2026-04-08T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "9 Apr",
+        "merged": 0,
+        "start": "2026-04-09T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "10 Apr",
+        "merged": 0,
+        "start": "2026-04-10T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "11 Apr",
+        "merged": 0,
+        "start": "2026-04-11T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "12 Apr",
+        "merged": 0,
+        "start": "2026-04-12T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "13 Apr",
+        "merged": 0,
+        "start": "2026-04-13T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "14 Apr",
+        "merged": 0,
+        "start": "2026-04-14T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "15 Apr",
+        "merged": 0,
+        "start": "2026-04-15T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "16 Apr",
+        "merged": 0,
+        "start": "2026-04-16T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "17 Apr",
+        "merged": 0,
+        "start": "2026-04-17T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "18 Apr",
+        "merged": 0,
+        "start": "2026-04-18T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "19 Apr",
+        "merged": 0,
+        "start": "2026-04-19T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "20 Apr",
+        "merged": 0,
+        "start": "2026-04-20T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "21 Apr",
+        "merged": 0,
+        "start": "2026-04-21T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "22 Apr",
+        "merged": 0,
+        "start": "2026-04-22T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "23 Apr",
+        "merged": 0,
+        "start": "2026-04-23T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "24 Apr",
+        "merged": 0,
+        "start": "2026-04-24T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "25 Apr",
+        "merged": 0,
+        "start": "2026-04-25T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "26 Apr",
+        "merged": 0,
+        "start": "2026-04-26T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "27 Apr",
+        "merged": 0,
+        "start": "2026-04-27T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "28 Apr",
+        "merged": 0,
+        "start": "2026-04-28T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "29 Apr",
+        "merged": 0,
+        "start": "2026-04-29T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "30 Apr",
+        "merged": 0,
+        "start": "2026-04-30T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "1 May",
+        "merged": 0,
+        "start": "2026-05-01T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "2 May",
+        "merged": 0,
+        "start": "2026-05-02T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "3 May",
+        "merged": 0,
+        "start": "2026-05-03T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "4 May",
+        "merged": 0,
+        "start": "2026-05-04T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "5 May",
+        "merged": 0,
+        "start": "2026-05-05T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "6 May",
+        "merged": 0,
+        "start": "2026-05-06T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "7 May",
+        "merged": 0,
+        "start": "2026-05-07T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "8 May",
+        "merged": 0,
+        "start": "2026-05-08T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "9 May",
+        "merged": 0,
+        "start": "2026-05-09T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "10 May",
+        "merged": 0,
+        "start": "2026-05-10T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "11 May",
+        "merged": 0,
+        "start": "2026-05-11T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "12 May",
+        "merged": 0,
+        "start": "2026-05-12T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "13 May",
+        "merged": 0,
+        "start": "2026-05-13T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "14 May",
+        "merged": 0,
+        "start": "2026-05-14T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "15 May",
+        "merged": 0,
+        "start": "2026-05-15T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "16 May",
+        "merged": 0,
+        "start": "2026-05-16T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "17 May",
+        "merged": 0,
+        "start": "2026-05-17T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "18 May",
+        "merged": 0,
+        "start": "2026-05-18T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "19 May",
+        "merged": 0,
+        "start": "2026-05-19T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "20 May",
+        "merged": 0,
+        "start": "2026-05-20T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "21 May",
+        "merged": 0,
+        "start": "2026-05-21T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "22 May",
+        "merged": 0,
+        "start": "2026-05-22T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "23 May",
+        "merged": 0,
+        "start": "2026-05-23T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "24 May",
+        "merged": 0,
+        "start": "2026-05-24T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "25 May",
+        "merged": 0,
+        "start": "2026-05-25T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "26 May",
+        "merged": 0,
+        "start": "2026-05-26T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "27 May",
+        "merged": 0,
+        "start": "2026-05-27T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "28 May",
+        "merged": 0,
+        "start": "2026-05-28T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "29 May",
+        "merged": 0,
+        "start": "2026-05-29T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "30 May",
+        "merged": 0,
+        "start": "2026-05-30T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "31 May",
+        "merged": 0,
+        "start": "2026-05-31T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "1 Jun",
+        "merged": 0,
+        "start": "2026-06-01T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "2 Jun",
+        "merged": 0,
+        "start": "2026-06-02T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "3 Jun",
+        "merged": 0,
+        "start": "2026-06-03T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "4 Jun",
+        "merged": 0,
+        "start": "2026-06-04T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "5 Jun",
+        "merged": 0,
+        "start": "2026-06-05T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "6 Jun",
+        "merged": 0,
+        "start": "2026-06-06T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "7 Jun",
+        "merged": 0,
+        "start": "2026-06-07T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "8 Jun",
+        "merged": 0,
+        "start": "2026-06-08T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "9 Jun",
+        "merged": 0,
+        "start": "2026-06-09T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "10 Jun",
+        "merged": 0,
+        "start": "2026-06-10T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "11 Jun",
+        "merged": 0,
+        "start": "2026-06-11T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "12 Jun",
+        "merged": 0,
+        "start": "2026-06-12T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "13 Jun",
+        "merged": 0,
+        "start": "2026-06-13T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "14 Jun",
+        "merged": 0,
+        "start": "2026-06-14T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "15 Jun",
+        "merged": 0,
+        "start": "2026-06-15T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "16 Jun",
+        "merged": 0,
+        "start": "2026-06-16T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "17 Jun",
+        "merged": 0,
+        "start": "2026-06-17T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "18 Jun",
+        "merged": 0,
+        "start": "2026-06-18T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "19 Jun",
+        "merged": 0,
+        "start": "2026-06-19T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "20 Jun",
+        "merged": 0,
+        "start": "2026-06-20T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "21 Jun",
+        "merged": 0,
+        "start": "2026-06-21T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "22 Jun",
+        "merged": 0,
+        "start": "2026-06-22T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "23 Jun",
+        "merged": 0,
+        "start": "2026-06-23T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "24 Jun",
+        "merged": 0,
+        "start": "2026-06-24T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "25 Jun",
+        "merged": 0,
+        "start": "2026-06-25T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "26 Jun",
+        "merged": 0,
+        "start": "2026-06-26T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "27 Jun",
+        "merged": 0,
+        "start": "2026-06-27T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "28 Jun",
+        "merged": 0,
+        "start": "2026-06-28T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "29 Jun",
+        "merged": 0,
+        "start": "2026-06-29T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "30 Jun",
+        "merged": 0,
+        "start": "2026-06-30T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "1 Jul",
+        "merged": 0,
+        "start": "2026-07-01T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "2 Jul",
+        "merged": 0,
+        "start": "2026-07-02T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "3 Jul",
+        "merged": 0,
+        "start": "2026-07-03T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "4 Jul",
+        "merged": 0,
+        "start": "2026-07-04T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "5 Jul",
+        "merged": 0,
+        "start": "2026-07-05T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "6 Jul",
+        "merged": 0,
+        "start": "2026-07-06T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "7 Jul",
+        "merged": 0,
+        "start": "2026-07-07T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "8 Jul",
+        "merged": 0,
+        "start": "2026-07-08T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "9 Jul",
+        "merged": 0,
+        "start": "2026-07-09T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "10 Jul",
+        "merged": 0,
+        "start": "2026-07-10T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "11 Jul",
+        "merged": 0,
+        "start": "2026-07-11T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "12 Jul",
+        "merged": 0,
+        "start": "2026-07-12T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "13 Jul",
+        "merged": 0,
+        "start": "2026-07-13T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "14 Jul",
+        "merged": 0,
+        "start": "2026-07-14T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "15 Jul",
+        "merged": 0,
+        "start": "2026-07-15T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "16 Jul",
+        "merged": 0,
+        "start": "2026-07-16T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "17 Jul",
+        "merged": 0,
+        "start": "2026-07-17T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "18 Jul",
+        "merged": 0,
+        "start": "2026-07-18T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "19 Jul",
+        "merged": 0,
+        "start": "2026-07-19T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "20 Jul",
+        "merged": 0,
+        "start": "2026-07-20T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "21 Jul",
+        "merged": 0,
+        "start": "2026-07-21T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "22 Jul",
+        "merged": 0,
+        "start": "2026-07-22T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "23 Jul",
+        "merged": 0,
+        "start": "2026-07-23T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "24 Jul",
+        "merged": 0,
+        "start": "2026-07-24T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "25 Jul",
+        "merged": 0,
+        "start": "2026-07-25T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "26 Jul",
+        "merged": 0,
+        "start": "2026-07-26T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "27 Jul",
+        "merged": 0,
+        "start": "2026-07-27T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "28 Jul",
+        "merged": 0,
+        "start": "2026-07-28T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "29 Jul",
+        "merged": 0,
+        "start": "2026-07-29T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "30 Jul",
+        "merged": 0,
+        "start": "2026-07-30T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "31 Jul",
+        "merged": 0,
+        "start": "2026-07-31T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "1 Aug",
+        "merged": 0,
+        "start": "2026-08-01T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "2 Aug",
+        "merged": 0,
+        "start": "2026-08-02T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "3 Aug",
+        "merged": 0,
+        "start": "2026-08-03T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "4 Aug",
+        "merged": 0,
+        "start": "2026-08-04T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "5 Aug",
+        "merged": 0,
+        "start": "2026-08-05T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "6 Aug",
+        "merged": 0,
+        "start": "2026-08-06T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "7 Aug",
+        "merged": 0,
+        "start": "2026-08-07T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "8 Aug",
+        "merged": 0,
+        "start": "2026-08-08T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "9 Aug",
+        "merged": 0,
+        "start": "2026-08-09T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "10 Aug",
+        "merged": 0,
+        "start": "2026-08-10T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "11 Aug",
+        "merged": 0,
+        "start": "2026-08-11T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "12 Aug",
+        "merged": 0,
+        "start": "2026-08-12T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "13 Aug",
+        "merged": 0,
+        "start": "2026-08-13T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "14 Aug",
+        "merged": 0,
+        "start": "2026-08-14T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "15 Aug",
+        "merged": 0,
+        "start": "2026-08-15T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "16 Aug",
+        "merged": 0,
+        "start": "2026-08-16T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "17 Aug",
+        "merged": 0,
+        "start": "2026-08-17T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "18 Aug",
+        "merged": 0,
+        "start": "2026-08-18T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "19 Aug",
+        "merged": 0,
+        "start": "2026-08-19T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "20 Aug",
+        "merged": 0,
+        "start": "2026-08-20T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "21 Aug",
+        "merged": 0,
+        "start": "2026-08-21T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "22 Aug",
+        "merged": 0,
+        "start": "2026-08-22T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "23 Aug",
+        "merged": 0,
+        "start": "2026-08-23T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "24 Aug",
+        "merged": 0,
+        "start": "2026-08-24T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "25 Aug",
+        "merged": 0,
+        "start": "2026-08-25T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "26 Aug",
+        "merged": 0,
+        "start": "2026-08-26T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "27 Aug",
+        "merged": 0,
+        "start": "2026-08-27T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "28 Aug",
+        "merged": 0,
+        "start": "2026-08-28T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "29 Aug",
+        "merged": 0,
+        "start": "2026-08-29T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "30 Aug",
+        "merged": 0,
+        "start": "2026-08-30T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "31 Aug",
+        "merged": 0,
+        "start": "2026-08-31T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "1 Sep",
+        "merged": 0,
+        "start": "2026-09-01T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "2 Sep",
+        "merged": 0,
+        "start": "2026-09-02T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "3 Sep",
+        "merged": 0,
+        "start": "2026-09-03T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "4 Sep",
+        "merged": 0,
+        "start": "2026-09-04T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "5 Sep",
+        "merged": 0,
+        "start": "2026-09-05T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "6 Sep",
+        "merged": 0,
+        "start": "2026-09-06T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "7 Sep",
+        "merged": 0,
+        "start": "2026-09-07T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "8 Sep",
+        "merged": 0,
+        "start": "2026-09-08T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "9 Sep",
+        "merged": 0,
+        "start": "2026-09-09T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "10 Sep",
+        "merged": 0,
+        "start": "2026-09-10T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "11 Sep",
+        "merged": 0,
+        "start": "2026-09-11T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "12 Sep",
+        "merged": 0,
+        "start": "2026-09-12T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "13 Sep",
+        "merged": 0,
+        "start": "2026-09-13T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "14 Sep",
+        "merged": 0,
+        "start": "2026-09-14T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "15 Sep",
+        "merged": 0,
+        "start": "2026-09-15T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "16 Sep",
+        "merged": 0,
+        "start": "2026-09-16T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "17 Sep",
+        "merged": 0,
+        "start": "2026-09-17T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "18 Sep",
+        "merged": 0,
+        "start": "2026-09-18T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "19 Sep",
+        "merged": 0,
+        "start": "2026-09-19T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "20 Sep",
+        "merged": 0,
+        "start": "2026-09-20T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "21 Sep",
+        "merged": 0,
+        "start": "2026-09-21T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "22 Sep",
+        "merged": 0,
+        "start": "2026-09-22T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "23 Sep",
+        "merged": 0,
+        "start": "2026-09-23T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "24 Sep",
+        "merged": 0,
+        "start": "2026-09-24T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "25 Sep",
+        "merged": 0,
+        "start": "2026-09-25T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "26 Sep",
+        "merged": 0,
+        "start": "2026-09-26T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "27 Sep",
+        "merged": 0,
+        "start": "2026-09-27T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "28 Sep",
+        "merged": 0,
+        "start": "2026-09-28T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "29 Sep",
+        "merged": 0,
+        "start": "2026-09-29T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "30 Sep",
+        "merged": 0,
+        "start": "2026-09-30T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "1 Oct",
+        "merged": 0,
+        "start": "2026-10-01T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "2 Oct",
+        "merged": 0,
+        "start": "2026-10-02T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "3 Oct",
+        "merged": 0,
+        "start": "2026-10-03T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "4 Oct",
+        "merged": 0,
+        "start": "2026-10-04T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "5 Oct",
+        "merged": 0,
+        "start": "2026-10-05T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "6 Oct",
+        "merged": 0,
+        "start": "2026-10-06T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "7 Oct",
+        "merged": 0,
+        "start": "2026-10-07T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "8 Oct",
+        "merged": 0,
+        "start": "2026-10-08T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "9 Oct",
+        "merged": 0,
+        "start": "2026-10-09T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "10 Oct",
+        "merged": 0,
+        "start": "2026-10-10T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "11 Oct",
+        "merged": 0,
+        "start": "2026-10-11T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "12 Oct",
+        "merged": 0,
+        "start": "2026-10-12T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "13 Oct",
+        "merged": 0,
+        "start": "2026-10-13T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "14 Oct",
+        "merged": 0,
+        "start": "2026-10-14T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "15 Oct",
+        "merged": 0,
+        "start": "2026-10-15T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "16 Oct",
+        "merged": 0,
+        "start": "2026-10-16T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "17 Oct",
+        "merged": 0,
+        "start": "2026-10-17T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "18 Oct",
+        "merged": 0,
+        "start": "2026-10-18T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "19 Oct",
+        "merged": 0,
+        "start": "2026-10-19T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "20 Oct",
+        "merged": 0,
+        "start": "2026-10-20T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "21 Oct",
+        "merged": 0,
+        "start": "2026-10-21T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "22 Oct",
+        "merged": 0,
+        "start": "2026-10-22T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "23 Oct",
+        "merged": 0,
+        "start": "2026-10-23T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "24 Oct",
+        "merged": 0,
+        "start": "2026-10-24T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "25 Oct",
+        "merged": 0,
+        "start": "2026-10-25T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "26 Oct",
+        "merged": 0,
+        "start": "2026-10-26T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "27 Oct",
+        "merged": 0,
+        "start": "2026-10-27T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "28 Oct",
+        "merged": 0,
+        "start": "2026-10-28T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "29 Oct",
+        "merged": 0,
+        "start": "2026-10-29T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "30 Oct",
+        "merged": 0,
+        "start": "2026-10-30T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "31 Oct",
+        "merged": 0,
+        "start": "2026-10-31T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "1 Nov",
+        "merged": 0,
+        "start": "2026-11-01T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "2 Nov",
+        "merged": 0,
+        "start": "2026-11-02T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "3 Nov",
+        "merged": 0,
+        "start": "2026-11-03T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "4 Nov",
+        "merged": 0,
+        "start": "2026-11-04T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "5 Nov",
+        "merged": 0,
+        "start": "2026-11-05T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "6 Nov",
+        "merged": 0,
+        "start": "2026-11-06T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "7 Nov",
+        "merged": 0,
+        "start": "2026-11-07T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "8 Nov",
+        "merged": 0,
+        "start": "2026-11-08T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "9 Nov",
+        "merged": 0,
+        "start": "2026-11-09T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "10 Nov",
+        "merged": 0,
+        "start": "2026-11-10T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "11 Nov",
+        "merged": 0,
+        "start": "2026-11-11T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "12 Nov",
+        "merged": 0,
+        "start": "2026-11-12T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "13 Nov",
+        "merged": 0,
+        "start": "2026-11-13T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "14 Nov",
+        "merged": 0,
+        "start": "2026-11-14T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "15 Nov",
+        "merged": 0,
+        "start": "2026-11-15T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "16 Nov",
+        "merged": 0,
+        "start": "2026-11-16T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "17 Nov",
+        "merged": 0,
+        "start": "2026-11-17T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "18 Nov",
+        "merged": 0,
+        "start": "2026-11-18T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "19 Nov",
+        "merged": 0,
+        "start": "2026-11-19T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "20 Nov",
+        "merged": 0,
+        "start": "2026-11-20T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "21 Nov",
+        "merged": 0,
+        "start": "2026-11-21T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "22 Nov",
+        "merged": 0,
+        "start": "2026-11-22T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "23 Nov",
+        "merged": 0,
+        "start": "2026-11-23T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "24 Nov",
+        "merged": 0,
+        "start": "2026-11-24T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "25 Nov",
+        "merged": 0,
+        "start": "2026-11-25T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "26 Nov",
+        "merged": 0,
+        "start": "2026-11-26T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "27 Nov",
+        "merged": 0,
+        "start": "2026-11-27T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "28 Nov",
+        "merged": 0,
+        "start": "2026-11-28T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "29 Nov",
+        "merged": 0,
+        "start": "2026-11-29T01:00:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "30 Nov",
+        "merged": 1,
+        "start": "2026-11-30T01:00:00.000Z",
+        "usd": 2.43
+      }
+    ],
+    "busiest": 334,
+    "from": "2025-12-31T01:00:00.000Z",
+    "merged": 1,
+    "returns": 2,
+    "returnsPerTask": 2,
+    "usd": 2.43
+  },
+  "range": "all",
+  "returns": [
+    {
+      "count": 1,
+      "kind": "check",
+      "name": "Checks",
+      "retired": false
+    },
+    {
+      "count": 1,
+      "kind": "reviewer",
+      "name": "code",
+      "retired": false
+    },
+    {
+      "count": 0,
+      "kind": "reviewer",
+      "name": "behavior",
+      "retired": false
+    },
+    {
+      "count": 0,
+      "kind": "check",
+      "name": "CI",
+      "retired": false
+    },
+    {
+      "count": 0,
+      "kind": "reviewer",
+      "name": "requirements",
+      "retired": false
+    }
+  ],
+  "running": {
+    "more": 0,
+    "runs": [
+      {
+        "etaAt": "2026-01-01T00:45:42.857Z",
+        "key": "PROJ-802",
+        "kind": "task",
+        "ownUsd": 0,
+        "startedAt": "2026-11-30T10:00:00Z",
+        "takesLonger": false,
+        "taskCount": 0,
+        "tasks": [],
+        "title": "Task working",
+        "usd": 0.42
+      },
+      {
+        "etaAt": "2026-01-01T02:45:42.857Z",
+        "key": "PROJ-810",
+        "kind": "epic",
+        "ownUsd": 0,
+        "startedAt": "2026-11-30T10:00:00Z",
+        "takesLonger": false,
+        "taskCount": 2,
+        "tasks": [
+          {
+            "doing": "Working",
+            "etaAt": "2026-01-01T01:20:00.000Z",
+            "key": "PROJ-810-b",
+            "takesLonger": false,
+            "title": "PROJ-810-b",
+            "usd": 0.5
+          },
+          {
+            "doing": "Implementing",
+            "etaAt": "2026-01-01T00:45:42.857Z",
+            "key": "PROJ-810-a",
+            "takesLonger": false,
+            "title": "PROJ-810-a",
+            "usd": 0.42
+          }
+        ],
+        "title": "Task epic",
+        "usd": 0.9199999999999999
+      }
+    ]
+  },
+  "scopes": [
+    {
+      "activeMilestone": 2,
+      "activePercent": 0,
+      "all": {
+        "money": {
+          "epic": null,
+          "subtask": null,
+          "total": {
+            "ms": 50400000,
+            "plannerUsd": 0.25,
+            "tasksUsd": 2.18,
+            "usd": 2.4299999999999997
+          }
+        },
+        "sentBack": {
+          "checks": 1,
+          "pipeline": 0,
+          "review": 1,
+          "total": 2
+        },
+        "tasks": {
+          "epics": 1,
+          "merged": 1,
+          "percent": 25,
+          "repositories": 1,
+          "running": 2,
+          "subtasks": 2,
+          "total": 4,
+          "waiting": 1
+        },
+        "time": {
+          "elapsedMs": 50400000,
+          "endAt": null,
+          "finished": false,
+          "leftMs": null,
+          "noEstimate": "no estimate while a task waits for you",
+          "percentOfTime": null,
+          "startedAt": "2026-11-30T10:00:00Z"
+        }
+      },
+      "backlog": "swarmloop",
+      "lastMergeAt": "2026-11-30T10:00:00Z",
+      "main": {
+        "green": 0,
+        "red": [],
+        "repositories": 1,
+        "unchecked": 1
+      },
+      "milestones": [
+        {
+          "block": {
+            "money": {
+              "epic": null,
+              "subtask": null,
+              "total": {
+                "ms": 0,
+                "plannerUsd": 0,
+                "tasksUsd": 0.42,
+                "usd": 0.42
+              }
+            },
+            "sentBack": {
+              "checks": 0,
+              "pipeline": 0,
+              "review": 0,
+              "total": 0
+            },
+            "tasks": {
+              "epics": 0,
+              "merged": 1,
+              "percent": 100,
+              "repositories": 1,
+              "running": 0,
+              "subtasks": 0,
+              "total": 1,
+              "waiting": 0
+            },
+            "time": {
+              "elapsedMs": 0,
+              "endAt": "2026-11-30T10:00:00Z",
+              "finished": true,
+              "leftMs": null,
+              "noEstimate": null,
+              "percentOfTime": 100,
+              "startedAt": "2026-11-30T10:00:00Z"
+            }
+          },
+          "goal": "Ship it.",
+          "number": 1,
+          "status": "accepted",
+          "title": "Milestone 1"
+        },
+        {
+          "block": {
+            "money": {
+              "epic": null,
+              "subtask": null,
+              "total": {
+                "ms": 50400000,
+                "plannerUsd": 0.25,
+                "tasksUsd": 1.76,
+                "usd": 2.01
+              }
+            },
+            "sentBack": {
+              "checks": 1,
+              "pipeline": 0,
+              "review": 1,
+              "total": 2
+            },
+            "tasks": {
+              "epics": 1,
+              "merged": 0,
+              "percent": 0,
+              "repositories": 1,
+              "running": 2,
+              "subtasks": 2,
+              "total": 3,
+              "waiting": 1
+            },
+            "time": {
+              "elapsedMs": 50400000,
+              "endAt": null,
+              "finished": false,
+              "leftMs": null,
+              "noEstimate": "no estimate while a task waits for you",
+              "percentOfTime": null,
+              "startedAt": "2026-11-30T10:00:00Z"
+            }
+          },
+          "goal": "Ship it.",
+          "number": 2,
+          "status": "active",
+          "title": "Milestone 2"
+        }
+      ],
+      "sinceMergeMs": 50400000,
+      "state": {
+        "kind": "blocked",
+        "why": "not running"
+      },
+      "working": {
+        "count": 2,
+        "runs": [
+          {
+            "key": "PROJ-802",
+            "sentBack": 0,
+            "slug": "working",
+            "startedAt": "2026-11-30T10:00:00Z",
+            "steps": {
+              "current": 6,
+              "names": [
+                "requirements",
+                "prepare",
+                "research",
+                "plan",
+                "plan-improve",
+                "branch",
+                "implement",
+                "implement-improve",
+                "checks",
+                "code-review",
+                "commit",
+                "merge-request",
+                "pipeline",
+                "done"
+              ]
+            },
+            "subtasks": null,
+            "title": "Task working",
+            "usd": 0.42
+          },
+          {
+            "key": "PROJ-810",
+            "sentBack": 2,
+            "slug": "epic",
+            "startedAt": "2026-11-30T10:00:00Z",
+            "steps": null,
+            "subtasks": {
+              "merged": 0,
+              "running": 2,
+              "total": 2,
+              "waiting": 0
+            },
+            "title": "Task epic",
+            "usd": 0.9199999999999999
+          }
+        ]
+      }
+    },
+    {
+      "activeMilestone": null,
+      "activePercent": null,
+      "all": {
+        "money": {
+          "epic": null,
+          "subtask": null,
+          "total": {
+            "ms": 50400000,
+            "plannerUsd": 0.25,
+            "tasksUsd": 2.18,
+            "usd": 2.4299999999999997
+          }
+        },
+        "sentBack": {
+          "checks": 1,
+          "pipeline": 0,
+          "review": 1,
+          "total": 2
+        },
+        "tasks": {
+          "epics": 1,
+          "merged": 1,
+          "percent": 25,
+          "repositories": 1,
+          "running": 2,
+          "subtasks": 2,
+          "total": 4,
+          "waiting": 1
+        },
+        "time": {
+          "elapsedMs": 50400000,
+          "endAt": null,
+          "finished": false,
+          "leftMs": null,
+          "noEstimate": "no estimate while a task waits for you",
+          "percentOfTime": null,
+          "startedAt": "2026-11-30T10:00:00Z"
+        }
+      },
+      "backlog": null,
+      "lastMergeAt": "2026-11-30T10:00:00Z",
+      "main": {
+        "green": 0,
+        "red": [],
+        "repositories": 1,
+        "unchecked": 1
+      },
+      "milestones": [],
+      "sinceMergeMs": 50400000,
+      "state": {
+        "kind": "blocked",
+        "why": "not running"
+      },
+      "working": {
+        "count": 2,
+        "runs": [
+          {
+            "key": "PROJ-802",
+            "sentBack": 0,
+            "slug": "working",
+            "startedAt": "2026-11-30T10:00:00Z",
+            "steps": {
+              "current": 6,
+              "names": [
+                "requirements",
+                "prepare",
+                "research",
+                "plan",
+                "plan-improve",
+                "branch",
+                "implement",
+                "implement-improve",
+                "checks",
+                "code-review",
+                "commit",
+                "merge-request",
+                "pipeline",
+                "done"
+              ]
+            },
+            "subtasks": null,
+            "title": "Task working",
+            "usd": 0.42
+          },
+          {
+            "key": "PROJ-810",
+            "sentBack": 2,
+            "slug": "epic",
+            "startedAt": "2026-11-30T10:00:00Z",
+            "steps": null,
+            "subtasks": {
+              "merged": 0,
+              "running": 2,
+              "total": 2,
+              "waiting": 0
+            },
+            "title": "Task epic",
+            "usd": 0.9199999999999999
+          }
+        ]
+      }
+    }
+  ],
+  "units": {
+    "epics": {
+      "averageUsd": 0,
+      "count": 0,
+      "medianMs": 0,
+      "medianTasks": 0,
+      "medianUsd": 0
+    },
+    "tasks": {
+      "averageUsd": 0.42,
+      "count": 1,
+      "medianMs": 600000,
+      "medianUsd": 0.42
+    }
+  }
+}
