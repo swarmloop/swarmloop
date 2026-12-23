@@ -1,5 +1,3 @@
-import type { DockerRunner } from './run-containers';
-
 interface NetworkContainer {
   Name?: string;
   IPv4Address?: string;
@@ -7,7 +5,7 @@ interface NetworkContainer {
 
 /** The containers on a docker network by id, or undefined when the network is not there (a server outside compose). */
 export async function networkContainers(
-  docker: DockerRunner,
+  docker: (args: string[]) => Promise<string>,
   network: string,
 ): Promise<Record<string, NetworkContainer> | undefined> {
   let raw: string;
