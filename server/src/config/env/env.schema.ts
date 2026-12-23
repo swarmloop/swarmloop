@@ -15,11 +15,32 @@ export const CODE_HOST_LOGIN_ENV_KEYS = [
   'GITLAB_OAUTH_CLIENT_SECRET',
 ] as const;
 
+/** The env keys of the agent runtimes' credentials. */
+export const RUNTIME_ENV_KEYS = [
+  'CURSOR_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'CLAUDE_CODE_OAUTH_TOKEN',
+  'CODEX_AUTH',
+  'CODEX_API_KEY',
+] as const;
+
+/** The env keys of the issue trackers' connection settings. */
+export const ISSUE_TRACKER_ENV_KEYS = ['JIRA_BASE_URL', 'JIRA_EMAIL', 'JIRA_API_TOKEN', 'JIRA_PROJECTS'] as const;
+
 declare module './env' {
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- declaration merging: this adds the keys to the interface env.ts declares
   interface CodeHostServerEnv extends Record<(typeof CODE_HOST_ENV_KEYS)[number], string> {}
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- declaration merging: this adds the keys to the interface env.ts declares
   interface CodeHostLoginEnv extends Record<(typeof CODE_HOST_LOGIN_ENV_KEYS)[number], string> {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- declaration merging: this adds the keys to the interface env.ts declares
+  interface RuntimeEnv extends Record<(typeof RUNTIME_ENV_KEYS)[number], string> {}
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- declaration merging: this adds the keys to the interface env.ts declares
+  interface IssueTrackerEnv extends Record<(typeof ISSUE_TRACKER_ENV_KEYS)[number], string> {}
+}
+
+/** The Joi entries of keys that hold a string and may be empty. */
+function optionalStrings(keys: readonly string[]): Record<string, Joi.StringSchema> {
+  return Object.fromEntries(keys.map((key) => [key, Joi.string().allow('')]));
 }
 
 const MAIN_AGENTS_MISSING = '{{#key}} is missing: set it as in defaults.env';
@@ -32,19 +53,12 @@ function mainAgents(): Joi.StringSchema {
 export const envSchema = Joi.object({
   REQUIREMENTS_VIA: Joi.string().valid(...names),
   ISSUE_TRACKER: Joi.string().valid(...IssueTrackerRegistry.names),
-  JIRA_BASE_URL: Joi.string().allow(''),
-  JIRA_EMAIL: Joi.string().allow(''),
-  JIRA_API_TOKEN: Joi.string().allow(''),
-  JIRA_PROJECTS: Joi.string().allow(''),
+  ...optionalStrings(ISSUE_TRACKER_ENV_KEYS),
   GITLAB_BASE_URL: Joi.string().allow(''),
   GITLAB_TOKEN: Joi.string().allow(''),
   GITHUB_BASE_URL: Joi.string().allow(''),
   GITHUB_TOKEN: Joi.string().allow(''),
-  CURSOR_API_KEY: Joi.string().allow(''),
-  ANTHROPIC_API_KEY: Joi.string().allow(''),
-  CLAUDE_CODE_OAUTH_TOKEN: Joi.string().allow(''),
-  CODEX_AUTH: Joi.string().allow(''),
-  CODEX_API_KEY: Joi.string().allow(''),
+  ...optionalStrings(RUNTIME_ENV_KEYS),
   MAX_RETURNS: Joi.number().integer().min(1),
   MAX_PIPELINE_RETURNS: Joi.number().integer().min(1),
   MAX_LAUNCHES: Joi.number().integer().min(1),

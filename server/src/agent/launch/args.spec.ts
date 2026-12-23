@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { briefMounts, epicBriefMounts, imagesMount, readOnlyTree } from './args';
 import { buildAgentArgs, reviewBriefMount, spillPrompt } from '../run/runner';
 
@@ -140,17 +141,18 @@ describe('spillPrompt', () => {
 
 describe('readOnlyTree', () => {
   it('mounts the tree read-only for codex in plan and ask modes', () => {
-    expect(readOnlyTree('codex', 'plan')).toBe(true);
-    expect(readOnlyTree('codex', 'ask')).toBe(true);
+    expect(readOnlyTree(runtimeFor('codex'), 'plan')).toBe(true);
+    expect(readOnlyTree(runtimeFor('codex'), 'ask')).toBe(true);
   });
 
   it('keeps the tree writable for codex in agent mode or with no mode', () => {
-    expect(readOnlyTree('codex', 'agent')).toBe(false);
-    expect(readOnlyTree('codex', undefined)).toBe(false);
+    expect(readOnlyTree(runtimeFor('codex'), 'agent')).toBe(false);
+    expect(readOnlyTree(runtimeFor('codex'), undefined)).toBe(false);
   });
 
   it('keeps the tree writable for another runtime in plan mode', () => {
-    expect(readOnlyTree('cursor', 'plan')).toBe(false);
+    expect(readOnlyTree(runtimeFor('cursor'), 'plan')).toBe(false);
+    expect(readOnlyTree(runtimeFor('claude'), 'plan')).toBe(false);
   });
 });
 

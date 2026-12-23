@@ -1,6 +1,7 @@
-import type { AgentRuntime } from './agent-runtime';
+import type { AgentRuntime, RuntimeKeys } from './agent-runtime';
+import { envFields } from '../env-fields';
 import type { Connection } from '../connection';
-import type { RuntimeName } from './runtime-name';
+import { RUNTIME_NAMES, type RuntimeName } from './runtime-name';
 export { RUNTIME_NAMES, type RuntimeName } from './runtime-name';
 import { ClaudeRuntime } from './claude/claude.runtime';
 import { CodexRuntime } from './codex/codex.runtime';
@@ -50,4 +51,14 @@ export function withoutRuntimeSignatures(text: string): string {
 /** The connections of the runtimes whose stream shows no paid use past the plan's limit: a spend cap there belongs at the provider. */
 export function paidUseUnseenConnections(): Connection[] {
   return allRuntimes().flatMap((runtime) => (!runtime.readsPaidUse && runtime.connection ? [runtime.connection] : []));
+}
+
+/** The keys of every runtime, read from env names. A name that is absent or empty is left out. */
+export function runtimeKeysOf(env: object): RuntimeKeys {
+  return (
+    envFields(
+      env,
+      RUNTIME_NAMES.flatMap((name) => runtimeFor(name).credentialNames),
+    ) ?? {}
+  );
 }

@@ -1,6 +1,6 @@
 import type { DocumentEntity, RunEntity } from '../../../history/entities';
 import type { FlowItem } from '../../../contract/api';
-import { jiraIssueKey } from '../../../integrations/issue-tracker/jira/url';
+import { issueKeyOf } from '../../../integrations/issue-tracker/issue-tracker.registry';
 import { answered, openQuestions } from './answers';
 import { readStoredQuestions } from './question-parts';
 import { withoutSkipped } from '../subtasks/subtask-question-line';
@@ -41,7 +41,7 @@ function questionItems(
 
 function pasteItems(documents: DocumentEntity[], pasteUrls: string[]): FlowItem[] {
   const pending = pendingUrl(latest(documents, 'pending'));
-  return pending && !pasteUrls.includes(pending) && !jiraIssueKey(pending)
+  return pending && !pasteUrls.includes(pending) && !issueKeyOf(pending)
     ? [{ kind: 'paste', id: pending, label: pending, answer: '' }]
     : [];
 }

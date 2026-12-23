@@ -24,6 +24,6 @@ describe('countShellEdits', () => {
     });
     const stream = [bash('npm test --prefix server'), bash('python3 scripts/check.py'), edit, 'not json'].join('\n');
     expect(countShellEdits(stream)).toBe(0);
-    expect(countShellEdits(undefined)).toBe(0);
+    expect(countShellEdits('')).toBe(0);
   });
 });

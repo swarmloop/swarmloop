@@ -5,7 +5,7 @@ import type { ExchangeLog } from '../../../history/agent-calls/agent-call';
 import type { DocumentEntity, ResourceSampleEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import { visitLogSize } from '../../run-queries/log';
 import { angleVerdict, decisionLine, decisionStatus } from '../flow/chips';
-import { belongsToVisit, documentView, interruptionOf } from './documents';
+import { belongsToVisit, documentView, interruptionOf, visitLogMessages } from './documents';
 import { effortOf, exchangesOf, samplesOf } from './visit-parts';
 
 /** What a step's stored visits are built from. */
@@ -38,6 +38,9 @@ export async function storedVisits({
       const owned = documents.filter((document) => document.stepStatId === stat.id);
       const verdict = name === 'code-review' ? angleVerdict(owned) : null;
       const interruption = interruptionOf(owned, stat.id);
+      const shown = documents
+        .filter((document) => belongsToVisit(document, stat.id, kinds, index === stats.length - 1))
+        .map(documentView);
       return {
         id: stat.id,
         key: visitKey(stat.id),
@@ -59,9 +62,8 @@ export async function storedVisits({
         ...(interruption ? { interruption } : {}),
         decision: verdict ? `decision: ${verdict}` : decisionLine(owned.map((document) => document.body).join('\n')),
         ...(await visitLogSize(config, run.key, name, stat.attemptId)),
-        documents: documents
-          .filter((document) => belongsToVisit(document, stat.id, kinds, index === stats.length - 1))
-          .map(documentView),
+        documents: shown,
+        logMessages: visitLogMessages(shown),
         exchanges: exchangesOf(exchanges, stat.id),
         samples: samplesOf(samples, stat.id),
       };

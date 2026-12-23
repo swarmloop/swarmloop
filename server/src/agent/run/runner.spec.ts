@@ -134,6 +134,40 @@ describe('AgentProcessRunner output', () => {
     expect(result.output).toContain('process exited 1');
     expect(result.output).toContain('second-stream');
   });
+
+  describe('counting the shell edits of a call', () => {
+    const bash = (command: string): string =>
+      `${JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', name: 'Bash', input: { command } }] },
+      })}\n`;
+    const crashThenAnswer = [
+      { chunks: [bash("sed -i 's/a/b/' a.ts")], code: 1 },
+      { chunks: [bash("python3 - <<'EOF'\nprint(1)\nEOF")], code: 0 },
+    ];
+
+    it('counts the edits of every launch of a crash retry in the result of a Claude call', async () => {
+      const { result } = await start(
+        'shell-edits-claude',
+        crashThenAnswer,
+        { resumeChatId: null, runtime: 'claude' },
+        { ANTHROPIC_API_KEY: 'anthropic-key' },
+      );
+      expect(result.shellEdits).toBe(2);
+    });
+
+    it('counts none for a runtime whose stream has no such calls', async () => {
+      const { result } = await start(
+        'shell-edits-codex',
+        crashThenAnswer,
+        { resumeChatId: null, runtime: 'codex' },
+        {
+          CODEX_API_KEY: 'codex-key',
+        },
+      );
+      expect(result.shellEdits).toBe(0);
+    });
+  });
 });
 
 describe('AgentProcessRunner wait line', () => {

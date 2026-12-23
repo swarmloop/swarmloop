@@ -6,7 +6,7 @@ import { statusColor } from '../../../../lib/appearance/theme';
 import type { CheckCommandView, StepView } from '@contract/api';
 import type { InterruptionNote } from '@contract/states/interruption';
 import type { StepEvent } from '@contract/steps/step-events';
-import { logMessages } from '@contract/readable-log/readable-log';
+import type { LogMessage } from '@contract/readable-log/readable-log';
 import { LogTranscript } from '../../logs/log-transcript';
 import type { AgentRole } from '../../transcript/cards/agent-card';
 import { AgentLogPanel, Exchanges, type AgentLog } from '../../transcript/agent-log';
@@ -69,15 +69,15 @@ export function CheckButtons({
   );
 }
 
-/** The raw log of a visit from before events were kept. */
-export function LegacyLog({ logs }: { logs: string }): ReactElement {
+/** The log of a visit from before events were kept, as the messages the server read it into. */
+export function LegacyLog({ messages }: { messages: LogMessage[] }): ReactElement {
   return (
     <Box sx={{ mt: 2, border: 1, borderColor: 'divider', borderRadius: 1, p: 1, minWidth: 0 }}>
       <Typography variant="caption" color="text.secondary">
         legacy: details not recorded
       </Typography>
       <Box sx={{ mt: 1, maxHeight: 520, overflow: 'auto' }}>
-        <LogTranscript messages={logMessages(logs)} />
+        <LogTranscript messages={messages} />
       </Box>
     </Box>
   );

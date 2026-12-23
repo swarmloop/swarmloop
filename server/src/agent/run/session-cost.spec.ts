@@ -73,6 +73,7 @@ function meterFor(visit: number): AttemptMeter {
     prices: {},
     prior: recordedBefore(visit),
     finalUsage: (line) => runtimeFor('claude').finalUsage(line),
+    readStreamLine: (line) => runtimeFor('claude').readStreamLine(line),
   });
 }
 

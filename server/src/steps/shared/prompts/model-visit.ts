@@ -1,4 +1,3 @@
-import { countShellEdits } from '../../../agent/stream/shell-edits';
 import type { DocumentDraft, SampleDraft, VisitDraft } from '../../../history/visits/visit';
 import type { OpenedStep } from '../../step-run';
 import type { StepName } from '../../../contract/steps/steps';
@@ -22,7 +21,7 @@ function agentPart(
     tokensOut: agent?.tokensOut ?? 0,
     usd: agent?.usd ?? 0,
     resumed: agent?.resumed ?? false,
-    shellEdits: countShellEdits(agent?.output),
+    shellEdits: agent?.shellEdits ?? 0,
   };
 }
 

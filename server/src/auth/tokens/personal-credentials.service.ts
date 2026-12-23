@@ -10,7 +10,7 @@ import type { RuntimeKeys, RuntimeName } from '../../integrations/agent-runtime/
 import { SecretBox } from './secret-box';
 
 const LAST_CHARACTERS = 4;
-export const NO_KEYS: RuntimeKeys = { cursorKey: '', anthropicKey: '', oauthToken: '', codexAuth: '', codexApiKey: '' };
+export const NO_KEYS: RuntimeKeys = {};
 
 interface RuntimeCredential {
   name: string;

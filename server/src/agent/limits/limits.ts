@@ -1,5 +1,4 @@
-import type { StreamPiece } from '../stream/stream';
-import type { CacheWriteSplit } from '../stream/usage';
+import type { CacheWriteSplit, StreamPiece } from '../../integrations/agent-runtime/runtime-stream';
 import { parseResultBlock } from '../../contract/documents/result-block';
 import { takeAnswer } from '../stream/stream';
 

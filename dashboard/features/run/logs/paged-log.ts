@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LogPage, LogPaging } from '../../../lib/api';
+import type { LogPage } from '@contract/api';
+import type { LogMessage } from '@contract/readable-log/readable-log';
+import type { LogPaging } from '../../../lib/api';
 
 /** The bytes a log window loads first, and each time the person scrolls up for more. */
 export const LOG_CHUNK = 128 * 1024;
@@ -20,6 +22,8 @@ interface Loaded {
   from: number;
   /** Null when the server has no log. */
   text: string | null;
+  /** The text read into messages by the server; empty when the server has no log. */
+  messages: LogMessage[];
 }
 
 /**
@@ -29,7 +33,13 @@ interface Loaded {
 export function usePagedLog(
   id: string | null,
   read: ReadLog,
-): { text: string | null | undefined; from: number; hasEarlier: boolean; loadEarlier: () => void } {
+): {
+  text: string | null | undefined;
+  messages: LogMessage[];
+  from: number;
+  hasEarlier: boolean;
+  loadEarlier: () => void;
+} {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const loading = useRef(false);
   const reading = useRef(read);
@@ -43,7 +53,11 @@ export function usePagedLog(
     let stopped = false;
     reading
       .current({ size: LOG_CHUNK })
-      .then((page) => !stopped && setLoaded({ id, from: page?.from ?? 0, text: page?.text ?? null }))
+      .then(
+        (page) =>
+          !stopped &&
+          setLoaded({ id, from: page?.from ?? 0, text: page?.text ?? null, messages: page?.messages ?? [] }),
+      )
       .catch(() => undefined);
     return () => {
       stopped = true;
@@ -58,7 +72,16 @@ export function usePagedLog(
     loading.current = true;
     reading
       .current({ before: current.from, size: LOG_CHUNK })
-      .then((page) => page && setLoaded({ ...current, from: page.from, text: page.text + (current.text ?? '') }))
+      .then(
+        (page) =>
+          page &&
+          setLoaded({
+            ...current,
+            from: page.from,
+            text: page.text + (current.text ?? ''),
+            messages: [...page.messages, ...current.messages],
+          }),
+      )
       .catch(() => undefined)
       .finally(() => {
         loading.current = false;
@@ -67,6 +90,7 @@ export function usePagedLog(
 
   return {
     text: current ? current.text : undefined,
+    messages: current?.messages ?? [],
     from: current?.from ?? 0,
     hasEarlier: (current?.from ?? 0) > 0,
     loadEarlier,

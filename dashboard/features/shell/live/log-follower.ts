@@ -1,4 +1,4 @@
-import type { LogPage } from '../../../lib/api';
+import type { LogPage } from '@contract/api';
 import type { LiveLog } from '@contract/views/live';
 import {
   applyLogNote,
