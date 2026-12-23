@@ -1,4 +1,5 @@
 import type { Effort } from '../../contract/steps/effort';
+import type { Clock } from '../../core/clock';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type {
   AgentPrintInput,
@@ -17,7 +18,7 @@ import type { FinalUsage } from './runtime-usage';
 export abstract class AbstractAgentRuntime implements AgentRuntime {
   abstract readonly name: RuntimeName;
   abstract readonly command: 'agent' | 'claude' | 'codex';
-  abstract readonly syncsChatMode: boolean;
+  abstract readonly displayName: string;
   abstract readonly planModeHasPlanTool: boolean;
   abstract readonly hasHelpers: boolean;
   abstract readonly readsPaidUse: boolean;
@@ -52,6 +53,23 @@ export abstract class AbstractAgentRuntime implements AgentRuntime {
   egressCredential(credential: { name: string; value: string }, _api: string): EgressCredential {
     return { env: [credential] };
   }
+
+  egressSettings(_api: string): { name: string; value: string }[] {
+    return [];
+  }
+
+  mountsTreeReadOnly(_mode: string | undefined): boolean {
+    return false;
+  }
+
+  launchValue(
+    credential: { name: string; value: string; owner?: string | null },
+    _context: { dataDir: string; clock: Clock },
+  ): Promise<string> {
+    return Promise.resolve(credential.value);
+  }
+
+  beforeResume(_statePath: string, _chatId: string, _mode: string | undefined): void {}
 
   abstract credential(keys: RuntimeKeys): { name: string; value: string };
   abstract secrets(keys: RuntimeKeys): string[];

@@ -4,6 +4,7 @@ import type { LimitHit } from '../runtime-limit';
 import type { FinalUsage } from '../runtime-usage';
 import { AbstractAgentRuntime } from '../abstract-agent-runtime';
 import type { AgentPrintInput, EffortLaunch, PromptCache, RuntimeKeys } from '../agent-runtime';
+import { syncChatMode } from './chat-mode';
 import { CursorConnection } from './connection';
 import { cursorFinalUsage } from './final-usage';
 import { CURSOR_LIMITS } from './limit';
@@ -13,7 +14,7 @@ import { effortsOf, idWithEffort, parseModelIds } from './models';
 export class CursorRuntime extends AbstractAgentRuntime {
   readonly name = 'cursor' as const;
   readonly command = 'agent' as const;
-  readonly syncsChatMode = true;
+  readonly displayName = 'Cursor';
   readonly planModeHasPlanTool = true;
   // Not read for Cursor CLI 2025.11.25 in this change: no helper is declared, and a print launch is as before.
   readonly hasHelpers = false;
@@ -44,14 +45,20 @@ export class CursorRuntime extends AbstractAgentRuntime {
   }
 
   secrets(keys: RuntimeKeys): string[] {
-    return [keys.cursorKey].filter(Boolean);
+    return [keys['CURSOR_API_KEY'] ?? ''].filter(Boolean);
   }
 
   credential(keys: RuntimeKeys): { name: string; value: string } {
-    if (keys.cursorKey === '') {
+    const apiKey = keys['CURSOR_API_KEY'] ?? '';
+    if (apiKey === '') {
       throw new SwarmloopError('CURSOR_API_KEY is missing');
     }
-    return { name: 'CURSOR_API_KEY', value: keys.cursorKey };
+    return { name: 'CURSOR_API_KEY', value: apiKey };
+  }
+
+  /** The chat store keeps the mode the chat was started in, so a resumed launch sets the mode it runs in. */
+  override beforeResume(statePath: string, chatId: string, mode: string | undefined): void {
+    syncChatMode(statePath, chatId, mode);
   }
 
   // Cursor CLI 2025.11.25 loads AGENTS.md and CLAUDE.md: https://cursor.com/docs/cli/using#rules
