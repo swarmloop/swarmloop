@@ -1,3 +1,4 @@
+import { remoteEntryKey } from '@contract/views/live';
 import { act, render as renderInto, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { ReactElement } from 'react';
@@ -151,7 +152,12 @@ describe('NewBacklogDialog', () => {
       visibility: 'private' as const,
       defaultBranch: 'main',
     };
-    act(() => receive('remote', { part: { changed: { repositories: [{ ...created, cloned: true }] }, removed: [] } }));
+    const entry = { ...created, cloned: true };
+    act(() =>
+      receive('remote', {
+        part: { repositories: { changed: [entry], removed: [], order: [remoteEntryKey(entry)] } },
+      }),
+    );
 
     expect(await screen.findByText('payments already exists')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();

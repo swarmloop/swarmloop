@@ -103,7 +103,10 @@ describe('useReadiness', () => {
     const later = '2026-01-01T00:01:00.000Z';
     act(() =>
       receive('readiness', {
-        part: { changed: { items: [item('disk', 'fail'), item('docker', 'ok')], checkedAt: later }, removed: [] },
+        part: {
+          items: { changed: [item('disk', 'fail'), item('docker', 'ok')], removed: [], order: ['disk', 'docker'] },
+          checkedAt: later,
+        },
       }),
     );
     expect(await screen.findByText('blocker: disk')).toBeInTheDocument();
@@ -120,12 +123,60 @@ describe('useReadiness', () => {
 
     act(() =>
       receive('readiness', {
-        part: { changed: { items: [item('docker', 'fail')], checkedAt: CHECKED_AT }, removed: [] },
+        part: { items: { changed: [item('docker', 'fail')], removed: [], order: ['docker'] }, checkedAt: CHECKED_AT },
       }),
     );
     expect(await screen.findByText('items: 1')).toBeInTheDocument();
     expect(screen.getByText('loading: false')).toBeInTheDocument();
     expect(getReadiness).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the built report when the whole one fills the empty first one', async () => {
+    vi.mocked(getReadiness).mockReset();
+    vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: null });
+    renderProbe();
+    expect(await screen.findByText('loading: true')).toBeInTheDocument();
+
+    act(() => receive('readiness', { part: { items: { items: [item('docker', 'fail')] }, checkedAt: CHECKED_AT } }));
+
+    expect(await screen.findByText('items: 1')).toBeInTheDocument();
+    expect(screen.getByText('loading: false')).toBeInTheDocument();
+  });
+
+  it('replaces one item by its id and keeps the others', async () => {
+    vi.mocked(getReadiness).mockReset();
+    vi.mocked(getReadiness).mockResolvedValue({
+      items: [item('docker', 'ok'), item('disk', 'ok')],
+      checkedAt: CHECKED_AT,
+    });
+    renderProbe();
+    expect(await screen.findByText('items: 2')).toBeInTheDocument();
+
+    act(() =>
+      receive('readiness', {
+        part: {
+          items: { changed: [item('disk', 'fail')], removed: [], order: ['docker', 'disk'] },
+          checkedAt: CHECKED_AT,
+        },
+      }),
+    );
+
+    expect(await screen.findByText('blocker: disk')).toBeInTheDocument();
+    expect(screen.getByText('items: 2')).toBeInTheDocument();
+  });
+
+  it('moves checkedAt on a part that has the time alone, and the items stay', async () => {
+    vi.mocked(getReadiness).mockReset();
+    vi.mocked(getReadiness).mockResolvedValue({ items: [item('disk', 'fail')], checkedAt: CHECKED_AT });
+    renderProbe();
+    expect(await screen.findByText('blocker: disk')).toBeInTheDocument();
+
+    const later = '2026-01-01T00:01:00.000Z';
+    act(() => receive('readiness', { part: { checkedAt: later } }));
+
+    expect(await screen.findByText(`checkedAt: ${later}`)).toBeInTheDocument();
+    expect(screen.getByText('blocker: disk')).toBeInTheDocument();
+    expect(screen.getByText('items: 1')).toBeInTheDocument();
   });
 
   it('reads again after a reconnect, and keeps the last report when that read fails', async () => {
