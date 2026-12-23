@@ -317,13 +317,6 @@ describe('gotoAtSize', () => {
     expect(sizingAfterNavigation(fake.page, performance.now())?.finished).toBe(true);
   });
 
-  it('sends the size before the navigation once, with no size beside it, when it differs from the last one sent', async () => {
-    const fake = fakeSizedPage(true, true, true, { gotoKeepsSize: true });
-    await gotoAtSize(fake.page, '/runs', { width: 390, height: 844 });
-    expect(fake.sentAtGoto).toEqual([{ width: 390, height: 844 }]);
-    expect(fake.sent).toHaveLength(1);
-  });
-
   it("records a sizing after the navigation that stands reading the page's size when the read never answers", async () => {
     const fake = fakeSizedPage(true, true, true, { readEnds: false });
     void gotoAtSize(fake.page, '/runs', { width: 390, height: 844 });

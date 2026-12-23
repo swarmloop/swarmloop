@@ -8,12 +8,21 @@ export function timeoutError(): Error {
  * A page for the waits of the settled rule, on jest's fake time (the spec calls `jest.useFakeTimers()`). Each script is
  * told by its name: it holds after `holdsAfter[name]` ms (at once when the name is not there, never when the value is
  * Infinity). A wait takes its time off the fake clock when it is asked for: it ends when the script holds, or with a
- * TimeoutError once the timeout has passed. `timeouts` records the timeout of each wait asked for.
+ * TimeoutError once the timeout has passed. `timeouts` records the timeout of each wait asked for. A single check
+ * (`evaluate`) takes no fake time: it gives whether the script holds at once, and `checks` records the name of each.
  */
-export function waitingPage(holdsAfter: Record<string, number> = {}): WaitingPage & { timeouts: number[] } {
+export function waitingPage(
+  holdsAfter: Record<string, number> = {},
+): WaitingPage & { timeouts: number[]; checks: string[] } {
   const timeouts: number[] = [];
+  const checks: string[] = [];
   return {
     timeouts,
+    checks,
+    evaluate: <R>(script: () => R | Promise<R>) => {
+      checks.push(script.name);
+      return Promise.resolve((holdsAfter[script.name] ?? 0) === 0) as unknown as Promise<R>;
+    },
     waitForFunction: (script, _arg, options) => {
       timeouts.push(options.timeout);
       const after = holdsAfter[script.name] ?? 0;

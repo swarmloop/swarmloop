@@ -10,11 +10,6 @@ export interface FontFace {
   local?: boolean;
 }
 
-/** The part of a page the font check needs: a wait in the page for its fonts, and the faces it declares, read in the page. */
-export type FontPage = WaitingPage & {
-  evaluate(script: () => FontFace[]): Promise<FontFace[]>;
-};
-
 /** The family names of the faces a page asked for that failed to load, each once. A face the page never used stays unloaded and is not a failure. */
 export function missingFonts(faces: FontFace[]): string[] {
   return [...new Set(faces.filter((face) => face.status === 'error' && !face.local).map((face) => face.family))];
@@ -49,7 +44,7 @@ export function declaredFaces(): FontFace[] {
 }
 
 /** The font line when the page's fonts are still loading after the limit, or when a face the page asked for did not load, or null. */
-export async function fontFailure(page: FontPage, size?: PageSize, budget?: WaitBudget): Promise<string | null> {
+export async function fontFailure(page: WaitingPage, size?: PageSize, budget?: WaitBudget): Promise<string | null> {
   const unsettled = await waitWithinLimit(
     page,
     fontsSettled,

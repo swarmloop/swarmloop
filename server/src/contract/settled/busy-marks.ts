@@ -14,6 +14,8 @@ export interface WaitingPage {
     arg: undefined,
     options: { timeout: number },
   ): Promise<unknown>;
+  /** Runs `script` in the page once and gives its result. */
+  evaluate<R>(script: () => R | Promise<R>): Promise<R>;
 }
 
 /** True when the page shows no element marked aria-busy="true", that is, nothing it loads is still pending. Runs in the page. */
@@ -24,7 +26,8 @@ export function nothingBusy(): boolean {
 /**
  * Waits in the page until `script` holds, within what the budget leaves (the whole limit when there is no budget). Gives
  * `line` when the wait runs out, so a page that is still changing is never kept as a picture; any other error is the
- * browser's own and is thrown. A spent budget gives the line without a wait, as a timeout of 0 would mean no limit.
+ * browser's own and is thrown. A spent budget asks the page once instead of waiting, as a timeout of 0 would mean no
+ * limit, so the line always names a state that was checked.
  */
 export async function waitWithinLimit(
   page: WaitingPage,
@@ -34,7 +37,7 @@ export async function waitWithinLimit(
 ): Promise<string | null> {
   const timeout = budget ? budget.leftMs() : BUSY_LIMIT_MS;
   if (timeout === 0) {
-    return line;
+    return (await page.evaluate(script)) ? null : line;
   }
   try {
     await page.waitForFunction(script, undefined, { timeout });

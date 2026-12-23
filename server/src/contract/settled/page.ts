@@ -1,6 +1,6 @@
 import { answerFailures, type AnswerPage } from './answers';
 import { BUSY_LIMIT_MS, loadingFailure, type WaitingPage } from './busy-marks';
-import { fontFailure, type FontPage } from './font-faces';
+import { fontFailure } from './font-faces';
 import { layoutFailure } from './landmark-boxes';
 import type { PageSize } from './page-size';
 import { startBudget } from './wait-budget';
@@ -9,7 +9,7 @@ import { startBudget } from './wait-budget';
  * The part of a browser page the settled rule needs: its responses, its waits in the page and its fonts. The type is
  * structural, so no browser library is imported here.
  */
-export type SettledPage = AnswerPage & WaitingPage & FontPage;
+export type SettledPage = AnswerPage & WaitingPage;
 
 interface PageCheck {
   size?: PageSize;
