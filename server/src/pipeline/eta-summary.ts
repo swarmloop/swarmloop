@@ -57,8 +57,7 @@ export class EtaSummary implements OnModuleDestroy {
   private cached: EtaTable | undefined;
   private readonly changed: (() => void)[] = [];
   private readonly unsubscribe: () => void;
-  private tail: Promise<unknown> = Promise.resolve();
-  private readonly work = backgroundWork.owner('EtaSummary');
+  private readonly work = backgroundWork.owner('EtaSummary', { fedBy: ['RunEtaKeeper'] });
 
   constructor(
     private readonly history: EtaHistoryRepository,
@@ -69,7 +68,7 @@ export class EtaSummary implements OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     this.unsubscribe();
-    await this.work.settled();
+    await this.work.close();
   }
 
   /** Calls `listener` when a run heard after the first read enters or leaves a window, so the numbers are different; the result stops the calls. */
@@ -82,9 +81,7 @@ export class EtaSummary implements OnModuleDestroy {
   }
 
   table(): Promise<EtaTable> {
-    const next = this.tail.then(() => this.read());
-    this.tail = this.work.track(next.catch(() => undefined));
-    return next;
+    return this.work.queue(() => this.read());
   }
 
   private async read(): Promise<EtaTable> {

@@ -47,8 +47,6 @@ export class Reconciler implements OnModuleDestroy {
   private claimed: (key: string) => boolean = () => false;
   private readonly work = backgroundWork.owner('Reconciler');
   private timer: NodeJS.Timeout | null = null;
-  /** The pass in flight, or the last one queued. */
-  private pass: Promise<void> | null = null;
   /** The pass a tick started, until it ends. A tick that finds it set does not queue another. */
   private tick: Promise<void> | null = null;
   private awake: AwakeTime | null = null;
@@ -126,7 +124,7 @@ export class Reconciler implements OnModuleDestroy {
   /** Stops the timer and waits for the pass that runs, so nothing reads the database after it closes. */
   async onModuleDestroy(): Promise<void> {
     this.stop();
-    await this.work.settled();
+    await this.work.close();
   }
 
   private stop(): void {
@@ -152,15 +150,7 @@ export class Reconciler implements OnModuleDestroy {
 
   /** Runs `work` after the pass in flight has settled, whether it succeeded or failed. The caller sees its own result. */
   private exclusive(work: () => Promise<void>): Promise<void> {
-    const previous = this.pass ?? Promise.resolve();
-    const mine = previous.catch(() => undefined).then(work);
-    const tail = mine.catch(() => undefined);
-    this.pass = tail;
-    void this.work.track(tail);
-    void tail.then(() => {
-      if (this.pass === tail) this.pass = null;
-    });
-    return mine;
+    return this.work.queue(work);
   }
 
   reconcileAll(): Promise<void> {

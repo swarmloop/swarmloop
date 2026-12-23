@@ -37,7 +37,7 @@ export class LivePush implements OnModuleDestroy {
   private readonly logger = new Logger(LivePush.name);
   private readonly work = backgroundWork.owner('LivePush');
   private readonly watching = new Map<string, Watching>();
-  /** The pass that answers the queries: one at a time, so answers go out in the order they were worked out. */
+  /** The last pass that answers the queries; the owner runs them one at a time, so answers go out in the order they were worked out. */
   private pass: Promise<void> = Promise.resolve();
   private timer: ReturnType<typeof setInterval> | undefined;
   /** The run list of the latest refresh: what a count that ends answers with. */
@@ -59,7 +59,7 @@ export class LivePush implements OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     this.stopListening.forEach((stop) => stop());
     this.stopTimer();
-    await this.work.settled();
+    await this.work.close();
   }
 
   /** Records the socket's query, in place of an earlier one, and sends it the answer at once; the figures are kept. */
@@ -126,11 +126,9 @@ export class LivePush implements OnModuleDestroy {
    * backlog facts again, else the kept read answers.
    */
   private answerAll(reread: boolean): Promise<void> {
-    this.pass = this.work.track(
-      this.pass
-        .then(() => this.answerEach(reread))
-        .catch((error) => this.logger.warn(`the overview was not answered again: ${String(error)}`)),
-    );
+    this.pass = this.work
+      .queue(() => this.answerEach(reread))
+      .catch((error) => this.logger.warn(`the overview was not answered again: ${String(error)}`));
     return this.pass;
   }
 

@@ -31,7 +31,6 @@ export class ServerStallWatch implements OnModuleDestroy {
   private timer: NodeJS.Timeout | undefined;
   private ticks: TickSource | undefined;
   private baseline: Baseline | undefined;
-  private writes: Promise<void> = Promise.resolve();
   private readonly work = backgroundWork.owner('ServerStallWatch');
 
   constructor(
@@ -52,7 +51,7 @@ export class ServerStallWatch implements OnModuleDestroy {
     clearInterval(this.timer);
     this.timer = undefined;
     await this.ticks?.close();
-    await this.work.settled();
+    await this.work.close();
   }
 
   private tick(ticks: TickSource): void {
@@ -90,12 +89,10 @@ export class ServerStallWatch implements OnModuleDestroy {
       vmMemoryBytes: before.machine?.memoryBytes ?? null,
       entered: kind === 'server-blocked' ? enteredBefore(before.at + TICK_MS) : null,
     };
-    this.writes = this.work.track(
-      this.writes
-        .then(() => this.stalls.record(draft))
-        .catch((error: unknown) => {
-          this.logger.warn(`A stall was not recorded: ${error instanceof Error ? error.message : String(error)}`);
-        }),
-    );
+    void this.work
+      .queue(() => this.stalls.record(draft))
+      .catch((error: unknown) => {
+        this.logger.warn(`A stall was not recorded: ${error instanceof Error ? error.message : String(error)}`);
+      });
   }
 }

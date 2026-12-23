@@ -183,7 +183,7 @@ describe('AllTimeFactsService', () => {
       const { state, facts } = repository([]);
       const service = new AllTimeFactsService(facts);
       expect(service.current(viewOf())).toBeUndefined();
-      await service.onModuleDestroy();
+      await backgroundWork.settled();
       const before = service.current(viewOf());
       expect(before?.firstTry).toEqual({ merged: 1, firstTry: 1 });
       expect(state.reads).toBe(1);
@@ -197,7 +197,7 @@ describe('AllTimeFactsService', () => {
       expect(service.current(viewOf('a'))).toBe(before);
       expect(service.current(viewOf('a'))).toBe(before);
       release();
-      await service.onModuleDestroy();
+      await backgroundWork.settled();
 
       expect(state.reads).toBe(2);
       expect(service.current(viewOf('a'))?.firstTry).toEqual({ merged: 2, firstTry: 2 });
@@ -211,13 +211,13 @@ describe('AllTimeFactsService', () => {
       state.failing = true;
 
       expect(service.current(viewOf())).toBeUndefined();
-      await service.onModuleDestroy();
+      await backgroundWork.settled();
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('database busy'));
       warn.mockRestore();
 
       state.failing = false;
       service.current(viewOf());
-      await service.onModuleDestroy();
+      await backgroundWork.settled();
       expect(service.current(viewOf())).toBeDefined();
     });
   });
