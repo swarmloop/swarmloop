@@ -51,9 +51,12 @@ export interface SubtaskMergeRequest {
   iid: number;
 }
 
-/** What moved the feature branch under a subtask: the commit it moved to, and the words that say why the task was rebased. */
+/**
+ * What moved the feature branch under a subtask: the words that say why the task was rebased, and the commit it moved
+ * to. Without a tip the move reads the parent's tip itself.
+ */
 export interface RebaseEvent {
-  tip: string;
+  tip?: string;
   note: string;
 }
 
@@ -127,8 +130,6 @@ export abstract class SubtaskOps {
   abstract moveOf(run: RunEntity): Promise<TaskMove | null>;
   /** True when a move keeps the run in its wait: it waits on a question or a sibling. */
   abstract keepsWait(run: RunEntity): Promise<boolean>;
-  /** The tip of the feature branch when the head of a subtask run, and so its last CI, does not contain it; null when it does. */
-  abstract behindTip(parent: RunEntity, run: RunEntity): Promise<string | null>;
   /** The files in which the head of a subtask run conflicts with the feature branch. Empty when git names none. */
   abstract conflictFiles(parent: RunEntity, run: RunEntity): Promise<string[]>;
   /** True when the run waits in research for answers to its questions. */

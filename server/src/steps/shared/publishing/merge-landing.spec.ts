@@ -39,7 +39,6 @@ function setup(gates: Record<string, Gate>, mergeError?: Error) {
   } as unknown as MergedFilesRecord;
   const queue: LandingQueue = {
     target: () => ({ kind: 'branch' }),
-    behind: async () => false,
     rebase: async (request) => ({ sent: true, note: `rebased ${request.repo}` }),
     refused: async (request, _head, message) => void log.push(`refused ${request.repo}: ${message}`),
     landed: async (repo, sha) => void log.push(`landed ${repo} ${sha}`),
@@ -84,14 +83,6 @@ describe('MergeLanding', () => {
       holds: [{ repo: 'web', kind: 'rebased', note: 'rebased web' }],
     });
     expect(log).toEqual([]);
-  });
-
-  it('holds a request the target reads as behind although the host calls it clean', async () => {
-    const { landing, item, queue } = setup({ web: gate() });
-
-    const result = await landing.land(item(['web'], { queue: { ...queue, behind: async () => true } }));
-
-    expect(result).toMatchObject({ kind: 'held', holds: [{ repo: 'web', kind: 'rebased' }] });
   });
 
   it('holds a rebase that was not sent as a wait with its note', async () => {

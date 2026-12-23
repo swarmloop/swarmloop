@@ -260,10 +260,6 @@ export class SubtaskPort extends SubtaskOps {
     return this.rebases.catchUp(run);
   }
 
-  override async behindTip(parent: RunEntity, run: RunEntity): Promise<string | null> {
-    return this.worktrees.behindTip(parent, run, await this.reposOf(run), await this.branchOf(parent));
-  }
-
   override async conflictFiles(parent: RunEntity, run: RunEntity): Promise<string[]> {
     return this.worktrees.conflictFiles(run, await this.reposOf(run), await this.branchOf(parent));
   }

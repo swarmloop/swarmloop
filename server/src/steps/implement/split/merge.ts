@@ -22,8 +22,9 @@ interface MergeOutcome {
 /**
  * The merge queue of a pass: the green tasks merge into the feature branch one at a time, in task order. A merge
  * request never names its target here: it merges into the branch it was opened against, which is the feature branch
- * for every subtask. A task merges only when its last CI ran on top of the feature branch as it is now; a task
- * behind it is rebased and merges when its gates ran again. After a merge every task that conflicts is rebased.
+ * for every subtask. A green task lands as its own gates judged it when the host merges it, and is rebased only when
+ * the host reads its request as behind or conflicting or refuses its merge as a conflict. After a merge every task
+ * that conflicts, or waits, is moved. The epic's own gates judge the tasks together before the epic lands.
  */
 @Injectable()
 export class SplitMerge {
@@ -58,7 +59,7 @@ export class SplitMerge {
           title: task.title,
           requests: requests.map((request) => ({ ...request, branch })),
           merged: task.merged ?? {},
-          queue: this.queueOf(parent, child),
+          queue: this.queueOf(child),
         });
       } catch (error) {
         if (!(error instanceof FetchFailed)) throw error;
@@ -95,17 +96,12 @@ export class SplitMerge {
     return outcome({ refusal: null, unfetched: null });
   }
 
-  /** The queue of the feature branch: the landing rebases a task that is behind it. */
-  private queueOf(parent: RunEntity, child: RunEntity): LandingQueue {
-    let tip: string | null = null;
+  /** The queue of the feature branch: the landing rebases a task only on the host's own reading of its request. */
+  private queueOf(child: RunEntity): LandingQueue {
     return {
       target: () => ({ kind: 'branch' }),
-      behind: async () => {
-        tip = await this.subtasks.behindTip(parent, child);
-        return tip !== null;
-      },
       rebase: async () => {
-        const sent = await this.subtasks.rebase(child, tip ? { tip, note: MOVED_NOTE } : undefined);
+        const sent = await this.subtasks.rebase(child, { note: MOVED_NOTE });
         return sent ? { sent: true, note: MOVED_NOTE } : { sent: false, note: 'waits to be rebased onto the epic' };
       },
       refused: () => Promise.resolve(),

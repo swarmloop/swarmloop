@@ -201,7 +201,6 @@ export class BacklogMerge {
           mergeOk: task.mergeOk,
           mainWait: mainWaitFor(repo, mains.get(repo), task.fixesMain === repo),
         }),
-        behind: () => Promise.resolve(false),
         rebase: (request, head) => this.rebase(backlog, task, run, request, head, mains),
         refused: async (request, head, message) => {
           await this.events.mergeRefused(backlog.id as number, {
