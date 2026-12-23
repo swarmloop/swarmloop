@@ -2,7 +2,7 @@ import { settled, type Subtask } from '../../../contract/steps/subtask';
 import type { BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { decisionLine, sharedFileEdges, type SharedFileEdge } from '../../../steps/plan/tasks';
 import type { BacklogWriters, MilestoneRecord } from '../../../history/backlog/writers';
-import { claimOrRefuse } from '../actions/task-claim';
+import { holdOrRefuse } from '../actions/task-claim';
 import { milestoneStartOrder } from './rules';
 import { isStarted } from './task-rules';
 import { mayStart } from './task-readiness';
@@ -10,6 +10,8 @@ import { mayStart } from './task-readiness';
 /** The backlog's tasks with the chain edges the shared files make, the tasks whose chain edges changed and one decision line per new edge. */
 export interface ChainedBacklog {
   tasks: BacklogTaskRecord[];
+  /** The tasks as they were given to the chain, before it remade any. */
+  read: BacklogTaskRecord[];
   /** The slugs of the tasks that gained or lost a chain edge. */
   touched: string[];
   /** The epic's own line for each new edge: `<later> depends on <earlier>: both change <file>`. */
@@ -95,14 +97,14 @@ export function chainBacklog(
   const decisions = edges
     .filter((edge) => !chainEdges(records.find((record) => record.slug === edge.later)!).includes(edge.earlier))
     .map(decisionLine);
-  return { tasks, touched, decisions };
+  return { tasks, read: records, touched, decisions };
 }
 
 /**
  * Writes what a chained action changed besides its own tasks: every other task whose chain edges changed (`touched`:
- * it gained or lost a chain edge) is claimed at the revision it was read at and saved with its remade depends (old
- * chain edges dropped, new ones added). Each new edge is a decision of the actor, so the backlog page shows why a task
- * waits.
+ * it gained or lost a chain edge) is held at the revision it was read at, which it keeps, and saved with its remade
+ * depends (old chain edges dropped, new ones added). Each new edge is a decision of the actor, so the backlog page
+ * shows why a task waits.
  */
 export async function saveEdges(
   writers: BacklogWriters,
@@ -110,8 +112,12 @@ export async function saveEdges(
   own: ReadonlySet<string>,
   edit: { backlogId: number; who: string; at: string },
 ): Promise<void> {
-  for (const record of chained.tasks.filter((task) => chained.touched.includes(task.slug) && !own.has(task.slug))) {
-    await claimOrRefuse(writers, record, record.revision ?? 0);
+  const remade = chained.tasks.filter((task) => chained.touched.includes(task.slug) && !own.has(task.slug));
+  await holdOrRefuse(
+    writers,
+    chained.read.filter(({ slug }) => remade.some((record) => record.slug === slug)),
+  );
+  for (const record of remade) {
     await writers.saveTask(record);
   }
   for (const text of chained.decisions) {

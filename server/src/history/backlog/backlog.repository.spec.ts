@@ -1,81 +1,9 @@
 import { DataSource } from 'typeorm';
-import type { BacklogChange } from '../../live/change';
-import { LiveHub } from '../../live/live.hub';
 import { backlogLine } from '../../contract/backlog/backlog';
-import type { BacklogTaskRecord } from './backlog.repository';
-import { BacklogRepository } from './backlog.repository';
-import { repositoryDatabase } from '../repository.spec-helpers';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { RunEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
-import { writeRunState, type RunStateChange } from '../run-state';
-
-async function withBacklogs(
-  body: (backlogs: BacklogRepository, db: Awaited<ReturnType<typeof repositoryDatabase>>) => Promise<void>,
-): Promise<void> {
-  const db = await repositoryDatabase();
-  try {
-    await body(db.app.get(BacklogRepository), db);
-  } finally {
-    await db.close();
-  }
-}
-
-const NOW = '2026-11-12T10:00:00Z';
-
-function task(backlogId: number, slug: string, overrides: Partial<BacklogTaskRecord> = {}): BacklogTaskRecord {
-  return {
-    key: `${slug}-1`,
-    attachmentsOwner: null,
-    backlogId,
-    milestoneId: null,
-    slug,
-    title: `Task ${slug}`,
-    description: 'Do the work',
-    repositories: ['web', 'server'],
-    covers: ['M1.R1'],
-    depends: ['other'],
-    files: ['a.ts', 'b.ts'],
-    proof: ['a.spec.ts'],
-    attachments: [],
-    manual: true,
-    fixesMain: 'web',
-    fixesFlaky: null,
-    status: 'pending',
-    runKey: null,
-    runState: null,
-    note: '',
-    runNow: false,
-    mergeOk: false,
-    merged: { web: 'abc123' },
-    madeBy: 'planner',
-    position: 1,
-    createdAt: NOW,
-    ...overrides,
-  };
-}
-
-async function seedBacklog(backlogs: BacklogRepository, name = 'swarmloop') {
-  return backlogs.saveBacklog({
-    name,
-    owner: 'ada',
-    repositories: ['web', 'server'],
-    mergeMode: 'ok',
-    paused: true,
-    createdAt: NOW,
-  });
-}
-
-/** The run of a saved task starts: it takes a step, as the start command makes it, or the state `change` gives. */
-async function startRun(
-  db: Awaited<ReturnType<typeof repositoryDatabase>>,
-  key: string,
-  change: RunStateChange = { status: 'running', currentStep: 'research', ownerPid: process.pid },
-): Promise<void> {
-  await db.app.get(RunRepository).change(key, (run) => {
-    writeRunState(run, change);
-  });
-}
+import { NOW, seedBacklog, startRun, task, withBacklogs } from './backlog.repository.spec-helpers';
 
 describe('BacklogRepository', () => {
   it('round-trips a backlog, milestone, requirement, task, decision and event', () =>
@@ -331,6 +259,25 @@ describe('BacklogRepository', () => {
       expect((await backlogs.tasks(backlog.id as number))[0].revision).toBe(2);
     }));
 
+  it('holds a task only at the revision it holds, and leaves the revision', () =>
+    withBacklogs(async (backlogs) => {
+      const backlog = await seedBacklog(backlogs);
+      await backlogs.saveTask(task(backlog.id as number, 'a'));
+      const [{ id }] = await backlogs.tasks(backlog.id as number);
+
+      expect(await backlogs.holdTask(id as number, 0)).toBe(true);
+      expect((await backlogs.tasks(backlog.id as number))[0].revision).toBe(0);
+
+      expect(await backlogs.claimTask(id as number, 0)).toBe(true);
+      const claimed = await backlogs.tasks(backlog.id as number);
+      expect(await backlogs.holdTask(id as number, 0)).toBe(false);
+      expect(await backlogs.tasks(backlog.id as number)).toEqual(claimed);
+      expect(claimed[0].revision).toBe(1);
+
+      expect(await backlogs.holdTask(id as number, 1)).toBe(true);
+      expect((await backlogs.tasks(backlog.id as number))[0].revision).toBe(1);
+    }));
+
   it('gives the backlog and milestone of each run key and leaves unknown keys out', () =>
     withBacklogs(async (backlogs) => {
       const backlog = await seedBacklog(backlogs);
@@ -364,197 +311,6 @@ describe('BacklogRepository', () => {
 
       expect(await backlogs.events(id, 10)).toMatchObject([{ kind: 'main-red', facts: { repository: 'web' } }]);
     }));
-
-  describe('the task write listener', () => {
-    function listening(backlogs: BacklogRepository) {
-      const heard: unknown[] = [];
-      backlogs.registerListener({
-        taskSaved: async (before, after) => void heard.push(['saved', before?.description ?? null, after.description]),
-        taskDeleted: async (gone) => void heard.push(['deleted', gone.slug]),
-        decisionAdded: async (record) => void heard.push(['decided', record.text]),
-      });
-      return heard;
-    }
-
-    it('hears an add, a change, a delete and a decision once each write committed', () =>
-      withBacklogs(async (backlogs) => {
-        const id = (await seedBacklog(backlogs)).id as number;
-        const heard = listening(backlogs);
-
-        const saved = await backlogs.saveTask(task(id, 'one', { depends: [] }));
-        await backlogs.saveTask({ ...saved, description: 'Changed' });
-        await backlogs.addDecision({ backlogId: id, text: 'Use SQLite', who: 'ada', createdAt: NOW });
-        await backlogs.deleteTask(saved.id as number);
-
-        expect(heard).toEqual([
-          ['saved', null, 'Do the work'],
-          ['saved', 'Do the work', 'Changed'],
-          ['decided', 'Use SQLite'],
-          ['deleted', 'one'],
-        ]);
-      }));
-
-    it('hears nothing of a transaction that rolls back, and waits for the listener before it returns', () =>
-      withBacklogs(async (backlogs) => {
-        const id = (await seedBacklog(backlogs)).id as number;
-        const heard = listening(backlogs);
-        await expect(
-          backlogs.transaction(async (writers) => {
-            await writers.saveTask(task(id, 'lost', { depends: [] }));
-            throw new Error('stop');
-          }),
-        ).rejects.toThrow('stop');
-        expect(heard).toEqual([]);
-
-        let finished = false;
-        backlogs.registerListener({
-          taskSaved: async () => {
-            await new Promise((resolve) => setImmediate(resolve));
-            finished = true;
-          },
-          taskDeleted: async () => undefined,
-          decisionAdded: async () => undefined,
-        });
-        await backlogs.saveTask(task(id, 'kept', { depends: [] }));
-        expect(finished).toBe(true);
-      }));
-  });
-
-  describe('the change a transaction reports to the live hub', () => {
-    function heardBy(db: Awaited<ReturnType<typeof repositoryDatabase>>) {
-      const hub = db.app.get(LiveHub);
-      const backlogChanges: BacklogChange[] = [];
-      const labels: string[] = [];
-      hub.onBacklogChanged((change) => backlogChanges.push(change));
-      hub.onChanged((change) => {
-        if (change.kind === 'label') labels.push(change.key);
-      });
-      return { backlogChanges, labels };
-    }
-
-    it("reports one change with the task a person's write saved, and the task it deleted", () =>
-      withBacklogs(async (backlogs, db) => {
-        const id = (await seedBacklog(backlogs)).id as number;
-        const { backlogChanges, labels } = heardBy(db);
-
-        const saved = await backlogs.saveTask(task(id, 'one', { depends: [] }));
-        await backlogs.deleteTask(saved.id as number);
-
-        const empty = {
-          backlog: 'swarmloop',
-          own: false,
-          mergeMode: false,
-          milestones: [],
-          decisions: 0,
-          requirements: false,
-          events: 0,
-          descriptions: [],
-        };
-        expect(backlogChanges).toEqual([
-          { ...empty, tasks: ['one'], descriptions: ['one'], removedTasks: [] },
-          { ...empty, tasks: [], removedTasks: ['one'] },
-        ]);
-        expect(labels).toEqual(['one-1', 'one-1']);
-      }));
-
-    it("reports one change with everything a planner turn's transaction wrote", () =>
-      withBacklogs(async (backlogs, db) => {
-        const id = (await seedBacklog(backlogs)).id as number;
-        const { backlogChanges } = heardBy(db);
-
-        await backlogs.transaction(async (writers) => {
-          const milestone = await writers.saveMilestone({
-            backlogId: id,
-            number: 2,
-            title: 'Second',
-            goal: 'Goal',
-            status: 'proposed',
-            createdAt: NOW,
-          });
-          await writers.saveRequirement({
-            milestoneId: milestone.id as number,
-            ref: 'M2.R1',
-            text: 'It works',
-            status: 'open',
-          });
-          await writers.saveTask(task(id, 'first', { milestoneId: milestone.id as number, depends: [] }));
-          await writers.saveTask(task(id, 'second', { milestoneId: milestone.id as number, depends: [] }));
-          await writers.addDecision({ backlogId: id, text: 'Use SQLite', who: 'ada', createdAt: NOW });
-          await writers.recordEvent(id, 'turn-1', 'action', { action: 'add tasks' });
-          await writers.recordEvent(id, 'turn-1', 'action', { action: 'add tasks' });
-          await writers.saveBacklog({ ...(await writers.findBacklog('swarmloop'))!, paused: false });
-        });
-
-        expect(backlogChanges).toEqual([
-          {
-            backlog: 'swarmloop',
-            own: true,
-            mergeMode: false,
-            tasks: ['first', 'second'],
-            descriptions: ['first', 'second'],
-            removedTasks: [],
-            milestones: [2],
-            decisions: 1,
-            requirements: true,
-            events: 1,
-          },
-        ]);
-      }));
-
-    it('reports a merge mode change, and not a pause, with the milestone a task moved from', () =>
-      withBacklogs(async (backlogs, db) => {
-        const id = (await seedBacklog(backlogs)).id as number;
-        const first = await backlogs.saveMilestone({
-          backlogId: id,
-          number: 1,
-          title: 'A',
-          goal: '',
-          status: 'active',
-          createdAt: NOW,
-        });
-        const second = await backlogs.saveMilestone({
-          backlogId: id,
-          number: 2,
-          title: 'B',
-          goal: '',
-          status: 'proposed',
-          createdAt: NOW,
-        });
-        const saved = await backlogs.saveTask(task(id, 'one', { milestoneId: first.id as number, depends: [] }));
-        const { backlogChanges } = heardBy(db);
-        const backlog = (await backlogs.findBacklog('swarmloop'))!;
-
-        await backlogs.transaction(async (writers) => {
-          await writers.saveBacklog({ ...backlog, paused: true });
-          await writers.saveTask({ ...saved, milestoneId: second.id as number });
-        });
-        await backlogs.transaction((writers) =>
-          writers.saveBacklog({ ...backlog, mergeMode: 'green' }).then(() => undefined),
-        );
-
-        expect(backlogChanges.map((change) => [change.mergeMode, change.milestones.sort()])).toEqual([
-          [false, [1, 2]],
-          [true, []],
-        ]);
-      }));
-
-    it('reports nothing for a transaction that wrote nothing or threw', () =>
-      withBacklogs(async (backlogs, db) => {
-        const id = (await seedBacklog(backlogs)).id as number;
-        const { backlogChanges, labels } = heardBy(db);
-
-        await backlogs.transaction(async (writers) => void (await writers.milestones(id)));
-        await expect(
-          backlogs.transaction(async (writers) => {
-            await writers.saveTask(task(id, 'lost', { depends: [] }));
-            throw new Error('stop');
-          }),
-        ).rejects.toThrow('stop');
-
-        expect(backlogChanges).toEqual([]);
-        expect(labels).toEqual([]);
-      }));
-  });
 
   it('writes nothing when a transaction fails', () =>
     withBacklogs(async (backlogs) => {

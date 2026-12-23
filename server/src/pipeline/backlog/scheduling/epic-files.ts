@@ -4,7 +4,7 @@ import { BacklogRepository, type BacklogTaskRecord } from '../../../history/back
 import type { BacklogRecord } from '../../../history/backlog/writers';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { BacklogActionSupport } from '../actions/action-support';
-import { claimOrRefuse } from '../actions/task-claim';
+import { holdOrRefuse } from '../actions/task-claim';
 import { TaskMoves } from '../actions/task-moves';
 import { isStarted } from './task-rules';
 
@@ -49,7 +49,7 @@ export class EpicFiles {
       this.support.write(undefined, async (writers) => {
         // The task is read again in the write: a skip or a merge OK that landed since the pass read it is kept.
         const current = (await writers.tasks(task.backlogId)).find(({ id }) => id === task.id) ?? task;
-        await claimOrRefuse(writers, current, current.revision ?? 0);
+        await holdOrRefuse(writers, [current]);
         const added = missing.filter((file) => !current.files.includes(file));
         await writers.saveTask({ ...current, files: [...current.files, ...added] });
       }),
