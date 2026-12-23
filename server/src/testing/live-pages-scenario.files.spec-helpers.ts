@@ -6,7 +6,7 @@ import type { RawLogEvent, RawLogPage } from '../contract/readable-log/raw-page'
 import type { StepEvent, StepEventPage } from '../contract/steps/step-events';
 import type { ListPart, ViewPart } from '../contract/views/live';
 import { applyListPart, applyViewPart } from '../contract/views/live-parts';
-import type { ReadinessView } from '../contract/views/readiness';
+import type { ReadinessItem, ReadinessPart, ReadinessView } from '../contract/views/readiness';
 import type { RunsQuery } from '../contract/views/run-list';
 import { HeldList, HeldRunPage, pass, watch, type RunsEntry } from './live-clients.spec-helpers';
 import { RouteReads } from './route-reads.spec-helpers';
@@ -75,8 +75,8 @@ export class WatchedPages {
     this.transcript = applyListPart(null, transcript.part, (item) => String(item.event.seq));
     const figures = (await watch(this.socket, 'figures', { tz: TZ })) as { part: ViewPart<BacklogFiguresView> };
     this.figures = applyViewPart(null, figures.part);
-    const readiness = (await watch(this.socket, 'readiness', {})) as { part: ViewPart<ReadinessView> };
-    this.readiness = applyViewPart(null, readiness.part);
+    const readiness = (await watch(this.socket, 'readiness', {})) as { part: ReadinessPart };
+    this.readiness = this.readinessAfter(null, readiness.part);
     await pass();
   }
 
@@ -158,12 +158,20 @@ export class WatchedPages {
     socket.on('figures', (entry: { tz: number; part: ViewPart<BacklogFiguresView> }) => {
       if (entry.tz === TZ && this.figures) this.figures = applyViewPart(this.figures, entry.part) ?? this.figures;
     });
-    socket.on('readiness', (entry: { part: ViewPart<ReadinessView> }) => {
-      if (this.readiness) this.readiness = applyViewPart(this.readiness, entry.part) ?? this.readiness;
+    socket.on('readiness', (entry: { part: ReadinessPart }) => {
+      if (this.readiness) this.readiness = this.readinessAfter(this.readiness, entry.part);
     });
     socket.on('command', (entry: { commandId: string; part: ViewPart<CommandView> }) => {
       const held = this.commands[entry.commandId] ?? null;
       this.commands[entry.commandId] = applyViewPart(held, entry.part) ?? held;
     });
+  }
+
+  /** The readiness report after a part: the items it names laid over the held ones, and its time. */
+  private readinessAfter(held: ReadinessView | null, part: ReadinessPart): ReadinessView | null {
+    const items = part.items
+      ? applyListPart<ReadinessItem>(held?.items ?? null, part.items, (item) => item.id)
+      : (held?.items ?? null);
+    return items && { items, checkedAt: part.checkedAt };
   }
 }

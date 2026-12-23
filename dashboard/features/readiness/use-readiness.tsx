@@ -3,8 +3,8 @@
 import type { ReactElement, ReactNode } from 'react';
 import { createContext, useCallback, useContext, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ReadinessItem, ReadinessView } from '@contract/views/readiness';
-import { applyViewPart } from '@contract/views/live-parts';
+import type { ReadinessItem, ReadinessPart, ReadinessView } from '@contract/views/readiness';
+import { applyListPart } from '@contract/views/live-parts';
 import { getReadiness } from '../../lib/endpoints/endpoints';
 import { useLiveMessage, useLiveWatch, useOnReconnect } from '../shell';
 
@@ -34,6 +34,21 @@ const ReadinessContext = createContext<Readiness>({
 
 const KEY = ['readiness'];
 
+/** True for a part that carries the whole list of items, which needs no report held. */
+const isWhole = (part: ReadinessPart): boolean => part.items !== undefined && 'items' in part.items;
+
+/** The report after a part: the items it names laid over the held ones by id, and the time it was built. */
+function applyReadinessPart(held: ReadinessView | null, part: ReadinessPart): ReadinessView | null {
+  if (part.items && 'items' in part.items) {
+    return { items: part.items.items, checkedAt: part.checkedAt };
+  }
+  if (!held) {
+    return null;
+  }
+  const items = part.items ? applyListPart(held.items, part.items, (item) => item.id) : held.items;
+  return { items: items ?? held.items, checkedAt: part.checkedAt };
+}
+
 /**
  * The report is read once when the provider mounts and kept current by the parts of its own answer that the socket sends.
  * It is read again after a reconnect, and at no other time.
@@ -44,12 +59,12 @@ export function ReadinessProvider({ children }: { children: ReactNode }): ReactE
   useLiveWatch('readiness', {});
   useLiveMessage('readiness', ({ part }) => {
     // A part of changes means nothing before a whole report is held.
-    if (!('view' in part) && !client.getQueryData<ReadinessView>(KEY)) {
+    if (!isWhole(part) && !client.getQueryData<ReadinessView>(KEY)) {
       return;
     }
     // An answer still on its way is older than the part: drop it before the part is applied.
     void client.cancelQueries({ queryKey: KEY }).then(() => {
-      const next = applyViewPart(client.getQueryData<ReadinessView>(KEY) ?? null, part);
+      const next = applyReadinessPart(client.getQueryData<ReadinessView>(KEY) ?? null, part);
       if (next) {
         client.setQueryData(KEY, next);
       }

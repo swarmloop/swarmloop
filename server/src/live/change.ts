@@ -27,8 +27,24 @@ export interface StepEventChange {
   seq: number;
 }
 
+/**
+ * The ids of the items a watch's own owner rebuilt or wrote (a readiness item id, a remote host name).
+ * It reaches a watch only through a refresh, never the hub.
+ */
+export interface ItemsChange {
+  kind: 'items';
+  ids: readonly string[];
+}
+
 /** What a watched read can be told it changed. */
-export type WatchChange = LiveChange | StepEventChange;
+export type WatchChange = LiveChange | StepEventChange | ItemsChange;
+
+/** The ids that the items changes of a batch name. */
+export function namedItems(changes: readonly WatchChange[]): Set<string> {
+  return new Set(
+    changes.filter((change): change is ItemsChange => change.kind === 'items').flatMap((change) => change.ids),
+  );
+}
 
 /** What one backlog transaction wrote to one backlog. */
 export interface BacklogChange {
