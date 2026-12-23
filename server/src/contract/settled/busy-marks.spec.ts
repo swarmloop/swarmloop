@@ -1,4 +1,6 @@
 import { loadingFailure, nothingBusy } from './busy-marks';
+import { startBudget } from './wait-budget';
+import { waitingPage } from './waiting-page.spec-helpers';
 
 const SIZE = { width: 390, height: 844 };
 
@@ -61,6 +63,44 @@ describe('loadingFailure', () => {
     expect(await loadingFailure(page, SIZE)).toContain('the page still shows a loading state');
     stubDocument(false);
     expect(await loadingFailure(page, SIZE)).toBeNull();
+  });
+});
+
+describe('loadingFailure within a budget', () => {
+  const LINE = 'the page still shows a loading state (an element with aria-busy="true") after 15 s at 390x844';
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('gives its line exactly when the budget runs out, not before', async () => {
+    const page = waitingPage({ nothingBusy: Infinity });
+    const started = performance.now();
+    expect(await loadingFailure(page, SIZE, startBudget(15_000))).toBe(LINE);
+    expect(page.timeouts).toEqual([15_000]);
+    expect(performance.now() - started).toBe(15_000);
+  });
+
+  it('waits only for what the budget has left', async () => {
+    const budget = startBudget(15_000);
+    jest.advanceTimersByTime(10_000);
+    const page = waitingPage({ nothingBusy: Infinity });
+    const started = performance.now();
+    expect(await loadingFailure(page, SIZE, budget)).toBe(LINE);
+    expect(page.timeouts).toEqual([5_000]);
+    expect(performance.now() - started).toBe(5_000);
+  });
+
+  it('gives its line without a wait when the budget is spent', async () => {
+    const budget = startBudget(15_000);
+    jest.advanceTimersByTime(16_000);
+    const page = waitingPage();
+    expect(await loadingFailure(page, SIZE, budget)).toBe(LINE);
+    expect(page.timeouts).toEqual([]);
   });
 });
 

@@ -17,10 +17,20 @@ test('the run page shows its steps and the events of a step', async ({ page }) =
   await readyToPick(implement, 'The implement card');
   await implement.click();
   await settledPage(page);
+});
+
+test('the run page shows the events of a step on its Output tab', async ({ page }) => {
+  await page.goto('/runs/run-working/implement');
+  await settledPage(page);
   const output = page.getByRole('tab', { name: /^Output/ });
   await readyToPick(output, 'The Output tab');
   await output.click();
   await expect(page.getByText('npm').first()).toBeVisible();
+  await settledPage(page);
+});
+
+test('the run page opens the Planner tab of a step', async ({ page }) => {
+  await page.goto('/runs/run-working/implement');
   await settledPage(page);
   const planner = page.getByRole('tab', { name: /^Planner/ });
   await expect(planner, 'The Planner tab is drawn and not yet picked').toHaveAttribute('aria-selected', 'false');
@@ -126,7 +136,12 @@ for (const size of SIZES) {
         expect(box!.x + box!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
         expect(box!.y + box!.height).toBeLessThanOrEqual(cardBox!.y + cardBox!.height);
       }
+    });
 
+    test(`the run page places the returned card's title and its link on one line as drawn on a ${size.name} in ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
+      await settledPage(page);
       const titleText = page.getByText('Code review sent it back', { exact: true });
       const linkButton = page.getByRole('button', { name: 'Open the review →' });
       await expect(titleText).toBeVisible();
@@ -138,7 +153,12 @@ for (const size of SIZES) {
       expect(Math.abs(title!.y + title!.height / 2 - (link!.y + link!.height / 2))).toBeLessThanOrEqual(
         size.name === 'desktop' ? 8 : 60,
       );
+    });
 
+    test(`the run page places the Resources heading above its chart and the Started caption as drawn on a ${size.name} in ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await gotoAtSize(page, '/runs/run-working', { width: size.width, height: size.height });
+      await settledPage(page);
       const resources = page.getByRole('region', { name: 'Resources' });
       const headingButton = resources.getByRole('button', { name: 'Resources' });
       const chartImage = resources.getByRole('img', { name: 'CPU and memory' });
