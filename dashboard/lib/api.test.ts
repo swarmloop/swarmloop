@@ -245,6 +245,12 @@ describe('the log request', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/swarmloop-api/runs/proj-1/steps/implement/log?before=0');
   });
 
+  it('asks for the messages only when the read says so', async () => {
+    const fetchMock = answer(200);
+    await runLogPage('proj-1', 'setup', undefined, { size: 200, messages: true });
+    expect(fetchMock.mock.calls[0][0]).toBe('/swarmloop-api/runs/proj-1/steps/setup/log?size=200&messages=1');
+  });
+
   it('answers null when the API refuses', async () => {
     answer(404);
     await expect(runLogPage('proj-1', 'plan')).resolves.toBeNull();

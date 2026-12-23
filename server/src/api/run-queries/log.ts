@@ -44,20 +44,28 @@ export async function visitLogSize(
 /** How many bytes a log read serves when the client names no size. */
 const DEFAULT_LOG_BYTES = 1024 * 1024;
 
-/** A redacted log text with its position and its messages. */
-function page(text: string, length: number, from: number, reader: LogEventReader): LogPage {
-  return { text, length, from, messages: logMessages(text, reader) };
+/** What a log read is asked for: its size and place, and whether the text is also read into messages. */
+interface LogRead {
+  before?: number;
+  size?: number;
+  reader: LogEventReader | null;
+}
+
+/** A redacted log text with its position, and its messages when the read has a reader for them. */
+function page(text: string, length: number, from: number, reader: LogEventReader | null): LogPage {
+  return { text, length, from, ...(reader ? { messages: logMessages(text, reader) } : {}) };
+}
+
+/** The reader of a read that asks for messages: the run's runtime's. A read that does not ask gets none, so its text is not parsed. */
+function readerOf(query: { messages?: string }, run: { runtime: string }): LogEventReader | null {
+  return query.messages === '1' ? runtimeFor(run.runtime).logEvent : null;
 }
 
 /**
  * One positioned read of a file log: `size` bytes ending at `before` (the end of the file when absent). The slice starts at
  * a line start, so the first partial line is left to the earlier part. Null when the file is gone.
  */
-async function readSlice(
-  path: string,
-  { before, size = DEFAULT_LOG_BYTES }: { before?: number; size?: number },
-  reader: LogEventReader,
-): Promise<LogPage | null> {
+async function readSlice(path: string, { before, size = DEFAULT_LOG_BYTES, reader }: LogRead): Promise<LogPage | null> {
   try {
     const length = (await stat(path)).size;
     const end = Math.min(before ?? length, length);
@@ -99,17 +107,16 @@ export async function readStepLog(
   config: AppConfig,
   key: string,
   step: string,
-  query: { before?: string; size?: string } = {},
+  query: { before?: string; size?: string; messages?: string } = {},
 ): Promise<LogPage> {
   const run = await requireRun(runs, key);
   if (!SHELL_LOG_STEPS.includes(step)) {
     throw new NotFoundException(`${step} has no log`);
   }
-  const slice = await readSlice(
-    runLogFile(root(config), run.key, `${step}-output`),
-    logPaging(query),
-    runtimeFor(run.runtime).logEvent,
-  );
+  const slice = await readSlice(runLogFile(root(config), run.key, `${step}-output`), {
+    ...logPaging(query),
+    reader: readerOf(query, run),
+  });
   if (slice === null) {
     throw new NotFoundException(`${step} has no log`);
   }
@@ -127,7 +134,7 @@ export async function readCheckLog(
   key: string,
   attempt: string | null,
   command: string,
-  query: { before?: string; size?: string } = {},
+  query: { before?: string; size?: string; messages?: string } = {},
 ): Promise<LogPage> {
   const run = await requireRun(runs, key);
   const index = /^\d+$/.test(command) ? Number(command) : -1;
@@ -138,7 +145,7 @@ export async function readCheckLog(
     throw new NotFoundException(`${command} is not a check command of ${attemptId || 'this run'}`);
   }
   const path = checkOutputPath(root(config), run.key, 'checks', stored.attemptId, stored.commandIndex);
-  const slice = await readSlice(path, logPaging(query), runtimeFor(run.runtime).logEvent);
+  const slice = await readSlice(path, { ...logPaging(query), reader: readerOf(query, run) });
   if (slice === null) {
     throw new NotFoundException(`check command ${command} has no log yet`);
   }

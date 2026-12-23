@@ -247,6 +247,7 @@ export function foldAttempt(first: AgentRunResult | null, second: AgentRunResult
     resumed: first.resumed || second.resumed,
     responseText: second.responseText || first.responseText,
     output: `${first.output ?? ''}${second.output ?? ''}`,
+    shellEdits: (first.shellEdits ?? 0) + (second.shellEdits ?? 0),
     chatId: second.chatId ?? first.chatId,
     durationMs: first.durationMs + second.durationMs,
     startedAt: first.startedAt,

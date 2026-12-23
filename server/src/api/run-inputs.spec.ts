@@ -120,7 +120,7 @@ describe('run route inputs', () => {
 
   describe.each([
     ['events', eventsQuery, { step: 'commit', after: '4', limit: '50' }, ['after', 'limit']],
-    ['log', logQuery, { attempt: 'a-1', before: '4', size: '50', command: '0' }, ['before', 'size']],
+    ['log', logQuery, { attempt: 'a-1', before: '4', size: '50', command: '0', messages: '1' }, ['before', 'size']],
     ['transcript', transcriptQuery, { attempt: 'a-1', before: '4', after: '1', limit: '5' }, ['before', 'after']],
   ] as const)('the %s query', (_name, schema, full, counts) => {
     it('passes a full value', () => {

@@ -63,7 +63,7 @@ export async function storedVisits({
         decision: verdict ? `decision: ${verdict}` : decisionLine(owned.map((document) => document.body).join('\n')),
         ...(await visitLogSize(config, run.key, name, stat.attemptId)),
         documents: shown,
-        logMessages: visitLogMessages(shown, visitLogReader(stat, run)),
+        logMessages: visitLogMessages(shown, visitLogReader(stat)),
         exchanges: exchangesOf(exchanges, stat.id),
         samples: samplesOf(samples, stat.id),
       };

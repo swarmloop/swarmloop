@@ -1,10 +1,17 @@
-import { logFinished } from './readable-log';
+import { logFinished, plainLogMessages } from './readable-log';
 import { AgentWorkFeed } from './work-feed';
 import { logEventOfAnyRuntime } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { agentDecision } from './agent';
 import { reviewChipStatus } from './review';
 
 describe('readableLog', () => {
+  it('reads a shell log or a note as plain blocks, one per line', () => {
+    expect(plainLogMessages('waiting for output\n$ npm ci\n')).toEqual([
+      { type: 'status', text: 'waiting for output', code: null },
+      { type: 'note', text: '$ npm ci', code: null },
+    ]);
+  });
+
   it('treats a result or exit line as finished', () => {
     expect(logFinished(`${JSON.stringify({ type: 'thinking', text: 'look' })}\n`)).toBe(false);
     expect(logFinished(`${JSON.stringify({ type: 'result', usage: {} })}\n`)).toBe(true);

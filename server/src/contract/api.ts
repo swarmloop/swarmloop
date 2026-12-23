@@ -227,12 +227,12 @@ export interface FlowView {
   files: RunFilesView;
 }
 
-/** A part of a stored log: the redacted bytes asked for, where they start and where the file ends (both in bytes), and that text read into messages. */
+/** A part of a stored log: the redacted bytes asked for, where they start and where the file ends (both in bytes), and, when the read asks for them, that text read into messages. */
 export interface LogPage {
   text: string;
   from: number;
   length: number;
-  messages: LogMessage[];
+  messages?: LogMessage[];
 }
 
 export interface VisitView {

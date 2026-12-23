@@ -268,11 +268,11 @@ describe('the fixture API', () => {
   it('answers the log of a step as a page with its messages: the reviewer result for code-review', async () => {
     const review = (await answer('/runs/run-working/steps/code-review/log')).body as LogPage;
     expect(review).toMatchObject({ text: reviewLog('ok'), from: 0 });
-    expect(review.messages.length).toBeGreaterThan(0);
+    expect(review.messages?.length).toBeGreaterThan(0);
     for (const name of STEPS.filter((step) => step !== 'code-review')) {
       const page = (await answer(`/runs/run-working/steps/${name}/log`)).body as LogPage;
       expect(page.text.length).toBeGreaterThan(0);
-      expect(page.messages.map((message) => message.text)).toEqual([`${name} ran as planned`, 'process exited 0']);
+      expect(page.messages?.map((message) => message.text)).toEqual([`${name} ran as planned`, 'process exited 0']);
     }
   });
 

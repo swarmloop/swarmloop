@@ -1,4 +1,4 @@
-import type { LogMessage } from '@contract/readable-log/readable-log';
+import { plainLogMessages, type LogMessage } from '@contract/readable-log/readable-log';
 import { reviewChipStatus } from '@contract/readable-log/review';
 import type { LiveUsage } from '@contract/views/live';
 import { mergeSamples } from '@contract/views/live-parts';
@@ -33,7 +33,11 @@ export function withPush(
     return pushed;
   }
   const visits = pushed.visits.slice();
-  visits[visits.length - 1] = { ...visit, documents: visit.documents.filter((item) => item.kind !== 'log') };
+  visits[visits.length - 1] = {
+    ...visit,
+    documents: visit.documents.filter((item) => item.kind !== 'log'),
+    logMessages: [],
+  };
   return { ...pushed, visits };
 }
 
@@ -74,6 +78,7 @@ export function withLog(
   visits[index] = {
     ...visit,
     documents,
+    logMessages: plainLogMessages(body),
     samples: merged,
     status:
       visit.decision === 'decision: ok' && reviewChipStatus(body) === 'returned'

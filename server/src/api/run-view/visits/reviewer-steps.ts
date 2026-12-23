@@ -97,7 +97,7 @@ export class ReviewerSteps {
           decision: verdict ? `decision: ${verdict}` : null,
           ...(await this.loggedSize(run, name, stat.attemptId)),
           documents: shown,
-          logMessages: visitLogMessages(shown, visitLogReader(stat, run)),
+          logMessages: visitLogMessages(shown, visitLogReader(stat)),
           exchanges: [],
           samples: samplesOf(samples, stat.id),
         };
@@ -198,7 +198,7 @@ export class ReviewerSteps {
             await this.attemptOf(stat, parentRunning && index === stats.length - 1 ? run.activeAttempt : null),
           )),
           documents: shown,
-          logMessages: visitLogMessages(shown, visitLogReader(stat, run)),
+          logMessages: visitLogMessages(shown, visitLogReader(stat)),
           exchanges: exchangesOf(exchanges, stat.id),
           samples: samplesOf(samples, stat.id),
         };

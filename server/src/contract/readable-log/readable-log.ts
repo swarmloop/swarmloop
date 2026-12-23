@@ -24,6 +24,14 @@ export function logMessages(raw: string, read: LogEventReader): LogMessage[] {
   return writer.messages();
 }
 
+/**
+ * The blocks of a text that no agent wrote: a shell log or a note of words. It reads no runtime's records, since an
+ * agent's output never travels as a live log.
+ */
+export function plainLogMessages(raw: string): LogMessage[] {
+  return logMessages(raw, () => null);
+}
+
 /** What a tool block holds beyond its text, for the events of the agent's work. */
 interface CallState {
   detail: string;

@@ -77,8 +77,7 @@ export const SYNC_DIRECTORY_ALLOWLIST = {
   'server/src/history/files/stored-files.ts': 'lists the stored files of one run in a sync function',
   'server/src/integrations/agent-runtime/cursor/chat-mode.ts':
     'looks for the stored chat of a resumed launch in a sync function',
-  'server/src/integrations/code-host/adapters.ts': 'lists the adapters at start-up',
-  'server/src/integrations/issue-tracker/issue-tracker.registry.ts': 'lists the adapters at start-up',
+  'server/src/integrations/adapter-folders.ts': 'lists the adapters at start-up',
   'server/src/pipeline/backlog/planner/turns/turn-brief-files.ts':
     'replaces the small task brief folder of a turn in a sync function',
   'server/src/pipeline/backlog/planner/turns/turn-workspace.ts': 'prepares a small turn folder in a sync function',

@@ -96,9 +96,9 @@ export class RunsController {
   stepLog(
     @Param('key', input(keyParam)) key: string,
     @Param('step', input(stepParam)) step: string,
-    @Query(input(logQuery)) { attempt, before, size, command }: Record<string, string | undefined>,
+    @Query(input(logQuery)) { attempt, before, size, command, messages }: Record<string, string | undefined>,
   ): Promise<LogPage> {
-    return this.queries.stepLog(key, step, attempt || null, { before, size, command });
+    return this.queries.stepLog(key, step, attempt || null, { before, size, command, messages });
   }
 
   @Get('runs/:key/steps/:step/transcript')

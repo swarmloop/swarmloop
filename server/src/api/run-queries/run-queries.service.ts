@@ -248,7 +248,7 @@ export class RunQueriesService {
     key: string,
     step: string,
     attempt: string | null,
-    query: { before?: string; size?: string; command?: string } = {},
+    query: { before?: string; size?: string; command?: string; messages?: string } = {},
   ): Promise<LogPage> {
     const at = attempt || null;
     return query.command === undefined
