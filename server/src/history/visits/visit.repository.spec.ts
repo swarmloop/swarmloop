@@ -149,7 +149,13 @@ describe('VisitRepository', () => {
 
       const fresh = (await runs.findRun('run-ended'))!;
       writeRunState(fresh, { status: 'failed', ownerPid: null });
+      const heard: LiveChange[] = [];
+      db.app.get(LiveHub).onChanged((change) => heard.push(change));
       expect(await visits.endRelaunch(fresh, cut!, ended, note.at)).toBe(true);
+      const [stored] = (await db.app.get(DocumentRepository).listDocuments(begun.id)).filter(
+        (document) => document.kind === 'interruption',
+      );
+      expect(heard).toContainEqual({ kind: 'document', key: 'run-ended', document: 'interruption', id: stored.id });
       expect((await runs.findRun('run-ended'))!.status).toBe('failed');
       expect(JSON.parse((await noteOf())!)).toEqual(ended);
     } finally {
@@ -480,6 +486,42 @@ describe('VisitRepository', () => {
         callIds: [first, second, helper],
       });
       expect(stat).toMatchObject({ usd: 9.75, tokensIn: 18, tokensOut: 12 });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the visit rows of a run by their ids, oldest first, and none of another run or of another id', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const visits = db.app.get(VisitRepository);
+      const runs = db.app.get(RunRepository);
+      const run = await runs.begin('run-1', 'code-review');
+      const other = await runs.begin('run-2', 'code-review');
+      const first = await visits.finishVisit(run, repositoryVisit());
+      const foreign = await visits.finishVisit(other, repositoryVisit());
+      const second = await visits.finishVisit(run, repositoryVisit());
+      const third = await visits.finishVisit(run, repositoryVisit());
+      expect(await visits.statsByIds(run.id, [third.id, first.id, foreign.id])).toEqual([first, third]);
+      expect(await visits.statsByIds(run.id, [second.id])).toEqual([second]);
+      expect(await visits.statsByIds(run.id, [])).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the newest visit row of a run of any step, and none for a run without one', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const visits = db.app.get(VisitRepository);
+      const runs = db.app.get(RunRepository);
+      const run = await runs.begin('run-1', 'code-review');
+      const other = await runs.begin('run-2', 'code-review');
+      expect(await visits.lastStat(run.id)).toBeNull();
+      await visits.finishVisit(run, repositoryVisit());
+      const last = await visits.finishVisit(run, { ...repositoryVisit(), step: 'checks' });
+      await visits.finishVisit(other, repositoryVisit());
+      expect(await visits.lastStat(run.id)).toEqual(last);
     } finally {
       await db.close();
     }

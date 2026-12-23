@@ -224,6 +224,27 @@ describe('DocumentRepository', () => {
     }
   });
 
+  it('reads the documents of a run by their ids, oldest first, and none of another run or of another id', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const runs = db.app.get(RunRepository);
+      const run = await runs.openWaiting('run-1', '/target');
+      const other = await runs.openWaiting('run-2', '/target');
+      await documents.putDocument(run, 'requirements', 'first');
+      await documents.putDocument(other, 'requirements', 'of another run');
+      await documents.putDocument(run, 'git_refusal', 'second');
+      await documents.putDocument(run, 'questions', 'third');
+      const [first, second, third] = await documents.listDocuments(run.id);
+      const [foreign] = await documents.listDocuments(other.id);
+      expect(await documents.documentsByIds(run.id, [third.id, first.id, foreign.id])).toEqual([first, third]);
+      expect(await documents.documentsByIds(run.id, [second.id])).toEqual([second]);
+      expect(await documents.documentsByIds(run.id, [])).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
   describe('stores the state with a document of an open-item kind', () => {
     const waitingAtResearch = async (db: Awaited<ReturnType<typeof repositoryDatabase>>, key: string) => {
       const runs = db.app.get(RunRepository);

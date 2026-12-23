@@ -187,6 +187,11 @@ export class DocumentRepository {
     return where.length === 0 ? [] : this.documents.find({ where, order: { id: 'ASC' } });
   }
 
+  /** The documents of the run with these ids, oldest first. An id of another run is not read. */
+  async documentsByIds(runId: number, ids: number[]): Promise<DocumentEntity[]> {
+    return ids.length === 0 ? [] : this.documents.find({ where: { runId, id: In(ids) }, order: { id: 'ASC' } });
+  }
+
   /** The documents of the run whose kind starts with `prefix`, a fixed text with no wildcard, oldest first. */
   async ofKindPrefix(runId: number, prefix: string): Promise<DocumentEntity[]> {
     return this.documents.find({ where: { runId, kind: ILike(`${prefix}%`) }, order: { id: 'ASC' } });

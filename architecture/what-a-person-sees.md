@@ -68,6 +68,10 @@ Its screens:
   No code counts the lines of a log.
   The flow is sent to a room as the top-level parts that changed since the last one that room got, with removed keys named; the first message after `watch` is the whole view.
   The step view is the watched step view: its parts reach the page when a visit of the step starts or ends, and when a command of that step starts or ends or an attempt of it starts (an event stored in the window that sends the room its `events`), so a live visit shows the command it runs now; a read of the view that waits to start serves every change asked for meanwhile, so a slow read leaves no queue behind it; a revision of the run alone does not move it.
+  The step, conversation and brief watches keep what their view is built from.
+  After the first answer, a change reads only what it names: a visit by its id, a document by its id, a check round's commands, the run row for the columns written, the running visit and the events cursor for a command or attempt event, the label.
+  The run's state is worked out again only when a change names one of its sources: a run write or a document of the state kinds.
+  The watch lays what it read over what it keeps, builds the view from that, and sends the top-level keys that changed.
   One shared file, `server/src/contract/views/live-parts.ts`, holds the rules of a part for the server, the dashboard and the whole-flow spec helper.
 - **Backlogs:** the page of one backlog shows its milestone at a glance:
   the backlog switch of the header names the backlog, and the page holds no pill row of backlogs;

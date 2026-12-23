@@ -152,8 +152,8 @@ export class VisitRepository {
 
   /**
    * The relaunch of a cut visit ended before its step took the run: `run`, as the caller changed it, is saved and the
-   * interruption note of the visit is replaced, in one transaction. Nothing is written when the run moved since it
-   * was read. Either way `run` ends up as the row in the database.
+   * interruption note of the visit is replaced, in one transaction, and the live side hears of the note's row. Nothing
+   * is written when the run moved since it was read. Either way `run` ends up as the row in the database.
    */
   async endRelaunch(
     run: RunEntity,
@@ -161,6 +161,7 @@ export class VisitRepository {
     note: InterruptionNote,
     at: string,
   ): Promise<boolean> {
+    let rewritten: Pick<DocumentEntity, 'id'>[] = [];
     const ended = await transaction(this.dataSource, async (manager) => {
       const { id } = run;
       stampWaitSince(run, at);
@@ -173,13 +174,18 @@ export class VisitRepository {
         .execute();
       if (!moved.affected) return false;
       await touchBacklog(manager, run.backlogId, at);
-      await manager
-        .getRepository(DocumentEntity)
-        .update({ stepStatId: stat.id, kind: 'interruption' }, { body: JSON.stringify(note) });
+      const where = { stepStatId: stat.id, kind: 'interruption' };
+      rewritten = await manager.getRepository(DocumentEntity).find({ select: { id: true }, where });
+      await manager.getRepository(DocumentEntity).update(where, { body: JSON.stringify(note) });
       await this.openItems.hold(manager, { id });
       return true;
     });
     adoptRow(run, await this.dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id }));
+    if (ended) {
+      for (const { id } of rewritten) {
+        this.live?.changed({ kind: 'document', key: run.key, document: 'interruption', id });
+      }
+    }
     return ended;
   }
 
@@ -200,6 +206,16 @@ export class VisitRepository {
 
   async listStats(runId: number): Promise<StepStatEntity[]> {
     return this.stepStats.find({ where: { runId }, order: { id: 'ASC' } });
+  }
+
+  /** The visit rows of the run with these ids, oldest first. An id of another run is not read. */
+  async statsByIds(runId: number, ids: number[]): Promise<StepStatEntity[]> {
+    return ids.length === 0 ? [] : this.stepStats.find({ where: { runId, id: In(ids) }, order: { id: 'ASC' } });
+  }
+
+  /** The newest visit row of the run, of any step; null when it has none. */
+  async lastStat(runId: number): Promise<StepStatEntity | null> {
+    return this.stepStats.findOne({ where: { runId }, order: { id: 'DESC' } });
   }
 
   /** When each step of each of the runs finished a visit, by run id, in one read whatever the number of runs. */
