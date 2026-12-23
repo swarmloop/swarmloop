@@ -29,6 +29,7 @@ describe('listRunImages', () => {
     const { config, put } = setup();
     put('run-1', 'checks/2/overview-1440x900-light.png');
     put('run-1', 'checks/2/overview-1440x900-dark.png');
+    put('run-1', 'plan/1/drawing-home--tab-390x844-dark.png');
     put('run-1', 'plan/1/mockup-overview-390x844-light.png');
     put('run-1', 'plan/1/reference-sign in-390x844-dark.png');
     expect(await listRunImages(config, 'run-1')).toEqual([
@@ -51,6 +52,16 @@ describe('listRunImages', () => {
         height: 900,
         scheme: 'light',
         path: '/files/run-1/images/checks/2/overview-1440x900-light.png',
+      },
+      {
+        step: 'plan',
+        round: '1',
+        kind: 'drawing',
+        screen: 'home--tab',
+        width: 390,
+        height: 844,
+        scheme: 'dark',
+        path: '/files/run-1/images/plan/1/drawing-home--tab-390x844-dark.png',
       },
       {
         step: 'plan',

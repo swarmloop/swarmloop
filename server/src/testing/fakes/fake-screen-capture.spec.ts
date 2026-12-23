@@ -92,6 +92,62 @@ describe('FakeScreenCapture', () => {
     expect(capture.mockupCalls).toHaveLength(1);
   });
 
+  it('writes a drawing at each size and scheme of its page, named for its file stem, and records the call', async () => {
+    const both: EnvironmentConfig = { ...environment, screens: { ...screens, schemes: ['light', 'dark'] } };
+    const input = {
+      key: 'run-1',
+      step: 'plan',
+      round: '1',
+      environment: both,
+      tree: '/t',
+      page: 'home',
+      name: 'home--tab',
+      htmlFile: '/t/design/home--tab.html',
+    };
+    const result = await capture.renderDrawing(input);
+    expect(result.images.map((image) => [image.kind, image.screen, image.width, image.scheme])).toEqual([
+      ['drawing', 'home--tab', 20, 'light'],
+      ['drawing', 'home--tab', 20, 'dark'],
+      ['drawing', 'home--tab', 8, 'light'],
+      ['drawing', 'home--tab', 8, 'dark'],
+    ]);
+    const folder = join(root, 'data', 'runs', 'run-1', 'images', 'plan', '1');
+    expect(size(join(folder, 'drawing-home--tab-8x16-dark.png'))).toEqual([8, 16]);
+    expect(capture.drawingCalls).toEqual([input]);
+  });
+
+  it('writes a drawing of a page the screens lack at the default sizes', async () => {
+    const result = await capture.renderDrawing({
+      key: 'run-1',
+      step: 'plan',
+      round: '1',
+      environment,
+      tree: '/t',
+      page: 'new',
+      name: 'new',
+      htmlFile: '/t/design/new.html',
+    });
+    expect(result.images.map((image) => [image.screen, image.width, image.height])).toEqual([
+      ['new', 1440, 900],
+      ['new', 390, 844],
+    ]);
+  });
+
+  it('answers a failed drawing with the log it was given', async () => {
+    capture.failWith = 'font Plex did not load';
+    const result = await capture.renderDrawing({
+      key: 'run-1',
+      step: 'plan',
+      round: '1',
+      environment,
+      tree: '/t',
+      page: 'home',
+      name: 'home',
+      htmlFile: '/t/design/home.html',
+    });
+    expect(result).toEqual({ ok: false, images: [], log: 'font Plex did not load' });
+  });
+
   it('answers a failed capture with the log it was given', async () => {
     capture.failWith = 'font Plex did not load';
     const result = await capture.capturePages({

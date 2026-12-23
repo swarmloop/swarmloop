@@ -1,7 +1,7 @@
 import type { AttachmentRef } from './attachments';
 
-/** What a picture of a run is: a reference the task came with, a mockup the plan drew, or a screenshot of a page. */
-export type RunImageKind = 'reference' | 'mockup' | 'screenshot';
+/** What a picture of a run is: a reference the task came with, a mockup or a drawing the plan made, or a screenshot of a page. */
+export type RunImageKind = 'reference' | 'mockup' | 'drawing' | 'screenshot';
 
 /** The browser colour scheme a picture is drawn in. */
 export type ColorScheme = 'light' | 'dark';

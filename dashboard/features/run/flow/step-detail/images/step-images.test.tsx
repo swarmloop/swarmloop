@@ -42,6 +42,17 @@ describe('StepImages', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
+  it('shows the plan its drawings under their own words', () => {
+    shown('plan', {
+      ...runFilesView(),
+      images: [runImage({ step: 'plan', round: '1', kind: 'drawing', screen: 'home' })],
+    });
+
+    expect(screen.getByRole('heading', { name: 'Pictures drawn, round 1' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Home, 1440 by 900, light' })).toBeInTheDocument();
+  });
+
   it('shows the first step the reference images and the files that are only downloads', () => {
     shown('research');
 
