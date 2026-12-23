@@ -1,12 +1,14 @@
 import { ERROR_CODES } from '../reasons/error-codes';
 import { NEEDS_ANSWERS, REASON } from '../reasons/reason-words';
 import {
+  STEP_PLACE_WAITS,
   WAITS,
   blockedOnPerson,
   heldByPlanner,
   nextTryAt,
   outsideWaitOf,
   outsideWaitOfRun,
+  stepRuns,
   waitOrFail,
   waitsForYou,
   waitsOnLimit,
@@ -208,5 +210,34 @@ describe('blockedOnPerson', () => {
       expect(blockedOnPerson('waiting', waiting(code))).toBe(false);
     }
     expect(blockedOnPerson('failed', waiting(ERROR_CODES.STEP_FAILED))).toBe(false);
+  });
+});
+
+describe('stepRuns', () => {
+  const placeWait = (code: string) => ({ code, message: 'm', on: WAITS[code].on });
+
+  it('is true for a working run', () => {
+    expect(stepRuns('working', null)).toBe(true);
+  });
+
+  it('is true for a run whose agent start waits for a free place or the pause', () => {
+    for (const code of STEP_PLACE_WAITS) expect(stepRuns('waiting', placeWait(code))).toBe(true);
+  });
+
+  it('is false for a queued run and for every other wait', () => {
+    const codes = [
+      REASON.queued,
+      NEEDS_ANSWERS,
+      REASON.asksPlanner,
+      REASON.readyToMerge,
+      ERROR_CODES.SUBTASK_WAITING,
+      ERROR_CODES.RUNTIME_LIMIT,
+    ];
+    for (const code of codes) expect(stepRuns('waiting', placeWait(code))).toBe(false);
+  });
+
+  it('lists the place rows of WAITS except queued', () => {
+    const placeCodes = Object.keys(WAITS).filter((code) => WAITS[code].on === 'place' && code !== REASON.queued);
+    expect([...STEP_PLACE_WAITS].sort()).toEqual(placeCodes.sort());
   });
 });

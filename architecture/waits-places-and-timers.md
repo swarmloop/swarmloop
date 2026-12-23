@@ -38,7 +38,8 @@ Rule 10.
 - **The scheduler tick** runs the timed wakes.
   A wait that runs out is handed once to the planner that holds the run, with what was tried, and a person is asked only after a pass-on.
 - **A place** is held only while there is work in flight (decision 4 of Part 4).
-  A backlog place (`BACKLOG_PARALLEL`) is held only by a task whose run, or a subtask of its run, is `working`; `waiting`, `failed` and `stopped` hold none.
+  A backlog place (`BACKLOG_PARALLEL`) is held by a task whose run, or a subtask of its run, has a step going (`stepRuns`: `working`, or its agent start waits for a free place or the server's pause).
+  Every other wait, `failed` and `stopped` hold none.
   A new task starts while fewer than `BACKLOG_PARALLEL` tasks hold a place, and a run that goes on from a wait is never held back by the count.
 - **An agent place** (`AGENTS_PARALLEL`) is taken by every agent container except the planner's.
   The planner's calls are a backlog planner turn and a reply or merge look of the run planner.

@@ -1,11 +1,11 @@
 import type { EntityManager } from 'typeorm';
-import { Brackets, In, IsNull, Not } from 'typeorm';
+import { In, IsNull, Not } from 'typeorm';
 import type { MilestoneStatus, RunBacklog } from '../../contract/backlog/backlog';
 import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { RunEntity } from '../entities';
 import { rows } from '../database/raw-query';
 import { jsonText, likeAnyCase } from '../database/sql-dialect';
-import { mergedRunSql } from '../run-state';
+import { mergedRunSql, stepRunsSql } from '../run-state';
 import {
   BacklogEntity,
   BacklogEventEntity,
@@ -318,18 +318,13 @@ export function allMilestones(manager: EntityManager): Promise<MilestoneOfBacklo
   );
 }
 
-/** Backlog tasks on the whole server that hold a place: their run, or a subtask of their run, is working. */
+/** Backlog tasks on the whole server that hold a place: their run, or a subtask of their run, has a step going (`stepRuns`). */
 export function heldPlaces(manager: EntityManager): Promise<number> {
   return manager
     .createQueryBuilder(RunEntity, 'run')
     .where('run.backlogId IS NOT NULL')
     .andWhere(
-      new Brackets((working) =>
-        working
-          .where('run.state = :working')
-          .orWhere('EXISTS (SELECT 1 FROM runs sub WHERE sub.parent_run_id = run.id AND sub.state = :working)'),
-      ),
-      { working: 'working' },
+      `(${stepRunsSql('run')} OR EXISTS (SELECT 1 FROM runs sub WHERE sub.parent_run_id = run.id AND ${stepRunsSql('sub')}))`,
     )
     .getCount();
 }
