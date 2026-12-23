@@ -1,7 +1,6 @@
 import type { EnvironmentConfig, ScreensConfig } from '../../../environment/image/manifest-types';
-import { screenSchemes } from '../../../environment/project/screens-schema';
+import { DEFAULT_DESIGN, screenSchemes } from '../../../environment/project/screens-schema';
 import { checkedPages } from '../../shared/screens/checked-pages';
-import { designFiles } from '../../shared/screens/design-files';
 
 /**
  * The pages the plan draws: the pages the brief checks, minus those that already have an approved look: a picture of the
@@ -25,7 +24,7 @@ export function drawingPromptLines(input: {
   const screens = environment?.screens;
   if (!environment || !screens) return [];
   return [
-    `The design rules of this project are in ${designFiles(environment).rules}; the drawings follow them.`,
+    `The design rules of this project are in ${(environment.design ?? DEFAULT_DESIGN).rules}; the drawings follow them.`,
     ...pagesLines(screens, pages),
     ...baselineLines(baseline),
     'Each state the task builds (an open tab, list, menu, dialog, drawer) is drawn too, as a drawing with its state.',

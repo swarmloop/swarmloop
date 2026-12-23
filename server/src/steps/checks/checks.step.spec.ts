@@ -377,18 +377,14 @@ describe('checks step', () => {
       }
     });
 
-    it('returns to implement with a failed check named mockups that names the file, before the server checks run', async () => {
+    it('does not return a change in the former mockups folder: the server checks run and the step goes on', async () => {
       const { app, runs, check } = await screensRun('PROJ-216', 'design/mockups/overview.html', []);
       try {
         await app.get(PipelineService).step('checks', 'PROJ-216');
         const run = (await runs.findRun('PROJ-216'))!;
-        expect([run.currentStep, run.attemptsChecks]).toEqual(['implement', 1]);
-        const issues = JSON.parse((await app.get(DocumentRepository).latestBody('PROJ-216', 'issues')) ?? '[]');
-        expect(issues[0].body).toContain('design/mockups/overview.html');
-        expect(issues[0].failed).toEqual([
-          { repo: 'billing-api', command: 'mockups', tail: 'design/mockups/overview.html' },
-        ]);
-        expect(check).not.toHaveBeenCalled();
+        expect([run.currentStep, run.attemptsChecks]).toEqual(['code-review', 0]);
+        expect(await app.get(DocumentRepository).latestBody('PROJ-216', 'issues')).toBeFalsy();
+        expect(check).toHaveBeenCalled();
       } finally {
         await app.close();
       }
