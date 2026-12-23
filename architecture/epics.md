@@ -74,7 +74,8 @@ Its implement step is the **split pass**, which runs on every change and in this
    A task marked running whose run never started (waiting at requirements, with no attempt), such as the new run `open` makes after a replay removed the old one, has its run launched through the one part delivery, and stays running.
 6. Merge the green tasks into the epic's branch (rule 7).
    After each merge, the planner looks at what merged (*merge look*): it is told which files the task changed outside its plan, and it may change the open tasks.
-   The other tasks move onto the new tip (rule 6).
+   After a merge only the tasks whose merge request conflicts, or that wait on a person or a sibling, move onto the new tip (rule 6).
+   A green task that does not conflict lands as it is.
 7. Start the tasks whose dependencies are merged or skipped, up to `SUBTASKS_PARALLEL`.
    A task that waits for a sibling takes no place.
 8. Then wait on the open tasks, or go on when all are settled.

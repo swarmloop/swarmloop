@@ -21,8 +21,6 @@ export interface MergeFacts {
   gate: GateReading;
   /** The repository the request is for. */
   repository: string;
-  /** The target's own tip reading says the head is behind it. */
-  behind: boolean;
   target: MergeTarget;
 }
 
@@ -45,7 +43,7 @@ export function decideMerge(facts: MergeFacts): MergeDecision {
   if (gate.state === 'merged') return { kind: 'merged', sha: gate.sha ?? gate.head };
   if (gate.draft) return { kind: 'wait', note: 'waits for its merge request to leave draft' };
   if (gate.mergeability === 'unknown') return { kind: 'wait', note: 'waits for the host to tell whether it merges' };
-  if (facts.behind || gate.mergeability === 'behind' || gate.mergeability === 'conflicting') return { kind: 'rebase' };
+  if (gate.mergeability === 'behind' || gate.mergeability === 'conflicting') return { kind: 'rebase' };
   if (gate.failing.length > 0)
     return { kind: 'person', note: `checks failing: ${gate.failing.join(', ')}; needs a person` };
   if (gate.pending.length > 0)

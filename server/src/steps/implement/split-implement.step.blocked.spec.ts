@@ -115,7 +115,7 @@ describe('split implement, a blocked task', () => {
     expect(state.reason?.message).toContain('subtask a: x');
   });
 
-  it('names the blocked task and its action in the wait when the branch of a green task cannot be fetched', async () => {
+  it('names the blocked task and its action in the wait when the host cannot be read for a green task', async () => {
     const built = await world();
     app = built.app;
     await seedParent(app, [task('a'), task('b')]);
@@ -128,17 +128,13 @@ describe('split implement, a blocked task', () => {
     await app.app.get(DocumentRepository).putDocument(green, 'merge_request', renderMergeRequest([record]));
     writeRunState(green, { status: 'done', currentStep: 'done' });
     await storeRun(app.app.get(RunRepository), green);
-    const open = { state: 'open', sha: null, draft: false, head: 'head', mergeability: 'clean', blockedBy: null };
     const host = {
-      readMergeGate: () => Promise.resolve({ ...open }),
+      readMergeGate: () => Promise.reject(new FetchFailed('the merge request of demo could not be read')),
       ciEnabled: () => Promise.resolve(true),
       readBranchPipeline: () => Promise.resolve({ snapshot: null }),
     };
     jest.spyOn(RunHosts.prototype, 'byName').mockReturnValue(host as unknown as CodeHost);
     jest.spyOn(RunHosts.prototype, 'requiredCredentials').mockReturnValue({} as never);
-    jest
-      .spyOn(app.app.get(SubtaskOps), 'behindTip')
-      .mockRejectedValue(new FetchFailed('main of demo could not be fetched'));
 
     await pass(app);
 
@@ -147,7 +143,7 @@ describe('split implement, a blocked task', () => {
     expect(state.reason?.code).toBe(ERROR_CODES.HOST_UNAVAILABLE);
     expect(state.reason?.retryAt).toBeDefined();
     expect(state.reason?.message).toContain('subtask a: x; Resume, Replay or Skip task clears it');
-    expect(state.reason?.message).toContain('could not be fetched');
+    expect(state.reason?.message).toContain('the merge request of demo could not be read');
   });
 
   it('says a task that waits only for a slot is waiting for a free slot', async () => {

@@ -1,13 +1,12 @@
 import { handoffText } from '../steps/shared/visits/handoff';
 import 'reflect-metadata';
 import { storeRun } from './store-run.spec-helpers';
-import { mkdirSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { parseSubtasks, type Subtask } from '../contract/steps/subtask';
 import { ConflictException } from '@nestjs/common';
 import { RunRebaseService } from '../api/run-commands/run-rebase.service';
-import { FlowRepository } from '../history/documents/flow.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { RunRepository } from '../history/runs/run.repository';
@@ -16,8 +15,6 @@ import { CommandService } from '../pipeline/commands/command.service';
 import { SubtaskPort } from '../pipeline/subtasks/port';
 import { branchName, summaryForBranch } from '../git/naming/git-names';
 import { renderMergeRequest } from '../steps/merge-request/record';
-import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
-import * as fetchModule from '../git/rebase/fetch';
 import { RunRebase } from '../steps/run-rebase';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
@@ -42,7 +39,7 @@ const requirements = `${JSON.stringify({
   plan: { name: 'plan', overview: '', items: ['do it'], decision: 'approve' },
 })}\n`;
 
-describe('the feature branch stays green: every merge is of a task tested on top', () => {
+describe('a green part lands as its gates judged it; only a conflict moves it', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
   /** The rebase commands the parent sent, by run key: the idempotency key and the payload. */
   let rebases: { key: string; payload: Record<string, unknown>; idempotencyKey?: string }[];
@@ -135,127 +132,21 @@ describe('the feature branch stays green: every merge is of a task tested on top
     return { run, branch, tree, iid: record.iid };
   }
 
-  /** The steps after the rebase ran: the rebased head is pushed, and CI has its result for it. */
-  function pushed(tree: string, branch: string, ci: 'pass' | 'fail'): void {
-    git(tree, ['push', '--force', 'origin', branch]);
-    if (ci === 'pass') flow.host.ci.pass(git(tree, ['rev-parse', 'HEAD']));
-    else flow.host.ci.failBranch(branch, 'test failed on top of the feature branch');
-  }
-
-  async function finish(id: string): Promise<void> {
-    const run = (await runs().findRun(`${KEY}-${id}`))!;
-    writeRunState(run, { status: 'done', currentStep: 'done' });
-    await storeRun(runs(), run);
-  }
-
-  it('rebases a green task that is behind the feature branch, runs its gates again, and merges it with no return counted', async () => {
-    realRebases = true;
-    await seedEpic([task('a'), task('b')]);
+  it('lands two green parts cut from one tip with no rebase, and moves only the one that conflicts', async () => {
+    await seedEpic([task('a', ['src/a.ts']), task('b'), task('c', ['src/a.ts'])]);
     const first = await deliver('a', 'src/a.ts', 'export const a = 1;\n');
     const second = await deliver('b', 'src/b.ts', 'export const b = 1;\n');
+    const third = await deliver('c', 'src/a.ts', 'export const a = 2;\n');
 
     await pass();
-
-    expect([...flow.host.merged.keys()]).toEqual([first.iid]);
-    expect(await statuses()).toEqual({ a: 'merged', b: 'running' });
-    // The rebase ran on the worktree: the review of the task stands, so it goes to its checks and CI.
-    expect((await runs().findRun(`${KEY}-b`))?.currentStep).toBe('checks');
-    const phases = (await flow.app.app.get(FlowRepository).listFlows(second.run.id)).at(-1)?.phases ?? '';
-    expect(phases).not.toContain('code-review');
-    const tip = git(clone(), ['rev-parse', `origin/${FEATURE}`]);
-    expect(rebases).toEqual([
-      { key: `${KEY}-b`, payload: { byParent: true }, idempotencyKey: `subtask-rebase-${KEY}-b-${tip}` },
-    ]);
-    expect(await noteOf('b')).toBe('rebased onto the epic: the feature branch moved on');
-
-    pushed(second.tree, second.branch, 'pass');
-    // The rebase put its request back to draft; the merge request step that follows the gates takes it out of draft.
-    await flow.host.setDraft('demo', second.iid, false);
-    await finish('b');
-    // The last merge sends the epic on to its checks, which this spec does not run.
-    await flow.app.settled();
-    await flow.app.pipeline.step('implement', KEY);
 
     expect([...flow.host.merged.keys()]).toEqual([first.iid, second.iid]);
-    expect(await statuses()).toEqual({ a: 'merged', b: 'merged' });
-    expect(rebases).toHaveLength(1);
-    expect(flow.host.landed.map((landing) => landing.testedOnTop)).toEqual([true, true]);
-  });
-
-  it('keeps the feature branch green when two tasks pass alone and fail together: the second one returns to implement', async () => {
-    realRebases = true;
-    await seedEpic([task('a'), task('b')]);
-    const first = await deliver('a', 'src/a.ts', 'export const a = 1;\n');
-    const second = await deliver('b', 'src/b.ts', 'export const b = 1;\n');
-
-    await pass();
-    expect([...flow.host.merged.keys()]).toEqual([first.iid]);
-    // The rebase ran on the worktree of b, so its pipeline step now tests b on top of a.
-    pushed(second.tree, second.branch, 'fail');
-    const run = (await runs().findRun(`${KEY}-b`))!;
-    run.codeHost = 'gitlab';
-    writeRunState(run, { status: 'running', currentStep: 'pipeline' });
-    await storeRun(runs(), run);
-    const ref = `project: group/demo\nref: ${second.branch}\nsha: ${git(second.tree, ['rev-parse', 'HEAD'])}\n`;
-    await putStamped(flow.app.app, run, 'pipeline_ref', ref, ['demo']);
-    await putStamped(flow.app.app, run, 'review_report', '- the field ships\n', ['demo']);
-
-    await flow.app.pipeline.step('pipeline', `${KEY}-b`);
-
-    const returned = (await runs().findRun(`${KEY}-b`))!;
-    expect(returned.currentStep).toBe('implement');
-    expect(returned.attemptsPipeline).toBe(1);
-    // The driver would start implement now. The step ended with the run working at implement, as the parent sees it.
-    writeRunState(returned, { status: 'running', currentStep: 'implement' });
-    await storeRun(runs(), returned);
-    await pass();
-    expect([...flow.host.merged.keys()]).toEqual([first.iid]);
-    expect(flow.host.landed.every((landing) => landing.testedOnTop)).toBe(true);
-    expect(flow.host.ci.passed(git(second.tree, ['rev-parse', 'HEAD']), second.branch)).toBe(false);
-  });
-
-  it('rebases a green task whose worktree retention removed, with no person involved, and merges nothing untested', async () => {
-    await seedEpic([task('a'), task('b')]);
-    const first = await deliver('a', 'src/a.ts', 'export const a = 1;\n');
-    const second = await deliver('b', 'src/b.ts', 'export const b = 1;\n');
-    rmSync(second.tree, { recursive: true, force: true });
-
-    await pass();
-
-    expect([...flow.host.merged.keys()]).toEqual([first.iid]);
-    expect(await statuses()).toEqual({ a: 'merged', b: 'running' });
-    expect(rebases.map((sent) => [sent.key, sent.payload])).toEqual([[`${KEY}-b`, { byParent: true }]]);
-    expect(await noteOf('b')).toBe('rebased onto the epic: the feature branch moved on');
-  });
-
-  it('waits with its next try when the branch of a green task cannot be fetched, and rebases it once the host answers', async () => {
-    await seedEpic([task('a'), task('b')]);
-    const first = await deliver('a', 'src/a.ts', 'export const a = 1;\n');
-    const second = await deliver('b', 'src/b.ts', 'export const b = 1;\n');
-    // The host does not answer a fetch in the worktree of b, as long as the spec says so.
-    let hostDown = true;
-    const fetched = fetchModule.fetchBranch.bind(fetchModule);
-    jest
-      .spyOn(fetchModule, 'fetchBranch')
-      .mockImplementation((cwd, ...rest) =>
-        hostDown && cwd.startsWith(second.tree) ? Promise.resolve(false) : fetched(cwd, ...rest),
-      );
-
-    await pass();
-
-    expect([...flow.host.merged.keys()]).toEqual([first.iid]);
-    const { state, reason } = storedState((await runs().findRun(KEY))!);
-    expect(state).toBe('waiting');
-    expect(reason?.code).toBe(ERROR_CODES.HOST_UNAVAILABLE);
-    expect(reason?.retryAt).toBeDefined();
-    expect(reason?.message).toContain('could not be fetched');
-    expect(rebases).toEqual([]);
-
-    hostDown = false;
-    for (let minute = 0; minute < 6; minute += 1) await pass();
-
-    expect(rebases.map((sent) => sent.key)).toEqual([`${KEY}-b`]);
-    expect([...flow.host.merged.keys()]).toEqual([first.iid]);
+    expect(await statuses()).toEqual({ a: 'merged', b: 'merged', c: 'running' });
+    // Each merge moves the tip, so the conflicting part is moved onto each new tip; no other part is moved.
+    expect(new Set(rebases.map((sent) => sent.key))).toEqual(new Set([third.run.key]));
+    expect(handoffText(await documents().latestBody(third.run.key, 'handoff'))).toContain('rebased onto the epic');
+    // b landed as its own CI judged it, on a tip that moved after its branch was cut.
+    expect(flow.host.landed.map((landing) => landing.testedOnTop)).toEqual([true, false]);
   });
 
   it('rebases a failed task that a merge put in conflict, with the note on its page', async () => {
@@ -294,9 +185,9 @@ describe('the feature branch stays green: every merge is of a task tested on top
 
   it('sends a rebase again on the next pass when the command that carried it died', async () => {
     realRebases = true;
-    await seedEpic([task('a'), task('b')]);
-    await deliver('a', 'src/a.ts', 'export const a = 1;\n');
-    await deliver('b', 'src/b.ts', 'export const b = 1;\n');
+    await seedEpic([task('a', ['src/shared.ts']), task('b', ['src/shared.ts'])]);
+    await deliver('a', 'src/shared.ts', 'export const shared = 1;\n');
+    await deliver('b', 'src/shared.ts', 'export const shared = 2;\n');
     const service = flow.app.app.get(RunRebaseService);
     const sent: unknown[][] = [];
     jest.spyOn(service, 'rebase').mockImplementation((...args) => {
