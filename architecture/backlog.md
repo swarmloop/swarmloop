@@ -84,7 +84,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A task that fixes main gains no chain edge and counts as started in the chain, so it starts on its red main beside the started tasks it shares files with, which rebase onto it after it merges; a dependency a person or the planner wrote stays.
   Two entries overlap when they are equal or one is a folder above the other (`filesOverlap`, with or without a trailing slash).
   The edges the chain makes are marked `chained` in `run_dependencies` and are the chain's, apart from the dependencies a person or the planner wrote: each run drops the chain edges of the tasks that have not started and makes them again from the current order, and each new edge is a decision of the actor, shown on the backlog page.
+  A task whose chain edges were remade is written only when unchanged since it was read, and keeps its revision (the `BacklogTaskRecord` rule).
   An epic's task names the files of its brief and every file its parts name: the backlog scheduler's pass (`EpicFiles`) adds the files of the parts when the epic splits or its plan changes them.
+  An epic task whose files grow is written only when unchanged since it was read, and keeps its revision.
   A task that may start and names no file does not start: its note says it waits for its files, and one `tasks-need-files` event asks the planner to name them for every such task of the turn.
 - **A repository with no architecture map** gets its map first.
   The backlog planner adds the map task before any other task of that repository, as a task of its own.
@@ -100,7 +102,10 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A pass that finds more than one active milestone (an old backlog) keeps the lowest-numbered and queues each later one, in number order, behind the end of the chain so far, followed by its own existing chain, so the result is one chain, before anything starts.
 - **Order by position.**
   Tasks start in their stored `position` order within the start rules (files named, the file chain, one active milestone): position decides only among tasks the dependencies and the rules already allow, and never starts a task before them.
-  A change of a task with a `position` (`PATCH /backlogs/:name/tasks/:slug`) puts it at that 0-based place of its group (its milestone, or the items with none), renumbers the group in one write through the same revision check as every change, and runs the file chain again.
+  A change of a task with a `position` (`PATCH /backlogs/:name/tasks/:slug`) puts it at that 0-based place of its group (its milestone, or the items with none), renumbers the group in one write, and runs the file chain again.
+  The moved task goes through the revision check of every change and its revision moves by one.
+  The tasks the move renumbers are written only when unchanged since they were read, and keep their revisions.
+  Because a remake keeps the revision, every change and every remake also checks, once it holds the task, that the task's place, chain edges and files are still as it read them, and is refused with the task as it is now when they are not.
   A drop above a task it depends on, or of a dependency below its dependent, is refused with a 409 only when a person or the planner wrote that dependency and neither task has started: `f121 waits for f95: it stays below it`.
   A chain edge and a started task hold no move, in either direction: the chain is made again from the new order.
   Two may set the order, and by the same change: a person, by dragging the task on the board, and the backlog planner, by a `changeTask` with a `position`; the revision check, the file chain run and the 409 are the same for both.

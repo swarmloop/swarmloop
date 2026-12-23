@@ -434,6 +434,26 @@ describe('task actions', () => {
       ]);
     }));
 
+  it("keeps the revisions of the tasks a move renumbers, and a person's change of one at its old revision applies", () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('a'), task('b'), task('c')]);
+
+      await harness.actions.changeTask('ada', 'shop', 'a', { position: 2 });
+
+      const ordered = (await tasksOf(harness)).sort((left, right) => left.position - right.position);
+      expect(ordered.map((record) => [record.slug, record.position, record.revision])).toEqual([
+        ['b', 0, 0],
+        ['c', 1, 0],
+        ['a', 2, 1],
+      ]);
+
+      await harness.actions.changeTask('ada', 'shop', 'b', { title: 'Second', expectedRevision: 0 });
+      expect((await tasksOf(harness)).find((record) => record.slug === 'b')).toMatchObject({
+        title: 'Second',
+        revision: 1,
+      });
+    }));
+
   it('refuses a position change that read an older revision, with the task as it is now', () =>
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [task('a'), task('b')]);
