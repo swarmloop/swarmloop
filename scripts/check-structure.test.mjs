@@ -164,7 +164,7 @@ test('release.yml reacts to tags only', () => {
 });
 
 test('forbidOutside reports an image name outside the resolver and lets the resolver and its spec keep it', () => {
-  const name = ['swarmloop', 'agent', 'claude'].join('-');
+  const name = ['swarmloop', 'agent', 'base'].join('-');
   const files = {
     'server/src/sandbox/foo.ts': `const image = '${name}';\n`,
     'server/src/sandbox/images/image-resolver.ts': `const image = '${name}';\n`,
@@ -317,6 +317,48 @@ test('forbidOutside reports a host name in the server outside the places that ma
   }
   assert.equal(check({ 'server/src/steps/x/x.step.ts': `// ${['BIT', 'BUCKET'].join('')}\n` }).length, 1);
   assert.equal(check({ 'server/src/integrations/code-host/calls/x.ts': line }).length, 1);
+});
+
+test('forbidOutside reports a runtime or tracker name in the server outside integrations/', () => {
+  const names = [
+    ['Cl', 'aude'],
+    ['Anth', 'ropic'],
+    ['Co', 'dex'],
+    ['Ji', 'ra'],
+    ['Atlas', 'sian'],
+    ['Conflu', 'ence'],
+  ].map((parts) => parts.join(''));
+  const forms = names.flatMap((name) => [name, name.toLowerCase(), name.toUpperCase()]);
+  const cursor = ['Cur', 'sor'].join('');
+  const cursorLines = [
+    `new ${cursor}(`,
+    cursor.toUpperCase(),
+    `'${cursor.toLowerCase()}'`,
+    `'.${cursor.toLowerCase()}'`,
+  ];
+  for (const line of [...forms.map((form) => `const x = '${form}';`), ...cursorLines]) {
+    const violations = check({ 'server/src/steps/x/x.step.ts': `${line}\n` });
+
+    assert.equal(violations.length, 1, line);
+    assert.match(violations[0], /^server\/src\/steps\/x\/x\.step\.ts:1:/);
+  }
+  const line = `const x = '${names[0]}';\n`;
+  const allowed = [
+    'server/src/integrations/issue-tracker/x.ts',
+    'server/src/integrations/agent-runtime/x/x.ts',
+    'server/src/config/env/env.schema.ts',
+    'server/src/history/migrations/1-x.ts',
+    'server/src/testing/x.ts',
+    'server/src/steps/x/x.spec.ts',
+    'server/src/steps/x/x.spec-helpers.ts',
+    'server/src/steps/plan/fixtures/x.md',
+    'server/src/api/stats/x.expected.json',
+  ];
+  for (const file of allowed) {
+    assert.deepEqual(check({ [file]: line }), [], file);
+  }
+  const page = `const a: Page${cursor} = events${cursor}; const ${cursor.toLowerCase()} = page.next;\n`;
+  assert.deepEqual(check({ 'server/src/steps/x/x.step.ts': page }), []);
 });
 
 function check(files) {
