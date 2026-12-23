@@ -103,6 +103,29 @@ describe('plan result', () => {
     expect(bad.ok === false && bad.errors).toEqual([expect.stringContaining('mockups.0.html: ')]);
   });
 
+  it('reads drawings back unchanged, and refuses a bad page or state slug and a missing html', () => {
+    const drawing = { page: 'backlogs', state: 'menu-open', html: '<p>menu</p>' };
+    const page = { page: 'backlogs', html: '<p>page</p>' };
+    const read = readResult(plan, block({ ...PLAN, drawings: [drawing, page] }));
+    expect(read.ok && (read.value as PlanResult).drawings).toEqual([drawing, page]);
+    const bad = readResult(
+      plan,
+      block({
+        ...PLAN,
+        drawings: [
+          { page: '../backlogs', html: '<p></p>' },
+          { page: 'backlogs', state: 'Menu Open', html: '<p></p>' },
+          { page: 'backlogs' },
+        ],
+      }),
+    );
+    expect(bad.ok === false && bad.errors).toEqual([
+      expect.stringContaining('drawings.0.page: '),
+      expect.stringContaining('drawings.1.state: '),
+      expect.stringContaining('drawings.2.html: '),
+    ]);
+  });
+
   it('reads the approved looks, each with its page and picture, and offers them only to a project with screens', () => {
     const looks = [{ page: 'backlogs', picture: '/work/brief/attachments/backlogs.png' }];
     const read = readResult(plan, block({ ...PLAN, approvedLooks: looks }));
@@ -232,8 +255,11 @@ describe('plan result', () => {
     expect(plain).not.toContain('tasks');
     expect(plain).not.toContain('needs');
     expect(plain).not.toContain('mockups');
+    expect(plain).not.toContain('drawings');
     const screens = resultPrompt(planFor({ split: false, subtask: false, screens: true }));
     expect(screens).toContain('- mockups[].html');
+    expect(screens).toContain('- drawings[].page (string, required)');
+    expect(screens).toContain('- drawings[].html (string, required)');
     expect(screens).toContain('"removed"');
     expect(screens).toContain('left out for removed');
     expect(resultPrompt(planFor({ split: true, subtask: false }))).toContain(

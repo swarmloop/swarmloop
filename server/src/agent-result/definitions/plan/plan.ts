@@ -13,6 +13,13 @@ import { coversKey, keysFor, mechanismKey, splitKeys, storedContractKey, type Sp
 export type PlanMockup =
   { screen: string; change: 'new' | 'redesign' | 'small'; html: string } | { screen: string; change: 'removed' };
 
+/** A picture the plan draws of a page, or of one state of it, as one HTML file the run keeps beside its renders. */
+export interface PlanDrawing {
+  page: string;
+  state?: string;
+  html: string;
+}
+
 /** What the plan step hands to the server: one checklist, the questions a person must answer, or a split into tasks. */
 export interface PlanResult extends SplitFields {
   summary: string[];
@@ -31,6 +38,7 @@ export interface PlanResult extends SplitFields {
   decisions?: StarterDecision[];
   outOfScope?: OutOfScope[];
   mockups?: PlanMockup[];
+  drawings?: PlanDrawing[];
   /** The pictures the person gave as the approved look of a page, each with the page and the colour scheme it shows; a stored plan may name no scheme. */
   approvedLooks?: {
     page: string;
@@ -93,6 +101,26 @@ const keys = {
       }),
     )
     .description('Mockups of the screens the task creates, reworks or removes; leave out when none'),
+  drawings: Joi.array()
+    .items(
+      Joi.object({
+        page: Joi.string()
+          .pattern(SLUG)
+          .required()
+          .description('The name of the page the drawing shows: lowercase letters, digits and "-"'),
+        state: Joi.string()
+          .pattern(SLUG)
+          .description('The state of the page the drawing shows, as a slug; left out for the whole page'),
+        html: Joi.string()
+          .required()
+          .description(
+            'The drawing as one HTML file; it is a file of the run beside its renders and never of the repository',
+          ),
+      }),
+    )
+    .description(
+      'The pictures the plan draws of the pages it checks, as one HTML file each, to be rendered and approved; leave out when none',
+    ),
   approvedLooks: Joi.array()
     .items(
       Joi.object({
@@ -162,7 +190,7 @@ export const STARTER_FIELDS = Object.keys(starterKeys());
 
 /**
  * The plan result a run is asked for: a run that may not split is not told about tasks, a project without screens is
- * not told about `mockups` and `approvedLooks`, a run that is not a subtask is not told about `needs`, `question`, `decisions` and
+ * not told about `mockups`, `drawings` and `approvedLooks`, a run that is not a subtask is not told about `needs`, `question`, `decisions` and
  * `outOfScope`, a subtask asks `question` in place of `questions`, and none is told about the name and overview the
  * stored result may hold. The kind is the same.
  */
@@ -170,7 +198,7 @@ export function planFor(shape: { split: boolean; subtask: boolean; screens?: boo
   const hidden = [
     'name',
     'overview',
-    ...(shape.screens ? [] : ['mockups', 'approvedLooks']),
+    ...(shape.screens ? [] : ['mockups', 'drawings', 'approvedLooks']),
     ...(shape.split ? [] : SPLIT_KEYS),
     ...(shape.subtask ? ['questions'] : ['needs', ...STARTER_FIELDS]),
   ];
