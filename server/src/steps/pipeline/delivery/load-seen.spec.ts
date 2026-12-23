@@ -15,7 +15,7 @@ function stubHost(): CodeHost {
         : Promise.resolve({
             snapshot: { ...run, runs: [run], checks: [] },
           }),
-    rerunFailedJobs: () => Promise.resolve(),
+    rerunFailedJobs: () => Promise.resolve({ attempt: 2 }),
   } as unknown as CodeHost;
 }
 
@@ -34,6 +34,6 @@ describe('loadSeen', () => {
     const host = stubHost();
     const seen = await loadSeen([quiet, passing], host, false);
 
-    await expect(rerunJobs(host, finishedRuns(seen))).resolves.toEqual([]);
+    await expect(rerunJobs(host, finishedRuns(seen))).resolves.toEqual({ refused: [], started: [] });
   });
 });

@@ -27,7 +27,7 @@ const NEVER_STARTED = [
   job(3, 'autofix', false, 'queued'),
 ];
 
-const rerun = () => jest.fn(() => Promise.resolve());
+const rerun = () => jest.fn(() => Promise.resolve({ attempt: 2 }));
 const notes = (text = LIMIT) => jest.fn(() => Promise.resolve({ notes: text }));
 
 function pauses(): number[] {
@@ -102,7 +102,7 @@ describe('pipeline step on a run that did not run', () => {
     );
     const rerunFailedJobs = jest.fn(() => {
       reruns += 1;
-      return Promise.resolve();
+      return Promise.resolve({ attempt: 2 });
     });
     const app = await boot(root, read, jest.fn(), undefined, undefined, undefined, { rerunFailedJobs });
     try {

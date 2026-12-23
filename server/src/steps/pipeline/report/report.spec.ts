@@ -6,7 +6,9 @@ import {
   ciTitle,
   classify,
   parsePipelineRefs,
+  parseStartedAttempts,
   renderNone,
+  renderStartedAttempts,
   unchangedSincePipeline,
   renderPass,
   verdictOf,
@@ -79,6 +81,13 @@ describe('pipeline report', () => {
       { project: 'app', ref: 'main', sha: 'abc123' },
       { project: 'lib', ref: 'dev', sha: '' },
     ]);
+  });
+
+  it('names the attempts a re-run started in the pipeline ref body, and leaves the refs as they were', () => {
+    const body = `project: app\nref: main\nsha: abc123\n${renderStartedAttempts([{ project: 'app', id: 9, attempt: 2 }])}`;
+    expect(parseStartedAttempts(body)).toEqual([{ project: 'app', id: 9, attempt: 2 }]);
+    expect(parsePipelineRefs(body)).toEqual([{ project: 'app', ref: 'main', sha: 'abc123' }]);
+    expect(parseStartedAttempts('project: app\nref: main\nrerun: app x 2\n')).toEqual([]);
   });
 
   describe('classify', () => {

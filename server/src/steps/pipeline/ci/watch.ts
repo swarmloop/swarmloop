@@ -6,6 +6,7 @@ import { delay } from '../../../core/runtime/delay';
 import { assertNotStopped } from '../../../agent/run/step-stopped';
 import type { StepContext } from '../../step-core';
 import type { StoredOrigins } from '../report/report';
+import type { StartedAttempt } from '../../shared/ci-outage/rerun-jobs';
 import { missingRuns } from './missing-pipeline';
 import { externalWork, verdictOf, waitingFor, type Seen, type Verdict } from '../report/report';
 import { loadSeen } from '../delivery/load-seen';
@@ -18,7 +19,40 @@ interface WatchDeps {
   origins: StoredOrigins;
 }
 
-/** The first look at the CI of every ref (the given one, or a new load), then the wait for a run that has not started or has not ended. */
+/** True when the host still shows a run at an attempt older than the one a re-run request started: the old state, not the re-run's result. */
+function showsOldAttempt(seen: Seen[], started: StartedAttempt[]): boolean {
+  return started.some((request) =>
+    seen.some(
+      (item) =>
+        item.project === request.project &&
+        item.runs.some((run) => run.id === request.id && run.attempt !== undefined && run.attempt < request.attempt),
+    ),
+  );
+}
+
+/** True while the verdict still asks for a look: a run held at an old attempt, a wait, no run yet, or a green that may lack a run. */
+function keepsWatching(verdict: Verdict, held: boolean): boolean {
+  return held || verdict === 'wait' || verdict === 'absent' || verdict === 'green';
+}
+
+/** Tells the activity log what the run waits for, once per change. Returns the text said last. */
+async function sayWaiting(
+  ctx: StepContext,
+  seen: Seen[],
+  verdict: Verdict,
+  said: string | null,
+): Promise<string | null> {
+  const waiting = verdict === 'wait' ? waitingFor(seen) : null;
+  if (waiting && waiting !== said) {
+    await ctx.activity(waiting, () => Promise.resolve());
+  }
+  return waiting ?? said;
+}
+
+/**
+ * The first look at the CI of every ref (the given one, or a new load), then the wait for a run that has not started or has
+ * not ended. After a re-run request, `started` names the attempts it started: a run the host still shows at an older attempt is waited for.
+ */
 export async function watchCi(
   ctx: StepContext,
   records: PipelineRef[],
@@ -26,25 +60,25 @@ export async function watchCi(
   host: CodeHost,
   { awake, runStop, origins }: WatchDeps,
   firstLook?: Seen[],
+  started: StartedAttempt[] = [],
 ): Promise<{ seen: Seen[]; verdict: Verdict }> {
   assertNotStopped(runStop, ctx.opened.run.key);
   let seen = firstLook ?? (await awake.run(() => loadSeen(records, host, false)));
   let verdict = verdictOf(seen);
+  let held = showsOldAttempt(seen, started);
   let said: string | null = null;
   const unstartedSince = new Map<number, number>();
   stuckAtStart(unstartedSince, seen, awake.elapsedMs(), env.PIPELINE_START_TIMEOUT_MS);
-  while (
-    awake.elapsedMs() < env.PIPELINE_TIMEOUT_MS &&
-    (verdict === 'wait' || verdict === 'absent' || verdict === 'green')
-  ) {
-    const missing = verdict === 'wait' ? null : await awake.run(() => missingRuns(ctx, origins, seen));
-    if (verdict === 'green' && !(missing && missing.length > 0)) {
+  while (awake.elapsedMs() < env.PIPELINE_TIMEOUT_MS && keepsWatching(verdict, held)) {
+    const waiting = held || verdict === 'wait';
+    const missing = waiting ? null : await awake.run(() => missingRuns(ctx, origins, seen));
+    if (!waiting && verdict === 'green' && !(missing && missing.length > 0)) {
       break;
     }
     if (verdict === 'absent' && missing?.length === 0) {
       break;
     }
-    const limit = verdict === 'wait' ? env.PIPELINE_TIMEOUT_MS : env.PIPELINE_START_TIMEOUT_MS;
+    const limit = waiting ? env.PIPELINE_TIMEOUT_MS : env.PIPELINE_START_TIMEOUT_MS;
     const pause = Math.min(env.TICK_MS, limit - awake.elapsedMs());
     if (pause <= 0) {
       break;
@@ -53,11 +87,8 @@ export async function watchCi(
     assertNotStopped(runStop, ctx.opened.run.key, externalWork(seen));
     seen = await awake.run(() => loadSeen(records, host));
     verdict = verdictOf(seen);
-    const waiting = verdict === 'wait' ? waitingFor(seen) : null;
-    if (waiting && waiting !== said) {
-      await ctx.activity(waiting, () => Promise.resolve());
-    }
-    said = waiting ?? said;
+    held = showsOldAttempt(seen, started);
+    said = await sayWaiting(ctx, seen, verdict, said);
     if (stuckAtStart(unstartedSince, seen, awake.elapsedMs(), env.PIPELINE_START_TIMEOUT_MS)) {
       return { seen, verdict: 'unstarted' };
     }

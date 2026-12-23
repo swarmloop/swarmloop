@@ -21,7 +21,7 @@ export class FakeCi {
   private readCount = 0;
   private noted = '';
   private scripted = false;
-  private reranRequested = false;
+  private attempt = 1;
 
   /** Whether the host reports CI for the project: true once the spec scripted any CI. */
   get isEnabled(): boolean {
@@ -51,9 +51,10 @@ export class FakeCi {
     this.scripts.set(sha, { kind: 'fail-until-rerun', log: jobLog });
   }
 
-  /** The host was asked to run the failed jobs of a run again: from now on a `failsUntilRerun` commit passes. */
-  rerunRequested(): void {
-    this.reranRequested = true;
+  /** The host was asked to run the failed jobs of a run again: from now on a `failsUntilRerun` commit passes. Returns the attempt it started. */
+  rerunRequested(): number {
+    this.attempt += 1;
+    return this.attempt;
   }
 
   /** A commit with no script of its own fails with `jobLog` until `present` says it has what the log asks for, and passes after. */
@@ -115,7 +116,7 @@ export class FakeCi {
   private outcome(sha: string | undefined, branch?: string): Script | undefined {
     const scripted = (sha ? this.scripts.get(sha) : undefined) ?? (branch ? this.branchScripts.get(branch) : undefined);
     if (scripted?.kind === 'fail-until-rerun') {
-      return this.reranRequested ? { kind: 'pass' } : { kind: 'fail', log: scripted.log };
+      return this.attempt > 1 ? { kind: 'pass' } : { kind: 'fail', log: scripted.log };
     }
     if (scripted || !sha) {
       return scripted;
@@ -135,16 +136,23 @@ export class FakeCi {
       return null;
     }
     if (script.kind === 'queued') {
-      const run = { id: 9, status: 'running', url: URL, jobs: [], total: 0, queued: true };
+      const run = { id: 9, status: 'running', url: URL, jobs: [], total: 0, queued: true, attempt: this.attempt };
       return { id: 9, status: 'running', url: URL, jobs: [], runs: [run], checks: [] };
     }
     const status = script.kind === 'pass' ? 'success' : script.kind === 'timed-out' ? 'timed_out' : 'failed';
     const jobs: PipelineJob[] = [{ id: 1, name: 'test', stage: 'test', status, allowFailure: false }];
     if (script.kind === 'timed-out') {
-      const run = { id: 9, status: 'failed', url: URL, jobs };
+      const run = { id: 9, status: 'failed', url: URL, jobs, attempt: this.attempt };
       return { id: 9, status: 'failed', url: URL, jobs, runs: [run], checks: [] };
     }
-    return { id: 9, status, url: URL, jobs, runs: [{ id: 9, status, url: URL, jobs }], checks: [] };
+    return {
+      id: 9,
+      status,
+      url: URL,
+      jobs,
+      runs: [{ id: 9, status, url: URL, jobs, attempt: this.attempt }],
+      checks: [],
+    };
   }
 
   /** The log of the failed job of the commit read last, or an empty text. */

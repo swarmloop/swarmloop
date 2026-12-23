@@ -7,18 +7,31 @@ interface FailedRun {
   id: number;
 }
 
-/** Asks the host to re-run the failed and never-started jobs of each run. Returns one error text per run it refused. */
-export async function rerunJobs(host: Pick<CodeHost, 'rerunFailedJobs'>, runs: FailedRun[]): Promise<string[]> {
-  const errors: string[] = [];
+/** A run the host accepted a re-run of, with the attempt that request started. */
+export interface StartedAttempt extends FailedRun {
+  attempt: number;
+}
+
+/**
+ * Asks the host to re-run the failed and never-started jobs of each run. Returns one error text per run it refused, and the
+ * attempt each accepted request started.
+ */
+export async function rerunJobs(
+  host: Pick<CodeHost, 'rerunFailedJobs'>,
+  runs: FailedRun[],
+): Promise<{ refused: string[]; started: StartedAttempt[] }> {
+  const refused: string[] = [];
+  const started: StartedAttempt[] = [];
   for (const item of runs) {
     try {
-      await host.rerunFailedJobs(item.project, item.id);
+      const { attempt } = await host.rerunFailedJobs(item.project, item.id);
+      started.push({ project: item.project, id: item.id, attempt });
     } catch (error) {
       if (isHostOutage(error)) {
         throw error;
       }
-      errors.push(`${item.project}: ${error instanceof Error ? error.message : 're-run failed'}`);
+      refused.push(`${item.project}: ${error instanceof Error ? error.message : 're-run failed'}`);
     }
   }
-  return errors;
+  return { refused, started };
 }

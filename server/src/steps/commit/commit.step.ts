@@ -14,6 +14,8 @@ import { assertNotStopped } from '../../agent/run/step-stopped';
 import { RunNames } from '../shared/reports/run-names';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import { CommitPublish } from './publish';
+import type { StartedAttempt } from '../shared/ci-outage/rerun-jobs';
+import { renderStartedAttempts } from '../pipeline/report/report';
 import { deliveryEntries } from './delivery';
 import { BaseStep } from '../base-step';
 import { StepContext } from '../step-core';
@@ -84,12 +86,13 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
     }
     assertNotStopped(this.runStop, key);
     const heads: string[] = [];
+    const started: StartedAttempt[] = [];
     const message = await this.runNames.commitMessage(opened.run, names[0]);
     const pushed = await ctx.activity(
       `Commit ${planned.length} files`,
       () =>
         rerun
-          ? this.commitPublish.republish(trees, branch, opened.run, heads, ctx)
+          ? this.commitPublish.republish(trees, branch, opened.run, heads, started, ctx)
           : this.commitPublish.publish(
               trees,
               planned,
@@ -106,7 +109,7 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
       const line = listed ? `${opened.startedAt} ${CI_SKIPPED}\n${listed}` : `${opened.startedAt} ${CI_SKIPPED}`;
       return commitResult('ok', line, listed ? `${listed}\n` : undefined);
     }
-    const pushedLabel = await this.recordPushed(ctx, trees, names);
+    const pushedLabel = await this.recordPushed(ctx, trees, names, started);
     await this.recordDelivery(ctx, trees, named);
     const line = listed
       ? `${opened.startedAt} commit done\n${pushedLabel}\n${listed}`
@@ -137,13 +140,21 @@ export class CommitStep extends BaseStep<typeof INPUTS> {
     return commitResult('ok', `${opened.startedAt} commit done\n${label}`);
   }
 
-  /** Remembers the refs of a published branch, clears an earlier CI skip, and returns the branch label of the push. */
-  private async recordPushed(ctx: StepContext, trees: Tree[], names: string[]): Promise<string> {
+  /**
+   * Remembers the refs of a published branch with the attempts a re-run started, clears an earlier CI skip, and returns
+   * the branch label of the push.
+   */
+  private async recordPushed(
+    ctx: StepContext,
+    trees: Tree[],
+    names: string[],
+    started: StartedAttempt[],
+  ): Promise<string> {
     const { run } = ctx.opened;
     // An answered refusal may have renamed the branch while it was pushed.
     const pushedBranch = await this.runNames.branchOf(run, names);
     const recorded = await this.publisher.rememberRefs(run, trees, pushedBranch, (body) =>
-      ctx.write(ARTIFACTS.pipelineRef, body),
+      ctx.write(ARTIFACTS.pipelineRef, `${body}${renderStartedAttempts(started)}`),
     );
     if (recorded) {
       await this.publisher.stampRefs(run, trees);

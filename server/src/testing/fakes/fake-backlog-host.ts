@@ -299,9 +299,9 @@ export class FakeBacklogHost implements CodeHost {
   cancelPipeline = unsupported;
   /** The runs the backlog re-ran, in order. */
   readonly reruns: { project: string; id: number }[] = [];
-  rerunFailedJobs(project: string, id: number): Promise<void> {
+  rerunFailedJobs(project: string, id: number): Promise<{ attempt: number }> {
     this.reruns.push({ project, id });
-    return Promise.resolve();
+    return Promise.resolve({ attempt: this.reruns.filter((run) => run.id === id).length + 1 });
   }
   readRunNotes = unsupported;
 }
