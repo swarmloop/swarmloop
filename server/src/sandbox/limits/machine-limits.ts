@@ -7,6 +7,7 @@ import { readDockerMachine } from '../containers/docker-machine';
 import type { DockerMachine } from '../containers/docker-machine';
 import { memoryCapOf } from './memory-cap';
 import { agentSliceSize, CoreTurns } from './core-slices';
+import { RendererCores } from './renderer-cores';
 
 /** What Docker's machine allows each container: its kept reading, the memory cap and the cores. */
 export class MachineLimits {
@@ -14,11 +15,15 @@ export class MachineLimits {
   private reading: Promise<DockerMachine | undefined> | undefined;
   private readonly coreTurns = new CoreTurns();
   private readonly heldCores = new Set<number>();
+  private readonly rendererCores: RendererCores;
 
   constructor(
     private readonly docker: () => DockerRunner,
     private readonly config?: AppConfig,
-  ) {}
+  ) {
+    const cdpUrl = config?.env.RENDERER_CDP_URL;
+    this.rendererCores = new RendererCores(docker, cdpUrl ? new URL(cdpUrl).hostname : undefined);
+  }
 
   /** Drops the kept reading, so the next `machine()` asks Docker again. */
   forget(): void {
@@ -63,14 +68,25 @@ export class MachineLimits {
     return this.coreTurns.sliceFor(machine, size, this.heldCores, given);
   }
 
-  /** Keeps cores from the containers that start after this call, until the returned function gives them back. It gives them back once. */
-  holdCores(cores: number[]): () => void {
+  /** Runs the renderer's browser on the held cores, or on all of Docker's cores when none is held. Never rejects. */
+  async pinRenderer(): Promise<void> {
+    await this.machine();
+    await this.rendererCores.pin(this.heldCores, this.knownMachine()?.cpus);
+  }
+
+  /**
+   * Keeps cores from the containers that start after this call and runs the renderer's browser on them, until the
+   * returned function gives them back. It gives them back once, and the renderer is back on all cores when it ends.
+   */
+  async holdCores(cores: number[]): Promise<() => Promise<void>> {
     cores.forEach((core) => this.heldCores.add(core));
+    await this.pinRenderer();
     let given = false;
-    return () => {
+    return async () => {
       if (!given) {
         given = true;
         cores.forEach((core) => this.heldCores.delete(core));
+        await this.pinRenderer();
       }
     };
   }
