@@ -21,6 +21,7 @@ import { seedMigratedDatabase } from '../../testing/migrated-database.spec-helpe
 import { expectGolden, recordingDocuments, traceRun } from '../../testing/step-trace.spec-helpers';
 import { BranchCheckout } from '../shared/git-work/branch-checkout';
 import { RunNames } from '../shared/reports/run-names';
+import { RunAuthor } from '../shared/reports/run-author';
 import { GitRefusal } from '../shared/git-work/git-refusal';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import { BranchStep } from './branch.step';
@@ -63,6 +64,7 @@ describe('branch step golden traces', () => {
       names,
       app.get(RebasedPublisher),
       app.get(GitRefusal),
+      app.get(RunAuthor),
     );
     const result = await step.execute(KEY);
     const git = Object.fromEntries(

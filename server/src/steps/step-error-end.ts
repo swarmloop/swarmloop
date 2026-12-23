@@ -10,6 +10,7 @@ import {
   GitAuthorRefused,
   GitRulesError,
   isHostOutage,
+  NoReplyAddressUnread,
   SwarmloopError,
 } from '../core/errors/swarmloop-error';
 import { ChecksStopped } from '../environment/checks/check-pool';
@@ -100,7 +101,7 @@ export function errorEnd(
       retryAt: waiting.retryAt,
     };
   }
-  if (error instanceof GitRulesError || error instanceof GitAuthorRefused) {
+  if (error instanceof GitRulesError || error instanceof GitAuthorRefused || error instanceof NoReplyAddressUnread) {
     // The reason a person reads says what to do as well as what was refused.
     return { outcome: 'waiting', exitCode: 1, line: `${startedAt} ${error.message}. ${error.hint}`, code: error.code };
   }

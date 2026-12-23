@@ -86,6 +86,23 @@ export class GitAuthorRefused extends SwarmloopError {
   }
 }
 
+/** A run's starter has no no-reply address the host shows: no commit of the run can carry their identity, so a person decides. */
+export class NoReplyAddressUnread extends SwarmloopError {
+  readonly hint: string;
+
+  constructor(
+    readonly login: string,
+    readonly host: string,
+  ) {
+    super(`the no-reply address of ${login} on ${host} could not be read, so the run's commits cannot carry it`, {
+      code: ERROR_CODES.GIT_RULES,
+      category: 'user',
+    });
+    this.name = 'NoReplyAddressUnread';
+    this.hint = `let ${host} show the account's no-reply address, or start the run from an account it gives one for`;
+  }
+}
+
 /** A host, git or another provider kept failing after the retries: the step waits and tries again at `retryAt`. */
 export class HostUnavailable extends SwarmloopError {
   constructor(

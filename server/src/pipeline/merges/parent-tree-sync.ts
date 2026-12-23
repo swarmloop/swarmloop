@@ -83,7 +83,7 @@ export class ParentTreeSync {
       throw error;
     }
     await journal?.advance(tree.repo, 'applied', { fingerprint: await fingerprintOf(tree.path) });
-    await this.push(parent, tree, branch);
+    await this.push(parent, tree, branch, author);
     await journal?.advance(tree.repo, 'completed');
     return { paths, conflict: null };
   }
@@ -106,13 +106,13 @@ export class ParentTreeSync {
   }
 
   /** Publishes the rebased commit. The lease is the fetched tip, taken after the rebase, so a merged task is never dropped. */
-  private async push(parent: RunEntity, tree: Tree, branch: string): Promise<void> {
+  private async push(parent: RunEntity, tree: Tree, branch: string, author: CommitAuthor | null): Promise<void> {
     if (!this.publisher) return;
     const origin = await this.publisher.origin(tree);
     if (!origin) return;
     const leased = await this.publisher.optionalRev(tree, `refs/remotes/${originRef(branch)}`);
     try {
-      await this.publisher.pushRef(tree, branch, leased, parent, origin, 'commit');
+      await this.publisher.pushRef(tree, branch, leased, parent, origin, 'commit', () => Promise.resolve(author));
     } catch (error) {
       throw error instanceof GitRuleRefused ? new GitRulesError(error.hostMessage, error.name) : error;
     }

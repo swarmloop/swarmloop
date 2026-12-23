@@ -5,26 +5,13 @@ interface GitlabUser {
   name?: string | null;
 }
 
-/** The signed-in account `/user` says, and one row of `/user/emails`. */
-interface GitlabSelf {
-  username?: string;
-  commit_email?: string | null;
-  email?: string | null;
-}
-interface GitlabEmail {
-  email?: string;
-  confirmed_at?: string | null;
-}
-
 /**
- * The name of an account and the no-reply address GitLab keeps for it (`<id>-<username>@users.noreply.<host>`). With no
- * id the address is the email of the person's own connection: the commit email `/user` shows, else its email, else the
- * first confirmed one. A value is null when the host does not give it. `own` reads with the person's connection and
- * answers null for a refusal of the host.
+ * The name of an account and the no-reply address GitLab keeps for it (`<id>-<username>@users.noreply.<host>`).
+ * A value is null when the host does not give it; the account's own or confirmed email is never an answer.
+ * `read` answers null for an account the host does not show; an outage of the host is not caught.
  */
 export async function gitlabAuthor(
   read: (url: string) => Promise<unknown>,
-  own: (url: string) => Promise<unknown>,
   root: string,
   username: string,
   host: string,
@@ -35,14 +22,5 @@ export async function gitlabAuthor(
   if (typeof user?.id === 'number') {
     return { name, email: `${user.id}-${username}@users.noreply.${host}` };
   }
-  const self = (await own(`${root}/api/v4/user`)) as GitlabSelf | null;
-  if (self?.username !== username) {
-    return { name, email: null };
-  }
-  if (self.commit_email || self.email) {
-    return { name, email: self.commit_email || self.email || null };
-  }
-  const emails = (await own(`${root}/api/v4/user/emails`)) as GitlabEmail[] | null;
-  const confirmed = Array.isArray(emails) ? emails.find((row) => row?.confirmed_at) : undefined;
-  return { name, email: confirmed?.email ?? null };
+  return { name, email: null };
 }

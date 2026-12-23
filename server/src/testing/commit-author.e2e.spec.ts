@@ -7,7 +7,9 @@ import { join } from 'path';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { rebaseFeatureRepos } from '../git/rebase';
 import { memoryJournal } from '../git/rebase/journal.spec-helpers';
+import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { DocumentRepository } from '../history/documents/document.repository';
+import { storedState } from '../history/run-state';
 import { RunRepository } from '../history/runs/run.repository';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { createFlowHarness } from './flow-harness';
@@ -63,10 +65,41 @@ describe('the person of a run is the author and committer of its commits', () =>
     expect(await commitOne()).toBe(`${own}|${own}`);
   });
 
-  it("keeps today's server identity when the host gives no address at all", async () => {
+  it('stops with the named reason when the host gives no no-reply address', async () => {
     await start('ann', { author: 'none' });
-    const own = `${git(flow.tree, ['config', 'user.name'])} <${git(flow.tree, ['config', 'user.email'])}>`;
-    expect(await commitOne()).toBe(`${own}|${own}`);
+    await flow.app.pipeline.step('branch', KEY);
+    const pushed = git(flow.tree, ['rev-parse', `refs/remotes/origin/${FEATURE}`]);
+    const head = git(flow.tree, ['rev-parse', 'HEAD']);
+    mkdirSync(join(flow.tree, 'src'), { recursive: true });
+    writeFileSync(join(flow.tree, 'src', 'field.ts'), 'export const field = 1;\n');
+
+    const result = await flow.app.pipeline.step('commit', KEY);
+
+    const { state, reason } = storedState((await flow.app.app.get(RunRepository).findRun(KEY))!);
+    expect(result.exitCode).toBe(1);
+    expect(state).toBe('waiting');
+    expect(reason?.code).toBe(ERROR_CODES.GIT_RULES);
+    expect(reason?.message).toContain('ann');
+    expect(reason?.message).toContain('no-reply address');
+    expect(git(flow.tree, ['rev-parse', 'HEAD'])).toBe(head);
+    expect(git(flow.tree, ['rev-parse', `refs/remotes/origin/${FEATURE}`])).toBe(pushed);
+  });
+
+  it('makes an unpushed commit of another author again as the person before the push', async () => {
+    await start('ann');
+    await flow.app.pipeline.step('branch', KEY);
+    mkdirSync(join(flow.tree, 'src'), { recursive: true });
+    writeFileSync(join(flow.tree, 'src', 'agent.ts'), 'export const agent = 1;\n');
+    git(flow.tree, ['add', 'src/agent.ts']);
+    git(flow.tree, ['-c', 'user.name=Agent', '-c', 'user.email=agent@private.example', 'commit', '-m', 'agent work']);
+    writeFileSync(join(flow.tree, 'src', 'field.ts'), 'export const field = 1;\n');
+
+    await flow.app.pipeline.step('commit', KEY);
+
+    const ann = '1+ann@users.noreply.gitlab.example';
+    const pushed = git(flow.tree, ['log', `--format=${IDENTITY}`, `main..refs/remotes/origin/${FEATURE}`]);
+    expect(pushed).toBe(`ann <${ann}>|ann <${ann}>\nann <${ann}>|ann <${ann}>`);
+    expect(git(flow.tree, ['rev-parse', 'HEAD'])).toBe(git(flow.tree, ['rev-parse', `refs/remotes/origin/${FEATURE}`]));
   });
 
   it('asks the host to run the failed jobs again on a pushed head, and adds no commit', async () => {

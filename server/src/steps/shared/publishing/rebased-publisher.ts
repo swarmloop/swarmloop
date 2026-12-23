@@ -27,6 +27,7 @@ import { CheckoutRepository } from '../../../history/accounts/checkout.repositor
 import type { RunEntity } from '../../../history/entities';
 import type { RebaseHosts } from '../../../git/rebase/types';
 import { forRepo, type PerRepo } from '../../../git/per-repo';
+import { remakeUnpushed, type IdentityOf } from './unpushed-identity';
 
 /** The fields of a run a push needs: the host, and whose token it uses. */
 type PublishedBy = Pick<RunEntity, 'codeHost' | 'startedBy'>;
@@ -103,6 +104,7 @@ export class RebasedPublisher {
     key: string,
     branch: PerRepo<string>,
     leases: { repo: string; tip: string | null }[],
+    identity: IdentityOf,
   ): Promise<void> {
     const run = await this.kernel.runs.findRun(key);
     if (!run) {
@@ -121,7 +123,9 @@ export class RebasedPublisher {
       if (captured === null && !(await this.hasOwnWork(tree, baseBranch(run.prompt)))) {
         continue;
       }
-      await this.refusedAsRule(() => this.pushRef(tree, forRepo(branch, tree.repo), captured, run, origin, 'commit'));
+      await this.refusedAsRule(() =>
+        this.pushRef(tree, forRepo(branch, tree.repo), captured, run, origin, 'commit', identity),
+      );
     }
     await this.rememberRefs(run, trees, branch, (body) =>
       this.kernel.documents.putDocument(run, ARTIFACTS.pipelineRef.kind, ARTIFACTS.pipelineRef.format(body)),
@@ -143,14 +147,16 @@ export class RebasedPublisher {
     run: PublishedBy,
     origin: string,
     kind: 'branch' | 'commit',
+    identity: IdentityOf,
   ): Promise<boolean> {
     const registry = await this.registry.forRun(run.startedBy, run.codeHost);
-    const pushed = await withWorktree(tree.path, () =>
-      this.pushChecked(tree, branch, published, run.codeHost, origin, registry).catch(async (error: unknown) => {
+    const pushed = await withWorktree(tree.path, async () => {
+      await remakeUnpushed(tree, identity);
+      return this.pushChecked(tree, branch, published, run.codeHost, origin, registry).catch(async (error: unknown) => {
         await this.assertNotRuleRefusal(error, tree, branch, kind);
         throw error;
-      }),
-    );
+      });
+    });
     await barrier('after-push');
     return pushed;
   }

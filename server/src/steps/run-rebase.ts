@@ -12,7 +12,7 @@ import { RunNames } from './shared/reports/run-names';
 import { RunAuthor } from './shared/reports/run-author';
 import { completeRebase, rebaseFeatureRepos } from '../git/rebase';
 import { hostConflictMarker } from './shared/git-work/host-conflict-marker';
-import { git } from '../git/git';
+import { git, type CommitAuthor } from '../git/git';
 import { withWorktrees } from '../git/worktree-lock';
 import { isSubtask, isEpic } from '../contract/steps/subtask';
 import { isHostOutage, SwarmloopError } from '../core/errors/swarmloop-error';
@@ -95,10 +95,11 @@ export class RunRebase {
     const bases = new Map<string, string>();
     const names = repoNames((await this.documents.latestBody(run.key, ARTIFACTS.repos.kind)) ?? '');
     const paths = this.worktreePaths(run, names);
-    const { heads, moved, stop } = await withWorktrees(paths, async () => {
+    const { heads, moved, stop, author } = await withWorktrees(paths, async () => {
       const heads = hostConflict !== null ? await this.heads(run) : new Map<string, string>();
       try {
-        const stop = await this.rebaseWorktrees(run, bases, journal);
+        const author = await this.author.of(run);
+        const stop = await this.rebaseWorktrees(run, bases, journal, author);
         await this.environments.refreshAfterRebase(
           run,
           mountsForStep(root(this.config), run.key, names, run.targetPath),
@@ -107,7 +108,7 @@ export class RunRebase {
         await this.tips.recordMoved(run, journal);
         await completeRebase(journal, run.key);
         const moved = hostConflict !== null ? await this.heads(run) : heads;
-        return { heads, moved, stop };
+        return { heads, moved, stop, author };
       } catch (error) {
         if (isHostOutage(error)) throw error;
         const message = error instanceof SwarmloopError ? error.message : 'rebase failed';
@@ -127,7 +128,7 @@ export class RunRebase {
     }
     await this.settleParkedMarker(run);
     if (byMain || isEpic(run))
-      await withWorktrees(paths, async () => this.publishRebased(key, run, names, stop.leases));
+      await withWorktrees(paths, async () => this.publishRebased(key, run, names, stop.leases, author));
     if (stays) return 'stay';
     if (hostConflict !== null && [...heads].every(([repo, before]) => moved.get(repo) === before)) {
       return this.handHostConflict(key, hostConflict);
@@ -257,8 +258,11 @@ export class RunRebase {
     run: RunEntity,
     names: string[],
     leases: { repo: string; tip: string | null }[],
+    author: CommitAuthor | null,
   ): Promise<void> {
-    await this.publisher.publishRebased(key, await this.names.branchOf(run, names), leases);
+    await this.publisher.publishRebased(key, await this.names.branchOf(run, names), leases, () =>
+      Promise.resolve(author),
+    );
   }
 
   private worktreePaths(run: RunEntity, names: string[]): string[] {
@@ -290,6 +294,7 @@ export class RunRebase {
     run: RunEntity,
     bases: Map<string, string>,
     journal: RebaseJournal,
+    author: CommitAuthor | null,
   ): Promise<RebaseStop> {
     const requirements = await this.documents.latestBody(run.key, ARTIFACTS.requirements.kind);
     if (!requirements?.trim()) {
@@ -309,7 +314,7 @@ export class RunRebase {
       prompt: run.prompt,
       denied: [],
       message: await this.names.commitMessageOf(run, names),
-      author: await this.author.of(run),
+      author,
       hosts,
       originOf: (repo) => this.checkouts.originOf(repo),
       journal,
