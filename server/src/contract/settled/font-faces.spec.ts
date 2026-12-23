@@ -1,9 +1,11 @@
-import { declaredFaces, fontFailure, missingFonts, type FontFace } from './font-faces';
+import { declaredFaces, fontFailure, fontsSettled, missingFonts, type FontFace } from './font-faces';
+import { startBudget } from './wait-budget';
+import { waitingPage } from './waiting-page.spec-helpers';
 
 const SIZE = { width: 390, height: 844 };
 
-function pageWithFaces(faces: FontFace[]) {
-  return { evaluate: (_script: () => unknown) => Promise.resolve(faces) };
+function pageWithFaces(faces: FontFace[], holdsAfter: Record<string, number> = {}) {
+  return { ...waitingPage(holdsAfter), evaluate: (_script: () => unknown) => Promise.resolve(faces) };
 }
 
 describe('missingFonts', () => {
@@ -52,6 +54,59 @@ describe('fontFailure', () => {
   });
 });
 
+describe('fontFailure on fake time', () => {
+  const LINE = "the page's fonts are still loading after 15 s";
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('gives the wait its own line at the limit, and not before, with the size', async () => {
+    const page = pageWithFaces([], { fontsSettled: Infinity });
+    const started = performance.now();
+    expect(await fontFailure(page, SIZE)).toBe(`${LINE} at 390x844`);
+    expect(page.timeouts).toEqual([15_000]);
+    expect(performance.now() - started).toBe(15_000);
+  });
+
+  it('leaves the size out of the wait line when the check has none', async () => {
+    expect(await fontFailure(pageWithFaces([], { fontsSettled: Infinity }))).toBe(LINE);
+  });
+
+  it('waits only for what the budget has left', async () => {
+    const budget = startBudget(15_000);
+    jest.advanceTimersByTime(10_000);
+    const page = pageWithFaces([], { fontsSettled: Infinity });
+    const started = performance.now();
+    expect(await fontFailure(page, SIZE, budget)).toBe(`${LINE} at 390x844`);
+    expect(page.timeouts).toEqual([5_000]);
+    expect(performance.now() - started).toBe(5_000);
+  });
+
+  it('goes on to the faces once the fonts settled', async () => {
+    const page = pageWithFaces([{ family: 'IBM Plex Mono', status: 'error' }], { fontsSettled: 4_000 });
+    expect(await fontFailure(page, SIZE)).toBe('font did not load: IBM Plex Mono (at 390x844)');
+    expect(page.timeouts).toEqual([15_000]);
+  });
+});
+
+describe('fontsSettled', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, 'document');
+  });
+
+  it('is false while the fonts are loading and true once they are loaded', () => {
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { fonts: { status: 'loading' } } });
+    expect(fontsSettled()).toBe(false);
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { fonts: { status: 'loaded' } } });
+    expect(fontsSettled()).toBe(true);
+  });
+});
+
 describe('declaredFaces', () => {
   /** A stand-in for the browser's CSSFontFaceRule: the font-family and src of one @font-face rule. */
   class FakeFontFaceRule {
@@ -67,7 +122,7 @@ describe('declaredFaces', () => {
     Object.defineProperty(globalThis, 'document', {
       configurable: true,
       value: {
-        fonts: Object.assign(faces, { ready: Promise.resolve() }),
+        fonts: faces,
         styleSheets: [{ cssRules: rules }],
       },
     });
@@ -78,7 +133,7 @@ describe('declaredFaces', () => {
     Reflect.deleteProperty(globalThis, 'CSSFontFaceRule');
   });
 
-  it('marks a face whose rule names no file as local, and a face with a url() as not', async () => {
+  it('marks a face whose rule names no file as local, and a face with a url() as not', () => {
     stubFonts(
       [
         { family: 'Plex Sans', status: 'loaded' },
@@ -89,7 +144,7 @@ describe('declaredFaces', () => {
         new FakeFontFaceRule('sans-local', 'local("Arial")'),
       ],
     );
-    expect(await declaredFaces()).toEqual([
+    expect(declaredFaces()).toEqual([
       { family: 'Plex Sans', status: 'loaded', local: false },
       { family: 'sans-local', status: 'error', local: true },
     ]);

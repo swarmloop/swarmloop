@@ -1,4 +1,6 @@
-import { sizeName, type PageSize } from './page-size';
+import { BUSY_LIMIT_MS, waitWithinLimit, type WaitingPage } from './busy-marks';
+import { atSize, sizeName, type PageSize } from './page-size';
+import type { WaitBudget } from './wait-budget';
 
 export interface FontFace {
   family: string;
@@ -8,19 +10,23 @@ export interface FontFace {
   local?: boolean;
 }
 
-/** The part of a page the font check needs: the faces the page declares, read in the page. */
-export interface FontPage {
-  evaluate(script: () => Promise<FontFace[]>): Promise<FontFace[]>;
-}
+/** The part of a page the font check needs: a wait in the page for its fonts, and the faces it declares, read in the page. */
+export type FontPage = WaitingPage & {
+  evaluate(script: () => FontFace[]): Promise<FontFace[]>;
+};
 
 /** The family names of the faces a page asked for that failed to load, each once. A face the page never used stays unloaded and is not a failure. */
 export function missingFonts(faces: FontFace[]): string[] {
   return [...new Set(faces.filter((face) => face.status === 'error' && !face.local).map((face) => face.family))];
 }
 
-/** Waits until the faces the page asked for settled, then reports each declared face's own status. Runs in the page. */
-export async function declaredFaces(): Promise<FontFace[]> {
-  await document.fonts.ready;
+/** True when the faces the page asked for are not loading any more. Runs in the page, so it is self-contained. */
+export function fontsSettled(): boolean {
+  return document.fonts.status === 'loaded';
+}
+
+/** Reports each declared face's own status. Runs in the page, after its fonts settled. */
+export function declaredFaces(): FontFace[] {
   const unquoted = (family: string): string => family.replace(/^["']|["']$/g, '');
   // A face whose source names no file (a `local()` fallback, as next/font declares) is not something the project ships.
   const local = new Set<string>();
@@ -42,8 +48,17 @@ export async function declaredFaces(): Promise<FontFace[]> {
   }));
 }
 
-/** The font line when a face the page asked for did not load, or null. */
-export async function fontFailure(page: FontPage, size?: PageSize): Promise<string | null> {
+/** The font line when the page's fonts are still loading after the limit, or when a face the page asked for did not load, or null. */
+export async function fontFailure(page: FontPage, size?: PageSize, budget?: WaitBudget): Promise<string | null> {
+  const unsettled = await waitWithinLimit(
+    page,
+    fontsSettled,
+    `the page's fonts are still loading after ${BUSY_LIMIT_MS / 1000} s${atSize(size)}`,
+    budget,
+  );
+  if (unsettled !== null) {
+    return unsettled;
+  }
   const missing = missingFonts(await page.evaluate(declaredFaces));
   if (missing.length === 0) {
     return null;

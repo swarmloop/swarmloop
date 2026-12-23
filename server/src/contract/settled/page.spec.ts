@@ -1,12 +1,9 @@
 import { watchAnswers, type AnswerResponse } from './answers';
 import { pageFailure, settledPage, type SettledPage } from './page';
+import { timeoutError, waitingPage } from './waiting-page.spec-helpers';
 
 const ORIGIN = 'http://localhost:3921';
 const SIZE = { width: 390, height: 844 };
-
-function timeout(): Error {
-  return Object.assign(new Error('Timeout'), { name: 'TimeoutError' });
-}
 
 /**
  * A page that records the checks it is asked for, in order. Its layout moves when `layoutMoves` is set, and its fonts are
@@ -24,13 +21,16 @@ function fakePage(options: { layoutMoves?: boolean; faces?: { family: string; st
       if (script.name === 'landmarksStill') {
         calls.push('layout');
         if (options.layoutMoves) {
-          throw timeout();
+          throw timeoutError();
         }
+        return;
+      }
+      if (script.name === 'fontsSettled') {
         return;
       }
       calls.push('busy');
       if (!(await script())) {
-        throw timeout();
+        throw timeoutError();
       }
     },
     evaluate: () => {
@@ -118,6 +118,48 @@ describe('pageFailure', () => {
     const { page, calls } = fakePage({ faces: [{ family: 'IBM Plex Mono', status: 'error' }] });
     expect(await pageFailure(page, { size: SIZE, app: false })).toBe('font did not load: IBM Plex Mono (at 390x844)');
     expect(calls).toEqual(['fonts']);
+  });
+});
+
+describe('pageFailure on fake time', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  /** A page whose waits each hold after `holdsAfter[name]` ms, or never, within their own timeout. */
+  function slowPage(holdsAfter: Record<string, number>): SettledPage {
+    const waiting = waitingPage(holdsAfter);
+    return {
+      ...fakePage().page,
+      waitForFunction: (script, arg, options) => waiting.waitForFunction(script, arg, options),
+    };
+  }
+
+  it('gives the font line at the limit from its start when the loading state held for 10 s and the fonts never settle', async () => {
+    const started = performance.now();
+    const page = slowPage({ nothingBusy: 10_000, fontsSettled: Infinity });
+    expect(await pageFailure(page, { size: SIZE })).toBe("the page's fonts are still loading after 15 s at 390x844");
+    expect(performance.now() - started).toBe(15_000);
+  });
+
+  it('reports the layout line within the limit when every wait holds just before its time runs out', async () => {
+    const started = performance.now();
+    const page = slowPage({ nothingBusy: 5_000, fontsSettled: 4_999, landmarksStill: Infinity });
+    expect(await pageFailure(page, { size: SIZE })).toBe("the page's layout still moves after 15 s at 390x844");
+    expect(performance.now() - started).toBe(15_000);
+  });
+
+  it('gives the mockup its own budget for the font wait', async () => {
+    const started = performance.now();
+    const page = slowPage({ fontsSettled: Infinity });
+    expect(await pageFailure(page, { size: SIZE, app: false })).toBe(
+      "the page's fonts are still loading after 15 s at 390x844",
+    );
+    expect(performance.now() - started).toBe(15_000);
   });
 });
 
