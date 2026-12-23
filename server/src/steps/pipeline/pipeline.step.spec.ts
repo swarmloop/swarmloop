@@ -389,7 +389,7 @@ describe('pipeline step', () => {
   it('returns to implement when a person resumes the same failed run, after its failed jobs run again', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-resume-'));
     const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(7, 'unit', false)]) }));
-    const rerunFailedJobs = jest.fn(() => Promise.resolve());
+    const rerunFailedJobs = jest.fn(() => Promise.resolve({ attempt: 2 }));
     const app = await boot(
       root,
       read,

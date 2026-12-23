@@ -225,7 +225,7 @@ describe('pipeline step and flaky tests', () => {
         .fn()
         .mockResolvedValueOnce({ snapshot: matrixFailed })
         .mockResolvedValue({ snapshot: matrixPassed });
-      const rerunFailedJobs = jest.fn(() => Promise.resolve());
+      const rerunFailedJobs = jest.fn(() => Promise.resolve({ attempt: 2 }));
       const app = await boot(root, read, trace(), undefined, undefined, undefined, { rerunFailedJobs });
       try {
         await seed(app, KEY, `${one}sha: ${SHA_A}\n`);
@@ -243,10 +243,71 @@ describe('pipeline step and flaky tests', () => {
       }
     });
 
+    it('waits for the started attempt when the host still shows the failed run after the re-run request, then records the flaky pass', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-rerun-lag-'));
+      const atAttempt = (snapshot: typeof matrixFailed, attempt: number) => ({
+        ...snapshot,
+        runs: snapshot.runs.map((run) => ({ ...run, attempt })),
+      });
+      let requested = false;
+      let lagged = false;
+      const read = jest.fn(() => {
+        if (!requested || !lagged) {
+          lagged = requested;
+          return Promise.resolve({ snapshot: atAttempt(matrixFailed, 1) });
+        }
+        return Promise.resolve({ snapshot: atAttempt(matrixPassed, 2) });
+      });
+      const rerunFailedJobs = jest.fn(() => {
+        requested = true;
+        return Promise.resolve({ attempt: 2 });
+      });
+      const env = 'TICK_MS=1\nPIPELINE_START_TIMEOUT_MS=50\nPIPELINE_TIMEOUT_MS=1500\n';
+      const app = await boot(root, read, trace(), env, undefined, undefined, { rerunFailedJobs });
+      try {
+        await seed(app, KEY, `${one}sha: ${SHA_A}\n`);
+        await seedBacklogTask(app, KEY);
+        const result = await app.get(PipelineService).step('pipeline', KEY, { auto: true, startBy: 'machine' });
+        expect(result.exitCode).toBe(0);
+        expect(rerunFailedJobs).toHaveBeenCalledTimes(1);
+        expect(await app.get(DocumentRepository).latestBody(KEY, 'flaky')).toBe('flaky: unit (1)');
+        expect((await app.get(RunRepository).findRun(KEY))?.currentStep).not.toBe('implement');
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('waits for the attempt the commit step started when its first look still shows the failed run', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-commit-rerun-lag-'));
+      const atAttempt = (snapshot: typeof matrixFailed, attempt: number) => ({
+        ...snapshot,
+        runs: snapshot.runs.map((run) => ({ ...run, attempt })),
+      });
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce({ snapshot: atAttempt(matrixFailed, 1) })
+        .mockResolvedValue({ snapshot: atAttempt(matrixPassed, 2) });
+      const rerunFailedJobs = jest.fn(() => Promise.resolve({ attempt: 3 }));
+      const env = 'TICK_MS=1\nPIPELINE_START_TIMEOUT_MS=50\nPIPELINE_TIMEOUT_MS=1500\n';
+      const app = await boot(root, read, trace(), env, undefined, undefined, { rerunFailedJobs });
+      try {
+        await seed(app, KEY, `${one}sha: ${SHA_A}\nrerun: group/demo 9 2\n`);
+        const run = (await app.get(RunRepository).findRun(KEY))!;
+        await app.get(DocumentRepository).putDocument(run, 'pipeline_log', FAILED_UNIT_1_OF_9);
+        const result = await app.get(PipelineService).step('pipeline', KEY, { auto: true, startBy: 'machine' });
+        expect(result.message).not.toContain('pipeline already failed for this commit');
+        expect(rerunFailedJobs).not.toHaveBeenCalled();
+        expect(read).toHaveBeenCalledTimes(2);
+        expect((await app.get(RunRepository).findRun(KEY))?.currentStep).not.toBe('implement');
+      } finally {
+        await app.close();
+      }
+    });
+
     it('returns the run to implement when the re-run fails again, also for an automatic visit', async () => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-rerun-fail-'));
       const read = jest.fn(() => Promise.resolve({ snapshot: matrixFailed }));
-      const rerunFailedJobs = jest.fn(() => Promise.resolve());
+      const rerunFailedJobs = jest.fn(() => Promise.resolve({ attempt: 2 }));
       const app = await boot(root, read, trace(), undefined, undefined, undefined, { rerunFailedJobs });
       try {
         await seed(app, KEY, `${one}sha: ${SHA_A}\n`);
@@ -268,7 +329,7 @@ describe('pipeline step and flaky tests', () => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-rerun-resume-'));
       const failed = shot('failed', [job(5, 'unit', false)]);
       const read = jest.fn(() => Promise.resolve({ snapshot: failed }));
-      const rerunFailedJobs = jest.fn(() => Promise.resolve());
+      const rerunFailedJobs = jest.fn(() => Promise.resolve({ attempt: 2 }));
       const app = await boot(root, read, trace(), undefined, undefined, undefined, { rerunFailedJobs });
       try {
         await seed(app, KEY, `${one}sha: ${SHA_A}\n`);
@@ -285,7 +346,7 @@ describe('pipeline step and flaky tests', () => {
     it('does not ask the host again on a second automatic visit of the same commit and failed jobs', async () => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-rerun-again-'));
       const read = jest.fn(() => Promise.resolve({ snapshot: matrixFailed }));
-      const rerunFailedJobs = jest.fn(() => Promise.resolve());
+      const rerunFailedJobs = jest.fn(() => Promise.resolve({ attempt: 2 }));
       const app = await boot(root, read, trace(), undefined, undefined, undefined, { rerunFailedJobs });
       try {
         await seed(app, KEY, `${one}sha: ${SHA_A}\n`);
@@ -302,7 +363,7 @@ describe('pipeline step and flaky tests', () => {
     it('asks the host once more when the latest failed log is another pipeline, a new commit', async () => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-rerun-new-'));
       const read = jest.fn(() => Promise.resolve({ snapshot: matrixFailed }));
-      const rerunFailedJobs = jest.fn(() => Promise.resolve());
+      const rerunFailedJobs = jest.fn(() => Promise.resolve({ attempt: 2 }));
       const app = await boot(root, read, trace(), undefined, undefined, undefined, { rerunFailedJobs });
       try {
         await seed(app, KEY, `${one}sha: ${SHA_A}\n`);
@@ -321,7 +382,7 @@ describe('pipeline step and flaky tests', () => {
     it('starts the failed jobs again for a Resume even when the latest failed log names them', async () => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-rerun-again-resume-'));
       const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(5, 'unit', false)]) }));
-      const rerunFailedJobs = jest.fn(() => Promise.resolve());
+      const rerunFailedJobs = jest.fn(() => Promise.resolve({ attempt: 2 }));
       const app = await boot(root, read, trace(), undefined, undefined, undefined, { rerunFailedJobs });
       try {
         await seed(app, KEY, `${one}sha: ${SHA_A}\n`);

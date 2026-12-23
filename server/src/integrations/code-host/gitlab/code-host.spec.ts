@@ -386,10 +386,30 @@ describe('gitlab host', () => {
   });
 
   it('retries a pipeline', async () => {
-    const seen = mockFetch([{}]);
-    await service().rerunFailedJobs('group/demo', 9);
-    expect(seen[0]?.method).toBe('POST');
-    expect(seen[0]?.url).toBe('https://gitlab.example/api/v4/projects/group%2Fdemo/pipelines/9/retry');
+    const seen = mockFetch([
+      [
+        { id: 7, name: 'unit', stage: 'test', status: 'failed' },
+        { id: 5, name: 'lint', stage: 'test', status: 'success' },
+      ],
+      {},
+    ]);
+    await expect(service().rerunFailedJobs('group/demo', 9)).resolves.toEqual({ attempt: 8 });
+    expect(seen[0]?.url).toContain('/pipelines/9/jobs?include_retried=false');
+    expect(seen[1]?.method).toBe('POST');
+    expect(seen[1]?.url).toBe('https://gitlab.example/api/v4/projects/group%2Fdemo/pipelines/9/retry');
+  });
+
+  it('reads the highest id of the current jobs of a pipeline as its attempt', async () => {
+    mockFetch([
+      [{ id: 9, status: 'failed' }],
+      { id: 9, status: 'failed' },
+      [
+        { id: 7, name: 'unit', stage: 'test', status: 'failed' },
+        { id: 12, name: 'lint', stage: 'test', status: 'failed' },
+      ],
+    ]);
+    const result = await service().readBranchPipeline({ project: 'group/demo', ref: 'feature/PROJ-1' });
+    expect(result.snapshot?.runs[0]?.attempt).toBe(12);
   });
 
   it('reads the failure reason and yaml errors of a pipeline', async () => {

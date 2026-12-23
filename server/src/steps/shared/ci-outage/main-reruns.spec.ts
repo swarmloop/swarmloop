@@ -36,7 +36,7 @@ function setup(refusedIds: number[] = []) {
       if (behaviour.error) throw behaviour.error;
       if (refusedIds.includes(id)) throw new Error(`run ${id} is too old`);
       calls.push({ project, id });
-      return;
+      return { attempt: 2 };
     },
   };
   const reruns = new MainReruns(clock);

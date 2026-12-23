@@ -1,7 +1,8 @@
+import { isResume } from '../../../core/errors/pipeline-result';
 import type { CodeHost } from '../../../integrations/code-host/code-host';
 import type { StepContext } from '../../step-core';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { rerunJobs } from '../../shared/ci-outage/rerun-jobs';
+import { rerunJobs, type StartedAttempt } from '../../shared/ci-outage/rerun-jobs';
 import { namedChanged } from '../report/changed-files';
 import { failedJobs } from '../report/failed-jobs';
 import { renderFail } from '../report/failure-report';
@@ -74,8 +75,8 @@ async function alreadyRerun(ctx: StepContext, jobs: Failure[]): Promise<boolean>
 }
 
 /**
- * Why the failed jobs run once more, or null when they do not. A resumed run always does. An automatic visit runs them once
- * per commit and failed jobs: it does not when the latest failed log already names them. Otherwise it does when a failed job
+ * Why the failed jobs run once more, or null when they do not. A run a person or a planner resumed always does. Any other
+ * visit, a machine wake included, runs them once per commit and failed jobs: it does not when the latest failed log already names them. Otherwise it does when a failed job
  * has a passed sibling of its matrix, or when its log names no file the run changed. An unknown list of changed files never
  * counts as outside the change.
  */
@@ -89,7 +90,7 @@ export async function rerunReason(
   if (jobs.length === 0) {
     return null;
   }
-  if (!ctx.options.auto) {
+  if (isResume(ctx.options)) {
     return 'resume';
   }
   if (await alreadyRerun(ctx, jobs)) {
@@ -104,7 +105,7 @@ export async function rerunReason(
 
 /**
  * Asks the host to run the failed jobs of the runs again, with no pause, then writes the failed log as a return does.
- * Returns true when the host accepted the re-run. False when it cannot be asked: a log is unreadable, or a host refused
+ * Returns the attempts the host started. Null when it cannot be asked: a log is unreadable, or a host refused
  * (the return to implement writes the log then). An outage of the host propagates as the outage wait and writes no log, so
  * the restarted visit asks again. The step asks once per visit: its `rerun` flag guards that.
  */
@@ -115,27 +116,28 @@ export async function rerunFailedOnce(
   host: CodeHost,
   failures: Failure[],
   why: RerunWhy,
-): Promise<boolean> {
+): Promise<StartedAttempt[] | null> {
   const jobs = failures.filter((failure) => !failure.check);
   if (jobs.length === 0 || failures.some((failure) => failure.unavailable !== undefined)) {
-    return false;
+    return null;
   }
   // Only the runs that hold a counted failed job are asked: a canceled run with no failed job has nothing to run again.
   const runs = finishedRuns(seen).filter((run) =>
     jobs.some((failure) => failure.project === run.project && failure.pipelineId === run.id),
   );
-  const refused = await ctx.activity(
+  const asked = await ctx.activity(
     'Run the failed CI jobs once more',
     async () => {
       const { run } = ctx.opened;
       saveFailureTraces(deps.root, run.key, run.activeAttempt ?? '', failures);
-      const errors = await rerunJobs(host, runs);
-      if (errors.length === 0) {
+      const result = await rerunJobs(host, runs);
+      if (result.refused.length === 0) {
         await ctx.write(ARTIFACTS.pipelineLog, renderFail(failures, seen));
       }
-      return errors;
+      return result;
     },
-    (errors) => (errors.length === 0 ? `asked the host to run them again (${why})` : 'the host refused the re-run'),
+    ({ refused }) =>
+      refused.length === 0 ? `asked the host to run them again (${why})` : 'the host refused the re-run',
   );
-  return refused.length === 0;
+  return asked.refused.length === 0 ? asked.started : null;
 }

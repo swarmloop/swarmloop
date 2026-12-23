@@ -10,7 +10,7 @@ import { atBranchHeads } from '../pipeline/delivery/branch-heads';
 import { loadSeen } from '../pipeline/delivery/load-seen';
 import { parsePipelineRefs } from '../pipeline/report/report';
 import { ARTIFACTS } from '../contract/artifacts';
-import { rerunJobs } from '../shared/ci-outage/rerun-jobs';
+import { rerunJobs, type StartedAttempt } from '../shared/ci-outage/rerun-jobs';
 import { GitRefusal } from '../shared/git-work/git-refusal';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
 import { RunAuthor } from '../shared/reports/run-author';
@@ -44,13 +44,14 @@ export class CommitPublish {
   /**
    * Start CI again on a clean tree: push an unpublished HEAD; when origin already has HEAD, ask the host to run the
    * failed jobs of the branch's last pipeline again. Fills `heads` with `<repo> <head>` per repo that has an origin and
-   * that the run changed.
+   * that the run changed, and `started` with the attempts the host's re-run started.
    */
   async republish(
     trees: Tree[],
     branch: (repo: string) => string,
     run: RunEntity,
     heads: string[],
+    started: StartedAttempt[],
     ctx: StepContext,
   ): Promise<boolean> {
     let again = false;
@@ -74,20 +75,21 @@ export class CommitPublish {
       );
     }
     if (again) {
-      await this.rerunFailedJobs(run, await ctx.reread(ARTIFACTS.pipelineRef));
+      started.push(...(await this.rerunFailedJobs(run, await ctx.reread(ARTIFACTS.pipelineRef))));
     }
     return heads.length > 0;
   }
 
   /** The host runs the failed jobs of the recorded branches again. A host outage is a wait, a refusal is an error with the host's text. */
-  private async rerunFailedJobs(run: RunEntity, refs: string | null): Promise<void> {
+  private async rerunFailedJobs(run: RunEntity, refs: string | null): Promise<StartedAttempt[]> {
     const host = await this.registry.hostFor(run);
     const records = await atBranchHeads(host, parsePipelineRefs(refs ?? ''));
     const seen = await loadSeen(records, host, false);
-    const errors = await rerunJobs(host, finishedRuns(seen));
-    if (errors.length > 0) {
-      throw new SwarmloopError(`CI re-run refused: ${errors.join('; ')}`);
+    const { refused, started } = await rerunJobs(host, finishedRuns(seen));
+    if (refused.length > 0) {
+      throw new SwarmloopError(`CI re-run refused: ${refused.join('; ')}`);
     }
+    return started;
   }
 
   /**

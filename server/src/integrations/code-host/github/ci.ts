@@ -66,6 +66,7 @@ export abstract class GithubCi extends GithubMergeRequests {
           status,
           url: run.html_url ?? '',
           jobs: named,
+          ...(run.run_attempt === undefined ? {} : { attempt: run.run_attempt }),
           ...(status === 'running' ? { total, queued: run.status === 'queued' } : {}),
         });
       }
@@ -88,12 +89,14 @@ export abstract class GithubCi extends GithubMergeRequests {
     }
   }
 
-  async rerunFailedJobs(project: string, id: number): Promise<void> {
+  async rerunFailedJobs(project: string, id: number): Promise<{ attempt: number }> {
     try {
       const { root: api, headers } = this.credentials();
-      const url = `${api}/repos/${repoPath(project)}/actions/runs/${id}/rerun-failed-jobs`;
-      const response = await this.hostRequest(url, headers, { method: 'POST' });
+      const runUrl = `${api}/repos/${repoPath(project)}/actions/runs/${id}`;
+      const run = (await this.readJson(runUrl, headers, undefined, 'github pipeline failed')) as GithubRun;
+      const response = await this.hostRequest(`${runUrl}/rerun-failed-jobs`, headers, { method: 'POST' });
       this.assertStatus(response, 'github pipeline failed');
+      return { attempt: (run.run_attempt ?? 1) + 1 };
     } catch (error) {
       this.rethrow(error);
     }
