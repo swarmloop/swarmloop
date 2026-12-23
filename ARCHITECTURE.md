@@ -157,7 +157,7 @@ The tables of allowed returns and jumps are the only place a route is decided.
     A backlog task with no file waits for its files, and one event asks the planner to name them.
 20. **Figures are kept where their data arrives; a read takes only what it shows.**
     A figure summed from many rows is kept on its owner's row by the one writer of those rows, in the same write: a run's and a planner turn's money and tokens by the call log's writer, a visit's money, tokens and report time and a run's active time and peaks by the visit writer, its returns by the loop writer.
-    No reader sums those rows for a figure it shows or a limit it checks; an epic's, a milestone's and a backlog's figures are one statement over their runs' rows.
+    No reader sums those rows for a figure it shows or a limit it checks; an epic's, a milestone's, a backlog's, the quarter-hour and the all-time figures are kept the same way, by the writer of the rows they come from, and never counted on a read.
     A read takes the columns it shows, and a part a page shows folded is read by its own request when it opens.
     A change says what changed; it redoes only what that touches and reaches an open page as its changed parts.
 21. **One door for every input.**

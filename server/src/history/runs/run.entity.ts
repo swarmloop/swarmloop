@@ -1,8 +1,24 @@
 import type { MainAtStart, StoredAgents } from '../../contract/api';
 import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
+import type { ActiveParts } from './reads/active-duration';
 
 /** The run columns that only the writers of the rows they are summed from set; a run copy never writes them. */
-export const KEPT_RUN_FIELDS = ['spentUsd', 'tokens', 'activeMs', 'cpuPeak', 'memPeak', 'returns'] as const;
+export const KEPT_RUN_FIELDS = [
+  'spentUsd',
+  'tokens',
+  'activeMs',
+  'cpuPeak',
+  'memPeak',
+  'returns',
+  'subtasksUsd',
+  'subtasksTokens',
+  'subtasksReturns',
+  'subtasksActiveMs',
+  'activeParts',
+  'shellEdits',
+  'requirementsMet',
+  'requirementsTotal',
+] as const;
 
 @Entity('runs')
 @Index('IDX_runs_parent_run_id', ['parentRunId'])
@@ -60,6 +76,38 @@ export class RunEntity {
   /** Kept figure: the returns of the run's loop rows. */
   @Column({ type: 'integer', default: 0 })
   returns!: number;
+
+  /** Kept figure: the spend of the run's direct subtasks, added by the writer of their call rows. */
+  @Column({ name: 'subtasks_usd', type: 'double precision', default: 0 })
+  subtasksUsd!: number;
+
+  /** Kept figure: the tokens of the run's direct subtasks. */
+  @Column({ name: 'subtasks_tokens', type: 'integer', default: 0 })
+  subtasksTokens!: number;
+
+  /** Kept figure: the returns of the run's direct subtasks. */
+  @Column({ name: 'subtasks_returns', type: 'integer', default: 0 })
+  subtasksReturns!: number;
+
+  /** Kept figure: the active time of the run's direct subtasks. */
+  @Column({ name: 'subtasks_active_ms', type: 'integer', default: 0 })
+  subtasksActiveMs!: number;
+
+  /** Kept figure: the shell edits of the run's step rows. */
+  @Column({ name: 'shell_edits', type: 'integer', default: 0 })
+  shellEdits!: number;
+
+  /** Kept figure: what the active-time rule needs from the run's earlier visits, so a new visit adds only its part. */
+  @Column({ name: 'active_parts', type: 'jsonb', nullable: true })
+  activeParts!: ActiveParts | null;
+
+  /** Kept figure: the requirements the run's merge met. Null until the run merges and the figure is kept. */
+  @Column({ name: 'requirements_met', type: 'integer', nullable: true })
+  requirementsMet!: number | null;
+
+  /** Kept figure: the requirements of the run's brief. Null until the run merges and the figure is kept. */
+  @Column({ name: 'requirements_total', type: 'integer', nullable: true })
+  requirementsTotal!: number | null;
 
   @Column({ name: 'target_path', type: 'text', nullable: true })
   targetPath!: string | null;
