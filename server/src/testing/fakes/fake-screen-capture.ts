@@ -10,7 +10,6 @@ import type {
   CapturePagesInput,
   CaptureResult,
   RenderDrawingInput,
-  RenderMockupInput,
   ScreenCapture,
 } from '../../steps/shared/screens/screen-capture';
 
@@ -50,7 +49,6 @@ function pngOf(width: number, height: number): Buffer {
 /** Writes small PNGs where the real renderer would, and records the calls it got. */
 export class FakeScreenCapture implements ScreenCapture {
   readonly pageCalls: CapturePagesInput[] = [];
-  readonly mockupCalls: RenderMockupInput[] = [];
   readonly drawingCalls: RenderDrawingInput[] = [];
   /** A log that makes the next captures fail, or null. */
   failWith: string | null = null;
@@ -65,12 +63,6 @@ export class FakeScreenCapture implements ScreenCapture {
       page.sizes.flatMap((size) => schemes.map((scheme) => ({ screen: page.name, ...size, scheme }))),
     );
     return Promise.resolve(this.write(input, 'screenshot', '', wanted));
-  }
-
-  renderMockup(input: RenderMockupInput): Promise<CaptureResult> {
-    this.mockupCalls.push(input);
-    const sizes = this.sizesOf(input.environment, input.screen, input.screen);
-    return Promise.resolve(this.write(input, input.kind, `${input.kind}-`, sizes));
   }
 
   renderDrawing(input: RenderDrawingInput): Promise<CaptureResult> {

@@ -14,11 +14,10 @@ const IMAGES_PATH = briefFolderPath('images');
 const ATTACHMENTS_PATH = briefFolderPath('attachments');
 /** The paths the section sends the reviewer to, which its prompt allows reading. */
 export const IMAGE_READS: OutsideRead[] = [
-  { path: `${IMAGES_PATH}/`, what: 'the screenshots and reference images of the run' },
+  { path: `${IMAGES_PATH}/`, what: 'the screenshots and drawings of the run' },
   { path: `${ATTACHMENTS_PATH}/`, what: 'the images attached to the task' },
 ];
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i;
-const REFERENCE_FILE = /(^|\/)(reference|mockup)-[^/]+\.png$/;
 
 async function names(folder: string): Promise<string[]> {
   return readdir(folder, { recursive: true }).catch(() => [] as string[]);
@@ -78,10 +77,10 @@ function lookLines(looks: PairedLook[], part: boolean): string[] {
 }
 
 /**
- * What the requirements reviewer is shown of the screens: the screenshots of the latest checks round, the run's
- * reference images (plan references and mockups, image attachments) and the design rules path. Null when the round
- * has no screenshots, so a run without screens gets no section. Pages judged by look come each with the screenshot
- * it is held against and its approved picture; `part` tells whether the run is a part of an epic.
+ * What the requirements reviewer is shown of the screens: the screenshots of the latest checks round, the images
+ * attached to the task and the design rules path. Null when the round has no screenshots, so a run without screens
+ * gets no section. Pages judged by look come each with the screenshot it is held against and its approved picture;
+ * `part` tells whether the run is a part of an epic.
  */
 export async function reviewImages(
   config: AppConfig,
@@ -97,10 +96,6 @@ export async function reviewImages(
     return null;
   }
   const paired = await pairedLooks(config, key, looks);
-  const references = (await names(folder))
-    .filter((name) => REFERENCE_FILE.test(name))
-    .sort()
-    .map((name) => `${IMAGES_PATH}/${name}`);
   const attached = (await names(attachmentsDir(config, key)))
     .filter((name) => IMAGE_FILE.test(name))
     .sort()
@@ -112,7 +107,7 @@ export async function reviewImages(
     body: [
       'Open each image and judge every requirement that describes a screen against it.',
       ...list('Screenshots of this change (latest checks round):', screenshots),
-      ...list('Reference images of the run (plan references, mockups, attached images):', [...references, ...attached]),
+      ...list('Images attached to the task:', attached),
       `The design rules of the project are in ${rules}.`,
       ...lookLines(paired, part),
     ].join('\n'),

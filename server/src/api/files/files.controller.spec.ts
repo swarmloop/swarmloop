@@ -166,7 +166,7 @@ describe('the files routes', () => {
     expect(list.status).toBe(200);
     expect(body.images.map((image) => [image.kind, image.path])).toEqual([
       ['screenshot', '/files/proj-1/images/checks/1/home-1440x900-light.png'],
-      ['reference', '/files/proj-1/attachments/shot.png'],
+      ['drawing', '/files/proj-1/attachments/shot.png'],
     ]);
     expect(body.attachments).toHaveLength(4);
     expect((await get(port, '/runs/proj-9/files')).status).toBe(404);

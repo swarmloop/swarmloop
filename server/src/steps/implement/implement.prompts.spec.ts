@@ -128,14 +128,12 @@ describe('the render lines of the implement prompt', () => {
     tree: '/tree',
     environment: { source: '.swarmloop.json', cache: [], checks: [] },
     pages: ['overview', 'backlog'],
-    references: ['/work/brief/images/plan/1/reference-overview-20x10.png'],
     looks: [],
   };
 
-  it('name the pages and the reference images for a plan that touches a screen', () => {
+  it('name the pages for a plan that touches a screen', () => {
     const prompt = implementFollowUp('- a - files: src/a.ts', null, [], null, false, offer);
     expect(prompt).toContain('overview, backlog');
-    expect(prompt).toContain('- /work/brief/images/plan/1/reference-overview-20x10.png');
     expect(prompt).toContain('`render`');
   });
 
@@ -152,7 +150,6 @@ describe('the render lines of the implement prompt', () => {
     const prompt = implementFollowUp('- a - files: src/a.ts', null, [], null, false, { ...offer, looks });
     expect(prompt).toContain(`- overview, 1440x900, light: approved picture ${picture}; screenshot ${shot}`);
     expect(prompt).toContain('correct every visible difference');
-    expect(prompt).not.toContain('mockup render');
   });
 
   it('name a state picture with its state, and a missing screenshot as missing', () => {
@@ -175,7 +172,6 @@ describe('the render lines of the implement prompt', () => {
   it('add no look line when no page is judged by look, so the prompt is today’s', () => {
     const prompt = implementFollowUp('- a', null, [], null, false, offer);
     expect(prompt).not.toContain('approved picture');
-    expect(prompt).not.toContain('mockup render');
   });
 
   it('are absent without an offer, so the prompt is today’s', () => {

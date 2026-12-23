@@ -34,14 +34,12 @@ function mountWith(name: string, design: object | null, withScreens = true): San
 }
 
 describe('reviewImages', () => {
-  it('lists the latest checks round, the references and mockups, the image attachments and the rules path', async () => {
+  it('lists the latest checks round, the image attachments and the rules path', async () => {
     const images = imagesDir(config, 'R-1');
     touch(images, 'checks/1/overview-20x10-light.png');
     touch(images, 'checks/2/overview-20x10-light.png');
     touch(images, 'checks/10/overview-20x10-light.png');
     touch(images, 'checks/10/overview-390x844-light.png');
-    touch(images, 'plan/1/mockup-overview-20x10-light.png');
-    touch(images, 'plan/1/reference-overview-20x10-light.png');
     touch(images, 'implement/1/overview-20x10-light.png');
     touch(attachmentsDir(config, 'R-1'), 'sketch.jpg');
     touch(attachmentsDir(config, 'R-1'), 'notes.txt');
@@ -52,8 +50,7 @@ describe('reviewImages', () => {
       expect.arrayContaining([
         '- /work/brief/images/checks/10/overview-20x10-light.png',
         '- /work/brief/images/checks/10/overview-390x844-light.png',
-        '- /work/brief/images/plan/1/mockup-overview-20x10-light.png',
-        '- /work/brief/images/plan/1/reference-overview-20x10-light.png',
+        'Images attached to the task:',
         '- /work/brief/attachments/sketch.jpg',
         'The design rules of the project are in docs/RULES.md.',
       ]),
@@ -191,7 +188,6 @@ describe('reviewImages', () => {
   it('adds no look lines without a judged page, so the section is today’s', async () => {
     touch(imagesDir(config, 'R-5'), 'checks/1/overview-20x10-light.png');
     const section = await reviewImages(config, 'R-5', mountWith('plain', {}), []);
-    expect(section?.body).not.toContain('mockup render');
     expect(section?.body).not.toContain('region by region');
   });
 
@@ -206,7 +202,7 @@ describe('reviewImages', () => {
 
   it('is null when the run has no checks folder or its round is empty', async () => {
     const mounts = mountWith('empty', {});
-    touch(imagesDir(config, 'R-2'), 'plan/1/mockup-overview-20x10-light.png');
+    touch(imagesDir(config, 'R-2'), 'plan/1/drawing-overview-20x10-light.png');
     expect(await reviewImages(config, 'R-2', mounts)).toBeNull();
     mkdirSync(join(imagesDir(config, 'R-2'), 'checks', '1'), { recursive: true });
     expect(await reviewImages(config, 'R-2', mounts)).toBeNull();

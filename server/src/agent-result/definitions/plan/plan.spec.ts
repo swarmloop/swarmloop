@@ -6,6 +6,7 @@ import type { PlanResult } from './plan';
 import { completePlanImprove, planImprove, planImproveFor } from './improve';
 import type { PlanImproveResult } from './improve';
 import { subtaskAnswer } from '../starter/subtask-answer';
+import { resultArtifactCodec } from '../../result-codec';
 
 const TASK = {
   id: 'a',
@@ -72,35 +73,6 @@ describe('plan result', () => {
     expect(none.ok === false && none.errors).toEqual([`result: ${rule}`]);
     const split = readResult(plan, block({ ...PLAN, tasks: [TASK] }));
     expect(split.ok === false && split.errors).toEqual([`result: ${rule}`]);
-  });
-
-  it('reads mockups and names a wrong change, a missing html and a bad screen name', () => {
-    const mockup = { screen: 'overview', change: 'new', html: '<html></html>' };
-    expect(readResult(plan, block({ ...PLAN, mockups: [mockup] })).ok).toBe(true);
-    const bad = readResult(
-      plan,
-      block({
-        ...PLAN,
-        mockups: [
-          { ...mockup, change: 'big' },
-          { screen: 'overview', change: 'new' },
-          { ...mockup, screen: '../Overview' },
-        ],
-      }),
-    );
-    expect(bad.ok === false && bad.errors).toEqual([
-      expect.stringContaining('mockups.0.change: '),
-      expect.stringContaining('mockups.1.html: '),
-      expect.stringContaining('mockups.2.screen: '),
-    ]);
-  });
-
-  it('reads a mockup named as removed without html, and refuses an html for it', () => {
-    expect(readResult(plan, block({ ...PLAN, mockups: [{ screen: 'backlogs-panel', change: 'removed' }] })).ok).toBe(
-      true,
-    );
-    const bad = readResult(plan, block({ ...PLAN, mockups: [{ screen: 'home', change: 'removed', html: '<p></p>' }] }));
-    expect(bad.ok === false && bad.errors).toEqual([expect.stringContaining('mockups.0.html: ')]);
   });
 
   it('reads drawings back unchanged, and refuses a bad page or state slug and a missing html', () => {
@@ -237,6 +209,13 @@ describe('plan result', () => {
     expect(readResult(asked, block({ ...given, contract: [{ id: 'api', text: 'x' }] })).ok).toBe(false);
   });
 
+  it('reads a stored plan_result that still carries mockups, and drops the key', () => {
+    const mockups = [{ screen: 'overview', change: 'new', html: '<html></html>' }];
+    const parsed = resultArtifactCodec<PlanResult>(plan).parse(JSON.stringify({ ...PLAN, mockups }));
+    expect(parsed).not.toHaveProperty('mockups');
+    expect(parsed.plan).toEqual(PLAN.plan);
+  });
+
   it('reads a stored plan_result with string contract entries and items side by side', () => {
     const entry = { id: 'api', text: 'rule', owner: 'a' };
     const read = readResult(plan, block({ summary: [], contract: ['old', entry], tasks: [TASK] }));
@@ -257,11 +236,9 @@ describe('plan result', () => {
     expect(plain).not.toContain('mockups');
     expect(plain).not.toContain('drawings');
     const screens = resultPrompt(planFor({ split: false, subtask: false, screens: true }));
-    expect(screens).toContain('- mockups[].html');
+    expect(screens).not.toContain('mockups');
     expect(screens).toContain('- drawings[].page (string, required)');
     expect(screens).toContain('- drawings[].html (string, required)');
-    expect(screens).toContain('"removed"');
-    expect(screens).toContain('left out for removed');
     expect(resultPrompt(planFor({ split: true, subtask: false }))).toContain(
       '- tasks[].files (array of string, required)',
     );

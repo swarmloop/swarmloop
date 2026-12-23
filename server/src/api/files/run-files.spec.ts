@@ -37,18 +37,18 @@ describe('RunFiles', () => {
     const { config, files } = await setup();
     const folder = join(imagesDir(config, 'proj-1'), 'plan', '1');
     mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, 'mockup-home-1440x900-light.png'), 'x');
+    writeFileSync(join(folder, 'drawing-home-1440x900-light.png'), 'x');
     const view = await files.view('proj-1');
     expect(view.images).toEqual([
       {
         step: 'plan',
         round: '1',
-        kind: 'mockup',
+        kind: 'drawing',
         screen: 'home',
         width: 1440,
         height: 900,
         scheme: 'light',
-        path: '/files/proj-1/images/plan/1/mockup-home-1440x900-light.png',
+        path: '/files/proj-1/images/plan/1/drawing-home-1440x900-light.png',
       },
     ]);
   });
@@ -76,7 +76,7 @@ describe('RunFiles', () => {
     ]);
   });
 
-  it('lists every attachment with its path, and image attachments as references of the start', async () => {
+  it('lists every attachment with its path, and image attachments as drawings of the start', async () => {
     const { files, attach } = await setup();
     await attach('shot.png', png(800, 600));
     await attach('notes.txt', Buffer.from('abc'));
@@ -89,7 +89,7 @@ describe('RunFiles', () => {
       {
         step: 'start',
         round: '0',
-        kind: 'reference',
+        kind: 'drawing',
         screen: 'shot.png',
         width: 800,
         height: 600,

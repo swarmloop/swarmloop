@@ -114,12 +114,9 @@ function answersReview(notes: string | null): boolean {
 }
 
 /** What a pass is told of the renders it may ask for, when its plan touches a screen of the project. */
-function renderLines(offer: Pick<RenderOffer, 'pages' | 'references' | 'looks'>): string[] {
+function renderLines(offer: Pick<RenderOffer, 'pages' | 'looks'>): string[] {
   return [
     `The checklist touches these screens: ${offer.pages.join(', ')}. Name them in \`render\` to have the server render them: it sends you the PNG paths under ${briefFolderPath('images')} in this chat. Open each image, correct the look, and ask again when you changed it. At most ${RENDER_REQUESTS_PER_VISIT} renders are made in a visit. Never start a browser of your own.`,
-    ...(offer.references.length > 0
-      ? ['Reference images to compare with:', ...offer.references.map((path) => `- ${path}`)]
-      : []),
     ...lookLines(offer.looks),
   ];
 }

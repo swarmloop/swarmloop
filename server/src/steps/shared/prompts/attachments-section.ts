@@ -25,9 +25,7 @@ function epicLines(epic: EpicFiles): string[] {
   const attachments = epicFolderPath(epic.key, 'attachments');
   const files = epic.names.length > 0 ? [`Files of the epic ${epic.key}, read only:`] : [];
   const pictures = epic.images
-    ? [
-        `- ${epicFolderPath(epic.key, 'images')}/ (the epic's pictures: its approved mockups, references and screenshots)`,
-      ]
+    ? [`- ${epicFolderPath(epic.key, 'images')}/ (the epic's pictures: its approved pictures and screenshots)`]
     : [];
   return [...files, ...epic.names.map((name) => `- ${attachments}/${name}`), ...pictures];
 }

@@ -182,14 +182,13 @@ describe('branch step', () => {
         tasks: [],
         contract: [],
         keep: [],
-        mockups: [{ screen: 'home', change: 'new', html }],
+        drawings: [{ page: 'home', html }],
       });
       await app.get(DocumentRepository).putDocument(run!, ARTIFACTS.planResult.kind, planResult);
-      mkdirSync(join(tree, 'design', 'mockups'), { recursive: true });
-      writeFileSync(join(tree, 'design', 'mockups', 'home.html'), html);
+      writeFileSync(join(tree, 'home.html'), html);
       const result = await app.get(PipelineService).step('branch', 'PROJ-40');
       expect(result.exitCode).toBe(1);
-      expect(result.message).toContain('demo worktree is dirty: design/mockups/home.html');
+      expect(result.message).toContain('demo worktree is dirty: home.html');
       expect(git(tree, ['branch', '--show-current'])).toBe('');
     } finally {
       await app.close();

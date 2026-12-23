@@ -6,13 +6,6 @@ import { CHANGE_KEY, type GitChange } from '../implementation/git-change';
 import { starterKeys, type OutOfScope, type StarterDecision } from '../starter/fields';
 import { coversKey, keysFor, mechanismKey, splitKeys, storedContractKey, type SplitFields } from './split-fields';
 
-/**
- * A screen the plan draws: its name, how far it changes the screen and the page as one HTML file; or a committed
- * mockup the plan removes: its name, with `change: 'removed'` and no page.
- */
-export type PlanMockup =
-  { screen: string; change: 'new' | 'redesign' | 'small'; html: string } | { screen: string; change: 'removed' };
-
 /** A picture the plan draws of a page, or of one state of it, as one HTML file the run keeps beside its renders. */
 export interface PlanDrawing {
   page: string;
@@ -37,7 +30,6 @@ export interface PlanResult extends SplitFields {
   question?: string;
   decisions?: StarterDecision[];
   outOfScope?: OutOfScope[];
-  mockups?: PlanMockup[];
   drawings?: PlanDrawing[];
   /** The pictures the person gave as the approved look of a page, each with the page and the colour scheme it shows; a stored plan may name no scheme. */
   approvedLooks?: {
@@ -82,25 +74,6 @@ const keys = {
       }),
     )
     .description('Sibling tasks this task waits for; leave out when none'),
-  mockups: Joi.array()
-    .items(
-      Joi.object({
-        screen: Joi.string()
-          .pattern(/^[a-z0-9][a-z0-9-]*$/)
-          .required()
-          .description('The name of the screen: lowercase letters, digits and "-"'),
-        change: Joi.string()
-          .valid('new', 'redesign', 'small', 'removed')
-          .required()
-          .description(
-            'How far the task changes the screen: new, redesign or small; removed for a committed mockup the task removes',
-          ),
-        html: Joi.string()
-          .when('change', { is: 'removed', then: Joi.forbidden(), otherwise: Joi.required() })
-          .description('The mockup as one HTML file; required for every change but removed, and left out for removed'),
-      }),
-    )
-    .description('Mockups of the screens the task creates, reworks or removes; leave out when none'),
   drawings: Joi.array()
     .items(
       Joi.object({
@@ -152,7 +125,7 @@ const keys = {
       }).and('width', 'height'),
     )
     .description(
-      'The pictures the person gave as the approved look of a page (a file attached to the task or to its epic), by their path in the Attachments section, each with the page it shows; such a page gets no mockup: the picture is its mockup.',
+      'The pictures the person gave as the approved look of a page (a file attached to the task or to its epic), by their path in the Attachments section, each with the page it shows; such a page is not drawn: its picture is its look.',
     ),
   covers: coversKey(),
   mechanism: mechanismKey(),
@@ -164,7 +137,7 @@ const keys = {
 function schemaOf(hidden: string[], stored = false): Joi.ObjectSchema {
   // A field a run was not asked for is not described to it. An answer that sends one is told by the step's own check.
   const used = stored
-    ? { ...keys, contract: storedContractKey() }
+    ? { ...keys, contract: storedContractKey(), mockups: Joi.any().strip() }
     : { ...keys, change: CHANGE_KEY.required(), ...splitKeys(true) };
   return Joi.object(keysFor(used, hidden))
     .unknown(hidden.length > 0)
@@ -190,15 +163,15 @@ export const STARTER_FIELDS = Object.keys(starterKeys());
 
 /**
  * The plan result a run is asked for: a run that may not split is not told about tasks, a project without screens is
- * not told about `mockups`, `drawings` and `approvedLooks`, a run that is not a subtask is not told about `needs`, `question`, `decisions` and
- * `outOfScope`, a subtask asks `question` in place of `questions`, and none is told about the name and overview the
- * stored result may hold. The kind is the same.
+ * not told about `drawings` and `approvedLooks`, a run that is not a subtask is not told about `needs`, `question`,
+ * `decisions` and `outOfScope`, a subtask asks `question` in place of `questions`, and none is told about the name and
+ * overview the stored result may hold. The kind is the same.
  */
 export function planFor(shape: { split: boolean; subtask: boolean; screens?: boolean }): ResultDefinition {
   const hidden = [
     'name',
     'overview',
-    ...(shape.screens ? [] : ['mockups', 'drawings', 'approvedLooks']),
+    ...(shape.screens ? [] : ['drawings', 'approvedLooks']),
     ...(shape.split ? [] : SPLIT_KEYS),
     ...(shape.subtask ? ['questions'] : ['needs', ...STARTER_FIELDS]),
   ];

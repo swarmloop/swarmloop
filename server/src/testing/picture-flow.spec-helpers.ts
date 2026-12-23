@@ -19,7 +19,6 @@ import type {
   CapturePagesInput,
   CaptureResult,
   RenderDrawingInput,
-  RenderMockupInput,
   ScreenCapture,
 } from '../steps/shared/screens/screen-capture';
 import { testEnv } from '../config/env/env.spec-helpers';
@@ -39,10 +38,6 @@ class LateCapture implements ScreenCapture {
 
   capturePages(input: CapturePagesInput): Promise<CaptureResult> {
     return (this.inner as FakeScreenCapture).capturePages(input);
-  }
-
-  renderMockup(input: RenderMockupInput): Promise<CaptureResult> {
-    return (this.inner as FakeScreenCapture).renderMockup(input);
   }
 
   renderDrawing(input: RenderDrawingInput): Promise<CaptureResult> {

@@ -23,7 +23,6 @@ describe('screensSection', () => {
     const { config, put } = setup();
     put('checks/2/home-1440x900-dark.png');
     put('plan/1/drawing-home-390x844-light.png');
-    put('plan/1/mockup-home-390x844-light.png');
     const section = await screensSection(config, 'proj-1');
     expect(section).toBe(
       [
@@ -33,7 +32,6 @@ describe('screensSection', () => {
         'Pictures of this change, from the run:',
         '- [Screenshot of home, 1440 × 900, dark (checks, round 2)](https://swarm.example/swarmloop-api/files/proj-1/images/checks/2/home-1440x900-dark.png)',
         '- [Drawing of home, 390 × 844, light (plan, round 1)](https://swarm.example/swarmloop-api/files/proj-1/images/plan/1/drawing-home-390x844-light.png)',
-        '- [Mockup of home, 390 × 844, light (plan, round 1)](https://swarm.example/swarmloop-api/files/proj-1/images/plan/1/mockup-home-390x844-light.png)',
         '<!-- /swarmloop:screens -->',
       ].join('\n'),
     );

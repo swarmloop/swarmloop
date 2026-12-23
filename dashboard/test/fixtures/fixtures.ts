@@ -156,20 +156,20 @@ export function runImage(overrides: Partial<RunImageView> = {}): RunImageView {
   };
 }
 
-/** The files of a run: a picture sent with the task, a mockup of the plan and the screenshots of two rounds, a PDF and a file without a path. */
+/** The files of a run: a picture sent with the task, a drawing of the plan and the screenshots of two rounds, a PDF and a file without a path. */
 export function runFilesView(overrides: Partial<RunFilesView> = {}): RunFilesView {
   return {
     images: [
       runImage({
         step: 'start',
         round: '0',
-        kind: 'reference',
+        kind: 'drawing',
         screen: 'sketch.png',
         width: 800,
         height: 600,
         path: '/files/run-1/attachments/sketch.png',
       }),
-      runImage({ step: 'plan', round: '1', kind: 'mockup', screen: 'home' }),
+      runImage({ step: 'plan', round: '1', kind: 'drawing', screen: 'home' }),
       runImage({ step: 'implement', round: '1' }),
       runImage({ step: 'checks', round: '1' }),
       runImage({ step: 'checks', round: '2' }),

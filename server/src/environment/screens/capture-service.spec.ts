@@ -187,7 +187,7 @@ describe('CaptureService', () => {
       });
     });
 
-    it('renders each page and each mockup once in each scheme the screens name, and names each file and image for it', async () => {
+    it('renders each page once in each scheme the screens name, and names each file and image for it', async () => {
       const pages = [{ name: 'home', path: '/', sizes: [{ width: 1440, height: 900 }] }];
       const { call, render, root } = setup({ screens: { pages, schemes: ['light', 'dark'] } });
       const result = await call(['home']);
@@ -334,88 +334,6 @@ describe('CaptureService', () => {
       expect(result.ok).toBe(false);
       expect(result.log).toContain('nowhere');
       expect(sandbox.spawn).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('mockups', () => {
-    const mockup = (screen: string, html = 'design/mockups/home.html') => ({
-      key: 'r1',
-      step: 'plan',
-      round: '2',
-      kind: 'mockup' as const,
-      screen,
-      html,
-    });
-
-    it('renders the HTML file of the repository at the sizes of the page, with no network and no container', async () => {
-      const { service, render, tree, environment, docker, sandbox } = setup();
-      mkdirSync(join(tree, 'design', 'mockups'), { recursive: true });
-      writeFileSync(join(tree, 'design', 'mockups', 'home.html'), '<h1>x</h1>');
-      const result = await service.renderMockup({ ...mockup('home'), environment, tree });
-      expect(result.images.map((image) => [image.kind, image.path, image.width])).toEqual([
-        ['mockup', fileRoute('r1', 'images', 'plan/2/mockup-home-1440x900-light.png'), 1440],
-      ]);
-      const request = sent(render, 0);
-      expect('htmlFile' in request.source ? request.source.htmlFile : '').toMatch(/design\/mockups\/home\.html$/);
-      expect(request.hosts).toEqual([]);
-      expect(docker).toEqual([]);
-      expect(sandbox.spawn).not.toHaveBeenCalled();
-    });
-
-    it('keeps the requests of a mockup render with the run, a failed one too', async () => {
-      const { service, tree, environment, root } = setup({
-        render: () => Promise.resolve({ ok: false, log: 'font did not load: Plex Sans' }),
-      });
-      writeFileSync(join(tree, 'other.html'), '<h1>x</h1>');
-      await service.renderMockup({ ...mockup('other', 'other.html'), environment, tree });
-      const kept = readFileSync(join(root, 'data', 'runs', 'r1', 'images', 'plan', '2', 'mockup-other.log'), 'utf8');
-      expect(kept).toContain('font did not load: Plex Sans');
-    });
-
-    it('renders a screen that has no page at 1440x900 and 390x844, named as a reference when asked', async () => {
-      const { service, tree, environment } = setup();
-      writeFileSync(join(tree, 'other.html'), '<h1>x</h1>');
-      const result = await service.renderMockup({
-        ...mockup('other', 'other.html'),
-        kind: 'reference',
-        environment,
-        tree,
-      });
-      expect(result.images.map((image) => [image.kind, image.width, image.height, image.path])).toEqual([
-        ['reference', 1440, 900, fileRoute('r1', 'images', 'plan/2/reference-other-1440x900-light.png')],
-        ['reference', 390, 844, fileRoute('r1', 'images', 'plan/2/reference-other-390x844-light.png')],
-      ]);
-    });
-
-    it('renders a mockup and a screen without a page in each scheme the screens name', async () => {
-      const { service, tree, environment, render } = setup({ screens: { schemes: ['light', 'dark'] } });
-      writeFileSync(join(tree, 'other.html'), '<h1>x</h1>');
-      const result = await service.renderMockup({ ...mockup('other', 'other.html'), environment, tree });
-      expect(render.mock.calls.map(([request]) => request.scheme)).toEqual(['light', 'dark']);
-      expect(result.images.map((image) => [image.width, image.scheme, image.path])).toEqual([
-        [1440, 'light', fileRoute('r1', 'images', 'plan/2/mockup-other-1440x900-light.png')],
-        [390, 'light', fileRoute('r1', 'images', 'plan/2/mockup-other-390x844-light.png')],
-        [1440, 'dark', fileRoute('r1', 'images', 'plan/2/mockup-other-1440x900-dark.png')],
-        [390, 'dark', fileRoute('r1', 'images', 'plan/2/mockup-other-390x844-dark.png')],
-      ]);
-    });
-
-    it('refuses a file that is not in the worktree, without rendering', async () => {
-      const { service, tree, environment, render } = setup();
-      writeFileSync(join(tree, '..', 'secret.html'), 'x');
-      const result = await service.renderMockup({ ...mockup('home', '../secret.html'), environment, tree });
-      expect(result.ok).toBe(false);
-      expect(result.log).toContain('../secret.html');
-      expect(render).not.toHaveBeenCalled();
-    });
-
-    it('lets an unreachable renderer through as DOCKER_UNAVAILABLE', async () => {
-      const unavailable = new SwarmloopError('the renderer did not answer', { code: ERROR_CODES.DOCKER_UNAVAILABLE });
-      const { service, tree, environment } = setup({ render: () => Promise.reject(unavailable) });
-      writeFileSync(join(tree, 'home.html'), 'x');
-      await expect(service.renderMockup({ ...mockup('home', 'home.html'), environment, tree })).rejects.toBe(
-        unavailable,
-      );
     });
   });
 

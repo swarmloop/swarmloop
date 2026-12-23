@@ -1,7 +1,7 @@
 import type { RunImageView } from '../../contract/documents/run-files';
 import type { EnvironmentConfig } from '../image/manifest-types';
 
-export interface CaptureInput {
+interface CaptureInput {
   key: string;
   /** `plan`, `implement` or `checks`. */
   step: string;
@@ -15,13 +15,6 @@ export interface CaptureInput {
 export interface CapturePagesInput extends CaptureInput {
   /** The names of the pages to capture. */
   pages: string[];
-}
-
-export interface RenderMockupInput extends CaptureInput {
-  screen: string;
-  /** Repository-relative path of the HTML file. */
-  html: string;
-  kind: 'mockup' | 'reference';
 }
 
 export interface RenderDrawingInput extends CaptureInput {
@@ -43,6 +36,5 @@ export interface CaptureResult {
 /** The one way to get a picture of a screen. */
 export interface ScreenCapture {
   capturePages(input: CapturePagesInput): Promise<CaptureResult>;
-  renderMockup(input: RenderMockupInput): Promise<CaptureResult>;
   renderDrawing(input: RenderDrawingInput): Promise<CaptureResult>;
 }

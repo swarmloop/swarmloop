@@ -20,7 +20,7 @@ function planOf(patch: Partial<PlanResult>): PlanResult {
 
 /**
  * The deps of a run's drawn pictures: the plan results it stored, the renders of each round in its images folder, and
- * the pictures the epics above hold (`held`, `plans`), read as `picturedPages` reads them.
+ * the pictures the epics above hold (`held`, `plans`), read as `approvedLooks` reads them.
  */
 function depsIn(options: {
   key?: string;

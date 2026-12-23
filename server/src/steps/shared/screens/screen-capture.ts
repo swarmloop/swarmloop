@@ -5,6 +5,5 @@ export type {
   CapturePagesInput,
   CaptureResult,
   RenderDrawingInput,
-  RenderMockupInput,
   ScreenCapture,
 } from '../../../environment/screens/capture-types';

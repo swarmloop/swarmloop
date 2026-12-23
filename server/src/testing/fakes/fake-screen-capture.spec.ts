@@ -74,24 +74,6 @@ describe('FakeScreenCapture', () => {
     expect(size(join(folder, 'home-20x10-dark.png'))).toEqual([20, 10]);
   });
 
-  it('renders a mockup at the default sizes for a screen without a page', async () => {
-    const result = await capture.renderMockup({
-      key: 'run-1',
-      step: 'plan',
-      round: '1',
-      environment,
-      tree: '/t',
-      screen: 'new',
-      html: 'design/mockups/new.html',
-      kind: 'mockup',
-    });
-    expect(result.images.map((image) => [image.width, image.height, image.kind])).toEqual([
-      [1440, 900, 'mockup'],
-      [390, 844, 'mockup'],
-    ]);
-    expect(capture.mockupCalls).toHaveLength(1);
-  });
-
   it('writes a drawing at each size and scheme of its page, named for its file stem, and records the call', async () => {
     const both: EnvironmentConfig = { ...environment, screens: { ...screens, schemes: ['light', 'dark'] } };
     const input = {

@@ -1,9 +1,6 @@
 import { briefFolderPath } from '../../core/files/brief-folders';
-import { readdir } from 'fs/promises';
 import { join } from 'path';
-import type { AppConfig } from '../../config/env/env';
 import { fileRoute, type RunImageView } from '../../contract/documents/run-files';
-import { imagesDir } from '../../history/files/run-paths';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { ImplementationResult } from '../../agent-result/definitions/implementation/implementation';
 import type { ResultDefinition } from '../../agent-result/result-definition';
@@ -28,34 +25,21 @@ export interface RenderOffer {
   environment: EnvironmentConfig;
   /** The names of the pages the brief asked to check. */
   pages: string[];
-  /** The reference images of the run, as paths in the agent's sandbox. */
-  references: string[];
-  /** The pages whose look is judged in this run: against the render of their own mockup, or against the approved picture. */
+  /** The pages whose look is judged in this run, each with its approved pictures. */
   looks: PairedLook[];
-}
-
-/** The reference images and mockups already in the run's images folder, as paths under /work/brief/images. */
-export async function referenceImages(config: AppConfig, key: string): Promise<string[]> {
-  const folder = imagesDir(config, key);
-  const names = await readdir(folder, { recursive: true }).catch(() => [] as string[]);
-  return names
-    .filter((name) => /(^|\/)(reference|mockup)-[^/]+\.png$/.test(name))
-    .sort()
-    .map((name) => join(IMAGES_MOUNT, name));
 }
 
 /** The offer of a visit: set when the project names screens and the brief asked to check one of their pages. */
 export async function renderOffer(
   mounts: SandboxMount[],
   names: string[],
-  references: () => Promise<string[]>,
   looks: () => Promise<PairedLook[]>,
 ): Promise<RenderOffer | null> {
   for (const mount of mounts) {
     const environment = (await repositoryScreens(mount.hostPath))?.environment;
     const pages = checkedPages(environment?.screens, names).map((page) => page.name);
     if (environment && pages.length > 0) {
-      return { tree: mount.hostPath, environment, pages, references: await references(), looks: await looks() };
+      return { tree: mount.hostPath, environment, pages, looks: await looks() };
     }
   }
   return null;
@@ -79,7 +63,7 @@ function imageLine(key: string, offer: RenderOffer, image: RunImageView): string
     ) ?? [];
   const against =
     matching.length > 0
-      ? `; compare with the ${look?.pictures ? 'approved picture' : 'mockup render'} ${matching.map((render) => render.path).join(', ')}`
+      ? `; compare with the approved picture ${matching.map((render) => render.path).join(', ')}`
       : '';
   return `- ${sandboxPath(key, image)} (${image.screen}, ${image.width}x${image.height}, ${image.scheme}${against})`;
 }
@@ -107,7 +91,7 @@ async function messageFor(
   }
   return [
     ...lines,
-    'The pages are rendered. Open these images, compare them with the references and correct the look:',
+    'The pages are rendered. Open these images, compare them with the approved pictures and correct the look:',
     ...done.images.map((image) => imageLine(key, offer, image)),
   ].join('\n');
 }

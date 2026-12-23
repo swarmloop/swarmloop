@@ -8,7 +8,7 @@ import { listRunImages } from '../../../history/files/run-image-list';
 import type { RunRepository } from '../../../history/runs/run.repository';
 import { epicsAbove } from '../../../history/runs/subtasks/epics-above';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { picturedPages } from '../../shared/screens/approved-looks';
+import { approvedLooks } from '../../shared/screens/approved-looks';
 import { drawingName, drawnLookName } from '../../shared/screens/look-files';
 import { imageRelativePath } from './image-path';
 import { latestDrawings } from './draw';
@@ -50,9 +50,9 @@ async function keptPages(
   run: { id: number; parentRunId?: number | null },
   own: ApprovedLooks,
 ): Promise<Set<string>> {
-  // The nearest epic's pictured pages already include the looks of the epics above it.
+  // The nearest epic's looks already include the looks of the epics above it.
   const [epic] = await epicsAbove(deps.runs, run);
-  const epicPages = epic ? await picturedPages(epic, deps) : [];
+  const epicPages = epic ? (await approvedLooks(epic, deps)).map((look) => look.page) : [];
   return new Set([...own.map((look) => look.page), ...epicPages]);
 }
 
