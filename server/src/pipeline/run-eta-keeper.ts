@@ -61,7 +61,6 @@ export class RunEtaKeeper implements OnModuleDestroy {
   private readonly rechecks: EtaRechecks;
   private readonly stops: (() => void)[];
   private readonly owner = backgroundWork.owner('RunEtaKeeper');
-  private tail: Promise<void> = Promise.resolve();
   private closed = false;
 
   constructor(
@@ -82,7 +81,7 @@ export class RunEtaKeeper implements OnModuleDestroy {
     this.closed = true;
     for (const stop of this.stops) stop();
     this.rechecks.stop();
-    await this.owner.settled();
+    await this.owner.close();
   }
 
   private hear(run: SeenRun): void {
@@ -100,15 +99,13 @@ export class RunEtaKeeper implements OnModuleDestroy {
 
   private enqueue(runId: number): void {
     if (this.closed) return;
-    this.tail = this.owner.track(
-      this.tail
-        .then(() => this.work(runId))
-        .catch((error: unknown) => {
-          this.logger.warn(`Run estimate failed: ${error instanceof Error ? error.message : String(error)}`);
-          // The next change of the run, or of the step numbers, works it out again from scratch.
-          for (const [key, followed] of this.tracked) if (followed.id === runId) this.tracked.delete(key);
-        }),
-    );
+    void this.owner
+      .queue(() => this.work(runId))
+      .catch((error: unknown) => {
+        this.logger.warn(`Run estimate failed: ${error instanceof Error ? error.message : String(error)}`);
+        // The next change of the run, or of the step numbers, works it out again from scratch.
+        for (const [key, followed] of this.tracked) if (followed.id === runId) this.tracked.delete(key);
+      });
   }
 
   private async work(runId: number): Promise<void> {

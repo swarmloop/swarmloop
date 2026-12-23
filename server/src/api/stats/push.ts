@@ -45,7 +45,7 @@ export class StatsPush implements OnModuleDestroy {
   private readonly logger = new Logger(StatsPush.name);
   private readonly work = backgroundWork.owner('StatsPush');
   private readonly watching = new Map<string, Watching>();
-  /** The work that answers the queries: one at a time, so answers go out in the order they were worked out. */
+  /** The last pass that answers the queries; the owner runs them one at a time, so answers go out in the order they were worked out. */
   private pass: Promise<void> = Promise.resolve();
   /** The pass that works the queries out again and has not started: a change that comes before it starts shares it. */
   private waiting: Promise<void> | null = null;
@@ -66,7 +66,7 @@ export class StatsPush implements OnModuleDestroy {
   /** Stops listening and waits for the passes that are running or waiting. */
   async onModuleDestroy(): Promise<void> {
     this.stopListening();
-    await this.work.settled();
+    await this.work.close();
   }
 
   /** Records the socket's query, in place of an earlier one, and sends it the whole view. */
@@ -106,13 +106,11 @@ export class StatsPush implements OnModuleDestroy {
   }
 
   private enqueue(work: () => Promise<void>): Promise<void> {
-    this.pass = this.work.track(
-      this.pass
-        .then(work)
-        .catch((error) =>
-          this.logger.warn(`the stats were not answered: ${error instanceof Error ? error.message : String(error)}`),
-        ),
-    );
+    this.pass = this.work
+      .queue(work)
+      .catch((error) =>
+        this.logger.warn(`the stats were not answered: ${error instanceof Error ? error.message : String(error)}`),
+      );
     return this.pass;
   }
 

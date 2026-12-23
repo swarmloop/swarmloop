@@ -29,8 +29,7 @@ function waitsClosed(figures: FinalFigures): boolean {
 @Injectable()
 export class FinalFiguresStore implements OnModuleDestroy {
   private readonly listeners: ((run: SeenRun, figures: FinalFigures | null) => void)[] = [];
-  private readonly work = backgroundWork.owner('FinalFiguresStore');
-  private tail: Promise<unknown> = Promise.resolve();
+  private readonly work = backgroundWork.owner('FinalFiguresStore', { fedBy: ['RunWaitLog'] });
 
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
@@ -57,7 +56,7 @@ export class FinalFiguresStore implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.work.settled();
+    await this.work.close();
   }
 
   /** The figures of the done runs among `runs`, by run key. A run that is not done has none. */
@@ -71,15 +70,9 @@ export class FinalFiguresStore implements OnModuleDestroy {
       else missing.push(run);
     }
     if (missing.length === 0) return figures;
-    const worked = await this.enqueue(() => this.workOut(missing));
+    const worked = await this.work.queue(() => this.workOut(missing));
     for (const [key, made] of worked) figures.set(key, made);
     return figures;
-  }
-
-  private enqueue<T>(work: () => Promise<T>): Promise<T> {
-    const next = this.tail.then(work);
-    this.tail = this.work.track(next.catch(() => undefined));
-    return next;
   }
 
   /**
