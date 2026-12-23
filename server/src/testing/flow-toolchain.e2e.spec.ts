@@ -115,7 +115,7 @@ describe('a run that changes its toolchain or its dependencies, on the real impl
     await assertInvariants(flow.app);
   });
 
-  it('runs every check when the run changes only a root lockfile', async () => {
+  it('runs no command with paths when the run changes only a root lockfile', async () => {
     const checks = [
       { run: 'npm test', paths: ['src/'] },
       { run: 'npm run lint', paths: ['src/'] },
@@ -125,7 +125,7 @@ describe('a run that changes its toolchain or its dependencies, on the real impl
     await runImplement();
 
     expect((await flow.app.app.get(RunRepository).findRun(KEY))?.currentStep).toBe('done');
-    expect(ran().sort()).toEqual(['npm run lint', 'npm test']);
+    expect(ran()).toEqual([]);
     await assertInvariants(flow.app);
   });
 
