@@ -8,7 +8,7 @@ import type { StoredAgents } from '../contract/api';
 import { waitRecord } from './waits/wait-since';
 import type { RunEntity } from './entities';
 
-export { mergedRunSql, plannedColumn, skippedRunSql, taskStateColumn } from './runs/run-state-sql';
+export { mergedRunSql, plannedColumn, skippedRunSql, stepRunsSql, taskStateColumn } from './runs/run-state-sql';
 export type { TaskStateRow } from './runs/run-state-sql';
 
 /** What the run row alone cannot say. */
