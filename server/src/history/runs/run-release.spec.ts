@@ -38,6 +38,10 @@ describe('the outcome figures of a run write', () => {
     return { db, data, runs, save, quarters, totals };
   }
 
+  /** The quarter rows of the run's own time: a visit a finalize stores keeps its own row at its own time. */
+  const quartersAt = async (quarters: () => Promise<Record<string, unknown>[]>) =>
+    (await quarters()).filter((row) => row.at === QUARTER);
+
   const merge = { status: 'done', doneAt: DONE_AT, merge: { merged: {} } } as const;
 
   it('adds a merged run to its quarter row and to the totals of its scopes once, with its requirements', async () => {
@@ -157,7 +161,7 @@ describe('the outcome figures of a run write', () => {
       const run = await runs.begin('failing', 'implement');
       writeRunState(run, { status: 'failed', at: DONE_AT });
       await db.app.get(VisitRepository).finalize(run.activeAttempt, run, repositoryVisit());
-      expect(await quarters()).toEqual([expect.objectContaining({ failed: 1, merged: 0 })]);
+      expect(await quartersAt(quarters)).toEqual([expect.objectContaining({ failed: 1, merged: 0 })]);
       expect(await totals()).toEqual([expect.objectContaining({ scope: 'all', failed: 1 })]);
     } finally {
       await db.close();
@@ -170,9 +174,9 @@ describe('the outcome figures of a run write', () => {
       const run = await runs.begin('finishing', 'implement');
       writeRunState(run, { status: 'done', doneAt: DONE_AT, at: DONE_AT });
       await db.app.get(VisitRepository).finalize(run.activeAttempt, run, repositoryVisit());
-      expect(await quarters()).toEqual([expect.objectContaining({ merged: 0, first_try: 1 })]);
+      expect(await quartersAt(quarters)).toEqual([expect.objectContaining({ merged: 0, first_try: 1 })]);
       await runs.release((await runs.findRun('finishing'))!, merge);
-      expect(await quarters()).toEqual([expect.objectContaining({ merged: 1, first_try: 1 })]);
+      expect(await quartersAt(quarters)).toEqual([expect.objectContaining({ merged: 1, first_try: 1 })]);
     } finally {
       await db.close();
     }
