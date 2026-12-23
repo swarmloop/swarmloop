@@ -307,18 +307,6 @@ export class AgentCallRepository {
       .find({ where: { attemptId, step }, order: { id: 'ASC' } });
   }
 
-  /** The cost of each of these runs, in one query. A run with no row is absent. */
-  async spendOfRuns(runKeys: string[]): Promise<Map<string, number>> {
-    if (runKeys.length === 0) return new Map();
-    const spent = await rows<{ runKey: string; usd: number | null }>(
-      this.dataSource,
-      `SELECT run_key AS "runKey", SUM(own_usd) AS usd FROM agent_exchanges
-       WHERE run_key IN (:...runKeys) GROUP BY run_key`,
-      { runKeys },
-    );
-    return new Map(spent.map((row) => [row.runKey, Number(row.usd) || 0]));
-  }
-
   /** The rows linked to a stored visit, in order. */
   rowsOfVisit(statId: number): Promise<AgentCallRow[]> {
     return this.dataSource

@@ -102,13 +102,15 @@ function lineFromRow(line: TaskEntry, row: RunSummary, note: string | undefined,
 /**
  * The task section after the changes of the subtasks of a run: each changed subtask's line is laid from its list row
  * over the section the page has, and the waits, the merge queue and the figures of the epic follow from the lines and the
- * epic's own row. `notes` are the plan's notes the page was built with. Reads no document. The section the page has when no line differs; null when a subtask is gone or not
- * in the section, so the section is built whole.
+ * epic's own row. `notes` are the plan's notes the page was built with, and `workedMs` the time the epic's tasks' agents
+ * worked, which its row does not hold. Reads no document. The section the page has when no line differs; null when a
+ * subtask is gone or not in the section, so the section is built whole.
  */
 export function taskSectionFromRows(
   page: FlowView,
   notes: TaskNotes,
   parent: string,
+  workedMs: number,
   changes: LiveChange[],
   rows: RunSummary[],
   stored: ReadonlyMap<string, StoredLine>,
@@ -127,7 +129,7 @@ export function taskSectionFromRows(
   }
   const bare = ({ waitsFor: _, ...line }: TaskEntry): string => JSON.stringify(line);
   if (lines.every((line, index) => page.tasks?.[index] && bare(line) === bare(page.tasks[index]))) {
-    return sectionOf(page);
+    return withWorked(sectionOf(page), workedMs);
   }
   const tasks = withWaits(lines);
   const queue = mergeQueueOf(tasks);
@@ -139,6 +141,11 @@ export function taskSectionFromRows(
     ...(page.taskLine ? { taskLine: page.taskLine } : {}),
     ...(queue.length > 0 ? { mergeQueue: queue } : {}),
     ...(eta ? { eta } : {}),
-    ...(epic ? { epic } : {}),
+    ...(epic ? { epic: { ...epic, workedMs } } : {}),
   };
+}
+
+/** The section with the time the epic's tasks' agents worked laid over its epic, when it has one. */
+function withWorked(section: TaskSection, workedMs: number): TaskSection {
+  return section.epic ? { ...section, epic: { ...section.epic, workedMs } } : section;
 }

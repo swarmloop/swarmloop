@@ -219,10 +219,11 @@ async function tasks(reads: PageReads): Promise<Partial<FlowView>> {
   const { run, documents, shown, sources } = reads;
   const children = await reads.children();
   const planRevision = latestRevision(latest(documents, ARTIFACTS.planChat.kind));
+  const total = epicTotal(shown, children, sources.clock.now()).epic;
   return {
     ...(await tasksAndEta(sources.tasks, run, documents, children)),
     ...(planRevision ? { planRevision } : {}),
-    ...epicTotal(shown, children, (line) => line.spentUsd, sources.clock.now()),
+    ...(total ? { epic: { ...total, workedMs: shown.subtasksActiveMs } } : {}),
   };
 }
 
@@ -247,8 +248,7 @@ async function state(reads: PageReads): Promise<Partial<FlowView>> {
 async function figures(reads: PageReads): Promise<Partial<FlowView>> {
   const { run, shown, sources } = reads;
   const stats = await reads.stats();
-  const reportMs = new Map(stats.map((stat) => [stat.id, stat.reportMs]));
-  return { metrics: metrics(shown, stats, sources.live?.peaksOf(run.key) ?? { cpuPeak: 0, memPeak: 0 }, reportMs) };
+  return { metrics: metrics(shown, stats, sources.live?.peaksOf(run.key) ?? { cpuPeak: 0, memPeak: 0 }) };
 }
 
 /** The phases of the flow with their chips, and the returns, relaunches and check commands they show. */

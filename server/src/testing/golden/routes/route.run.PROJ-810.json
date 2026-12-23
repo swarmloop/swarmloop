@@ -13,7 +13,8 @@
   "dependsOn": [],
   "epic": {
     "durationMs": 50400000,
-    "usd": 0.42
+    "usd": 0.42,
+    "workedMs": 300000
   },
   "eta": {
     "doneAt": "2026-01-01T02:45:42.857Z",

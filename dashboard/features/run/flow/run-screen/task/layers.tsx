@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import type { TaskEntry } from '@contract/api';
+import type { FlowView, TaskEntry } from '@contract/api';
 import { epicFigures } from '@contract/steps/epic-figures';
 import { needsPerson } from '@contract/states/state-words';
 import { orderTasks, taskGroup } from '@contract/steps/task-order';
@@ -32,7 +32,7 @@ export function TaskLayers({
 }: {
   tasks: TaskEntry[];
   now: number;
-  epic?: { usd: number; durationMs: number };
+  epic?: FlowView['epic'];
   ownUsd?: number;
   /** The epic's own time left. */
   eta?: RunEta;
@@ -50,7 +50,6 @@ export function TaskLayers({
   const skipped = count('skipped');
   const running = count('running');
   const waiting = tasks.length - merged - skipped - running;
-  const started = tasks.flatMap((task) => (task.run ? [task.run] : []));
   const figures = epic
     ? epicFigures(
         {
@@ -58,7 +57,7 @@ export function TaskLayers({
           ownUsd,
           epicMs: epic.durationMs,
           taskCount: tasks.length,
-          workedMs: started.length > 0 ? started.reduce((sum, run) => sum + run.durationMs, 0) : null,
+          workedMs: epic.workedMs,
         },
         { money, duration },
       )

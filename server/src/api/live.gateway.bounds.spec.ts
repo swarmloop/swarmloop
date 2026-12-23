@@ -119,7 +119,7 @@ describe('what the gateway sends to the room of an epic', () => {
         new ContainerGate(),
         rows as unknown as RunListRows,
         new FakeClock(),
-        usageOf([{ key: 'epic', ...figures, epic: { usd: 2, durationMs: 5 } }]),
+        usageOf([{ key: 'epic', ...figures }]),
         noDone(),
         noPush(),
         noStats(),

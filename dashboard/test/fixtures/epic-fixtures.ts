@@ -58,7 +58,7 @@ export function epicFlow(key: string = EPIC_KEY): FlowView {
     tasks: tasks(),
     taskLine: 'Split: 6 tasks · 2 merged · 1 running',
     mergeQueue: [{ id: 'd', title: 'Add the time zone setting' }],
-    epic: { usd: 12.5, durationMs: 3_600_000 },
+    epic: { usd: 12.5, durationMs: 3_600_000, workedMs: 2_700_000 },
     planRevision: {
       version: 1,
       reason: 'The person asked for a change',

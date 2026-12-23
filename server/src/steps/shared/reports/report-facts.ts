@@ -165,8 +165,7 @@ export async function readReportFacts(
   const ci = ciFact(documents, reviewVisit, phases, round.length > 0);
   const path = reportPath(stats, documents);
   const children = await deps.runs.childLines(run);
-  // The report shows only the epic's time, so no cost is read.
-  const epic = epicTotal(run, children, () => 0, deps.clock.now()).epic;
+  const epic = epicTotal(run, children, deps.clock.now()).epic;
   const end = run.doneAt ? Date.parse(run.doneAt) : deps.clock.now();
   const start = Date.parse(run.createdAt);
   return {

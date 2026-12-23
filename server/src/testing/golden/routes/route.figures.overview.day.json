@@ -14,7 +14,7 @@
       "blocked": 1,
       "cost": {
         "plannerUsd": 0.25,
-        "tasksUsd": 1.7599999999999998,
+        "tasksUsd": 1.76,
         "usd": 2.01
       },
       "merged": 0,
@@ -286,7 +286,7 @@
           }
         ],
         "title": "Task epic",
-        "usd": 0.9199999999999999
+        "usd": 0.92
       }
     ]
   },
@@ -476,7 +476,7 @@
               "waiting": 0
             },
             "title": "Task epic",
-            "usd": 0.9199999999999999
+            "usd": 0.92
           }
         ]
       }
@@ -579,7 +579,7 @@
               "waiting": 0
             },
             "title": "Task epic",
-            "usd": 0.9199999999999999
+            "usd": 0.92
           }
         ]
       }

@@ -2,7 +2,6 @@ import { DataSource } from 'typeorm';
 import type { CallStart, RequestUsage } from './agent-call';
 import { AgentCallRepository } from './agent-call.repository';
 import { AgentCallTextRepository } from './agent-call-text.repository';
-import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { transaction } from '../database/transaction';
 import { seedPastPing } from '../past-ping.spec-helpers';
 import { repositoryDatabase } from '../repository.spec-helpers';
@@ -171,20 +170,6 @@ describe('AgentCallRepository', () => {
       expect(await texts.withText([linked, other])).toEqual(new Set([other]));
     }));
 
-  it('adds up the spend of runs without reading a text of any call', () =>
-    withLog(async (log, data) => {
-      const meter = meterDatabase(data);
-      const id = await log.open(start({ turnKey: 'turn-1' }));
-      await log.addRequest(id, request());
-      await log.finish(id, end);
-      const measured = await meter.measure(() => log.spendOfRuns(['run-1']));
-      expect(measured.result).toEqual(new Map([['run-1', 0.5]]));
-      expect(measured.sources.length).toBeGreaterThan(0);
-      expect(measured.sources.join(' ')).not.toContain('agent_exchange_texts');
-      expect(measured.strings).not.toContain('do it');
-      expect(measured.strings).not.toContain('ok');
-    }));
-
   it('persists each request at once, merging a model into one usage entry', () =>
     withLog(async (log) => {
       const id = await log.open(start());
@@ -321,18 +306,6 @@ describe('AgentCallRepository', () => {
       expect(await log.lastCallOfChat('chat-none')).toBeNull();
     }));
 
-  it('sums the spend of a run over calls, helpers and pings', () =>
-    withLog(async (log, data) => {
-      const call = await log.open(start());
-      await log.addRequest(call, request());
-      const helper = await log.open(start({ kind: 'helper', parentId: call, chatId: 'c-helper' }));
-      await log.addRequest(helper, request({ usd: 0.25, input: 1, cacheRead: 2, cacheWrite: 3, output: 4 }));
-      const pinged = await seedPastPing(data, { chatId: 'chat-1', previousId: call, startedAt: AT, runKey: 'run-1' });
-      await log.addRequest(pinged, request({ usd: 0.125, input: 0, cacheRead: 100, cacheWrite: 0, output: 1 }));
-      await log.open(start({ runKey: 'run-2', chatId: 'c-run-2' }));
-      expect(await log.spendOfRuns(['run-1', 'run-none'])).toEqual(new Map([['run-1', 0.875]]));
-    }));
-
   it('keeps the spend of a chat', () =>
     withLog(async (log, data) => {
       const turn = await log.open(start({ runKey: undefined, turnKey: 'turn-1', chatId: 'c-turn' }));
@@ -367,20 +340,6 @@ describe('AgentCallRepository', () => {
       await log.linkVisit([linked], 4);
       expect((await log.rowsOfAttempt('a1')).map((row) => row.id)).toEqual([open]);
     }));
-  it('sums the cost of several runs in one read and leaves out a run with no row', () =>
-    withLog(async (log) => {
-      await log.addRequest(await log.open(start({ runKey: 'run-a' })), request({ usd: 1 }));
-      await log.addRequest(await log.open(start({ runKey: 'run-a', chatId: 'chat-2' })), request({ usd: 2 }));
-      await log.addRequest(await log.open(start({ runKey: 'run-b', chatId: 'chat-3' })), request({ usd: 4 }));
-      expect(await log.spendOfRuns(['run-a', 'run-b', 'run-c'])).toEqual(
-        new Map([
-          ['run-a', 3],
-          ['run-b', 4],
-        ]),
-      );
-      expect(await log.spendOfRuns([])).toEqual(new Map());
-    }));
-
   it('reads the rows linked to a stored visit, in order', () =>
     withLog(async (log) => {
       const first = await log.open(start());

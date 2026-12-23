@@ -1,4 +1,3 @@
-import { activeDurationMs, toDurationParts } from '../../../history/runs/reads/active-duration';
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import type { CheckCommandView, FlowView } from '../../../contract/api';
 import type { RelaunchView } from '../../../contract/commands/relaunch';
@@ -49,12 +48,11 @@ export function metrics(
   run: RunEntity,
   stats: StepStatEntity[],
   peaks: { cpuPeak: number; memPeak: number },
-  reportMs: Map<number, number>,
 ): FlowView['metrics'] {
   const wall = stats.filter((stat) => !stat.step.startsWith('code-review-'));
   return {
     status: run.status,
-    durationMs: activeDurationMs(toDurationParts(stats, reportMs)),
+    durationMs: run.activeMs,
     closedStarts: wall.flatMap((stat) => (stat.stepStartedAt ? [stat.stepStartedAt] : [])),
     attemptsReview: run.attemptsReview,
     attemptsPipeline: run.attemptsPipeline,

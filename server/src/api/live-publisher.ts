@@ -172,8 +172,8 @@ export class LivePublisher {
   private async refreshTasks(parent: string, subtasks: LiveChange[], rows: RunSummary[]): Promise<void> {
     const entry = (await this.usage.entries(parent)).find((item) => item.key === parent);
     if (entry) {
-      const { tokens, usd, cpuPeak, memPeak } = entry;
-      await this.flows.publishTasks(parent, { tokens, usd, cpuPeak, memPeak }, subtasks, rows);
+      const { tokens, usd, cpuPeak, memPeak, workedMs } = entry;
+      await this.flows.publishTasks(parent, { tokens, usd, cpuPeak, memPeak }, workedMs, subtasks, rows);
     }
   }
 }

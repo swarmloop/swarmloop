@@ -3,7 +3,6 @@ import { In } from 'typeorm';
 import { Clock } from '../../../core/clock';
 import type { RunsView, RunSummary } from '../../../contract/api';
 import { PhaseTimes } from '../../../core/output/phase-times';
-import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { CommandRepository } from '../../../history/commands/command.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
@@ -55,18 +54,15 @@ export class RunListRows implements OnModuleDestroy {
     backlogs: BacklogRepository,
     private readonly pipeline: PipelineService,
     private readonly clock: Clock,
-    private readonly calls: AgentCallRepository,
     figures: FinalFiguresStore,
     @Optional() private readonly live?: LiveHub,
   ) {
     this.assembly = new RowAssembly({
-      runs,
       documents,
       commands,
       backlogs,
       pipeline,
       clock,
-      calls,
       figures,
     });
   }
@@ -81,7 +77,6 @@ export class RunListRows implements OnModuleDestroy {
     const next = this.tail.then(async () => {
       const phases = new PhaseTimes(this.clock);
       await this.refresh(phases);
-      await this.refreshSpend();
       const runs = this.assembly.rowsOf([...this.assembly.kept.values()]);
       this.current.clear();
       for (const row of runs) this.current.set(row.key, row);
@@ -175,22 +170,15 @@ export class RunListRows implements OnModuleDestroy {
     }
   }
 
-  /**
-   * A run that can still run gains rows without a change of the run, so its cost is read again here. The cost of an ended run was read with the run, by the change that ended it.
-   */
-  private async refreshSpend(): Promise<void> {
-    const open = [...this.assembly.kept.values()].filter((entry) => !runOver(entry.run));
-    const sums = await this.calls.spendOfRuns(open.map((entry) => entry.run.key));
-    for (const entry of open) entry.usd = sums.get(entry.run.key) ?? 0;
-  }
-
   /** The change says which parts of the row to read again, and whether its parent's row is touched. */
   private mark(change: LiveChange): void {
     const parts = partsOf(change);
     if (parts.length > 0) this.add(change.key, parts);
     if (touchesParent(change)) this.touching.add(change.key);
     const parentParts = parentPartsOf(change);
-    if (parentParts.length > 0) this.feeding.set(change.key, new Set(parentParts));
+    if (parentParts.length > 0) {
+      this.feeding.set(change.key, new Set([...(this.feeding.get(change.key) ?? []), ...parentParts]));
+    }
   }
 
   private add(key: string, parts: Iterable<RowPart>): void {
@@ -233,22 +221,32 @@ export class RunListRows implements OnModuleDestroy {
         this.moved.add(run.key);
         this.gone.delete(run.key);
       }
-      await this.refreshParents(runs, feeding, phases);
     }
+    await this.refreshParents(found, feeding, phases);
   }
 
-  /** The new parent of a run whose change feeds its parent's row reads those parts again, once the run is kept and indexed. */
+  /**
+   * The parent of each run whose change feeds its parent's row reads those parts again, once every run is kept and indexed.
+   * A parent is refreshed once with all the parts its subtasks fed. One that this re-read already has is taken from `runs`; the others are read together.
+   */
   private async refreshParents(
     runs: ListedRun[],
     feeding: Map<string, Set<RowPart>>,
     phases: PhaseTimes,
   ): Promise<void> {
+    const fed = new Map<string, Set<RowPart>>();
     for (const run of runs) {
       const parts = feeding.get(run.key);
       const parent = parts ? this.assembly.parentOf(run) : undefined;
-      if (!parts || !parent) continue;
-      await this.assembly.refresh([parent.run], parts, phases);
-      this.moved.add(parent.run.key);
+      if (parts && parent) fed.set(parent.run.key, new Set([...(fed.get(parent.run.key) ?? []), ...parts]));
+    }
+    const read = new Map(runs.map((run) => [run.key, run]));
+    const unread = [...fed.keys()].filter((key) => !read.has(key));
+    // The parent's own row holds the epic's kept totals, so it is read again rather than taken as it was kept.
+    const rows = unread.length > 0 ? await phases.time('re-read', () => this.runs.listedRuns({ key: In(unread) })) : [];
+    for (const row of [...rows, ...[...fed.keys()].flatMap((key) => read.get(key) ?? [])]) {
+      await this.assembly.refresh([row], fed.get(row.key) as Set<RowPart>, phases);
+      this.moved.add(row.key);
     }
   }
 
@@ -263,8 +261,8 @@ export class RunListRows implements OnModuleDestroy {
     const groups = new Map<string, [Set<RowPart>, ListedRun[]]>();
     for (const run of found) {
       const parts = this.assembly.kept.has(run.key) ? new Set(taken.get(run.key)) : new Set(ALL_PARTS);
-      // A run that can still run gains rows without a change of its columns, so its cost is read again with it.
-      if (!runOver(run)) parts.add('figures');
+      // A run that can still run moves its cost and time with its row: both are columns of the row just read.
+      if (!runOver(run)) parts.add('figures').add('duration');
       const id = [...parts].sort().join(',');
       const group = groups.get(id) ?? [parts, []];
       group[1].push(run);

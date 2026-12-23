@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { mkdtemp, rm } from 'fs/promises';
+import { DataSource } from 'typeorm';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { flowPartOf } from '../../contract/views/live-parts';
@@ -26,6 +27,22 @@ describe('the run page files', () => {
       const part = flowPartOf(page, changed);
       expect(part).toMatchObject({ key: 'proj-1', changed: { files: changed.files } });
       expect(Object.keys((part as { changed: object }).changed)).toEqual(['files']);
+    } finally {
+      await app.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("shows the run's kept active time with no visit row behind it", async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-flow-page-time-'));
+    const app = await seededBoot(root);
+    try {
+      await save(app.get(RunRepository), 'proj-2', 'implement', 'running');
+      await app.get(DataSource).query(`UPDATE runs SET active_ms = 123456 WHERE key = 'proj-2'`);
+
+      const page = await app.get(RunQueriesService).flow('proj-2');
+
+      expect(page.metrics.durationMs).toBe(123456);
     } finally {
       await app.close();
       await rm(root, { recursive: true, force: true });
