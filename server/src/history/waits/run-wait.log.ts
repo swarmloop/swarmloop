@@ -23,7 +23,6 @@ import { RunWaitEntity } from './run-wait.entity';
 export class RunWaitLog implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(RunWaitLog.name);
   private readonly work = backgroundWork.owner('RunWaitLog');
-  private tail: Promise<void> = Promise.resolve();
   private stop: (() => void) | null = null;
 
   constructor(
@@ -55,15 +54,13 @@ export class RunWaitLog implements OnApplicationBootstrap, OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     this.stop?.();
     this.stop = null;
-    await this.work.settled();
+    await this.work.close();
   }
 
   private enqueue(work: () => Promise<void>): void {
-    this.tail = this.work.track(
-      this.tail.then(work).catch((error: unknown) => {
-        this.logger.warn(`Wait log failed: ${error instanceof Error ? error.message : String(error)}`);
-      }),
-    );
+    void this.work.queue(work).catch((error: unknown) => {
+      this.logger.warn(`Wait log failed: ${error instanceof Error ? error.message : String(error)}`);
+    });
   }
 
   private async observe(key: string): Promise<void> {

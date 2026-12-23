@@ -23,7 +23,7 @@ type SeedWindow = Set<string>;
 interface Kept {
   query: OverviewQuery;
   figures: OverviewFigures;
-  /** A count of this query is running on the tail; its figures are not answered from. */
+  /** A count of this query is queued or running; its figures are not answered from. */
   counting: boolean;
   /** The run keys that changed while it was counted, applied to the new figures when the count ends. */
   missed: Set<string>;
@@ -40,7 +40,7 @@ interface Reading {
 /**
  * The Overview's figures of each watched query, kept between live updates. A live update moves them by the families of
  * the changed runs and the turns that changed (one read of each, whatever the number of queries). A query whose local
- * day passed is counted again on the tail, off the live update; that count ends before the module closes.
+ * day passed is counted again in the owner's queue, off the live update; that count ends before the module closes.
  */
 @Injectable()
 export class KeptOverview implements OnModuleDestroy {
@@ -52,7 +52,6 @@ export class KeptOverview implements OnModuleDestroy {
   /** The keys moved while a new socket's figures are counted, one set for each count in flight. */
   private readonly windows = new Set<SeedWindow>();
   private readonly work = backgroundWork.owner('KeptOverview');
-  private tail: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly clock: Clock,
@@ -62,7 +61,7 @@ export class KeptOverview implements OnModuleDestroy {
 
   /** Ends the count in flight. */
   async onModuleDestroy(): Promise<void> {
-    await this.work.settled();
+    await this.work.close();
   }
 
   /** Starts recording the keys of every move, for figures that are about to be counted for a new socket. */
@@ -121,7 +120,7 @@ export class KeptOverview implements OnModuleDestroy {
    * Moves the figures of every kept query by the runs with these keys and, when a backlog changed, by the turns and the
    * milestone tasks that changed. With no key owed or given and no backlog change nothing is read. All reads come
    * first, so a read that fails leaves the figures as they were and the keys for the next move. A query whose day passed
-   * is counted on the tail, not here.
+   * is counted in the owner's queue, not here.
    */
   async move(runKeys: string[], backlogChanged = false): Promise<void> {
     const keys = [...new Set([...this.owed, ...runKeys])];
@@ -172,17 +171,14 @@ export class KeptOverview implements OnModuleDestroy {
 
   private startCount(entry: Kept): void {
     entry.counting = true;
-    this.tail = this.work.track(
-      this.tail
-        .catch(() => undefined)
-        .then(() => this.count(entry))
-        .catch((error: unknown) => {
-          entry.counting = false;
-          this.logger.warn(
-            `the Overview figures could not be counted again, the next move tries again: ${String(error)}`,
-          );
-        }),
-    );
+    void this.work
+      .queue(() => this.count(entry))
+      .catch((error: unknown) => {
+        entry.counting = false;
+        this.logger.warn(
+          `the Overview figures could not be counted again, the next move tries again: ${String(error)}`,
+        );
+      });
   }
 
   private async count(entry: Kept): Promise<void> {
