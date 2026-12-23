@@ -6,7 +6,7 @@ import { ContainerDropped } from '../sandbox/containers/container-gate';
 import { stoppedWords } from '../contract/states/state-words';
 import { StepStopped } from '../agent/run/step-stopped';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
-import { SwarmloopError } from '../core/errors/swarmloop-error';
+import { GitAuthorRefused, SwarmloopError } from '../core/errors/swarmloop-error';
 import { RendererUnavailable } from '../sandbox/render/renderer-unavailable';
 import { errorEnd, stoppedEndReason } from './step-error-end';
 
@@ -49,6 +49,23 @@ describe('a container outage', () => {
     const error = new SwarmloopError('docker is not running', { code: ERROR_CODES.DOCKER_UNAVAILABLE });
     const end = errorEnd(error, '10:00', new FakeClock(), env);
     expect(end?.line).toBe(`10:00 docker did not answer; next try at ${end?.retryAt}`);
+  });
+});
+
+describe('a push refused for its author address', () => {
+  it('ends waiting on GIT_RULES with the commit, the address and what to do', () => {
+    const error = new GitAuthorRefused(
+      'push declined due to email privacy restrictions',
+      'shop',
+      'abc123',
+      'dev@example.com',
+    );
+    const end = errorEnd(error, '10:00', new FakeClock(), { RECONCILE_MS: 1000 });
+    expect(end).toMatchObject({ outcome: 'waiting', exitCode: 1, code: ERROR_CODES.GIT_RULES });
+    expect(end?.line).toContain('abc123');
+    expect(end?.line).toContain('dev@example.com');
+    expect(end?.line).toContain(error.hint);
+    expect(end?.line).not.toContain('put the rule into .swarmloop.json');
   });
 });
 

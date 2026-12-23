@@ -165,7 +165,7 @@ export class GitRefusal {
     const identity = await commitIdentity(tree.path, await this.author.of(run));
     await gitAt(
       tree,
-      [...identity.args, 'commit', '--amend', '--no-verify', '-m', message],
+      [...identity.args, 'commit', '--amend', '--reset-author', '--no-verify', '-m', message],
       'commit failed',
       identity.env,
     );

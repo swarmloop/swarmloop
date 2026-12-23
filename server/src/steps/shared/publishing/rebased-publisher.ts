@@ -2,12 +2,17 @@ import { Injectable } from '@nestjs/common';
 import { existsSync, statSync } from 'fs';
 import { CodeHostRegistry } from '../../../integrations/code-host/code-host.registry';
 import type { RunHosts } from '../../../integrations/code-host/run-hosts';
-import { pushRejectionOfAnyHost } from '../../../integrations/code-host/rules';
+import { authorRefusalOfAnyHost, pushRejectionOfAnyHost } from '../../../integrations/code-host/rules';
 import { root } from '../../../history/files/run-paths';
 import { baseBranch, originRef } from '../../../git/base-ref';
 import { barrier } from '../../../core/runtime/barrier';
 import { GitRuleRefused } from '../../../core/errors/git-rule-refused';
-import { GitCommandFailed, GitRulesError, SwarmloopError } from '../../../core/errors/swarmloop-error';
+import {
+  GitAuthorRefused,
+  GitCommandFailed,
+  GitRulesError,
+  SwarmloopError,
+} from '../../../core/errors/swarmloop-error';
 import { git, gitDetail, gitMissing } from '../../../git/git';
 import { withGitHostRetries, type RepositoryRead } from '../../../git/host-retry';
 import { worktreePath } from '../../../git/repo-names';
@@ -196,8 +201,10 @@ export class RebasedPublisher {
   }
 
   /**
-   * A push the host refuses by a rule of the repository (not a lease or a non-fast-forward) is a `GitRuleRefused`: the
-   * refused name is the branch, or the head commit's message for a commit.
+   * A push the host refuses because of a commit's author address is a `GitAuthorRefused`: the head commit and its
+   * address, which the host's line gives or the commit's author does. A push it refuses by another rule of the
+   * repository (not a lease or a non-fast-forward) is a `GitRuleRefused`: the refused name is the branch, or the head
+   * commit's message for a commit.
    */
   private async assertNotRuleRefusal(
     error: unknown,
@@ -207,11 +214,17 @@ export class RebasedPublisher {
   ): Promise<void> {
     const prefix = `${tree.repo} push failed: `;
     const message = error instanceof SwarmloopError ? error.message : '';
-    if (!message.startsWith(prefix) || !pushRejectionOfAnyHost([message.slice(prefix.length)])) {
+    const line = message.slice(prefix.length);
+    if (!message.startsWith(prefix) || !pushRejectionOfAnyHost([line])) {
       return;
     }
+    const authorRefusal = authorRefusalOfAnyHost(line);
+    if (authorRefusal) {
+      const [sha, address] = (await gitAt(tree, ['log', '-1', '--format=%H%n%ae'], 'push failed')).trim().split('\n');
+      throw new GitAuthorRefused(line, tree.repo, sha, authorRefusal.address ?? address);
+    }
     const name = kind === 'branch' ? branch : (await gitAt(tree, ['log', '-1', '--format=%B'], 'push failed')).trim();
-    throw new GitRuleRefused(message.slice(prefix.length), name, kind);
+    throw new GitRuleRefused(line, name, kind);
   }
 
   /** The tip of the branch on the remote, read from the remote itself. Null when the branch is not there. */

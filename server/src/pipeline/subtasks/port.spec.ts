@@ -91,6 +91,7 @@ async function asked(
       new FakeClock(),
       {} as never,
       { originOf: async () => null } as never,
+      { of: async () => null } as never,
     );
   let port = createPort();
   const opened = { run: parent, startedAt: '2026-01-01T00:00:00.000Z' } as never;
@@ -230,6 +231,7 @@ describe('SubtaskPort asking', () => {
       new FakeClock(),
       {} as never,
       { originOf: async () => null } as never,
+      { of: async () => null } as never,
     );
   const run = { key: 'child', status: 'waiting', currentStep: 'research' } as RunEntity;
   const questions = {
@@ -255,6 +257,7 @@ describe('SubtaskPort merge requests', () => {
       new FakeClock(),
       {} as never,
       { originOf: async (repo: string) => origins[repo] ?? null } as never,
+      { of: async () => null } as never,
     );
   }
 
@@ -411,6 +414,7 @@ describe('SubtaskPort merge requests', () => {
         clock,
         {} as never,
         { originOf: async () => null } as never,
+        { of: async () => null } as never,
         undefined,
         undefined,
         refresh,
@@ -461,6 +465,7 @@ describe("the parent's actions on a subtask's question", () => {
       new FakeClock(),
       {} as never,
       { originOf: async () => null } as never,
+      { of: async () => null } as never,
     );
     return { port, documents };
   }
@@ -570,6 +575,7 @@ describe('SubtaskPort rerun', () => {
       new FakeClock(),
       new StartGate(commands as never, {} as never, {} as never, door),
       { originOf: async () => null } as never,
+      { of: async () => null } as never,
     );
     return {
       port,
@@ -744,6 +750,7 @@ describe('SubtaskPort withoutCi', () => {
       new FakeClock(),
       {} as never,
       { originOf: async () => null } as never,
+      { of: async () => null } as never,
     );
   }
   const child = { id: 7, key: 'child' } as RunEntity;

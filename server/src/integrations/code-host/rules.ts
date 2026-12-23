@@ -13,6 +13,17 @@ export function pushRejectionOfAnyHost(lines: string[]): string | undefined {
   return lines[index];
 }
 
+/** The first host's reading of a refused push line as a refusal of a commit's author address, with the address when the line names one. */
+export function authorRefusalOfAnyHost(line: string): { address: string | null } | undefined {
+  for (const rules of HOST_RULES) {
+    const refusal = rules.authorRefusal(line);
+    if (refusal) {
+      return refusal;
+    }
+  }
+  return undefined;
+}
+
 /** The display name of a host, or null for a name no host has. */
 export function codeHostLabel(name: string): string | null {
   return HOST_RULES.find((rules) => rules.name === name)?.label ?? null;
