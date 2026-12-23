@@ -1,3 +1,4 @@
+import { logMessages } from '../../../contract/readable-log/readable-log';
 import { liveVisitKey, visitKey } from '../../../contract/steps/visit-key';
 import { liveVisit } from './live';
 
@@ -64,12 +65,14 @@ describe('running visit log', () => {
       Date.now(),
     );
     expect(live.documents[0]?.body).toBe('');
+    expect(live.logMessages).toEqual([]);
     expect(live).toMatchObject({ attemptId: 'aaa', logBytes: 0 });
   });
 
   it('shows the placeholder while the attempt has stored nothing', async () => {
     const live = await liveVisit(NO_EVENTS, 1, 'implement', 'aaa', 0, '2026-11-07T10:00:00.000Z', Date.now());
     expect(live.documents[0]?.body).toBe('waiting for output\n');
+    expect(live.logMessages).toEqual(logMessages('waiting for output\n'));
   });
 });
 

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import type { StepView } from '@contract/api';
+import type { LogMessage } from '@contract/readable-log/readable-log';
 import type { StepEvent } from '@contract/steps/step-events';
 import { issueLinks, problemSummary, type IssueLinks } from '../../transcript/model/model';
 import { useStepEvents } from '../../transcript/use-step-events';
@@ -28,7 +29,7 @@ export function useStepEvidence(runKey: string, step: string, view: StepView | n
 
 interface DocumentsOf {
   shownChecks: StepView['checks'];
-  logs: string;
+  logs: LogMessage[];
   document: string;
 }
 
@@ -40,7 +41,7 @@ export function documentsOf({
   latest,
   check,
   recorded,
-  storedText,
+  storedMessages,
 }: {
   step: string;
   view: StepView;
@@ -48,7 +49,7 @@ export function documentsOf({
   latest: boolean;
   check: string | null;
   recorded: boolean;
-  storedText: string | null;
+  storedMessages: LogMessage[] | null;
 }): DocumentsOf {
   const checks = visitChecks(visit);
   const shownChecks = checks.length > 0 ? checks : view.checks;
@@ -60,7 +61,7 @@ export function documentsOf({
   const text = stepText(step, shownVisit, selected, checks, latest ? view.report : undefined);
   return {
     shownChecks,
-    logs: selected ? '' : text.logs || (storedText ?? ''),
+    logs: selected ? [] : text.logs.length > 0 ? text.logs : (storedMessages ?? []),
     document: text.document,
   };
 }

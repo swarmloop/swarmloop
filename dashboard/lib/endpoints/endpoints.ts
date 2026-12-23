@@ -1,4 +1,4 @@
-import { api, runLogPage, type LogPage, type LogPaging } from '../api';
+import { api, runLogPage, type LogPaging } from '../api';
 import type {
   AddProjectBody,
   CreateRepositoryBody,
@@ -6,6 +6,7 @@ import type {
   CreateRunBody,
   DocumentView,
   FlowView,
+  LogPage,
   MeView,
   ProvidersView,
   ProjectsView,

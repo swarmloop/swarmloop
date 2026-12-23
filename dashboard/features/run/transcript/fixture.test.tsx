@@ -460,7 +460,7 @@ describe('a running agent step with events', () => {
         })}
         step="implement"
         filesRemoved={false}
-        logs=""
+        logs={[]}
         document=""
         now={0}
       />

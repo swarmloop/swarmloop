@@ -245,7 +245,7 @@ describe('useStep', () => {
     part(4, 'two\n', [sample('t2')]);
 
     vi.mocked(getStep).mockResolvedValueOnce(running('one\ntwo\n', [sample('t1'), sample('t2')]));
-    vi.mocked(getRunLogPage).mockResolvedValue({ text: 'one\ntwo\n', from: 0, length: 8 });
+    vi.mocked(getRunLogPage).mockResolvedValue({ text: 'one\ntwo\n', from: 0, length: 8, messages: [] });
     const joining = render(<Shown name="joining" />, { wrapper: Wrapper });
     await screen.findByTestId('joining');
     part(8, 'three\n', [sample('t3')]);

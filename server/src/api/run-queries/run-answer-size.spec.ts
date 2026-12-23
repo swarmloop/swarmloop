@@ -56,6 +56,7 @@ describe('a run with a 10 MB log', () => {
 
   it('keeps every answer of the run API under 1 MB', async () => {
     await withBigRun(async (queries) => {
+      const page = await queries.stepLog('proj-big', 'checks', 'att-1', { size: String(LINE.length * 2000) });
       const answers = [
         await queries.list(),
         await queries.flow('proj-big'),
@@ -63,13 +64,13 @@ describe('a run with a 10 MB log', () => {
         await queries.step('proj-big', 'implement'),
         await queries.step('proj-big', 'checks'),
         await queries.step('proj-big', 'code-review-quality'),
-        // the window reads the log by its last bytes
-        (await queries.stepLog('proj-big', 'checks', 'att-1', { size: String(LINE.length * 2000) })).text,
+        // the window reads the log by its last bytes, with its messages
+        page,
       ];
       for (const answer of answers) {
         expect(size(answer)).toBeLessThan(MIB);
       }
-      expect(answers.at(-1)).toBe(LINE.repeat(2000));
+      expect(page.text).toBe(LINE.repeat(2000));
     });
   });
 

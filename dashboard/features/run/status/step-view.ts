@@ -1,4 +1,4 @@
-import { usageFromLog } from '@contract/readable-log/readable-log';
+import type { LogMessage } from '@contract/readable-log/readable-log';
 import { reviewChipStatus } from '@contract/readable-log/review';
 import type { LiveUsage } from '@contract/views/live';
 import { mergeSamples } from '@contract/views/live-parts';
@@ -63,7 +63,7 @@ export function withLog(
       return view;
     }
     const visits = view.visits.slice();
-    visits[index] = { ...visit, samples, ...usage(samples), ...tokenUsage(body, reported) };
+    visits[index] = { ...visit, samples, ...usage(samples), ...tokenUsage(reported) };
     return { ...view, visits };
   }
   const documents = visit.documents.some((item) => item.kind === 'log')
@@ -80,7 +80,7 @@ export function withLog(
         ? 'done'
         : (reviewChipStatus(body) ?? visit.status),
     ...usage(merged),
-    ...tokenUsage(body, reported),
+    ...tokenUsage(reported),
   };
   return { ...view, visits };
 }
@@ -177,19 +177,11 @@ export function windowLabel(
     : shownStatus(visit.status, latest, runStatus, step, visit.decision, visit.killReason);
 }
 
+/** The tokens and money the server reports a step used; nothing when it reports none. */
 export function tokenUsage(
-  body: string,
   reported?: LiveUsage,
 ): { tokensIn: number; tokensOut: number; usd: number } | Record<string, never> {
-  const parsed = usageFromLog(body);
-  const tokensIn = reported && reported.tokensIn > 0 ? reported.tokensIn : (parsed?.tokensIn ?? reported?.tokensIn);
-  const tokensOut =
-    reported && reported.tokensOut > 0 ? reported.tokensOut : (parsed?.tokensOut ?? reported?.tokensOut);
-  if (tokensIn === undefined || tokensOut === undefined) {
-    return {};
-  }
-  const usd = reported?.usd ?? 0;
-  return { tokensIn, tokensOut, usd };
+  return reported ? { tokensIn: reported.tokensIn, tokensOut: reported.tokensOut, usd: reported.usd } : {};
 }
 
 export function usage(samples: { cpu: number; memory: number }[]): {
@@ -218,13 +210,8 @@ export function stepText(
   selected: { body: string } | undefined,
   checks: { body: string }[],
   liveReport?: string,
-): { logs: string; document: string } {
-  const logs = selected
-    ? ''
-    : (visit?.documents
-        .filter((item) => item.kind === 'log')
-        .map((item) => item.body)
-        .join('\n') ?? '');
+): { logs: LogMessage[]; document: string } {
+  const logs = selected ? [] : (visit?.logMessages ?? []);
   const storedReport =
     step === 'code-review' ? visit?.documents.find((item) => item.kind === 'review_report')?.body : undefined;
   const stored = reportAgrees(storedReport, visit?.decision) ? storedReport : undefined;

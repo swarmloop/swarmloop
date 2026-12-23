@@ -3,6 +3,7 @@ import type { LaunchView, VisitView } from '../../../contract/api';
 import type { LiveSample } from '../../../contract/views/live';
 import { liveVisitKey } from '../../../contract/steps/visit-key';
 import { textSize } from '../../run-queries/log';
+import { visitLogMessages } from './documents';
 import { slowestPrepared } from './prepared-wait';
 
 /** What the run waited between the end of the visit before and this attempt's first event, as the stored visit records it. Null when either is not known yet. */
@@ -33,6 +34,7 @@ export async function liveVisit(
 ): Promise<VisitView> {
   const stored = attemptId !== null && (await events.launchState(runId, step, attemptId)) !== 'none';
   const body = stored ? '' : 'waiting for output\n';
+  const documents = [{ kind: 'log', attempt: previousAttempt + 1, body, createdAt: new Date(now).toISOString() }];
   const open = attemptId === null ? null : await events.openCommand(runId, step, attemptId);
   const started = Date.parse(startedAt);
   const preparedMs = await waitBefore(events, runId, attemptId, previousFinishedAt);
@@ -58,14 +60,8 @@ export async function liveVisit(
     decision: null,
     attemptId,
     ...textSize(body),
-    documents: [
-      {
-        kind: 'log',
-        attempt: previousAttempt + 1,
-        body,
-        createdAt: new Date(now).toISOString(),
-      },
-    ],
+    documents,
+    logMessages: visitLogMessages(documents),
     exchanges: [],
     samples,
   };
