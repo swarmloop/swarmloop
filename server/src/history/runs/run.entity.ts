@@ -139,10 +139,6 @@ export class RunEntity {
   @Column({ name: 'task_id', type: 'text', nullable: true })
   taskId!: string | null;
 
-  /** No reader or writer: may-split is the server's SPLIT and an epic is marked by epicAt. Kept mapped so a database that synchronize builds matches the migrations (1794700000000-run-split adds it). */
-  @Column({ type: 'boolean', default: false })
-  split!: boolean;
-
   /** Who started the run: a login name, or `machine` for runs from before personal tokens. Null for an old run with no starter. */
   @Column({ name: 'started_by', type: 'text', nullable: true })
   startedBy!: string | null;

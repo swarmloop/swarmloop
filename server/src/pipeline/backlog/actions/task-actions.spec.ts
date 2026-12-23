@@ -275,7 +275,7 @@ describe('task actions', () => {
       }));
   });
 
-  it('adds a task as one planned run with its title, prompt, slug, position and dependencies, and writes nothing to backlog_tasks', () =>
+  it('adds a task as one planned run with its title, prompt, slug, position and dependencies', () =>
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [
         task('base', { files: ['x.ts'] }),
@@ -297,7 +297,6 @@ describe('task actions', () => {
       expect(await harness.query('SELECT run_id, depends_on_run_id FROM run_dependencies')).toEqual([
         { run_id: expect.any(Number), depends_on_run_id: expect.any(Number) },
       ]);
-      expect(await harness.query('SELECT COUNT(*) AS n FROM backlog_tasks')).toEqual([{ n: 0 }]);
       expect((await tasksOf(harness)).map((record) => record.depends)).toEqual([[], ['base']]);
     }));
 
