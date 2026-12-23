@@ -9,6 +9,8 @@ type Outcome = { ok: true; value: unknown } | { ok: false; error: unknown };
 /** What callers wait for: the end of a command, from the executor of this process or from what an earlier one stored. */
 export class CommandOutcomes {
   private readonly waiters = new Map<string, ((outcome: Outcome) => void)[]>();
+  /** The commands the executor refused to start, with the refusal: a caller that waits later still gets it. */
+  private readonly refused = new Map<string, unknown>();
 
   constructor(private readonly commands: CommandRepository) {}
 
@@ -16,6 +18,12 @@ export class CommandOutcomes {
     const waiting = this.waiters.get(id) ?? [];
     this.waiters.delete(id);
     waiting.forEach((resolve) => resolve(outcome));
+  }
+
+  /** Ends the waits on a command that will not run, now and for a caller that waits later; the command keeps its stored state. */
+  refuse(id: string, error: unknown): void {
+    this.refused.set(id, error);
+    this.settle(id, { ok: false, error });
   }
 
   /** How many command ids have a caller waiting; an id keeps no waiter once its call has ended or failed. */
@@ -33,6 +41,7 @@ export class CommandOutcomes {
       waiter = resolve;
       this.waiters.set(command.id, [...(this.waiters.get(command.id) ?? []), resolve]);
     });
+    if (this.refused.has(command.id)) this.settle(command.id, { ok: false, error: this.refused.get(command.id) });
     try {
       const stored = await this.commands.find(command.id);
       if (stored?.state === 'succeeded' || stored?.state === 'failed' || stored?.state === 'superseded') {

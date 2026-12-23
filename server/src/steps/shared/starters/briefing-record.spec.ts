@@ -83,4 +83,16 @@ describe('the briefing record of a subtask', () => {
       await db.close();
     }
   });
+
+  it('refuses a record write after close, naming BriefingRecord', async () => {
+    const { db, run, records } = await setup();
+    try {
+      await records.close();
+
+      await expect(records.write(run, 'chat-1', sent('late'))).rejects.toThrow('BriefingRecord is closed');
+      expect(await records.read(run.key, 'chat-1')).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
 });

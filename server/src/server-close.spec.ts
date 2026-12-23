@@ -1,4 +1,6 @@
 import { EventEmitter } from 'node:events';
+import { backgroundWork } from './core/runtime/background-work';
+import { KeyedQueue } from './core/runtime/keyed-queue';
 import { closeOnStop } from './server-close';
 
 function setup(closeResult: 'resolve' | 'reject' = 'resolve') {
@@ -43,6 +45,19 @@ describe('closeOnStop', () => {
     await exit;
     expect(entries).toEqual(['Closing: SIGTERM', 'close', 'Closed']);
     expect(codes).toEqual([143]);
+  });
+
+  it('closes the process owners after the app has closed: their work during the close runs, later work is refused', async () => {
+    const queue = new KeyedQueue({ owner: 'ServerCloseProcessQueue', ownedByProcess: true });
+    const { entries, emitter, exit, settle } = setup();
+    emitter.emit('SIGTERM');
+    const during = queue.run('a', async () => void entries.push('process work'));
+    settle();
+    await exit;
+    await during;
+    expect(entries).toEqual(['Closing: SIGTERM', 'close', 'process work', 'Closed']);
+    await expect(queue.run('a', async () => 'late')).rejects.toThrow('ServerCloseProcessQueue is closed');
+    expect(backgroundWork.left()).toEqual([]);
   });
 
   it('exits with 130 on SIGINT', async () => {
