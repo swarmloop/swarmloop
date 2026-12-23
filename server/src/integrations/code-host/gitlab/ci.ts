@@ -112,6 +112,7 @@ export abstract class GitlabCi extends GitlabMergeRequests {
           id: id as number,
           status: pipelineStatus(detail.status),
           url: detail.web_url ?? '',
+          attempt: highestJobId(rows),
           ...(pipelineStatus(detail.status) === 'running'
             ? { total: rows.length, queued: QUEUED.includes(detail.status ?? '') }
             : {}),
@@ -144,12 +145,15 @@ export abstract class GitlabCi extends GitlabMergeRequests {
     }
   }
 
-  async rerunFailedJobs(project: string, id: number): Promise<void> {
+  /** A retry creates its jobs with ids above every job the pipeline has, so the highest current job id names the attempt. */
+  async rerunFailedJobs(project: string, id: number): Promise<{ attempt: number }> {
     try {
       const { root: base, headers } = this.credentials();
-      const url = `${base}/api/v4/projects/${encodeURIComponent(project)}/pipelines/${id}/retry`;
-      const response = await this.hostRequest(url, headers, { method: 'POST' });
+      const url = `${base}/api/v4/projects/${encodeURIComponent(project)}/pipelines/${id}`;
+      const rows = (await this.allPages(`${url}/jobs?include_retried=false`, headers)) as GitlabJob[];
+      const response = await this.hostRequest(`${url}/retry`, headers, { method: 'POST' });
       this.assertStatus(response, 'gitlab pipeline failed');
+      return { attempt: highestJobId(rows) + 1 };
     } catch (error) {
       this.rethrow(error);
     }
@@ -193,6 +197,11 @@ export abstract class GitlabCi extends GitlabMergeRequests {
     }
     throw new FetchFailed('gitlab pipeline failed');
   }
+}
+
+/** The highest id among the current jobs of a pipeline; 0 when it has none. */
+function highestJobId(rows: GitlabJob[]): number {
+  return Math.max(0, ...rows.map((row) => row.id ?? 0));
 }
 
 function countsAsRun(pipeline: GitlabPipeline): boolean {

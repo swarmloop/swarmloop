@@ -79,10 +79,10 @@ export class MainReruns {
     reruns.taken.add(key);
     let refused: string[];
     try {
-      refused = await rerunJobs(
+      ({ refused } = await rerunJobs(
         host,
         runs.map((run) => ({ project: main.project, id: run.id })),
-      );
+      ));
     } catch (error) {
       reruns.taken.delete(key);
       throw error;

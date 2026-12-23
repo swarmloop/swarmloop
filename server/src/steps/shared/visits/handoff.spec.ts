@@ -279,6 +279,12 @@ describe('pipelineAnswers', () => {
     expect(answers.unfixed.size).toBe(0);
   });
 
+  it('keeps counting a mark after a re-run of the same commits added its started attempts to the pipeline ref', async () => {
+    const rerun = { id: 4, kind: 'pipeline_ref', body: `${ref('aaa')}rerun: group/billing-api 9 2\n` };
+    const answers = await pipelineAnswers(documents({ stamp: stamped(2, 'aaa') }, rerun), { id: 1, generation: 2 });
+    expect([...answers.unfixed]).toEqual([issue.id]);
+  });
+
   it('does not count a mark with no stamp', async () => {
     const answers = await pipelineAnswers(documents({ stamp: null }), { id: 1, generation: 2 });
     expect(answers.unfixed.size).toBe(0);

@@ -21,7 +21,10 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   It runs once per commit and failed jobs, read from the latest failed pipeline log (`pipeline_log`, with each job's pipeline id): a new commit or other failed jobs run once more.
   A pass is recorded flaky by the one flaky recorder, and the run goes on.
   A second failure returns the run to implement with the trace, as below.
-  A Resume of a run whose last CI run failed starts that run's failed jobs again on the same commit, instead of reading the old result.
+  A Resume by a person or a planner of a run whose last CI run failed starts that run's failed jobs again on the same commit, instead of reading the old result.
+  A machine wake (a timer, the reconciler, a relaunch) is an automatic visit and keeps the once-per-commit rule above.
+  The host names the attempt a re-run request starts (`CodeHost.rerunFailedJobs`), and the watch after the request reads a run still shown at an older attempt as waiting, never as the result of the re-run.
+  The commit step's re-run writes the attempts it started into `pipeline_ref`, and the pipeline step's first look waits for them the same way.
   A red job that failed in a step of the project has its cleaned trace saved, and the run returns to implement with it.
   A job that only CI fails, on the same content the checks passed, is marked CI-only.
   A job that failed and then passes on the same code is flaky: the one flaky recorder stores it, shows it on the run and in its merge request, and never stops the run; a run of a backlog also sends one `flaky-check` event to the backlog's planner.
