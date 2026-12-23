@@ -28,6 +28,9 @@ import { AgentExchangeTextEntity } from './agent-calls/agent-exchange-text.entit
 import { AgentStepEntity } from './visits/agent-step.entity';
 import { StepEventOutputEntity } from './documents/step-event-output.entity';
 import { ServerSettingEntity } from './accounts/server-setting.entity';
+import { ChatSpendEntity } from './kept-figures/chat-spend.entity';
+import { FigureQuarterEntity } from './kept-figures/figure-quarter.entity';
+import { FigureTotalEntity } from './kept-figures/figure-total.entity';
 import { Column, Entity, Index, PrimaryColumn, PrimaryGeneratedColumn } from 'typeorm';
 
 export { StepStatEntity } from './stats/step-stat.entity';
@@ -339,4 +342,7 @@ export const entities = [
   AgentStepEntity,
   StepEventOutputEntity,
   ServerSettingEntity,
+  ChatSpendEntity,
+  FigureQuarterEntity,
+  FigureTotalEntity,
 ];

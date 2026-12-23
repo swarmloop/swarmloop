@@ -9,7 +9,7 @@ import type {
 } from '../../history/backlog/writers';
 import type { RunEntity } from '../../history/entities';
 import { storedState } from '../../history/run-state';
-import { milestoneCost } from './milestone-cost';
+import { milestoneCost, type MilestoneCost } from './milestone-cost';
 import { shownFacts } from './planner/facts/record-facts';
 import { noFigures, type TaskFigures } from './task-figures';
 
@@ -78,21 +78,20 @@ export function rowSources(
   };
 }
 
-/** What a milestone's time left and cost are worked out from: all its tasks, their figures and the planner turns' cost. */
+/** What a milestone's time left and cost are read from: all its tasks and their figures, and the kept costs by milestone id. */
 interface MilestoneSources {
   tasks: readonly BacklogTaskRecord[];
   figures: BacklogFigures;
-  turnUsd: ReadonlyMap<number, number>;
+  costs: ReadonlyMap<number, MilestoneCost>;
 }
 
-/** The row of a milestone: its place in the queue, its time left over its tasks and its cost. */
+/** The row of a milestone: its place in the queue, its time left over its tasks and its kept cost. */
 export function milestoneViewOf(
   milestone: MilestoneRecord,
-  sources: Pick<RowSources, 'numberOf' | 'figureOf'>,
-  { tasks, figures, turnUsd }: MilestoneSources,
+  sources: Pick<RowSources, 'numberOf'>,
+  { tasks, figures, costs }: MilestoneSources,
 ): BacklogMilestoneView {
   const id = milestone.id as number;
-  const costed = tasks.map((task) => ({ milestoneId: task.milestoneId, usd: sources.figureOf(task.runKey).usd }));
   return {
     number: milestone.number,
     title: milestone.title,
@@ -100,7 +99,7 @@ export function milestoneViewOf(
     status: milestone.status,
     queuedAfter: sources.numberOf(milestone.queuedAfterId ?? null),
     etaMs: figures.milestoneEta(tasks.filter((task) => task.milestoneId === id))?.leftMs ?? null,
-    cost: milestoneCost(id, costed, turnUsd),
+    cost: costs.get(id) ?? milestoneCost(undefined),
   };
 }
 

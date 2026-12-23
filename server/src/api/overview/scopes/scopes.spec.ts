@@ -1,6 +1,7 @@
 import type { OverviewBlock } from '../../../contract/api';
 import type { SubtaskStatus } from '../../../contract/steps/subtask';
 import type { BacklogRecord } from '../../../history/backlog/writers';
+import { milestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import { blockOf } from '../milestones/block';
 import { emptySum } from '../milestones/milestone-sums';
 import { timeOf } from '../milestones/milestone-time';
@@ -53,23 +54,23 @@ const FACTS: BacklogFactsRead = {
   ],
   readiness: [],
   etas: new Map(),
+  costs: new Map(),
 };
 
-function block(milestoneId: number, statuses: SubtaskStatus[], repositories: number): OverviewBlock {
+function block(statuses: SubtaskStatus[], repositories: number): OverviewBlock {
   return blockOf({
-    milestoneId,
     statuses,
     sum: emptySum(),
     time: timeOf({ rows: [], status: 'active', now: NOW, eta: null }),
-    turnUsd: new Map(),
+    cost: milestoneCost(undefined),
     repositories,
   });
 }
 
 const BLOCKS = new Map([
-  [11, block(11, ['merged', 'merged'], 2)],
-  [12, block(12, ['merged', 'running', 'waiting', 'waiting'], 2)],
-  [21, block(21, [], 1)],
+  [11, block(['merged', 'merged'], 2)],
+  [12, block(['merged', 'running', 'waiting', 'waiting'], 2)],
+  [21, block([], 1)],
 ]);
 
 const ROWS = [
@@ -132,5 +133,52 @@ describe('scopesOf', () => {
     expect(shop.main).toEqual({ repositories: 2, red: ['web'], green: 0, unchecked: 1 });
     expect(blog.main).toEqual({ repositories: 1, red: [], green: 0, unchecked: 1 });
     expect(all.main).toEqual({ repositories: 3, red: ['web'], green: 0, unchecked: 2 });
+  });
+
+  describe('the items: the tasks of a backlog with no milestone', () => {
+    const noMilestone = {
+      backlogId: 1,
+      milestoneId: null,
+      milestoneNumber: null,
+      milestoneTitle: null,
+      milestoneStatus: null,
+    };
+    const skipped = (id: number) => {
+      const row = taskRow(id, 'running', noMilestone);
+      return { ...row, taskState: { ...row.taskState, taskStatus: 'skipped' } };
+    };
+    const withItems = () =>
+      scopesOf({
+        facts: FACTS,
+        view: { runs: RUNS },
+        blocks: BLOCKS,
+        rows: [
+          ...ROWS,
+          taskRow(4, 'merged', noMilestone),
+          taskRow(5, 'running', noMilestone),
+          taskRow(6, 'blocked', noMilestone),
+          taskRow(7, 'blocked', noMilestone),
+          skipped(8),
+        ],
+        now: NOW,
+        sentBackOf: () => 0,
+      });
+
+    it('counts them as a milestone is counted: skipped left out of the total, and blocked waiting', () => {
+      const [shop, blog, all] = withItems();
+      expect(shop.items).toEqual({ merged: 1, running: 1, waiting: 2, total: 4 });
+      expect(blog.items).toBeNull();
+      expect(all.items).toEqual({ merged: 1, running: 1, waiting: 2, total: 4 });
+    });
+
+    it('gives null for every scope when no task is without a milestone', () => {
+      expect(scopes().map(({ items }) => items)).toEqual([null, null, null]);
+    });
+
+    it('leaves the milestones, their sums and the state chip as they were', () => {
+      const [shop] = withItems();
+      expect(shop.state).toEqual(scopes()[0].state);
+      expect(shop.all).toEqual(scopes()[0].all);
+    });
   });
 });

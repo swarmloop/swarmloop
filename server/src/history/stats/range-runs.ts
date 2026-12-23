@@ -17,16 +17,16 @@ export type StatsRunRow = Pick<RunEntity, 'id' | 'key' | 'prompt' | 'status' | '
 /** A top-level run done in the range, with what a merge counts at its done time. A planned run is never one. */
 export type StatsDoneRow = Pick<StatsRunRow, 'id'> & Pick<StatsRunRow, 'state' | 'mergeOutcome' | 'doneAt'>;
 
-/** A row of the runs statement: the first run's time, a run, and what a task of a milestone adds. */
+/** A row of the runs statement: the first run's time, a run, and what a task of a backlog adds. */
 export type FoundRun = { firstRunAt: string | null } & Omit<StatsRunRow, 'id'> & {
     id: number | null;
-    /** 1 for a run that holds a task of a milestone. */
-    inMilestone?: number | null;
+    /** 1 for a run that holds a task of a backlog, in a milestone or not. */
+    holdsTask?: number | null;
     /** The run's `TaskStateRow` as JSON, set when the tasks of milestones were asked for. */
     taskState?: string | null;
   } & Partial<Omit<StatsTaskRow, 'id' | 'key' | 'taskState'>>;
 
-type FoundRunColumns = Omit<FoundRun, 'firstRunAt' | 'taskState' | 'inMilestone'>;
+type FoundRunColumns = Omit<FoundRun, 'firstRunAt' | 'taskState' | 'holdsTask'>;
 
 const TASK_FIELDS = [
   'taskId',
@@ -62,9 +62,9 @@ function taskOf(row: FoundRunColumns): Omit<StatsTaskRow, 'taskState'> {
     backlogId: row.backlogId as number,
     backlogName: row.backlogName as string,
     milestoneId: row.milestoneId,
-    milestoneNumber: row.milestoneNumber as number,
-    milestoneTitle: row.milestoneTitle as string,
-    milestoneStatus: row.milestoneStatus as StatsTaskRow['milestoneStatus'],
+    milestoneNumber: row.milestoneNumber ?? null,
+    milestoneTitle: row.milestoneTitle ?? null,
+    milestoneStatus: row.milestoneStatus ?? null,
     createdAt: row.createdAt,
     doneAt: row.doneAt ?? null,
     planned: row.planned ?? 0,
@@ -75,7 +75,7 @@ function taskOf(row: FoundRunColumns): Omit<StatsTaskRow, 'taskState'> {
 /**
  * Splits the rows of the runs statement. The runs of the range are those created at `since` or later and, as asked,
  * those done since and the subtasks of those; the runs done since that were created before it are only listed in
- * `doneRuns`; the runs that hold a task of a milestone are `tasks`. A run outside the range that holds such a
+ * `doneRuns`; the runs that hold a task of a backlog are `tasks`. A run outside the range that holds such a
  * task is no run of the range.
  */
 export function rangeRunsOf(
@@ -96,11 +96,11 @@ export function rangeRunsOf(
   const runs: StatsRunRow[] = [];
   const tasks: StatsTaskRow[] = [];
   for (const row of rows) {
-    const { inMilestone, taskState, ...run } = row;
+    const { holdsTask, taskState, ...run } = row;
     if (inRange(row)) {
       runs.push(withoutTask(run));
     }
-    if (inMilestone) {
+    if (holdsTask) {
       tasks.push({ ...taskOf(run), taskState: JSON.parse(taskState as string) as StatsTaskRow['taskState'] });
     }
   }

@@ -112,6 +112,7 @@
           }
         },
         "backlog": null,
+        "items": null,
         "lastMergeAt": null,
         "main": {
           "green": 0,

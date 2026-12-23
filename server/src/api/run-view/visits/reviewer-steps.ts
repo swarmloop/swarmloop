@@ -43,13 +43,27 @@ export class ReviewerSteps {
   constructor(private readonly deps: ReviewerStepDeps) {}
 
   async step(key: string, name: string): Promise<StepView> {
-    const { runs, documents: documentRepository, visits: visitRepository, live } = this.deps;
+    const { runs, documents: documentRepository, visits: visitRepository } = this.deps;
     const run = await requireRun(runs, key);
     const documents = await documentRepository.listDocuments(run.id);
-    const runStats = await visitRepository.listStats(run.id);
+    const visits = await this.visitsOf(run, name, documents, await visitRepository.listStats(run.id));
+    return { step: name, ...(await this.deps.meta(run, name)), visits, checks: [] };
+  }
+
+  /**
+   * The visits of one reviewer built from the rows given: the visit rows of the run (those of the reviewer and of the
+   * code review are read) and the documents of the reviewer's kinds.
+   */
+  async visitsOf(
+    run: RunEntity,
+    name: string,
+    documents: DocumentEntity[],
+    runStats: StepStatEntity[],
+  ): Promise<VisitView[]> {
+    const { visits: visitRepository, live } = this.deps;
     const own = runStats.filter((stat) => stat.step === name);
     if (own.length > 0) {
-      return this.angleStep(run, name, documents, own);
+      return this.angleVisits(run, name, documents, own);
     }
     const stats = runStats.filter((stat) => stat.step === 'code-review');
     const samples = await visitRepository.listSamples(stats.map((stat) => stat.id));
@@ -115,7 +129,7 @@ export class ReviewerSteps {
         ...(open ?? {}),
       });
     }
-    return { step: name, ...(await this.deps.meta(run, name)), visits, checks: [] };
+    return visits;
   }
 
   private reads(): ReviewReads {
@@ -152,12 +166,12 @@ export class ReviewerSteps {
   }
 
   /** A reviewer visit is the same record as any other step: its own log, exchange, and chart. */
-  private async angleStep(
+  private async angleVisits(
     run: RunEntity,
     name: string,
     documents: DocumentEntity[],
     stats: StepStatEntity[],
-  ): Promise<StepView> {
+  ): Promise<VisitView[]> {
     const { visits: visitRepository, live } = this.deps;
     const kind = reviewKind(name);
     const kinds = [kind, 'error'];
@@ -207,6 +221,6 @@ export class ReviewerSteps {
     if (parentRunning && (await reviewLaunch(this.reads(), run, name)).state === 'launched') {
       visits.push(await this.deps.runningVisit(run, name, stats.at(-1)?.attempt ?? 0, live?.samplesOf(run.key, name)));
     }
-    return { step: name, ...(await this.deps.meta(run, name)), visits, checks: [] };
+    return visits;
   }
 }

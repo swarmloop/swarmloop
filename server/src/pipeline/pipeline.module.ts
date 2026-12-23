@@ -68,6 +68,7 @@ import { EnvironmentService } from '../environment/environment.service';
 import { DiskGuard } from './housekeeping/disk-guard';
 import { Housekeeping } from './housekeeping/housekeeping';
 import { RunFolders } from './lifecycle/run-folders';
+import { RequirementsCatchUp } from './housekeeping/requirements-catch-up';
 import { RunRetention } from './housekeeping/run-retention';
 import { WorkspaceGuard } from './lifecycle/workspace-guard';
 import { CommandService } from './commands/command.service';
@@ -171,6 +172,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     WorkspaceGuard,
     RunFolders,
     RunRetention,
+    RequirementsCatchUp,
     DiskGuard,
     Housekeeping,
     MergeRequestStep,

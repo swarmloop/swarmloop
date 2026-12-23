@@ -43,7 +43,7 @@ describe('DocumentRepository', () => {
     }
   });
 
-  it('tells the live hub the kind of the document it stored, and nothing for a body it already holds', async () => {
+  it('tells the live hub the kind and the row id of the document it stored, and nothing for a body it already holds', async () => {
     const db = await repositoryDatabase();
     try {
       const documents = db.app.get(DocumentRepository);
@@ -53,10 +53,37 @@ describe('DocumentRepository', () => {
       await documents.putDocument(run, 'requirements', 'first');
       await documents.putDocument(run, 'requirements', 'first');
       await documents.putDocument(run, 'instructions:plan', 'use tabs', 'person');
+      const idOf = async (kind: string): Promise<number | undefined> =>
+        (await documents.listDocuments(run.id)).find((row) => row.kind === kind)?.id;
       expect(heard).toEqual([
-        { kind: 'document', key: 'run-1', document: 'requirements' },
-        { kind: 'document', key: 'run-1', document: 'instructions:plan' },
+        { kind: 'document', key: 'run-1', document: 'requirements', id: await idOf('requirements') },
+        { kind: 'document', key: 'run-1', document: 'instructions:plan', id: await idOf('instructions:plan') },
       ]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('runs the given step in the transaction that saves the row', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
+      const heard: LiveChange[] = [];
+      db.app.get(LiveHub).onChanged((change) => heard.push(change));
+      let seen: string[] = [];
+
+      await documents.putDocument(run, 'requirements', 'first', '', async (manager) => {
+        seen = (await manager.getRepository(DocumentEntity).find({ where: { runId: run.id } })).map((row) => row.body);
+      });
+      await documents.putDocument(run, 'requirements', 'first', '', () => Promise.reject(new Error('not run')));
+      await expect(
+        documents.putDocument(run, 'requirements', 'second', '', () => Promise.reject(new Error('refused'))),
+      ).rejects.toThrow('refused');
+
+      expect(seen).toEqual(['first']);
+      expect((await documents.listDocuments(run.id)).map((row) => row.body)).toEqual(['first']);
+      expect(heard).toHaveLength(1);
     } finally {
       await db.close();
     }
@@ -217,6 +244,27 @@ describe('DocumentRepository', () => {
       const plan = await queryPlan(dataSource, grouped?.sql as string, grouped?.parameters);
       expect(plan.indexes).toContain('IDX_documents_run_kind_id');
       expect(plan.sequentialScans).not.toContain('documents');
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the documents of a run by their ids, oldest first, and none of another run or of another id', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const runs = db.app.get(RunRepository);
+      const run = await runs.openWaiting('run-1', '/target');
+      const other = await runs.openWaiting('run-2', '/target');
+      await documents.putDocument(run, 'requirements', 'first');
+      await documents.putDocument(other, 'requirements', 'of another run');
+      await documents.putDocument(run, 'git_refusal', 'second');
+      await documents.putDocument(run, 'questions', 'third');
+      const [first, second, third] = await documents.listDocuments(run.id);
+      const [foreign] = await documents.listDocuments(other.id);
+      expect(await documents.documentsByIds(run.id, [third.id, first.id, foreign.id])).toEqual([first, third]);
+      expect(await documents.documentsByIds(run.id, [second.id])).toEqual([second]);
+      expect(await documents.documentsByIds(run.id, [])).toEqual([]);
     } finally {
       await db.close();
     }

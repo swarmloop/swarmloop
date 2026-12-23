@@ -19,6 +19,7 @@ import { AgentExchangeEntity } from '../../../history/agent-calls/agent-exchange
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
+import { FigureReads } from '../../../history/kept-figures/figure-reads';
 import { VisitStartRepository } from '../../../history/visits/visit-start.repository';
 import { RuntimeCooldownRepository } from '../../../history/waits/runtime-cooldown.repository';
 import { StepEventLog } from '../../../history/documents/step-event.log';
@@ -210,6 +211,7 @@ export async function plannerTurnsHarness(
     calls,
     h.runs,
     chat,
+    db.app.get(FigureReads),
     new CallContexts(h.runs, h.backlogs, chat, db.app.get(VisitStartRepository)),
     db.clock,
   );
@@ -300,7 +302,6 @@ export async function plannerTurnsHarness(
     calls,
     new TurnTies(h.backlogs, chat, h.runs),
     takes,
-    db.clock,
     live,
   );
   const shown: LiveBacklog[] = [];

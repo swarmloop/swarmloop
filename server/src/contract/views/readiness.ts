@@ -1,3 +1,5 @@
+import type { ListChanges } from './list-changes';
+
 export type ReadinessId =
   | 'docker'
   | 'arch'
@@ -26,5 +28,11 @@ export interface ReadinessItem {
 export interface ReadinessView {
   items: ReadinessItem[];
   /** When the report was built; null while the first one is still being built. */
+  checkedAt: string | null;
+}
+
+/** What a readiness watcher is sent: the whole items or the items that changed, and when the report was built. */
+export interface ReadinessPart {
+  items?: { items: ReadinessItem[] } | ListChanges<ReadinessItem>;
   checkedAt: string | null;
 }

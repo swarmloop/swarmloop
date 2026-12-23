@@ -43,11 +43,21 @@ Its screens:
   The first message after `watch` or after a reconnect is the whole view.
   The run page, the run list, the Overview, Stats, Done lately, the backlog page and the backlogs list follow this one rule.
   A page asks for the parts of a read by sending a client message named after the read with the read's query, or null to stop, and the server answers on the same name with the query words and the part, as `overview` does with its range.
-  The watched reads are `step` (key and step, a part of the step view), `transcript` (key, step and attempt, a part of the raw log events), `conversation` (run key, a part of the conversation view), `brief` (run key, a part of the brief view), `readiness` (a part of the readiness view), `figures` (the time zone, a part of the backlog figures), `signIn` (id and session, a part of the sign-in view), `remote` (a part of the remote repository list) and `runs` (a list of run queries, one for each view the socket shows: the run column's active view, the Runs page's view and an open epic's subtask view; an empty list stops them).
+  The watched reads are `step` (key and step, a part of the step view), `transcript` (key, step and attempt, a part of the raw log events), `conversation` (run key, a part of the conversation view), `brief` (run key, a part of the brief view), `readiness` (the items of the report as a list part by id, and the time it was built), `figures` (the time zone, a part of the backlog figures), `signIn` (id and session, a part of the sign-in view), `remote` (the repositories and the owners as list parts, and the rest of the list as a view part) and `runs` (a list of run queries, one for each view the socket shows: the run column's active view, the Runs page's view and an open epic's subtask view; an empty list stops them).
   A `runs` message names its query and carries the rows of that query as a list part by run key and the rest of its page (counts, other matches and cursors) as a view part; the whole page comes first, then only the rows that changed, left or moved and the parts of the rest that changed.
-  A spend of a run is a change of that run in the same 100 ms batch as any other change, so it reaches the lists as a changed row and the run's room as a part of its `metrics`; no message of its own carries it.
+  A spend of a run is a change of that run in the same batch as any other change, so it reaches the lists as a changed row and the run's room as a part of its `metrics`; no message of its own carries it.
+  A batch is the changes of a 100 ms window that starts at the first change.
+  One batch runs at a time: a batch starts after the one before it has ended, the Stats refresh included, and the changes that come meanwhile are the next batch.
+  A change names what it wrote: a run change its columns, a document change its kind and its row id, a visit change its step and its row id, a check or review-round change its step and its round, and a step event its seq.
+  A watch's `next` gets the changes of the batch that it heeds, so a definition reads only the part they name.
+  A watch's own owner names the items it rebuilt or wrote (a readiness item's id, a remote host) in one change of kind `items`, which reaches a watch only through a refresh and never the hub.
+  Readiness sends the items that its rebuild changed as a list part by id, with the caller's own model-credential item when that moved, and the time of the report with every rebuild, so "checked N ago" moves.
+  Remote sends the repositories and the owners of the hosts a write named as list parts by repository and by owner, and the rest of the list (reason, allowed names, loading and error) as a view part, and a write reads only the stored rows of the hosts it named.
   The `server` message carries a view part of the pause state, whole on connect and again when the pause changes; a socket gets no run list on connect.
   One socket holds one watch for each name, and for each query of `runs` and `step`; a disconnect ends them all.
+  A watched read is held once for each name and query, however many sockets watch it, and once for each login when its answer depends on the login (`readiness`, `remote` and `signIn`).
+  Every socket that watches the read gets the parts of that one read.
+  A socket that joins a held read gets its held view whole from the state it keeps, with no read.
   A command of no run that ends reaches the sockets of its actor, and no other, as a `command` message with a part holding its command view, with no watch message and no read; a page that missed it reads the command once after a reconnect.
   A Stats report that cannot be worked out reaches the page as a failure with its reason in plain words, in the place of a part; the page shows it and asks again by watching again.
   A message of a watched run carries only what is new.
@@ -64,12 +74,16 @@ Its screens:
   No code counts the lines of a log.
   The flow is sent to a room as the top-level parts that changed since the last one that room got, with removed keys named; the first message after `watch` is the whole view.
   The step view is the watched step view: its parts reach the page when a visit of the step starts or ends, and when a command of that step starts or ends or an attempt of it starts (an event stored in the window that sends the room its `events`), so a live visit shows the command it runs now; a read of the view that waits to start serves every change asked for meanwhile, so a slow read leaves no queue behind it; a revision of the run alone does not move it.
+  The step, conversation and brief watches keep what their view is built from.
+  After the first answer, a change reads only what it names: a visit by its id, a document by its id, a check round's commands, the run row for the columns written, the running visit and the events cursor for a command or attempt event, the label.
+  The run's state is worked out again only when a change names one of its sources: a run write or a document of the state kinds.
+  The watch lays what it read over what it keeps, builds the view from that, and sends the top-level keys that changed.
   One shared file, `server/src/contract/views/live-parts.ts`, holds the rules of a part for the server, the dashboard and the whole-flow spec helper.
 - **Backlogs:** the page of one backlog shows its milestone at a glance:
   the backlog switch of the header names the backlog, and the page holds no pill row of backlogs;
   a milestone switch with the pills of the Overview, the proposed milestones included;
-  when a task has no milestone, the switch holds a `Backlog items <n>` pill after the milestone pills and before `All milestones`, with n the tasks not merged or skipped and the URL word `milestone=items`;
-  picking it shows the heading `Backlog items` with the line `Tasks with no milestone. They start only when you start them or move them into a milestone.`, no progress card and no milestone actions, the same three sections for those tasks, and `+ Task` adds a task with no milestone;
+  when a task has no milestone, the switch holds a `Backlog items <n>` pill after the milestone pills and before `All milestones`, with n the running and waiting tasks of the scope's items block, which the server counts as a milestone's tasks are, and the URL word `milestone=items`;
+  picking it shows the heading `Backlog items`, its count the total of that block with skipped tasks left out as a milestone's count leaves them, with the line `Tasks with no milestone. They start only when you start them or move them into a milestone.`, no progress card and no milestone actions, the same three sections for those tasks, and `+ Task` adds a task with no milestone;
   in All milestones every task row names its milestone (`M8`) or `Backlog items`;
   the milestone's title and goal with three chips (the state in words, the time since the last merge, main) and its repositories, above the same milestone progress card as the Overview's (which holds the running count), which stack on a narrow area;
   the tabs `Tasks <n>` and `Planner chat`, a path segment each (`/backlogs/<name>` and `/backlogs/<name>/chat`);

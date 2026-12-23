@@ -8,7 +8,7 @@ import type { BacklogActions } from '../../pipeline/backlog/actions/actions';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
 import type { TaskFigures } from '../../pipeline/backlog/task-figures';
-import type { BacklogChatRepository } from '../../history/backlog/chat.repository';
+import type { FigureReads } from '../../history/kept-figures/figure-reads';
 import type { BacklogSummaries } from '../../pipeline/backlog/summaries';
 import { timed } from '../../core/output/phase-times';
 import { Clock } from '../../core/clock';
@@ -187,14 +187,14 @@ function queriesOver(
     decisions: async () => [{ text: 'Use SQLite', who: 'bob', createdAt: 'then' }],
     events: async () => [],
   };
-  const chat = { usdByMilestone: async () => new Map() };
+  const kept = { totals: async () => [] };
   const figures = {
     of: async () => ({ byRun: new Map(), milestoneEta: () => null }),
     linesOf: async () => [{ title: 'Part', state: 'working', step: 'checks', runKey: 'run-1-a', usd: 1, elapsedMs: 5 }],
   };
   return new BacklogQueries(
     repository as unknown as BacklogRepository,
-    chat as unknown as BacklogChatRepository,
+    kept as unknown as FigureReads,
     figures as unknown as TaskFigures,
     {} as unknown as BacklogSummaries,
   );

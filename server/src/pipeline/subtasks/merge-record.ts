@@ -3,6 +3,7 @@ import type { Clock } from '../../core/clock';
 import type { RunEntity } from '../../history/entities';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
+import { mergeRequirements } from '../merges/merge-watch';
 import { settledAt } from '../../steps/shared/subtasks/subtask-settled-at';
 import type { ReportRefresh } from '../../steps/shared/reports/report-refresh';
 
@@ -24,7 +25,13 @@ export class SubtaskMergeRecord {
       const facts = Object.fromEntries(
         Object.entries(merged).map(([repo, sha]) => [repo, { sha: sha || null, by: null, at, url: null }]),
       );
-      await this.runs.release(fresh, { status: 'done', doneAt: fresh.doneAt ?? at, merge: { merged: facts } });
+      const requirements = (await mergeRequirements(this.documents, fresh.id)) ?? undefined;
+      await this.runs.release(fresh, {
+        status: 'done',
+        doneAt: fresh.doneAt ?? at,
+        merge: { merged: facts },
+        requirements,
+      });
     } catch (error) {
       this.logger.warn(
         `The merge of ${run.key} was not recorded on its run: ${error instanceof Error ? error.message : String(error)}`,

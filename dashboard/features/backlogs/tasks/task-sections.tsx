@@ -8,7 +8,7 @@ import { FigureCard } from '../../../components/ui/cards/figure-card';
 import { boardGroups, taskGroupKey, type Task } from '../drag/milestone-groups';
 import { useBoardOrder } from '../drag/use-board-order';
 import { AddTaskButton } from '../task-editing/task-editor';
-import { milestoneWord } from '../milestones/backlog-items';
+import { milestoneWord } from '../milestones/milestone-words';
 import { sectionTasks, type TaskSelection } from './section-tasks';
 import { TaskLine, type TaskLineProps } from './task-line';
 

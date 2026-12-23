@@ -4,12 +4,12 @@ import { DataSource, EntityManager, Not } from 'typeorm';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { rows, write } from '../database/raw-query';
 import { transaction } from '../database/transaction';
+import { addChatSpend, addToParent, addToTotals, runScope, scopesOf } from '../kept-figures/figure-writes';
 import { AgentExchangeEntity } from './agent-exchange.entity';
 import type {
   AgentCallRow,
   CallEnd,
   CallStart,
-  CallTotals,
   ModelPrice,
   ModelUsage,
   OpenScope,
@@ -95,9 +95,11 @@ export class AgentCallRepository {
           prices: string | null;
           runKey: string | null;
           turnKey: string | null;
+          chatId: string | null;
         }>(
           manager,
-          `SELECT usage, prices, run_key AS "runKey", turn_key AS "turnKey" FROM agent_exchanges WHERE id = :id`,
+          `SELECT usage, prices, run_key AS "runKey", turn_key AS "turnKey", chat_id AS "chatId"
+           FROM agent_exchanges WHERE id = :id`,
           { id },
         );
         const usage = parse<ModelUsage[]>(row?.usage ?? null, []);
@@ -139,32 +141,52 @@ export class AgentCallRepository {
     );
   }
 
-  /** Adds the request to the figures its run and its planner turn keep, in the transaction of the row. */
+  /** Adds the request to the figures its run, its epic, its scopes, its planner turn and its chat keep, in the transaction of the row. */
   private async keepFigures(
     manager: EntityManager,
-    row: { runKey: string | null; turnKey: string | null } | undefined,
+    row: { runKey: string | null; turnKey: string | null; chatId: string | null } | undefined,
     own: Omit<RequestUsage, 'price'>,
   ): Promise<void> {
-    const promptTokens = own.input + own.cacheRead + own.cacheWrite;
-    if (row?.runKey) {
-      await write(
-        manager,
-        'UPDATE runs SET spent_usd = spent_usd + :usd, tokens = tokens + :tokens WHERE key = :runKey',
-        {
-          usd: own.usd,
-          tokens: promptTokens + own.output,
-          runKey: row.runKey,
-        },
-      );
+    const tokensIn = own.input + own.cacheRead + own.cacheWrite;
+    if (row?.runKey) await this.keepRunFigures(manager, row.runKey, own.usd, tokensIn + own.output);
+    if (row?.turnKey) await this.keepTurnFigures(manager, row.turnKey, own.usd, tokensIn, own.output);
+    if (row?.chatId) await addChatSpend(manager, row.chatId, own.usd);
+  }
+
+  /** The run's own figures, then its epic's and its scopes'. */
+  private async keepRunFigures(manager: EntityManager, runKey: string, usd: number, tokens: number): Promise<void> {
+    const [run] = await rows<{ id: number; parentRunId: number | null }>(
+      manager,
+      `UPDATE runs SET spent_usd = spent_usd + :usd, tokens = tokens + :tokens WHERE key = :runKey
+       RETURNING id, parent_run_id AS "parentRunId"`,
+      { usd, tokens, runKey },
+    );
+    if (!run) return;
+    if (run.parentRunId !== null) {
+      await addToParent(manager, run.parentRunId, { usd, tokens, returns: 0, activeMs: 0 });
     }
-    if (row?.turnKey) {
-      await write(
-        manager,
-        `UPDATE backlog_turns SET usd = usd + :usd, tokens_in = tokens_in + :tokensIn, tokens_out = tokens_out + :tokensOut
-         WHERE turn_key = :turnKey`,
-        { usd: own.usd, tokensIn: promptTokens, tokensOut: own.output, turnKey: row.turnKey },
-      );
-    }
+    await addToTotals(manager, (await runScope(manager, run.id)).scopes, { taskUsd: usd, tokens });
+  }
+
+  /** The turn's own figures, then its backlog's and milestone's. */
+  private async keepTurnFigures(
+    manager: EntityManager,
+    turnKey: string,
+    usd: number,
+    tokensIn: number,
+    tokensOut: number,
+  ): Promise<void> {
+    const [turn] = await rows<{ backlogId: number; milestoneId: number | null }>(
+      manager,
+      `UPDATE backlog_turns SET usd = usd + :usd, tokens_in = tokens_in + :tokensIn, tokens_out = tokens_out + :tokensOut
+       WHERE turn_key = :turnKey RETURNING backlog_id AS "backlogId", milestone_id AS "milestoneId"`,
+      { usd, tokensIn, tokensOut, turnKey },
+    );
+    if (!turn) return;
+    await addToTotals(manager, scopesOf(turn.backlogId, turn.milestoneId), {
+      plannerUsd: usd,
+      tokens: tokensIn + tokensOut,
+    });
   }
 
   /** Says that the sums of these rows are the CLI's final usage. The sums themselves are not touched. */
@@ -181,6 +203,11 @@ export class AgentCallRepository {
   finish(id: number, end: CallEnd): Promise<void> {
     return this.queue.run(id, () =>
       transaction(this.dataSource, async (manager) => {
+        const [before] = await rows<{ chatId: string | null; ownUsd: number }>(
+          manager,
+          'SELECT chat_id AS "chatId", own_usd AS "ownUsd" FROM agent_exchanges WHERE id = :id',
+          { id },
+        );
         await write(
           manager,
           `UPDATE agent_exchanges SET
@@ -217,8 +244,21 @@ export class AgentCallRepository {
             { id, responseText: end.responseText },
           );
         }
+        if (before && end.chatId) await this.moveChatSpend(manager, before, end.chatId);
       }),
     );
+  }
+
+  /** The chat of a call can change at its end: its id is first known then, or a fresh chat replaces one the CLI no longer has. What the call spent so far goes with it. */
+  private async moveChatSpend(
+    manager: EntityManager,
+    before: { chatId: string | null; ownUsd: number },
+    chatId: string,
+  ): Promise<void> {
+    if (before.chatId === chatId) return;
+    const usd = Number(before.ownUsd);
+    if (before.chatId !== null) await addChatSpend(manager, before.chatId, -usd);
+    await addChatSpend(manager, chatId, usd);
   }
 
   setTies(id: number, ties: Tie[]): Promise<void> {
@@ -257,10 +297,6 @@ export class AgentCallRepository {
     );
   }
 
-  async spendOfChat(chatId: string): Promise<number> {
-    return (await this.totals('chat_id', chatId)).usd;
-  }
-
   /** The rows of an attempt that no stored visit holds yet, in order. */
   rowsOfAttempt(attemptId: string): Promise<AgentCallRow[]> {
     return this.dataSource.getRepository(AgentExchangeEntity).find({
@@ -276,18 +312,6 @@ export class AgentCallRepository {
       .find({ where: { attemptId, step }, order: { id: 'ASC' } });
   }
 
-  /** The cost of each of these runs, in one query. A run with no row is absent. */
-  async spendOfRuns(runKeys: string[]): Promise<Map<string, number>> {
-    if (runKeys.length === 0) return new Map();
-    const spent = await rows<{ runKey: string; usd: number | null }>(
-      this.dataSource,
-      `SELECT run_key AS "runKey", SUM(own_usd) AS usd FROM agent_exchanges
-       WHERE run_key IN (:...runKeys) GROUP BY run_key`,
-      { runKeys },
-    );
-    return new Map(spent.map((row) => [row.runKey, Number(row.usd) || 0]));
-  }
-
   /** The rows linked to a stored visit, in order. */
   rowsOfVisit(statId: number): Promise<AgentCallRow[]> {
     return this.dataSource
@@ -300,16 +324,6 @@ export class AgentCallRepository {
     return this.dataSource
       .getRepository(AgentExchangeEntity)
       .findOne({ where: { chatId, kind: Not('ping-stop') }, order: { id: 'DESC' } });
-  }
-
-  private async totals(column: 'run_key' | 'turn_key' | 'chat_id', value: string): Promise<CallTotals> {
-    const [row] = await rows<{ usd: number | null; tokens: number | null }>(
-      this.dataSource,
-      `SELECT SUM(own_usd) AS usd, SUM(input_tokens + cache_read_tokens + cache_write_tokens + output_tokens) AS tokens
-       FROM agent_exchanges WHERE ${column} = :value`,
-      { value },
-    );
-    return { usd: Number(row?.usd) || 0, tokens: Number(row?.tokens) || 0 };
   }
 
   /** Inserts a row from its columns. */

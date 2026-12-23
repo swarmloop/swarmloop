@@ -154,6 +154,7 @@ function scope(overrides: Partial<OverviewScope>): OverviewScope {
     working: { runs: WORKING, count: 4 },
     milestones: [],
     all: sumBlock(),
+    items: null,
     ...overrides,
   };
 }

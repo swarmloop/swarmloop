@@ -1,3 +1,4 @@
+import { seedTurnCall } from '../../history/agent-calls/agent-call.spec-helpers';
 import { writeRunState } from '../../history/run-state';
 import { emptyChange } from '../../live/change';
 import type { BacklogChange, LiveChange } from '../../live/change';
@@ -117,8 +118,9 @@ describe('BacklogLive', () => {
         nextTryAt: null,
         createdAt: '2026-11-12T10:00:00Z',
         milestoneId: milestone.id,
-        usd: 2.5,
+        usd: 0,
       });
+      await seedTurnCall(harness.calls, { turnKey: 'turn-1', usd: 2.5 });
       const change = { ...emptyChange('shop'), milestones: [milestone.number] };
       const [event] = await liveOf(harness).parts({ changes: [], backlogChanges: [change] });
 

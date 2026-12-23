@@ -10,8 +10,6 @@ export interface UnitTotals {
 
 /** What the kept families of one milestone add up to; money is in micro-dollars. */
 export interface MilestoneSum {
-  /** The spend of the milestone's tasks, subtasks included. */
-  usd: number;
   kinds: ReturnKinds;
   epics: UnitTotals & { subtasks: number };
   subtasks: UnitTotals;
@@ -21,7 +19,6 @@ export interface MilestoneSum {
 const emptyTotals = (): UnitTotals => ({ count: 0, usd: 0, ms: 0, timed: 0 });
 
 export const emptySum = (): MilestoneSum => ({
-  usd: 0,
   kinds: { review: 0, checks: 0, pipeline: 0 },
   epics: { ...emptyTotals(), subtasks: 0 },
   subtasks: emptyTotals(),
@@ -38,7 +35,6 @@ function moveUnit(totals: UnitTotals, unit: { usd: number; ms: number }, sign: 1
 }
 
 const isEmpty = (sum: MilestoneSum): boolean =>
-  sum.usd === 0 &&
   sum.kinds.review + sum.kinds.checks + sum.kinds.pipeline === 0 &&
   sum.epics.count + sum.subtasks.count + sum.shape.epics + sum.shape.subtasks === 0;
 
@@ -51,7 +47,6 @@ export class MilestoneSums {
     const { milestoneId } = family;
     if (milestoneId === null) return;
     const sum = this.sums.get(milestoneId) ?? emptySum();
-    sum.usd += sign * family.usd;
     sum.kinds.review += sign * family.kinds.review;
     sum.kinds.checks += sign * family.kinds.checks;
     sum.kinds.pipeline += sign * family.kinds.pipeline;

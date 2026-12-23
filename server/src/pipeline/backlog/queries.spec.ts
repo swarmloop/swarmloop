@@ -21,7 +21,13 @@ async function withHarness(body: (harness: Harness) => Promise<void>): Promise<v
   }
 }
 
-async function spend(harness: Harness, runKey: string, usd: number, chatId: string): Promise<void> {
+/** A paid call to a run (`runKey`) or to a planner turn (`turnKey`): the call writer keeps its cost in the figures. */
+async function paid(
+  harness: Harness,
+  scope: { runKey: string; step: string } | { turnKey: string },
+  usd: number,
+  chatId: string,
+): Promise<void> {
   const calls = harness.db.app.get(AgentCallRepository);
   const id = await calls.open({
     kind: 'call',
@@ -30,8 +36,7 @@ async function spend(harness: Harness, runKey: string, usd: number, chatId: stri
     runtime: 'claude',
     model: 'claude-opus-5-5',
     requestText: 'do it',
-    runKey,
-    step: 'implement',
+    ...scope,
     chatId,
   });
   await calls.addRequest(id, {
@@ -44,6 +49,9 @@ async function spend(harness: Harness, runKey: string, usd: number, chatId: stri
     price: { input: 5, output: 25 },
   });
 }
+
+const spend = (harness: Harness, runKey: string, usd: number, chatId: string): Promise<void> =>
+  paid(harness, { runKey, step: 'implement' }, usd, chatId);
 
 describe('BacklogQueries view', () => {
   it('times its reads as phases when the caller keeps phase times', () =>
@@ -69,8 +77,10 @@ describe('BacklogQueries view', () => {
       await spend(h, 'pay-1-a', 2, 'chat-2');
       const chat = h.db.app.get(BacklogChatRepository);
       const turn = { backlogId: id, status: 'done' as const, reason: '', nextTryAt: null, createdAt: h.db.clock.iso() };
-      await chat.saveTurn({ ...turn, turnKey: 'in-m1', milestoneId: milestone.id, usd: 0.5 });
-      await chat.saveTurn({ ...turn, turnKey: 'in-none', milestoneId: null, usd: 4 });
+      await chat.saveTurn({ ...turn, turnKey: 'in-m1', milestoneId: milestone.id, usd: 0 });
+      await chat.saveTurn({ ...turn, turnKey: 'in-none', milestoneId: null, usd: 0 });
+      await paid(h, { turnKey: 'in-m1' }, 0.5, 'chat-3');
+      await paid(h, { turnKey: 'in-none' }, 4, 'chat-4');
 
       const view = await backlogQueriesOn(h.db.app, h.db.clock).view('shop');
 
@@ -119,8 +129,10 @@ async function seedShop(h: Harness): Promise<void> {
   await spend(h, 'split-1-a', 2, 'chat-3');
   const chat = h.db.app.get(BacklogChatRepository);
   const turn = { backlogId: shop.id as number, status: 'done' as const, reason: '', nextTryAt: null };
-  await chat.saveTurn({ ...turn, turnKey: 'in-m1', milestoneId: m1.id, usd: 0.25, createdAt: h.db.clock.iso() });
-  await chat.saveTurn({ ...turn, turnKey: 'in-none', milestoneId: null, usd: 9, createdAt: h.db.clock.iso() });
+  await chat.saveTurn({ ...turn, turnKey: 'in-m1', milestoneId: m1.id, usd: 0, createdAt: h.db.clock.iso() });
+  await chat.saveTurn({ ...turn, turnKey: 'in-none', milestoneId: null, usd: 0, createdAt: h.db.clock.iso() });
+  await paid(h, { turnKey: 'in-m1' }, 0.25, 'chat-4');
+  await paid(h, { turnKey: 'in-none' }, 9, 'chat-5');
   const lab = await h.seedBacklog('lab');
   await h.seedMilestone(lab.id as number, 1, 'proposed');
   // Past the harness's fixed creation time, so the last task is the newest change.
@@ -213,6 +225,7 @@ describe('BacklogQueries itemsPart', () => {
       expect(part.tasks.changed).toEqual(view.tasks.filter((task) => ['run', 'split'].includes(task.slug)));
       expect(part.tasks.order).toEqual(view.tasks.map((task) => task.slug));
       expect(part.milestones.changed).toEqual([view.milestones[0]]);
+      expect(part.milestones.changed[0].cost).toEqual({ usd: 4.75, tasksUsd: 4.5, plannerUsd: 0.25 });
       expect(part.milestones.order).toEqual(view.milestones.map((item) => String(item.number)));
       expect(part.descriptions).toEqual([
         { slug: 'run', revision: expect.any(Number), description: expect.any(String) },
