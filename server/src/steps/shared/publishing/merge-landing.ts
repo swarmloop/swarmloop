@@ -16,8 +16,6 @@ interface LandingRequest {
 /** What a queue gives the landing for its target branch: its readings and the writes that belong to the queue. */
 export interface LandingQueue {
   target(repo: string): MergeTarget;
-  /** Whether the target's own tip reading says the head is behind it. */
-  behind(request: LandingRequest, head: string): Promise<boolean>;
   /** Asks for a rebase of the run. Sent false: nothing new was sent, a wait with the note. */
   rebase(request: LandingRequest, head: string): Promise<{ sent: boolean; note: string }>;
   /** The host refused the merge of this head. */
@@ -124,7 +122,6 @@ export class MergeLanding {
     const facts: MergeFacts = {
       gate,
       repository: request.repo,
-      behind: await queue.behind(request, gate.head),
       target: queue.target(request.repo),
     };
     const decision = decideMerge(facts);

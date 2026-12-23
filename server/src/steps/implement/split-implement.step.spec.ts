@@ -21,6 +21,7 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { git } from '../../testing/runs.spec-helpers';
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
+import { handoffText } from '../shared/visits/handoff';
 import {
   FakeHost,
   FEATURE,
@@ -559,6 +560,9 @@ describe('split merge', () => {
     expect(built.rebased).toEqual([`${KEY}-a`]);
     expect(built.host.merges).toEqual([]);
     expect(await statuses(app)).toEqual({ a: 'running' });
+    expect((await tasksOf(app))[0]?.note).toBe('rebased onto the epic: the feature branch moved on');
+    const handoff = await app.app.get(DocumentRepository).latestBody(`${KEY}-a`, ARTIFACTS.handoff.kind);
+    expect(handoffText(handoff)).toContain('rebased onto the epic: the feature branch moved on');
 
     built.host.conflicts.delete(1);
     await pass(app);
@@ -709,24 +713,23 @@ describe('split merge', () => {
     expect(stored).toEqual(['']);
   });
 
-  it('rebases a task behind the feature branch and sets it running, and a later green task still merges', async () => {
+  it('lands a green task behind the new tip as it is, and rebases only the one the host reads as conflicting', async () => {
     const built = await mergeWorld();
     app = built.app;
-    await seedMergeParent(app, [task('a'), task('b')]);
+    await seedMergeParent(app, [task('a'), task('b'), task('c')]);
     await opened(app, built.host, 'a', { demo: 1 });
     await opened(app, built.host, 'b', { demo: 2 });
-    await finish(app, 'a');
-    await finish(app, 'b');
-    jest
-      .spyOn(app.app.get(SubtaskOps), 'behindTip')
-      .mockImplementation((_parent, run) => Promise.resolve(run.key === `${KEY}-a` ? 'feature-tip' : null));
+    await opened(app, built.host, 'c', { demo: 3 });
+    for (const id of ['a', 'b', 'c']) await finish(app, id);
+    built.host.conflicts.add(3);
 
     await pass(app);
 
-    expect(built.rebased).toEqual([`${KEY}-a`]);
-    expect(built.host.merges).toEqual([2]);
-    expect(await statuses(app)).toEqual({ a: 'running', b: 'merged' });
-    expect((await tasksOf(app))[0]?.note).toBe('rebased onto the epic: the feature branch moved on');
+    expect(built.host.merges).toEqual([1, 2]);
+    // Each merge moves the tip, so the conflicting task is moved onto each new tip; no other task is moved.
+    expect(new Set(built.rebased)).toEqual(new Set([`${KEY}-c`]));
+    expect(await statuses(app)).toEqual({ a: 'merged', b: 'merged', c: 'running' });
+    expect((await tasksOf(app))[2]?.note).toBe('rebased onto the epic after b merged');
   });
 
   it('closes the merge requests of the subtasks on a Replay at plan', async () => {

@@ -9,6 +9,10 @@ One merge rule (rule 7) with one queue per target branch:
   Both wait for a green `main`; a `main` with no CI counts as green: the code host reports no CI for the project (`ciEnabled`), or its CI never ran on the default branch.
   A `main` whose CI failed on an outage holds the merges as a wait with its next try while its jobs are re-run, and as a red `main` only when its re-runs run out ([backlog](backlog.md)).
 
+Swarmloop adds no reading of "behind" of its own.
+A request is rebased only when the host reads it as behind or conflicting, or refuses its merge as a conflict, in both queues.
+A green part that the host can merge lands on its epic's branch as its own gates judged it, and the epic's own gates judge the parts together before it lands on `main`.
+
 Every merge stores the files it changed, as the run's `merged_files` document, before its merge is recorded, so what a merged task changed outside its plan is read from its whole merge.
 The files are the run's own change, from the base tip it records ([base moves and conflicts](base-moves-and-conflicts.md), `runs.base_tips`) to the head that landed, the same for a squash, a rebase and a merge commit, and whether swarmloop or the host made the merge.
 
