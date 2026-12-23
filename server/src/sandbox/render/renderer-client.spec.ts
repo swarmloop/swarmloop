@@ -100,8 +100,11 @@ function fakeBrowser(options: FakeOptions = {}) {
     evaluate: () => Promise.resolve(options.faces ?? []),
     waitForFunction: (script: { name: string }) => {
       const timedOut = Object.assign(new Error('Timeout 15000ms exceeded'), { name: 'TimeoutError' });
-      if (script.name !== 'nothingBusy') {
+      if (script.name === 'landmarksStill') {
         return options.layoutMoves ? Promise.reject(timedOut) : Promise.resolve();
+      }
+      if (script.name !== 'nothingBusy') {
+        return Promise.resolve();
       }
       seen.events.push('waited for loading to end');
       return options.stillLoading ? Promise.reject(timedOut) : Promise.resolve();

@@ -1,4 +1,6 @@
 import { landmarksStill, layoutFailure } from './landmark-boxes';
+import { startBudget } from './wait-budget';
+import { waitingPage } from './waiting-page.spec-helpers';
 
 const SIZE = { width: 1440, height: 900 };
 
@@ -32,6 +34,26 @@ describe('layoutFailure', () => {
   it('does not call a lost browser a moving layout', async () => {
     const page = { waitForFunction: () => Promise.reject(new Error('Target closed')) };
     await expect(layoutFailure(page, SIZE)).rejects.toThrow('Target closed');
+  });
+});
+
+describe('layoutFailure within a budget', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('gives the layout line after what the budget has left', async () => {
+    const budget = startBudget(15_000);
+    jest.advanceTimersByTime(12_000);
+    const page = waitingPage({ landmarksStill: Infinity });
+    const started = performance.now();
+    expect(await layoutFailure(page, SIZE, budget)).toBe("the page's layout still moves after 15 s at 1440x900");
+    expect(page.timeouts).toEqual([3_000]);
+    expect(performance.now() - started).toBe(3_000);
   });
 });
 

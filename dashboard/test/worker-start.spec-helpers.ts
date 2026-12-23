@@ -26,21 +26,28 @@ interface WindowSize {
 }
 
 /**
- * Sends the page a size. In a failed check the page reported 390x844 before its `goto` and 1280x720 after it, and kept
- * that until the test ended: a navigation can take the size off the page, and Playwright sends a size only when it
- * differs from the last one it sent, so the same size set again is not sent. So the size goes through a size beside it.
+ * Sends the page a size, once. In a failed check the page reported 390x844 before its `goto` and 1280x720 after it, and
+ * kept that until the test ended: a navigation can take the size off the page, and Playwright sends a size only when it
+ * differs from the last one it sent, so the same size set again is not sent. So when the size is the last one sent
+ * (`viewportSize`, which Playwright answers without a browser command), it goes through a size beside it; any other size
+ * is sent as it is, in one command.
  */
 async function sendSize(page: Page, size: WindowSize): Promise<void> {
-  await page.setViewportSize({ width: size.width + 1, height: size.height });
+  const last = page.viewportSize();
+  if (last?.width === size.width && last.height === size.height) {
+    await page.setViewportSize({ width: size.width + 1, height: size.height });
+  }
   await page.setViewportSize(size);
 }
 
+const READING_SIZE = "reading the page's size";
 const SENDING_SIZE = 'sending the size';
 const WAITING_FOR_REPORT = "waiting for the page's report of its size";
 
 /**
- * When gotoAtSize began to size a page again after its load, the stage it is in (sending the size until the browser has
- * answered the sent sizes, then waiting for the page's report of it) and when it was done (unset while it still is).
+ * When gotoAtSize began to size a page again after its load, the stage it is in (reading the page's size, then, only
+ * when the load took the size off the page, sending the size until the browser has answered it, then waiting for the
+ * page's report of it) and when it was done (unset while it still is).
  */
 interface SizingAfterNavigation {
   startedAt: number;
@@ -51,14 +58,23 @@ interface SizingAfterNavigation {
 const sizingsAfterNavigation = new WeakMap<Page, SizingAfterNavigation>();
 
 /**
- * Gives the page a size and returns only once the page itself reports it (see sendSize). The wait is on what the page
- * reports (`window.innerWidth` and `innerHeight`), which its layout and media queries follow, under Playwright's own limits.
- * The stage it stands in is kept in `sizing`, for the phase line of a test that runs out of time in it.
+ * Leaves the page reporting the size, with the commands it needs. It reads the page's own report (`window.innerWidth`
+ * and `innerHeight`, which its layout and media queries follow) once: a page that already reports the size is done, and
+ * nothing is sent. Only a page whose load took the size off it is sent the size (see sendSize), and then the wait is on
+ * what the page reports, under Playwright's own limits. The stage it stands in is kept in `sizing`, for the phase line of
+ * a test that runs out of time in it.
  */
 async function sizeWindow(page: Page, size: WindowSize, sizing: SizingAfterNavigation): Promise<void> {
-  await sendSize(page, size);
-  sizing.stage = WAITING_FOR_REPORT;
-  await page.waitForFunction(({ width, height }) => window.innerWidth === width && window.innerHeight === height, size);
+  const reported = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+  if (reported.width !== size.width || reported.height !== size.height) {
+    sizing.stage = SENDING_SIZE;
+    await sendSize(page, size);
+    sizing.stage = WAITING_FOR_REPORT;
+    await page.waitForFunction(
+      ({ width, height }) => window.innerWidth === width && window.innerHeight === height,
+      size,
+    );
+  }
   sizing.endedAt = performance.now();
 }
 
@@ -96,8 +112,8 @@ export function sizingBeforeNavigation(page: Page, now: number): { ms: number; f
  * Opens the url in a page of the given size. The size is sent before the page loads anything and the navigation goes
  * out without waiting for the page's report of it: that wait runs on the page's frames, which a busy machine can hold
  * back past the test's timeout before the navigation is even sent. The browser applies the sent size to the document it
- * loads. Once loaded, the size is sent again and the page's report awaited, because the load can take it off the page
- * (see sendSize). Every test that sets a size opens its page here.
+ * loads. Once loaded, the page's report is read, because the load can take the size off the page; only then is the size
+ * sent again and the page's report awaited (see sizeWindow). Every test that sets a size opens its page here.
  */
 export async function gotoAtSize(page: Page, url: string, size: WindowSize): Promise<void> {
   const sizing: { startedAt: number; endedAt?: number } = { startedAt: performance.now() };
@@ -105,7 +121,7 @@ export async function gotoAtSize(page: Page, url: string, size: WindowSize): Pro
   await sendSize(page, size);
   sizing.endedAt = performance.now();
   await page.goto(url);
-  const after: SizingAfterNavigation = { startedAt: performance.now(), stage: SENDING_SIZE };
+  const after: SizingAfterNavigation = { startedAt: performance.now(), stage: READING_SIZE };
   sizingsAfterNavigation.set(page, after);
   await sizeWindow(page, size, after);
 }

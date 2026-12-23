@@ -1,8 +1,9 @@
 import { answerFailures, type AnswerPage } from './answers';
-import { loadingFailure, type WaitingPage } from './busy-marks';
+import { BUSY_LIMIT_MS, loadingFailure, type WaitingPage } from './busy-marks';
 import { fontFailure, type FontPage } from './font-faces';
 import { layoutFailure } from './landmark-boxes';
 import type { PageSize } from './page-size';
+import { startBudget } from './wait-budget';
 
 /**
  * The part of a browser page the settled rule needs: its responses, its waits in the page and its fonts. The type is
@@ -19,25 +20,27 @@ interface PageCheck {
 /**
  * The one settled-page rule: the first reason the page is not settled, as its line, or null. An app page is judged by
  * its answers, its loading state, its fonts and its layout, in that order; the later checks do not run after a failure.
+ * The waits of one call share one budget of BUSY_LIMIT_MS, so the call reports within it whichever waits are slow.
  */
 export async function pageFailure(page: SettledPage, check: PageCheck = {}): Promise<string | null> {
   const { size, app = true } = check;
+  const budget = startBudget(BUSY_LIMIT_MS);
   if (!app) {
-    return fontFailure(page, size);
+    return fontFailure(page, size, budget);
   }
-  const answers = await answerFailures(page);
+  const answers = await answerFailures(page, budget);
   if (answers.length > 0) {
     return answers.join('\n');
   }
-  const loading = await loadingFailure(page, size);
+  const loading = await loadingFailure(page, size, budget);
   if (loading !== null) {
     return loading;
   }
-  const fonts = await fontFailure(page, size);
+  const fonts = await fontFailure(page, size, budget);
   if (fonts !== null) {
     return fonts;
   }
-  return layoutFailure(page, size);
+  return layoutFailure(page, size, budget);
 }
 
 /** Throws with the reason when the page is not settled. The browser tests call it after each navigation and action. */
