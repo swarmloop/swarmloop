@@ -2,15 +2,18 @@ import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { AppConfig } from '../config/env/env';
 import { RunQueriesService } from '../api/run-queries/run-queries.service';
+import type { PlanResult } from '../agent-result/definitions/plan/plan';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../history/backlog/chat.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
 import type { RunEntity } from '../history/entities';
 import type { FlowItem } from '../contract/api';
+import { AttachmentStore } from '../history/files/attachment-store';
 import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
 import { remoteProject } from '../integrations/code-host/remote-project';
 import type { StepName } from '../contract/steps/steps';
+import { ARTIFACTS } from '../steps/contract/artifacts';
 import { RunNames } from '../steps/shared/reports/run-names';
 import type {
   CapturePagesInput,
@@ -108,6 +111,12 @@ interface PictureWorld {
   run(runKey: string): Promise<RunEntity>;
   items(runKey: string): Promise<FlowItem[]>;
   tree(runKey: string): string;
+  /** The files the run holds in its attachments, sorted by name. */
+  attached(runKey: string): string[];
+  /** The plan result the run stored last, read as the plan step reads it. */
+  storedPlan(runKey: string): Promise<PlanResult>;
+  /** The renders the renderer made of the drawings of every run of the flow, in order. */
+  renders(): RenderDrawingInput[];
 }
 
 /**
@@ -237,6 +246,12 @@ export async function bootPictureFlow(
     run: async (runKey: string) => (await get(RunRepository).findRun(runKey))!,
     items: async (runKey: string) => (await get(RunQueriesService).flow(runKey)).items,
     tree: (runKey: string) => join(flow.app.root, 'worktrees', runKey, 'demo'),
+    attached: (runKey: string) => get(AttachmentStore).names(runKey),
+    async storedPlan(runKey: string): Promise<PlanResult> {
+      const body = await get(DocumentRepository).latestBody(runKey, ARTIFACTS.planResult.kind);
+      return ARTIFACTS.planResult.parse(body!);
+    },
+    renders: () => capture.inner?.drawingCalls ?? [],
   };
   return world;
 }

@@ -5,7 +5,7 @@ import type { AttachmentRef } from '../../../contract/documents/attachments';
 import type { RunImageView } from '../../../contract/documents/run-files';
 import type { RunEntity } from '../../../history/entities';
 import type { SubtaskOps } from '../../shared/subtasks/subtask-ops';
-import type { DrawnPicture } from '../drawings/draw';
+import type { DrawnPicture } from './draw';
 
 /** What the plan step asks of a drawn picture: the question to put, one way for every approver. */
 export function approvalQuestion(drawing: PlanDrawing): string {

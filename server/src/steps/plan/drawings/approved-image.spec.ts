@@ -1,6 +1,6 @@
 import type { PlanResult } from '../../../agent-result/definitions/plan/plan';
 import type { ScreensConfig } from '../../../environment/image/manifest-types';
-import { PART_RUN, looksDepsIn } from '../drawings/drawings.spec-helpers';
+import { PART_RUN, looksDepsIn } from './drawings.spec-helpers';
 import { looksErrors } from './approved-image';
 
 const SCREENS = {
@@ -75,6 +75,30 @@ describe('looksErrors', () => {
     const both = { ...SCREENS, schemes: ['light', 'dark'] } as ScreensConfig;
     const look = { page: 'settings', picture: '/work/brief/attachments/own.png', scheme: 'dark' as const };
     expect(await looksErrors(result({ approvedLooks: [look] }), PART_RUN, setup(), both)).toEqual([]);
+  });
+
+  it('accepts a page the screens lack when the plan items add the environment file, and refuses it otherwise', async () => {
+    const picture = '/work/brief/attachments/own.png';
+    const look = { page: 'billing', picture, scheme: 'light' as const };
+    const adding = result({
+      plan: ['Add the page - files: .swarmloop.json - proof: a.spec.ts'],
+      approvedLooks: [look],
+    });
+    expect(await looksErrors(adding, PART_RUN, setup(), SCREENS)).toEqual([]);
+    expect(await looksErrors(result({ approvedLooks: [look] }), PART_RUN, setup(), SCREENS)).toEqual([
+      "approvedLooks: billing is not a page of the project's screens (backlogs, settings)",
+    ]);
+  });
+
+  it('refuses a width or a height given alone, and accepts a width and a height together', async () => {
+    const picture = '/work/brief/attachments/own.png';
+    const looks = [
+      { page: 'settings', picture, scheme: 'light' as const, width: 1440 },
+      { page: 'backlogs', picture, scheme: 'light' as const, height: 900 },
+      { page: 'settings', picture, scheme: 'light' as const, width: 1440, height: 900 },
+    ];
+    const alone = `approvedLooks: ${picture} gives a width or a height alone; give both, or neither`;
+    expect(await looksErrors(result({ approvedLooks: looks }), PART_RUN, setup(), SCREENS)).toEqual([alone, alone]);
   });
 
   it('asks nothing of a plan that names no look', async () => {

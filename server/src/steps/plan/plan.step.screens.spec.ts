@@ -5,7 +5,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { RunEntity } from '../../history/entities';
 import { AttachmentStore } from '../../history/files/attachment-store';
-import { imagesDir } from '../../history/files/run-paths';
+import { attachmentsDir, imagesDir } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import type { AgentRunInput } from '../../agent/run/runner';
@@ -102,6 +102,7 @@ describe('plan step in a project with screens', () => {
         capture,
         tree,
         imagesRoot: imagesDir(new AppConfig(testEnv({ SWARMLOOP_ROOT: root })), 'PROJ-50'),
+        attachmentsRoot: attachmentsDir(new AppConfig(testEnv({ SWARMLOOP_ROOT: root })), 'PROJ-50'),
         pages: pages === null ? null : (JSON.parse(pages) as string[]),
         stored: stored === null ? null : ARTIFACTS.planResult.parse(stored),
         calls: agent.mock.calls.map((call) => call[0] as AgentRunInput),
@@ -150,6 +151,7 @@ describe('plan step in a project with screens', () => {
     expect(prompt).toContain('## Screens');
     expect(planned.capture.pageCalls).toEqual([expect.objectContaining({ pages: ['overview'], round: 'baseline' })]);
     expect(planned.stored?.drawings).toBeUndefined();
+    expect(planned.stored?.approvedLooks).toBeUndefined();
   });
 
   it('tells the agent in the same launch what a drawing that failed to render logged', async () => {
@@ -160,6 +162,55 @@ describe('plan step in a project with screens', () => {
     expect(planned.calls[1].prompt).toContain('font "Plex" did not load');
     expect(planned.capture.drawingCalls).toHaveLength(1);
     expect(planned.run?.currentStep).toBe('plan-improve');
+  });
+
+  it('names its drawn picture as an approved look of the run, and copies its render into the attachments', async () => {
+    const drawn = planBlock(['draw it - files: dashboard/overview/a.tsx'], { drawings: [OVERVIEW] });
+    const planned = await planWith([drawn, plain], { checked: ['overview'] });
+    expect(planned.stored?.approvedLooks).toEqual([
+      {
+        page: 'overview',
+        picture: '/work/brief/attachments/drawn-overview-20x10-light.png',
+        scheme: 'light',
+        width: 20,
+        height: 10,
+      },
+    ]);
+    expect(readdirSync(planned.attachmentsRoot)).toEqual(['drawn-overview-20x10-light.png']);
+  });
+
+  it("stores the person's approved look first, and the drawn look of another page after it", async () => {
+    const manifest = JSON.stringify({
+      version: 1,
+      image: 'node:22',
+      screens: {
+        serve: 'npm start',
+        url: 'http://localhost:3000',
+        pages: [
+          { name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] },
+          { name: 'settings', path: '/settings', sizes: [{ width: 20, height: 10 }] },
+        ],
+      },
+      design: { approval: 'agent' },
+    });
+    const person = { page: 'overview', picture: '/work/brief/attachments/look.png', scheme: 'light' as const };
+    const drawnSettings = { page: 'settings', html: '<html>Settings</html>' };
+    const both = planBlock(['rework it - files: dashboard/overview/a.tsx'], {
+      approvedLooks: [person],
+      drawings: [drawnSettings],
+    });
+    const planned = await planWith(both, { manifest, checked: ['overview', 'settings'], attached: 'look.png' });
+    expect(planned.stored?.approvedLooks).toEqual([
+      person,
+      {
+        page: 'settings',
+        picture: '/work/brief/attachments/drawn-settings-20x10-light.png',
+        scheme: 'light',
+        width: 20,
+        height: 10,
+      },
+    ]);
+    expect(readdirSync(planned.attachmentsRoot)).toEqual(['drawn-settings-20x10-light.png', 'look.png']);
   });
 
   it('refuses a drawing of a page the brief does not name, and draws and captures nothing of it', async () => {
