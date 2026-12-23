@@ -91,6 +91,10 @@ Each check takes the cores it names: `cores` in its entry, four when it names no
 A command starts when its cores are free among Docker's CPUs and fewer than `CHECKS_PARALLEL` commands run, and its container gets those cores as its own.
 The checks never hold more cores than Docker has.
 A browser check's place also holds `browserCores` (two when it names none) for its browser on the renderer, for as long as the check runs, so no other check takes them and no agent or setup that starts meanwhile is given them; one that already runs keeps its cores at its lower weight.
+The renderer's browser runs on the cores the running browser checks hold, set before the check's browser work starts and given back when it ends, and on all of Docker's cores when none is held.
+A screens capture holds no place and renders on the renderer's cores as they are.
+A capture that runs while a browser check holds cores renders on those cores, which on 8 CPUs with the default 4 + 2 cores is 2 of 8, since only one such check fits at a time, instead of all of Docker's cores.
+With no browser check running it has all of them.
 Agents and setup otherwise take a share of the cores in turns, and use cores only after the checks by their lower weight.
 Commands that wait for a check place are served first for a run that fixes main (its `fixes_main` is set), then by the age of their run, the oldest first (its createdAt, then its key), then by arrival.
 Every checks step of a run keeps that place: a relaunch, a return from implement and a step after a server restart.

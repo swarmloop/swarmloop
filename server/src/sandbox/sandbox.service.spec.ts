@@ -193,14 +193,59 @@ describe('SandboxService memory cap', () => {
       const sandbox = service(eight);
       await sandbox.machine();
       const agent = () => sandbox.spawn(launch('implement', { project: { ...projectLaunch, shell: undefined } }));
-      const release = sandbox.holdCores([4, 5]);
+      const release = await sandbox.holdCores([4, 5]);
       await agent();
       await agent();
-      release();
-      release();
+      await release();
+      await release();
       await agent();
       await agent();
       expect(runs.map(cores)).toEqual(['0-3', '0-1,6-7', '0-3', '4-7']);
+    });
+
+    it('runs the renderer on the held cores while they are held and on all cores after the release', async () => {
+      const sandbox = new SandboxService(new AppConfig(testEnv({ RESERVE_MEMORY_GB: 1 })));
+      const updates: string[][] = [];
+      sandbox.useDocker(async (args) => {
+        if (args[0] === 'info') return eight();
+        if (args[0] === 'network') {
+          return JSON.stringify({ rendererid: { Name: 'swarmloop-renderer-1', IPv4Address: '198.19.0.3/24' } });
+        }
+        updates.push(args);
+        return '';
+      });
+      await sandbox.machine();
+      const release = await sandbox.holdCores([4, 5]);
+      expect(updates).toEqual([['update', '--cpuset-cpus', '4-5', 'rendererid']]);
+      await release();
+      expect(updates.slice(1)).toEqual([['update', '--cpuset-cpus', '0-7', 'rendererid']]);
+    });
+
+    it('puts the renderer back on all cores when the server starts', async () => {
+      const sandbox = new SandboxService(new AppConfig(testEnv({ RESERVE_MEMORY_GB: 1 })));
+      let renderer = '4-5';
+      sandbox.useDocker(async (args) => {
+        if (args[0] === 'info') return eight();
+        if (args[0] === 'network') {
+          return JSON.stringify({ rendererid: { Name: 'swarmloop-renderer-1', IPv4Address: '198.19.0.3/24' } });
+        }
+        renderer = args[2] ?? '';
+        return '';
+      });
+      await sandbox.onApplicationBootstrap();
+      expect(renderer).toBe('0-7');
+    });
+
+    it('writes no renderer cores when the server starts and docker does not answer', async () => {
+      const sandbox = new SandboxService(new AppConfig(testEnv({ RESERVE_MEMORY_GB: 1 })));
+      const updates: string[][] = [];
+      sandbox.useDocker(async (args) => {
+        if (args[0] === 'info') throw new Error('down');
+        if (args[0] !== 'network') updates.push(args);
+        return JSON.stringify({ rendererid: { Name: 'swarmloop-renderer-1', IPv4Address: '198.19.0.3/24' } });
+      });
+      await expect(sandbox.onApplicationBootstrap()).resolves.toBeUndefined();
+      expect(updates).toEqual([]);
     });
 
     it('gives agents in a project image a slice each, in turns over all the cores', async () => {

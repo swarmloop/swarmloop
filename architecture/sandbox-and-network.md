@@ -28,6 +28,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **The renderer.**
   Every picture is drawn by one container, `renderer`: the official Playwright image pinned to one version, whose only fonts are a pinned fallback set, running one long-lived headless Chromium.
   Steps attach to its CDP endpoint (`RENDERER_CDP_URL`) with `playwright-core` of the same version, through `RendererClient` in `sandbox/render/`; no other code starts a browser.
+  While browser checks hold cores, the renderer container runs on those cores (`docker update --cpuset-cpus`, by `RendererCores`), and on all of Docker's cores otherwise.
+  When the server starts, and whenever a check that held cores ends (it passes, fails, its command or the renderer goes away), the renderer's set is written again from what the checks hold now, all of Docker's cores when none hold any.
   It holds no credentials and no secret in its environment.
   It lives on `swarmloop-render`, an internal network with only the server (CDP is reachable from the server alone) and the egress proxy, so it cannot reach the server's API, another run or any other host.
   Chromium sends every request through the proxy, with no bypass list and WebRTC off.

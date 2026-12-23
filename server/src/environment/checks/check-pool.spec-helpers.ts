@@ -1,0 +1,164 @@
+import { EventEmitter } from 'events';
+import { mkdtempSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { PassThrough } from 'stream';
+import { FakeClock } from '../../core/fake-clock.spec-helpers';
+import type { CheckCommandEntity, RunEntity } from '../../history/entities';
+import type { ContainerGate } from '../../sandbox/containers/container-gate';
+import { heldSpawn } from '../../sandbox/containers/container-gate.spec-helpers';
+import type { SandboxLaunch } from '../../sandbox/launch/launch';
+import { CheckPool } from './check-pool';
+import type { CheckedRepo, EnvironmentInput } from '../project/types';
+import type { CheckEntry } from '../image/manifest-types';
+import type { BrowserRunner } from './browser/check-run';
+import type { LiveHub } from '../../live/live.hub';
+import { AppConfig } from '../../config/env/env';
+import { testEnv } from '../../config/env/env.spec-helpers';
+import { SandboxService } from '../../sandbox/sandbox.service';
+
+const GB = 1024 ** 3;
+
+/**
+ * The real sandbox hold code on a docker fake: 8 CPUs, and a renderer at its address on the render network that starts on
+ * all of them. `written` lists every cpuset the renderer was given, `current()` is the one it runs on, and `changed()`
+ * resolves at the next write.
+ */
+export async function rendererSandbox() {
+  const sandbox = new SandboxService(new AppConfig(testEnv({ RESERVE_MEMORY_GB: 1 })));
+  const written: string[] = [];
+  const waiting: (() => void)[] = [];
+  sandbox.useDocker(async (args) => {
+    if (args[0] === 'info') return `8 ${3 * GB}`;
+    if (args[0] === 'network') {
+      return JSON.stringify({ rendererid: { Name: 'swarmloop-renderer-1', IPv4Address: '198.19.0.3/24' } });
+    }
+    written.push(args[2] ?? '');
+    waiting.splice(0).forEach((resolve) => resolve());
+    return '';
+  });
+  await sandbox.machine();
+  return {
+    sandbox,
+    written,
+    current: () => written.at(-1) ?? '0-7',
+    changed: () => new Promise<void>((resolve) => waiting.push(resolve)),
+  };
+}
+
+export function setup(options: {
+  exits: (command: string, launch: SandboxLaunch, attempt: number) => number;
+  /** The fixed memory cap every container of the fake sandbox carries. */
+  cap?: number;
+  halted?: () => boolean;
+  /** The Stop intent the line reads when a command asks for a place. */
+  stopped?: (key: string) => boolean;
+  live?: LiveHub;
+  /** The CHECKS_PARALLEL value, read each time a command asks for a place. */
+  limit?: { value: number };
+  /** How far the fake clock moves each time a container ends. */
+  tick?: number;
+  /** Wraps the fake spawn the way the real sandbox holds a container while the gate is paused. */
+  gate?: ContainerGate;
+  readCores?: () => Promise<{ cpus: number } | undefined>;
+  /** Holds the cores of a browser check's browser, as the sandbox does. */
+  holdCores?: (cores: number[]) => Promise<() => Promise<void>>;
+  /** Keeps a command running until it resolves, so a spec orders which place frees first. */
+  holdClose?: (launch: SandboxLaunch) => Promise<void> | undefined;
+  /** Runs a browser check, as the environment does with the renderer. */
+  browser?: BrowserRunner;
+}) {
+  const root = mkdtempSync(join(tmpdir(), 'swarmloop-pool-'));
+  const spawned: SandboxLaunch[] = [];
+  const attempts = new Map<string, number>();
+  const alive = { now: 0, max: 0 };
+  const sandbox = {
+    stats: jest.fn().mockResolvedValue({ cpuPercent: 5, rssBytes: 1024 }),
+    kill: jest.fn().mockResolvedValue(undefined),
+    spawn: jest.fn((launch: SandboxLaunch) => {
+      spawned.push(launch);
+      const command = launch.project?.shell ?? '';
+      const attempt = (attempts.get(command) ?? 0) + 1;
+      attempts.set(command, attempt);
+      alive.now += 1;
+      alive.max = Math.max(alive.max, alive.now);
+      const child = Object.assign(new EventEmitter(), {
+        stdout: new PassThrough(),
+        stderr: new PassThrough(),
+        containerName: 'swarmloop-pool',
+        memoryCapBytes: options.cap ?? 4 * GB,
+      });
+      setImmediate(() => {
+        child.stdout.write(`output of ${command} #${attempt}\n`);
+        setImmediate(() => {
+          void Promise.resolve(options.holdClose?.(launch)).then(() => {
+            alive.now -= 1;
+            clock.advance(options.tick ?? 0);
+            child.emit('close', options.exits(command, launch, attempt));
+          });
+        });
+      });
+      return Promise.resolve(child);
+    }),
+  };
+  if (options.gate) {
+    const inner = sandbox.spawn;
+    sandbox.spawn = jest.fn(
+      heldSpawn(options.gate, inner as unknown as Parameters<typeof heldSpawn>[1]),
+    ) as unknown as typeof inner;
+  }
+  const stored: { kind: string; body: string }[] = [];
+  const documents = {
+    putDocument: jest.fn((_run: RunEntity, kind: string, body: string) => {
+      stored.push({ kind, body });
+      return Promise.resolve();
+    }),
+  };
+  const commands = { save: jest.fn((row: CheckCommandEntity) => Promise.resolve(row)) };
+  const clock = new FakeClock();
+  const logs: { key: string; step: string; command?: number; body?: string }[] = [];
+  const limit = options.limit ?? { value: 2 };
+  const live = options.live ?? {
+    changed: () => undefined,
+    log: (entry: (typeof logs)[number]) => void logs.push(entry),
+  };
+  const pool = new CheckPool({
+    checksParallel: () => limit.value,
+    readCores: options.readCores,
+    holdCores: options.holdCores,
+    halted: options.stopped,
+    clock,
+    documents,
+    commands,
+    live,
+    browser: options.browser,
+    shell: () => ({
+      root,
+      clock,
+      sandbox: sandbox as unknown as ReturnType<ConstructorParameters<typeof CheckPool>[0]['shell']>['sandbox'],
+      halted: options.halted,
+      ...(options.gate ? { live } : {}),
+    }),
+  });
+  const inputOf = (key: string, createdAt = '2026-01-01T00:00:00.000Z', fixesMain: string | null = null) =>
+    ({
+      run: { key, createdAt, fixesMain } as RunEntity,
+      key,
+      step: 'checks',
+      mounts: [],
+      runtime: 'codex' as const,
+    }) as EnvironmentInput;
+  const input = inputOf('r1');
+  const repoOf = (names: string[], checks: CheckEntry[] = names): CheckedRepo => {
+    const rows = names.map((name, index) => ({ commandIndex: index, command: name, name }) as CheckCommandEntity);
+    return {
+      mount: { hostPath: join(root, 'repo'), containerPath: '/work' },
+      prepared: { launch: { image: 'img' }, record: { repo: 'repo', config: { checks } } },
+      fingerprint: 'f',
+      rows,
+      results: [],
+    } as unknown as CheckedRepo;
+  };
+  const checkDocuments = () => stored.filter((item) => item.kind === 'checks').map((item) => JSON.parse(item.body));
+  return { pool, input, inputOf, repoOf, spawned, checkDocuments, alive, logs };
+}

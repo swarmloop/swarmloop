@@ -1,21 +1,12 @@
-import { EventEmitter } from 'events';
-import { mkdtempSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
-import { PassThrough } from 'stream';
-import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import type { CheckCommandEntity, RunEntity } from '../../history/entities';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
-import { heldSpawn } from '../../sandbox/containers/container-gate.spec-helpers';
 import { SERVER_PAUSE_NOTE } from '../../contract/states/server-pause';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
-import { CheckPool, ChecksStopped } from './check-pool';
-import type { CheckedRepo, EnvironmentInput } from '../project/types';
-import type { CheckEntry } from '../image/manifest-types';
+import { ChecksStopped } from './check-pool';
 import type { BrowserRunner } from './browser/check-run';
 import { LiveHub } from '../../live/live.hub';
 import { RequiredCheckFailed } from '../project/environments';
+import { setup } from './check-pool.spec-helpers';
 
 // The folder work is real file I/O, which these specs' counted turns of the event loop do not wait for.
 jest.mock('../../sandbox/mounts/run-tmp', () => ({
@@ -24,123 +15,6 @@ jest.mock('../../sandbox/mounts/run-tmp', () => ({
 }));
 
 const GB = 1024 ** 3;
-
-function setup(options: {
-  exits: (command: string, launch: SandboxLaunch, attempt: number) => number;
-  /** The fixed memory cap every container of the fake sandbox carries. */
-  cap?: number;
-  halted?: () => boolean;
-  /** The Stop intent the line reads when a command asks for a place. */
-  stopped?: (key: string) => boolean;
-  live?: LiveHub;
-  /** The CHECKS_PARALLEL value, read each time a command asks for a place. */
-  limit?: { value: number };
-  /** How far the fake clock moves each time a container ends. */
-  tick?: number;
-  /** Wraps the fake spawn the way the real sandbox holds a container while the gate is paused. */
-  gate?: ContainerGate;
-  readCores?: () => Promise<{ cpus: number } | undefined>;
-  /** Holds the cores of a browser check's browser, as the sandbox does. */
-  holdCores?: (cores: number[]) => () => void;
-  /** Keeps a command running until it resolves, so a spec orders which place frees first. */
-  holdClose?: (launch: SandboxLaunch) => Promise<void> | undefined;
-  /** Runs a browser check, as the environment does with the renderer. */
-  browser?: BrowserRunner;
-}) {
-  const root = mkdtempSync(join(tmpdir(), 'swarmloop-pool-'));
-  const spawned: SandboxLaunch[] = [];
-  const attempts = new Map<string, number>();
-  const alive = { now: 0, max: 0 };
-  const sandbox = {
-    stats: jest.fn().mockResolvedValue({ cpuPercent: 5, rssBytes: 1024 }),
-    kill: jest.fn().mockResolvedValue(undefined),
-    spawn: jest.fn((launch: SandboxLaunch) => {
-      spawned.push(launch);
-      const command = launch.project?.shell ?? '';
-      const attempt = (attempts.get(command) ?? 0) + 1;
-      attempts.set(command, attempt);
-      alive.now += 1;
-      alive.max = Math.max(alive.max, alive.now);
-      const child = Object.assign(new EventEmitter(), {
-        stdout: new PassThrough(),
-        stderr: new PassThrough(),
-        containerName: 'swarmloop-pool',
-        memoryCapBytes: options.cap ?? 4 * GB,
-      });
-      setImmediate(() => {
-        child.stdout.write(`output of ${command} #${attempt}\n`);
-        setImmediate(() => {
-          void Promise.resolve(options.holdClose?.(launch)).then(() => {
-            alive.now -= 1;
-            clock.advance(options.tick ?? 0);
-            child.emit('close', options.exits(command, launch, attempt));
-          });
-        });
-      });
-      return Promise.resolve(child);
-    }),
-  };
-  if (options.gate) {
-    const inner = sandbox.spawn;
-    sandbox.spawn = jest.fn(
-      heldSpawn(options.gate, inner as unknown as Parameters<typeof heldSpawn>[1]),
-    ) as unknown as typeof inner;
-  }
-  const stored: { kind: string; body: string }[] = [];
-  const documents = {
-    putDocument: jest.fn((_run: RunEntity, kind: string, body: string) => {
-      stored.push({ kind, body });
-      return Promise.resolve();
-    }),
-  };
-  const commands = { save: jest.fn((row: CheckCommandEntity) => Promise.resolve(row)) };
-  const clock = new FakeClock();
-  const logs: { key: string; step: string; command?: number; body?: string }[] = [];
-  const limit = options.limit ?? { value: 2 };
-  const live = options.live ?? {
-    changed: () => undefined,
-    log: (entry: (typeof logs)[number]) => void logs.push(entry),
-  };
-  const pool = new CheckPool({
-    checksParallel: () => limit.value,
-    readCores: options.readCores,
-    holdCores: options.holdCores,
-    halted: options.stopped,
-    clock,
-    documents,
-    commands,
-    live,
-    browser: options.browser,
-    shell: () => ({
-      root,
-      clock,
-      sandbox: sandbox as unknown as ReturnType<ConstructorParameters<typeof CheckPool>[0]['shell']>['sandbox'],
-      halted: options.halted,
-      ...(options.gate ? { live } : {}),
-    }),
-  });
-  const inputOf = (key: string, createdAt = '2026-01-01T00:00:00.000Z', fixesMain: string | null = null) =>
-    ({
-      run: { key, createdAt, fixesMain } as RunEntity,
-      key,
-      step: 'checks',
-      mounts: [],
-      runtime: 'codex' as const,
-    }) as EnvironmentInput;
-  const input = inputOf('r1');
-  const repoOf = (names: string[], checks: CheckEntry[] = names): CheckedRepo => {
-    const rows = names.map((name, index) => ({ commandIndex: index, command: name, name }) as CheckCommandEntity);
-    return {
-      mount: { hostPath: join(root, 'repo'), containerPath: '/work' },
-      prepared: { launch: { image: 'img' }, record: { repo: 'repo', config: { checks } } },
-      fingerprint: 'f',
-      rows,
-      results: [],
-    } as unknown as CheckedRepo;
-  };
-  const checkDocuments = () => stored.filter((item) => item.kind === 'checks').map((item) => JSON.parse(item.body));
-  return { pool, input, inputOf, repoOf, spawned, checkDocuments, alive, logs };
-}
 
 const killedFirst = (name: string) => (command: string, _launch: SandboxLaunch, attempt: number) =>
   command === name && attempt === 1 ? 137 : 0;
@@ -419,110 +293,6 @@ describe('CheckPool', () => {
     expect(seen).toEqual(['check:r1:checks:undefined', 'check:r1:checks:running', 'check:r1:checks:passed']);
   });
 
-  describe('the cores of a check', () => {
-    const eight = async () => ({ cpus: 8 });
-    const e2e = { run: 'npx e2e run', browser: true, artifacts: 'shots', cores: 2, browserCores: 2 };
-    /** A fake sandbox that keeps the cores a browser holds, as MachineLimits does. */
-    const holds = () => {
-      const held = new Set<number>();
-      const events: string[] = [];
-      return {
-        held,
-        events,
-        holdCores: (cores: number[]) => {
-          cores.forEach((core) => held.add(core));
-          events.push(`hold ${cores.join(',')}`);
-          return () => {
-            cores.forEach((core) => held.delete(core));
-            events.push(`release ${cores.join(',')}`);
-          };
-        },
-      };
-    };
-
-    it('runs a check that names no cores on four cores, and one that names cores on those', async () => {
-      const { pool, input, repoOf, spawned } = setup({ exits: () => 0, readCores: eight, limit: { value: 1 } });
-      const repo = repoOf(
-        ['npm test', 'node a.js', 'node b.js'],
-        ['npm test', { run: 'node a.js', cores: 1 }, { run: 'node b.js', cores: 12 }],
-      );
-      await pool.runAll(input, 'a1', [repo]);
-      const byCommand = Object.fromEntries(spawned.map((launch) => [launch.project?.shell, launch.cpuSlice]));
-      expect(byCommand).toEqual({
-        'npm test': { cores: [0, 1, 2, 3] },
-        'node a.js': { cores: [0] },
-        'node b.js': { cores: [0, 1, 2, 3, 4, 5, 6, 7] },
-      });
-    });
-
-    it('holds the browser cores of a browser check until it ends and gives its command the others', async () => {
-      const sandbox = holds();
-      const seen: { held: number[]; events: string[] }[] = [];
-      const browser: BrowserRunner = async (_input, _repo, _entry, run) => {
-        const outcome = await run({ network: 'swarmloop-check-r1-1', env: [] });
-        seen.push({ held: [...sandbox.held], events: [...sandbox.events] });
-        return outcome;
-      };
-      const { pool, input, repoOf, spawned } = setup({
-        exits: () => 0,
-        readCores: eight,
-        holdCores: sandbox.holdCores,
-        browser,
-      });
-      await pool.runAll(input, 'a1', [repoOf(['npx e2e run'], [e2e])]);
-      expect(spawned[0]?.cpuSlice).toEqual({ cores: [0, 1] });
-      expect(seen).toEqual([{ held: [2, 3], events: ['hold 2,3'] }]);
-      expect(sandbox.events).toEqual(['hold 2,3', 'release 2,3']);
-    });
-
-    it('releases the browser cores when the browser check fails', async () => {
-      const sandbox = holds();
-      const browser: BrowserRunner = () => Promise.reject(new Error('serve failed'));
-      const { pool, input, repoOf } = setup({
-        exits: () => 0,
-        readCores: eight,
-        holdCores: sandbox.holdCores,
-        browser,
-      });
-      await expect(pool.runAll(input, 'a1', [repoOf(['npx e2e run'], [e2e])])).rejects.toThrow('serve failed');
-      expect(sandbox.events).toEqual(['hold 2,3', 'release 2,3']);
-    });
-
-    it('shares eight CPUs between two runs in turn, never above CHECKS_PARALLEL, with the browser cores held to its end', async () => {
-      const sandbox = holds();
-      let finishBrowser: () => void = () => undefined;
-      const browserDone = new Promise<void>((resolve) => (finishBrowser = resolve));
-      const browser: BrowserRunner = async (_input, _repo, _entry, run) => {
-        const outcome = await run({ network: 'swarmloop-check-r2-1', env: [] });
-        const during = [...sandbox.held];
-        finishBrowser();
-        return Object.assign(outcome, { tail: JSON.stringify(during) });
-      };
-      const { pool, inputOf, repoOf, spawned, alive } = setup({
-        exits: () => 0,
-        readCores: eight,
-        holdCores: sandbox.holdCores,
-        browser,
-        limit: { value: 3 },
-        holdClose: (launch) => (['a', 'b'].includes(launch.project?.shell ?? '') ? browserDone : undefined),
-      });
-      const small = repoOf(
-        ['a', 'b'],
-        [
-          { run: 'a', cores: 1 },
-          { run: 'b', cores: 2 },
-        ],
-      );
-      const big = repoOf(['c', 'npx e2e run'], ['c', { ...e2e, cores: 1, browserCores: 3 }]);
-      await Promise.all([pool.runAll(inputOf('r1'), 'a1', [small]), pool.runAll(inputOf('r2'), 'a2', [big])]);
-      const cores = Object.fromEntries(spawned.map((launch) => [launch.project?.shell, launch.cpuSlice?.cores]));
-      expect(cores).toEqual({ a: [0], b: [1, 2], c: [3, 4, 5, 6], 'npx e2e run': [3] });
-      expect(big.results[1]?.tail).toContain('[4,5,6]');
-      expect(sandbox.events).toEqual(['hold 4,5,6', 'release 4,5,6']);
-      expect(alive.max).toBeLessThanOrEqual(3);
-    });
-  });
-
   describe('a browser check', () => {
     const e2e = { run: 'npx e2e run', browser: true, artifacts: 'shots' };
 
@@ -670,7 +440,7 @@ describe('CheckPool', () => {
           exits: () => 0,
           limit: { value: 3 },
           readCores: async () => ({ cpus }),
-          holdCores: () => () => undefined,
+          holdCores: async () => async () => undefined,
           browser,
           holdClose: (launch) => {
             if (launch.project?.shell === 'b2') secondStarted();
