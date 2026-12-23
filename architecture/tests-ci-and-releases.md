@@ -11,7 +11,12 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Without `DATABASE_HOST` the Jest global setup starts a private cluster; CI runs a `postgres` service for `server-test` and `server-test-seeds`.
 - **Whole-flow specs** boot the real application with the shipped defaults and assert the flow invariants after every tick.
 - **Golden traces** record the exact behaviour of the main flows and change only when a task names that behaviour change.
-- **CI** is one workflow with the same commands as the checks, and it runs every server and dashboard test in full; the checks step runs only the dashboard's Playwright tests, through swarmloop's own browser check ([checks and the project environment](checks-and-the-project-environment.md)).
+- **CI** is one workflow with the same commands as the checks.
+  A pull request into the default branch and a push to it run every job and every server and dashboard test in full, with the seeds.
+  A pull request into another branch runs `dashboard-test` and `docker` only when it changes their files, and `server-test` and `server-test-seeds` only for the specs related to its changed `.ts` files under `server/`.
+  It runs the whole server suite when it changes a file that is not a `.ts` file under `server/`, under `dashboard/` or in the `docs` list, and no server spec when it changes no such file.
+  A job skipped this way reads green.
+  The checks step runs only the dashboard's Playwright tests, through swarmloop's own browser check ([checks and the project environment](checks-and-the-project-environment.md)).
 - **The dashboard's own browser test** (`*.browser.test.ts`, run by `npm run test:browser`) runs in the `dashboard-test` job, against the renderer, built from `docker/renderer` and started in that job, attached over CDP.
   Vitest excludes it.
   A run's checks also run it, on the renderer of the run, as swarmloop's own browser check.

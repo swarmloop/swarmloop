@@ -6,7 +6,7 @@ import type { LiveHub } from '../../live/live.hub';
 import { git } from '../../git/git';
 import { checkNames } from './check-names';
 import { checkRun } from '../project/config';
-import type { CheckEntry, EnvironmentConfig } from '../image/manifest-types';
+import type { CheckEntry } from '../image/manifest-types';
 import { readPasses, type CommandPass, type VisitStart } from './check-passes';
 import type { EnvironmentInput, EnvironmentRecord, FailedCommand, PreparedEnvironment } from '../project/types';
 
@@ -23,44 +23,11 @@ function pathsOf(entry: CheckEntry): string[] | undefined {
 }
 
 /**
- * The pathspec that leaves out every `paths` list and every `docs` entry: what it selects lies outside all of them. A
- * `docs` file is read by no command unless its own `paths` name it, so a change there is not outside the lists.
- */
-function outsideLists({ checks, docs = [] }: Pick<EnvironmentConfig, 'checks' | 'docs'>): string[] {
-  return [
-    '.',
-    ...checks.flatMap((entry) => (pathsOf(entry) ?? []).map((path) => `:(exclude)${path}`)),
-    ...docs.map((path) => `:(exclude)${path}`),
-  ];
-}
-
-/**
- * True when a change lies outside every `paths` list and every `docs` entry: a file nothing names may be read by any
- * command, so no path skip applies. `diff` is what `git diff --name-only` compares; `untracked` adds the files git does
- * not track yet.
- */
-async function changedOutsideLists(
-  mount: SandboxMount,
-  config: Pick<EnvironmentConfig, 'checks' | 'docs'>,
-  diff: string[],
-  untracked: boolean,
-): Promise<boolean> {
-  const at = ['-C', mount.hostPath];
-  const spec = outsideLists(config);
-  return Boolean(
-    (await git([...at, 'diff', '--name-only', ...diff, '--', ...spec])) ||
-    (untracked && (await git([...at, 'ls-files', '--others', '--exclude-standard', '--', ...spec]))),
-  );
-}
-
-/**
  * Why a command does not run: its `paths` (git pathspecs) match no change of the run against the base tip it stands on,
- * tracked or untracked, and no change lies outside every list (a change under `docs` is not outside). Null when it runs:
- * no paths, named by the last return, no base, or a change outside the lists.
+ * tracked or untracked. Null when it runs: no paths, named by the last return, no base, or a change under its `paths`.
  */
 async function untouchedPaths(
   mount: SandboxMount,
-  record: EnvironmentRecord,
   entry: CheckEntry,
   named: boolean,
   base: string | undefined,
@@ -73,17 +40,15 @@ async function untouchedPaths(
   const changed =
     (await git([...at, 'diff', '--name-only', base, '--', ...paths])).trim() ||
     (await git([...at, 'ls-files', '--others', '--exclude-standard', '--', ...paths])).trim();
-  return changed || (await changedOutsideLists(mount, record.config, [base], true))
-    ? null
-    : `no change under ${paths.join(', ')}`;
+  return changed ? null : `no change under ${paths.join(', ')}`;
 }
 
 /**
  * Why a command does not run: it passed earlier in this run on files that are the same. Every part of that must hold:
  * the same generation, image, command, setup and hosts, not named by the last return, and then, for a command with
- * `paths`, no difference between the tree it passed on and the tree this visit starts on under its `paths` or outside
- * every list; for a command without `paths`, which covers the whole tree, the very same tree. Null when it runs, also
- * when any part cannot be read.
+ * `paths`, no difference between the tree it passed on and the tree this visit starts on under its `paths`; for a
+ * command without `paths`, which covers the whole tree, the very same tree. Null when it runs, also when any part
+ * cannot be read.
  */
 async function passedOnSameFiles(args: {
   input: EnvironmentInput;
@@ -112,11 +77,8 @@ async function passedOnSameFiles(args: {
     return pass.tree === start.tree ? `passed on these files at ${pass.at}` : null;
   }
   try {
-    const diff = [pass.tree, start.tree];
-    const under = await git(['-C', mount.hostPath, 'diff', '--name-only', ...diff, '--', ...paths]);
-    return under || (await changedOutsideLists(mount, record.config, diff, false))
-      ? null
-      : `passed on these files at ${pass.at}`;
+    const under = await git(['-C', mount.hostPath, 'diff', '--name-only', pass.tree, start.tree, '--', ...paths]);
+    return under ? null : `passed on these files at ${pass.at}`;
   } catch {
     return null;
   }
@@ -157,7 +119,7 @@ export async function addCheckRows(
   for (const [at, entry] of entries.entries()) {
     const command = checkRun(entry);
     const last = named.some((item) => item.repo === record.repo && item.command === command);
-    const frozen = skipped ? null : await untouchedPaths(mount, record, entry, last, base);
+    const frozen = skipped ? null : await untouchedPaths(mount, entry, last, base);
     const same =
       skipped || frozen
         ? null
