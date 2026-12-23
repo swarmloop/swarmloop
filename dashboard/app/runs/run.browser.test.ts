@@ -13,12 +13,19 @@ test('the run page shows its steps and the events of a step', async ({ page }) =
   for (const step of ['requirements', 'implement', 'checks', 'report']) {
     await expect(page.getByText(step, { exact: true }).first()).toBeVisible();
   }
-  await page.getByText('implement', { exact: true }).first().click();
+  const implement = page.getByText('implement', { exact: true }).first();
+  await readyToPick(implement, 'The implement card');
+  await implement.click();
   await settledPage(page);
-  await page.getByRole('tab', { name: /^Output/ }).click();
+  const output = page.getByRole('tab', { name: /^Output/ });
+  await readyToPick(output, 'The Output tab');
+  await output.click();
   await expect(page.getByText('npm').first()).toBeVisible();
   await settledPage(page);
-  await page.getByRole('tab', { name: /^Planner/ }).click();
+  const planner = page.getByRole('tab', { name: /^Planner/ });
+  await expect(planner, 'The Planner tab is drawn and not yet picked').toHaveAttribute('aria-selected', 'false');
+  await readyToPick(planner, 'The Planner tab');
+  await planner.click();
   await expect(page.getByText('The plan is ready and implement is working on it.')).toBeVisible();
   await settledPage(page);
 });
@@ -247,6 +254,37 @@ function framesDrawn(page: Page, count: number): Promise<void> {
       }),
     count,
   );
+}
+
+/**
+ * What keeps a click from taking, read in the page in one command: `disabled`, `moving` when the target's box changes over
+ * two animation frames the page draws, `covered` when something else is what the page hits at the target's centre, and
+ * `ready` otherwise. One command, because under load every command the test sends takes time from its limit.
+ */
+function pickState(target: Locator): Promise<string> {
+  return target.evaluate(async (element) => {
+    const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    const placed = (): string => JSON.stringify(element.getBoundingClientRect());
+    if (element.matches(':disabled, [aria-disabled="true"]')) return 'disabled';
+    element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const before = placed();
+    await nextFrame();
+    await nextFrame();
+    if (placed() !== before) return 'moving';
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return hit !== null && element.contains(hit) ? 'ready' : 'covered';
+  });
+}
+
+/**
+ * Waits for the state a click needs, each under its own message, so a stall fails under that line and not on the test's
+ * limit: the target is shown, and then it is ready (enabled, standing still over two drawn frames, covered by nothing).
+ * A failed poll names the state the target stayed in.
+ */
+async function readyToPick(target: Locator, what: string): Promise<void> {
+  await expect(target, `${what} is shown`).toBeVisible();
+  await expect.poll(() => pickState(target), { message: `${what} is ready to be picked` }).toBe('ready');
 }
 
 /**
