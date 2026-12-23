@@ -5,7 +5,7 @@ import { join } from 'path';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { runInStepScope } from '../core/output/step-event-scope';
 import type { StepEventDraft } from '../contract/steps/step-events';
-import { authorArgs, git, gitDetail, gitRaw, withSafeDirectory } from './git';
+import { authorArgs, commitIdentity, git, gitDetail, gitRaw, withSafeDirectory } from './git';
 
 describe('git errors', () => {
   it('preserves the exit code when a reference is missing', async () => {
@@ -147,5 +147,30 @@ describe('withSafeDirectory', () => {
   it('does not trust a missing directory', () => {
     const directory = join(checkouts, 'missing');
     expect(withSafeDirectory(['-C', directory, 'status'], [checkouts])).toEqual(['-C', directory, 'status']);
+  });
+});
+
+describe('commitIdentity', () => {
+  it('gives a person as author and committer through the environment of the call', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-git-identity-'));
+    await git(['init', '-b', 'main', root]);
+
+    const identity = await commitIdentity(root, { name: 'Sam Starter', email: 'sam@users.noreply.example' });
+
+    expect(identity.args).toEqual([]);
+    expect(identity.env).toEqual({
+      GIT_AUTHOR_NAME: 'Sam Starter',
+      GIT_AUTHOR_EMAIL: 'sam@users.noreply.example',
+      GIT_COMMITTER_NAME: 'Sam Starter',
+      GIT_COMMITTER_EMAIL: 'sam@users.noreply.example',
+    });
+  });
+
+  it('leaves the identity of the repository alone when no person is given', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-git-identity-none-'));
+    await git(['init', '-b', 'main', root]);
+    await git(['-C', root, 'config', 'user.email', 'server@example.com']);
+
+    expect(await commitIdentity(root, null)).toEqual({ args: [] });
   });
 });

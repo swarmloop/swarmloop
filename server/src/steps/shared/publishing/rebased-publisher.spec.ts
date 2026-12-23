@@ -5,7 +5,12 @@ import { join } from 'path';
 import { featureWorktree, git } from '../../../testing/runs.spec-helpers';
 import * as commitGit from '../../commit/git';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
-import { GitCommandFailed, HostUnavailable } from '../../../core/errors/swarmloop-error';
+import {
+  GitAuthorRefused,
+  GitCommandFailed,
+  HostUnavailable,
+  SwarmloopError,
+} from '../../../core/errors/swarmloop-error';
 import { GitRuleRefused } from '../../../core/errors/git-rule-refused';
 import { RebasedPublisher } from './rebased-publisher';
 
@@ -135,6 +140,8 @@ describe('RebasedPublisher host outage', () => {
 describe('RebasedPublisher host rule refusal', () => {
   const run = { codeHost: '', startedBy: null };
 
+  afterEach(() => jest.restoreAllMocks());
+
   function refuseWith(origin: string, message: string): void {
     const hook = join(origin, 'hooks', 'pre-receive');
     writeFileSync(hook, `#!/bin/sh\necho "${message}" >&2\nexit 1\n`);
@@ -157,6 +164,32 @@ describe('RebasedPublisher host rule refusal', () => {
       kind: 'branch',
       name: branch,
     });
+  });
+
+  it('throws an author refusal with the head commit and the address the host names, not a name refusal', async () => {
+    const { tree, origin, publisher } = await setup();
+    refuseWith(
+      origin,
+      "GitLab: You cannot push commits for 'dev@example.com'. You can only push commits if the committer email is one of your own verified emails.",
+    );
+    const refused = await publisher.pushRef(tree, branch, null, run, origin, 'commit').catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(GitAuthorRefused);
+    expect(refused).not.toBeInstanceOf(GitRuleRefused);
+    expect(refused).toMatchObject({ commit: git(tree.path, ['rev-parse', 'HEAD']), address: 'dev@example.com' });
+  });
+
+  it('reads the address of a refused commit from its author when the host line names none', async () => {
+    const { tree, origin, publisher } = await setup();
+    const real = commitGit.gitAt;
+    jest.spyOn(commitGit, 'gitAt').mockImplementation(async (...args) => {
+      if (!args[1].includes('push')) return real(...args);
+      throw new SwarmloopError(
+        'demo push failed: ! [remote rejected] HEAD -> feature/x (push declined due to email privacy restrictions)',
+      );
+    });
+    const refused = await publisher.pushRef(tree, branch, null, run, origin, 'commit').catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(GitAuthorRefused);
+    expect((refused as GitAuthorRefused).address).toBe(git(tree.path, ['log', '-1', '--format=%ae']));
   });
 
   it('leaves a non-fast-forward rejection a plain push error', async () => {

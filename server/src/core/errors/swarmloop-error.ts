@@ -67,6 +67,25 @@ export class GitRulesError extends SwarmloopError {
   }
 }
 
+/** A host refused a push because of a commit's author address, not a name: no agent can change it, so a person decides which address the commits may carry. */
+export class GitAuthorRefused extends SwarmloopError {
+  readonly hint =
+    "let the address show in the host account's email settings, or say which address the run's commits may carry";
+
+  constructor(
+    readonly hostMessage: string,
+    repo: string,
+    readonly commit: string,
+    readonly address: string,
+  ) {
+    super(`${repo}: the host refused commit ${commit} because of its author address ${address} (${hostMessage})`, {
+      code: ERROR_CODES.GIT_RULES,
+      category: 'user',
+    });
+    this.name = 'GitAuthorRefused';
+  }
+}
+
 /** A host, git or another provider kept failing after the retries: the step waits and tries again at `retryAt`. */
 export class HostUnavailable extends SwarmloopError {
   constructor(
