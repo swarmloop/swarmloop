@@ -1,6 +1,6 @@
 import { storedState, writeRunState } from '../run-state';
 import { DocumentRepository } from '../documents/document.repository';
-import { repositoryCall, repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
+import { repositoryCall, repositoryDatabase, repositoryPaidCall, repositoryVisit } from '../repository.spec-helpers';
 import { RunRepository } from '../runs/run.repository';
 import { VisitStartRepository } from './visit-start.repository';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
@@ -8,7 +8,6 @@ import { LIMIT_VISIT, VisitRepository } from './visit.repository';
 import { DataSource } from 'typeorm';
 import type { LiveChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
-import type { CallStart } from '../agent-calls/agent-call';
 
 describe('VisitRepository', () => {
   it('tells the live hub each document it stored with its row id, and the visit with its own', async () => {
@@ -411,35 +410,6 @@ describe('VisitRepository', () => {
     }
   });
 
-  async function paidCall(app: Parameters<typeof repositoryCall>[0], values: Partial<CallStart>, usd: number) {
-    const calls = app.get(AgentCallRepository);
-    const id = await calls.open({
-      kind: 'call',
-      startedAt: '2026-01-01T00:00:00.000Z',
-      resumed: false,
-      runtime: 'claude',
-      model: 'm',
-      requestText: '',
-      ...values,
-    });
-    await calls.addRequest(id, {
-      model: 'm',
-      input: 1,
-      cacheRead: 2,
-      cacheWrite: 3,
-      output: 4,
-      usd,
-      price: { input: 5, output: 25 },
-    });
-    await calls.finish(id, {
-      endKind: 'done',
-      finishedAt: '2026-01-01T00:00:01.000Z',
-      durationMs: 500,
-      responseText: '',
-    });
-    return id;
-  }
-
   it('sets the active time and raises the peaks of the run for a visit stored by finishVisit and by finalize', async () => {
     const db = await repositoryDatabase();
     try {
@@ -469,9 +439,9 @@ describe('VisitRepository', () => {
     const db = await repositoryDatabase();
     try {
       const run = await db.app.get(RunRepository).begin('run-sums', 'implement');
-      const first = await paidCall(db.app, { runKey: run.key }, 0.5);
-      const second = await paidCall(db.app, { runKey: run.key }, 0.25);
-      const helper = await paidCall(db.app, { runKey: run.key, kind: 'helper' }, 9);
+      const first = await repositoryPaidCall(db.app, { runKey: run.key }, 0.5);
+      const second = await repositoryPaidCall(db.app, { runKey: run.key }, 0.25);
+      const helper = await repositoryPaidCall(db.app, { runKey: run.key, kind: 'helper' }, 9);
       const stat = await db.app.get(VisitRepository).finishVisit(run, {
         ...repositoryVisit(),
         usd: 99,
@@ -491,8 +461,8 @@ describe('VisitRepository', () => {
       const visits = db.app.get(VisitRepository);
       const run = await db.app.get(RunRepository).begin('run-outside', 'merge-request');
       const attemptId = run.activeAttempt!;
-      const ask = await paidCall(db.app, { runKey: run.key, attemptId }, 0.5);
-      const ping = await paidCall(db.app, { runKey: run.key, attemptId }, 0.1);
+      const ask = await repositoryPaidCall(db.app, { runKey: run.key, attemptId }, 0.5);
+      const ping = await repositoryPaidCall(db.app, { runKey: run.key, attemptId }, 0.1);
       await db.app.get(DataSource).query(`UPDATE agent_exchanges SET kind = 'ping' WHERE id = $1`, [ping]);
       const stat = await visits.finalize(attemptId, run, { ...repositoryVisit(), step: 'merge-request' });
       expect((await visits.listExchanges([stat!.id])).map((row) => row.id)).toEqual([ask]);
