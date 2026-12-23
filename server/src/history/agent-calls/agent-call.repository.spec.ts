@@ -107,6 +107,8 @@ describe('AgentCallRepository', () => {
       expect(await data.query(`SELECT spent_usd AS usd, tokens FROM runs WHERE key = 'run-1'`)).toEqual([
         { usd: 0, tokens: 0 },
       ]);
+      expect(await data.query(`SELECT scope FROM figure_totals`)).toEqual([]);
+      expect(await data.query(`SELECT chat_id FROM chat_spend`)).toEqual([]);
     } finally {
       await db.close();
     }
@@ -169,20 +171,14 @@ describe('AgentCallRepository', () => {
       expect(await texts.withText([linked, other])).toEqual(new Set([other]));
     }));
 
-  it('adds up spend and tokens without reading a text of any call', () =>
+  it('adds up the spend of runs without reading a text of any call', () =>
     withLog(async (log, data) => {
       const meter = meterDatabase(data);
       const id = await log.open(start({ turnKey: 'turn-1' }));
       await log.addRequest(id, request());
       await log.finish(id, end);
-      const measured = await meter.measure(async () => ({
-        chat: await log.spendOfChat('chat-1'),
-        runs: await log.spendOfRuns(['run-1']),
-      }));
-      expect(measured.result).toEqual({
-        chat: 0.5,
-        runs: new Map([['run-1', 0.5]]),
-      });
+      const measured = await meter.measure(() => log.spendOfRuns(['run-1']));
+      expect(measured.result).toEqual(new Map([['run-1', 0.5]]));
       expect(measured.sources.length).toBeGreaterThan(0);
       expect(measured.sources.join(' ')).not.toContain('agent_exchange_texts');
       expect(measured.strings).not.toContain('do it');
@@ -337,15 +333,15 @@ describe('AgentCallRepository', () => {
       expect(await log.spendOfRuns(['run-1', 'run-none'])).toEqual(new Map([['run-1', 0.875]]));
     }));
 
-  it('sums the spend of a chat', () =>
-    withLog(async (log) => {
+  it('keeps the spend of a chat', () =>
+    withLog(async (log, data) => {
       const turn = await log.open(start({ runKey: undefined, turnKey: 'turn-1', chatId: 'c-turn' }));
       await log.addRequest(turn, request({ usd: 0.75 }));
       const resumed = await log.open(start({ chatId: 'chat-1', resumed: true }));
       await log.addRequest(resumed, request({ usd: 1 }));
       const again = await log.open(start({ chatId: 'chat-1', resumed: true }));
       await log.addRequest(again, request({ usd: 2 }));
-      expect(await log.spendOfChat('chat-1')).toBe(3);
+      expect(await data.query(`SELECT usd FROM chat_spend WHERE chat_id = 'chat-1'`)).toEqual([{ usd: 3 }]);
       expect(await log.lastCallOfChat('chat-1')).toMatchObject({ id: again });
     }));
 
@@ -393,4 +389,100 @@ describe('AgentCallRepository', () => {
       await log.linkVisit([second, first], 7);
       expect((await log.rowsOfVisit(7)).map((row) => row.id)).toEqual([first, second]);
     }));
+
+  describe('the figures the call row keeps beyond its run and turn', () => {
+    async function withKept(
+      test: (log: AgentCallRepository, data: DataSource, runs: RunRepository) => Promise<void>,
+    ): Promise<void> {
+      const db = await repositoryDatabase();
+      try {
+        await test(db.app.get(AgentCallRepository), db.app.get(DataSource), db.app.get(RunRepository));
+      } finally {
+        await db.close();
+      }
+    }
+
+    const totalsOf = async (data: DataSource, scope: string): Promise<unknown> => {
+      const [row] = await data.query(
+        `SELECT task_usd AS "taskUsd", planner_usd AS "plannerUsd", tokens FROM figure_totals WHERE scope = $1`,
+        [scope],
+      );
+      return row;
+    };
+
+    it('adds the call of a subtask to its epic, to the scopes of its milestone and to all', () =>
+      withKept(async (log, data, runs) => {
+        await runs.begin('epic-1', 'implement');
+        await runs.begin('task-1', 'implement');
+        await data.query(`UPDATE runs SET backlog_id = 4, milestone_id = 7 WHERE key = 'epic-1'`);
+        await data.query(
+          `UPDATE runs SET parent_run_id = (SELECT id FROM runs WHERE key = 'epic-1') WHERE key = 'task-1'`,
+        );
+        const id = await log.open(start({ runKey: 'task-1' }));
+        await log.addRequest(id, request());
+        await log.addRequest(id, request({ input: 1, cacheRead: 2, cacheWrite: 3, output: 4, usd: 0.25 }));
+        expect(
+          await data.query(`SELECT subtasks_usd AS usd, subtasks_tokens AS tokens FROM runs WHERE key = 'epic-1'`),
+        ).toEqual([{ usd: 0.75, tokens: 145 }]);
+        for (const scope of ['all', 'backlog:4', 'milestone:7']) {
+          expect(await totalsOf(data, scope)).toEqual({ taskUsd: 0.75, plannerUsd: 0, tokens: 145 });
+        }
+        expect(await totalsOf(data, 'items:4')).toBeUndefined();
+      }));
+
+    it('adds the call of a run with a backlog and no milestone to the items of its backlog', () =>
+      withKept(async (log, data, runs) => {
+        await runs.begin('run-1', 'implement');
+        await data.query(`UPDATE runs SET backlog_id = 4 WHERE key = 'run-1'`);
+        await log.addRequest(await log.open(start()), request());
+        for (const scope of ['all', 'backlog:4', 'items:4']) {
+          expect(await totalsOf(data, scope)).toEqual({ taskUsd: 0.5, plannerUsd: 0, tokens: 135 });
+        }
+        expect(await data.query(`SELECT scope FROM figure_totals WHERE scope LIKE 'milestone:%'`)).toEqual([]);
+      }));
+
+    it('adds the call of a turn to the planner cost of its milestone, its backlog and all', () =>
+      withKept(async (log, data) => {
+        await data.query(
+          `INSERT INTO backlog_turns (backlog_id, milestone_id, turn_key, status, runtime, model, usd, created_at)
+           VALUES (4, 7, 'turn-1', 'running', 'claude', 'opus', 0, $1)`,
+          [AT],
+        );
+        await log.addRequest(await log.open(start({ runKey: undefined, turnKey: 'turn-1' })), request());
+        for (const scope of ['all', 'backlog:4', 'milestone:7']) {
+          expect(await totalsOf(data, scope)).toEqual({ taskUsd: 0, plannerUsd: 0.5, tokens: 135 });
+        }
+      }));
+
+    it('adds what a call spent to its chat when the chat id is first written at its end', () =>
+      withKept(async (log, data) => {
+        const chatSpend = (): Promise<unknown> => data.query(`SELECT chat_id AS "chatId", usd FROM chat_spend`);
+        const id = await log.open(start({ chatId: undefined }));
+        await log.addRequest(id, request());
+        expect(await chatSpend()).toEqual([]);
+        await log.finish(id, { ...end, chatId: 'chat-new' });
+        expect(await chatSpend()).toEqual([{ chatId: 'chat-new', usd: 0.5 }]);
+        await log.addRequest(id, request({ usd: 0.25 }));
+        expect(await chatSpend()).toEqual([{ chatId: 'chat-new', usd: 0.75 }]);
+      }));
+
+    it('moves what a call spent from its old chat to the new one when its chat id changes at its end', () =>
+      withKept(async (log, data) => {
+        const id = await log.open(start({ chatId: 'chat-old' }));
+        await log.addRequest(id, request());
+        await log.finish(id, { ...end, chatId: 'chat-new' });
+        expect(await data.query(`SELECT chat_id AS "chatId", usd FROM chat_spend ORDER BY chat_id`)).toEqual([
+          { chatId: 'chat-new', usd: 0.5 },
+          { chatId: 'chat-old', usd: 0 },
+        ]);
+      }));
+
+    it('adds nothing to a chat again when a call that knew its chat ends', () =>
+      withKept(async (log, data) => {
+        const id = await log.open(start());
+        await log.addRequest(id, request());
+        await log.finish(id, { ...end, chatId: 'chat-1' });
+        expect(await data.query(`SELECT usd FROM chat_spend WHERE chat_id = 'chat-1'`)).toEqual([{ usd: 0.5 }]);
+      }));
+  });
 });
