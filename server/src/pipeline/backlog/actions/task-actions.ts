@@ -134,7 +134,7 @@ export class BacklogTaskActions {
         body.attachments === undefined ? task.attachments : await this.attachments.claim(task, body.attachments);
       await writers.saveTask({ ...mine[0], attachments });
       after.push(() => this.attachments.dropRemoved(task, attachments));
-      await this.moves.saveMoved(writers, chained, moved);
+      await this.moves.saveMoved(writers, chained, moved, rest);
       await this.moves.writeEdges(writers, backlog, chained, [...mine, ...moved], who);
       const facts: Record<string, string> = { task: slug };
       if (changed.description !== task.description) {

@@ -102,6 +102,12 @@ export interface BacklogWriters {
   deleteTask(id: number): Promise<void>;
   /** Moves the task's revision from the one a change read to the next; false when the task changed since. */
   claimTask(id: number, expectedRevision: number): Promise<boolean>;
+  /**
+   * A remake's check: true when the task still holds the revision read, its row then written to that same revision, so
+   * the revision is left as it is and the row is locked to the end of the transaction; false and nothing written when
+   * it moved.
+   */
+  holdTask(id: number, readRevision: number): Promise<boolean>;
   /** Writes the event once per key; false when the key was written before. */
   recordEvent(backlogId: number, key: string, kind: BacklogEventKind, facts: Facts): Promise<boolean>;
   /** Writes the message once per backlog and key; false when the key was written before. */
@@ -344,6 +350,14 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
         id,
         { taskRevision: expectedRevision + 1 },
         () => expectedRevision,
+      );
+    },
+    holdTask(id, readRevision) {
+      return conditionalUpdate(
+        manager.getRepository(RunEntity),
+        id,
+        { taskRevision: readRevision },
+        () => readRevision,
       );
     },
     async recordEvent(backlogId, key, kind, facts) {

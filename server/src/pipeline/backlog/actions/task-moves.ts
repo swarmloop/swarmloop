@@ -14,7 +14,7 @@ import {
 import { BacklogQueries } from '../queries';
 import { saveEdges, chainBacklog, type ChainedBacklog } from '../scheduling/file-chain';
 import { RepositoryDocs } from '../../../steps/shared/subtasks/repository-docs';
-import { claimOrRefuse } from './task-claim';
+import { claimOrRefuse, holdOrRefuse } from './task-claim';
 import {
   checkNotSettled,
   checkNotStartedForChange,
@@ -109,10 +109,21 @@ export class TaskMoves {
     return { placed: numbered[at], moved };
   }
 
-  /** Saves the tasks a placement renumbered, each claimed at the revision it was read at, with the edges the chain gave it. */
-  async saveMoved(writers: BacklogWriters, chained: ChainedBacklog, moved: BacklogTaskRecord[]): Promise<void> {
+  /**
+   * Saves the tasks a placement renumbered, each held as `read` it, at its revision, which it keeps, with the edges the
+   * chain gave it.
+   */
+  async saveMoved(
+    writers: BacklogWriters,
+    chained: ChainedBacklog,
+    moved: BacklogTaskRecord[],
+    read: BacklogTaskRecord[],
+  ): Promise<void> {
+    await holdOrRefuse(
+      writers,
+      read.filter(({ slug }) => moved.some((record) => record.slug === slug)),
+    );
     for (const record of moved) {
-      await claimOrRefuse(writers, record, record.revision ?? 0);
       await writers.saveTask(chained.tasks.find(({ slug }) => slug === record.slug) as BacklogTaskRecord);
     }
   }
