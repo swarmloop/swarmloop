@@ -349,7 +349,7 @@ describe('RebasedPublisher run identity', () => {
 
   /** The commit at the remote's tip, as `author|committer|date|message`. */
   function remoteTipFacts(origin: string): string {
-    return git(origin, ['log', '-1', '--date=iso-strict', '--format=%an <%ae>|%cn <%ce>|%ad|%s', branch]);
+    return git(origin, ['log', '-1', '--date=unix', '--format=%an <%ae>|%cn <%ce>|%ad|%s', branch]);
   }
 
   it('pushes an unpushed commit of another author as the person, with its tree, message and author date', async () => {
@@ -359,7 +359,7 @@ describe('RebasedPublisher run identity', () => {
     await publisher.pushRef(tree, branch, pushed, run, origin, 'commit', asAnn);
 
     expect(remoteTipFacts(origin)).toBe(
-      `Ann Lee <${ann.email}>|Ann Lee <${ann.email}>|${AUTHORED.replace('Z', '+00:00')}|more`,
+      `Ann Lee <${ann.email}>|Ann Lee <${ann.email}>|${Date.parse(AUTHORED) / 1000}|more`,
     );
     expect(git(origin, ['rev-parse', `${branch}^{tree}`])).toBe(treeBefore);
     expect(git(origin, ['rev-parse', `${branch}^`])).toBe(pushed);
