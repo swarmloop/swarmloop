@@ -8,6 +8,7 @@ import { DropHttpCalls1800900000000 } from './1800900000000-drop-http-calls';
 import { HeldWaits1801000000000 } from './1801000000000-held-waits';
 import { DropBacklogTasksAndRunSplit1801100000000 } from './1801100000000-drop-backlog-tasks-and-run-split';
 import { KeptFigures1801200000000 } from './1801200000000-kept-figures';
+import { TurnPlacedFigures1801300000000 } from './1801300000000-turn-placed-figures';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -23,5 +24,6 @@ export function postgresMigrations(root: string): MigrationClass[] {
     HeldWaits1801000000000,
     DropBacklogTasksAndRunSplit1801100000000,
     KeptFigures1801200000000,
+    TurnPlacedFigures1801300000000,
   ];
 }

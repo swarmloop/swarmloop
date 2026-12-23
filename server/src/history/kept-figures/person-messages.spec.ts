@@ -7,7 +7,15 @@ import { BacklogMessageEntity } from '../backlog/planner.entities';
 import { CommandEntity, DocumentEntity, RunEntity } from '../entities';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { StatsRepository } from '../stats/stats.repository';
-import { isPersonPrompt, personChatEntries, personMoments } from './person-messages';
+import { FigureReads } from './figure-reads';
+import {
+  isPersonAnswer,
+  isPersonPrompt,
+  keepPersonMessage,
+  keepPlanChatEntry,
+  personChatEntries,
+  personMoments,
+} from './person-messages';
 
 const SINCE = '2026-11-01T00:00:00.000Z';
 const OLD = '2026-10-01T00:00:00.000Z';
@@ -43,6 +51,15 @@ describe('isPersonPrompt', () => {
     expect(isPersonPrompt({ ...person, startedBy: null })).toBe(false);
     expect(isPersonPrompt({ ...person, planned: 1 })).toBe(false);
     expect(isPersonPrompt({ ...person, parentRunId: 4 })).toBe(false);
+  });
+});
+
+describe('isPersonAnswer', () => {
+  it('holds for an answer with an actor, and for no other command', () => {
+    expect(isPersonAnswer({ type: 'answer', actor: 'ada' })).toBe(true);
+    expect(isPersonAnswer({ type: 'answer', actor: null })).toBe(false);
+    expect(isPersonAnswer({ type: 'answer' })).toBe(false);
+    expect(isPersonAnswer({ type: 'plan-chat', actor: 'ada' })).toBe(false);
   });
 });
 
@@ -172,6 +189,112 @@ describe('personMoments', () => {
         await expect(personMoments(manager, [second.id])).resolves.toEqual([{ at: OLD, runId: second.id }]);
         await expect(personMoments(manager, [])).resolves.toEqual([]);
         await expect(personMoments(manager, 'all')).resolves.toContainEqual({ at: NEW, backlogId: 1 });
+      });
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+/** The person messages kept for the day of NEW, by quarter rows and by scope. */
+async function keptMessages(reads: FigureReads, scopes: string[]) {
+  const quarters = await reads.quarters({ from: '2026-11-05', to: '2026-11-05', tzOffset: 0, unit: 'day' });
+  const totals = await reads.totals(scopes);
+  return {
+    quarters: quarters.map(({ backlogId, milestoneId, personMessages }) => ({
+      backlogId,
+      milestoneId,
+      personMessages,
+    })),
+    totals: Object.fromEntries(totals.map(({ scope, personMessages }) => [scope, personMessages])),
+  };
+}
+
+describe('keepPersonMessage', () => {
+  it('adds one message to the quarter row and the scopes of the top-level run of a subtask', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const data = db.app.get(DataSource);
+      const [top] = await data.getRepository(RunEntity).save([run('top', NEW, { backlogId: 4, milestoneId: 7 })]);
+      const [sub] = await data.getRepository(RunEntity).save([run('sub', NEW, { parentRunId: top.id })]);
+
+      await data.transaction((manager) => keepPersonMessage(manager, NEW, { runId: sub.id }));
+
+      expect(await keptMessages(db.app.get(FigureReads), ['all', 'backlog:4', 'milestone:7', 'backlog:5'])).toEqual({
+        quarters: [{ backlogId: 4, milestoneId: 7, personMessages: 1 }],
+        totals: { all: 1, 'backlog:4': 1, 'milestone:7': 1 },
+      });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('adds a run of no backlog to the all scope only', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const data = db.app.get(DataSource);
+      const [loose] = await data.getRepository(RunEntity).save([run('loose', NEW)]);
+
+      await data.transaction((manager) => keepPersonMessage(manager, NEW, { runId: loose.id }));
+
+      expect(await keptMessages(db.app.get(FigureReads), ['all', 'backlog:4'])).toEqual({
+        quarters: [{ backlogId: null, milestoneId: null, personMessages: 1 }],
+        totals: { all: 1 },
+      });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('adds a backlog message to the quarter row of the backlog, to all and to the backlog', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const data = db.app.get(DataSource);
+
+      await data.transaction((manager) => keepPersonMessage(manager, NEW, { backlogId: 4 }));
+
+      expect(await keptMessages(db.app.get(FigureReads), ['all', 'backlog:4', 'items:4'])).toEqual({
+        quarters: [{ backlogId: 4, milestoneId: null, personMessages: 1 }],
+        totals: { all: 1, 'backlog:4': 1 },
+      });
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe('keepPlanChatEntry', () => {
+  it('adds one message for a person entry and the entry of a plan chat command, and none for the rest', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const data = db.app.get(DataSource);
+      const [top] = await data.getRepository(RunEntity).save([run('top', NEW, { backlogId: 4 })]);
+      const command = (id: string, type: string, actor: string | null): Partial<CommandEntity> => ({
+        id,
+        runId: top.id,
+        type: type,
+        payload: '{}',
+        actor,
+        state: 'done',
+        createdAt: NEW,
+        updatedAt: NEW,
+      });
+      await data
+        .getRepository(CommandEntity)
+        .save([command('answered', 'answer', 'ada'), command('chatted', 'plan-chat', 'ada')]);
+      const keep = (planned: PlanChatEntry): Promise<void> =>
+        data.transaction((manager) => keepPlanChatEntry(manager, top.id, planned));
+
+      await keep(entry('message-answered', 'person', NEW));
+      await keep(entry('r', 'planner', NEW));
+      await keep(entry('i', 'person', NEW, 'info'));
+      const none = await keptMessages(db.app.get(FigureReads), ['all']);
+      await keep(entry('message-chatted', 'person', NEW));
+
+      expect(none).toEqual({ quarters: [], totals: {} });
+      expect(await keptMessages(db.app.get(FigureReads), ['all', 'backlog:4'])).toEqual({
+        quarters: [{ backlogId: 4, milestoneId: null, personMessages: 1 }],
+        totals: { all: 1, 'backlog:4': 1 },
       });
     } finally {
       await db.close();
