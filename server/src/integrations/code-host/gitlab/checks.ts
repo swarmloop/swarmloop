@@ -8,6 +8,7 @@ export interface GitlabJob {
   allow_failure?: boolean;
   failure_reason?: string;
   retried?: boolean;
+  created_at?: string;
   duration?: number | null;
   web_url?: string;
 }
