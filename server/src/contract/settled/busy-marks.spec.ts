@@ -23,6 +23,7 @@ describe('loadingFailure', () => {
         waits.push(options.timeout);
         return Promise.resolve();
       },
+      evaluate: () => Promise.reject(new Error('this case asks for no single check')),
     };
     expect(await loadingFailure(page, SIZE)).toBeNull();
     expect(waits).toEqual([15_000]);
@@ -31,6 +32,7 @@ describe('loadingFailure', () => {
   it('says the page still loads, with the size, when the wait runs out', async () => {
     const page = {
       waitForFunction: () => Promise.reject(Object.assign(new Error('Timeout'), { name: 'TimeoutError' })),
+      evaluate: () => Promise.reject(new Error('this case asks for no single check')),
     };
     expect(await loadingFailure(page, SIZE)).toBe(
       'the page still shows a loading state (an element with aria-busy="true") after 15 s at 390x844',
@@ -38,13 +40,17 @@ describe('loadingFailure', () => {
   });
 
   it('does not call a lost browser a loading page', async () => {
-    const page = { waitForFunction: () => Promise.reject(new Error('Target closed')) };
+    const page = {
+      waitForFunction: () => Promise.reject(new Error('Target closed')),
+      evaluate: () => Promise.reject(new Error('this case asks for no single check')),
+    };
     await expect(loadingFailure(page, SIZE)).rejects.toThrow('Target closed');
   });
 
   it('leaves the size out of the line when the check has none', async () => {
     const page = {
       waitForFunction: () => Promise.reject(Object.assign(new Error('Timeout'), { name: 'TimeoutError' })),
+      evaluate: () => Promise.reject(new Error('this case asks for no single check')),
     };
     expect(await loadingFailure(page)).toBe(
       'the page still shows a loading state (an element with aria-busy="true") after 15 s',
@@ -58,6 +64,7 @@ describe('loadingFailure', () => {
           throw Object.assign(new Error('Timeout'), { name: 'TimeoutError' });
         }
       },
+      evaluate: () => Promise.reject(new Error('this case asks for no single check')),
     };
     stubDocument(true);
     expect(await loadingFailure(page, SIZE)).toContain('the page still shows a loading state');
@@ -98,7 +105,7 @@ describe('loadingFailure within a budget', () => {
   it('gives its line without a wait when the budget is spent', async () => {
     const budget = startBudget(15_000);
     jest.advanceTimersByTime(16_000);
-    const page = waitingPage();
+    const page = waitingPage({ nothingBusy: Infinity });
     expect(await loadingFailure(page, SIZE, budget)).toBe(LINE);
     expect(page.timeouts).toEqual([]);
   });
