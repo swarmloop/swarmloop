@@ -13,6 +13,7 @@ import { ARTIFACTS } from '../contract/artifacts';
 import { rerunJobs, type StartedAttempt } from '../shared/ci-outage/rerun-jobs';
 import { GitRefusal } from '../shared/git-work/git-refusal';
 import { RebasedPublisher } from '../shared/publishing/rebased-publisher';
+import type { IdentityOf } from '../shared/publishing/unpushed-identity';
 import { RunAuthor } from '../shared/reports/run-author';
 import { RunNames } from '../shared/reports/run-names';
 import type { StepContext } from '../step-core';
@@ -68,7 +69,7 @@ export class CommitPublish {
         again = true;
       } else {
         // The lock is taken inside the work guard runs, never around guard: guard may ask the implement agent.
-        await this.guarded(tree, run, origin);
+        await this.guarded(tree, run, origin, () => this.runAuthor.of(run));
       }
       heads.push(
         `${tree.repo} ${await withWorktree(tree.path, () => gitAt(tree, ['rev-parse', 'HEAD'], 'branch failed'))}`,
@@ -154,22 +155,22 @@ export class CommitPublish {
     if (!origin || !(await this.publisher.hasOwnWork(tree, baseBranch(run.prompt)))) {
       return false;
     }
-    return this.pushHead(tree, run, origin);
+    return this.pushHead(tree, run, origin, () => Promise.resolve(author));
   }
 
   /** The push of a tree's branch. A host rule that refuses the commit message is answered once, then the push runs again. */
-  private guarded(tree: Tree, run: RunEntity, origin: string): Promise<boolean> {
+  private guarded(tree: Tree, run: RunEntity, origin: string, identity: IdentityOf): Promise<boolean> {
     return this.refusal.guard({ run, repo: tree.repo, repos: [tree.repo] }, 'commit', () =>
-      this.pushHead(tree, run, origin),
+      this.pushHead(tree, run, origin, identity),
     );
   }
 
   /** The branch is read as it is now: an answered refusal may have renamed it. */
-  private pushHead(tree: Tree, run: RunEntity, origin: string): Promise<boolean> {
+  private pushHead(tree: Tree, run: RunEntity, origin: string, identity: IdentityOf): Promise<boolean> {
     return withWorktree(tree.path, async () => {
       const branch = await this.names.branch(run, tree.repo);
       const published = await this.publisher.optionalRev(tree, `refs/remotes/origin/${branch}`);
-      return this.publisher.pushRef(tree, branch, published, run, origin, 'commit');
+      return this.publisher.pushRef(tree, branch, published, run, origin, 'commit', identity);
     });
   }
 }

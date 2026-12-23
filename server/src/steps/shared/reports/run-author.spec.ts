@@ -1,4 +1,5 @@
-import { HostUnavailable } from '../../../core/errors/swarmloop-error';
+import { HostUnavailable, NoReplyAddressUnread } from '../../../core/errors/swarmloop-error';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { RunAuthor } from './run-author';
 
 type Row = { id: number; startedBy: string | null; parentRunId: number | null; codeHost: string };
@@ -38,9 +39,14 @@ describe('RunAuthor', () => {
     expect(await author.of(ann)).toEqual({ name: 'ann', email: NO_REPLY.email });
   });
 
-  it('gives null when the host gives no address', async () => {
+  it('stops with the named reason when the host gives no no-reply address', async () => {
     const { author } = authorOf([ann], async () => ({ name: 'Ann Lee', email: null }));
-    expect(await author.of(ann)).toBeNull();
+    const stop = await author.of(ann).catch((error: unknown) => error);
+    expect(stop).toBeInstanceOf(NoReplyAddressUnread);
+    expect(stop).toMatchObject({ code: ERROR_CODES.GIT_RULES });
+    expect((stop as Error).message).toContain('ann');
+    expect((stop as Error).message).toContain('GitLab');
+    expect((stop as Error).message).toContain('no-reply address');
   });
 
   it('gives null for a run with no person, and never asks the host', async () => {

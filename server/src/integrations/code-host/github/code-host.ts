@@ -1,5 +1,5 @@
 import type { Clock } from '../../../core/clock';
-import { FetchFailed, SwarmloopError } from '../../../core/errors/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import type { request } from '../../http';
 import { withRetries } from '../../http';
 import { githubRules } from './rules';
@@ -140,14 +140,8 @@ export class GithubCodeHost extends GithubCi {
     try {
       const { root, headers } = this.credentials();
       const host = new URL(this.env.GITHUB_BASE_URL).hostname.toLowerCase();
-      const read = (url: string): Promise<unknown> => this.readJson(url, headers);
-      const own = (url: string): Promise<unknown> =>
-        read(url).catch((error: unknown) => {
-          if (error instanceof FetchFailed) return null;
-          throw error;
-        });
-      const author = await githubAuthor(read, own, root, login, host);
-      return author;
+      const read = (url: string): Promise<unknown> => this.readAccountJson(url, headers);
+      return await githubAuthor(read, root, login, host);
     } catch (error) {
       this.rethrow(error);
     }
