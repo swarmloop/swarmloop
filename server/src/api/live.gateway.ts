@@ -31,10 +31,10 @@ import { RunListRows } from './run-queries/run-list/rows';
 import type { OverviewRange, RunsView } from '../contract/api';
 import { Clock } from '../core/clock';
 import { backgroundWork } from '../core/runtime/background-work';
-import { markEntered } from '../core/output/entered-marks';
+import { LiveBatches } from '../live/batches';
+import type { StepEventChange } from '../live/change';
 import { LiveHub } from '../live/live.hub';
 import { LiveWatches } from '../live/watch-registry';
-import type { BacklogChange, LiveChange } from '../live/change';
 import { readDefaultSettings } from '../config/env/load-env';
 import { rawEnv } from '../config/env/process-env';
 import { allowedOrigins, originAllowed } from '../live/origins';
@@ -46,9 +46,6 @@ import { LiveWatchHandlers } from './live-watch-handlers';
 
 /** The message form of the Stats query: null says the socket shows no Stats any more. */
 const statsMessage = statsQuery.allow(null).required();
-
-/** Changes and spends within this window are published as one batch. */
-const BATCH_MS = 100;
 
 const PUBLIC_URL = () => rawEnv().SWARMLOOP_PUBLIC_URL ?? readDefaultSettings().SWARMLOOP_PUBLIC_URL;
 
@@ -78,12 +75,8 @@ export class LiveGateway
   private readonly stop: Array<() => void> = [];
   private readonly flows: LiveFlowRooms;
   private readonly publisher: LivePublisher;
-  private batch: LiveChange[] = [];
-  /** Keys whose in-flight spend moved in this batch. */
-  private readonly spent = new Set<string>();
-  private backlogBatch: BacklogChange[] = [];
+  private readonly batches: LiveBatches;
   protected readonly work = backgroundWork.owner('LiveGateway');
-  private batchTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly eventWindow = new EventWindow((key, events) => this.sendEvents(key, events));
 
   constructor(
@@ -114,6 +107,7 @@ export class LiveGateway
       watches,
       () => this.server,
     );
+    this.batches = new LiveBatches((batch) => this.publisher.publish(batch), this.work);
   }
 
   /** A socket needs the session cookie or a personal token, like a request. */
@@ -131,18 +125,8 @@ export class LiveGateway
   }
 
   onModuleInit(): void {
-    this.stop.push(
-      this.hub.onChanged((change) => {
-        this.batch.push(change);
-        this.startBatch();
-      }),
-    );
-    this.stop.push(
-      this.hub.onSpend((key) => {
-        this.spent.add(key);
-        this.startBatch();
-      }),
-    );
+    this.stop.push(this.hub.onChanged((change) => this.batches.add(change)));
+    this.stop.push(this.hub.onSpend((key) => this.batches.addSpend(key)));
     this.stop.push(
       this.hub.onLog((entry) => {
         if (this.server.sockets.adapter.rooms.has(room(entry.key))) {
@@ -158,12 +142,7 @@ export class LiveGateway
         this.watches.toPerson(actor, 'command', entry);
       }),
     );
-    this.stop.push(
-      this.hub.onBacklogChanged((change) => {
-        this.backlogBatch.push(change);
-        this.startBatch();
-      }),
-    );
+    this.stop.push(this.hub.onBacklogChanged((change) => this.batches.addBacklog(change)));
     this.stop.push(this.gate.onChange((paused) => this.server.emit('server', { part: { view: { paused } } })));
   }
 
@@ -171,10 +150,7 @@ export class LiveGateway
     for (const stop of this.stop) {
       stop();
     }
-    clearTimeout(this.batchTimer);
-    this.batch = [];
-    this.backlogBatch = [];
-    this.spent.clear();
+    this.batches.close();
     this.flows.clear();
     this.eventWindow.close();
     await this.work.settled();
@@ -297,34 +273,35 @@ export class LiveGateway
         this.server.to(room(key)).emit('events', { key, step, part } satisfies LiveEvents);
       }
     }
-    const attempts = new Set(bySeq.map((event) => `${event.step}\u0000${event.attemptId}`));
-    const moved = new Set<string>(bySeq.filter(movesStepView).map((event) => event.step));
-    void this.work.track(
-      this.watches.refresh('step', (query) => {
-        const { key: queryKey, step } = query as { key: string; step: string };
-        return queryKey === key && moved.has(step);
-      }),
-    );
-    void this.work.track(
-      this.watches.refresh('transcript', (query) => {
-        const { key: queryKey, step, attempt } = query as { key: string; step: string; attempt: string };
-        return queryKey === key && attempts.has(`${step}\u0000${attempt}`);
-      }),
-    );
+    for (const [step, own] of steps) {
+      const moving = own.filter(movesStepView);
+      if (moving.length > 0) {
+        void this.work.track(
+          this.watches.refresh(
+            'step',
+            (query) =>
+              (query as { key: string; step: string }).key === key && (query as { step: string }).step === step,
+            moving.map((event) => eventChange(key, event)),
+          ),
+        );
+      }
+      for (const attempt of new Set(own.map((event) => event.attemptId))) {
+        void this.work.track(
+          this.watches.refresh(
+            'transcript',
+            (query) => {
+              const asked = query as { key: string; step: string; attempt: string };
+              return asked.key === key && asked.step === step && asked.attempt === attempt;
+            },
+            own.filter((event) => event.attemptId === attempt).map((event) => eventChange(key, event)),
+          ),
+        );
+      }
+    }
   }
+}
 
-  /** The one batch timer; a backlog change starts it too, since it can accept a milestone and move Done lately. */
-  private startBatch(): void {
-    this.batchTimer ??= setTimeout(() => {
-      const changes = this.batch;
-      const backlogChanges = this.backlogBatch;
-      const spent = [...this.spent];
-      this.batch = [];
-      this.backlogBatch = [];
-      this.spent.clear();
-      this.batchTimer = undefined;
-      markEntered(`live update ${[...new Set([...changes.map((change) => change.key), ...spent])].join(', ')}`);
-      void this.work.track(this.publisher.publish({ changes, spent, backlogChanges }));
-    }, BATCH_MS);
-  }
+/** The change a step event is to the watches of its run. */
+function eventChange(key: string, event: StepEvent): StepEventChange {
+  return { kind: 'event', key, step: event.step, seq: event.seq };
 }

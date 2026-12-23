@@ -68,6 +68,7 @@ export class ReadinessService implements OnModuleDestroy {
         return watched.first(query, login);
       },
       next: (query, login, state) => watched.next(query, login, state as ReadinessView),
+      perLogin: true,
     });
   }
 

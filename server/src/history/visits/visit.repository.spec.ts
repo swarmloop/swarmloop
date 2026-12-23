@@ -11,16 +11,42 @@ import { LiveHub } from '../../live/live.hub';
 import type { CallStart } from '../agent-calls/agent-call';
 
 describe('VisitRepository', () => {
-  it('tells the live hub each kind of document and the step of the visit it stored', async () => {
+  it('tells the live hub each document it stored with its row id, and the visit with its own', async () => {
     const db = await repositoryDatabase();
     try {
       const run = await db.app.get(RunRepository).begin('run-visit', 'code-review');
       const heard: LiveChange[] = [];
       db.app.get(LiveHub).onChanged((change) => heard.push(change));
-      await db.app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step: 'code-review' });
+      const stat = await db.app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step: 'code-review' });
+      const [stored] = await db.app.get(DocumentRepository).listDocuments(run.id);
+      expect(stored.stepStatId).toBe(stat.id);
       expect(heard).toEqual([
-        { kind: 'document', key: 'run-visit', document: 'review_report' },
-        { kind: 'visit', key: 'run-visit', step: 'code-review' },
+        { kind: 'document', key: 'run-visit', document: 'review_report', id: stored.id },
+        { kind: 'visit', key: 'run-visit', step: 'code-review', id: stat.id },
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('tells the live hub the visit a finalize stored with its id, and with none for a stale attempt', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await db.app.get(RunRepository).begin('run-final', 'code-review');
+      const heard: LiveChange[] = [];
+      db.app.get(LiveHub).onChanged((change) => heard.push(change));
+      const visits = db.app.get(VisitRepository);
+      const stat = await visits.finalize(run.activeAttempt, run, { ...repositoryVisit(), step: 'code-review' });
+      const [stored] = await db.app.get(DocumentRepository).listDocuments(run.id);
+      expect(heard).toEqual([
+        { kind: 'document', key: 'run-final', document: 'review_report', id: stored.id },
+        { kind: 'visit', key: 'run-final', step: 'code-review', id: stat?.id },
+      ]);
+      heard.length = 0;
+      expect(await visits.finalize('another-attempt', run, { ...repositoryVisit(), step: 'code-review' })).toBeNull();
+      expect(heard).toEqual([
+        { kind: 'document', key: 'run-final', document: 'review_report', id: undefined },
+        { kind: 'visit', key: 'run-final', step: 'code-review', id: undefined },
       ]);
     } finally {
       await db.close();

@@ -20,6 +20,7 @@ export class RemoteListService {
     watches.define('remote', {
       first: (query, login) => watched.first(query, login),
       next: (query, login, state) => watched.next(query, login, state as RemoteListView),
+      perLogin: true,
     });
   }
 

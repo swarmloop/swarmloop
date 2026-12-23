@@ -62,17 +62,33 @@ export class VisitRepository {
     const stat = await transaction(this.dataSource, (manager) =>
       insertVisit(tablesOf(manager), this.calls, run, visit, null),
     );
-    this.announce(run, visit);
+    await this.announce(run, visit, stat);
     return stat;
   }
 
-  /** Tells the live side of the visit and of each kind of document it stored. */
-  private announce(run: RunEntity, visit: VisitDraft): void {
-    const drafts = visit.documents ?? (visit.document ? [visit.document] : []);
-    for (const kind of new Set(drafts.map((draft) => draft.kind))) {
-      this.live?.changed({ kind: 'document', key: run.key, document: kind });
+  /**
+   * Tells the live side of the visit, with the id of its row, and of each document it stored, with the id of its row.
+   * A kind the visit drafted but stored no row of, and a visit that stored nothing (a stale attempt), name no id.
+   */
+  private async announce(run: RunEntity, visit: VisitDraft, stat: StepStatEntity | null): Promise<void> {
+    if (!this.live) {
+      return;
     }
-    this.live?.changed({ kind: 'visit', key: run.key, step: visit.step });
+    const drafts = visit.documents ?? (visit.document ? [visit.document] : []);
+    const stored = stat
+      ? await this.documents.find({
+          select: { id: true, kind: true },
+          where: { stepStatId: stat.id },
+          order: { id: 'ASC' },
+        })
+      : [];
+    for (const kind of new Set(drafts.map((draft) => draft.kind))) {
+      const own = stored.filter((row) => row.kind === kind);
+      for (const { id } of own.length > 0 ? own : [{ id: undefined }]) {
+        this.live.changed({ kind: 'document', key: run.key, document: kind, id });
+      }
+    }
+    this.live.changed({ kind: 'visit', key: run.key, step: visit.step, id: stat?.id });
   }
 
   /**
@@ -130,7 +146,7 @@ export class VisitRepository {
       this.logger.warn(`stale attempt ${attemptId} of ${run.key}`);
     }
     adoptRow(run, await this.dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id }));
-    this.announce(run, visit);
+    await this.announce(run, visit, stat);
     return stat;
   }
 
