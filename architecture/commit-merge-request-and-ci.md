@@ -7,6 +7,11 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The server commits only the planned paths, as the starter (`run-author`), and pushes.
   Every commit the server makes for a run carries the starter's identity from `run-author`.
   A run with no starter keeps the server's identity.
+  The identity of a starter is only the no-reply address of their account, which the code host adapter gives; never the account's own or primary email, a private address or the server's environment.
+  When that address cannot be read, the commit path ends in the held stop of a refused push, whose words name the person, the host and the unread address.
+  A host that cannot answer is the outage wait, never this stop.
+  Before each push of a run with a starter, every commit of the branch that is not on the remote and carries another author or committer is made again with the starter's identity, with the same tree, message and author date.
+  This one place covers the commits that replaying rebases and the workspace guard kept with an earlier author, and a commit already on the remote is never rewritten.
   Branch names, commit messages and titles follow the repository's own format, which is Conventional Commits by default.
   The words of these names come from the run's `change` (type, scope and subject), which the plan always gives in English; a run planned with no `change` keeps its title.
   Only a name that the host refuses (a branch, a commit message or a title) goes to the implement agent once.
