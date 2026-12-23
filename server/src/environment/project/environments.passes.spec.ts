@@ -216,7 +216,7 @@ describe('checks that passed on the same files', () => {
   describe('a change under docs', () => {
     it.each([
       ['with docs', { docs: ['docs/'] }, ['skipped', 'skipped', 'passed']],
-      ['without docs', {}, ['passed', 'passed', 'passed']],
+      ['without docs', {}, ['skipped', 'skipped', 'passed']],
     ])(
       'skips by paths and on the same files, and runs the command without paths: %s',
       async (_label, extra, expected) => {
@@ -233,22 +233,22 @@ describe('checks that passed on the same files', () => {
       ['a changed manifest', { '.swarmloop.json': `${JSON.stringify({ ...manifest, cache: [] })}\n` }],
       ['a changed Dockerfile', { '.swarmloop/Dockerfile': 'FROM node:22\n' }],
       ['a new root lockfile', { 'package-lock.json': '{}\n' }],
-    ])('runs every command in a first visit: %s', async (_label, files) => {
+    ])('runs only the command without paths in a first visit: %s', async (_label, files) => {
       const made = setup({ writes: true, config: { ...manifest, checks: entries } });
       writeFiles(made.input.mounts[0].hostPath, files);
       await made.service.check(made.input);
-      expect(made.rows.map((row) => row.status)).toEqual(['passed', 'passed', 'passed']);
+      expect(made.rows.map((row) => row.status)).toEqual(['skipped', 'skipped', 'passed']);
     });
 
     it.each([
       ['a changed manifest', { '.swarmloop.json': `${JSON.stringify({ ...manifest, cache: [] })}\n` }],
       ['a changed Dockerfile', { '.swarmloop/Dockerfile': 'FROM node:22\n' }],
       ['a new root lockfile', { 'package-lock.json': '{}\n' }],
-    ])('runs every command in a later visit: %s', async (_label, files) => {
+    ])('runs only the command without paths in a later visit: %s', async (_label, files) => {
       const run = await afterFirstVisit();
       writeFiles(run.repo, files);
       await run.visit();
-      expect(run.statuses()).toEqual(['passed', 'passed', 'passed']);
+      expect(run.statuses()).toEqual(['skipped', 'skipped', 'passed']);
     });
   });
 });
