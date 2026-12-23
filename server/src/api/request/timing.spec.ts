@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events';
+import { backgroundWork } from '../../core/runtime/background-work';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { SlowRequestRepository } from '../../history/waits/server-stall.repository';
 import { enteredBefore } from '../../core/output/entered-marks';
@@ -28,7 +29,7 @@ function setup(fail = false) {
     const res = new EventEmitter();
     timing.middleware()(req, res, () => clock.advance(takes));
     for (const event of events) res.emit(event);
-    await timing.onModuleDestroy();
+    await backgroundWork.settled();
   }
   return { added, request };
 }

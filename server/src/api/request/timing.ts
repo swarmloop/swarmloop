@@ -21,7 +21,6 @@ interface TimedResponse {
 @Injectable()
 export class RequestTiming implements OnModuleDestroy {
   private readonly logger = new Logger(RequestTiming.name);
-  private writes: Promise<void> = Promise.resolve();
   private readonly work = backgroundWork.owner('RequestTiming');
 
   constructor(
@@ -46,19 +45,17 @@ export class RequestTiming implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.work.settled();
+    await this.work.close();
   }
 
   private note(route: string, ms: number): void {
     if (ms <= SLOW_MS) return;
     const at = this.clock.iso();
-    this.writes = this.work.track(
-      this.writes
-        .then(() => this.slowRequests.add(route, ms, at))
-        .catch((error: unknown) => {
-          this.logger.warn(`A slow request was not counted: ${error instanceof Error ? error.message : String(error)}`);
-        }),
-    );
+    void this.work
+      .queue(() => this.slowRequests.add(route, ms, at))
+      .catch((error: unknown) => {
+        this.logger.warn(`A slow request was not counted: ${error instanceof Error ? error.message : String(error)}`);
+      });
   }
 }
 

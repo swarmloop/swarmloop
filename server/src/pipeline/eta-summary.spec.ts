@@ -1,3 +1,5 @@
+import { backgroundWork } from '../core/runtime/background-work';
+import { flushPromises, gate } from '../core/runtime/background-work.spec-helpers';
 import type { FigureRun, FinalFigures } from '../history/figures/final-figures';
 import type { FinalFiguresStore } from '../history/figures/final-figures.store';
 import type { EtaHistoryRepository, FinishedRun } from '../history/stats/eta-history.repository';
@@ -181,5 +183,30 @@ describe('EtaSummary', () => {
     summary.onModuleDestroy();
     hear(2, 30);
     expect((await summary.table()).plain.whole).toBe(10 * MIN);
+  });
+
+  it('its close waits for a table that RunEtaKeeper asks for after the close began', async () => {
+    const { summary } = setup();
+    const keeper = backgroundWork.owner('RunEtaKeeper');
+    const asked = gate();
+    const answer = keeper.track(asked.passed.then(() => summary.table()));
+    let closed = false;
+    const closing = summary.onModuleDestroy().then(() => {
+      closed = true;
+    });
+    try {
+      await flushPromises();
+      expect(closed).toBe(false);
+    } finally {
+      asked.open();
+    }
+    await closing;
+    expect((await answer).plain.whole).toBe(10 * MIN);
+  });
+
+  it('refuses a table asked for after its close has returned', async () => {
+    const { summary } = setup();
+    await summary.onModuleDestroy();
+    await expect(summary.table()).rejects.toThrow('EtaSummary is closed');
   });
 });

@@ -44,7 +44,6 @@ export class RunListRows implements OnModuleDestroy {
   /** The rows as the last read or update left them, by key. */
   private readonly current = new Map<string, RunSummary>();
   private built = false;
-  private tail: Promise<unknown> = Promise.resolve();
   private readonly work = backgroundWork.owner('RunListRows');
   private stop: (() => void) | undefined;
 
@@ -73,12 +72,12 @@ export class RunListRows implements OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     this.stop?.();
-    await this.work.settled();
+    await this.work.close();
   }
 
   /** The list, built as a fresh read would. Reads run one after another. */
   read(): Promise<{ view: RunsView }> {
-    const next = this.tail.then(async () => {
+    return this.work.queue(async () => {
       const phases = new PhaseTimes(this.clock);
       await this.refresh(phases);
       await this.refreshSpend();
@@ -87,8 +86,6 @@ export class RunListRows implements OnModuleDestroy {
       for (const row of runs) this.current.set(row.key, row);
       return { view: { runs } };
     });
-    this.tail = this.work.track(next.catch(() => undefined));
-    return next;
   }
 
   /** The rows as the last read or update left them, newest first, with no read; null before the list was built or while a change waits for a read. */
@@ -111,7 +108,7 @@ export class RunListRows implements OnModuleDestroy {
     phases: PhaseTimes,
   ): Promise<{ rows: RunSummary[]; removed: string[]; read: string[] }> {
     const keys = changes.map((change) => change.key);
-    const next = this.tail.then(async () => {
+    return this.work.queue(async () => {
       const building = !this.built;
       await this.refresh(phases);
       const read = building ? [...this.assembly.kept.keys()] : [...this.moved];
@@ -129,8 +126,6 @@ export class RunListRows implements OnModuleDestroy {
       this.gone.clear();
       return { rows, removed, read };
     });
-    this.tail = this.work.track(next.catch(() => undefined));
-    return next;
   }
 
   /** Hears the changes of runs, and a spend as the write of the run's cost, which re-reads its figures and touches its parent's row. */

@@ -1,16 +1,5 @@
 import { backgroundWork, type WorkOwner } from './background-work';
-
-/** A promise that stays pending until `open` is called. */
-function gate(): { open: () => void; passed: Promise<void> } {
-  let open: () => void = () => undefined;
-  const passed = new Promise<void>((resolve) => (open = resolve));
-  return { open, passed };
-}
-
-/** Lets the promise callbacks queued so far run: a wait that ended early would have ended within these turns. */
-async function flushPromises(): Promise<void> {
-  for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
-}
+import { flushPromises, gate } from './background-work.spec-helpers';
 
 describe('backgroundWork', () => {
   it('waits for the work a pass queues for its owner after its own first await', async () => {
@@ -141,4 +130,85 @@ describe('backgroundWork', () => {
     await waiting;
     expect(backgroundWork.left()).toEqual([]);
   });
+
+  it('queue runs work one after another, a failed work does not stop the next, and the caller gets the failure', async () => {
+    const writer = backgroundWork.owner('Writer');
+    const firstDone = gate();
+    const events: string[] = [];
+    const first = writer.queue(async () => {
+      events.push('first start');
+      await firstDone.passed;
+      events.push('first end');
+      throw new Error('first failed');
+    });
+    const second = writer.queue(async () => {
+      events.push('second');
+      return 'second result';
+    });
+    await flushPromises();
+    expect(events).toEqual(['first start']);
+    firstDone.open();
+    await expect(first).rejects.toThrow('first failed');
+    await expect(second).resolves.toBe('second result');
+    expect(events).toEqual(['first start', 'first end', 'second']);
+    await writer.close();
+  });
+
+  it('close waits for work queued on the owner after the close began', async () => {
+    const writer = backgroundWork.owner('LateQueued');
+    const workDone = gate();
+    const events: string[] = [];
+    const closing = writer.close().then(() => events.push('closed'));
+    void writer.queue(async () => {
+      await workDone.passed;
+      events.push('work');
+    });
+    await flushPromises();
+    expect(events).toEqual([]);
+    workDone.open();
+    await closing;
+    expect(events).toEqual(['work', 'closed']);
+  });
+
+  it('refuses work queued or run after close has returned, naming the owner, and runs none of it', async () => {
+    const writer = backgroundWork.owner('Closed');
+    await writer.close();
+    const ran = jest.fn(async () => 'ran');
+    await expect(writer.queue(ran)).rejects.toThrow('Closed is closed');
+    await expect(writer.run(ran)).rejects.toThrow('Closed is closed');
+    expect(ran).not.toHaveBeenCalled();
+    expect(backgroundWork.left()).toEqual([]);
+  });
+
+  it('a second close returns at once', async () => {
+    const writer = backgroundWork.owner('ClosedTwice');
+    await writer.close();
+    await writer.close();
+  });
+
+  it.each([
+    ['the downstream close first', true],
+    ['the feeder close first', false],
+  ])(
+    'close waits first for the work of the owners that feed it, so their late work on it is waited for with %s',
+    async (_order, downstreamFirst) => {
+      const feeder = backgroundWork.owner('Feeder');
+      const downstream = backgroundWork.owner('Downstream', { fedBy: ['Feeder'] });
+      const feederGate = gate();
+      const events: string[] = [];
+      void feeder.track(
+        feederGate.passed.then(() => {
+          void downstream.queue(async () => void events.push('downstream work'));
+        }),
+      );
+      const closes = downstreamFirst ? [downstream.close(), feeder.close()] : [feeder.close(), downstream.close()];
+      const downstreamClosed = (downstreamFirst ? closes[0] : closes[1]).then(() => events.push('downstream closed'));
+      await flushPromises();
+      expect(events).toEqual([]);
+      feederGate.open();
+      await Promise.all([...closes, downstreamClosed]);
+      expect(events).toEqual(['downstream work', 'downstream closed']);
+      await expect(downstream.queue(async () => 'late')).rejects.toThrow('Downstream is closed');
+    },
+  );
 });
