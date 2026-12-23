@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import { chainBacklog, saveEdges } from '../scheduling/file-chain';
 import { startRun, started, task, tasksOf, withActions } from './task-actions.spec-helpers';
 
 describe('task actions chain', () => {
@@ -60,11 +61,38 @@ describe('task actions chain', () => {
       await harness.actions.changeTask('ada', 'shop', 'b', { files: ['a.ts', 'c.ts'] });
       const tasks = await tasksOf(harness);
       expect(tasks.map((record) => record.depends)).toEqual([[], ['a'], ['b']]);
-      expect(tasks.map((record) => record.revision)).toEqual([0, 1, 1]);
+      expect(tasks.map((record) => record.revision)).toEqual([0, 1, 0]);
       expect((await harness.backlogs.decisions(1)).map(({ text }) => text)).toEqual([
         'b depends on a: both change a.ts',
         'c depends on b: both change c.ts',
       ]);
+    }));
+
+  it('refuses a remake of the chain that read a task before a person changed it, and writes nothing', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('a', { files: ['a.ts'] }), task('b', { files: ['b.ts'] })]);
+      const read = await tasksOf(harness);
+      const chained = chainBacklog(
+        read.map((record) => (record.slug === 'b' ? { ...record, files: ['a.ts'] } : record)),
+        await harness.backlogs.milestones(1),
+        [],
+      );
+      expect(chained.touched).toEqual(['b']);
+      await harness.actions.changeTask('ada', 'shop', 'b', { title: 'Changed' });
+
+      await expect(
+        harness.backlogs.transaction((writers) =>
+          saveEdges(writers, chained, new Set(), { backlogId: 1, who: 'swarmloop', at: '2026-11-12T10:00:00Z' }),
+        ),
+      ).rejects.toThrow('b changed since it was read: it is now revision 1');
+
+      expect(
+        (await tasksOf(harness)).map(({ slug, title, depends, revision }) => [slug, title, depends, revision]),
+      ).toEqual([
+        ['a', 'Title a', [], 0],
+        ['b', 'Changed', [], 1],
+      ]);
+      expect(await harness.backlogs.decisions(1)).toEqual([]);
     }));
 
   it('chains a task moved into a milestone before the items that share its file', () =>
@@ -120,7 +148,7 @@ describe('task actions chain', () => {
         ['late', []],
         ['third', ['early']],
       ]);
-      expect((await tasksOf(harness))[0].revision).toBe(1);
+      expect((await tasksOf(harness))[0].revision).toBe(0);
     }));
 
   it('remakes the chain from a move, keeps what a person wrote, and lets a task move above a started task', () =>
