@@ -1,4 +1,5 @@
 import { backgroundWork } from './background-work';
+import { flushPromises, gate } from './background-work.spec-helpers';
 import { KeyedQueue } from './keyed-queue';
 
 describe('KeyedQueue', () => {
@@ -64,6 +65,50 @@ describe('KeyedQueue', () => {
     release();
     await Promise.all([slow, idle]);
     expect(events).toEqual(['a', 'idle']);
+  });
+
+  describe('close', () => {
+    it('waits for work queued on a key during the close, then refuses work on any key, naming the owner', async () => {
+      const queue = new KeyedQueue({ owner: 'ClosingQueue' });
+      const workDone = gate();
+      const events: string[] = [];
+      const closing = queue.close().then(() => events.push('closed'));
+      void queue.run('a', async () => {
+        await workDone.passed;
+        events.push('work');
+      });
+      await flushPromises();
+      expect(events).toEqual([]);
+      workDone.open();
+      await closing;
+      expect(events).toEqual(['work', 'closed']);
+      const ran = jest.fn(async () => 'ran');
+      await expect(queue.run('a', ran)).rejects.toThrow('ClosingQueue is closed');
+      await expect(queue.run('b', ran)).rejects.toThrow('ClosingQueue is closed');
+      expect(ran).not.toHaveBeenCalled();
+    });
+
+    it('refuses a call that a held section started and that makes its call after the close', async () => {
+      const queue = new KeyedQueue({ owner: 'ClosingReentrant', reentrant: true });
+      const after = gate();
+      const ran = jest.fn(async () => 'ran');
+      let late: Promise<string> = Promise.resolve('');
+      await queue.run('a', async () => {
+        late = after.passed.then(() => queue.run('a', ran));
+        late.catch(() => undefined);
+      });
+      await queue.close();
+      after.open();
+      await expect(late).rejects.toThrow('ClosingReentrant is closed');
+      expect(ran).not.toHaveBeenCalled();
+    });
+
+    it('is closed by the process, not by an app, when it is owned by the process', async () => {
+      const queue = new KeyedQueue({ owner: 'ProcessQueue', ownedByProcess: true });
+      await expect(queue.run('a', async () => 'runs')).resolves.toBe('runs');
+      await backgroundWork.closeProcessOwners();
+      await expect(queue.run('a', async () => 'late')).rejects.toThrow('ProcessQueue is closed');
+    });
   });
 
   describe('reentrant', () => {

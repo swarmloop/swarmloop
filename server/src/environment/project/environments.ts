@@ -69,6 +69,11 @@ export class ProjectEnvironments extends ProjectPreparation {
     });
   }
 
+  /** The browser turns taken end before the server stops, and a turn taken later is refused. */
+  async onModuleDestroy(): Promise<void> {
+    await this.pool.close();
+  }
+
   /** Takes the waiting check commands of a run out of the line. */
   protected stopWaiting(key: string): void {
     this.pool.stopWaiting(key);

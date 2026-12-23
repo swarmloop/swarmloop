@@ -7,10 +7,18 @@ import { KeyedQueue } from '../../../core/runtime/keyed-queue';
 export class ArtifactTurns {
   private readonly queue = new KeyedQueue({ owner: 'FolderTurns' });
 
-  /** Resolves when the folder's turn is the caller's, with the function that gives the turn back. */
+  /**
+   * Resolves when the folder's turn is the caller's, with the function that gives the turn back. It rejects when the
+   * turns are closed.
+   */
   take(folder: string): Promise<() => void> {
-    return new Promise((resolve) => {
-      void this.queue.run(folder, () => new Promise<void>((end) => resolve(() => end())));
+    return new Promise((resolve, reject) => {
+      this.queue.run(folder, () => new Promise<void>((end) => resolve(() => end()))).catch(reject);
     });
+  }
+
+  /** Waits for the turns taken to be given back; a turn taken after it is refused. */
+  close(): Promise<void> {
+    return this.queue.close();
   }
 }

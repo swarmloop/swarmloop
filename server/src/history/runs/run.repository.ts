@@ -74,6 +74,11 @@ export class RunRepository {
     this.recordStartWait = this.records.recordStartWait.bind(this.records);
   }
 
+  /** The queued writes end before the database closes, and a later write is refused. */
+  async onModuleDestroy(): Promise<void> {
+    await this.changes.close();
+  }
+
   async findRun(key: string): Promise<RunEntity | null> {
     return this.runs.findOne({ where: { key } });
   }
