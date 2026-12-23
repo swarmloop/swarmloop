@@ -34,7 +34,7 @@ export function codexAuthDeps(clock: { now(): number }): CodexAuthDeps {
 }
 
 /** One refresh per credential at a time in the process, whichever store asks. */
-const refreshes = new KeyedQueue({ owner: 'CodexAuthRefresh' });
+const refreshes = new KeyedQueue({ owner: 'CodexAuthRefresh', ownedByProcess: true });
 
 /**
  * One owner for the ChatGPT login.

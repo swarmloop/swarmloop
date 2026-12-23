@@ -180,6 +180,42 @@ describe('backgroundWork', () => {
     expect(backgroundWork.left()).toEqual([]);
   });
 
+  it('refuses work tracked after close has returned, naming the owner, and does not count it', async () => {
+    const writer = backgroundWork.owner('TrackedAfterClose');
+    await writer.close();
+    const started = gate();
+    const late = started.passed.then(() => 'late');
+    await expect(writer.track(late)).rejects.toThrow('TrackedAfterClose is closed');
+    expect(backgroundWork.left()).toEqual([]);
+    started.open();
+    await late;
+  });
+
+  it('closeProcessOwners waits for work queued on a process owner during the close and refuses work after it', async () => {
+    const shared = backgroundWork.owner('SharedByProcess', { ownedByProcess: true });
+    const workDone = gate();
+    const events: string[] = [];
+    const closing = backgroundWork.closeProcessOwners().then(() => events.push('closed'));
+    void shared.queue(async () => {
+      await workDone.passed;
+      events.push('work');
+    });
+    await flushPromises();
+    expect(events).toEqual([]);
+    workDone.open();
+    await closing;
+    expect(events).toEqual(['work', 'closed']);
+    await expect(shared.queue(async () => 'late')).rejects.toThrow('SharedByProcess is closed');
+  });
+
+  it('closing an app owner leaves the work of a process owner running', async () => {
+    const shared = backgroundWork.owner('SharedKeepsRunning', { ownedByProcess: true });
+    const app = backgroundWork.owner('AppOwner');
+    await app.close();
+    await expect(shared.queue(async () => 'still runs')).resolves.toBe('still runs');
+    await expect(app.queue(async () => 'refused')).rejects.toThrow('AppOwner is closed');
+  });
+
   it('a second close returns at once', async () => {
     const writer = backgroundWork.owner('ClosedTwice');
     await writer.close();

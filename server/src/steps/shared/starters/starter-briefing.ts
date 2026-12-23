@@ -45,6 +45,11 @@ export class StarterBriefing {
     this.records = new BriefingRecords(documents);
   }
 
+  /** Waits for the records being written; a record written after it is refused. */
+  close(): Promise<void> {
+    return this.records.close();
+  }
+
   /**
    * The text for the first prompt of a launch, or null when the run is not a subtask or the step is not briefed.
    * A continued chat gets only what its record has not seen; a chat with no record gets the whole state.

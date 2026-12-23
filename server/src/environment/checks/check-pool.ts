@@ -104,6 +104,11 @@ export class CheckPool {
     this.slots = new CheckSlots(deps.checksParallel, () => this.capacity.cpus(), deps.halted);
   }
 
+  /** Waits for the folder turns taken; a turn taken after it is refused. */
+  close(): Promise<void> {
+    return this.turns.close();
+  }
+
   /** Takes the waiting commands of a run out of the line, so they never start. */
   stopWaiting(key: string): void {
     this.slots.drop(key);

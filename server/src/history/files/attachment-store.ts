@@ -39,6 +39,11 @@ export class AttachmentStore {
     private readonly clock: Clock,
   ) {}
 
+  /** The queued writes end before the database closes, and a later write is refused. */
+  async onModuleDestroy(): Promise<void> {
+    await this.queue.close();
+  }
+
   /** Keeps the bytes under a new id. The name is cleaned the way a brief's name is. */
   async stage(name: string, bytes: Buffer): Promise<AttachmentRef> {
     if (typeof name !== 'string') {

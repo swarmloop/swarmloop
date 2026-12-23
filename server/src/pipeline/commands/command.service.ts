@@ -79,6 +79,11 @@ export class CommandService {
     this.outcomes = new CommandOutcomes(commands);
   }
 
+  /** The queued commands end before the server stops, and a command scheduled later is refused and logged. */
+  async onModuleDestroy(): Promise<void> {
+    await this.queue.close();
+  }
+
   register(type: CommandType, handler: CommandHandler): void {
     this.handlers.set(type, handler);
   }
@@ -290,7 +295,14 @@ export class CommandService {
     if (this.scheduled.has(command.id)) return;
     this.scheduled.add(command.id);
     if (command.type !== 'stop') {
-      void this.queue.run(key, () => this.execute(command, key));
+      this.queue
+        .run(key, () => this.execute(command, key))
+        .catch((error: unknown) => {
+          this.logger.warn(
+            `${command.type} of ${key} did not run: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          this.outcomes.refuse(command.id, error);
+        });
       return;
     }
     void this.work.track(

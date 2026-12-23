@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { ConflictException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, Logger, UnprocessableEntityException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -82,6 +82,46 @@ describe('CommandService', () => {
       expect(found?.idempotencyKey).toBe('epic-main-my_repo@100%-a');
       expect(await commands.latestByKeyPrefix(run.id, 'epic-main-other')).toBeNull();
     } finally {
+      await closed(testApp);
+    }
+  });
+
+  it('a command scheduled after the service has closed is refused and logged, and nothing is left unhandled', async () => {
+    const testApp = await app('closed-schedule');
+    const warned = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      const handler = jest.fn().mockResolvedValue(started);
+      commands.register('resume', handler);
+      await commands.onModuleDestroy();
+
+      const { command } = await commands.accept('resume', 'proj-1', {});
+      await backgroundWork.settled();
+
+      expect(handler).not.toHaveBeenCalled();
+      expect(command.state).toBe('accepted');
+      expect(warned).toHaveBeenCalledWith('resume of proj-1 did not run: CommandService is closed');
+    } finally {
+      warned.mockRestore();
+      await closed(testApp);
+    }
+  });
+
+  it('a command submitted after the service has closed ends its caller with the refusal instead of waiting forever', async () => {
+    const testApp = await app('closed-submit');
+    const warned = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      await save(testApp.get(RunRepository), 'proj-1', 'implement', 'waiting');
+      const commands = testApp.get(CommandService);
+      const handler = jest.fn().mockResolvedValue(started);
+      commands.register('resume', handler);
+      await commands.onModuleDestroy();
+
+      await expect(commands.submit('resume', 'proj-1', {})).rejects.toThrow('CommandService is closed');
+      expect(handler).not.toHaveBeenCalled();
+    } finally {
+      warned.mockRestore();
       await closed(testApp);
     }
   });

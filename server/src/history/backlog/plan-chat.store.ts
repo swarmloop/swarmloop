@@ -21,6 +21,11 @@ export class PlanChatStore {
     private readonly documents: DocumentRepository,
   ) {}
 
+  /** The queued writes end before the database closes, and a later write is refused. */
+  async onModuleDestroy(): Promise<void> {
+    await this.queue.close();
+  }
+
   async read(key: string): Promise<PlanChatLog> {
     return readPlanChat(await this.documents.latestBody(key, PLAN_CHAT_KIND));
   }

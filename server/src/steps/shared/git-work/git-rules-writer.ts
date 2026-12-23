@@ -14,6 +14,11 @@ export class GitRulesWriter {
   /** The writes to one file, one after another. */
   private readonly queue = new KeyedQueue({ owner: 'GitRulesWriter' });
 
+  /** The queued writes end before the server stops, and a later write is refused. */
+  async onModuleDestroy(): Promise<void> {
+    await this.queue.close();
+  }
+
   /**
    * Writes the rules into every repository of the mounts. A repository with only a devcontainer gets no file: the
    * returned text says which lines to add there. Empty when every repository took the rules or there were none.
