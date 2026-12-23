@@ -45,9 +45,16 @@ Its screens:
   A page asks for the parts of a read by sending a client message named after the read with the read's query, or null to stop, and the server answers on the same name with the query words and the part, as `overview` does with its range.
   The watched reads are `step` (key and step, a part of the step view), `transcript` (key, step and attempt, a part of the raw log events), `conversation` (run key, a part of the conversation view), `brief` (run key, a part of the brief view), `readiness` (a part of the readiness view), `figures` (the time zone, a part of the backlog figures), `signIn` (id and session, a part of the sign-in view), `remote` (a part of the remote repository list) and `runs` (a list of run queries, one for each view the socket shows: the run column's active view, the Runs page's view and an open epic's subtask view; an empty list stops them).
   A `runs` message names its query and carries the rows of that query as a list part by run key and the rest of its page (counts, other matches and cursors) as a view part; the whole page comes first, then only the rows that changed, left or moved and the parts of the rest that changed.
-  A spend of a run is a change of that run in the same 100 ms batch as any other change, so it reaches the lists as a changed row and the run's room as a part of its `metrics`; no message of its own carries it.
+  A spend of a run is a change of that run in the same batch as any other change, so it reaches the lists as a changed row and the run's room as a part of its `metrics`; no message of its own carries it.
+  A batch is the changes of a 100 ms window that starts at the first change.
+  One batch runs at a time: a batch starts after the one before it has ended, the Stats refresh included, and the changes that come meanwhile are the next batch.
+  A change names what it wrote: a run change its columns, a document change its kind and its row id, a visit change its step and its row id, a check or review-round change its step and its round, and a step event its seq.
+  A watch's `next` gets the changes of the batch that it heeds, so a definition reads only the part they name.
   The `server` message carries a view part of the pause state, whole on connect and again when the pause changes; a socket gets no run list on connect.
   One socket holds one watch for each name, and for each query of `runs` and `step`; a disconnect ends them all.
+  A watched read is held once for each name and query, however many sockets watch it, and once for each login when its answer depends on the login (`readiness`, `remote` and `signIn`).
+  Every socket that watches the read gets the parts of that one read.
+  A socket that joins a held read gets its held view whole from the state it keeps, with no read.
   A command of no run that ends reaches the sockets of its actor, and no other, as a `command` message with a part holding its command view, with no watch message and no read; a page that missed it reads the command once after a reconnect.
   A Stats report that cannot be worked out reaches the page as a failure with its reason in plain words, in the place of a part; the page shows it and asks again by watching again.
   A message of a watched run carries only what is new.

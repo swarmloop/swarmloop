@@ -43,7 +43,7 @@ describe('DocumentRepository', () => {
     }
   });
 
-  it('tells the live hub the kind of the document it stored, and nothing for a body it already holds', async () => {
+  it('tells the live hub the kind and the row id of the document it stored, and nothing for a body it already holds', async () => {
     const db = await repositoryDatabase();
     try {
       const documents = db.app.get(DocumentRepository);
@@ -53,9 +53,11 @@ describe('DocumentRepository', () => {
       await documents.putDocument(run, 'requirements', 'first');
       await documents.putDocument(run, 'requirements', 'first');
       await documents.putDocument(run, 'instructions:plan', 'use tabs', 'person');
+      const idOf = async (kind: string): Promise<number | undefined> =>
+        (await documents.listDocuments(run.id)).find((row) => row.kind === kind)?.id;
       expect(heard).toEqual([
-        { kind: 'document', key: 'run-1', document: 'requirements' },
-        { kind: 'document', key: 'run-1', document: 'instructions:plan' },
+        { kind: 'document', key: 'run-1', document: 'requirements', id: await idOf('requirements') },
+        { kind: 'document', key: 'run-1', document: 'instructions:plan', id: await idOf('instructions:plan') },
       ]);
     } finally {
       await db.close();

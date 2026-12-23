@@ -64,6 +64,7 @@ export class SignInSessions implements OnModuleDestroy {
         const part = view && viewPartOf(state as SignInView, view);
         return Promise.resolve(view && part ? { part, state: view } : null);
       },
+      perLogin: true,
     });
   }
 
