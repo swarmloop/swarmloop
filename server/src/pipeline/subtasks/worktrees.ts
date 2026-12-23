@@ -1,7 +1,6 @@
 import { existsSync } from 'fs';
 import type { AppConfig } from '../../config/env/env';
 import type { Clock } from '../../core/clock';
-import { FetchFailed } from '../../core/errors/swarmloop-error';
 import { fetchBranch } from '../../git/rebase';
 import { withWorktree } from '../../git/worktree-lock';
 import { originRef } from '../../git/base-ref';
@@ -120,43 +119,6 @@ export class SubtaskWorktrees {
       });
     }
     return notes.length > 0 ? notes.join('; ') : null;
-  }
-
-  /**
-   * The tip of the feature branch, when a worktree head of the run does not contain it. Null when every head does.
-   * A worktree that retention removed is behind by definition: the tip is read from the parent's worktree and the
-   * rebase brings the worktree back. A branch that cannot be fetched leaves it unknown: that is a FetchFailed, never "on top".
-   */
-  async behindTip(parent: RunEntity, run: RunEntity, repos: string[], branch: string): Promise<string | null> {
-    const hosts = await this.hostsFor(run);
-    for (const repo of repos) {
-      const path = worktreePath(root(this.config), run.key, repo);
-      if (!existsSync(path)) return this.tipOf(parent, repo, branch);
-      const tip = await withWorktree(path, async () => {
-        if (!(await fetchBranch(path, repo, await this.origins.originOf(repo), branch, hosts)))
-          throw new FetchFailed(`${branch} of ${repo} could not be fetched`);
-        try {
-          await git(['-C', path, 'merge-base', '--is-ancestor', originRef(branch), 'HEAD']);
-          return null;
-        } catch {
-          return git(['-C', path, 'rev-parse', originRef(branch)]);
-        }
-      });
-      if (tip !== null) return tip;
-    }
-    return null;
-  }
-
-  /** The tip of the feature branch on origin, read in the worktree of the parent. */
-  private async tipOf(parent: RunEntity, repo: string, branch: string): Promise<string> {
-    const path = worktreePath(root(this.config), parent.key, repo);
-    const hosts = await this.hostsFor(parent);
-    return withWorktree(path, async () => {
-      if (!existsSync(path) || !(await fetchBranch(path, repo, await this.origins.originOf(repo), branch, hosts))) {
-        throw new FetchFailed(`${branch} of ${repo} could not be fetched`);
-      }
-      return git(['-C', path, 'rev-parse', originRef(branch)]);
-    });
   }
 
   /** The project the origin of a repository's worktree names, or null when the worktree or its origin cannot be read. */

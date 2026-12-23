@@ -134,7 +134,7 @@ function changing(blocks: BlockAgentRunner, root: () => string): BlockAgentRunne
 
 /**
  * With `realHost` the merge-request and pipeline steps are the real ones on the fake host, and `begin` is for them.
- * Task runs have no worktree unless `taskWorktrees` says the spec makes them; without them every task is answered as on top of the feature branch.
+ * Task runs have no worktree unless `taskWorktrees` says the spec makes them; without them the catch-up of a task run is a no-op.
  * The harness is closed after each test, whether or not its creation finished and whether or not the spec closes it.
  */
 export function createFlowHarness(
@@ -329,7 +329,6 @@ function useDisk(harness: FlowHarness, bytes: number): void {
 
 function wire(harness: FlowHarness, key: string, taskWorktrees = false): void {
   if (!taskWorktrees) {
-    jest.spyOn(harness.app.app.get(SubtaskOps), 'behindTip').mockResolvedValue(null);
     jest.spyOn(harness.app.app.get(SubtaskOps), 'catchUp').mockResolvedValue();
   }
   const registry = harness.app.app.get(CodeHostRegistry);

@@ -20,10 +20,9 @@ function rebasedNote(sibling: string, files: string[]): string {
 }
 
 /**
- * The part of the merge queue that keeps every open task on top of the feature branch. After a merge, a task whose
- * merge request conflicts is rebased whatever its state, and a task that waits on a person or a sibling is moved
- * onto the new tip and keeps its wait; the landing rebases a green task that is behind it. A task a
- * person stopped is left as it is.
+ * The part of the merge queue that moves open tasks onto the feature branch. After a merge, a task whose merge request
+ * conflicts is rebased whatever its state, and a task that waits on a person or a sibling is moved onto the new tip
+ * and keeps its wait; a green task that does not conflict lands as it is. A task a person stopped is left as it is.
  */
 @Injectable()
 export class SplitRebase {

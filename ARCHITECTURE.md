@@ -102,12 +102,15 @@ The tables of allowed returns and jumps are the only place a route is decided.
    A run is never left waiting for a fix that no step will make.
    A defect that no step can fix goes to the planner that holds the run.
 6. **Base moves.**
-   When a run's base moves, the run moves onto it.
+   A run moves onto its target when the host reads its request as behind or conflicting or refuses its merge as a conflict, when its base is rewritten under it (an epic takes `main`), or when it needs a sibling's merged work.
+   A sibling that lands only adds to its base: swarmloop adds no reading of "behind" of its own.
    A conflict goes to that run's implement agent, and the resolution passes checks and review like any change.
    No conflict waits for a person.
 7. **One merge rule.**
-   Work lands only in order, with green checks, reviews and, when the repository has CI, CI on the very tree that merges.
+   Work lands only in order, green, and when the host merges it, with green checks, reviews and, when the repository has CI, CI on the tree the run's own gates judged.
    This applies to a child run merging into its parent's branch and to a run merging into `main`.
+   A part lands on its epic's branch as its own gates judged it.
+   The epic's checks, review and CI on the whole branch judge the parts together before the epic lands on `main`.
 8. **Questions go up one chain.**
    An agent that cannot decide asks its run's planner.
    A planner that cannot decide asks the next one up, and the last one asks the person.
@@ -244,7 +247,7 @@ Each process has its own file under `architecture/` with its target and its rule
 - [3.8 Commit, merge request and CI](architecture/commit-merge-request-and-ci.md): the server commits only the planned paths, opens the merge request with the report and reads CI on the exact head commit and re-runs a failed job once on its commit, and a run writes only to the projects it changed.
 - [3.9 Merge](architecture/merge.md): one merge rule with one queue per target branch, children into the epic's branch and backlog tasks into `main` in order, and every merge stores the files it changed.
 - [3.10 Epics](architecture/epics.md): an epic is a run whose plan splits the work into tasks and whose implement step is the split pass that answers, merges and starts them.
-- [3.11 Base moves and conflicts](architecture/base-moves-and-conflicts.md): when the base moves, the run's branch is rebased onto it with a journal, a conflict goes to implement, and no conflict waits for a person.
+- [3.11 Base moves and conflicts](architecture/base-moves-and-conflicts.md): when the host reads a run's request as behind or conflicting, or its base is rewritten or needs a sibling's work, the run's branch is rebased onto the base with a journal, a conflict goes to implement, and no conflict waits for a person.
 - [3.12 Planners and the conversation](architecture/planners-and-the-conversation.md): a run's planner is its plan chat, an epic's planner also answers its child runs, the backlog planner works in turns, the planners hold every stop of a run that cannot go on, and all three read one core text.
 - [3.13 Questions to a person](architecture/questions-to-a-person.md): a question reaches a person only after every planner below them has tried, and an answer goes back down to the step that asked and is never asked again.
 - [3.14 Commands and a person's actions](architecture/commands-and-a-persons-actions.md): a person acts by a message, an answer, Stop and Resume or a confirmed dangerous action, each a command with an idempotency key that names its event and an expected revision.

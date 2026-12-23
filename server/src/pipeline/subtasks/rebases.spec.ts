@@ -208,6 +208,13 @@ describe('SubtaskRebases', () => {
     expect(accepted.map((sent) => sent.key)).toEqual(['subtask-rebase-f1-a-web@def']);
   });
 
+  it('keys a move that carries a note and no tip by the parent tip, and writes its note to the handoff', async () => {
+    const { accepted, rebases, documents } = setup({ requests: [REQUEST], tip: 'web@def' });
+    await rebases.rebase(part({ status: 'done', currentStep: 'pipeline' }), { note: EVENT.note });
+    expect(accepted.map((sent) => sent.key)).toEqual(['subtask-rebase-f1-a-web@def']);
+    expect(handoffText(documents.get(ARTIFACTS.handoff.kind) ?? null)).toContain(EVENT.note);
+  });
+
   it('sends the plain move once for one parent tip: a second pass sends the same key', async () => {
     const { accepted, rebases } = setup({ requests: [REQUEST], tip: 'web@def' });
     const run = part({ status: 'done', currentStep: 'pipeline' });

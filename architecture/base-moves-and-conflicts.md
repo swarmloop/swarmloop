@@ -4,7 +4,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 
 **Target.**
 Rule 6, one path:
-1. The base moved.
+1. The base moved: the host reads the run's request as behind or conflicting or refuses its merge as a conflict, the run's base is rewritten under it (an epic takes `main`), or the run needs a sibling's merged work.
+   A sibling that lands only adds to the base: a green part that the host can merge is not moved.
 2. Fetch it and rebase the run's branch onto it, writing a journal first.
    A move carries only the run's own change: what lies between the base tip the run stands on and its head, as `git rebase --onto <new> <tip>` does, never what git's merge base adds once the base was rewritten.
    The tip is recorded per repository in `runs.base_tips`: when the worktree is made (prepare), after each move (written with the move, before the journal completes) and after a child catches up.

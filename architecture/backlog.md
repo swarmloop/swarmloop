@@ -111,7 +111,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Two may set the order, and by the same change: a person, by dragging the task on the board, and the backlog planner, by a `changeTask` with a `position`; the revision check, the file chain run and the 409 are the same for both.
   The planner places a task it adds by a `changeTask` after the `addTasks` of the same answer, at revision 0; a started task takes no move. `PATCH /backlogs/:name/milestones/:number { after }` moves a queued or proposed milestone after another of its status (null: first) runs the file chain again in the same write, and records a `move milestone` action.
 - **The dashboard** shows the owner an Accept button on the active milestone (the same accept action), lists the milestones in the left panel newest first, and counts a skipped task as done in every progress.
-- **When `main` moves,** epics take it ([epics](epics.md)), and other running tasks are rebased before they merge.
+- **When `main` moves,** epics take it ([epics](epics.md)), and another running task is rebased only when the host reads its request as behind or conflicting or refuses its merge as a conflict.
 - **Writes.**
   The planner ([planners and the conversation](planners-and-the-conversation.md)) and the person write through one writer (`backlog-actions`), which validates the change, writes it in one transaction and records who did it.
   A task change or delete carries the revision it read (the expected revision of [commands and a person's actions](commands-and-a-persons-actions.md)), and a stale one is refused with the current task.
