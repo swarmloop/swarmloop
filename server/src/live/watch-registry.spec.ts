@@ -529,6 +529,34 @@ describe('LiveWatches', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('hands the changes of a next that threw to the following call, in front of the newer ones', async () => {
+    const { watches, sent, join } = setup();
+    const handed: string[][] = [];
+    let fail = true;
+    watches.define('step', {
+      first: () => Promise.resolve({ part: { view: 0 }, state: 0 }),
+      next: (_query, _login, state, changes) => {
+        handed.push(changes.map((change) => (change.kind === 'run' ? change.key : change.kind)));
+        if (fail) {
+          fail = false;
+          return Promise.reject(new Error('busy'));
+        }
+        return Promise.resolve({ part: { changed: handed.length }, state: (state as number) + 1 });
+      },
+      heeds: () => true,
+    });
+    join('a', null);
+    await watches.watch('a', 'step', {});
+    sent.length = 0;
+
+    await watches.onBatch([runChange('run-1')], []);
+    expect(sent).toEqual([]);
+    await watches.onBatch([runChange('run-2')], []);
+
+    expect(handed).toEqual([['run-1'], ['run-1', 'run-2']]);
+    expect(sent).toEqual([{ id: 'a', event: 'step', payload: { part: { changed: 2 } } }]);
+  });
+
   it('answers nothing for a name nobody defined', async () => {
     const { watches, sent, join } = setup();
     join('a', null);

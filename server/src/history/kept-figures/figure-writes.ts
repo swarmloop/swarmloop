@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { rows, write } from '../database/raw-query';
 import { readLoopDetail } from '../visits/loop-detail';
 
@@ -280,17 +281,31 @@ export async function runScope(manager: EntityManager, runId: number): Promise<R
   return scopeOfRun(top?.backlogId ?? null, top?.milestoneId ?? null);
 }
 
+/** How a visit that ended on a provider limit is recorded. */
+export const LIMIT_VISIT = { status: 'interrupted', killReason: ERROR_CODES.RUNTIME_LIMIT } as const;
+
 /**
  * The agent work of a visit: one agent visit and its time when it ran an agent (it named a model, or took input tokens
- * or spent), none for a step that ran only commands. A quarter row adds the visits of every kind and their whole time, so
- * this is decided per visit, by the one rule the visit writer, the fill and the statistics share.
+ * or spent) and did not end on a provider limit, none for a step that ran only commands and none for a limited launch.
+ * A quarter row adds the visits of every kind and their whole time, so this is decided per visit, by the one rule the
+ * visit writer, the run take-back, the fill and the statistics share.
  */
-export function agentWorkOf(stat: { model: string | null; tokensIn: number; usd: number; durationMs: number }): {
+export function agentWorkOf(stat: {
+  model: string | null;
+  tokensIn: number;
+  usd: number;
+  durationMs: number;
+  status: string;
+  killReason: string | null;
+}): {
   agentVisits: number;
   agentMsOfAgents: number;
 } {
   const ran = stat.model !== null || stat.tokensIn > 0 || stat.usd > 0;
-  return ran ? { agentVisits: 1, agentMsOfAgents: stat.durationMs } : { agentVisits: 0, agentMsOfAgents: 0 };
+  const limited = stat.status === LIMIT_VISIT.status && stat.killReason === LIMIT_VISIT.killReason;
+  return ran && !limited
+    ? { agentVisits: 1, agentMsOfAgents: stat.durationMs }
+    : { agentVisits: 0, agentMsOfAgents: 0 };
 }
 
 /** The key of a visit's end in a quarter's `limits`: its status and kill reason. */

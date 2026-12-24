@@ -278,6 +278,32 @@ describe('buildStats', () => {
     ]);
   });
 
+  it('reads the kept agent visits of the splits with nothing taken off for a limited launch that ran no agent', () => {
+    const data = rows();
+    data.steps = [];
+    // The quarter row the writer keeps for an agent visit and a limited launch that ran no agent: two visits, one agent visit.
+    data.kept = [
+      {
+        at: '2026-11-08T12:00:00.000Z',
+        step: 'implement',
+        runtime: 'claude',
+        model: 'model-a',
+        usd: 1,
+        tokensIn: 1000,
+        tokensOut: 100,
+        visits: 2,
+        agentVisits: 1,
+        agentMsOfAgents: 60_000,
+        limits: { 'interrupted|RUNTIME_LIMIT': 1 },
+      },
+    ];
+    const stats = statsOf(data, durations, { days: 7, tzOffset: WARSAW });
+    expect(stats.totals.limits).toBe(1);
+    expect(stats.steps.map((entry) => [entry.name, entry.count])).toEqual([['implement', 1]]);
+    expect(stats.models.map((entry) => [entry.name, entry.count])).toEqual([['model-a', 1]]);
+    expect(stats.efforts.map((entry) => [entry.name, entry.count])).toEqual([['runtime default', 1]]);
+  });
+
   it('groups the spend by the effort of the visit, and names the visits without one runtime default', () => {
     const data = rows();
     data.steps = [
