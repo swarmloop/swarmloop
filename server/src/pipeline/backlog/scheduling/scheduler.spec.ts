@@ -1,4 +1,4 @@
-import { SKIPPED_NOTE } from '../../../contract/states/run-state';
+import { REASON, SKIPPED_NOTE } from '../../../contract/states/run-state';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { isPlannedRun } from '../../../history/backlog/task-rows';
@@ -162,6 +162,27 @@ describe('BacklogScheduler', () => {
       for (const { key } of h.starts) await h.moveRun(key, { status: 'running', currentStep: 'implement' });
       await h.moveRun(h.starts[0].key, { status: 'waiting', currentStep: 'implement' });
       await h.seedTask(id, 'd', { milestoneId });
+      await h.tick();
+      expect(h.started()).toEqual(['a', 'b', 'c', 'd']);
+    }));
+
+  it('a run whose agent waits for a free place keeps its place', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      for (const slug of ['a', 'b', 'c']) await h.seedTask(id, slug, { milestoneId });
+      await h.tick();
+      for (const { key } of h.starts) await h.moveRun(key, { status: 'running', currentStep: 'implement' });
+      await h.moveRun(h.starts[0].key, {
+        status: 'running',
+        currentStep: 'implement',
+        facts: { startWait: { code: REASON.agentPlace, message: 'Waiting for a free agent place' } },
+      });
+      await h.seedTask(id, 'd', { milestoneId });
+      await h.tick();
+      expect(h.started()).toEqual(['a', 'b', 'c']);
+      expect((await h.task(id, 'd')).note).toBe('waits for a free place: 3 of BACKLOG_PARALLEL');
+      await h.moveRun(h.starts[0].key, { status: 'running', currentStep: 'implement' });
+      await h.moveRun(h.starts[1].key, { status: 'done', currentStep: 'done', merge: { merged: {} } });
       await h.tick();
       expect(h.started()).toEqual(['a', 'b', 'c', 'd']);
     }));
