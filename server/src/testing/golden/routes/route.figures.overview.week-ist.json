@@ -1,0 +1,496 @@
+{
+  "facts": {
+    "epicInTasks": null,
+    "firstTry": {
+      "allTimeOneIn": 1,
+      "firstTry": 1,
+      "merged": 1
+    },
+    "priciestEpic": null
+  },
+  "milestones": [
+    {
+      "backlog": "swarmloop",
+      "blocked": 1,
+      "cost": {
+        "plannerUsd": 0.25,
+        "tasksUsd": 1.76,
+        "usd": 2.01
+      },
+      "merged": 0,
+      "number": 2,
+      "percent": 0,
+      "running": 2,
+      "title": "Milestone 2",
+      "total": 3,
+      "upNext": [],
+      "waiting": 0
+    }
+  ],
+  "money": {
+    "backlogPlanner": 0.25,
+    "code": 1.26,
+    "planning": 0,
+    "reviewers": 0.92
+  },
+  "period": {
+    "buckets": [
+      {
+        "future": false,
+        "label": "25 Nov",
+        "merged": 0,
+        "start": "2026-11-24T18:30:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "26 Nov",
+        "merged": 0,
+        "start": "2026-11-25T18:30:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "27 Nov",
+        "merged": 0,
+        "start": "2026-11-26T18:30:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "28 Nov",
+        "merged": 0,
+        "start": "2026-11-27T18:30:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "29 Nov",
+        "merged": 0,
+        "start": "2026-11-28T18:30:00.000Z",
+        "usd": 0
+      },
+      {
+        "future": false,
+        "label": "30 Nov",
+        "merged": 1,
+        "start": "2026-11-29T18:30:00.000Z",
+        "usd": 2.08
+      },
+      {
+        "future": false,
+        "label": "1 Dec",
+        "merged": 0,
+        "start": "2026-11-30T18:30:00.000Z",
+        "usd": 0.35
+      }
+    ],
+    "busiest": 5,
+    "from": "2026-11-24T18:30:00.000Z",
+    "merged": 1,
+    "returns": 2,
+    "returnsPerTask": 2,
+    "usd": 2.43
+  },
+  "range": "week",
+  "returns": [
+    {
+      "count": 1,
+      "kind": "check",
+      "name": "Checks",
+      "retired": false
+    },
+    {
+      "count": 1,
+      "kind": "reviewer",
+      "name": "code",
+      "retired": false
+    },
+    {
+      "count": 0,
+      "kind": "reviewer",
+      "name": "behavior",
+      "retired": false
+    },
+    {
+      "count": 0,
+      "kind": "check",
+      "name": "CI",
+      "retired": false
+    },
+    {
+      "count": 0,
+      "kind": "reviewer",
+      "name": "requirements",
+      "retired": false
+    }
+  ],
+  "running": {
+    "more": 0,
+    "runs": [
+      {
+        "etaAt": "2026-01-01T00:45:42.857Z",
+        "key": "PROJ-802",
+        "kind": "task",
+        "ownUsd": 0,
+        "startedAt": "2026-11-30T10:00:00Z",
+        "takesLonger": false,
+        "taskCount": 0,
+        "tasks": [],
+        "title": "Task working",
+        "usd": 0.42
+      },
+      {
+        "etaAt": "2026-01-01T02:45:42.857Z",
+        "key": "PROJ-810",
+        "kind": "epic",
+        "ownUsd": 0,
+        "startedAt": "2026-11-30T10:00:00Z",
+        "takesLonger": false,
+        "taskCount": 2,
+        "tasks": [
+          {
+            "doing": "Working",
+            "etaAt": "2026-01-01T01:20:00.000Z",
+            "key": "PROJ-810-b",
+            "takesLonger": false,
+            "title": "PROJ-810-b",
+            "usd": 0.5
+          },
+          {
+            "doing": "Implementing",
+            "etaAt": "2026-01-01T00:45:42.857Z",
+            "key": "PROJ-810-a",
+            "takesLonger": false,
+            "title": "PROJ-810-a",
+            "usd": 0.42
+          }
+        ],
+        "title": "Task epic",
+        "usd": 0.92
+      }
+    ]
+  },
+  "scopes": [
+    {
+      "activeMilestone": 2,
+      "activePercent": 0,
+      "all": {
+        "money": {
+          "epic": null,
+          "subtask": null,
+          "total": {
+            "ms": 50400000,
+            "plannerUsd": 0.25,
+            "tasksUsd": 1.26,
+            "usd": 1.51
+          }
+        },
+        "sentBack": {
+          "checks": 1,
+          "pipeline": 0,
+          "review": 1,
+          "total": 2
+        },
+        "tasks": {
+          "epics": 0,
+          "merged": 1,
+          "percent": 25,
+          "repositories": 1,
+          "running": 2,
+          "subtasks": 0,
+          "total": 4,
+          "waiting": 1
+        },
+        "time": {
+          "elapsedMs": 50400000,
+          "endAt": null,
+          "finished": false,
+          "leftMs": null,
+          "noEstimate": "no estimate while a task waits for you",
+          "percentOfTime": null,
+          "startedAt": "2026-11-30T10:00:00Z"
+        }
+      },
+      "backlog": "swarmloop",
+      "items": {
+        "merged": 0,
+        "running": 0,
+        "total": 1,
+        "waiting": 1
+      },
+      "lastMergeAt": "2026-11-30T10:00:00Z",
+      "main": {
+        "green": 0,
+        "red": [],
+        "repositories": 1,
+        "unchecked": 1
+      },
+      "milestones": [
+        {
+          "block": {
+            "money": {
+              "epic": null,
+              "subtask": null,
+              "total": {
+                "ms": 0,
+                "plannerUsd": 0,
+                "tasksUsd": 0.42,
+                "usd": 0.42
+              }
+            },
+            "sentBack": {
+              "checks": 0,
+              "pipeline": 0,
+              "review": 0,
+              "total": 0
+            },
+            "tasks": {
+              "epics": 0,
+              "merged": 1,
+              "percent": 100,
+              "repositories": 1,
+              "running": 0,
+              "subtasks": 0,
+              "total": 1,
+              "waiting": 0
+            },
+            "time": {
+              "elapsedMs": 0,
+              "endAt": "2026-11-30T10:00:00Z",
+              "finished": true,
+              "leftMs": null,
+              "noEstimate": null,
+              "percentOfTime": 100,
+              "startedAt": "2026-11-30T10:00:00Z"
+            }
+          },
+          "goal": "Ship it.",
+          "number": 1,
+          "status": "accepted",
+          "title": "Milestone 1"
+        },
+        {
+          "block": {
+            "money": {
+              "epic": null,
+              "subtask": null,
+              "total": {
+                "ms": 50400000,
+                "plannerUsd": 0.25,
+                "tasksUsd": 0.84,
+                "usd": 1.09
+              }
+            },
+            "sentBack": {
+              "checks": 1,
+              "pipeline": 0,
+              "review": 1,
+              "total": 2
+            },
+            "tasks": {
+              "epics": 0,
+              "merged": 0,
+              "percent": 0,
+              "repositories": 1,
+              "running": 2,
+              "subtasks": 0,
+              "total": 3,
+              "waiting": 1
+            },
+            "time": {
+              "elapsedMs": 50400000,
+              "endAt": null,
+              "finished": false,
+              "leftMs": null,
+              "noEstimate": "no estimate while a task waits for you",
+              "percentOfTime": null,
+              "startedAt": "2026-11-30T10:00:00Z"
+            }
+          },
+          "goal": "Ship it.",
+          "number": 2,
+          "status": "active",
+          "title": "Milestone 2"
+        }
+      ],
+      "sinceMergeMs": 50400000,
+      "state": {
+        "kind": "blocked",
+        "why": "not running"
+      },
+      "working": {
+        "count": 2,
+        "runs": [
+          {
+            "key": "PROJ-802",
+            "sentBack": 0,
+            "slug": "working",
+            "startedAt": "2026-11-30T10:00:00Z",
+            "steps": {
+              "current": 6,
+              "names": [
+                "requirements",
+                "prepare",
+                "research",
+                "plan",
+                "plan-improve",
+                "branch",
+                "implement",
+                "implement-improve",
+                "checks",
+                "code-review",
+                "commit",
+                "merge-request",
+                "pipeline",
+                "done"
+              ]
+            },
+            "subtasks": null,
+            "title": "Task working",
+            "usd": 0.42
+          },
+          {
+            "key": "PROJ-810",
+            "sentBack": 2,
+            "slug": "epic",
+            "startedAt": "2026-11-30T10:00:00Z",
+            "steps": null,
+            "subtasks": {
+              "merged": 0,
+              "running": 2,
+              "total": 2,
+              "waiting": 0
+            },
+            "title": "Task epic",
+            "usd": 0.92
+          }
+        ]
+      }
+    },
+    {
+      "activeMilestone": null,
+      "activePercent": null,
+      "all": {
+        "money": {
+          "epic": null,
+          "subtask": null,
+          "total": {
+            "ms": 50400000,
+            "plannerUsd": 0.25,
+            "tasksUsd": 1.26,
+            "usd": 1.51
+          }
+        },
+        "sentBack": {
+          "checks": 1,
+          "pipeline": 0,
+          "review": 1,
+          "total": 2
+        },
+        "tasks": {
+          "epics": 0,
+          "merged": 1,
+          "percent": 25,
+          "repositories": 1,
+          "running": 2,
+          "subtasks": 0,
+          "total": 4,
+          "waiting": 1
+        },
+        "time": {
+          "elapsedMs": 50400000,
+          "endAt": null,
+          "finished": false,
+          "leftMs": null,
+          "noEstimate": "no estimate while a task waits for you",
+          "percentOfTime": null,
+          "startedAt": "2026-11-30T10:00:00Z"
+        }
+      },
+      "backlog": null,
+      "items": {
+        "merged": 0,
+        "running": 0,
+        "total": 1,
+        "waiting": 1
+      },
+      "lastMergeAt": "2026-11-30T10:00:00Z",
+      "main": {
+        "green": 0,
+        "red": [],
+        "repositories": 1,
+        "unchecked": 1
+      },
+      "milestones": [],
+      "sinceMergeMs": 50400000,
+      "state": {
+        "kind": "blocked",
+        "why": "not running"
+      },
+      "working": {
+        "count": 2,
+        "runs": [
+          {
+            "key": "PROJ-802",
+            "sentBack": 0,
+            "slug": "working",
+            "startedAt": "2026-11-30T10:00:00Z",
+            "steps": {
+              "current": 6,
+              "names": [
+                "requirements",
+                "prepare",
+                "research",
+                "plan",
+                "plan-improve",
+                "branch",
+                "implement",
+                "implement-improve",
+                "checks",
+                "code-review",
+                "commit",
+                "merge-request",
+                "pipeline",
+                "done"
+              ]
+            },
+            "subtasks": null,
+            "title": "Task working",
+            "usd": 0.42
+          },
+          {
+            "key": "PROJ-810",
+            "sentBack": 2,
+            "slug": "epic",
+            "startedAt": "2026-11-30T10:00:00Z",
+            "steps": null,
+            "subtasks": {
+              "merged": 0,
+              "running": 2,
+              "total": 2,
+              "waiting": 0
+            },
+            "title": "Task epic",
+            "usd": 0.92
+          }
+        ]
+      }
+    }
+  ],
+  "units": {
+    "epics": {
+      "averageUsd": 0,
+      "count": 0,
+      "medianMs": 0,
+      "medianTasks": 0,
+      "medianUsd": 0
+    },
+    "tasks": {
+      "averageUsd": 0.42,
+      "count": 1,
+      "medianMs": 600000,
+      "medianUsd": 0.42
+    }
+  }
+}

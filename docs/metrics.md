@@ -37,8 +37,10 @@ The readers a planner hands its reading to count in the cost of the run or turn 
 ## The Overview's one counting rule
 
 Every figure of the Overview is counted by one rule, in one place.
-A top-level run and all the runs below it (the tasks of an epic) are counted as one family.
-Their visits, their returns and their merges all fall in the day the work finished, in your time zone, and the backlog planner's turns are added to the same days and the same totals.
+Every figure is read from numbers kept when their data arrives, and a figure is counted in the hour or the day, in your time zone, when it happened.
+A visit's spend falls in the time it finished, a merge in the time the run was done, and a return in the time it was recorded, as Stats counts it.
+The backlog planner's turns are added to the same days and the same totals.
+A return counts for its milestone and for its run, and for its epic, whenever the run was created.
 So the spend in **Where the money goes**, the daily chart and the cost of the tasks and epics are parts of one sum, and a figure never counts the same work twice.
 
 **Tasks and epics** shows, for the range you chose, how many tasks and epics merged, their **Average cost**, **Median cost** and **Median time** (an epic's cost includes all its tasks). **Worth knowing** says how many tasks merged on the first try, and how an epic compares with a task. **Where we are** shows the active milestone of each backlog and what has been spent on it.

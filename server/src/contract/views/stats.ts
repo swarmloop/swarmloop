@@ -114,6 +114,12 @@ export interface StatsTotals {
   caughtAndFixed: number;
   /** Prompts of runs a person started, answers with a person, and person plan-chat and backlog-chat messages written in the range, each counted once. */
   personMessages: number;
+  /** The server stalls that began on the days of the range: the sum of the days' stalls, as the server counts it. */
+  stalls: {
+    count: number;
+    stalledMs: number;
+    byKind: Record<ServerStallKind, number>;
+  };
 }
 
 /** The runs started from `from` to `to` (local days, inclusive) and everything they did. */

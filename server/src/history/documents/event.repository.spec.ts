@@ -77,4 +77,78 @@ describe('EventRepository', () => {
       await db.close();
     }
   });
+
+  describe('the figures a return keeps', () => {
+    async function openSubtask() {
+      const db = await repositoryDatabase();
+      const data = db.app.get(DataSource);
+      const runs = db.app.get(RunRepository);
+      const epic = await runs.openWaiting('epic', '/target');
+      await data.query(`UPDATE runs SET backlog_id = 4, milestone_id = 9 WHERE id = $1`, [epic.id]);
+      const child = await runs.openSubtask('child', epic.id, 'T1');
+      const parentReturns = async () =>
+        (await data.query<{ n: number }[]>(`SELECT subtasks_returns AS n FROM runs WHERE id = $1`, [epic.id]))[0].n;
+      const totals = () =>
+        data.query<{ scope: string; returns: Record<string, number> }[]>(
+          `SELECT scope, returns FROM figure_totals ORDER BY scope`,
+        );
+      const quarters = () =>
+        data.query<{ returns: object; reasons: object; ci_returns: object; backlog_id: number }[]>(
+          `SELECT backlog_id, returns, reasons, ci_returns FROM figure_quarters`,
+        );
+      return { db, events: db.app.get(EventRepository), child, parentReturns, totals, quarters };
+    }
+
+    it('adds a checks return of a subtask to its epic, to the totals of its scopes and to its quarter row', async () => {
+      const { db, events, child, parentReturns, totals, quarters } = await openSubtask();
+      try {
+        await events.recordLoop(child, 'checks', 1, 'required checks failed', { commands: ['lint'] });
+        expect(await parentReturns()).toBe(1);
+        expect(await totals()).toEqual([
+          { scope: 'all', returns: { checks: 1 } },
+          { scope: 'backlog:4', returns: { checks: 1 } },
+          { scope: 'milestone:9', returns: { checks: 1 } },
+        ]);
+        expect(await quarters()).toEqual([
+          {
+            backlog_id: 4,
+            returns: { checks: 1 },
+            reasons: {
+              '["checks","required checks failed"]': 1,
+              '["checks","required checks failed","lint"]': 1,
+            },
+            ci_returns: {},
+          },
+        ]);
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('adds a pipeline return to the returns of CI', async () => {
+      const { db, events, child, quarters } = await openSubtask();
+      try {
+        await events.recordLoop(child, 'pipeline', 1, 'a job failed', { ciOnly: false });
+        expect(await quarters()).toEqual([
+          expect.objectContaining({ returns: { pipeline: 1 }, ci_returns: { withChecks: 1 } }),
+        ]);
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('adds nothing for a rebase or a stall row', async () => {
+      const { db, events, child, parentReturns, totals, quarters } = await openSubtask();
+      try {
+        await events.recordLoop(child, 'rebase', 1, 'x');
+        await events.recordLoop(child, 'stall', 1, 'x');
+        expect(await parentReturns()).toBe(0);
+        expect(await totals()).toEqual([]);
+        expect(await quarters()).toEqual([]);
+        expect((await db.app.get(RunRepository).findById(child.id))!.returns).toBe(0);
+      } finally {
+        await db.close();
+      }
+    });
+  });
 });

@@ -1,11 +1,26 @@
 import { DataSource } from 'typeorm';
 
 import { CommandRepository } from './command.repository';
-import { CommandEntity } from '../entities';
+import { CommandEntity, RunEntity } from '../entities';
+import { FigureReads } from '../kept-figures/figure-reads';
+import { LEGACY_MACHINE } from '../../contract/people/people';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunRepository } from '../runs/run.repository';
 
 const DAY_MS = 86_400_000;
+
+/** What the kept figures hold of person messages today: its quarter rows by split, and its scopes. */
+async function keptMessages(db: Awaited<ReturnType<typeof repositoryDatabase>>, scopes: string[]) {
+  const reads = db.app.get(FigureReads);
+  const day = db.clock.iso().slice(0, 10);
+  const quarters = await reads.quarters({ from: day, to: day, tzOffset: 0, unit: 'day' });
+  return {
+    quarters: quarters.map(({ backlogId, milestoneId, personMessages }) => [backlogId, milestoneId, personMessages]),
+    totals: Object.fromEntries(
+      (await reads.totals(scopes)).map(({ scope, personMessages }) => [scope, personMessages]),
+    ),
+  };
+}
 
 describe('CommandRepository', () => {
   it('lists two commands created in the same millisecond in the order they were stored', async () => {
@@ -88,5 +103,89 @@ describe('CommandRepository', () => {
     } finally {
       await db.close();
     }
+  });
+
+  describe('person messages', () => {
+    const start = (startedBy: string | null, key = 'run-1', idempotencyKey?: string) => ({
+      type: 'start' as const,
+      key,
+      payload: {},
+      idempotencyKey,
+      create: { targetPath: null, startedBy },
+      admit: () => undefined,
+    });
+    const answer = (actor: string | null, key = 'run-1') => ({
+      type: 'answer' as const,
+      key,
+      payload: { answers: [] },
+      actor,
+      admit: () => undefined,
+    });
+
+    it('keeps one message for a run a person starts, once per idempotency key, and none for a machine start', async () => {
+      const db = await repositoryDatabase();
+      try {
+        const commands = db.app.get(CommandRepository);
+
+        await commands.accept(start('ana', 'run-1', 'k1'));
+        await commands.accept(start('ana', 'run-1', 'k1'));
+        await commands.accept(start(null, 'run-2'));
+        await commands.accept(start(LEGACY_MACHINE, 'run-3'));
+
+        expect(await keptMessages(db, ['all'])).toEqual({ quarters: [[null, null, 1]], totals: { all: 1 } });
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('keeps one message for the start of a backlog task a person starts, in the split of its backlog and milestone', async () => {
+      const db = await repositoryDatabase();
+      try {
+        const run = await db.app.get(RunRepository).openWaiting('task-1', '/target');
+        await db.app
+          .get(DataSource)
+          .getRepository(RunEntity)
+          .update({ id: run.id }, { backlogId: 4, milestoneId: 7, startedBy: 'ana' });
+
+        await db.app.get(CommandRepository).accept({ ...start('ana', 'task-1'), create: undefined });
+
+        expect(await keptMessages(db, ['all', 'backlog:4', 'milestone:7'])).toEqual({
+          quarters: [[4, 7, 1]],
+          totals: { all: 1, 'backlog:4': 1, 'milestone:7': 1 },
+        });
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('keeps one message for a run whose first start failed and that starts again', async () => {
+      const db = await repositoryDatabase();
+      try {
+        const commands = db.app.get(CommandRepository);
+
+        const first = await commands.accept(start('ana', 'run-1', 'k1'));
+        await commands.finish(first.command.id, 'failed', { error: 'did not start' }, { releaseKey: true });
+        await commands.accept(start('ana', 'run-1', 'k2'));
+
+        expect(await keptMessages(db, ['all'])).toEqual({ quarters: [[null, null, 1]], totals: { all: 1 } });
+      } finally {
+        await db.close();
+      }
+    });
+
+    it("keeps one message for a person's answer, and none for a machine answer", async () => {
+      const db = await repositoryDatabase();
+      try {
+        const commands = db.app.get(CommandRepository);
+        await db.app.get(RunRepository).openWaiting('run-1', '/target');
+
+        await commands.accept(answer('ana'));
+        await commands.accept(answer(null));
+
+        expect(await keptMessages(db, ['all'])).toEqual({ quarters: [[null, null, 1]], totals: { all: 1 } });
+      } finally {
+        await db.close();
+      }
+    });
   });
 });

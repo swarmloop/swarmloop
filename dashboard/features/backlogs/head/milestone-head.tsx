@@ -4,9 +4,10 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import type { OverviewMilestonePick, OverviewScope } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
+import type { StatusCounts } from '@contract/steps/status-counts';
 import { MilestoneHeading } from '../../../components/ui/milestone/heading';
 import { MilestoneProgress } from '../../../components/ui/milestone/progress';
-import type { BacklogItems } from '../milestones/backlog-items';
 import { MilestoneActions } from './milestone-actions';
 
 interface MilestoneHeadProps {
@@ -16,9 +17,9 @@ interface MilestoneHeadProps {
   pick: OverviewMilestonePick | null;
   owner: boolean;
   login: string | null;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
   /** The tasks with no milestone, or null when there are none; they get the Backlog items pill. */
-  items: BacklogItems | null;
+  items: StatusCounts | null;
   itemsPicked: boolean;
   onSelect: (selection: number | 'all' | 'items') => void;
 }
@@ -30,14 +31,16 @@ export function MilestoneHead({
   pick,
   owner,
   login,
-  onView,
+  onItems,
   items,
   itemsPicked,
   onSelect,
 }: MilestoneHeadProps): ReactElement {
   const block = pick?.block ?? scope.all;
   const itemsPill =
-    items === null ? undefined : { count: items.open, selected: itemsPicked, onSelect: () => onSelect('items') };
+    items === null
+      ? undefined
+      : { count: items.running + items.waiting, selected: itemsPicked, onSelect: () => onSelect('items') };
   return (
     <Box className="backlog-heading">
       <MilestoneHeading scope={scope} pick={pick} onSelect={onSelect} items={itemsPill} />
@@ -47,7 +50,7 @@ export function MilestoneHead({
           mergeMode={view.mergeMode}
           paused={view.paused}
           actions={
-            <MilestoneActions view={view} block={block} pick={pick} owner={owner} login={login} onView={onView} />
+            <MilestoneActions view={view} block={block} pick={pick} owner={owner} login={login} onItems={onItems} />
           }
         />
       )}

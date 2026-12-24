@@ -100,7 +100,7 @@ describe('Bubble', () => {
     cleanup();
 
     const chat = backlogChatView({ messages: [chatMessage({ id: 1, author: 'planner', text: 'Hi there' })] });
-    render(<BacklogChat view={backlogView()} chat={chat} login="ada" onView={vi.fn()} onChat={vi.fn()} />);
+    render(<BacklogChat view={backlogView()} chat={chat} login="ada" onItems={vi.fn()} onChat={vi.fn()} />);
     expect(shrink()).toBe('0');
     cleanup();
 

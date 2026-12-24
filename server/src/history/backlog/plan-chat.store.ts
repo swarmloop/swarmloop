@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
 import {
   PLAN_CHAT_KIND,
   readPlanChat,
@@ -9,6 +10,8 @@ import {
 } from '../../contract/backlog/plan-chat';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { DocumentRepository } from '../documents/document.repository';
+import type { RunEntity } from '../entities';
+import { keepPlanChatEntry } from '../kept-figures/person-messages';
 import { RunRepository } from '../runs/run.repository';
 
 /** The plan chat of a run: its entries and plan revisions, written one after another per run. */
@@ -30,10 +33,19 @@ export class PlanChatStore {
     return readPlanChat(await this.documents.latestBody(key, PLAN_CHAT_KIND));
   }
 
-  /** Adds the entry at the end. An entry with a known key is written once. */
+  /**
+   * Adds the entry at the end. An entry with a known key is written once, and an entry it appends that is a person's own,
+   * not an answer, is kept as a person message in the transaction that saves the log.
+   */
   appendEntry(key: string, entry: PlanChatEntry): Promise<void> {
-    return this.change(key, (log) =>
-      log.entries.some((known) => known.key === entry.key) ? log : { ...log, entries: [...log.entries, entry] },
+    let appended = false;
+    return this.change(
+      key,
+      (log) => {
+        appended = !log.entries.some((known) => known.key === entry.key);
+        return appended ? { ...log, entries: [...log.entries, entry] } : log;
+      },
+      (run) => (appended ? (manager) => keepPlanChatEntry(manager, run.id, entry) : undefined),
     );
   }
 
@@ -115,15 +127,22 @@ export class PlanChatStore {
     });
   }
 
-  /** Runs after every earlier change of the same run, and ends before the returned promise does. */
-  private change(key: string, edit: (log: PlanChatLog) => PlanChatLog): Promise<void> {
+  /**
+   * Runs after every earlier change of the same run, and ends before the returned promise does. `keep` gives, once the
+   * edit is made, a step that runs in the transaction that saves the log, or none.
+   */
+  private change(
+    key: string,
+    edit: (log: PlanChatLog) => PlanChatLog,
+    keep?: (run: RunEntity) => ((manager: EntityManager) => Promise<void>) | undefined,
+  ): Promise<void> {
     return this.queue.run(key, async () => {
       const found = await this.runs.findRun(key);
       if (!found) {
         throw new NotFoundException(`${key} is missing`);
       }
       const log = edit(await this.read(key));
-      await this.documents.putDocument(found, PLAN_CHAT_KIND, `${JSON.stringify(log)}\n`);
+      await this.documents.putDocument(found, PLAN_CHAT_KIND, `${JSON.stringify(log)}\n`, '', keep?.(found));
     });
   }
 }

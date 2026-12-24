@@ -6,7 +6,7 @@ import type { Placement } from './checkout-placement';
 const MAX_PAGES = 20;
 
 /** What one host lists for one person's token. */
-export interface HostList {
+interface HostList {
   repositories: RemoteRepository[];
   owners: RepositoryOwner[];
 }

@@ -3,10 +3,12 @@ import type { ListChanges } from '../views/list-changes';
 import type { RunBrief } from '../views/run-brief';
 import type {
   BacklogDecisionView,
+  BacklogEventView,
   BacklogMilestoneView,
   BacklogSubtaskView,
   BacklogSummary,
   BacklogTaskDetail,
+  BacklogTaskName,
   BacklogTaskView,
   BacklogView,
 } from './backlog';
@@ -67,6 +69,10 @@ export interface BacklogChatView {
   older: number;
   /** The planner's newest turn; null before it has had one. */
   lastTurn: BacklogTurnView | null;
+  /** The newest events of the backlog, newest first. */
+  events: BacklogEventView[];
+  /** The tasks its events and messages name, and those of the milestones its messages propose or offer. */
+  tasks: BacklogTaskName[];
 }
 
 /** The body of `POST /backlogs/:name/messages`. @public */
@@ -93,9 +99,9 @@ export interface BacklogItemsPart {
   /** How many decisions the backlog has now. */
   decisionCount: number;
   /** The events added, newest first. */
-  events: BacklogView['events'];
+  events: BacklogEventView[];
   /** The descriptions of the tasks whose description a write changed. */
-  descriptions: BacklogTaskDetail[];
+  descriptions: Pick<BacklogTaskDetail, 'slug' | 'revision' | 'description'>[];
   /** The brief of each of the backlog's runs whose brief sources changed, by run key. */
   briefs: Record<string, RunBrief>;
 }
@@ -107,6 +113,8 @@ export interface LiveBacklog {
   turn?: BacklogTurnView;
   /** The items of the backlog's page that changed. */
   items?: BacklogItemsPart;
+  /** The names of the tasks the message offers or proposes, which the chat may not hold yet. */
+  names?: BacklogTaskName[];
   /** The backlog's entry of the list (by name), sent with its items, and the names in the list's order. */
   summaries?: ListChanges<BacklogSummary>;
 }

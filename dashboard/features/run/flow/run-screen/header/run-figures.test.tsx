@@ -39,7 +39,7 @@ describe('RunFigures', () => {
     const user = userEvent.setup({ delay: null });
     figures({
       tasks: [],
-      epic: { usd: 33.52, durationMs: 4 * 3_600_000 },
+      epic: { usd: 33.52, durationMs: 4 * 3_600_000, workedMs: 3 * 3_600_000 },
       metrics: { ...flowView().metrics, usd: 11.12 },
     });
 

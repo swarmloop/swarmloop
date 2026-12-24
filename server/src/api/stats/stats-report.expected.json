@@ -50,7 +50,15 @@
       "requirementsMet": 0,
       "requirementsTotal": 0,
       "caughtAndFixed": 17,
-      "personMessages": 0
+      "personMessages": 0,
+      "stalls": {
+        "count": 5,
+        "stalledMs": 60010,
+        "byKind": {
+          "server-blocked": 3,
+          "host-paused": 2
+        }
+      }
     },
     "days": [
       {
@@ -8319,7 +8327,15 @@
       "requirementsMet": 0,
       "requirementsTotal": 0,
       "caughtAndFixed": 9,
-      "personMessages": 0
+      "personMessages": 0,
+      "stalls": {
+        "count": 5,
+        "stalledMs": 60010,
+        "byKind": {
+          "server-blocked": 3,
+          "host-paused": 2
+        }
+      }
     },
     "days": [
       {

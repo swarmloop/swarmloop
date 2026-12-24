@@ -3,8 +3,9 @@ import type { OverviewView } from '@contract/api';
 import type { DoneLatelyItem } from '@contract/views/overview/done';
 import type { RunsPage } from '@contract/views/run-list';
 import type { ReadinessView } from '@contract/views/readiness';
-import type { BacklogSubtaskView, BacklogView } from '@contract/backlog/backlog';
+import type { BacklogSubtaskView, BacklogTaskDetail, BacklogTaskName, BacklogView } from '@contract/backlog/backlog';
 import type { BacklogFiguresView } from '@contract/backlog/figures';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import type { FlowView, LogPage, StepView } from '@contract/api';
 import type { ConversationView } from '@contract/backlog/plan-chat';
 import type { RunBriefView } from '@contract/views/run-brief';
@@ -143,7 +144,7 @@ describe('the fixture API', () => {
   });
 
   it('answers the board with tasks in several states and its chat', async () => {
-    const board = (await answer('/backlogs/swarmloop')).body as BacklogView;
+    const board = (await answer('/backlogs/swarmloop?milestone=all')).body as BacklogView;
     expect(board.tasks.map((task) => task.status)).toEqual(expect.arrayContaining(['running', 'waiting', 'merged']));
     expect(board.tasks.some((task) => task.run?.state === 'waiting')).toBe(true);
     expect(board.tasks.some((task) => task.milestone === null)).toBe(true);
@@ -151,9 +152,32 @@ describe('the fixture API', () => {
     expect(chat.messages.length).toBeGreaterThan(0);
   });
 
+  it('answers a board with the tasks of the milestone word only, the count of every task, the task names and a task with its files', async () => {
+    const first = (await answer('/backlogs/swarmloop?milestone=1')).body as BacklogView;
+    const all = (await answer('/backlogs/swarmloop?milestone=all')).body as BacklogView;
+    expect(first.shown).toBe(1);
+    expect(first.tasks.length).toBeGreaterThan(0);
+    expect(first.tasks.every((task) => task.milestone === 1)).toBe(true);
+    expect(first.taskCount).toBe(all.tasks.length);
+    const none = (await answer('/backlogs/swarmloop')).body as BacklogView;
+    expect(none).toMatchObject({ shown: null, tasks: [], taskCount: all.tasks.length });
+    const names = (await answer('/backlogs/swarmloop/task-names')).body as BacklogTaskName[];
+    expect(names.map((name) => name.slug)).toEqual(all.tasks.map((task) => task.slug));
+    const detail = (await answer('/backlogs/swarmloop/tasks/f95')).body as BacklogTaskDetail;
+    expect(detail).toMatchObject({ slug: 'f95', task: { slug: 'f95' } });
+    expect(Array.isArray(detail.files)).toBe(true);
+  });
+
+  it('answers a write to a backlog with an empty part of what it changed, and a read as before', async () => {
+    const part = (await answer('/backlogs/swarmloop/tasks/f95', 'PATCH')).body as BacklogItemsPart;
+    expect(part).toMatchObject({ tasks: { changed: [], removed: [] }, events: [], descriptions: [] });
+    expect((await answer('/backlogs', 'POST')).body).toEqual(part);
+    expect((await answer('/backlogs/swarmloop/tasks/f95')).body).toMatchObject({ slug: 'f95' });
+  });
+
   it('answers the picture backlog with 4 running, 9 up next and 10 merged tasks over four repositories', async () => {
     for (const name of ['swarmloop', 'inshop-crm-legacy-rewrite']) {
-      const board = (await answer(`/backlogs/${name}`)).body as BacklogView;
+      const board = (await answer(`/backlogs/${name}?milestone=all`)).body as BacklogView;
       const first = board.tasks.filter((task) => task.milestone === 1);
       expect(first.filter((task) => task.status === 'running')).toHaveLength(4);
       expect(first.filter((task) => task.status === 'waiting')).toHaveLength(9);
@@ -164,7 +188,7 @@ describe('the fixture API', () => {
   });
 
   it('answers more than five merged tasks of the active milestone, one an epic whose subtasks are all merged', async () => {
-    const board = (await answer('/backlogs/swarmloop')).body as BacklogView;
+    const board = (await answer('/backlogs/swarmloop?milestone=all')).body as BacklogView;
     const merged = board.tasks.filter((task) => task.milestone === 1 && task.status === 'merged');
     expect(merged.length).toBeGreaterThan(5);
     expect(merged.every((task) => task.mergedAt !== null)).toBe(true);

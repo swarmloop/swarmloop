@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { BacklogView } from '@contract/backlog/backlog';
-import { changeBacklogTask, moveBacklogMilestone } from '../../../lib/endpoints/backlog-endpoints';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
+import { changeBacklogTask, getBacklogTask, moveBacklogMilestone } from '../../../lib/endpoints/backlog-endpoints';
 import type { DragTarget } from './use-row-drag';
 import { boardGroups, groupMilestone } from './milestone-groups';
 
@@ -16,12 +17,14 @@ const MILESTONE_GROUP_PREFIX = 'milestones:';
  */
 export function useBoardOrder(
   view: BacklogView,
-  onView: (view: BacklogView) => void,
+  onItems: (items: BacklogItemsPart) => void,
 ): { drop: (id: string, target: DragTarget) => void; refusal: string } {
   const [refusal, setRefusal] = useState('');
-  const send = (call: Promise<BacklogView>): void => {
+  const send = (call: Promise<BacklogItemsPart>): void => {
     setRefusal('');
-    call.then(onView, (error: unknown) => setRefusal(error instanceof Error ? error.message : 'The move was refused.'));
+    call.then(onItems, (error: unknown) =>
+      setRefusal(error instanceof Error ? error.message : 'The move was refused.'),
+    );
   };
   const dropMilestone = (number: number, { group, index }: DragTarget): void => {
     const status = group.slice(MILESTONE_GROUP_PREFIX.length);
@@ -32,17 +35,15 @@ export function useBoardOrder(
     const rest = inStatus.filter((item) => item.number !== number);
     send(moveBacklogMilestone(view.name, number, rest[index - 1]?.number ?? null));
   };
+  // A task outside the milestone the page shows is not in the view: its revision comes from the task's own read.
+  const revisionOf = async (slug: string): Promise<number> =>
+    view.tasks.find((item) => item.slug === slug)?.revision ?? (await getBacklogTask(view.name, slug)).revision;
   const dropTask = (slug: string, { group, index }: DragTarget): void => {
-    const task = view.tasks.find((item) => item.slug === slug);
-    if (task) {
-      send(
-        changeBacklogTask(view.name, slug, {
-          position: index,
-          milestone: groupMilestone(group),
-          expectedRevision: task.revision,
-        }),
-      );
-    }
+    send(
+      revisionOf(slug).then((expectedRevision) =>
+        changeBacklogTask(view.name, slug, { position: index, milestone: groupMilestone(group), expectedRevision }),
+      ),
+    );
   };
   const drop = (id: string, target: DragTarget): void => {
     const ofMilestone = target.group.startsWith(MILESTONE_GROUP_PREFIX);

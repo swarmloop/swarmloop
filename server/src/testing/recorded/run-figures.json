@@ -14,7 +14,7 @@
       "backlogPlanner": 0,
       "code": 2.25,
       "planning": 1.5,
-      "reviewers": 0.5
+      "reviewers": 2
     },
     "period": {
       "buckets": [
@@ -23,7 +23,7 @@
           "label": "1 Jan",
           "merged": 0,
           "start": "<t>",
-          "usd": 4.25
+          "usd": 5.75
         }
       ],
       "busiest": 0,
@@ -31,7 +31,7 @@
       "merged": 0,
       "returns": 0,
       "returnsPerTask": 0,
-      "usd": 4.25
+      "usd": 5.75
     },
     "range": "week",
     "returns": [
@@ -112,6 +112,7 @@
           }
         },
         "backlog": null,
+        "items": null,
         "lastMergeAt": null,
         "main": {
           "green": 0,
@@ -478,7 +479,7 @@
           "done": 1,
           "failed": 0
         },
-        "usd": 4.25
+        "usd": 5.75
       }
     ],
     "efforts": [
@@ -649,9 +650,17 @@
       "returnsByKind": [],
       "reviewReturns": 0,
       "runs": 1,
+      "stalls": {
+        "byKind": {
+          "host-paused": 0,
+          "server-blocked": 0
+        },
+        "count": 0,
+        "stalledMs": 0
+      },
       "tokensIn": 5590,
       "tokensOut": 295,
-      "usd": 4.25
+      "usd": 5.75
     }
   }
 }

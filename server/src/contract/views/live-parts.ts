@@ -112,23 +112,6 @@ interface WatchedRead<Query, Part, State> {
   next(query: Query, login: string | null, state: State): Promise<WatchStep<Part, State> | null>;
 }
 
-/** A read of a view as a watched read: its state is the last answer sent. */
-export function viewRead<Query, T extends object>(
-  answer: (query: Query, login: string | null) => Promise<T>,
-): WatchedRead<Query, ViewPart<T>, T> {
-  return {
-    first: async (query, login) => {
-      const view = await answer(query, login);
-      return { part: { view }, state: view };
-    },
-    next: async (query, login, state) => {
-      const view = await answer(query, login);
-      const part = viewPartOf(state, view);
-      return part && { part, state: view };
-    },
-  };
-}
-
 /** A read of a list that only grows as a watched read: its state is the key of its last item, and `readAfter` gives the items past it. */
 export function appendRead<Query, T>(
   readAfter: (query: Query, login: string | null, after: string | null) => Promise<T[]>,

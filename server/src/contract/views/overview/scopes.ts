@@ -1,4 +1,5 @@
 import type { MilestoneStatus } from '../../backlog/backlog';
+import type { StatusCounts } from '../../steps/status-counts';
 
 /** The tasks of a milestone, or of several milestones summed: the top-level runs whose milestone is theirs. */
 export interface OverviewTaskCounts {
@@ -126,4 +127,9 @@ export interface OverviewScope {
   milestones: OverviewMilestonePick[];
   /** The same blocks summed over the scope's milestones. */
   all: OverviewBlock;
+  /**
+   * The tasks of the scope's backlogs with no milestone, counted as a milestone's tasks are: skipped left out of the
+   * total. Null when there is none.
+   */
+  items: StatusCounts | null;
 }

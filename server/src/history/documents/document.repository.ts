@@ -1,6 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, ILike, In, LessThan, Repository } from 'typeorm';
+import { DataSource, EntityManager, ILike, In, LessThan, Repository } from 'typeorm';
 import { Clock } from '../../core/clock';
 import { LiveHub } from '../../live/live.hub';
 import { RunEntity, DocumentEntity } from '../entities';
@@ -22,8 +22,18 @@ export class DocumentRepository {
     @Optional() private readonly live?: LiveHub,
   ) {}
 
-  /** Stores a document; `by` is who wrote it, kept in the document's author field, none for a document with no author. */
-  async putDocument(run: RunEntity, kind: string, body: string, by = ''): Promise<void> {
+  /**
+   * Stores a document; `by` is who wrote it, kept in the document's author field, none for a document with no author.
+   * `within` runs in the transaction that saves the row, after the save, so what it writes stands or falls with the
+   * document. It does not run when the body is the latest one, as nothing is written then.
+   */
+  async putDocument(
+    run: RunEntity,
+    kind: string,
+    body: string,
+    by = '',
+    within?: (manager: EntityManager) => Promise<void>,
+  ): Promise<void> {
     const latest = await this.documents.findOne({
       where: { runId: run.id, kind },
       order: { id: 'DESC' },
@@ -42,15 +52,16 @@ export class DocumentRepository {
       stamp: null,
       createdAt: this.clock.iso(),
     });
-    if (this.rules.kinds.includes(kind)) {
+    if (within || this.rules.kinds.includes(kind)) {
       await transaction(this.dataSource, async (manager) => {
         await manager.getRepository(DocumentEntity).save(row);
-        await this.openItems.hold(manager, { id: run.id });
+        if (this.rules.kinds.includes(kind)) await this.openItems.hold(manager, { id: run.id });
+        await within?.(manager);
       });
     } else {
       await this.documents.save(row);
     }
-    this.live?.changed({ kind: 'document', key: run.key, document: kind });
+    this.live?.changed({ kind: 'document', key: run.key, document: kind, id: row.id });
   }
 
   /** The id of the run with this key, read without the run's row. Null when there is none. */
@@ -185,6 +196,11 @@ export class DocumentRepository {
       ...prefixes.map((prefix) => ({ runId, kind: ILike(`${prefix}%`) })),
     ];
     return where.length === 0 ? [] : this.documents.find({ where, order: { id: 'ASC' } });
+  }
+
+  /** The documents of the run with these ids, oldest first. An id of another run is not read. */
+  async documentsByIds(runId: number, ids: number[]): Promise<DocumentEntity[]> {
+    return ids.length === 0 ? [] : this.documents.find({ where: { runId, id: In(ids) }, order: { id: 'ASC' } });
   }
 
   /** The documents of the run whose kind starts with `prefix`, a fixed text with no wildcard, oldest first. */

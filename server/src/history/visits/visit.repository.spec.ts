@@ -1,6 +1,6 @@
 import { storedState, writeRunState } from '../run-state';
 import { DocumentRepository } from '../documents/document.repository';
-import { repositoryCall, repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
+import { repositoryCall, repositoryDatabase, repositoryPaidCall, repositoryVisit } from '../repository.spec-helpers';
 import { RunRepository } from '../runs/run.repository';
 import { VisitStartRepository } from './visit-start.repository';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
@@ -8,19 +8,44 @@ import { LIMIT_VISIT, VisitRepository } from './visit.repository';
 import { DataSource } from 'typeorm';
 import type { LiveChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
-import type { CallStart } from '../agent-calls/agent-call';
 
 describe('VisitRepository', () => {
-  it('tells the live hub each kind of document and the step of the visit it stored', async () => {
+  it('tells the live hub each document it stored with its row id, and the visit with its own', async () => {
     const db = await repositoryDatabase();
     try {
       const run = await db.app.get(RunRepository).begin('run-visit', 'code-review');
       const heard: LiveChange[] = [];
       db.app.get(LiveHub).onChanged((change) => heard.push(change));
-      await db.app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step: 'code-review' });
+      const stat = await db.app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step: 'code-review' });
+      const [stored] = await db.app.get(DocumentRepository).listDocuments(run.id);
+      expect(stored.stepStatId).toBe(stat.id);
       expect(heard).toEqual([
-        { kind: 'document', key: 'run-visit', document: 'review_report' },
-        { kind: 'visit', key: 'run-visit', step: 'code-review' },
+        { kind: 'document', key: 'run-visit', document: 'review_report', id: stored.id },
+        { kind: 'visit', key: 'run-visit', step: 'code-review', id: stat.id },
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('tells the live hub the visit a finalize stored with its id, and with none for a stale attempt', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await db.app.get(RunRepository).begin('run-final', 'code-review');
+      const heard: LiveChange[] = [];
+      db.app.get(LiveHub).onChanged((change) => heard.push(change));
+      const visits = db.app.get(VisitRepository);
+      const stat = await visits.finalize(run.activeAttempt, run, { ...repositoryVisit(), step: 'code-review' });
+      const [stored] = await db.app.get(DocumentRepository).listDocuments(run.id);
+      expect(heard).toEqual([
+        { kind: 'document', key: 'run-final', document: 'review_report', id: stored.id },
+        { kind: 'visit', key: 'run-final', step: 'code-review', id: stat?.id },
+      ]);
+      heard.length = 0;
+      expect(await visits.finalize('another-attempt', run, { ...repositoryVisit(), step: 'code-review' })).toBeNull();
+      expect(heard).toEqual([
+        { kind: 'document', key: 'run-final', document: 'review_report', id: undefined },
+        { kind: 'visit', key: 'run-final', step: 'code-review', id: undefined },
       ]);
     } finally {
       await db.close();
@@ -123,7 +148,13 @@ describe('VisitRepository', () => {
 
       const fresh = (await runs.findRun('run-ended'))!;
       writeRunState(fresh, { status: 'failed', ownerPid: null });
+      const heard: LiveChange[] = [];
+      db.app.get(LiveHub).onChanged((change) => heard.push(change));
       expect(await visits.endRelaunch(fresh, cut!, ended, note.at)).toBe(true);
+      const [stored] = (await db.app.get(DocumentRepository).listDocuments(begun.id)).filter(
+        (document) => document.kind === 'interruption',
+      );
+      expect(heard).toContainEqual({ kind: 'document', key: 'run-ended', document: 'interruption', id: stored.id });
       expect((await runs.findRun('run-ended'))!.status).toBe('failed');
       expect(JSON.parse((await noteOf())!)).toEqual(ended);
     } finally {
@@ -169,7 +200,7 @@ describe('VisitRepository', () => {
         expect.objectContaining({ stepStatId: stat.id, chatId: 'chat-1' }),
       ]);
       expect(stat.reportMs).toBe(1000);
-      expect(await runs.durationByRun()).toEqual(new Map([[run.id, 1000]]));
+      expect((await runs.findRun(run.key))?.activeMs).toBe(1000);
       expect(await db.app.get(DocumentRepository).latestBody(run.key, 'review_report')).toBe('first report');
       stat.tokensOut = 8;
       await visits.saveStat(stat);
@@ -321,7 +352,7 @@ describe('VisitRepository', () => {
       });
       const stat = await visits.finishVisit(run, { ...repositoryVisit(), callIds: [call, helper] });
       expect(stat.reportMs).toBe(1000);
-      expect(await db.app.get(RunRepository).durationByRun([run.id])).toEqual(new Map([[run.id, 1000]]));
+      expect((await db.app.get(RunRepository).findRun(run.key))?.activeMs).toBe(1000);
     } finally {
       await db.close();
     }
@@ -385,35 +416,6 @@ describe('VisitRepository', () => {
     }
   });
 
-  async function paidCall(app: Parameters<typeof repositoryCall>[0], values: Partial<CallStart>, usd: number) {
-    const calls = app.get(AgentCallRepository);
-    const id = await calls.open({
-      kind: 'call',
-      startedAt: '2026-01-01T00:00:00.000Z',
-      resumed: false,
-      runtime: 'claude',
-      model: 'm',
-      requestText: '',
-      ...values,
-    });
-    await calls.addRequest(id, {
-      model: 'm',
-      input: 1,
-      cacheRead: 2,
-      cacheWrite: 3,
-      output: 4,
-      usd,
-      price: { input: 5, output: 25 },
-    });
-    await calls.finish(id, {
-      endKind: 'done',
-      finishedAt: '2026-01-01T00:00:01.000Z',
-      durationMs: 500,
-      responseText: '',
-    });
-    return id;
-  }
-
   it('sets the active time and raises the peaks of the run for a visit stored by finishVisit and by finalize', async () => {
     const db = await repositoryDatabase();
     try {
@@ -443,9 +445,9 @@ describe('VisitRepository', () => {
     const db = await repositoryDatabase();
     try {
       const run = await db.app.get(RunRepository).begin('run-sums', 'implement');
-      const first = await paidCall(db.app, { runKey: run.key }, 0.5);
-      const second = await paidCall(db.app, { runKey: run.key }, 0.25);
-      const helper = await paidCall(db.app, { runKey: run.key, kind: 'helper' }, 9);
+      const first = await repositoryPaidCall(db.app, { runKey: run.key }, 0.5);
+      const second = await repositoryPaidCall(db.app, { runKey: run.key }, 0.25);
+      const helper = await repositoryPaidCall(db.app, { runKey: run.key, kind: 'helper' }, 9);
       const stat = await db.app.get(VisitRepository).finishVisit(run, {
         ...repositoryVisit(),
         usd: 99,
@@ -459,14 +461,50 @@ describe('VisitRepository', () => {
     }
   });
 
+  it('reads the visit rows of a run by their ids, oldest first, and none of another run or of another id', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const visits = db.app.get(VisitRepository);
+      const runs = db.app.get(RunRepository);
+      const run = await runs.begin('run-1', 'code-review');
+      const other = await runs.begin('run-2', 'code-review');
+      const first = await visits.finishVisit(run, repositoryVisit());
+      const foreign = await visits.finishVisit(other, repositoryVisit());
+      const second = await visits.finishVisit(run, repositoryVisit());
+      const third = await visits.finishVisit(run, repositoryVisit());
+      expect(await visits.statsByIds(run.id, [third.id, first.id, foreign.id])).toEqual([first, third]);
+      expect(await visits.statsByIds(run.id, [second.id])).toEqual([second]);
+      expect(await visits.statsByIds(run.id, [])).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the newest visit row of a run of any step, and none for a run without one', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const visits = db.app.get(VisitRepository);
+      const runs = db.app.get(RunRepository);
+      const run = await runs.begin('run-1', 'code-review');
+      const other = await runs.begin('run-2', 'code-review');
+      expect(await visits.lastStat(run.id)).toBeNull();
+      await visits.finishVisit(run, repositoryVisit());
+      const last = await visits.finishVisit(run, { ...repositoryVisit(), step: 'checks' });
+      await visits.finishVisit(other, repositoryVisit());
+      expect(await visits.lastStat(run.id)).toEqual(last);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('links a call made outside a step during its attempt to the visit of that attempt, and a ping to none', async () => {
     const db = await repositoryDatabase();
     try {
       const visits = db.app.get(VisitRepository);
       const run = await db.app.get(RunRepository).begin('run-outside', 'merge-request');
       const attemptId = run.activeAttempt!;
-      const ask = await paidCall(db.app, { runKey: run.key, attemptId }, 0.5);
-      const ping = await paidCall(db.app, { runKey: run.key, attemptId }, 0.1);
+      const ask = await repositoryPaidCall(db.app, { runKey: run.key, attemptId }, 0.5);
+      const ping = await repositoryPaidCall(db.app, { runKey: run.key, attemptId }, 0.1);
       await db.app.get(DataSource).query(`UPDATE agent_exchanges SET kind = 'ping' WHERE id = $1`, [ping]);
       const stat = await visits.finalize(attemptId, run, { ...repositoryVisit(), step: 'merge-request' });
       expect((await visits.listExchanges([stat!.id])).map((row) => row.id)).toEqual([ask]);

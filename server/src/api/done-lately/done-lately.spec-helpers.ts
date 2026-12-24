@@ -136,7 +136,6 @@ export function doneLately(app: TestingModule): {
     app.get(BacklogRepository),
     app.get(PipelineService),
     app.get(Clock),
-    app.get(AgentCallRepository),
     app.get(FinalFiguresStore),
     app.get(LiveHub),
   );

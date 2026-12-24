@@ -1,6 +1,6 @@
 import type { RunOutcome, StatsDay, StatsUnit } from '../../contract/api';
 import { readOutcome } from '../../history/run-state';
-import type { StatsRunRow } from '../../history/stats/stats.repository';
+import type { StatsRunRow } from '../../history/stats/range-runs';
 import { round } from './groups';
 import { localDay } from '../done-lately/local-day';
 
@@ -43,7 +43,9 @@ export function outcomeOf(status: string): RunOutcome {
  * the ids of its subtasks, whatever their state. A subtask whose parent is not in the rows is not counted. A planned run
  * (a backlog task that has not started) is in no count.
  */
-export function countedRunsOf(runs: StatsRunRow[]): { run: StatsRunRow; ids: number[] }[] {
+export function countedRunsOf<Run extends Pick<StatsRunRow, 'id' | 'parentRunId' | 'planned'>>(
+  runs: Run[],
+): { run: Run; ids: number[] }[] {
   const children = new Map<number, number[]>();
   for (const run of runs) {
     const parent = run.parentRunId ?? null;

@@ -1,4 +1,5 @@
 import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { useBacklog } from '../backlogs';
 
 interface OverviewBacklog {
@@ -7,11 +8,11 @@ interface OverviewBacklog {
   /** Whether the signed-in person owns the backlog. */
   owner: boolean;
   login: string | null;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
 }
 
-/** The selected backlog's view with the signed-in login, read as the Backlog page reads them. */
-export function useOverviewBacklog(name: string): OverviewBacklog {
-  const { view, login, onView } = useBacklog(name);
-  return { view, owner: login !== null && view !== null && login === view.owner, login, onView };
+/** The selected backlog's view with the tasks of the picked milestone and the signed-in login, read as the Backlog page reads them. */
+export function useOverviewBacklog(name: string, pick: number | null): OverviewBacklog {
+  const { view, login, onItems } = useBacklog(name, pick);
+  return { view, owner: login !== null && view !== null && login === view.owner, login, onItems };
 }

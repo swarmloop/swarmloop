@@ -1,10 +1,9 @@
 import type { OverviewBlock, OverviewMoneyTiles, OverviewTaskCounts, OverviewTime } from '../../../contract/api';
 import { countStatuses } from '../../../contract/steps/status-counts';
 import type { SubtaskStatus } from '../../../contract/steps/subtask';
-import { milestoneCost } from '../../../pipeline/backlog/milestone-cost';
+import type { MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import { round } from '../../stats/groups';
-import { MICRO } from '../figures/family-figures';
-import type { MilestoneSum, UnitTotals } from './milestone-sums';
+import { MICRO, type MilestoneSum, type UnitTotals } from './milestone-sums';
 import { sumTimes } from './milestone-time';
 
 const percentOf = (merged: number, total: number): number => (total === 0 ? 0 : Math.round((merged / total) * 100));
@@ -23,14 +22,8 @@ function countsOf(statuses: SubtaskStatus[], sum: MilestoneSum, repositories: nu
 /** The mean time of the units that have one, in whole milliseconds; null with none. */
 const meanMs = ({ ms, timed }: UnitTotals): number | null => (timed === 0 ? null : Math.round(ms / timed));
 
-function tilesOf(
-  milestoneId: number,
-  sum: MilestoneSum,
-  ms: number | null,
-  turnUsd: ReadonlyMap<number, number>,
-): OverviewMoneyTiles {
+function tilesOf(cost: MilestoneCost, sum: MilestoneSum, ms: number | null): OverviewMoneyTiles {
   const { epics, subtasks } = sum;
-  const cost = milestoneCost(milestoneId, [{ milestoneId, usd: sum.usd / MICRO }], turnUsd);
   return {
     total: { usd: cost.usd, tasksUsd: cost.tasksUsd, plannerUsd: cost.plannerUsd, ms },
     epic:
@@ -49,27 +42,25 @@ function tilesOf(
   };
 }
 
-/** The block of one milestone: its tasks' statuses, its kept sums, its time and the planner turns' spend by milestone id. */
+/** The block of one milestone: its tasks' statuses, its kept sums, its time and its kept cost. */
 export function blockOf({
-  milestoneId,
   statuses,
   sum,
   time,
-  turnUsd,
+  cost,
   repositories,
 }: {
-  milestoneId: number;
   statuses: SubtaskStatus[];
   sum: MilestoneSum;
   time: OverviewTime;
-  turnUsd: ReadonlyMap<number, number>;
+  cost: MilestoneCost;
   repositories: number;
 }): OverviewBlock {
   const { review, checks, pipeline } = sum.kinds;
   return {
     tasks: countsOf(statuses, sum, repositories),
     time,
-    money: tilesOf(milestoneId, sum, time.elapsedMs, turnUsd),
+    money: tilesOf(cost, sum, time.elapsedMs),
     sentBack: { review, checks, pipeline, total: review + checks + pipeline },
   };
 }

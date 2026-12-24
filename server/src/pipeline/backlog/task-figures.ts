@@ -16,6 +16,7 @@ import { storedState } from '../../history/run-state';
 import type { SubtaskLine } from '../../history/runs/subtasks/line';
 import { statusOf } from '../../history/backlog/task-rows';
 import { RunRepository } from '../../history/runs/run.repository';
+import { epicUsd } from '../../steps/shared/epics/epic-total';
 import { EtaSummary } from '../eta-summary';
 import { milestoneEta, type MilestoneTask } from './milestone-cost';
 
@@ -85,7 +86,7 @@ export class TaskFigures {
       const children = lines.get(run.id) ?? [];
       byRun.set(run.key, {
         step: run.currentStep || null,
-        usd: children.reduce((sum, child) => sum + child.spentUsd, run.spentUsd),
+        usd: epicUsd(run),
         elapsedMs: elapsedOf(run, now, kept),
         etaMs: estimates.get(run.key)?.leftMs ?? null,
         mergeRequests: kept?.mergeRequests ?? known?.get(run.key) ?? urls.get(run.id) ?? [],

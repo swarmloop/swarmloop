@@ -97,6 +97,18 @@ describe('BacklogRepository', () => {
         expect(labels).toEqual(['one-1', 'one-1']);
       }));
 
+    it('names the tasks that waited for a deleted task as changed, since their dependency went with it', () =>
+      withBacklogs(async (backlogs, db) => {
+        const id = (await seedBacklog(backlogs)).id as number;
+        const base = await backlogs.saveTask(task(id, 'base', { depends: [] }));
+        await backlogs.saveTask(task(id, 'next', { depends: ['base'] }));
+        const { backlogChanges } = heardBy(db);
+
+        await backlogs.deleteTask(base.id as number);
+
+        expect(backlogChanges).toMatchObject([{ tasks: ['next'], removedTasks: ['base'] }]);
+      }));
+
     it("reports one change with everything a planner turn's transaction wrote", () =>
       withBacklogs(async (backlogs, db) => {
         const id = (await seedBacklog(backlogs)).id as number;

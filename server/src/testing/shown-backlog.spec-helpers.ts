@@ -22,7 +22,7 @@ export interface ShownBacklog {
 
 export async function shownBacklog(reads: RouteReads, name: string, held?: ShownBacklog | null): Promise<ShownBacklog> {
   const [view, chat] = await Promise.all([
-    reads.json<BacklogView>(`/backlogs/${name}`),
+    reads.json<BacklogView>(`/backlogs/${name}?milestone=all`),
     reads.json<BacklogChatView>(`/backlogs/${name}/messages`),
   ]);
   return opened(reads, name, view, chat, held);
@@ -33,7 +33,7 @@ export async function shownBacklog(reads: RouteReads, name: string, held?: Shown
  * earlier one keeps what it read while its key is the same: a description by the task's revision, the decisions by
  * their count; an epic's subtask lines are read again each time.
  */
-export async function opened(
+async function opened(
   reads: RouteReads,
   name: string,
   view: BacklogView,

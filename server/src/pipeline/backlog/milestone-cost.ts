@@ -5,27 +5,36 @@ import type { RunEta } from '../../contract/views/eta';
 import { epicEta } from '../../eta/epic-eta';
 import type { EtaTable, TaskInput } from '../../eta/eta.types';
 import { etaAfter } from '../../eta/run-eta';
+import type { FigureReads } from '../../history/kept-figures/figure-reads';
+import { milestoneScope } from '../../history/kept-figures/figure-writes';
 
-/** A task as the milestone cost reads it: its milestone's id and what its run and subtasks cost. */
-interface CostedTask {
-  milestoneId: number | null;
-  usd: number;
-}
+export type MilestoneCost = BacklogMilestoneView['cost'];
 
-type MilestoneCost = BacklogMilestoneView['cost'];
+/** The kept totals of a milestone's scope that its cost reads; none for a milestone no call has paid for. */
+type CostTotals = Pick<Awaited<ReturnType<FigureReads['totals']>>[number], 'taskUsd' | 'plannerUsd'>;
+
+/** The money to a micro-dollar: kept totals add many floats, and the sum of 0.42 three times is not 1.26. */
+const wholeMicros = (usd: number): number => Math.round(usd * 1_000_000) / 1_000_000;
 
 /**
- * What a milestone cost: its tasks' spend, subtasks included, and the planner turns stored with it. A turn with no
- * milestone is in none, and no task's spend holds a turn.
+ * What a milestone cost, from its kept totals: its tasks' spend, subtasks included, and the planner turns stored with
+ * it. A milestone with no totals cost nothing.
  */
-export function milestoneCost(
-  milestoneId: number,
-  tasks: readonly CostedTask[],
-  turnUsd: ReadonlyMap<number, number>,
-): MilestoneCost {
-  const tasksUsd = tasks.filter((task) => task.milestoneId === milestoneId).reduce((sum, task) => sum + task.usd, 0);
-  const plannerUsd = turnUsd.get(milestoneId) ?? 0;
-  return { usd: tasksUsd + plannerUsd, tasksUsd, plannerUsd };
+export function milestoneCost(totals: CostTotals | undefined): MilestoneCost {
+  const tasksUsd = wholeMicros(totals?.taskUsd ?? 0);
+  const plannerUsd = wholeMicros(totals?.plannerUsd ?? 0);
+  return { usd: wholeMicros(tasksUsd + plannerUsd), tasksUsd, plannerUsd };
+}
+
+/** The cost of each of the milestones by id, from one read of their kept totals; no read for none. */
+export async function milestoneCosts(
+  reads: FigureReads,
+  milestoneIds: readonly number[],
+): Promise<Map<number, MilestoneCost>> {
+  if (milestoneIds.length === 0) return new Map();
+  const totals = await reads.totals(milestoneIds.map(milestoneScope));
+  const byScope = new Map(totals.map((row) => [row.scope, row]));
+  return new Map(milestoneIds.map((id) => [id, milestoneCost(byScope.get(milestoneScope(id)))]));
 }
 
 /** A task as the milestone's time left reads it: its slug, status and dependencies, and its run once it has started. */

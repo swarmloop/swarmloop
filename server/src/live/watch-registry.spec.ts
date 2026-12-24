@@ -1,4 +1,4 @@
-import { emptyChange, type LiveChange } from './change';
+import { emptyChange, type LiveChange, type WatchChange } from './change';
 import { LiveWatches, type WatchDefinition, type WatchSocket } from './watch-registry';
 
 type Sent = { id: string; event: string; payload: unknown };
@@ -35,21 +35,254 @@ describe('LiveWatches', () => {
     expect(sent).toEqual([{ id: 'a', event: 'step', payload: { key: 'run-1', part: { view: 1 } } }]);
   });
 
-  it('passes the login of the socket to the definition', async () => {
+  it('calls a shared read once, with the login of the socket that started it, and a per-login read once for each login', async () => {
     const { watches, join } = setup();
-    const logins: Array<string | null> = [];
-    watches.define('step', {
+    const shared: Array<string | null> = [];
+    const own: Array<string | null> = [];
+    const definition = (logins: Array<string | null>): WatchDefinition => ({
       first: (_query, login) => {
         logins.push(login);
         return Promise.resolve({ part: {}, state: 0 });
       },
       next: () => Promise.resolve(null),
     });
+    watches.define('step', definition(shared));
+    watches.define('readiness', { ...definition(own), perLogin: true });
     join('a', 'ann');
     join('b', null);
+    join('c', 'ann');
+    for (const id of ['a', 'b', 'c']) {
+      await watches.watch(id, 'step', {});
+      await watches.watch(id, 'readiness', {});
+    }
+    expect(shared).toEqual(['ann']);
+    expect(own).toEqual(['ann', null]);
+  });
+
+  it('holds a read once for two sockets and sends each of its parts to both', async () => {
+    const { watches, sent, join } = setup();
+    const answer = { value: 1 };
+    const reads = { first: 0, next: 0 };
+    const held = counter(answer);
+    watches.define('step', {
+      ...held,
+      first: (query, login) => {
+        reads.first += 1;
+        return held.first(query, login);
+      },
+      next: (query, login, state, changes) => {
+        reads.next += 1;
+        return held.next(query, login, state, changes);
+      },
+    });
+    join('a', null);
+    join('b', null);
+    const query = { key: 'run-1' };
+    await Promise.all([watches.watch('a', 'step', query), watches.watch('b', 'step', query)]);
+    answer.value = 2;
+    await watches.onBatch([runChange('run-1')], []);
+    expect(reads).toEqual({ first: 1, next: 1 });
+    expect(sent).toEqual([
+      { id: 'a', event: 'step', payload: { key: 'run-1', part: { view: 1 } } },
+      { id: 'b', event: 'step', payload: { key: 'run-1', part: { view: 1 } } },
+      { id: 'a', event: 'step', payload: { key: 'run-1', part: { changed: 2 } } },
+      { id: 'b', event: 'step', payload: { key: 'run-1', part: { changed: 2 } } },
+    ]);
+  });
+
+  it('gives a socket that joins a held read the held view whole, with no read', async () => {
+    const { watches, sent, join } = setup();
+    const answer = { value: 1 };
+    let reads = 0;
+    const held = counter(answer);
+    watches.define('step', {
+      ...held,
+      first: (query, login) => {
+        reads += 1;
+        return held.first(query, login);
+      },
+    });
+    join('a', null);
+    join('b', null);
+    await watches.watch('a', 'step', { key: 'run-1' });
+    answer.value = 2;
+    await watches.refresh('step');
+    sent.length = 0;
+    expect(await watches.watch('b', 'step', { key: 'run-1' })).toBe(true);
+    expect(reads).toBe(1);
+    expect(sent).toEqual([{ id: 'b', event: 'step', payload: { key: 'run-1', part: { view: 2 } } }]);
+  });
+
+  it('serves a socket that joins while the first read runs from that read, with no read of its own', async () => {
+    const { watches, sent, join } = setup();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const reads = { first: 0, next: 0 };
+    watches.define('step', {
+      first: async () => {
+        reads.first += 1;
+        await gate;
+        return { part: { view: 1 }, state: 1 };
+      },
+      next: () => {
+        reads.next += 1;
+        return Promise.resolve(null);
+      },
+    });
+    join('a', null);
+    join('b', null);
+    const first = watches.watch('a', 'step', {});
+    await Promise.resolve();
+    await Promise.resolve();
+    const second = watches.watch('b', 'step', {});
+    release();
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(reads).toEqual({ first: 1, next: 0 });
+    expect(sent.map((entry) => [entry.id, (entry.payload as { part: unknown }).part])).toEqual([
+      ['a', { view: 1 }],
+      ['b', { view: 1 }],
+    ]);
+  });
+
+  it('gives a joining socket the whole of a definition that says what its whole is', async () => {
+    const { watches, sent, join } = setup();
+    watches.define('runs', {
+      first: () => Promise.resolve({ part: 'first', state: [1, 2] }),
+      next: () => Promise.resolve(null),
+      whole: (state) => ({ items: state }),
+    });
+    join('a', null);
+    join('b', null);
+    await watches.watch('a', 'runs', { q: 'active' });
+    await watches.watch('b', 'runs', { q: 'active' });
+    expect(sent.map((entry) => (entry.payload as { part: unknown }).part)).toEqual(['first', { items: [1, 2] }]);
+  });
+
+  it('keeps a read while a socket watches it and drops it with the last one', async () => {
+    const { watches, join } = setup();
+    watches.define('step', counter({ value: 1 }));
+    join('a', null);
+    join('b', null);
+    await watches.watch('a', 'step', { key: 'run-1' });
+    await watches.watch('b', 'step', { key: 'run-1' });
+    watches.forget('a');
+    expect(watches.watching('step')).toBe(true);
+    watches.forget('b', 'step');
+    expect(watches.watching('step')).toBe(false);
+  });
+
+  it('hands next only the changes of the batch it heeds', async () => {
+    const { watches, join } = setup();
+    const given: WatchChange[][] = [];
+    watches.define('step', {
+      first: () => Promise.resolve({ part: 'whole', state: 0 }),
+      next: (_query, _login, _state, changes) => {
+        given.push([...changes]);
+        return Promise.resolve(null);
+      },
+      heeds: (changes, _backlogChanges, query) =>
+        changes.some((change) => change.key === (query as { key: string }).key),
+    });
+    join('a', null);
+    await watches.watch('a', 'step', { key: 'run-1' });
+    await watches.onBatch([runChange('run-1'), runChange('run-2'), runChange('run-1')], []);
+    expect(given).toEqual([[runChange('run-1'), runChange('run-1')]]);
+  });
+
+  it('hands next each backlog change of the batch it heeds, named by its backlog', async () => {
+    const { watches, join } = setup();
+    const given: WatchChange[][] = [];
+    watches.define('figures', {
+      first: () => Promise.resolve({ part: 'whole', state: 0 }),
+      next: (_query, _login, _state, changes) => {
+        given.push([...changes]);
+        return Promise.resolve(null);
+      },
+      heeds: (_changes, backlogChanges) => backlogChanges.some(({ backlog }) => backlog !== 'beta'),
+    });
+    join('a', null);
+    await watches.watch('a', 'figures', {});
+    await watches.onBatch([], [emptyChange('alpha'), emptyChange('beta')]);
+    await watches.onBatch([], [emptyChange('beta')]);
+    expect(given).toEqual([[{ kind: 'backlog', backlog: 'alpha' }]]);
+  });
+
+  it('calls no read for a batch of only a backlog change unless its definition heeds backlog changes', async () => {
+    const { watches, sent, join } = setup();
+    const asked: string[] = [];
+    const read = (name: string, heeds?: WatchDefinition['heeds']): WatchDefinition => ({
+      first: () => Promise.resolve({ part: 'whole', state: 0 }),
+      next: () => {
+        asked.push(name);
+        return Promise.resolve({ part: 'changed', state: 1 });
+      },
+      ...(heeds ? { heeds } : {}),
+    });
+    watches.define(
+      'step',
+      read('step', (changes) => changes.some((change) => change.key === 'run-1')),
+    );
+    watches.define(
+      'runs',
+      read('runs', (changes) => changes.length > 0),
+    );
+    watches.define('readiness', read('readiness'));
+    watches.define(
+      'figures',
+      read('figures', (_changes, backlogChanges) => backlogChanges.length > 0),
+    );
+    join('a', null);
+    for (const name of ['step', 'runs', 'readiness', 'figures']) await watches.watch('a', name, { key: 'run-1' });
+    sent.length = 0;
+
+    await watches.onBatch([], [emptyChange('alpha')]);
+
+    expect(asked).toEqual(['figures']);
+    expect(sent.map(({ event }) => event)).toEqual(['figures']);
+  });
+
+  it('hands next the changes of every batch that joined its queued call', async () => {
+    const { watches, join } = setup();
+    const given: WatchChange[][] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    watches.define('step', {
+      first: () => Promise.resolve({ part: 'whole', state: 0 }),
+      next: async (_query, _login, _state, changes) => {
+        given.push([...changes]);
+        if (given.length === 1) {
+          await gate;
+        }
+        return null;
+      },
+      heeds: () => true,
+    });
+    join('a', null);
     await watches.watch('a', 'step', {});
-    await watches.watch('b', 'step', {});
-    expect(logins).toEqual(['ann', null]);
+    const running = watches.onBatch([runChange('run-1')], []);
+    await Promise.resolve();
+    const joined = [watches.onBatch([runChange('run-2')], []), watches.onBatch([runChange('run-3')], [])];
+    release();
+    await Promise.all([running, ...joined]);
+    expect(given).toEqual([[runChange('run-1')], [runChange('run-2'), runChange('run-3')]]);
+  });
+
+  it('hands next the changes a refresh is given, and none when it has none', async () => {
+    const { watches, join } = setup();
+    const given: WatchChange[][] = [];
+    watches.define('transcript', {
+      first: () => Promise.resolve({ part: 'whole', state: 0 }),
+      next: (_query, _login, _state, changes) => {
+        given.push([...changes]);
+        return Promise.resolve(null);
+      },
+    });
+    join('a', null);
+    await watches.watch('a', 'transcript', {});
+    const event: WatchChange = { kind: 'event', key: 'run-1', step: 'implement', seq: 7 };
+    await watches.refresh('transcript', undefined, [event]);
+    await watches.refresh('transcript');
+    expect(given).toEqual([[event], []]);
   });
 
   it('sends nothing when the first call gives none, and holds the watch', async () => {
@@ -73,7 +306,7 @@ describe('LiveWatches', () => {
       ...slow,
       next: (query, login, state) =>
         new Promise((resolve) => {
-          reads.push(() => resolve(slow.next(query, login, state)));
+          reads.push(() => resolve(slow.next(query, login, state, [])));
         }),
     });
     join('a', null);
@@ -294,6 +527,34 @@ describe('LiveWatches', () => {
     fail = false;
     await watches.refresh('step');
     expect(sent).toHaveLength(1);
+  });
+
+  it('hands the changes of a next that threw to the following call, in front of the newer ones', async () => {
+    const { watches, sent, join } = setup();
+    const handed: string[][] = [];
+    let fail = true;
+    watches.define('step', {
+      first: () => Promise.resolve({ part: { view: 0 }, state: 0 }),
+      next: (_query, _login, state, changes) => {
+        handed.push(changes.map((change) => (change.kind === 'run' ? change.key : change.kind)));
+        if (fail) {
+          fail = false;
+          return Promise.reject(new Error('busy'));
+        }
+        return Promise.resolve({ part: { changed: handed.length }, state: (state as number) + 1 });
+      },
+      heeds: () => true,
+    });
+    join('a', null);
+    await watches.watch('a', 'step', {});
+    sent.length = 0;
+
+    await watches.onBatch([runChange('run-1')], []);
+    expect(sent).toEqual([]);
+    await watches.onBatch([runChange('run-2')], []);
+
+    expect(handed).toEqual([['run-1'], ['run-1', 'run-2']]);
+    expect(sent).toEqual([{ id: 'a', event: 'step', payload: { part: { changed: 2 } } }]);
   });
 
   it('answers nothing for a name nobody defined', async () => {

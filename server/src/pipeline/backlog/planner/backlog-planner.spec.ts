@@ -73,6 +73,10 @@ describe('BacklogPlanner', () => {
       await h.tick();
       expect(h.started()).toEqual(['search']);
       expect(h.shown.some((entry) => entry.message?.proposes === 1)).toBe(true);
+      // The live message carries the names of the tasks of the milestone it proposes, so the chat lists them with no other read.
+      expect(h.shown.find((entry) => entry.message?.proposes === 1)?.names).toMatchObject([
+        { slug: 'search', milestone: 1 },
+      ]);
       expect(h.shown.at(-1)?.turn).toMatchObject({ status: 'done' });
     }));
 

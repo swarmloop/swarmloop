@@ -1,6 +1,8 @@
 'use client';
 
 import { type ReactElement, useEffect, useRef } from 'react';
+import type { OverviewMilestonePick, OverviewScope } from '@contract/api';
+import type { StatusCounts } from '@contract/steps/status-counts';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import { BacklogTabs } from './backlog-tabs';
@@ -8,9 +10,9 @@ import { BoardPlaceholder } from './first-paint';
 import { BacklogHeading } from './head/backlog-heading';
 import { MilestoneHead } from './head/milestone-head';
 import { useMilestoneWord } from './head/use-milestone-word';
-import { backlogItems } from './milestones/backlog-items';
-import { milestonesByNumber } from './milestones/milestone-words';
+import { milestonesByNumber, shownTaskCount } from './milestones/milestone-words';
 import { useBacklog } from './data/use-backlog';
+import { useBacklogChat } from './data/use-backlog-chat';
 import type { TaskSelection } from './tasks/section-tasks';
 import { useBacklogFigures, usePanelPage, useSidePanel } from '../shell';
 
@@ -28,22 +30,25 @@ const PAGE_SX = {
   '& *': { overflowWrap: 'anywhere' },
 } as const;
 
-export function BacklogScreen({ name }: { name: string }): ReactElement {
-  const { view, chat, login, error, onView, onChat } = useBacklog(name);
-  const { figures, error: figuresError } = useBacklogFigures();
+interface BacklogBoardProps {
+  name: string;
+  scope: OverviewScope;
+  pick: OverviewMilestonePick | null;
+  /** The tasks with no milestone, or null when there are none. */
+  items: StatusCounts | null;
+  selectedItems: boolean;
+  onSelect: (selection: TaskSelection) => void;
+}
+
+/** The page of a backlog whose figures are known: it reads the tasks of the milestone the page shows, and the planner chat. */
+function BacklogBoard({ name, scope, pick, items, selectedItems, onSelect }: BacklogBoardProps): ReactElement {
+  const shown: TaskSelection = selectedItems ? 'items' : (pick?.number ?? 'all');
+  const { view, login, error, onItems } = useBacklog(name, shown);
+  const { chat, onChat } = useBacklogChat(name);
   const { openPlanner } = useSidePanel();
-  usePanelPage({ backlog: name, task: null });
-  const entry = figures?.backlogs.find((item) => item.backlog === name) ?? null;
-  const milestones = milestonesByNumber(entry);
-  const itemCounts = backlogItems(view);
-  const {
-    pick,
-    items: selectedItems,
-    setMilestone,
-  } = useMilestoneWord(milestones, entry?.scope.activeMilestone ?? null, itemCounts !== null);
-  // The Planner panel opens by itself only on the first visit, when the backlog has no tasks to show.
+  // The Planner panel opens by itself only on the first visit, when the backlog has no tasks at all.
   const decided = useRef<string | null>(null);
-  const empty = view !== null && view.tasks.length === 0;
+  const empty = view !== null && view.taskCount === 0;
   const loaded = view !== null;
   useEffect(() => {
     if (loaded && decided.current !== name) {
@@ -53,20 +58,13 @@ export function BacklogScreen({ name }: { name: string }): ReactElement {
       }
     }
   }, [loaded, empty, name, openPlanner]);
-  const failure = error ?? figuresError;
-  if (failure) {
-    return <Alert severity="error">{failure}</Alert>;
+  if (error) {
+    return <Alert severity="error">{error}</Alert>;
   }
-  if (!view || !chat || !figures) {
+  if (!view || !chat) {
     return <BoardPlaceholder />;
   }
-  if (!entry) {
-    return <Alert severity="error">The figures of this backlog are not known yet.</Alert>;
-  }
-  const scope = { ...entry.scope, milestones };
   const owner = login !== null && login === view.owner;
-  const shown: TaskSelection = selectedItems ? 'items' : (pick?.number ?? 'all');
-  const shownCount = itemCounts !== null && selectedItems ? itemCounts.total : (pick?.block ?? scope.all).tasks.total;
   return (
     <Box sx={PAGE_SX}>
       <MilestoneHead
@@ -75,22 +73,54 @@ export function BacklogScreen({ name }: { name: string }): ReactElement {
         pick={pick}
         owner={owner}
         login={login}
-        onView={onView}
-        items={itemCounts}
+        onItems={onItems}
+        items={items}
         itemsPicked={selectedItems}
-        onSelect={setMilestone}
+        onSelect={onSelect}
       />
-      <BacklogHeading view={view} owner={owner} onView={onView} />
+      <BacklogHeading view={view} owner={owner} onItems={onItems} />
       <BacklogTabs
         view={view}
         chat={chat}
         login={login}
         owner={owner}
         milestone={shown}
-        count={shownCount}
-        onView={onView}
+        count={shownTaskCount(scope, pick, selectedItems)}
+        onItems={onItems}
         onChat={onChat}
       />
     </Box>
+  );
+}
+
+export function BacklogScreen({ name }: { name: string }): ReactElement {
+  const { figures, error } = useBacklogFigures();
+  usePanelPage({ backlog: name, task: null });
+  const entry = figures?.backlogs.find((item) => item.backlog === name) ?? null;
+  const milestones = milestonesByNumber(entry);
+  const items = entry?.scope.items ?? null;
+  const {
+    pick,
+    items: selectedItems,
+    setMilestone,
+  } = useMilestoneWord(milestones, entry?.scope.activeMilestone ?? null, items !== null);
+  if (error) {
+    return <Alert severity="error">{error}</Alert>;
+  }
+  if (!figures) {
+    return <BoardPlaceholder />;
+  }
+  if (!entry) {
+    return <Alert severity="error">The figures of this backlog are not known yet.</Alert>;
+  }
+  return (
+    <BacklogBoard
+      name={name}
+      scope={{ ...entry.scope, milestones }}
+      pick={pick}
+      items={items}
+      selectedItems={selectedItems}
+      onSelect={setMilestone}
+    />
   );
 }

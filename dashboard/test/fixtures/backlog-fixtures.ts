@@ -3,6 +3,7 @@ import type {
   BacklogSubtaskView,
   BacklogSummary,
   BacklogTaskDetail,
+  BacklogTaskName,
   BacklogView,
 } from '@contract/backlog/backlog';
 import type { BacklogChatView, BacklogItemsPart, BacklogMessageView } from '@contract/backlog/chat';
@@ -36,9 +37,9 @@ export function task(overrides: Partial<Task> = {}): Task {
     title: 'Pay by card',
     covers: ['M3.R1'],
     depends: [],
-    files: ['checkout/card-form.tsx'],
     milestone: 3,
     status: 'running',
+    waitsFor: null,
     note: '',
     runKey: null,
     run: null,
@@ -66,9 +67,10 @@ export function backlogView(overrides: Partial<BacklogView> = {}): BacklogView {
       ref: `M3.R${index + 1}`,
       text: `Requirement ${index + 1}`,
       status: index < 4 ? 'closed' : index === 4 ? 'ready' : 'open',
-      closedBy: index < 4 ? [`task-${index + 1}`] : [],
+      closedBy: index < 4 ? [{ slug: `task-${index + 1}`, title: `Task ${index + 1}` }] : [],
     }),
   );
+  const tasks = overrides.tasks ?? [task()];
   return {
     name: 'swarmloop',
     owner: 'ada',
@@ -77,9 +79,10 @@ export function backlogView(overrides: Partial<BacklogView> = {}): BacklogView {
     paused: false,
     milestones: [milestone()],
     requirements,
-    tasks: [task()],
+    tasks,
+    shown: 'all',
+    taskCount: tasks.length,
     decisionCount: 0,
-    events: [],
     ...overrides,
   };
 }
@@ -112,7 +115,25 @@ export function chatMessage(overrides: Partial<BacklogMessageView> = {}): Backlo
 }
 
 export function backlogChatView(overrides: Partial<BacklogChatView> = {}): BacklogChatView {
-  return { messages: [chatMessage()], older: 0, lastTurn: null, ...overrides };
+  return { messages: [chatMessage()], older: 0, lastTurn: null, events: [], tasks: [], ...overrides };
+}
+
+/** The backlog as a read takes it for a milestone word (`?milestone=`): only that milestone's tasks, none for no word. */
+export function shownBacklog(view: BacklogView, word: string | null): BacklogView {
+  const shown = word === null || word === 'all' || word === 'items' ? word : Number(word);
+  const chosen = (item: Task): boolean =>
+    shown === 'all' || (shown === 'items' ? item.milestone === null : item.milestone === shown);
+  return { ...view, shown, taskCount: view.tasks.length, tasks: shown === null ? [] : view.tasks.filter(chosen) };
+}
+
+/** What the task-names read answers for a backlog: every task by name, status and place. */
+export function taskNamesOf(view: BacklogView): BacklogTaskName[] {
+  return view.tasks.map(({ slug, title, milestone, status, runKey }) => ({ slug, title, milestone, status, runKey }));
+}
+
+/** The planner chat of a backlog as it is read: its messages, no events, and the names of the backlog's tasks. */
+export function chatOf(view: BacklogView): BacklogChatView {
+  return backlogChatView({ tasks: taskNamesOf(view) });
 }
 
 /** A backlog whose milestone M3 asks to run: it waits for a person to open it. */
@@ -120,9 +141,22 @@ export function proposedMilestoneBacklog(name = 'shop'): BacklogView {
   return backlogView({ name, milestones: [milestone({ status: 'proposed' })], tasks: [] });
 }
 
-/** What an opened task reads: its description and revision. A task of the board gives its own description. */
+/** What an opened task reads: its description, files and row. A task of the board gives its own description. */
 export function taskDetail(overrides: Partial<BacklogTaskDetail> = {}): BacklogTaskDetail {
-  return { slug: 'pay-by-card', revision: 0, description: 'Add the card form.', ...overrides };
+  const slug = overrides.slug ?? 'pay-by-card';
+  return {
+    slug,
+    revision: 0,
+    description: 'Add the card form.',
+    files: ['checkout/card-form.tsx'],
+    task: task({ slug }),
+    ...overrides,
+  };
+}
+
+/** A task as the chat and the task editor name it. */
+export function taskName(overrides: Partial<BacklogTaskName> = {}): BacklogTaskName {
+  return { slug: 'pay-by-card', title: 'Pay by card', milestone: 3, status: 'running', runKey: null, ...overrides };
 }
 
 /** A backlog whose active milestone M3 has 6 tasks, 4 of them merged. */
@@ -140,7 +174,6 @@ function boardTask(slug: string, position: number, overrides: Partial<Task> = {}
     slug,
     title: `Task ${slug}`,
     covers: [],
-    files: [],
     milestone: 1,
     status: 'waiting',
     position,
@@ -167,7 +200,7 @@ export function boardBacklog(): BacklogView {
       milestone: 1,
       text: `Requirement ${index + 1}`,
       status: index < 7 ? 'closed' : 'open',
-      closedBy: index < 7 ? ['f95'] : [],
+      closedBy: index < 7 ? [{ slug: 'f95', title: 'Task f95' }] : [],
     }),
   );
   return backlogView({
@@ -271,7 +304,8 @@ export function boardSubtaskLines(): BacklogSubtaskView[] {
 export function boardTaskDetail(slug: string): BacklogTaskDetail {
   const description =
     slug === 'f124' ? Array.from({ length: 14 }, (_, index) => `- Line ${index + 1}`).join('\n') : 'Add the card form.';
-  return taskDetail({ slug, description });
+  const row = boardBacklog().tasks.find((item) => item.slug === slug);
+  return taskDetail({ slug, description, files: [], ...(row ? { task: row } : {}) });
 }
 
 /** The decisions of the board's backlog, as its folded section reads them when it opens. */

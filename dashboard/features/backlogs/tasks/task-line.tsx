@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { settled } from '@contract/steps/subtask';
 import { TaskRow } from '../../../components/ui/rows/task-row';
 import { StepBar } from '../../../components/ui/progress/step-bar';
@@ -21,21 +22,12 @@ export interface TaskLineProps {
   view: BacklogView;
   task: Task;
   owner: boolean;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
   /** The task's place in its whole milestone group; given to the Up next rows, which can be dragged. */
   place?: DragTarget & { count: number };
   onDrop?: (id: string, target: DragTarget) => void;
   /** The milestone's name the row shows after its slug, such as `M8`; given on All milestones only. */
   milestone?: string;
-}
-
-/** The slug of the first task this one depends on that is not merged or skipped yet. */
-function waitsFor(view: BacklogView, task: Task): string | null {
-  const slug = task.depends.find((depended) => {
-    const found = view.tasks.find((item) => item.slug === depended);
-    return found !== undefined && !settled(found);
-  });
-  return slug ?? null;
 }
 
 /** The state icon of a row: a hollow circle while the task has not started, else the icon of its state, a skipped task with no run included. */
@@ -54,9 +46,9 @@ function barOf(task: Task): ReactElement | undefined {
 }
 
 /** What an Up next row waits for or Run now, then Merge, at the left of the time and the money. */
-function Aside({ view, task, owner, onView, place }: TaskLineProps): ReactElement {
+function Aside({ view, task, owner, onItems, place }: TaskLineProps): ReactElement {
   const upNext = place !== undefined && task.runKey === null;
-  const waitsSlug = upNext ? waitsFor(view, task) : null;
+  const waitsSlug = upNext ? task.waitsFor : null;
   return (
     <>
       {waitsSlug !== null ? (
@@ -64,15 +56,15 @@ function Aside({ view, task, owner, onView, place }: TaskLineProps): ReactElemen
           {`waits for ${waitsSlug}`}
         </Typography>
       ) : null}
-      {upNext && waitsSlug === null && owner ? <RunNowButton view={view} slug={task.slug} onView={onView} /> : null}
-      {owner && task.waitsForOk ? <MergeCell view={view} task={task} onView={onView} /> : null}
+      {upNext && waitsSlug === null && owner ? <RunNowButton view={view} slug={task.slug} onItems={onItems} /> : null}
+      {owner && task.waitsForOk ? <MergeCell view={view} task={task} onItems={onItems} /> : null}
     </>
   );
 }
 
 /** One task of a section: a row that opens its run, with its controls above the link; the task menu shows on hover or focus. */
 export function TaskLine(props: TaskLineProps): ReactElement {
-  const { view, task, owner, onView, place } = props;
+  const { view, task, owner, onItems, place } = props;
   const draggable = place !== undefined && task.runKey === null && props.onDrop !== undefined;
   return (
     <Box
@@ -99,7 +91,7 @@ export function TaskLine(props: TaskLineProps): ReactElement {
           ) : undefined
         }
         aside={<Aside {...props} />}
-        menu={<TaskMenu view={view} task={task} owner={owner} onView={onView} />}
+        menu={<TaskMenu view={view} task={task} owner={owner} onItems={onItems} />}
       >
         <EpicSubtasks name={view.name} slug={task.slug} />
       </TaskRow>

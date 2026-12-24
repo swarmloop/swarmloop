@@ -83,15 +83,22 @@ export class LiveFlowRooms {
 
   /**
    * Lays the task section and the figures of a run over the last page its room got, and sends the parts of it that
-   * differ. `subtasks` are the changes of its subtasks in this batch and `rows` the rows re-read for it: each changed
-   * subtask's line comes from its row, and the section is built whole only for a change its row cannot give.
+   * differ. `workedMs` is the time its subtasks' agents worked. `subtasks` are the changes of its subtasks in this batch
+   * and `rows` the rows re-read for it: each changed subtask's line comes from its row, and the section is built whole
+   * only for a change its row cannot give.
    */
-  async publishTasks(key: string, figures: Figures, subtasks: LiveChange[], rows: RunSummary[]): Promise<void> {
+  async publishTasks(
+    key: string,
+    figures: Figures,
+    workedMs: number,
+    subtasks: LiveChange[],
+    rows: RunSummary[],
+  ): Promise<void> {
     const last = this.sent.get(key);
     if (!last) {
       return;
     }
-    const built = await this.sectionOf(last, key, subtasks, rows);
+    const built = await this.sectionOf(last, key, workedMs, subtasks, rows);
     if (!built) {
       return;
     }
@@ -128,12 +135,13 @@ export class LiveFlowRooms {
   private async sectionOf(
     last: { view: FlowView; notes: TaskNotes },
     key: string,
+    workedMs: number,
     subtasks: LiveChange[],
     rows: RunSummary[],
   ): Promise<{ section: TaskSection; notes: TaskNotes } | null> {
     const moved = [...new Set(subtasks.filter(movesStoredLine).map((change) => change.key))];
     const stored = moved.length > 0 ? await this.runs.storedLines(moved) : new Map();
-    const laid = taskSectionFromRows(last.view, last.notes, key, subtasks, rows, stored);
+    const laid = taskSectionFromRows(last.view, last.notes, key, workedMs, subtasks, rows, stored);
     return laid ? { section: laid, notes: last.notes } : await this.tasksOf(key);
   }
 

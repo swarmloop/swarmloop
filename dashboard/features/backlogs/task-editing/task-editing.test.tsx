@@ -6,12 +6,20 @@ import {
   changeBacklogTask,
   deleteBacklogTask,
   getBacklogTask,
+  getBacklogTaskNames,
   mergeBacklogTask,
   runBacklogTaskNow,
   skipBacklogTask,
 } from '../../../lib/endpoints/backlog-endpoints';
 import { uploadFile } from '../../../lib/endpoints/endpoints';
-import { backlogView, milestone, task, taskDetail } from '../../../test/fixtures/backlog-fixtures';
+import {
+  backlogView,
+  itemsPart,
+  milestone,
+  task,
+  taskDetail,
+  taskNamesOf,
+} from '../../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
 import { TaskSections } from '../tasks/task-sections';
 import { TaskEditorDialog } from './task-editor';
@@ -22,6 +30,7 @@ vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   changeBacklogTask: vi.fn(),
   deleteBacklogTask: vi.fn(),
   getBacklogTask: vi.fn(),
+  getBacklogTaskNames: vi.fn(),
   skipBacklogTask: vi.fn(),
   runBacklogTaskNow: vi.fn(),
   mergeBacklogTask: vi.fn(),
@@ -33,7 +42,7 @@ vi.mock('../../../lib/endpoints/endpoints', () => ({ uploadFile: vi.fn() }));
 
 let user: UserEvent;
 
-const answer = backlogView({ name: 'answer' });
+const answer = itemsPart({ decisionCount: 7 });
 const view = backlogView({
   repositories: ['shop', 'api'],
   milestones: [
@@ -56,8 +65,8 @@ const view = backlogView({
   ],
 });
 
-function panel(login: string | null = 'ada', onView = vi.fn(), milestone: number | 'all' = 'all'): void {
-  render(<TaskSections view={view} owner={login === view.owner} milestone={milestone} onView={onView} />, {
+function panel(login: string | null = 'ada', onItems = vi.fn(), milestone: number | 'all' = 'all'): void {
+  render(<TaskSections view={view} owner={login === view.owner} milestone={milestone} onItems={onItems} />, {
     wrapper: QueryWrapper,
   });
 }
@@ -94,29 +103,30 @@ beforeEach(() => {
     .mockImplementation((_file, name) => Promise.resolve({ id: `id-${name}`, name, size: 3 }));
   vi.mocked(getBacklogTask)
     .mockReset()
-    .mockResolvedValue(taskDetail({ slug: 'pay', revision: 4, description: 'Old text' }));
+    .mockResolvedValue(taskDetail({ slug: 'pay', revision: 4, description: 'Old text', task: view.tasks[0] }));
+  vi.mocked(getBacklogTaskNames).mockReset().mockResolvedValue(taskNamesOf(view));
 });
 
 describe('task editing', () => {
   it('adds a task with + Task into the preset milestone and passes the answer on', async () => {
-    const onView = vi.fn();
-    panel('ada', onView, 3);
+    const onItems = vi.fn();
+    panel('ada', onItems, 3);
     await user.click(screen.getByRole('button', { name: '+ Task' }));
-    await user.click(screen.getByLabelText('Title'));
+    await user.click(await screen.findByLabelText('Title'));
     await user.paste('Pay by card');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(addBacklogTasks).toHaveBeenCalledWith('swarmloop', [
       expect.objectContaining({ id: 'pay-by-card', title: 'Pay by card', milestone: 3 }),
     ]);
-    expect(onView).toHaveBeenCalledWith(answer);
+    expect(onItems).toHaveBeenCalledWith(answer);
   });
 
   it('adds a task with the files given, one path per line', async () => {
-    render(<TaskEditorDialog view={view} milestone={3} onView={vi.fn()} onClose={vi.fn()} />, {
+    render(<TaskEditorDialog view={view} milestone={3} onItems={vi.fn()} onClose={vi.fn()} />, {
       wrapper: QueryWrapper,
     });
-    await user.click(screen.getByLabelText('Title'));
+    await user.click(await screen.findByLabelText('Title'));
     await user.paste('Pay by card');
     await user.click(screen.getByLabelText('Files'));
     await user.paste('src/pay.ts\n  ARCHITECTURE.md \n\n');
@@ -130,7 +140,7 @@ describe('task editing', () => {
   it('adds a backlog item with a null milestone', async () => {
     panel();
     await user.click(screen.getByRole('button', { name: '+ Task' }));
-    await user.click(screen.getByLabelText('Title'));
+    await user.click(await screen.findByLabelText('Title'));
     await user.paste('Fresh');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -160,18 +170,49 @@ describe('task editing', () => {
 
   it('sends the revision and the fields the dialog opened with when the view reloads under it', async () => {
     const opened = task({ key: 'run-pay', slug: 'pay', title: 'Pay by card', revision: 4 });
-    const props = { view, milestone: null, onView: vi.fn(), onClose: vi.fn() };
+    const props = { view, milestone: null, onItems: vi.fn(), onClose: vi.fn() };
     const { rerender } = render(<TaskEditorDialog {...props} task={opened} />, { wrapper: QueryWrapper });
     await screen.findByLabelText('Title');
-    vi.mocked(getBacklogTask).mockResolvedValue(taskDetail({ slug: 'pay', revision: 5, description: 'Planner text' }));
-    rerender(<TaskEditorDialog {...props} task={{ ...opened, revision: 5 }} />);
-    await waitFor(() => expect(getBacklogTask).toHaveBeenCalledTimes(2));
+    rerender(<TaskEditorDialog {...props} task={{ ...opened, revision: 5, title: 'Planner title' }} />);
     const title = screen.getByLabelText('Title');
     await user.clear(title);
     await user.paste('Pay later');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
+    expect(getBacklogTask).toHaveBeenCalledTimes(1);
     expect(changeBacklogTask).toHaveBeenCalledWith('swarmloop', 'pay', { title: 'Pay later', expectedRevision: 4 });
+  });
+
+  it("reads the task's files and the other tasks when the editor opens", async () => {
+    vi.mocked(getBacklogTaskNames).mockResolvedValue([
+      ...taskNamesOf(view),
+      { slug: 'elsewhere', title: 'Task of M9', milestone: 9, status: 'waiting', runKey: null },
+    ]);
+    const opened = task({ key: 'run-pay', slug: 'pay', title: 'Pay by card', revision: 4 });
+    render(<TaskEditorDialog view={view} task={opened} milestone={null} onItems={vi.fn()} onClose={vi.fn()} />, {
+      wrapper: QueryWrapper,
+    });
+
+    expect(await screen.findByLabelText('Files')).toHaveValue('checkout/card-form.tsx');
+    expect(getBacklogTask).toHaveBeenCalledWith('swarmloop', 'pay');
+    expect(getBacklogTaskNames).toHaveBeenCalledWith('swarmloop');
+    await user.click(screen.getByRole('combobox', { name: 'Dependencies' }));
+    expect(screen.getByRole('option', { name: 'Task of M9' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Pay by card' })).not.toBeInTheDocument();
+  });
+
+  it("makes a new task's id not repeat a slug of another milestone", async () => {
+    vi.mocked(getBacklogTaskNames).mockResolvedValue([
+      { slug: 'pay-by-card', title: 'Pay by card', milestone: 9, status: 'merged', runKey: 'run-9' },
+    ]);
+    render(<TaskEditorDialog view={view} milestone={3} onItems={vi.fn()} onClose={vi.fn()} />, {
+      wrapper: QueryWrapper,
+    });
+    await user.click(await screen.findByLabelText('Title'));
+    await user.paste('Pay by card');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(addBacklogTasks).toHaveBeenCalledWith('swarmloop', [expect.objectContaining({ id: 'pay-by-card-2' })]);
   });
 
   it('edits the repositories and the dependencies', async () => {
@@ -194,7 +235,7 @@ describe('task editing', () => {
 
   it('shows the files of the task and sends them only when an edit changes them', async () => {
     const opened = task({ key: 'run-pay', slug: 'pay', title: 'Pay by card', revision: 4 });
-    render(<TaskEditorDialog view={view} task={opened} milestone={null} onView={vi.fn()} onClose={vi.fn()} />, {
+    render(<TaskEditorDialog view={view} task={opened} milestone={null} onItems={vi.fn()} onClose={vi.fn()} />, {
       wrapper: QueryWrapper,
     });
     const files = await screen.findByLabelText('Files');
@@ -211,12 +252,20 @@ describe('task editing', () => {
 
   it('saves an edit through the form alone and tells its page it is done', async () => {
     vi.mocked(changeBacklogTask).mockResolvedValueOnce(answer);
-    const onView = vi.fn();
+    const onItems = vi.fn();
     const onDone = vi.fn();
     const opened = task({ key: 'run-pay', slug: 'pay', title: 'Pay by card', revision: 4 });
     const detail = taskDetail({ slug: 'pay', revision: 4, description: 'Old text' });
     render(
-      <TaskEditorForm view={view} task={opened} detail={detail} milestone={null} onView={onView} onDone={onDone} />,
+      <TaskEditorForm
+        view={view}
+        task={opened}
+        detail={detail}
+        names={taskNamesOf(view)}
+        milestone={null}
+        onItems={onItems}
+        onDone={onDone}
+      />,
     );
     await user.click(screen.getByLabelText('Title'));
     await user.paste(' now');
@@ -226,7 +275,7 @@ describe('task editing', () => {
       title: 'Pay by card now',
       expectedRevision: 4,
     });
-    expect(onView).toHaveBeenCalledWith(answer);
+    expect(onItems).toHaveBeenCalledWith(answer);
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
@@ -250,7 +299,7 @@ describe('task editing', () => {
       revision: 4,
       attachments: [{ id: 'f1', name: 'card.png', size: 3 }],
     });
-    const props = { view, task: attached, milestone: null, onView: vi.fn(), onClose: vi.fn() };
+    const props = { view, task: attached, milestone: null, onItems: vi.fn(), onClose: vi.fn() };
     const { unmount } = render(<TaskEditorDialog {...props} owner />, { wrapper: QueryWrapper });
     expect(await screen.findByText('Waits for the design')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove card.png' }));
@@ -284,10 +333,10 @@ describe('task editing', () => {
   });
 
   it('moves by a drop onto a milestone list and onto the backlog items, and shows a refusal', async () => {
-    const onView = vi.fn();
-    panel('ada', onView);
+    const onItems = vi.fn();
+    panel('ada', onItems);
     dragOnto('Pay by card', 'Later one');
-    await vi.waitFor(() => expect(onView).toHaveBeenCalledWith(answer));
+    await vi.waitFor(() => expect(onItems).toHaveBeenCalledWith(answer));
     expect(changeBacklogTask).toHaveBeenCalledWith('swarmloop', 'pay', {
       position: 0,
       milestone: 4,
@@ -331,8 +380,8 @@ describe('task editing', () => {
   });
 
   it('asks before Delete and deletes only after the confirm', async () => {
-    const onView = vi.fn();
-    panel('ada', onView);
+    const onItems = vi.fn();
+    panel('ada', onItems);
     await openMenu('Pay by card');
     await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
     expect(deleteBacklogTask).not.toHaveBeenCalled();
@@ -340,7 +389,7 @@ describe('task editing', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete task' }));
 
     expect(deleteBacklogTask).toHaveBeenCalledWith('swarmloop', 'pay');
-    await vi.waitFor(() => expect(onView).toHaveBeenCalledWith(answer));
+    await vi.waitFor(() => expect(onItems).toHaveBeenCalledWith(answer));
   });
 
   it('offers a started task Open run and Skip, and Skip asks first', async () => {
@@ -376,9 +425,12 @@ describe('task editing', () => {
     const plain = task({ key: 'run-pay', slug: 'pay', title: 'Pay by card', revision: 4 });
 
     function dialog(opened = plain, onClose = vi.fn()): void {
-      render(<TaskEditorDialog view={view} task={opened} milestone={null} owner onView={vi.fn()} onClose={onClose} />, {
-        wrapper: QueryWrapper,
-      });
+      render(
+        <TaskEditorDialog view={view} task={opened} milestone={null} owner onItems={vi.fn()} onClose={onClose} />,
+        {
+          wrapper: QueryWrapper,
+        },
+      );
     }
 
     it('saves an upload at once with the opened revision, and Save after it with the next one', async () => {

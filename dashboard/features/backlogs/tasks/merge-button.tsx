@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { mergeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 import type { Task } from '../drag/milestone-groups';
 
@@ -9,11 +10,11 @@ import type { Task } from '../drag/milestone-groups';
 export function MergeCell({
   view,
   task,
-  onView,
+  onItems,
 }: {
   view: BacklogView;
   task: Task;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
 }): ReactElement | null {
   const [merging, setMerging] = useState(false);
   const [refusal, setRefusal] = useState('');
@@ -21,7 +22,7 @@ export function MergeCell({
     setMerging(true);
     setRefusal('');
     try {
-      onView(await mergeBacklogTask(view.name, task.slug));
+      onItems(await mergeBacklogTask(view.name, task.slug));
     } catch (error) {
       setRefusal(error instanceof Error ? error.message : 'The merge was refused.');
     } finally {

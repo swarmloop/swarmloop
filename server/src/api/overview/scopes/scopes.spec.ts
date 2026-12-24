@@ -1,13 +1,14 @@
 import type { OverviewBlock } from '../../../contract/api';
 import type { SubtaskStatus } from '../../../contract/steps/subtask';
 import type { BacklogRecord } from '../../../history/backlog/writers';
+import { milestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import { blockOf } from '../milestones/block';
 import { emptySum } from '../milestones/milestone-sums';
 import { timeOf } from '../milestones/milestone-time';
 import { taskRow } from '../milestones/task-rows.spec-helpers';
 import type { BacklogFactsRead } from './backlog-facts';
 import { runRow, WAITS_FOR_YOU } from './run-rows.spec-helpers';
-import { scopesOf } from './scopes';
+import { allBacklogsOf, scopesOf } from './scopes';
 
 const NOW = Date.parse('2026-11-10T11:30:00.000Z');
 
@@ -46,6 +47,7 @@ const FACTS: BacklogFactsRead = {
     milestone(1, 13, 2, 'proposed'),
     milestone(2, 21, 1, 'queued'),
   ],
+  tasks: [],
   mainEvents: [{ backlogId: 1, repository: 'web', kind: 'main-red' }],
   lastMerges: [
     { backlogId: 1, doneAt: '2026-11-10T10:30:00.000Z' },
@@ -53,23 +55,23 @@ const FACTS: BacklogFactsRead = {
   ],
   readiness: [],
   etas: new Map(),
+  costs: new Map(),
 };
 
-function block(milestoneId: number, statuses: SubtaskStatus[], repositories: number): OverviewBlock {
+function block(statuses: SubtaskStatus[], repositories: number): OverviewBlock {
   return blockOf({
-    milestoneId,
     statuses,
     sum: emptySum(),
     time: timeOf({ rows: [], status: 'active', now: NOW, eta: null }),
-    turnUsd: new Map(),
+    cost: milestoneCost(undefined),
     repositories,
   });
 }
 
 const BLOCKS = new Map([
-  [11, block(11, ['merged', 'merged'], 2)],
-  [12, block(12, ['merged', 'running', 'waiting', 'waiting'], 2)],
-  [21, block(21, [], 1)],
+  [11, block(['merged', 'merged'], 2)],
+  [12, block(['merged', 'running', 'waiting', 'waiting'], 2)],
+  [21, block([], 1)],
 ]);
 
 const ROWS = [
@@ -132,5 +134,84 @@ describe('scopesOf', () => {
     expect(shop.main).toEqual({ repositories: 2, red: ['web'], green: 0, unchecked: 1 });
     expect(blog.main).toEqual({ repositories: 1, red: [], green: 0, unchecked: 1 });
     expect(all.main).toEqual({ repositories: 3, red: ['web'], green: 0, unchecked: 2 });
+  });
+
+  describe('the items: the tasks of a backlog with no milestone', () => {
+    const noMilestone = {
+      backlogId: 1,
+      milestoneId: null,
+      milestoneNumber: null,
+      milestoneTitle: null,
+      milestoneStatus: null,
+    };
+    const skipped = (id: number) => {
+      const row = taskRow(id, 'running', noMilestone);
+      return { ...row, taskState: { ...row.taskState, taskStatus: 'skipped' } };
+    };
+    const withItems = () =>
+      scopesOf({
+        facts: FACTS,
+        view: { runs: RUNS },
+        blocks: BLOCKS,
+        rows: [
+          ...ROWS,
+          taskRow(4, 'merged', noMilestone),
+          taskRow(5, 'running', noMilestone),
+          taskRow(6, 'blocked', noMilestone),
+          taskRow(7, 'blocked', noMilestone),
+          skipped(8),
+        ],
+        now: NOW,
+        sentBackOf: () => 0,
+      });
+
+    it('counts them as a milestone is counted: skipped left out of the total, and blocked waiting', () => {
+      const [shop, blog, all] = withItems();
+      expect(shop.items).toEqual({ merged: 1, running: 1, waiting: 2, total: 4 });
+      expect(blog.items).toBeNull();
+      expect(all.items).toEqual({ merged: 1, running: 1, waiting: 2, total: 4 });
+    });
+
+    it('gives null for every scope when no task is without a milestone', () => {
+      expect(scopes().map(({ items }) => items)).toEqual([null, null, null]);
+    });
+
+    it('leaves the milestones, their sums and the state chip as they were', () => {
+      const [shop] = withItems();
+      expect(shop.state).toEqual(scopes()[0].state);
+      expect(shop.all).toEqual(scopes()[0].all);
+    });
+  });
+});
+
+describe('allBacklogsOf', () => {
+  const [shop, blog] = scopes();
+  const sum = (scopeList = [shop, blog], loose = [runRow('c', { ...WAITS_FOR_YOU })], readiness = FACTS.readiness) =>
+    allBacklogsOf(scopeList, { runs: loose, readiness, now: NOW, sentBackOf: () => 0 });
+
+  it('gives the scope scopesOf gives last, when the backlog scopes and the runs of none are given', () => {
+    const built = scopesOf({
+      facts: FACTS,
+      view: { runs: [...RUNS, runRow('c', { ...WAITS_FOR_YOU })] },
+      blocks: BLOCKS,
+      rows: ROWS,
+      now: NOW,
+      sentBackOf: () => 0,
+    });
+    expect(built[2]).toEqual(sum());
+  });
+
+  it('sums the repositories, the blocks and the latest merge of the scopes it is given', () => {
+    const all = sum([shop]);
+    expect(all.main.repositories).toBe(2);
+    expect(all.all.tasks).toMatchObject({ merged: 3, total: 6, repositories: 2 });
+    expect(all.lastMergeAt).toBe(shop.lastMergeAt);
+    expect(sum([shop, blog]).main.repositories).toBe(3);
+  });
+
+  it('counts the runs of no backlog among the runs that wait, and a failing readiness item before them', () => {
+    expect(sum().state).toEqual({ kind: 'waits', count: 2 });
+    const failing = { id: 'docker', status: 'fail', short: 'docker is down' } as (typeof FACTS.readiness)[number];
+    expect(sum([shop, blog], [], [failing]).state).toEqual({ kind: 'blocked', why: 'docker is down' });
   });
 });

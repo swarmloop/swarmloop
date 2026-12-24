@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { backlogFiguresView } from '../../test/fixtures/backlog-figures-fixtures';
-import { backlogChatView, backlogView } from '../../test/fixtures/backlog-fixtures';
+import { backlogChatView, backlogView, itemsPart } from '../../test/fixtures/backlog-fixtures';
 import { api } from '../api';
 import { backlogPath } from './backlog-path';
 import {
@@ -15,6 +15,7 @@ import {
   getBacklogFigures,
   getBacklogSubtasks,
   getBacklogTask,
+  getBacklogTaskNames,
   getRepositoryMain,
   listBacklogs,
   mergeBacklogTask,
@@ -38,9 +39,13 @@ beforeEach(() => {
 const calls = () => vi.mocked(api).mock.calls;
 
 describe('backlog endpoints', () => {
-  it('reads with GET and encodes the names', async () => {
+  it('reads with GET, with the milestone word and the task names, and encodes the names', async () => {
     await listBacklogs();
-    await getBacklog('a b/c');
+    await getBacklog('a b/c', null);
+    await getBacklog('a b/c', 3);
+    await getBacklog('a b/c', 'items');
+    await getBacklog('a b/c', 'all');
+    await getBacklogTaskNames('a b');
     await getBacklogChat('a b/c');
     await getBacklogTask('a b', 'x/y');
     await getBacklogDecisions('a b');
@@ -49,6 +54,10 @@ describe('backlog endpoints', () => {
     expect(calls()).toEqual([
       ['/backlogs'],
       ['/backlogs/a%20b%2Fc'],
+      ['/backlogs/a%20b%2Fc?milestone=3'],
+      ['/backlogs/a%20b%2Fc?milestone=items'],
+      ['/backlogs/a%20b%2Fc?milestone=all'],
+      ['/backlogs/a%20b/task-names'],
       ['/backlogs/a%20b%2Fc/messages'],
       ['/backlogs/a%20b/tasks/x%2Fy'],
       ['/backlogs/a%20b/decisions'],
@@ -57,9 +66,12 @@ describe('backlog endpoints', () => {
     ]);
   });
 
-  it('returns the answer of the route', async () => {
+  it('returns the answer of the route, and a write answers with the part it changed', async () => {
+    const part = itemsPart({ decisionCount: 2 });
+    vi.mocked(api).mockResolvedValueOnce(part);
+    expect(await pauseBacklog('swarmloop')).toBe(part);
     vi.mocked(api).mockResolvedValueOnce(backlogView()).mockResolvedValueOnce(backlogChatView());
-    const view = await getBacklog('swarmloop');
+    const view = await getBacklog('swarmloop', 'all');
     expect(view.requirements.filter((item) => item.status === 'closed')).toHaveLength(4);
     expect(view.requirements).toHaveLength(7);
     expect((await getBacklogChat('swarmloop')).messages).toHaveLength(1);

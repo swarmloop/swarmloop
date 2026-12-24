@@ -1,4 +1,4 @@
-import type { BacklogDecisionView, BacklogView } from '@contract/backlog/backlog';
+import type { BacklogDecisionView, BacklogTaskName, BacklogView } from '@contract/backlog/backlog';
 import type { BacklogChatView, BacklogMessageView } from '@contract/backlog/chat';
 import type { AttachmentRef } from '@contract/documents/attachments';
 import { settled } from '@contract/steps/subtask';
@@ -29,7 +29,12 @@ interface Dated {
  * The starts of a message the owner can still take: the milestone it proposes and the starts it offers, each only
  * while the milestone is still proposed, or the task has not started and is not settled.
  */
-export function liveOffers(message: BacklogMessageView, view: BacklogView, first: number | undefined): LiveOffer[] {
+export function liveOffers(
+  message: BacklogMessageView,
+  view: BacklogView,
+  first: number | undefined,
+  tasks: readonly BacklogTaskName[],
+): LiveOffer[] {
   const offered = message.offers.map((offer) => ('milestone' in offer ? offer.milestone : offer.task));
   const asked = [...(message.proposes === null ? [] : [message.proposes]), ...offered];
   const live: LiveOffer[] = [];
@@ -39,7 +44,7 @@ export function liveOffers(message: BacklogMessageView, view: BacklogView, first
       if (milestone?.status === 'proposed') live.push({ kind: 'milestone', number: name, first: name === first });
       continue;
     }
-    const task = view.tasks.find((item) => item.slug === name);
+    const task = tasks.find((item) => item.slug === name);
     if (task && !task.runKey && !settled(task)) {
       live.push({ kind: 'task', slug: name, title: task.title });
     }
@@ -47,7 +52,12 @@ export function liveOffers(message: BacklogMessageView, view: BacklogView, first
   return live;
 }
 
-function messageRow(message: BacklogMessageView, view: BacklogView, first: number | undefined): ChatRow {
+function messageRow(
+  message: BacklogMessageView,
+  view: BacklogView,
+  first: number | undefined,
+  tasks: readonly BacklogTaskName[],
+): ChatRow {
   const key = `message-${message.id}`;
   if (message.kind === 'info' || message.kind === 'refused' || message.kind === 'failed') {
     // A line that passes a question on carries the question's images, so the person sees what they are asked about.
@@ -55,7 +65,7 @@ function messageRow(message: BacklogMessageView, view: BacklogView, first: numbe
     return { type: 'info', key, sentence: message.text, ...(files.length > 0 ? { attachments: files } : {}) };
   }
   const milestone = view.milestones.find((item) => item.number === message.proposes);
-  const offers = message.author === 'planner' ? liveOffers(message, view, first) : [];
+  const offers = message.author === 'planner' ? liveOffers(message, view, first, tasks) : [];
   if (milestone?.status === 'proposed' && message.author === 'planner') {
     return { type: 'proposal', key, message, milestone, offers };
   }
@@ -117,12 +127,12 @@ export function chatRows(
     .map((milestone) => milestone.number)
     .sort((a, b) => a - b)[0];
   const dated: Dated[] = [
-    ...chat.messages.map((message) => ({ at: message.createdAt, row: messageRow(message, view, first) })),
-    ...view.events
+    ...chat.messages.map((message) => ({ at: message.createdAt, row: messageRow(message, view, first, chat.tasks) })),
+    ...chat.events
       .filter((event) => event.kind === 'action' && event.facts.via === undefined)
       .map((event, index) => ({
         at: event.at,
-        row: { type: 'info' as const, key: `action-${index}`, sentence: actionSentence(view, event.facts) },
+        row: { type: 'info' as const, key: `action-${index}`, sentence: actionSentence(chat.tasks, event.facts) },
       })),
     ...decisions.map((decision, index) => ({
       at: decision.at,

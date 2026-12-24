@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addBacklogRepository } from '../../lib/endpoints/backlog-endpoints';
 import { listProjects, listRemote } from '../../lib/endpoints/endpoints';
-import { backlogView } from '../../test/fixtures/backlog-fixtures';
+import { backlogView, itemsPart } from '../../test/fixtures/backlog-fixtures';
 import { LiveBridgeProvider } from '../shell';
 import { AddRepositoryDialog } from './add-repository-dialog';
 
@@ -46,11 +46,11 @@ async function openOptions(): Promise<HTMLElement> {
 
 describe('AddRepositoryDialog', () => {
   it('offers the folders not in scope and the repositories not cloned yet, and sends the pick by owner and name', async () => {
-    const answer = backlogView({ repositories: ['shop', 'app'] });
+    const answer = itemsPart({ own: { repositories: ['shop', 'app'], mergeMode: 'green', paused: false } });
     vi.mocked(addBacklogRepository).mockResolvedValue(answer);
-    const onView = vi.fn();
+    const onItems = vi.fn();
     const onClose = vi.fn();
-    render(<AddRepositoryDialog open view={view} onClose={onClose} onView={onView} />);
+    render(<AddRepositoryDialog open view={view} onClose={onClose} onItems={onItems} />);
 
     const options = within(await openOptions()).getAllByRole('option');
     expect(options).toHaveLength(2);
@@ -59,14 +59,14 @@ describe('AddRepositoryDialog', () => {
     await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: /acme\/app/ }));
 
     expect(addBacklogRepository).toHaveBeenCalledWith(view.name, { repository: 'acme/app' });
-    expect(onView).toHaveBeenCalledWith(answer);
+    expect(onItems).toHaveBeenCalledWith(answer);
     expect(onClose).toHaveBeenCalled();
   });
 
   it('shows the refusal of the server as an alert and stays open', async () => {
     vi.mocked(addBacklogRepository).mockRejectedValue(new Error('acme/app cannot be cloned: no access'));
     const onClose = vi.fn();
-    render(<AddRepositoryDialog open view={view} onClose={onClose} onView={vi.fn()} />);
+    render(<AddRepositoryDialog open view={view} onClose={onClose} onItems={vi.fn()} />);
 
     await openOptions();
     await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: /acme\/app/ }));
