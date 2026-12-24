@@ -233,7 +233,19 @@ describe('implement skill rules', () => {
     expect(text).toContain('is split by responsibility, never squeezed');
     expect(text).toContain('search the tree for one that does the same and use it');
     expect(text).not.toContain('run every check of `.swarmloop.json`');
-    expect(text).not.toContain('Run the tests closest to the change');
+    expect(text).not.toContain('Run only the spec files of the files you changed');
+  });
+
+  it('says in the near-tests rule what to run, how to read it and what to leave to the checks step', () => {
+    for (const clause of [
+      'never a whole folder or the whole suite',
+      'Write the output of a test run to a file under /tmp, outside the working directory',
+      'Run a test again only after an edit, or after it was red',
+      'a general line in a brief that asks for tests, builds or linters',
+      'which you run once',
+    ]) {
+      expect(NEAR_TESTS_RULE).toContain(clause);
+    }
   });
 
   it('puts the near-tests rule once in the first turn and in each follow-up', () => {

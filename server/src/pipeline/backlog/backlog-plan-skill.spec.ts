@@ -37,7 +37,7 @@ const CORE_SENTENCES = [
 const GENERAL_RULES = [
   'Behavior stays as today unless `Behavior change` says so (routes and payloads, settings and defaults, data and schema, texts people and agents see, the UI).',
   'Data changes are additive migrations; existing tests keep their names, and assertions change only where the brief says so.',
-  "Run the tests, builds and linters for the change before handing over; CI on the branch runs them again and is the judge; every check, test or lint rule the brief adds goes into the project's CI in the same change.",
+  "Run the tests of the changed files before handing over; CI on the branch is the judge; every check, test or lint rule the brief adds goes into the project's CI in the same change.",
   'No new dependency unless the brief names it; a small diff, no drive-by edits or renames outside the scope.',
   'Never raise a timeout, a retry count or a poll limit to make a test pass: find the cause.',
   "Follow the project's own rules (`AGENTS.md`, its skills, its manifest).",
