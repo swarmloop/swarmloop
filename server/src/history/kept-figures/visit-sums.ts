@@ -54,6 +54,7 @@ export async function writeVisitSums(manager: EntityManager, scope: VisitScope):
  * Adds what a stored visit adds to the kept figures, in the visit's transaction and without reading the run's other
  * step rows: its time to the run's active time by the incremental rule, its shell edits and its agent to the run, its active time to
  * the epic and to the scope totals, and its money, tokens, agent time and limit to the quarter row of its finish.
+ * A limited launch is a visit and a limit, but no agent visit, whatever it named or spent.
  * Money and tokens reach the scope totals only through the call writer. The row holds the sums of its calls.
  */
 export async function keepVisitFigures(manager: EntityManager, stat: StepStatEntity): Promise<void> {

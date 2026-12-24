@@ -7,10 +7,11 @@ import { REASON } from '../contract/states/run-state';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedTurnCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
+import { BacklogChatRepository } from '../history/backlog/chat.repository';
+import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import type { BacklogTaskInput } from '../history/backlog/task-rows';
-import { addToQuarter, PLANNER_STEP } from '../history/kept-figures/figure-writes';
 import { FigureReads } from '../history/kept-figures/figure-reads';
-import { isPersonPrompt, keepPersonMessage, keepPlanChatEntry } from '../history/kept-figures/person-messages';
+import { isPersonPrompt, keepPersonMessage } from '../history/kept-figures/person-messages';
 import { mergeRequirements } from '../pipeline/merges/merge-watch';
 import { CommandRepository } from '../history/commands/command.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
@@ -354,38 +355,28 @@ async function mergedRequirements(app: TestApp): Promise<void> {
 }
 
 /**
- * A planner turn stored with the epic's milestone, which spent money and tokens. It is stored ended, so its quarter row is
- * kept as the writer of an ended turn keeps it: its spend at the time it ended, under its agent.
+ * A planner turn stored with the epic's milestone, which spent money and tokens. It runs, its call is logged, and it ends
+ * at the moment the clock was moved to, through the writer of an ended turn, which keeps its quarter row.
  */
 async function plannerTurn(app: TestApp, scenario: Scenario): Promise<void> {
   const epic = (await app.app.get(RunRepository).findRun(EPIC))!;
-  const finishedAt = '2026-11-30T18:45:00.000Z';
-  await app.app.get(BacklogRepository).saveTurn({
+  const chat = app.app.get(BacklogChatRepository);
+  await chat.saveTurn({
     backlogId: scenario.backlogId,
     turnKey: 'turn-figures',
-    status: 'done',
+    status: 'running',
     reason: '',
     nextTryAt: null,
     createdAt: '2026-11-30T18:20:00.000Z',
-    runtime: 'claude',
-    model: 'claude-opus-5-5',
     milestoneId: epic.milestoneId,
-    finishedAt,
   });
   await seedTurnCall(app.app.get(AgentCallRepository), { turnKey: 'turn-figures', usd: 0.25, input: 900, output: 200 });
-  const split = {
-    backlogId: scenario.backlogId,
-    milestoneId: epic.milestoneId,
-    step: PLANNER_STEP,
+  moveTo(app, '2026-11-30T18:45:00.000Z');
+  await chat.finishLaunch((await chat.findTurn('turn-figures'))!, {
+    status: 'done',
     runtime: 'claude',
     model: 'claude-opus-5-5',
-    effort: '',
-  };
-  await app.app
-    .get(DataSource)
-    .transaction((manager) =>
-      addToQuarter(manager, finishedAt, split, { usd: 0.25, tokensIn: 900, tokensOut: 200, visits: 1, agentVisits: 1 }),
-    );
+  });
 }
 
 function looseTask(backlogId: number, slug: string, key: string, status: BacklogTaskInput['status']): BacklogTaskInput {
@@ -427,11 +418,10 @@ async function looseTasks(app: TestApp, scenario: Scenario): Promise<void> {
 /** A person's plan chat message, a checks return and a review return of the second subtask, and a person's answer, in clock order. */
 async function personWrites(app: TestApp): Promise<void> {
   const runs = app.app.get(RunRepository);
-  const epic = (await runs.findRun(EPIC))!;
   const subtask = (await runs.findRun(REVIEWED_SUBTASK))!;
   const at = '2026-11-30T18:15:00.000Z';
   moveTo(app, at);
-  const entry = {
+  const entry: PlanChatEntry = {
     key: 'message-figures',
     role: 'person',
     author: 'test-admin',
@@ -439,11 +429,7 @@ async function personWrites(app: TestApp): Promise<void> {
     at,
     state: 'taken',
   };
-  await app.app
-    .get(DocumentRepository)
-    .putDocument(epic, 'plan_chat', JSON.stringify({ entries: [entry], revisions: [] }));
-  // The plan chat's own writer keeps a person's entry; the scenario stores the chat directly.
-  await app.app.get(DataSource).transaction((manager) => keepPlanChatEntry(manager, epic.id, entry as PlanChatEntry));
+  await app.app.get(PlanChatStore).appendEntry(EPIC, entry);
   const events = app.app.get(EventRepository);
   moveTo(app, '2026-11-30T18:20:00.000Z');
   await events.recordLoop(subtask, 'checks', 1, 'tests fail');
@@ -471,8 +457,8 @@ async function personWrites(app: TestApp): Promise<void> {
 export async function addFigureHistory(app: TestApp, scenario: Scenario): Promise<void> {
   await reviewWave(app);
   await mergedRequirements(app);
-  await plannerTurn(app, scenario);
   await looseTasks(app, scenario);
+  await plannerTurn(app, scenario);
   await personWrites(app);
   await app.settled();
 }

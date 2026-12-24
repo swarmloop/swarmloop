@@ -55,7 +55,8 @@ function agentsOf(quarters: SpendRow[], runs: AgentRun[]): StatsShare[] {
 /**
  * Spend and tokens: in all, by step, by model, by effort and by agent, from the kept quarter rows of the range. A
  * step's agent is its own or its run's, as the visit writer keeps it. A backlog planner turn is a visit of the step
- * `Backlog planner`. A limited launch adds its spend to the shares but is no visit of its step.
+ * `Backlog planner`. A limited launch adds its spend to the shares; the writer leaves it out of the agent visits, so the
+ * count is read as kept.
  */
 export function spendOf(quarters: SpendRow[], runs: AgentRun[]): Spend {
   const totals = { tokensIn: 0, tokensOut: 0, agentMs: 0 };
@@ -65,7 +66,7 @@ export function spendOf(quarters: SpendRow[], runs: AgentRun[]): Spend {
   let limits = 0;
   for (const row of quarters) {
     const tokens = row.tokensIn + row.tokensOut;
-    const visits = row.agentVisits - limited(row);
+    const visits = row.agentVisits;
     totals.tokensIn += row.tokensIn;
     totals.tokensOut += row.tokensOut;
     limits += limited(row);

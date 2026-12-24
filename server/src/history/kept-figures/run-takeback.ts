@@ -1,9 +1,11 @@
 import type { EntityManager } from 'typeorm';
+import { rows } from '../database/raw-query';
 import { LoopEventEntity, RunEntity, StepStatEntity } from '../entities';
 import { addActiveVisit, EMPTY_ACTIVE_PARTS, toDurationParts } from '../runs/reads/active-duration';
 import { isReturn } from '../visits/loop-detail';
 import {
   addToParent,
+  addChatSpend,
   addToQuarter,
   addToTotals,
   agentWorkOf,
@@ -30,6 +32,7 @@ export async function takeBackRun(manager: EntityManager, runId: number): Promis
   const { backlogId, milestoneId, scopes } = await runScope(manager, runId);
   const split: QuarterSplit = { backlogId, milestoneId, step: '', runtime: '', model: '', effort: '' };
   const activeMs = await takeBackVisits(manager, run, split);
+  await takeBackChats(manager, runId);
   const { returns, kinds } = await takeBackReturns(manager, run, split);
   const people = await personMoments(manager, [runId]);
   for (const { at } of people) await takeBackQuarter(manager, at, split, { personMessages: 1 });
@@ -61,7 +64,10 @@ async function takeBackQuarter(
   if (!Number.isNaN(Date.parse(at))) await addToQuarter(manager, at, split, negated(figures));
 }
 
-/** Takes each visit off the quarter row of its finish, with the active time it added by the incremental rule; gives their sum. */
+/**
+ * Takes each visit off the quarter row of its finish, with the active time it added by the incremental rule; gives their
+ * sum. A limited launch is taken back as a visit and a limit but no agent visit, as the writer added it.
+ */
 async function takeBackVisits(manager: EntityManager, run: RunEntity, split: QuarterSplit): Promise<number> {
   const stats = await manager.getRepository(StepStatEntity).find({ where: { runId: run.id }, order: { id: 'ASC' } });
   const reportMs = new Map(stats.map((stat) => [stat.id, stat.reportMs]));
@@ -95,6 +101,18 @@ async function takeBackVisits(manager: EntityManager, run: RunEntity, split: Qua
     );
   }
   return total;
+}
+
+/** Takes the spend of the call rows that go with the run's visits off the chats that kept it. */
+async function takeBackChats(manager: EntityManager, runId: number): Promise<void> {
+  const chats = await rows<{ chatId: string; usd: number }>(
+    manager,
+    `SELECT call.chat_id AS "chatId", SUM(call.own_usd) AS usd
+       FROM agent_exchanges call JOIN step_stats step ON step.id = call.step_stat_id
+       WHERE step.run_id = :runId AND call.chat_id IS NOT NULL GROUP BY call.chat_id`,
+    { runId },
+  );
+  for (const { chatId, usd } of chats) await addChatSpend(manager, chatId, -Number(usd));
 }
 
 /** Takes each return off the quarter row of its record; gives the returns of the run by counter and by kind. */

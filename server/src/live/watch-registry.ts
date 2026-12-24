@@ -248,10 +248,17 @@ export class LiveWatches {
     }
     const first = !reading.ready;
     reading.running = true;
+    // The changes a next() that fails was handed: the following call gets them again, with the newer ones.
+    let unread: readonly WatchChange[] = [];
     try {
-      const result = first
-        ? await definition.first(reading.query, reading.login)
-        : await definition.next(reading.query, reading.login, reading.kept, changes);
+      let result;
+      if (first) {
+        result = await definition.first(reading.query, reading.login);
+      } else {
+        unread = changes;
+        result = await definition.next(reading.query, reading.login, reading.kept, changes);
+        unread = [];
+      }
       if (reading.gone) {
         return false;
       }
@@ -268,6 +275,7 @@ export class LiveWatches {
       }
       return result !== null;
     } catch (error) {
+      reading.pending.unshift(...unread);
       this.logger.error(`watch ${reading.name} failed: ${error instanceof Error ? error.message : 'unknown error'}`);
       return false;
     } finally {

@@ -5,7 +5,7 @@ import { quarterOf } from '../kept-figures/figure-writes';
 import { repositoryDatabase, repositoryPaidCall, repositoryVisit } from '../repository.spec-helpers';
 import { activeDurationMs, toDurationParts } from '../runs/reads/active-duration';
 import type { VisitDraft } from './visit';
-import { insertVisit, tablesOf } from './visit-insert';
+import { insertVisit, LIMIT_VISIT, tablesOf } from './visit-insert';
 
 const WAVE_START = '2026-01-01T00:00:00.000Z';
 
@@ -126,6 +126,62 @@ describe('insertVisit kept figures', () => {
         `SELECT visits, agent_visits, agent_ms, agent_ms_of_agents FROM figure_quarters WHERE step = 'checks'`,
       );
       expect(quarter).toMatchObject({ visits: 3, agent_visits: 1, agent_ms: 1300, agent_ms_of_agents: 300 });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('keeps an agent visit’s count at 1 when a limited launch that ran no agent shares its quarter row', async () => {
+    const { db, data, store } = await database();
+    try {
+      const saved = await data.getRepository(RunEntity).save(run('run-limited-idle') as RunEntity);
+      const finishedAt = '2026-01-01T10:07:00.000Z';
+      const paid = await repositoryPaidCall(db.app, { runKey: saved.key }, 1);
+
+      await store(saved, { step: 'implement', model: null, durationMs: 400, finishedAt, callIds: [paid] });
+      await store(saved, { step: 'implement', model: null, durationMs: 100, finishedAt, ...LIMIT_VISIT });
+
+      const quarters = await data.query<Record<string, unknown>[]>(
+        `SELECT visits, agent_visits, agent_ms_of_agents, limits FROM figure_quarters WHERE step = 'implement'`,
+      );
+      expect(quarters).toHaveLength(1);
+      expect(quarters[0]).toMatchObject({
+        visits: 2,
+        agent_visits: 1,
+        agent_ms_of_agents: 400,
+        limits: { 'interrupted|RUNTIME_LIMIT': 1 },
+      });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('adds a limited agent launch’s spend and limit to its quarter row but not to its agent visits or agent time', async () => {
+    const { db, data, store } = await database();
+    try {
+      const saved = await data.getRepository(RunEntity).save(run('run-limited-agent') as RunEntity);
+      const paid = await repositoryPaidCall(db.app, { runKey: saved.key }, 0.5);
+
+      await store(saved, {
+        step: 'implement',
+        model: 'model-x',
+        durationMs: 700,
+        finishedAt: '2026-01-01T10:07:00.000Z',
+        callIds: [paid],
+        ...LIMIT_VISIT,
+      });
+
+      const [quarter] = await data.query<Record<string, unknown>[]>(
+        `SELECT usd, visits, agent_ms, agent_visits, agent_ms_of_agents, limits FROM figure_quarters WHERE step = 'implement'`,
+      );
+      expect(quarter).toMatchObject({
+        visits: 1,
+        agent_ms: 700,
+        agent_visits: 0,
+        agent_ms_of_agents: 0,
+        limits: { 'interrupted|RUNTIME_LIMIT': 1 },
+      });
+      expect(Number(quarter.usd)).toBe(0.5);
     } finally {
       await db.close();
     }

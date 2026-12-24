@@ -1,5 +1,5 @@
 import type { EntityManager, Repository } from 'typeorm';
-import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { LIMIT_VISIT } from '../kept-figures/figure-writes';
 import type { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { summarizeSamples } from './visit';
 import type { VisitDraft } from './visit';
@@ -22,8 +22,7 @@ export function tablesOf(manager: EntityManager): VisitTables {
   };
 }
 
-/** How a visit that ended on a provider limit is recorded. */
-export const LIMIT_VISIT = { status: 'interrupted', killReason: ERROR_CODES.RUNTIME_LIMIT } as const;
+export { LIMIT_VISIT };
 
 /** The number the next visit of a step gets: the visits of the step before it that were no provider limit, plus one. */
 export async function nextAttempt(stepStats: Repository<StepStatEntity>, runId: number, step: string): Promise<number> {

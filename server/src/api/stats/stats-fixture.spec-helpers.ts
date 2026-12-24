@@ -9,6 +9,7 @@ import {
 import { recountRuns } from '../../history/kept-figures/run-recount';
 import { fillKeptFigures } from '../../history/migrations/postgres/kept-figures-fill';
 import { ShareCounts1801500000000 } from '../../history/migrations/postgres/1801500000000-share-counts';
+import { CountedAgentVisits1801600000000 } from '../../history/migrations/postgres/1801600000000-counted-agent-visits';
 import { ServerStallEntity } from '../../history/waits/server-stall.entities';
 
 export const FIXTURE_RUNS = 500;
@@ -210,6 +211,7 @@ export async function keepFigures(data: DataSource): Promise<void> {
   const runner = data.createQueryRunner();
   try {
     await new ShareCounts1801500000000().up(runner);
+    await new CountedAgentVisits1801600000000().up(runner);
   } finally {
     await runner.release();
   }
