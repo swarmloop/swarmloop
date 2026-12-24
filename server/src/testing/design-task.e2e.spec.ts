@@ -106,6 +106,10 @@ describe('a person asks the backlog planner for pictures of two screens', () => 
     });
     await world.say('Put the approved picture on the home build.');
     await world.plannerPass();
+    const attachTurn = world.blocks.prompts.filter((launch) => launch.step === 'backlog-plan').at(-1);
+    expect(attachTurn?.prompt).toContain(
+      `pictures: ${design}:drawn-home-20x10-light.png (home, light), ${design}:drawn-settings-20x10-light.png (settings, light)`,
+    );
     const built = (await world.get(BacklogRepository).tasks(backlog.id as number)).find(
       (task) => task.slug === 'home-build',
     );
