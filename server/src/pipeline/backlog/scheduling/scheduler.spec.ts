@@ -38,7 +38,7 @@ describe('BacklogScheduler', () => {
         const run = await seedDoneRun(
           h.db.app,
           `run-${index}`,
-          `2026-12-01T${String(index).padStart(2, '0')}:00:00.000Z`,
+          `2025-12-01T${String(index).padStart(2, '0')}:00:00.000Z`,
           {
             checksMs: 900_000,
             ciMs: 900_000,
@@ -57,6 +57,7 @@ describe('BacklogScheduler', () => {
       });
 
       await h.tick();
+      h.db.clock.advance(60_000);
       await h.tick();
 
       const events = (await h.backlogs.events(id, 20)).filter((event) => event.kind === 'checks-report');

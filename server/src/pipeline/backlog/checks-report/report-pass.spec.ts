@@ -27,7 +27,6 @@ type Harness = Awaited<ReturnType<typeof plannerFacts>>;
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const START = Date.UTC(2026, 11, 1);
 
 /** A harness with a backlog that writes 'web' and only reads 'docs', and the pass over the real repositories. */
 async function withPass(
@@ -36,8 +35,6 @@ async function withPass(
 ): Promise<void> {
   const h = await plannerFacts();
   try {
-    // The clock stands after every run the specs seed, as the server's does.
-    h.clock.advance(400 * 24 * HOUR);
     const backlogs = h.app.get(BacklogRepository);
     const saved = await backlogs.saveBacklog({
       name: 'alpha',
@@ -49,17 +46,25 @@ async function withPass(
     });
     const inputs = h.app.get(ChecksReportInputs);
     const builder = new ChecksReportBuilder(inputs, h.app.get(ChecksReportRepository), h.clock);
-    const pass = new ChecksReportPass(backlogs, inputs, h.app.get(ChecksBaselineRepository), builder, h.clock);
+    const pass = new ChecksReportPass(
+      backlogs,
+      inputs,
+      h.app.get(ChecksReportRepository),
+      h.app.get(ChecksBaselineRepository),
+      builder,
+      h.clock,
+    );
     await body(h, pass, saved.id as number);
   } finally {
     await h.close();
   }
 }
 
-/** One finished run of 'web' that spent `minutes` in checks and CI together. */
+/** One finished run of 'web' that spent `minutes` in checks and CI together, an hour after the one before it. */
 async function finish(h: Harness, index: number, minutes: number) {
   const key = `run-${String(index).padStart(3, '0')}`;
-  const doneAt = new Date(START + index * HOUR).toISOString();
+  h.clock.advance(HOUR);
+  const doneAt = h.clock.iso();
   const half = (minutes * MINUTE) / 2;
   const run = await seedDoneRun(h.app, key, doneAt, { checksMs: half, ciMs: half });
   await seedCheck(h.app, run, `${key}-attempt`, {});
@@ -83,15 +88,27 @@ async function reportEvents(h: Harness, backlogId: number) {
   return (await h.backlogs.events(backlogId, 100)).filter((event) => event.kind === 'checks-report');
 }
 
+/** The keys of the report events, the first sent first. */
+const keysOf = async (h: Harness, backlogId: number) =>
+  (await reportEvents(h, backlogId)).map((event) => event.eventKey).reverse();
+
+/** The events the slower trigger sent. */
+async function slowerEvents(h: Harness, backlogId: number) {
+  return (await reportEvents(h, backlogId)).filter((event) => event.eventKey.includes(':slower:'));
+}
+
 const baselineOf = (h: Harness, backlogId: number, repository = 'web') =>
   h.app.get(ChecksBaselineRepository).read(backlogId, repository);
 
 describe('ChecksReportPass', () => {
-  it('sends nothing and saves no baseline below 20 finished runs', () =>
+  it('sends nothing below 5 finished runs and saves no baseline below 20', () =>
     withPass(async (h, pass, id) => {
-      await finishWithPass(h, pass, 1, 19, 10);
-
+      await finishWithPass(h, pass, 1, 4, 10);
       expect(await reportEvents(h, id)).toEqual([]);
+
+      await finishWithPass(h, pass, 5, 15, 10);
+
+      expect(await slowerEvents(h, id)).toEqual([]);
       expect(await baselineOf(h, id)).toBeNull();
     }));
 
@@ -99,12 +116,12 @@ describe('ChecksReportPass', () => {
     withPass(async (h, pass, id) => {
       await finishWithPass(h, pass, 1, 20, 10);
       expect(await baselineOf(h, id)).toMatchObject({ lowestMs: 10 * MINUTE, lastRunKey: 'run-020', slowerKey: null });
-      expect(await reportEvents(h, id)).toEqual([]);
+      expect(await slowerEvents(h, id)).toEqual([]);
 
       // The median of the last 20 reaches 20 minutes, twice the lowest, with the tenth slow run.
       await finishWithPass(h, pass, 21, 12, 30);
 
-      const events = await reportEvents(h, id);
+      const events = await slowerEvents(h, id);
       const key = 'checks-report:web:slower:run-030';
       expect(events.map((event) => [event.eventKey, event.facts])).toEqual([[key, { repository: 'web', report: key }]]);
       expect(await h.app.get(ChecksReportRepository).byKey(id, key)).toMatchObject({ repository: 'web' });
@@ -128,9 +145,9 @@ describe('ChecksReportPass', () => {
     withPass(async (h, pass, id) => {
       await finishWithPass(h, pass, 1, 20, 10);
       await finishWithPass(h, pass, 21, 11, 30);
-      expect(await reportEvents(h, id)).toHaveLength(1);
+      expect(await slowerEvents(h, id)).toHaveLength(1);
 
-      await seedDoneRun(h.app, 'tune-run', new Date(START + 31.5 * HOUR).toISOString(), {
+      await seedDoneRun(h.app, 'tune-run', h.clock.iso(), {
         backlogId: id,
         taskId: 'tune-web',
         tunesChecks: 'web',
@@ -142,7 +159,7 @@ describe('ChecksReportPass', () => {
 
       await finishWithPass(h, pass, 33, 11, 70);
 
-      const events = await reportEvents(h, id);
+      const events = await slowerEvents(h, id);
       expect(events.map((event) => event.eventKey).sort()).toEqual([
         'checks-report:web:slower:run-030',
         'checks-report:web:slower:run-043',
@@ -153,13 +170,14 @@ describe('ChecksReportPass', () => {
     withPass(async (h, pass, id) => {
       await finishWithPass(h, pass, 1, 20, 10);
       const baseline = await baselineOf(h, id);
+      const before = await reportEvents(h, id);
       await h.app
         .get(BacklogRepository)
         .saveTask({ ...task(id, 'tune', { fixesMain: null, tunesChecks: 'web', status: 'waiting', depends: [] }) });
 
       await finishWithPass(h, pass, 21, 12, 30);
 
-      expect(await reportEvents(h, id)).toEqual([]);
+      expect(await reportEvents(h, id)).toEqual(before);
       expect(await baselineOf(h, id)).toEqual(baseline);
     }));
 
@@ -181,6 +199,124 @@ describe('ChecksReportPass', () => {
     }, true));
 });
 
+describe('the count triggers on stored runs', () => {
+  it('sends nothing at 4 finished runs', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 4, 10);
+
+      expect(await reportEvents(h, id)).toEqual([]);
+    }));
+
+  it('sends one report at each of 5, 10, 15 and 20 finished runs, and no milestone report', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 20, 10);
+
+      expect(await keysOf(h, id)).toEqual([
+        'checks-report:web:runs:run-005',
+        'checks-report:web:runs:run-010',
+        'checks-report:web:runs:run-015',
+        'checks-report:web:runs:run-020',
+      ]);
+      expect((await reportEvents(h, id)).every((event) => event.facts.repository === 'web')).toBe(true);
+    }));
+
+  it('gives the report at 6 when two runs finish between two passes, and the next one 5 runs after it', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 4, 10);
+      await finish(h, 5, 10);
+      await finish(h, 6, 10);
+      await runPass(h, pass);
+      expect(await keysOf(h, id)).toEqual(['checks-report:web:runs:run-006']);
+
+      await finishWithPass(h, pass, 7, 5, 10);
+
+      expect(await keysOf(h, id)).toEqual(['checks-report:web:runs:run-006', 'checks-report:web:runs:run-011']);
+    }));
+
+  it('sends one report when 20 runs have finished since the last one, past 20 finished runs', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 39, 10);
+      expect(await keysOf(h, id)).toEqual([
+        'checks-report:web:runs:run-005',
+        'checks-report:web:runs:run-010',
+        'checks-report:web:runs:run-015',
+        'checks-report:web:runs:run-020',
+      ]);
+
+      await finishWithPass(h, pass, 40, 1, 10);
+
+      expect((await keysOf(h, id)).slice(4)).toEqual(['checks-report:web:runs:run-040']);
+    }));
+
+  it('counts again from the merge of a tuning task, and the report 20 runs after it holds the one before and the task', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 25, 10);
+      await seedDoneRun(h.app, 'tune-run', h.clock.iso(), {
+        backlogId: id,
+        taskId: 'tune-web',
+        tunesChecks: 'web',
+        mergeOutcome: MERGED_OUTCOME,
+      });
+
+      await finishWithPass(h, pass, 26, 19, 10);
+      expect((await keysOf(h, id)).slice(4)).toEqual([]);
+
+      await finishWithPass(h, pass, 45, 1, 10);
+
+      const key = 'checks-report:web:runs:run-045';
+      expect((await keysOf(h, id)).slice(4)).toEqual([key]);
+      const stored = await h.app.get(ChecksReportRepository).byKey(id, key);
+      const report = JSON.parse(stored?.report ?? '{}') as ChecksReport;
+      expect(report).toMatchObject({ runs: 20, tuningBetween: 'tune-web', previous: { runs: 20 } });
+    }));
+
+  it('records the event of a stored report whose event was lost, once', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 4, 10);
+      await finish(h, 5, 10);
+      const key = 'checks-report:web:runs:run-005';
+      const builder = new ChecksReportBuilder(
+        h.app.get(ChecksReportInputs),
+        h.app.get(ChecksReportRepository),
+        h.clock,
+      );
+      await builder.build(id, 'web', key);
+      expect(await reportEvents(h, id)).toEqual([]);
+
+      await runPass(h, pass);
+
+      expect(await keysOf(h, id)).toEqual([key]);
+      await runPass(h, pass);
+      expect(await keysOf(h, id)).toEqual([key]);
+    }));
+
+  it('sends only the slower report when the every-20 count is also due, and counts 20 runs from it', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 30, 10);
+      // The median of the last 20 reaches twice the lowest at run 40, where 20 runs have also finished since run 20.
+      await finishWithPass(h, pass, 31, 10, 30);
+
+      expect((await keysOf(h, id)).slice(4)).toEqual(['checks-report:web:slower:run-040']);
+
+      await finishWithPass(h, pass, 41, 20, 30);
+
+      expect((await keysOf(h, id)).slice(4)).toEqual([
+        'checks-report:web:slower:run-040',
+        'checks-report:web:runs:run-060',
+      ]);
+    }));
+
+  it('sends nothing for a second pass on the same finished runs', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 7, 10);
+      const before = await reportEvents(h, id);
+
+      await runPass(h, pass);
+
+      expect(await reportEvents(h, id)).toEqual(before);
+    }));
+});
+
 describe('a slower report on stored runs', () => {
   it('reaches the planner with the renderer cores and the CI job minutes, and the tuning run reads its last job', () =>
     withPass(async (h, pass, id) => {
@@ -196,7 +332,7 @@ describe('a slower report on stored runs', () => {
         await seedReturn(h.app, run, 'checks', { commands: ['npm test'] });
         await runPass(h, pass);
       }
-      const [event] = await reportEvents(h, id);
+      const [event] = await slowerEvents(h, id);
       const stored = await h.app.get(ChecksReportRepository).byKey(id, event.eventKey);
       const report = JSON.parse(stored?.report ?? '{}') as ChecksReport;
 

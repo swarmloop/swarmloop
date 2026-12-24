@@ -342,6 +342,7 @@ export async function backlogHarness(parallel = 3) {
       new ChecksReportPass(
         backlogs,
         db.app.get(ChecksReportInputs),
+        db.app.get(ChecksReportRepository),
         db.app.get(ChecksBaselineRepository),
         new ChecksReportBuilder(db.app.get(ChecksReportInputs), db.app.get(ChecksReportRepository), db.clock),
         db.clock,

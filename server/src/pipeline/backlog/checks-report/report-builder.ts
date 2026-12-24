@@ -5,7 +5,7 @@ import { ChecksReportRepository } from '../../../history/checks-figures/checks-r
 import { checksReport } from './report-figures';
 import type { ChecksReport, ReportFigures } from './report-figures';
 
-/** The finished runs a report is computed over. */
+/** The most finished runs a report is computed over: the last 20, or all of them while there are fewer. */
 const REPORT_RUNS = 20;
 
 /** The figures of a stored report, without the report before it and the task between. */

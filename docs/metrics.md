@@ -88,8 +88,12 @@ Each task row shows its own cost and time.
 ## Checks and CI report
 
 The server tells a backlog's planner how long the checks and the CI of each repository take and what they lose.
-The planner gets it as a `checks-report` event, once for each repository, when the checks and CI of its last 20 finished runs have become twice as slow as their lowest median since the last tuning task merged.
-No report is sent for a repository with fewer than 20 finished runs, or while a task that tunes its checks is open.
+The planner gets it as a `checks-report` event, once for each repository.
+The report covers the last 20 finished runs, or all of them while there are fewer, and says how many.
+It comes after every 5 finished runs while the repository has 20 or fewer, and after every 20 finished runs after that.
+The runs are counted from the last report or from the merge of the last tuning task, whichever is later.
+It also comes at once when the checks and CI of the last 20 finished runs have become twice as slow as their lowest median since the last tuning task merged.
+No report is sent for a repository with fewer than 5 finished runs, or while a task that tunes its checks is open.
 The report holds the median minutes a run spends in checks and in CI, then each check and each CI job, ordered by the hours it costs.
 A check shows how often it ran, its median and longest minutes, its wait for a place, the cores it holds and uses, the returns it caused and its passes after a failure.
 A CI job shows its median and longest minutes, its set-up and its own minutes, its wait for a runner, the returns it caused and its passes on a re-run, and the report names the job that ends last.

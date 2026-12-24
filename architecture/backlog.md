@@ -87,7 +87,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   Every other new task still starts only when its owner starts it.
   A run with no backlog only shows the finding.
 - **The checks report.**
-  Each repository of a backlog that has runs of its own gets one report over its last 20 finished runs.
+  Each repository of a backlog that has runs of its own gets one report over its last 20 finished runs, or over all of them while there are fewer, and the report says how many it covers.
   A report is computed once, for the key of the event that asks for it, stored with that event (`checks_reports`, one row per backlog and key), and never computed on a read.
   Its figures are the median minutes a run spends in checks and in CI, then a line for each check command and for each CI job, ordered by the hours each cost (its own time, its wait and its returns).
   A check line holds how often it ran, its median and longest minutes, the minutes it waited for a place, the cores it held and used (a browser check's browser too), the returns it caused and its passes after a failure on the same files.
@@ -95,11 +95,17 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The report names the job that ends last, because that job alone sets how long CI takes, and the check that costs most.
   It carries the same figures of the report before it and the tuning task merged between the two.
   The scheduler's tick sends it as one `checks-report` event, after it observes the events (`ChecksReportPass`).
+  The count triggers start from 5 finished runs: while a repository has 20 or fewer, a report comes after every 5 finished runs.
+  Once it has more than 20, a report comes after every 20 finished runs.
+  The runs are counted from the later of the last stored report and the merge of the last tuning task, so two runs that finish between two passes never skip a count and a merged tuning task starts the count again.
+  The event of a count report is recorded under the key `checks-report:<repository>:runs:<key of the newest finished run>`.
+  A pass sends at most one report for a repository, the slower one first.
+  When the newest stored report has no event, because the pass failed after it stored the report, the next pass records the event again under the same key.
   The slower trigger starts from 20 finished runs: when the newest finished run is not the one the baseline took in, the median of checks and CI minutes over the last 20 is compared with the lowest median since the last tuning task of the repository merged (`checks_baselines`).
   At twice that median or more, one event is recorded under the key `checks-report:<repository>:slower:<key of the newest finished run>`, and no second one is sent while the baseline keeps that key.
   A merged tuning task resets the baseline, so the next slowdown is measured from its own figures.
   The event is recorded before the baseline is saved, so a pass that fails tries again under the same key and repeats nothing.
-  No report is sent while a task with `tunesChecks` for the repository is open, for a repository with fewer than 20 finished runs, for a repository the backlog only reads (it has no run of its own to report on) or while the backlog is paused.
+  No report is sent while a task with `tunesChecks` for the repository is open, for a repository with fewer than 5 finished runs, for a repository the backlog only reads (it has no run of its own to report on) or while the backlog is paused.
   The planner gets the head of the report in the event's facts, with how many lines are left out, and the whole report as `<repository>-checks-report.md` in the turn's files.
 - **Files.**
   A task names every file it changes and the backlog chains it by them, except a doc file, which ties no tasks (rule 19): the chain reads the docs lists of the backlog's repositories at each run, so edges that doc files alone made go at the next run; every add, change and move of a task, every move of a milestone and every growth of an epic's files runs `chainBacklog` (`pipeline/backlog/scheduling/file-chain.ts`) over every task that is not settled, through the epic's `sharedFileEdges`.
