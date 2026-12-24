@@ -1,6 +1,17 @@
-import type { IssueTrackerEnv } from '../../config/env/env';
+import type { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
+import type { AppConfig, IssueTrackerEnv } from '../../config/env/env';
+import type { Clock } from '../../core/clock';
 import type { Connection } from '../connection';
+import type { LinkedPagesService } from '../linked-pages/linked-pages';
 import type { IssueBundle } from './issue-bundle';
+
+/** What the app gives a tracker when it builds one: its settings, the pages it follows, the time and a person's own credentials. */
+export interface IssueTrackerDeps {
+  readonly config: AppConfig;
+  readonly linkedPages: LinkedPagesService;
+  readonly clock: Clock;
+  readonly personal?: PersonalCredentials;
+}
 
 /** Everything the core knows of one issue tracker. A tracker is one folder with an index module that exports it as `adapter`. */
 export interface IssueTrackerAdapter {
@@ -13,6 +24,8 @@ export interface IssueTrackerAdapter {
   readonly envKeys: readonly (keyof IssueTrackerEnv)[];
   /** The key of the ticket a url points at, or null when the url is no ticket of this tracker. */
   issueKey(url: string): string | null;
+  /** Builds the tracker of this folder. */
+  create(deps: IssueTrackerDeps): IssueTracker;
 }
 
 export interface IssueTracker {

@@ -1,5 +1,4 @@
 import { plainLogMessages, type LogMessage } from '@contract/readable-log/readable-log';
-import { reviewChipStatus } from '@contract/readable-log/review';
 import type { LiveUsage } from '@contract/views/live';
 import { mergeSamples } from '@contract/views/live-parts';
 import type { StepView } from '@contract/api';
@@ -62,8 +61,9 @@ export function withLog(
     return view;
   }
   if (visit.status !== 'running') {
-    // A live log only updates the visit the server named as running. It never opens a visit.
-    if (!reviewChipStatus(body) || samples.length === 0 || visit.samples.length > 0) {
+    // A live log only updates the visit the server named as running. It never opens a visit, and the server alone says
+    // when it ends. A visit the server shows finished with no samples takes the live ones.
+    if (samples.length === 0 || visit.samples.length > 0) {
       return view;
     }
     const visits = view.visits.slice();
@@ -80,10 +80,6 @@ export function withLog(
     documents,
     logMessages: plainLogMessages(body),
     samples: merged,
-    status:
-      visit.decision === 'decision: ok' && reviewChipStatus(body) === 'returned'
-        ? 'done'
-        : (reviewChipStatus(body) ?? visit.status),
     ...usage(merged),
     ...tokenUsage(reported),
   };

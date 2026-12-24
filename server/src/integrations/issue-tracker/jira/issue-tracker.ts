@@ -1,29 +1,30 @@
-import { Injectable, Optional } from '@nestjs/common';
 import { basename } from 'path';
-import { PersonalCredentials } from '../../../auth/tokens/personal-credentials.service';
-import { AppConfig } from '../../../config/env/env';
-import { Clock } from '../../../core/clock';
+import type { PersonalCredentials } from '../../../auth/tokens/personal-credentials.service';
+import type { AppConfig } from '../../../config/env/env';
+import type { Clock } from '../../../core/clock';
 import { request } from '../../http';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { FetchFailed, isHostOutage, IssueNotFound, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { atlassianSite } from '../../atlassian-site';
-import { encodedBody, headersFor, LinkedPagesService } from '../../linked-pages/linked-pages';
+import type { LinkedPagesService } from '../../linked-pages/linked-pages';
+import { encodedBody, headersFor } from '../../linked-pages/linked-pages';
 import { AbstractIssueTracker } from '../abstract-issue-tracker';
-import { IssueBundle } from '../issue-bundle';
+import type { IssueBundle } from '../issue-bundle';
 import { adfToMarkdown, collectUrls } from './adf';
 import { jiraConnection } from './connection';
-import { adapter } from './index';
-import { jiraConfigured, JiraSite, JiraTicketKeys } from './ticket-keys';
-import { JiraComment, JiraIssue, JiraLinks, textValue, toNote } from './links';
+import type { JiraSite } from './ticket-keys';
+import { jiraConfigured, JiraTicketKeys } from './ticket-keys';
+import type { JiraComment, JiraIssue } from './links';
+import { JiraLinks, textValue, toNote } from './links';
+import { jiraRules } from './rules';
 
 interface JiraField {
   id: string;
   name: string;
 }
 
-@Injectable()
 export class JiraIssueTracker extends AbstractIssueTracker {
-  readonly label = adapter.label;
+  readonly label = jiraRules.label;
   readonly connection = jiraConnection;
   private readonly keys: JiraTicketKeys;
   private readonly linkFollower: JiraLinks;
@@ -32,7 +33,7 @@ export class JiraIssueTracker extends AbstractIssueTracker {
     private readonly config: AppConfig,
     private readonly linkedPages: LinkedPagesService,
     private readonly clock: Clock,
-    @Optional() private readonly personal?: PersonalCredentials,
+    private readonly personal?: PersonalCredentials,
   ) {
     super();
     this.keys = new JiraTicketKeys(config, clock, (login) => this.resolve(login));

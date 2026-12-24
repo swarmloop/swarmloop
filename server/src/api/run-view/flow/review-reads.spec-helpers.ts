@@ -1,6 +1,7 @@
+import type { StepEventLog } from '../../../history/documents/step-event.log';
 import type { ReviewReads } from './review-launch';
 
-/** What a reviewer of one attempt has stored: its call row, its launch, the end of its process and what its agent said. */
+/** What a reviewer of one attempt has stored: its call row, its launch, the end of its process and what its agent said (the log size only). */
 export interface StoredReviewer {
   called?: boolean;
   launched?: boolean;
@@ -21,7 +22,7 @@ export class StoredReviews implements ReviewReads {
     return this.held.get(`${step}/${attempt}`) ?? {};
   }
 
-  readonly events: ReviewReads['events'] = {
+  readonly events: ReviewReads['events'] & Pick<StepEventLog, 'agentText'> = {
     launchState: async (_run, step, attempt) => {
       const stored = this.of(step, attempt);
       return stored.ended ? 'ended' : stored.launched ? 'launched' : 'none';
@@ -33,3 +34,6 @@ export class StoredReviews implements ReviewReads {
     rowsOfAttemptStep: async (attempt, step) => (this.of(step, attempt).called ? [{ id: 1 } as never] : []),
   };
 }
+
+/** Reads that store nothing, for a run whose chips need no reviewer. */
+export const NO_REVIEWS = new StoredReviews();

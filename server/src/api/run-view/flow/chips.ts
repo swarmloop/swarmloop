@@ -1,6 +1,6 @@
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import { isReviewStep, pipelineStepOf, requireReviewer } from '../../../contract/steps/steps';
-import { reviewDecision, reviewLaunch, type ReviewLaunch, type ReviewReads } from './review-launch';
+import { reviewLaunch, type ReviewLaunch, type ReviewReads } from './review-launch';
 import { storedReview, storedReviewers } from '../../../agent-result/stored-review';
 import { knownAttempts, LIMIT_VISIT } from '../../../history/visits/visit.repository';
 import type { RelaunchView } from '../../../contract/commands/relaunch';
@@ -50,7 +50,7 @@ export function chipStatus(
   const status =
     stat?.step === name
       ? storedReviewerStatus(stat, documents, requireReviewer(name))
-      : storedReviewerChip(run, documents, name, seen);
+      : storedReviewerChip(documents, name, seen);
   return settledEarlier(run, status);
 }
 
@@ -59,19 +59,16 @@ function settledEarlier(run: RunEntity, status: string): string {
   return roundOpen(run) && status === 'returned' ? 'done' : status;
 }
 
-function storedReviewerChip(run: RunEntity, documents: DocumentEntity[], name: string, seen: ReviewSeen): string {
-  const saved = storedDecision(documents, requireReviewer(name));
-  const decision = run.currentStep === 'code-review' && seen.decision ? seen.decision : (saved ?? seen.decision);
-  return decisionStatus(decision, seen.started ? 'failed' : 'idle');
+function storedReviewerChip(documents: DocumentEntity[], name: string, seen: ReviewSeen): string {
+  return decisionStatus(storedDecision(documents, requireReviewer(name)), seen.started ? 'failed' : 'idle');
 }
 
-/** What a reviewer's stored events say of its latest attempt: whether it launched, and the decision it answered. */
+/** What a reviewer's stored events say of its latest attempt: whether it launched. */
 interface ReviewSeen {
-  decision: 'ok' | 'return' | null;
   started: boolean;
 }
 
-const NOT_SEEN: ReviewSeen = { decision: null, started: false };
+const NOT_SEEN: ReviewSeen = { started: false };
 
 /** The newest attempt the flow knows in which the reviewer launched: the active one, else the newest stored one. */
 export async function reviewSeen(
@@ -82,7 +79,7 @@ export async function reviewSeen(
 ): Promise<ReviewSeen> {
   for (const attempt of knownAttempts(run.activeAttempt, stats).reverse()) {
     if ((await reviewLaunch(reads, run, name, attempt)).state !== 'none') {
-      return { decision: await reviewDecision(reads, run, name, attempt), started: true };
+      return { started: true };
     }
   }
   return NOT_SEEN;
@@ -99,8 +96,8 @@ export async function reviewPreparing(reads: ReviewReads, run: RunEntity): Promi
 }
 
 /**
- * Where a reviewer or the report stands in the open round, from its stored launch events in this round only: ended once
- * its process end is stored, running once it launched, preparing while only its call row exists.
+ * Where a reviewer or the report stands in the open round, from its stored launch events in this round only: running
+ * once it launched, until its visit is stored and the stored review answers; preparing while only its call row exists.
  */
 async function roundStanding(
   reads: ReviewReads,
@@ -110,16 +107,25 @@ async function roundStanding(
   preparing: boolean,
 ): Promise<{ attempts: number; status: string }> {
   const launch: ReviewLaunch = await reviewLaunch(reads, run, name);
-  if (launch.state === 'ended') {
-    return {
-      attempts: prior + 1,
-      status: decisionStatus(await reviewDecision(reads, run, name, run.activeAttempt), 'failed'),
-    };
-  }
-  if (launch.state === 'launched') {
+  if (launch.state !== 'none') {
     return { attempts: prior + 1, status: 'running' };
   }
   return { attempts: prior, status: preparing || launch.admitted ? 'preparing' : 'running' };
+}
+
+/** The report once its visit is stored under the attempt that runs now: its decision is the stored verdict of the angles. */
+function storedReport(
+  run: RunEntity,
+  stats: StepStatEntity[],
+  documents: DocumentEntity[],
+  attempts: number,
+): { attempts: number; status: string } | null {
+  const visit = stats.find((stat) => stat.step === 'code-review' && stat.attemptId === run.activeAttempt);
+  if (!visit || run.activeAttempt === null) {
+    return null;
+  }
+  const own = documents.filter((document) => document.stepStatId === visit.id);
+  return { attempts, status: decisionStatus(angleVerdict(own), 'failed') };
 }
 
 /** A due report whose own agent has not started waits for the reviewers that still run. */
@@ -151,7 +157,9 @@ export async function reportChip(
     return waitingReport(saved, working);
   }
   if (roundOpen(run) && (!round || round.reportDue)) {
-    const standing = await roundStanding(reads, run, 'code-review-report', saved, round ? false : preparing);
+    const standing =
+      storedReport(run, stats, documents, saved) ??
+      (await roundStanding(reads, run, 'code-review-report', saved, round ? false : preparing));
     return {
       name: 'code-review',
       status: standing.status,

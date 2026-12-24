@@ -6,15 +6,6 @@ export interface LogMessage {
   code: 'json' | 'shell' | null;
 }
 
-export function logFinished(raw: string): boolean {
-  const lines = raw
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '');
-  const line = lines.at(-1) ?? '';
-  return line.startsWith('{"type":"result"') || line.startsWith('process exited') || line.startsWith('process killed:');
-}
-
 /** One block per stream message, so the panel can separate them. */
 export function logMessages(raw: string, read: LogEventReader): LogMessage[] {
   const writer = new LogWriter(read);
