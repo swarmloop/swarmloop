@@ -271,7 +271,11 @@ describe('DocumentRepository', () => {
         await db.app.get(RunRepository).change('run-1', (row) => {
           row.parentRunId = row.id;
         });
-        await db.app.get(DocumentRepository).putDocument(run, 'questions', '- Which store?\n');
+        // A run below a parent is a part: only a passed-on question reaches a person, and that reads the backlog link.
+        const documents = db.app.get(DocumentRepository);
+        const line = { question: 'Which store?', line: 'Only you can choose.', at: '2026-01-01T00:00:00.000Z' };
+        await documents.putDocument(run, ARTIFACTS.passedOn.kind, ARTIFACTS.passedOn.format([line]));
+        await documents.putDocument(run, 'questions', '- Which store?\n');
         expect(await stateOf(db, 'run-1')).toEqual(['waiting', 'NEEDS_ANSWERS']);
       } finally {
         await db.close();
