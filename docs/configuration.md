@@ -62,7 +62,7 @@ An agent entry is `runtime:model[:effort]`, with `runtime` one of `cursor`, `cla
 | `RESEARCH_TIMEOUT_MS` | `900000` | The time limit of the research step (15 minutes). |
 | `PLAN_TIMEOUT_MS` | `1200000` | The time limit of the planning steps (20 minutes). |
 | `BACKLOG_PLAN_TIMEOUT_MS` | `3600000` | The time limit of one backlog planner turn (1 hour). |
-| `IMPLEMENT_TIMEOUT_MS` | `1800000` | The time limit of the implement steps (30 minutes). |
+| `IMPLEMENT_TIMEOUT_MS` | `5400000` | The time limit of one implement launch (90 minutes). |
 | `CODE_REVIEW_TIMEOUT_MS` | `900000` | The time limit of a code review (15 minutes). |
 | `MERGE_REQUEST_TIMEOUT_MS` | `600000` | The time limit of the merge request step (10 minutes). |
 | `PIPELINE_TIMEOUT_MS` | `1800000` | How long the pipeline step waits for CI to finish (30 minutes). |

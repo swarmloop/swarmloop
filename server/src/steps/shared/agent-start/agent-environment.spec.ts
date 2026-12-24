@@ -3,6 +3,7 @@ import type { ProjectEnvironments } from '../../../environment/project/environme
 import type { RunEntity } from '../../../history/entities';
 import { packageRegistries } from '../../../sandbox/launch/hosts';
 import { skillPrompt, LOCAL_RUN_RULE } from '../prompts/skill-prompt';
+import { NEAR_TESTS_RULE } from '../git-work/near-tests-rule';
 import { implementFollowUp, implementImproveFollowUp } from '../../implement/implement.prompts';
 import { agentWorkplace } from './agent-environment';
 
@@ -79,14 +80,26 @@ describe('agentWorkplace', () => {
         step === 'implement'
           ? implementFollowUp('- update the field', null, [], null)
           : implementImproveFollowUp(null, null);
+      const checks = ['npm test', 'npm run lint', 'npm run typecheck'];
       for (const prompt of [first, resumed]) {
-        const project = prepared();
-        project.record.config.checks = ['npm test'];
-        const place = await agentWorkplace(environments(project), { ...input, step }, prompt);
-        expect(place.prompt).not.toContain('Do not run tests');
-        expect(place.prompt).not.toContain('Tests run only');
-        expect(place.prompt).toContain('You may run any command');
-        expect(place.prompt).toContain('- `npm test`');
+        for (const network of ['registries', 'setup'] as const) {
+          const project = prepared(network);
+          project.record.config.checks = checks;
+          const place = await agentWorkplace(environments(project), { ...input, step }, prompt);
+          expect(place.prompt).not.toContain('Do not run tests');
+          expect(place.prompt).not.toContain('Tests run only');
+          expect(place.prompt.split(NEAR_TESTS_RULE)).toHaveLength(2);
+          const [beforeList, list = ''] = place.prompt.split('leave them to it, except a check that came back red:');
+          expect(list).not.toBe('');
+          for (const check of checks) {
+            expect(beforeList).not.toContain(`\`${check}\``);
+            expect(list.split(`- \`${check}\``)).toHaveLength(2);
+          }
+          for (const phrase of ['You may run any command', 'build, lint, type check', 'name the checks you ran']) {
+            expect(place.prompt).not.toContain(phrase);
+          }
+          expect(place.prompt).toContain('name the tests you ran');
+        }
         const fallback = await agentWorkplace(environments(null), { ...input, step }, prompt);
         expect(fallback.prompt).toContain(LOCAL_RUN_RULE);
         expect(fallback.project).toBeUndefined();

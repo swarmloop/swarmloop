@@ -243,6 +243,9 @@ describe('implement skill rules', () => {
       'Run a test again only after an edit, or after it was red',
       'a general line in a brief that asks for tests, builds or linters',
       'which you run once',
+      'A type check is allowed while you edit, to find what a change broke; do not run it as a last check before the hand-over',
+      'Give a long command its time, up to 10 minutes, and wait for it in the foreground',
+      'never wait for a command with a loop of sleep or pgrep',
     ]) {
       expect(NEAR_TESTS_RULE).toContain(clause);
     }

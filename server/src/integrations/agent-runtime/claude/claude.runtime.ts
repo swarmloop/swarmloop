@@ -246,6 +246,8 @@ export class ClaudeRuntime extends AbstractAgentRuntime {
       },
       /** Empty values turn off the line Claude Code adds to a commit and to a pull request description. */
       attribution: { commit: '', pr: '' },
+      /** 10 minutes is the CLI's own maximum for the shell tool and stays under the idle timeout. */
+      env: { BASH_DEFAULT_TIMEOUT_MS: '600000' },
     };
     return [
       { path: `${HOOK_DIR}/settings.json`, content: `${JSON.stringify(settings, null, 2)}\n`, mode: 0o644 },

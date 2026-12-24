@@ -220,7 +220,7 @@ export function fakeChild(chunks: string[], code: number): EventEmitter {
 
 export async function writeEnv(
   root: string,
-  implementTimeout = 1800000,
+  implementTimeout = 5400000,
   overrides: Record<string, string> = {},
 ): Promise<void> {
   await writeEnvOverrides(root, {

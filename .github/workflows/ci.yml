@@ -173,6 +173,7 @@ jobs:
       - run: bash scripts/ci-tools.sh lint
       - run: node scripts/check-installed.mjs dashboard
       - run: bash scripts/autofix.sh origin/${{ github.event.repository.default_branch }}
+      - run: git diff --exit-code
 
   server-test:
     needs: changes
