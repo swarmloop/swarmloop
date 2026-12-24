@@ -116,7 +116,7 @@ describe('pipeline step and flaky tests', () => {
     }
   });
 
-  it('records a test with a record on another run and on main, goes on and sends one flaky-check event for a backlog run', async () => {
+  it('records a test with a record on another run and on main, goes on and sends no backlog event', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-flaky-block-'));
     const { app } = await bootPassing(
       root,
@@ -131,12 +131,7 @@ describe('pipeline step and flaky tests', () => {
       expect(result.exitCode).toBe(0);
       expect(result.message).not.toContain('TEST_FLAKY');
       expect(await records(app)).toHaveLength(3);
-      expect(await app.get(BacklogRepository).events(backlogId, 10)).toMatchObject([
-        {
-          kind: 'flaky-check',
-          facts: { project: 'group/demo', check: 'unit', runKey: KEY, fixesFlaky: 'group/demo: unit' },
-        },
-      ]);
+      expect(await app.get(BacklogRepository).events(backlogId, 10)).toEqual([]);
     } finally {
       await app.close();
     }
@@ -221,7 +216,7 @@ describe('pipeline step and flaky tests', () => {
     /** The failed log of `unit (1)` in pipeline 9: the one a return to implement leaves for the commit. */
     const FAILED_UNIT_1_OF_9 = 'result: fail\nproject: group/demo\npipeline: 9\njob: unit (1)\nstage: test\n';
 
-    it('records a re-run that passes as a flaky check, sends it to the backlog and goes on', async () => {
+    it('records a re-run that passes as a flaky check, sends nothing to the backlog and goes on', async () => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-rerun-pass-'));
       const read = jest
         .fn()
@@ -237,9 +232,7 @@ describe('pipeline step and flaky tests', () => {
         expect(rerunFailedJobs).toHaveBeenCalledWith('group/demo', 9);
         expect(await records(app)).toMatchObject([{ runId: KEY, project: 'group/demo', test: 'unit (1)' }]);
         expect(await app.get(DocumentRepository).latestBody(KEY, 'flaky')).toBe('flaky: unit (1)');
-        expect(await app.get(BacklogRepository).events(backlogId, 10)).toMatchObject([
-          { kind: 'flaky-check', facts: { project: 'group/demo', check: 'unit (1)', runKey: KEY } },
-        ]);
+        expect(await app.get(BacklogRepository).events(backlogId, 10)).toEqual([]);
       } finally {
         await app.close();
       }

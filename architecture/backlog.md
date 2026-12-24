@@ -73,12 +73,14 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The table was kept for one release so that a rollback found it, and the migration `1801100000000-drop-backlog-tasks-and-run-split` now drops it.
 - **A flaky check** never stops a run.
   A finding comes from two places: a local check that failed and then passed on the same code, and a CI job that failed and then passed on its one re-run on the same commit.
-  The flaky recorder sends one `flaky-check` event per finding to the backlog of a run that is a task or a part of one (the event key names the run, the project and the check), naming the project, the check and the run; the logs stay in the `flaky_tests` record of that run and are read from it when a turn needs them, each cut with how much is left out and where the whole is, so no log rides in the event rows the backlog view and the planner's windows load.
-  The event is sent before anything that talks to the code host, so an outage cannot lose it.
+  The flaky recorder records each finding in the `flaky_tests` of the run, shows it on the run and in its merge request, and sends no event.
+  A finding reaches the planner only in the checks report of its repository.
   A flaky check whose run went on adds no task.
-  A check that stops a run is a run that cannot go on, and its fix task may carry `fixesFlaky`: the task's `fixesFlaky` names the check, a second task for a check whose fix task is not settled is refused, and the fix task holds no other task (unlike a red main).
-  A task added with `fixesFlaky` and no milestone goes first in the active milestone, as a `fixesMain` task does, so it starts by the scheduler's rules and not when its owner starts it.
-  Every fix of a failing test carries one of the two marks, `fixesMain` or `fixesFlaky`; every other new task still starts only when its owner starts it.
+  A check that stops a run is a run that cannot go on.
+  A task added with `tunesChecks` names one of its repositories and, with no milestone, goes first in the active milestone as a `fixesMain` task does, so it starts by the scheduler's rules and not when its owner starts it.
+  A task with `tunesChecks` holds no other task, since the main wait reads `fixesMain` alone.
+  A second task with `tunesChecks` for the same repository is refused while one is open.
+  Every other new task still starts only when its owner starts it.
   A run with no backlog only shows the finding.
 - **Files.**
   A task names every file it changes and the backlog chains it by them, except a doc file, which ties no tasks (rule 19): the chain reads the docs lists of the backlog's repositories at each run, so edges that doc files alone made go at the next run; every add, change and move of a task, every move of a milestone and every growth of an epic's files runs `chainBacklog` (`pipeline/backlog/scheduling/file-chain.ts`) over every task that is not settled, through the epic's `sharedFileEdges`.

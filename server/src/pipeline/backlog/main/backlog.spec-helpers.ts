@@ -481,7 +481,7 @@ export async function backlogHarness(parallel = 3) {
         attachments: [],
         manual: false,
         fixesMain: null,
-        fixesFlaky: null,
+        tunesChecks: null,
         status: 'waiting',
         runKey: null,
         note: '',

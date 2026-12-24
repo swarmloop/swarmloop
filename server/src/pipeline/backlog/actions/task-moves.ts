@@ -129,12 +129,12 @@ export class TaskMoves {
   }
 
   /**
-   * In the planner's hands, a task that fixes a red main or a flaky check goes before every task that is already
-   * planned. Only the place moves: the chain and scheduling still read `fixesMain` alone, so a flaky fix gets no
-   * special chain edge.
+   * In the planner's hands, a task that fixes a red main or tunes a repository's checks goes before every task
+   * that is already planned. Only the place moves: the chain and scheduling still read `fixesMain` alone, so a tuning
+   * task gets no special chain edge and holds no task.
    */
   fixesFirst(added: BacklogTaskRecord[], existing: BacklogTaskRecord[]): void {
-    const fixes = added.filter((task) => task.fixesMain !== null || task.fixesFlaky !== null);
+    const fixes = added.filter((task) => task.fixesMain !== null || task.tunesChecks !== null);
     const first = existing.reduce((low, task) => Math.min(low, task.position), 1);
     fixes.forEach((task, index) => {
       task.position = first - fixes.length + index;

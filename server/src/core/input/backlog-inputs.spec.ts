@@ -54,7 +54,7 @@ const task: Required<AddTaskBody> = {
   proof: ['p'],
   manual: false,
   fixesMain: null,
-  fixesFlaky: 'x',
+  tunesChecks: 'r',
   milestone: 1,
   attachments: ['u'],
 };
@@ -180,5 +180,11 @@ describe('backlog input rules', () => {
   it('keeps the merge modes equal to MergeMode', () => {
     const modes: Record<MergeMode, true> = { green: true, ok: true };
     expect([...MERGE_MODES].sort()).toEqual(Object.keys(modes).sort());
+  });
+});
+
+describe('addTaskBody and the tuning field', () => {
+  it('refuses the removed fixesFlaky field and names it', () => {
+    expect(refusal(addTaskBody, { ...task, fixesFlaky: 'x' })).toBe('"fixesFlaky" is not allowed');
   });
 });
