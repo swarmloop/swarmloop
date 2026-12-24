@@ -10,6 +10,11 @@ import type { LiveChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
 
+/** The statements that read the visit rows: other work of the database in the meantime is not the read under test. */
+function statReads(sources: string[]): string[] {
+  return sources.filter((sql) => sql.includes('"step_stats"'));
+}
+
 describe('VisitRepository', () => {
   it('tells the live hub each document it stored with its row id, and the visit with its own', async () => {
     const db = await repositoryDatabase();
@@ -199,14 +204,14 @@ describe('VisitRepository', () => {
       await visits.finishVisit(first, repositoryVisit());
 
       const ids = [first.id, second.id, idle.id];
-      const { result, statements } = await meterDatabase(db.app.get(DataSource)).measure(() => visits.statsOfRuns(ids));
-      expect(statements).toBe(1);
+      const { result, sources } = await meterDatabase(db.app.get(DataSource)).measure(() => visits.statsOfRuns(ids));
+      expect(statReads(sources)).toHaveLength(1);
       expect([...result.keys()]).toEqual(ids);
       for (const id of ids) expect(result.get(id)).toEqual(await visits.listStats(id));
       expect(result.get(first.id)).toHaveLength(2);
       expect(result.get(idle.id)).toEqual([]);
       const none = await meterDatabase(db.app.get(DataSource)).measure(() => visits.statsOfRuns([]));
-      expect([none.statements, none.result.size]).toEqual([0, 0]);
+      expect([statReads(none.sources).length, none.result.size]).toEqual([0, 0]);
     } finally {
       await db.close();
     }

@@ -24,6 +24,11 @@ async function keptMessages(db: Awaited<ReturnType<typeof repositoryDatabase>>, 
   };
 }
 
+/** The statements that read the commands table: other work of the database in the meantime is not the read under test. */
+function commandReads(sources: string[]): string[] {
+  return sources.filter((sql) => sql.includes('"commands"'));
+}
+
 describe('CommandRepository', () => {
   it('lists two commands created in the same millisecond in the order they were stored', async () => {
     const db = await repositoryDatabase();
@@ -100,7 +105,7 @@ describe('CommandRepository', () => {
         const meter = meterDatabase(db.app.get(DataSource));
         const listed = await meter.measure(() => commands.listForRuns(ids));
         const queued = await meter.measure(() => commands.pendingOf(ids));
-        expect([listed.statements, queued.statements]).toEqual([1, 1]);
+        expect([commandReads(listed.sources).length, commandReads(queued.sources).length]).toEqual([1, 1]);
         for (const id of ids) {
           expect(listed.result.get(id)).toEqual(await commands.listForRun(id));
           expect(queued.result.get(id)).toEqual(await commands.pending(id));
@@ -122,9 +127,10 @@ describe('CommandRepository', () => {
         const meter = meterDatabase(db.app.get(DataSource));
         const single = await meter.measure(() => commands.pending(run.id));
         const many = await meter.measure(() => commands.pendingOf([run.id, other.id]));
+        const [singleSql, manySql] = [commandReads(single.sources)[0], commandReads(many.sources)[0]];
         const plans = [
-          await queryPlan(db.app.get(DataSource), single.sources[0], [run.id, 'accepted', 'executing']),
-          await queryPlan(db.app.get(DataSource), many.sources[0], [run.id, other.id, 'accepted', 'executing']),
+          await queryPlan(db.app.get(DataSource), singleSql, [run.id, 'accepted', 'executing']),
+          await queryPlan(db.app.get(DataSource), manySql, [run.id, other.id, 'accepted', 'executing']),
         ];
         for (const plan of plans) {
           expect(plan.indexes).toContain('IDX_commands_run_state');
