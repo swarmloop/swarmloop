@@ -351,9 +351,9 @@ describe('PlannerRules', () => {
       withPlanner(async (harness) => {
         const { run, documents } = await holding(harness, 'person');
         expect(await refusal(harness, pass)).toBeNull();
-        expect(await refusal(harness, answer)).toContain('pass it on');
+        expect(await refusal(harness, answer)).toContain('approve a picture: pass it on');
         expect(await refusal(harness, { ...answer, answers: [{ id: QUESTION, body: 'OK' }] })).toContain(
-          'asks the person to approve a picture',
+          'approve a picture: pass it on',
         );
 
         const passed = [{ question: QUESTION, line: 'Please look.', at: harness.clock.iso() }];

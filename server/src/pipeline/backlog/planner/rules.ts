@@ -9,6 +9,7 @@ import { BacklogChatRepository } from '../../../history/backlog/chat.repository'
 import { RunRepository } from '../../../history/runs/run.repository';
 import { QuestionHolds } from '../../../steps/shared/questions/question-holds';
 import { addsDependsOnly } from '../scheduling/task-rules';
+import { isTaskRunOrBelow, taskRunKeys } from '../task-runs';
 import { REPEAT_LIMIT, repeatedEnd, sameWayEnds } from '../../planner/stops/repeat-ends';
 
 /** The newest events the rules read, among them the recorded run-needs-person ends that repeatRefusal counts. */
@@ -58,8 +59,8 @@ export class PlannerRules {
     action: RunAction,
     turn: string,
   ): Promise<Judgement> {
-    const own = this.ownRun(tasks, action.run);
-    if (own !== null && !(await this.belowTaskRun(tasks, action.run))) return refuse(own);
+    const own = await this.ownRun(tasks, action.run);
+    if (own !== null) return refuse(own);
     const unrelayed = await this.relayRefusal(action, turn);
     if (unrelayed !== null) return refuse(unrelayed);
     const unapproved = await this.approvalRefusal(action);
@@ -214,19 +215,9 @@ export class PlannerRules {
       : null;
   }
 
-  /** A run the planner talks to is one of the runs of this backlog's tasks. */
-  private ownRun(tasks: BacklogTaskRecord[], run: string): string | null {
-    return tasks.some((task) => task.runKey === run) ? null : `${run} is not a run of this backlog`;
-  }
-
-  /** True when a run above `run` is the run of one of the tasks. */
-  private async belowTaskRun(tasks: BacklogTaskRecord[], run: string): Promise<boolean> {
-    let at = await this.runs.findRun(run);
-    while (at && typeof at.parentRunId === 'number') {
-      at = await this.runs.findById(at.parentRunId);
-      if (at && tasks.some((task) => task.runKey === at?.key)) return true;
-    }
-    return false;
+  /** A run the planner talks to is one of the runs of this backlog's tasks, or lies below one. */
+  private async ownRun(tasks: BacklogTaskRecord[], run: string): Promise<string | null> {
+    return (await isTaskRunOrBelow(this.runs, run, taskRunKeys(tasks))) ? null : `${run} is not a run of this backlog`;
   }
 
   /** A run that ended the same way a third time on the same tree is not resumed or replayed again. */

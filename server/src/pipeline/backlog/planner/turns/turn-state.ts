@@ -19,12 +19,11 @@ import type {
   MilestoneRecord,
   RequirementRecord,
 } from '../../../../history/backlog/writers';
-import type { RunEntity } from '../../../../history/entities';
 import { DocumentRepository } from '../../../../history/documents/document.repository';
 import { RunRepository } from '../../../../history/runs/run.repository';
 import { backlogTasks } from '../../scheduling/task-readiness';
 import { taskRunState } from '../../../../steps/shared/subtasks/task-run-state';
-import { approvedLooks } from '../../../../steps/shared/screens/approved-looks';
+import { ownApprovedLooks } from '../../../../steps/shared/screens/approved-looks';
 import type { TaskRunState } from '../../../../contract/steps/subtask';
 import { EventFacts } from '../facts/event-facts';
 import { RunReasons } from '../facts/run-reason';
@@ -34,15 +33,6 @@ const TURN_MESSAGES = 20;
 
 /** The name prefix of a drawn picture once its run's plan approved it (see `drawnLookName`). */
 const DRAWN_PREFIX = 'drawn-';
-
-/** A drawn picture of a task's run that its plan approved as the look of a page, by the id a change attaches it with. */
-export interface PictureState {
-  /** `<run key>:<file>`: the run's own attachment the task takes. */
-  id: string;
-  page: string;
-  state?: string;
-  scheme: ColorScheme;
-}
 
 /** How many of the newest decisions a turn's brief shows. */
 const TURN_DECISIONS = 20;
@@ -84,8 +74,8 @@ export interface TaskState {
   files: string[];
   /** The files on the task, by the id a change names them with. */
   attachments: AttachmentRef[];
-  /** The drawn pictures of the task's run that its plan approved, which a change may attach to the task. */
-  pictures: PictureState[];
+  /** The pictures the task's run drew and got approved, by the id a change names them with; empty for a task with no run. */
+  pictures: TaskPictures;
   fixesMain: string | null;
   fixesFlaky: string | null;
   /** Why the task's run failed or is blocked, or null when it is neither or gives no reason. */
@@ -93,6 +83,8 @@ export interface TaskState {
   /** The tasks of a run that split, read from the run's stored task list. */
   subtasks: SubtaskState[];
 }
+
+type TaskPictures = { id: string; page: string; state?: string; scheme: ColorScheme }[];
 
 /** A message of the chat; the files a person sent with it are named by id, so the planner can put them on a task. */
 interface ChatMessage {
@@ -229,7 +221,7 @@ export class BacklogTurnState {
     const active = new Set(milestones.filter((milestone) => milestone.status === 'active').map((m) => m.id as number));
     const runFacts = new Map<string, TaskRunState>();
     const reasons = new Map<string, string | null>();
-    const pictures = new Map<string, PictureState[]>();
+    const pictures = new Map<string, TaskPictures>();
     for (const record of records) {
       const run = record.runKey === null ? null : await this.runs.findRun(record.runKey);
       if (!run) continue;
@@ -265,11 +257,16 @@ export class BacklogTurnState {
   }
 
   /** The drawn pictures in the run's own attachments that its plan approved as looks, each named by the id a change attaches it with. */
-  private async picturesOf(run: RunEntity): Promise<PictureState[]> {
-    const looks = await approvedLooks(run, { config: this.config, runs: this.runs, documents: this.documents });
+  private async picturesOf(run: { key: string }): Promise<TaskPictures> {
+    const looks = await ownApprovedLooks(run, { config: this.config, documents: this.documents });
     return looks
-      .filter((look) => look.owner === run.key && look.name.startsWith(DRAWN_PREFIX))
-      .map(({ page, state, scheme, name }) => ({ id: `${run.key}:${name}`, page, state, scheme }));
+      .filter((look) => look.name.startsWith(DRAWN_PREFIX))
+      .map((look) => ({
+        id: `${run.key}:${look.name}`,
+        page: look.page,
+        ...(look.state !== undefined ? { state: look.state } : {}),
+        scheme: look.scheme,
+      }));
   }
 
   private async subtasksOf(runKey: string | null): Promise<SubtaskState[]> {
