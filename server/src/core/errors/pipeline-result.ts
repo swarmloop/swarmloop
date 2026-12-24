@@ -179,11 +179,14 @@ export function settle(
 }
 
 const TICKET = '[A-Z][A-Z0-9]+-\\d+';
-const SLUG_RUN = '[a-z][a-z0-9-]{1,48}';
+const SLUG_RUN_MAX_LENGTH = 49;
+const SLUG_RUN = `[a-z][a-z0-9-]{1,${SLUG_RUN_MAX_LENGTH - 1}}`;
 const SESSION = `(?:${TICKET}|[a-z][a-z0-9-]{1,40})--[1-9]\\d*`;
 const PART_ID = '[a-z0-9][a-z0-9-]{0,40}';
 /** The longest part id: the part of a part's key after its parent's key. */
 export const PART_ID_MAX_LENGTH = 41;
+/** The longest child key of a slug run: the bound every name made from a run key takes. */
+export const RUN_KEY_MAX_LENGTH = SLUG_RUN_MAX_LENGTH + 1 + PART_ID_MAX_LENGTH;
 const TICKET_KEY = new RegExp(`^${TICKET}$`);
 const RUN_ID = new RegExp(`^${SLUG_RUN}$`);
 const SESSION_KEY = new RegExp(`^${SESSION}$`);
