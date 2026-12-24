@@ -8,9 +8,11 @@ interface Pool {
   connect: (...args: unknown[]) => unknown;
 }
 
-interface Measure<T> {
+export interface Measure<T> {
   result: T;
   statements: number;
+  /** The rows the statements returned, summed. */
+  rows: number;
   characters: number;
   /** The SQL of every statement run, in order. */
   sources: string[];
@@ -48,6 +50,13 @@ function resultRows(result: unknown): unknown {
   return (result as { rows?: unknown } | undefined)?.rows;
 }
 
+/** How many rows a `pg` result returned; a multi-statement query gives a list of results. */
+function rowCount(result: unknown): number {
+  if (Array.isArray(result)) return result.reduce((sum: number, one) => sum + rowCount(one), 0);
+  const rows = resultRows(result);
+  return Array.isArray(rows) ? rows.length : 0;
+}
+
 /**
  * Wraps the test database's connection pool so that, inside `measure`, every statement a client runs and every string
  * the database returns is recorded. Install it before the first query: it stays on until the database closes.
@@ -59,9 +68,11 @@ export function meterDatabase(data: DataSource): DatabaseMeter {
   let counting = false;
   let sources: string[] = [];
   let strings: string[] = [];
+  let rows = 0;
 
   function record(source: string, result: unknown): void {
     sources.push(source);
+    rows += rowCount(result);
     for (const text of rowsStrings(resultRows(result))) {
       strings.push(text);
     }
@@ -108,11 +119,12 @@ export function meterDatabase(data: DataSource): DatabaseMeter {
     async measure(callback) {
       sources = [];
       strings = [];
+      rows = 0;
       counting = true;
       try {
         const result = await callback();
         const characters = strings.reduce((sum, value) => sum + value.length, 0);
-        return { result, statements: sources.length, characters, sources, strings };
+        return { result, statements: sources.length, rows, characters, sources, strings };
       } finally {
         counting = false;
       }

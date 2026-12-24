@@ -32,6 +32,7 @@ const AT = '2026-11-30T10:00:00Z';
 /** The runs the pipeline holds, which the run list shows as running. */
 export interface Scenario {
   backlogId: number;
+  acceptedMilestoneId: number;
   proposedMilestoneId: number;
   held: Set<string>;
 }
@@ -197,7 +198,12 @@ export async function buildScenario(app: TestApp): Promise<Scenario> {
   });
   const held = new Set([RUNNING_RUN, EPIC, SUBTASK]);
   jest.spyOn(app.pipeline, 'claimed').mockImplementation((key) => held.has(key));
-  return { backlogId: id, proposedMilestoneId: proposed.id as number, held };
+  return {
+    backlogId: id,
+    acceptedMilestoneId: accepted.id as number,
+    proposedMilestoneId: proposed.id as number,
+    held,
+  };
 }
 
 async function send<T>(app: TestApp, method: string, path: string, body?: unknown): Promise<T> {
