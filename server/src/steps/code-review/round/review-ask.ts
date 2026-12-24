@@ -7,13 +7,8 @@ import { withInstructions } from '../../plan/record';
 import { renderQuestions } from '../../research/record';
 import { answered, openQuestions, renderAnswers } from '../../shared/questions/answers';
 import { askPerson, type PersonHeld } from '../../shared/questions/person-questions';
-import { recordAnswers, type GivenAnswer } from '../../shared/questions/answer-record';
-import {
-  imagesOf,
-  reviewParts,
-  type AnsweredQuestion,
-  type StoredQuestion,
-} from '../../shared/questions/question-parts';
+import { giveBackAnswers } from '../../shared/questions/answer-record';
+import { reviewParts, type AnsweredQuestion, type StoredQuestion } from '../../shared/questions/question-parts';
 import { askedReviewer } from '../../shared/review-rounds/reviewer-labels';
 import { issueOf, returnNotes, textDocument } from '../../shared/visits/handoff';
 import type { Exchange } from './review-exchange';
@@ -90,20 +85,11 @@ export async function askReviewer(
     const pairs = known.map(({ ask, answer }): [string, string] => [ask.question, answer]);
     return settleAnswers(ctx, { body, id: 0 }, renderAnswers(pairs), documents, undefined, carried);
   }
-  await recordAnswers(
+  // The record already holds these answers: only the answers document gets them, so the record keeps the time of the answer.
+  await giveBackAnswers(
     documents,
     ctx.opened.run,
-    known.map(({ ask, answer }): GivenAnswer => {
-      const images = imagesOf(ask.parts);
-      return {
-        line: ask.question,
-        asker: ask.parts.asker ?? '',
-        decide: ask.parts.decide,
-        answer,
-        at: ctx.clock.iso(),
-        ...(images ? { images } : {}),
-      };
-    }),
+    known.map(({ ask, answer }): [string, string] => [ask.question, answer]),
   );
   return closeReview(
     ctx,

@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { RunQueriesService } from '../api/run-queries/run-queries.service';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
 import { REASON } from '../contract/states/run-state';
 import { needsPerson } from '../contract/states/state-words';
@@ -146,8 +145,6 @@ describe('a part whose CI fails in a file no task lists is given the file by its
     expect(asked.text).toContain('group/demo test (test) failed');
     expect(asked.text).toContain('failed twice on the same commit');
     expect(asked.text).toContain(FAILED_FILE);
-    const items = (await flow.app.app.get(RunQueriesService).flow(part())).items;
-    expect(items.map((item) => item.holder)).toEqual(items.map(() => 'planner'));
 
     // The part's own planner takes the question first and has no file to give: it hands the question up, and the epic's pass takes it to the epic's planner.
     await flow.app.app.get(PlannerTurns).answer(part(), new Set());

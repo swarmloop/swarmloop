@@ -577,7 +577,7 @@ describe('PlannerTurns answering a step question', () => {
           asker: 'implement',
           decide: 'Keep the cursor or the page number?',
           answer: 'Page, as the person said.',
-          at: '2026-01-01T00:01:00.000Z',
+          at: '2026-01-01T00:00:00.000Z',
         },
       ]);
       expect(await first.turns.next(implementing, new Set())).toBe('answer');

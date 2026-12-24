@@ -8,7 +8,7 @@ import { handoffText } from '../../steps/shared/visits/handoff';
 import { holdServices, seedBacklogTask } from '../../steps/shared/questions/question-holds.spec-helpers';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import type { Escalated } from '../../steps/shared/subtasks/subtask-ops';
-import type { PlannerLine } from '../../steps/shared/questions/question-parts';
+import { readAnsweredQuestions, type PlannerLine } from '../../steps/shared/questions/question-parts';
 import { PlannerChain } from './chain';
 
 const AT = '2026-01-01T00:00:00.000Z';
@@ -81,6 +81,24 @@ describe('PlannerChain', () => {
 
       expect(first).toEqual({ asked: 'epic-planner', level: 1, answer: 'First decision.' });
       expect(again).toEqual({ asked: 'starter', level: 2, answer: null, lines: [] });
+    } finally {
+      await h.db.close();
+    }
+  });
+
+  it("records the answer of the part's own planner and of its epic's planner under the part's asker", async () => {
+    const h = await setup();
+    try {
+      h.turns.push({ reply: 'Keep it in b.' });
+      await h.chain.askUp(h.task, question, 0);
+      h.epicAnswers.push('Retry twice.');
+      await h.chain.askUp(h.task, { ...question, text: 'a needs c: which timeout wins' }, 1);
+
+      const record = readAnsweredQuestions((await h.documents.latestBody(h.task.key, 'answered_questions')) ?? '');
+      expect(record.map(({ asker, decide, answer }) => [asker, decide, answer])).toEqual([
+        ['subtask:a', question.text, 'The planner decided: Keep it in b.'],
+        ['subtask:a', 'a needs c: which timeout wins', 'The planner decided: Retry twice.'],
+      ]);
     } finally {
       await h.db.close();
     }

@@ -7,7 +7,7 @@ import { ARTIFACTS } from '../../contract/artifacts';
 import { renderQuestions } from '../../research/record';
 import { reviewAnswerKey } from '../../shared/review-rounds/review-answer-key';
 import { renderReview } from '../report/record';
-import { askedParts, readAnsweredQuestions, type StoredQuestion } from '../../shared/questions/question-parts';
+import { askedParts, type StoredQuestion } from '../../shared/questions/question-parts';
 import { askReviewer, reviewAsks, settleAsked } from './review-ask';
 
 const ASKED_AT = '2026-11-15T07:11:43.444Z';
@@ -227,9 +227,8 @@ describe('putting the questions of the reviewers to the person', () => {
 
     expect(ended[0].moveTo).toBeUndefined();
     expect(bodies.get(ARTIFACTS.answers.kind)).toBe(`question: ${first.question}\nanswer: It holds.\n`);
-    expect(readAnsweredQuestions(bodies.get(ARTIFACTS.answeredQuestions.kind) ?? '')).toEqual([
-      { asker: 'code-review-code', decide: first.parts.decide, answer: 'It holds.', at: 't' },
-    ]);
+    // The record holds that answer already: giving it back leaves the record, and the time of the answer, as it is.
+    expect(bodies.has(ARTIFACTS.answeredQuestions.kind)).toBe(false);
     expect(bodyOf(ended, ARTIFACTS.reviewQuestions.kind)).toBe(renderQuestions([first.question, second.question]));
   });
 });

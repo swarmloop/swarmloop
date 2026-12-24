@@ -26,6 +26,7 @@ import { correctCoverage, gapLines } from '../shared/planning/coverage-correctio
 import { coverageOf } from '../shared/requirement-reads/requirement-coverage';
 import { checkedCoverage } from './coverage';
 import { waitingForAnswers } from './waiting';
+import { readExchangeFacts } from '../shared/starters/exchange-facts';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { RepositoryDocs } from '../shared/subtasks/repository-docs';
 import { PlanConversation } from '../shared/planning/plan-conversation';
@@ -324,7 +325,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       exchange: new StarterExchange(planChat, this.clock),
       parentOf: async (run) => {
         const parent = await this.parentRun(run);
-        return parent ? { run: parent, facts: await this.exchangeFacts(run) } : null;
+        return parent ? { run: parent, facts: await readExchangeFacts(this.documents, run, parent) } : null;
       },
     };
   }
