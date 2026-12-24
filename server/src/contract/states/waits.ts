@@ -163,7 +163,15 @@ export function waitsOnLimit(state: RunState, reason: StateReason | null | undef
   );
 }
 
+/**
+ * The codes of a step's own wait for a place: the `WAITS` rows with `on` place except `queued`, which is a run
+ * waiting for its turn and has no step going.
+ */
+export const STEP_PLACE_WAITS: readonly string[] = [REASON.agentPlace, REASON.serverPause];
+
 /** Whether a step of the run is going: the run works, or its agent start waits for a free place or the server's pause. A run queued for its turn has no step going yet. */
 export function stepRuns(state: RunState, reason: StateReason | null | undefined): boolean {
-  return state === 'working' || (state === 'waiting' && reason?.on === 'place' && reason.code !== REASON.queued);
+  return (
+    state === 'working' || (state === 'waiting' && reason?.on === 'place' && STEP_PLACE_WAITS.includes(reason.code))
+  );
 }

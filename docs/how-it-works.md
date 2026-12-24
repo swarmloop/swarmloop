@@ -113,7 +113,7 @@ There are three levels, and they read one core text of the rules they share ([Pl
   Its turns hand heavy reading to cheaper read-only helper agents (`AGENTS_READ`, `READ_ROLES`), and their cost counts in the run's.
 
 A **backlog** is a project's ordered work: repositories, milestones, requirements (`M1.R1`), tasks with their dependencies, decisions and a merge mode.
-Each task is a run from the start: a task that has not started is a **planned run** that waits for its turn and holds no place. `BACKLOG_PARALLEL` bounds how many tasks hold a place on the whole server: a task holds one while its run or a subtask of it is working.
+Each task is a run from the start: a task that has not started is a **planned run** that waits for its turn and holds no place. `BACKLOG_PARALLEL` bounds how many tasks hold a place on the whole server: a task holds one while its run or a subtask of it works or waits for a free agent place or the server's pause.
 See [Backlog](../architecture/backlog.md).
 
 ## Screens judged by looking
