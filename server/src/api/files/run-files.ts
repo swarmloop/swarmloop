@@ -47,11 +47,13 @@ export class RunFiles {
     await requireRun(this.runs, key);
     const refs = await this.attachmentRefs(key);
     const attached = withFilePaths(key, refs);
-    const references = await Promise.all(
-      attached.filter((ref) => fileKind(ref.name).type.startsWith('image/')).map((ref) => this.reference(key, ref)),
+    const attachedPictures = await Promise.all(
+      attached
+        .filter((ref) => fileKind(ref.name).type.startsWith('image/'))
+        .map((ref) => this.attachedPicture(key, ref)),
     );
     return {
-      images: [...(await listRunImages(this.config, key)), ...references],
+      images: [...(await listRunImages(this.config, key)), ...attachedPictures],
       attachments: attached,
       checkFiles: await listRunCheckFiles(this.config, key),
     };
@@ -67,8 +69,8 @@ export class RunFiles {
     return refs;
   }
 
-  /** An image attachment is a reference image of the run, from its start. It names no scheme, so it reads as light. */
-  private async reference(key: string, ref: AttachmentRef): Promise<RunImageView> {
+  /** An image attachment is a reference the person gave the run, from its start. It names no scheme, so it reads as light. */
+  private async attachedPicture(key: string, ref: AttachmentRef): Promise<RunImageView> {
     const size = await pngSize(join(attachmentsDir(this.config, key), ref.name)).catch(() => ({ width: 0, height: 0 }));
     return {
       step: 'start',

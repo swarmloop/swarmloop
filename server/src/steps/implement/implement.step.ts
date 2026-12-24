@@ -56,8 +56,9 @@ import { designRulesOf } from '../shared/git-work/project-rules';
 import { fullPromptBuilder, receivedOf } from './visit-prompt';
 import { rerunChecks } from './returns/check-reruns';
 import { launchFirst } from './visit-launch';
-import { referenceImages, renderOffer } from './screen-renders';
+import { renderOffer } from './screen-renders';
 import { judgedLooks } from '../shared/screens/look-judgement';
+import { pairedLooks } from '../shared/screens/look-pairs';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
 import { INPUTS } from './inputs';
 import { concluded } from './conclusion';
@@ -237,17 +238,17 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     );
     const subtask = isSubtask(ctx.opened.run);
     const pages = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
-    const renders = await renderOffer(
-      start.mounts,
-      pages,
-      () => referenceImages(this.config, key),
-      () =>
-        judgedLooks(
+    const renders = await renderOffer(start.mounts, pages, async () =>
+      pairedLooks(
+        this.config,
+        key,
+        await judgedLooks(
           { config: this.config, runs: this.kernel.runs, documents: this.kernel.documents },
           ctx.opened.run,
           start.mounts,
           pages,
         ),
+      ),
     );
     const ask = implementAsk(start.notes, subtask, renders);
     const design = await designRulesOf(start.mounts, pages);

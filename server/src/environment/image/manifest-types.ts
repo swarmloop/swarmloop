@@ -40,7 +40,7 @@ export interface EnvironmentConfig {
   git?: GitSection;
   /** The pages of the project that a picture can be taken of. Absent: the project names none, and nothing renders. */
   screens?: ScreensConfig;
-  /** The design rules, the approval of mockups and their folder, with defaults filled. */
+  /** The design rules and the approval of pictures, with defaults filled. */
   design?: DesignConfig;
 }
 
@@ -66,14 +66,15 @@ export interface ScreensConfig {
   signIn?: ScreenSignIn;
   fonts?: string[];
   hosts?: string[];
-  /** The colour schemes every page and mockup is drawn in. Absent: `light` only. */
+  /** The colour schemes every page and drawing is drawn in. Absent: `light` only. */
   schemes?: ColorScheme[];
 }
 
 export interface DesignConfig {
   rules: string;
   approval: 'person' | 'planner' | 'agent';
-  mockups: string;
+  /** Accepted from the file so that it still loads; nothing reads it. */
+  mockups?: string;
 }
 
 /** The `git` section of the manifest: a template for each name, and the branch merge requests aim at. */

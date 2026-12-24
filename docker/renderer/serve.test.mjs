@@ -15,6 +15,49 @@ const framesDrawn = `new Promise((done) => {
   requestAnimationFrame(draw);
 })`;
 
+// A drawing whose scene is a WebGL canvas: it is busy until its first frame clears the canvas to magenta.
+const webglDrawing = `data:text/html,${encodeURIComponent(`<body style="margin:0" aria-busy="true">
+<canvas id="scene" width="64" height="64"></canvas>
+<script>
+  const gl = document.getElementById('scene').getContext('webgl');
+  window.contextCreated = gl !== null;
+  requestAnimationFrame(() => {
+    gl.clearColor(1, 0, 1, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    document.body.removeAttribute('aria-busy');
+  });
+</script>
+</body>`)}`;
+
+// Waits until no element is busy and one more frame has passed, so the frame the scene drew is on the page.
+// It gives up after 300 frames, and then the test fails on its own assertion.
+const settled = `new Promise((done) => {
+  let frames = 0;
+  const check = () => {
+    if (document.querySelector('[aria-busy="true"]') === null) {
+      requestAnimationFrame(() => done(true));
+    } else if (++frames < 300) {
+      requestAnimationFrame(check);
+    } else {
+      done(false);
+    }
+  };
+  check();
+})`;
+
+/** Decodes a PNG in the page and reads the pixel at (32, 32) of it, as RGBA bytes. */
+function pixelAt(base64) {
+  const bytes = `Uint8Array.from(atob('${base64}'), (c) => c.charCodeAt(0))`;
+  return `createImageBitmap(new Blob([${bytes}], { type: 'image/png' })).then((bitmap) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext('2d');
+    context.drawImage(bitmap, 0, 0);
+    return Array.from(context.getImageData(32, 32, 1, 1).data);
+  })`;
+}
+
 /** A browser-level DevTools connection that waits only on replies and events. */
 async function connectBrowser(cdpUrl) {
   const version = await (await fetch(`${cdpUrl}/json/version`)).json();
@@ -139,6 +182,47 @@ test('a window of its own takes every size the browser tests ask for', async (t)
       assert.deepEqual([bounds.width, bounds.height], [width, height], `${label}: ${seen}`);
       assert.deepEqual([innerWidth, innerHeight], [width, height], `${label}: ${seen}`);
     }
+  } finally {
+    await browser.send('Target.disposeBrowserContext', { browserContextId });
+    await browser.close();
+  }
+});
+
+test('a WebGL scene gets a context, and the frame it draws is in the screenshot', async () => {
+  const browser = await connectBrowser(process.env.SWARMLOOP_CDP_URL);
+  const { browserContextId } = await browser.send('Target.createBrowserContext');
+  try {
+    const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId });
+    const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
+    await browser.send('Page.enable', {}, sessionId);
+    await browser.send(
+      'Emulation.setDeviceMetricsOverride',
+      { width: 128, height: 128, deviceScaleFactor: 1, mobile: false },
+      sessionId,
+    );
+    // The drawing is opened after the listener is set, so its load cannot be missed.
+    const loaded = browser.next(({ method, sessionId: id }) => method === 'Page.loadEventFired' && id === sessionId);
+    await browser.send('Page.navigate', { url: webglDrawing }, sessionId);
+    await loaded;
+    const { result: drawn } = await browser.send(
+      'Runtime.evaluate',
+      { expression: settled, awaitPromise: true, returnByValue: true },
+      sessionId,
+    );
+    const { result: created } = await browser.send(
+      'Runtime.evaluate',
+      { expression: 'window.contextCreated', returnByValue: true },
+      sessionId,
+    );
+    assert.equal(created.value, true, 'the canvas got no WebGL context');
+    assert.equal(drawn.value, true, 'the scene stayed busy: its first frame was not drawn');
+    const { data } = await browser.send('Page.captureScreenshot', { format: 'png' }, sessionId);
+    const { result: pixel } = await browser.send(
+      'Runtime.evaluate',
+      { expression: pixelAt(data), awaitPromise: true, returnByValue: true },
+      sessionId,
+    );
+    assert.deepEqual(pixel.value, [255, 0, 255, 255], 'the frame the scene drew is not in the screenshot');
   } finally {
     await browser.send('Target.disposeBrowserContext', { browserContextId });
     await browser.close();

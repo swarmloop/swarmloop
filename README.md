@@ -68,8 +68,9 @@ A pull request reaches you, or merges by itself in a backlog, only after your ch
   A finding the agent refuses goes back to the reviewer with its reason, and a disagreement goes to the planner, then to you.
   Their report becomes the merge request's description.
 - **Screens judged by looking:** Pages are drawn in swarmloop's own browser in every colour scheme your app has.
-  A mockup is approved before the work builds on it, and every approved picture of a page is held against a real screenshot, region by region.
-  Pictures of a page's states, such as an open menu or a dialog, are coming soon.
+  A page's look is an approved picture, a person's or one the plan drew, and it is approved before the work builds on it.
+  Every approved picture of a page, a piece, a state, a page the task adds or a 3D scene is held against a real screenshot, region by region.
+  Pictures of a page's states, such as an open menu or a dialog, are judged as pages are: the project's browser test saves each state's screenshot.
   Your browser tests run in that same browser.
 - **Your CI** runs on the exact head commit, and a red job's log goes back to the agent.
 - **Checks that pay their way** *(coming soon)*: Every check and CI job is measured: what it catches, how often, and what a late catch costs.

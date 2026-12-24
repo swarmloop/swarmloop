@@ -1,7 +1,10 @@
-import { existsSync } from 'fs';
+import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import type { PlanResult } from '../../../../agent-result/definitions/plan/plan';
 import { AppConfig, type SwarmloopEnv } from '../../../../config/env/env';
 import type { StoredAgents } from '../../../../contract/api';
+import { briefFolderPath } from '../../../../core/files/brief-folders';
+import { ARTIFACTS } from '../../../../steps/contract/artifacts';
 import { attachmentsDir, root } from '../../../../history/files/run-paths';
 import { sessionHome } from '../../../../history/accounts/session-group';
 import { agentStateDir } from '../../../../sandbox/launch/launch';
@@ -21,7 +24,15 @@ async function withPrompt(
 ): Promise<void> {
   const h = await plannerFacts();
   try {
-    const state = new BacklogTurnState(h.backlogs, h.chat, h.runs, h.documents, h.eventFacts(), h.runReasons());
+    const state = new BacklogTurnState(
+      h.backlogs,
+      h.chat,
+      h.runs,
+      h.documents,
+      h.eventFacts(),
+      h.runReasons(),
+      h.config,
+    );
     await body(h, new BacklogTurnPrompt(state, new AppConfig({ ...h.config.env, ...settings })));
   } finally {
     await h.close();
@@ -46,6 +57,25 @@ const PART_LINE =
   'If the work splits, the agents that plan, build and review each part: plan cursor part-plan, implement cursor part-build, review cursor part-review.';
 
 const mounts = [{ hostPath: '/tmp/turn/web', containerPath: '/work/web', readonly: true }];
+
+/** A stored plan result that approves the given looks and nothing else. */
+function planWith(approvedLooks: NonNullable<PlanResult['approvedLooks']>): string {
+  return ARTIFACTS.planResult.format({
+    summary: [],
+    plan: ['Do it'],
+    questions: [],
+    contract: [],
+    tasks: [],
+    keep: [],
+    approvedLooks,
+  });
+}
+
+/** Puts files in a run's attachments folder, where the run keeps the pictures it takes. */
+function putFiles(config: AppConfig, key: string, names: string[]): void {
+  mkdirSync(attachmentsDir(config, key), { recursive: true });
+  for (const name of names) writeFileSync(join(attachmentsDir(config, key), name), 'png');
+}
 
 describe('BacklogTurnPrompt', () => {
   it('carries the last 20 messages and no older chat, and says how many are left out and where the whole is', () =>
@@ -132,6 +162,43 @@ describe('BacklogTurnPrompt', () => {
       expect(text).toContain(`    attachments: ${mockup.id} mockup.png`);
       expect(text.split('\n').filter((line) => line.startsWith('    attachments:'))).toHaveLength(1);
       expect(text).toContain(`: see the file [files sent: ${mockup.id} mockup.png]`);
+    }));
+
+  it('names the drawn pictures its run’s plan approved, a settled task too, and gives no line to a run with none', () =>
+    withPrompt(async (h, prompt) => {
+      const id = await h.addBacklog();
+      const folder = briefFolderPath('attachments');
+      const looks: NonNullable<PlanResult['approvedLooks']> = [
+        { page: 'home', picture: `${folder}/drawn-home-390x844-light.png`, scheme: 'light', width: 390, height: 844 },
+        {
+          page: 'cart',
+          state: 'empty',
+          picture: `${folder}/drawn-cart-390x844-dark.png`,
+          scheme: 'dark',
+          width: 390,
+          height: 844,
+        },
+        { page: 'home', picture: `${folder}/mock.png`, scheme: 'light' },
+      ];
+      await h.addRun('home-1', { [ARTIFACTS.planResult.kind]: planWith(looks) });
+      putFiles(h.config, 'home-1', ['drawn-home-390x844-light.png', 'drawn-cart-390x844-dark.png', 'mock.png']);
+      await h.addRun('done-1', { [ARTIFACTS.planResult.kind]: planWith(looks.slice(0, 1)) });
+      putFiles(h.config, 'done-1', ['drawn-home-390x844-light.png']);
+      await h.addRun('plain-1');
+      await h.addTask(id, 'home', { runKey: 'home-1' });
+      await h.addTask(id, 'done', { runKey: 'done-1', status: 'merged' });
+      await h.addTask(id, 'plain', { runKey: 'plain-1' });
+
+      const text = (await prompt.build('alpha', 't1', mounts, ['web'], null)).fresh;
+
+      expect(text).toContain(
+        '    pictures: home-1:drawn-home-390x844-light.png (home, light); home-1:drawn-cart-390x844-dark.png (cart, empty, dark)',
+      );
+      expect(text).not.toContain('home-1:mock.png');
+      expect(text).toContain(
+        '- done [merged] revision 0 run done-1: done\n    pictures: done-1:drawn-home-390x844-light.png (home, light)',
+      );
+      expect(text).toContain('- plain [running] revision 0 run plain-1: plain\n    repositories:');
     }));
 
   it('writes a merged and a skipped task as one line and keeps every line of the others', () =>

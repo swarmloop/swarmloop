@@ -253,6 +253,7 @@ export async function plannerTurnsHarness(
     db.app.get(DocumentRepository),
     eventFactsOf(db.app, h.host),
     new RunReasons(db.app.get(StepEventLog)),
+    db.app.get(AppConfig),
   );
   const door = new AgentDoor(
     launcher,

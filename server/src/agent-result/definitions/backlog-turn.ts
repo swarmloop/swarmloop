@@ -160,7 +160,7 @@ const DESCRIPTIONS = {
   proof:
     "The tests or checks that prove it, each one something the task's own run can check (a test, a check command or a CI job of its repository); never git, which a planner turn does not have",
   attachments:
-    'The ids of the files that go on the task, as the chat message or the task shows them; a change gives the whole list the task keeps',
+    'The ids of the files that go on the task, as the chat message or the task shows them, or a picture of a run written `<run key>:<file>`; a change gives the whole list the task keeps',
 };
 
 /** The flat object of every field an action may carry: the field schemas of the actions, with the prompt's words. */

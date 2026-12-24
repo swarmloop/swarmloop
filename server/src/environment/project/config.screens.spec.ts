@@ -21,7 +21,7 @@ describe('screens and design of the manifest', () => {
     );
     expect(config.screens?.pages).toEqual([page]);
     expect(config.screens?.signIn).toEqual({ page: '/login', fields: { '#user': 'test' }, submit: '#go' });
-    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person', mockups: 'design/mockups/' });
+    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person' });
   });
 
   it('reads a screens build, and gives none when the manifest names none', () => {
@@ -46,7 +46,7 @@ describe('screens and design of the manifest', () => {
 
   it('keeps the given design values and fills the rest', () => {
     const config = fromSwarmloop(manifest({ design: { approval: 'agent', mockups: 'mocks/' } }));
-    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'agent', mockups: 'mocks/' });
+    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'agent' });
   });
 
   it('allows design without screens', () => {
@@ -138,6 +138,6 @@ describe('screens and design of the manifest', () => {
       { name: 'run', path: '/runs/run-working', sizes },
       { name: 'settings', path: '/settings', sizes },
     ]);
-    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person', mockups: 'design/mockups/' });
+    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person' });
   });
 });

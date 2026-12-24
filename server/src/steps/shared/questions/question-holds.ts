@@ -90,8 +90,12 @@ export function markHolders(items: FlowItem[], documents: DocumentEntity[], ofBa
   });
 }
 
-/** The facts the marked items give: a question is the person's unless the planner holds it. */
+/**
+ * The facts the marked items give: a question is the person's unless the planner holds it, and a question the person
+ * has answered is asked no more, so it holds nothing.
+ */
 export function holdFacts(items: FlowItem[]): HoldFacts {
-  const held = items.filter((item) => item.holder === 'planner').length;
-  return { needsAnswers: items.length > held, asksPlanner: held > 0 };
+  const open = items.filter((item) => item.answer.trim() === '');
+  const held = open.filter((item) => item.holder === 'planner').length;
+  return { needsAnswers: open.length > held, asksPlanner: held > 0 };
 }

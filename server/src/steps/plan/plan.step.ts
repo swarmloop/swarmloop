@@ -1,5 +1,6 @@
 import { agentFor } from '../../config/agents/agents';
 import type { RunEntity } from '../../history/entities';
+import { AttachmentStore } from '../../history/files/attachment-store';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { AgentProfile, InputSpec, StepCapabilities, StepInput, StepResult } from '../contract/step-contract';
 import { StepKernel } from '../step-kernel';
@@ -35,11 +36,12 @@ import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-cap
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
 import { designRulesOf } from '../shared/git-work/project-rules';
 import { repositoryScreens } from '../../environment/screens/repository-screens';
-import { mockupApproval, references } from './mockups/visit-mockups';
 import { approvedLooks, withLookPages, type ApprovedLook } from '../shared/screens/approved-looks';
-import type { LooksDeps } from './mockups/approved-image';
+import type { LooksDeps } from './drawings/approved-image';
 import type { PlanReads, PlanVisit } from './visit-state';
-import { launchPlan, type PlanLaunchDeps } from './visit-launch';
+import { launchPlan, withDrawings, type PlanLaunchDeps } from './visit-launch';
+import { drawingOf, pictureApproval } from './drawings/visit-pictures';
+import { approvedDrawings } from './drawings/approved-drawings';
 
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,
@@ -84,6 +86,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     @Optional() private readonly planChat?: PlanChatStore,
     @Optional() private readonly conversation?: PlanConversation,
     @Optional() private readonly subtasks?: SubtaskOps,
+    @Optional() private readonly files?: AttachmentStore,
   ) {
     super(kernel, sandbox, door);
   }
@@ -112,7 +115,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     if (waiting) {
       return waiting;
     }
-    const approval = await mockupApproval({ subtasks: this.subtasks, config: this.config }, ctx, visit, launch, reads);
+    const approval = await pictureApproval({ subtasks: this.subtasks, config: this.config }, ctx, visit, launch, reads);
     if (approval) {
       return approval;
     }
@@ -181,6 +184,13 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const checkPages = withLookPages((await ctx.reread(ARTIFACTS.checkPages)) ?? [], looks);
     const design = await designRulesOf(mounts);
     const round = await this.roundOf(ctx.opened.run);
+    const drawing = await drawingOf({ capture: this.capture, config: this.config }, ctx, {
+      environment,
+      mounts,
+      round,
+      checkPages,
+      looks,
+    });
     const asked = planFor({ split: limits.maySplit, subtask, screens: Boolean(environment) });
     return {
       names,
@@ -197,6 +207,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       asked,
       environment,
       checkPages,
+      drawing,
       design,
       round,
     };
@@ -231,6 +242,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       clock: this.clock,
       step: this.name,
       capture: this.capture,
+      config: this.config,
       parentDocument: (run, kind) => this.parentDocument(run, kind),
       answeredQuestions: (run, answers) => this.answeredQuestions(run, answers),
       looks: this.looksDeps(),
@@ -246,26 +258,19 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     assumedQuestions: Parameters<typeof renderQuestions>[0],
   ): Promise<StepResult> {
     const { limits } = visit;
-    const result = coverage?.value ?? first;
+    const result = await this.withDrawnLooks(ctx.opened.run, withDrawings(coverage?.value ?? first, first.drawings));
     const gaps = gapLines(coverage?.problems ?? []);
     const graph = isSplit(result) ? buildGraph(result, await this.repositoryDocs.of(visit.names)) : null;
     const fields = graph
       ? planFields(planItemsFromTasks(graph.tasks))
       : planFields(result.plan, result.name, result.overview);
     const looks = await approvedLooks(ctx.opened.run, this.looksDeps(), result.approvedLooks ?? []);
-    const missed = await references(
-      this.capture,
-      ctx,
-      visit,
-      result,
-      looks.map((look) => look.page),
-    );
     const summary = renderSummary(result.summary, fields.items);
     const assumed = assumedQuestions?.length ? assumptions(renderQuestions(assumedQuestions)) : '';
-    const notes = [...gaps, ...missed, ...(assumed ? [assumed] : [])];
+    const notes = [...gaps, ...(assumed ? [assumed] : [])];
     return {
       route: { to: 'next' },
-      summary: [`${ctx.opened.startedAt} plan done`, ...fields.items, ...gaps, ...missed].join('\n'),
+      summary: [`${ctx.opened.startedAt} plan done`, ...fields.items, ...gaps].join('\n'),
       outputs: [
         { artifact: ARTIFACTS.requirements, value: withPlan(input.requirements, fields) },
         { artifact: ARTIFACTS.planResult, value: result },
@@ -282,6 +287,17 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
 
   private looksDeps(): LooksDeps {
     return { config: this.config, runs: this.runs, documents: this.documents };
+  }
+
+  /**
+   * The result with the approved looks of its drawn pictures added after the person's: their renders are copied into the
+   * run's attachments here, before the looks are resolved. Without an attachment store the result stays as it is.
+   */
+  private async withDrawnLooks(run: RunEntity, result: PlanResult): Promise<PlanResult> {
+    if (!this.files) return result;
+    const deps = { ...this.looksDeps(), files: this.files };
+    const drawn = await approvedDrawings(deps, run, result.approvedLooks, result.drawings);
+    return drawn.length > 0 ? { ...result, approvedLooks: [...(result.approvedLooks ?? []), ...drawn] } : result;
   }
 
   /**

@@ -113,11 +113,27 @@ describe('pageFailure', () => {
     expect(busy.calls).toEqual(['busy']);
   });
 
-  it('runs only the font check for a mockup, which is not an app page', async () => {
+  it('waits for a drawing to stop showing a loading state, and gives the loading line when it does not', async () => {
     stubDocument(true);
-    const { page, calls } = fakePage({ faces: [{ family: 'IBM Plex Mono', status: 'error' }] });
+    const { page, calls } = fakePage({ layoutMoves: true });
+    expect(await pageFailure(page, { size: SIZE, app: false })).toBe(
+      'the page still shows a loading state (an element with aria-busy="true") after 15 s at 390x844',
+    );
+    expect(calls).toEqual(['busy']);
+  });
+
+  it('judges the fonts of a settled drawing after its loading state, and never its layout', async () => {
+    stubDocument(false);
+    const { page, calls } = fakePage({ faces: [{ family: 'IBM Plex Mono', status: 'error' }], layoutMoves: true });
     expect(await pageFailure(page, { size: SIZE, app: false })).toBe('font did not load: IBM Plex Mono (at 390x844)');
-    expect(calls).toEqual(['fonts']);
+    expect(calls).toEqual(['busy', 'fonts']);
+  });
+
+  it('gives no failure for a settled drawing, and runs no layout check', async () => {
+    stubDocument(false);
+    const { page, calls } = fakePage({ layoutMoves: true });
+    expect(await pageFailure(page, { size: SIZE, app: false })).toBeNull();
+    expect(calls).toEqual(['busy', 'fonts']);
   });
 });
 

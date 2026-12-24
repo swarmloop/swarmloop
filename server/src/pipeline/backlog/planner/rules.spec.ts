@@ -319,8 +319,8 @@ describe('PlannerRules', () => {
       expect(await refusal(harness, { action: 'offerRun', task: 'inside' })).toBeNull();
     }));
 
-  describe('a question that asks for the OK of a mockup', () => {
-    const QUESTION = 'Do you approve the mockup of home?';
+  describe('a question that asks for the OK of a picture', () => {
+    const QUESTION = 'Do you approve the picture of home?';
     const pass = { action: 'passQuestion', run: 'going-1', reason: 'Yours.' } as const;
     const answer = { action: 'answerRun', run: 'going-1', answers: [{ body: 'OK' }] } as const;
 
@@ -342,8 +342,8 @@ describe('PlannerRules', () => {
     it('never lets the planner pass on a question it approves, and lets it answer', () =>
       withPlanner(async (harness) => {
         await holding(harness, 'planner');
-        expect(await refusal(harness, pass)).toContain('approve');
-        expect(await refusal(harness, { ...pass, question: QUESTION })).toContain('approve');
+        expect(await refusal(harness, pass)).toContain('approve a picture');
+        expect(await refusal(harness, { ...pass, question: QUESTION })).toContain('approve a picture');
         expect(await refusal(harness, answer)).toBeNull();
       }));
 
@@ -352,7 +352,9 @@ describe('PlannerRules', () => {
         const { run, documents } = await holding(harness, 'person');
         expect(await refusal(harness, pass)).toBeNull();
         expect(await refusal(harness, answer)).toContain('pass it on');
-        expect(await refusal(harness, { ...answer, answers: [{ id: QUESTION, body: 'OK' }] })).toContain('pass it on');
+        expect(await refusal(harness, { ...answer, answers: [{ id: QUESTION, body: 'OK' }] })).toContain(
+          'asks the person to approve a picture',
+        );
 
         const passed = [{ question: QUESTION, line: 'Please look.', at: harness.clock.iso() }];
         await documents.putDocument(run, 'passed_on', JSON.stringify(passed));

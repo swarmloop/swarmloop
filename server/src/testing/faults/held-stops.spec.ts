@@ -28,10 +28,10 @@ import {
   type StopCause,
 } from './held-stops.spec-helpers';
 import { assertSettled, settle } from './settle.spec-helpers';
-import { bootMockupFlow, planOf, turnOf } from '../mockup-flow.spec-helpers';
+import { bootPictureFlow, planOf, turnOf } from '../picture-flow.spec-helpers';
 
 const KEY = 'PROJ-930';
-const HOME = { change: 'new' as const, html: '<html><body>Home</body></html>' };
+const HOME = { html: '<html><body>Home</body></html>' };
 const PASS_ON = 'Tried a resume; it fails the same way.';
 
 type Flow = Awaited<ReturnType<typeof createFlowHarness>>;
@@ -401,9 +401,9 @@ describe('a stop that a person keeps', () => {
     await expectPersonsStop(flow, KEY, ERROR_CODES.SPEND_LIMIT);
   });
 
-  it('a mockup OK with person approval waits for the person once the planner passed the question on', async () => {
+  it('a picture OK with person approval waits for the person once the planner passed the question on', async () => {
     const pass = turnOf('Passing it on.');
-    const world = await bootMockupFlow(KEY, 'person', { plan: [planOf(HOME)], planner: [pass] });
+    const world = await bootPictureFlow(KEY, 'person', { plan: [planOf(HOME)], planner: [pass] });
     const run = (await world.start(['a'])).a;
     await world.plan(run);
     const item = (await world.items(run)).at(-1)!;
@@ -411,7 +411,7 @@ describe('a stop that a person keeps', () => {
       action: 'passQuestion',
       run,
       question: item.id,
-      reason: `Please look at the mockup of ${run}.`,
+      reason: `Please look at the picture of ${run}.`,
     });
     await world.plannerPass();
 
