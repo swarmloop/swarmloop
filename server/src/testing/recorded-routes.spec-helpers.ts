@@ -290,7 +290,7 @@ const IST_TZ = -330;
 const REVIEWED_SUBTASK = `${EPIC}-b`;
 
 /** Moves the fake clock forward to a moment, so the writers that take their time from it write that moment. */
-function moveTo(app: TestApp, iso: string): void {
+export function moveTo(app: TestApp, iso: string): void {
   app.clock.advance(Date.parse(iso) - app.clock.now());
 }
 

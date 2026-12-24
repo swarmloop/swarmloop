@@ -100,7 +100,7 @@ function serviceOn(app: App, watches?: LiveWatches) {
   const report = {
     report: async () => {
       if (readiness.fails) throw new Error('the readiness report was read');
-      return { items: [], checkedAt: null };
+      return { items: [], changedAt: null };
     },
   } as unknown as ReadinessService;
   const facts = new BacklogFacts(
