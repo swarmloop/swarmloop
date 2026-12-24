@@ -80,8 +80,8 @@ function escalationKey(question: ChainQuestion): string {
 /** What one level gave: an answer, an escalation that goes straight to the person with the planner's words if it has them, or nothing usable. */
 type Reply = { kind: 'answered'; text: string } | { kind: 'escalated'; words?: string } | { kind: 'none' };
 
-/** What the agent reads when the top planner gave no usable reply: the mockup is not approved, and it is asked again. */
-const UNAPPROVED = 'The planner gave no usable reply, so the mockup is not approved yet. Draw it again as it is.';
+/** What the agent reads when the top planner gave no usable reply: the picture is not approved, and it is drawn again. */
+const UNAPPROVED = 'The planner gave no usable reply, so the picture is not approved yet. Draw it again as it is.';
 
 /** The top planner's escalation of a question it approves is its answer, as the person never sees that question. */
 function decidedByPlanner(question: ChainQuestion, reply: Reply): Reply {

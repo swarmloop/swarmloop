@@ -2,7 +2,7 @@ import { basename } from 'path';
 import { CheckPool, ChecksStopped, outOfMemoryError, runOnceMore, waitingText } from '../checks/check-pool';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
-import { addCheckRows } from '../checks/check-rows';
+import { addCheckRows, keepsStateFiles } from '../checks/check-rows';
 import { recordPasses, visitStart, type VisitStart } from '../checks/check-passes';
 import { checkCores, checkRun } from './config';
 import { flakyPasses, type FlakyPass } from '../checks/browser-flaky';
@@ -83,8 +83,10 @@ export class ProjectEnvironments extends ProjectPreparation {
    * Server-owned completion gate. Each repository uses its own frozen commands, in the image its changed files define. Every command runs, up to
    * CHECKS_PARALLEL at once, and a failure of one does not stop the others: the error names all of them. A command
    * with `paths` is skipped, unless the last return named it (`named`), when the run's diff does not touch them or when
-   * it passed earlier in this run on the same files under them. A command without `paths` is skipped when it passed
-   * earlier in this run on the very tree this visit starts on.
+   * it passed earlier in this run on the same files under them. A change outside every `paths` list skips them too, and a
+   * change under `docs` (files no command reads unless its own `paths` name them) does the same. A command without `paths`
+   * is skipped when it passed earlier in this run on the very tree this visit starts on. A browser check that keeps state
+   * files runs on every visit while the run has state looks.
    */
   async check(
     input: EnvironmentInput,
@@ -112,7 +114,10 @@ export class ProjectEnvironments extends ProjectPreparation {
         continue;
       }
       const fingerprint = await this.fingerprint(input, prepared);
-      const skipped = await skipIfPassed({ documents: this.documents, live: this.live }, input, prepared, fingerprint);
+      // A repository with a browser check that keeps state files is never skipped as a whole, as that check must run.
+      const keeps = entries.some((entry) => keepsStateFiles(input, entry));
+      const skipped =
+        !keeps && (await skipIfPassed({ documents: this.documents, live: this.live }, input, prepared, fingerprint));
       const start = skipped ? null : await visitStart(mount, prepared, (args, ms) => this.sandbox.run(args, ms));
       const { rows, byPaths } = await addCheckRows(
         { documents: this.documents, commands: this.commands, live: this.live },

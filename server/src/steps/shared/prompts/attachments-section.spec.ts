@@ -22,7 +22,7 @@ describe('withAttachments', () => {
     const prompt = withAttachments(PROMPT, ['a.md'], [{ key: 'EPIC-1', names: ['spec.pdf'], images: true }]);
     expect(prompt).toContain('- /work/brief/attachments/a.md');
     expect(prompt).toContain('Files of the epic EPIC-1, read only:\n- /work/brief/epics/EPIC-1/attachments/spec.pdf');
-    expect(prompt).toContain("- /work/brief/epics/EPIC-1/images/ (the epic's pictures: its approved mockups");
+    expect(prompt).toContain("- /work/brief/epics/EPIC-1/images/ (the epic's pictures: its approved pictures");
     expect(unallowedReads(prompt)).toEqual([]);
   });
 

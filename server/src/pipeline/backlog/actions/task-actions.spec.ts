@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { backlogMessageKey } from '../../../history/backlog/message-key';
+import type { BacklogTaskRecord } from '../../../history/backlog/writers';
 import { REASON, SKIPPED_NOTE } from '../../../contract/states/run-state';
 import type { RunEntity } from '../../../history/entities';
 import { storedState, writeRunState } from '../../../history/run-state';
@@ -262,6 +263,58 @@ describe('task actions', () => {
           harness.actions.changeTask('ada', 'shop', 'one', { attachments: 'a.png' as unknown as string[] }),
         ).rejects.toBeInstanceOf(BadRequestException);
       }));
+
+    describe('a picture of a run', () => {
+      const PICTURE = 'drawn-home-390x844-light.png';
+      const held = (key: string) => `${key}-${PICTURE}`;
+
+      /** A started run that holds the picture in its own attachments; returns its key. */
+      async function runWithPicture(harness: Harness) {
+        const key = await started(harness, 'home');
+        await harness.files.claim(key, [(await upload(harness, PICTURE)).id]);
+        return key;
+      }
+
+      it('copies the picture into the task under the run key, and the run keeps its own', () =>
+        withActions(async (harness) => {
+          const key = await runWithPicture(harness);
+          await harness.actions.addTasks('ada', 'shop', [task('one')]);
+          await harness.actions.changeTask('ada', 'shop', 'one', { attachments: [`${key}:${PICTURE}`] });
+          const one = (await tasksOf(harness)).find((record) => record.slug === 'one') as BacklogTaskRecord;
+          expect(one.attachments).toEqual([{ id: held(key), name: held(key), size: Buffer.byteLength(PICTURE) }]);
+          expect(harness.files.names(one.attachmentsOwner as string)).toEqual([held(key)]);
+          expect(harness.files.names(key)).toEqual([PICTURE]);
+        }));
+
+      it('keeps a picture the task holds, also when the planner names it again', () =>
+        withActions(async (harness) => {
+          const key = await runWithPicture(harness);
+          await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [`${key}:${PICTURE}`] })]);
+          const [first] = (await tasksOf(harness)).filter((record) => record.slug === 'one');
+          await harness.actions.changeTask('ada', 'shop', 'one', { attachments: [held(key), `${key}:${PICTURE}`] });
+          const [after] = (await tasksOf(harness)).filter((record) => record.slug === 'one');
+          expect(after.attachments).toEqual(first.attachments);
+          expect(harness.files.names(after.attachmentsOwner as string)).toEqual([held(key)]);
+        }));
+
+      it('refuses a run or a file that is not there, or a name that is a path, and changes nothing', () =>
+        withActions(async (harness) => {
+          const key = await runWithPicture(harness);
+          await harness.actions.addTasks('ada', 'shop', [task('one')]);
+          const [record] = (await tasksOf(harness)).filter((other) => other.slug === 'one');
+          for (const id of [`${key}:missing.png`, `no-such-run:${PICTURE}`, `${key}:../${PICTURE}`]) {
+            await expect(harness.actions.changeTask('ada', 'shop', 'one', { attachments: [id] })).rejects.toThrow(
+              `the file ${id} is not known. Send it again.`,
+            );
+          }
+          const unknown = '0'.repeat(32);
+          await expect(
+            harness.actions.changeTask('ada', 'shop', 'one', { attachments: [`${key}:${PICTURE}`, unknown] }),
+          ).rejects.toThrow(`the file ${unknown} is not known. Send it again.`);
+          expect((await tasksOf(harness)).find((other) => other.slug === 'one')?.attachments).toEqual([]);
+          expect(harness.files.names(record.attachmentsOwner as string)).toEqual([]);
+        }));
+    });
 
     it('removes the files of a task that is deleted before it starts', () =>
       withActions(async (harness) => {

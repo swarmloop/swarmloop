@@ -17,7 +17,6 @@ describe('StepImages', () => {
     expect(within(round2).getByRole('button', { name: 'Home, 390 by 844, light' })).toBeInTheDocument();
     const round1 = screen.getByRole('heading', { name: 'Screenshots, round 1' }).parentElement as HTMLElement;
     expect(within(round1).getAllByRole('button')).toHaveLength(1);
-    expect(screen.queryByText(/mockup/i)).not.toBeInTheDocument();
   });
 
   it('names the scheme of each picture, so the two pictures of one size can be told apart', () => {
@@ -31,15 +30,26 @@ describe('StepImages', () => {
     expect(within(round1).getByRole('button', { name: 'Home, 1440 by 900, dark' })).toBeInTheDocument();
   });
 
-  it('shows the plan its mockups and the implement step its own screenshots', () => {
+  it('shows the plan its drawings and the implement step its own screenshots', () => {
     const plan = shown('plan');
-    expect(screen.getByRole('heading', { name: 'Mockups drawn, round 1' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Pictures drawn, round 1' })).toBeInTheDocument();
     expect(screen.getAllByRole('button')).toHaveLength(1);
     plan.unmount();
 
     shown('implement');
     expect(screen.getByRole('heading', { name: 'Screenshots, round 1' })).toBeInTheDocument();
     expect(screen.getAllByRole('button')).toHaveLength(1);
+  });
+
+  it('shows the plan its drawings under their own words', () => {
+    shown('plan', {
+      ...runFilesView(),
+      images: [runImage({ step: 'plan', round: '1', kind: 'drawing', screen: 'home' })],
+    });
+
+    expect(screen.getByRole('heading', { name: 'Pictures drawn, round 1' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Home, 1440 by 900, light' })).toBeInTheDocument();
   });
 
   it('shows the first step the reference images and the files that are only downloads', () => {

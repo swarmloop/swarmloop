@@ -79,6 +79,17 @@ describe('the backlog-plan skill', () => {
     );
   });
 
+  it('draws a design task as pictures: its file is the design rules alone, and the planner attaches the approved pictures by their run id', () => {
+    expect(skill).toContain(
+      'A picture a run drew and got approved goes on a task the same way, with its id `<run key>:<file>`',
+    );
+    expect(skill).toContain('whose `files` are the design rules file (`design.rules`, `DESIGN.md` by default) alone');
+    expect(skill).toContain('`changeTask` `attachments` (the whole list the task keeps)');
+    expect(skill).toContain('which page and scheme each picture is the approved look of');
+    expect(skill).not.toContain('design.mockups');
+    expect(skill).not.toContain('<mockups folder>');
+  });
+
   it('says a server link between tasks that share a file is a sign of a change several tasks need, not an order to keep', () => {
     expect(skill).not.toContain('The server orders tasks that share a file');
     expect(skill).toContain(

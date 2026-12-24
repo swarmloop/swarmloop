@@ -85,12 +85,20 @@ async function passedOnSameFiles(args: {
 }
 
 /**
+ * A browser check keeps the files of its state screenshots in the attempt of the visit that runs it, so while the run has
+ * state looks it runs on every visit: no skip of any kind applies to it.
+ */
+export function keepsStateFiles(input: Pick<EnvironmentInput, 'stateLooks'>, entry: CheckEntry): boolean {
+  return input.stateLooks === true && typeof entry === 'object' && entry.browser === true;
+}
+
+/**
  * The rows of one repository's commands, one per entry at `offset + position`. `skipped` marks every row skipped (the
  * fingerprint skip). Otherwise a command is skipped too when its paths the run's own change does not touch (measured
  * from the base tip the run stands on), or when it passed earlier on the same files under its paths (a command without
- * paths: on the very same tree), with its reason in a `checks` document and the live log. Those names, and the reasons
- * of the second kind, are stored for the pipeline step. Returns the rows that run and how many commands
- * the paths skipped.
+ * paths: on the very same tree), with its reason in a `checks` document and the live log. A browser check that keeps
+ * state files never is (see `keepsStateFiles`). Those names, and the reasons of the second kind, are stored for the
+ * pipeline step. Returns the rows that run and how many commands the paths skipped.
  */
 export async function addCheckRows(
   deps: RowDeps,
@@ -118,12 +126,13 @@ export async function addCheckRows(
   const passes = skipped || !start ? {} : await readPasses(deps.documents, input.key, record.repo);
   for (const [at, entry] of entries.entries()) {
     const command = checkRun(entry);
-    const last = named.some((item) => item.repo === record.repo && item.command === command);
-    const frozen = skipped ? null : await untouchedPaths(mount, entry, last, base);
+    const forced =
+      keepsStateFiles(input, entry) || named.some((item) => item.repo === record.repo && item.command === command);
+    const frozen = skipped ? null : await untouchedPaths(mount, entry, forced, base);
     const same =
       skipped || frozen
         ? null
-        : await passedOnSameFiles({ input, mount, record, entry, named: last, start, pass: passes[command] });
+        : await passedOnSameFiles({ input, mount, record, entry, named: forced, start, pass: passes[command] });
     const reason = frozen ?? same;
     if (same) {
       passed[names[at]] = same;

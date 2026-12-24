@@ -21,6 +21,14 @@ describe('OpenItemFacts', () => {
     });
   });
 
+  it('says no one is asked when the person has answered the open question', () => {
+    const answers = documents(['answers', 'question: Which store?\nanswer: The person answered: Blue\n']);
+    expect(rules.facts({ run: research, documents: [...asked, ...answers], pasteUrls: [], ofBacklog: false })).toEqual({
+      needsAnswers: false,
+      asksPlanner: false,
+    });
+  });
+
   it('says the planner is asked when a question of a backlog run is open', () => {
     expect(rules.facts({ run: research, documents: asked, pasteUrls: [], ofBacklog: true })).toEqual({
       needsAnswers: false,

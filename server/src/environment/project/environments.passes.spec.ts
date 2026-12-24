@@ -213,6 +213,44 @@ describe('checks that passed on the same files', () => {
     });
   });
 
+  describe('a browser check while the run has state looks', () => {
+    const e2e = { run: 'npm run e2e', name: 'e2e', paths: ['dashboard/'], browser: true };
+    const screens = {
+      serve: 'npm start',
+      url: 'http://localhost:3000',
+      pages: [{ name: 'overview', path: '/', sizes: [{ width: 20, height: 10 }] }],
+    };
+
+    /** A first visit that passed every command, then a visit that changes nothing: the checks passed on these very files. */
+    async function afterPassingVisit() {
+      const config = { ...manifest, screens, checks: [...entries, e2e] };
+      const run = await afterFirstVisit({ config });
+      return { ...run, lastRows: () => run.rows.slice(-4).map((row) => [row.command, row.status]) };
+    }
+
+    it('is skipped on a visit that changes nothing, as the whole repository passed', async () => {
+      const run = await afterPassingVisit();
+      await run.service.check(run.input);
+      expect(run.lastRows()).toEqual([
+        [SERVER, 'skipped'],
+        ['npm test --prefix dashboard', 'skipped'],
+        ['npm run lint', 'skipped'],
+        ['npm run e2e', 'skipped'],
+      ]);
+    });
+
+    it('runs on that visit, and the other commands are still skipped on their passes', async () => {
+      const run = await afterPassingVisit();
+      await run.service.check({ ...run.input, stateLooks: true });
+      expect(run.lastRows()).toEqual([
+        [SERVER, 'skipped'],
+        ['npm test --prefix dashboard', 'skipped'],
+        ['npm run lint', 'skipped'],
+        ['npm run e2e', 'passed'],
+      ]);
+    });
+  });
+
   describe('a change under docs', () => {
     it.each([
       ['with docs', { docs: ['docs/'] }, ['skipped', 'skipped', 'passed']],

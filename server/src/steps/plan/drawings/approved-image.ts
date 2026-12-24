@@ -4,7 +4,8 @@ import type { ScreensConfig } from '../../../environment/image/manifest-types';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunRepository } from '../../../history/runs/run.repository';
 import { screenSchemes } from '../../../environment/project/screens-schema';
-import { approvedLooks, resolvePicture } from '../../shared/screens/approved-looks';
+import { resolvePicture } from '../../shared/screens/approved-looks';
+import { addsScreens } from './page-rule';
 
 /** What the plan's check of its approved looks reads: the config for the files, the runs above, and their plan results. */
 export interface LooksDeps {
@@ -15,8 +16,8 @@ export interface LooksDeps {
 
 /**
  * The error lines of the approved looks a plan result names: a picture that is no file attached to the task or its epic,
- * a page that is not one of the project's screens, a scheme that is missing or that the screens do not draw, and a mockup for a page that has an approved picture (this plan's or
- * a run above it), since the picture is that page's mockup.
+ * a page that is not one of the project's screens (unless the plan's own items add the screens, in its environment
+ * file), a width or height given alone, and a scheme that is missing or that the screens do not draw.
  */
 export async function looksErrors(
   result: PlanResult,
@@ -27,25 +28,23 @@ export async function looksErrors(
   const errors: string[] = [];
   const pages = (screens?.pages ?? []).map((page) => page.name);
   const schemes = screenSchemes(screens);
-  for (const { page, picture, scheme } of result.approvedLooks ?? []) {
+  const adds = addsScreens(result);
+  for (const { page, picture, scheme, width, height } of result.approvedLooks ?? []) {
     if (!(await resolvePicture(deps, run, picture))) {
       errors.push(
         `approvedLooks: ${picture} is not a file attached to this task or its epic; name a picture from the Attachments section`,
       );
     }
-    if (!pages.includes(page)) {
+    if (!pages.includes(page) && !adds) {
       errors.push(`approvedLooks: ${page} is not a page of the project's screens (${pages.join(', ') || 'none'})`);
+    }
+    if ((width === undefined) !== (height === undefined)) {
+      errors.push(`approvedLooks: ${picture} gives a width or a height alone; give both, or neither`);
     }
     if (!scheme) {
       errors.push(`approvedLooks: ${picture} names no scheme; name the scheme it shows, one of: ${schemes.join(', ')}`);
     } else if (!schemes.includes(scheme)) {
       errors.push(`approvedLooks: ${scheme} is not a scheme of the project's screens (${schemes.join(', ')})`);
-    }
-  }
-  const pictured = new Set((await approvedLooks(run, deps, result.approvedLooks ?? [])).map((look) => look.page));
-  for (const { screen } of result.mockups ?? []) {
-    if (pictured.has(screen)) {
-      errors.push(`mockups: ${screen} has an approved picture, which is its mockup; send no mockup for it`);
     }
   }
   return errors;

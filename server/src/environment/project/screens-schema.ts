@@ -3,7 +3,13 @@ import Joi from 'joi';
 import type { ColorScheme } from '../../contract/documents/run-files';
 import type { DesignConfig, ScreensConfig } from '../image/manifest-types';
 
-export const DEFAULT_DESIGN: DesignConfig = { rules: 'DESIGN.md', approval: 'person', mockups: 'design/mockups/' };
+export const DEFAULT_DESIGN: DesignConfig = { rules: 'DESIGN.md', approval: 'person' };
+
+/** The sizes of a drawing of a screen that has no page yet, and of a page the screens lack. */
+export const DEFAULT_SIZES = [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+];
 
 /** A path inside the repository: relative, normalised and never leaving it. */
 export const repoPath = (key: string): Joi.StringSchema =>
@@ -65,5 +71,9 @@ export function resolvedDesign(
   design: Partial<DesignConfig> | undefined,
   screens: ScreensConfig | undefined,
 ): DesignConfig | undefined {
-  return design || screens ? { ...DEFAULT_DESIGN, ...design } : undefined;
+  if (!design && !screens) {
+    return undefined;
+  }
+  const { rules, approval } = { ...DEFAULT_DESIGN, ...design };
+  return { rules, approval };
 }

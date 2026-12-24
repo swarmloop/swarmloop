@@ -1,13 +1,13 @@
 import type { EnvironmentConfig } from '../../environment/image/manifest-types';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { Mechanism } from '../../agent-result/definitions/plan/mechanisms';
-import type { PlanMockup, PlanResult, planFor } from '../../agent-result/definitions/plan/plan';
-import type { RunImageView } from '../../contract/documents/run-files';
+import type { PlanResult, planFor } from '../../agent-result/definitions/plan/plan';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import type { Artifact } from '../contract/artifact';
 import type { ARTIFACTS } from '../contract/artifacts';
 import type { DesignRules } from '../shared/git-work/project-rules';
 import type { StarterExchange } from '../shared/starters/starter-exchange';
+import type { DrawnPicture } from './drawings/draw';
 import type { splitLimits } from './tasks';
 
 type Value<A> = A extends Artifact<infer T> ? T : never;
@@ -40,23 +40,20 @@ export interface PlanVisit {
   environment: EnvironmentConfig | undefined;
   /** The names of the pages the run's brief asks to check, from research; none when it asks for none. */
   checkPages: string[];
+  /** The pages the plan draws, and the page as it is now that each drawing starts from. */
+  drawing: { pages: string[]; baseline: { paths: string[]; failure: string | null } };
   /** The design rules of each repository that has them, by mount. */
   design: (DesignRules | null)[];
   /** The number of this plan visit as text, the round of its images. */
   round: string;
 }
 
-/** A mockup of a result that was written and rendered, with the pictures of it. */
-export interface DrawnMockup {
-  mockup: PlanMockup;
-  images: RunImageView[];
-}
-
 /** The answer of the first launch and what the later checks need from it. */
 export interface PlanLaunch {
+  /** The final result, with the drawings the visit kept on it. */
   result: PlanResult;
   check: (value: unknown) => string[] | Promise<string[]>;
   exchange: StarterExchange;
-  /** The mockups the last check drew, with their pictures; none for a project without screens. */
-  drawn: () => DrawnMockup[];
+  /** The latest picture of each page and state the checks drew, with its renders; none for a project without screens. */
+  drawn: () => DrawnPicture[];
 }

@@ -18,6 +18,8 @@ const browser = spawn(
   [
     '--headless=new',
     '--no-sandbox',
+    // Software WebGL is opt-in since Chromium 139, and a drawing's 3D scene needs it to get a context.
+    '--enable-unsafe-swiftshader',
     '--disable-dev-shm-usage',
     screen,
     `--remote-debugging-port=${inner}`,
