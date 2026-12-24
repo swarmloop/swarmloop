@@ -39,7 +39,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A job that only CI fails, on the same content the checks passed, is marked CI-only.
   A job that failed and then passes on the same code is flaky: the one flaky recorder stores it, shows it on the run and in its merge request, and never stops the run; a run of a backlog also sends one `flaky-check` event to the backlog's planner.
   The same rule covers a browser check of the checks step that fails and then passes on the same tree, recorded by the same recorder (never run again, never a return).
-  When CI never starts, the step looks again on a timer and then triggers it.
+  At each look that finds no CI run, the step asks the host why.
+  A conflict or a closed request ends the wait at once.
+  When CI never starts and the host names no cause, the step looks again on a timer and then triggers it.
   A run is done only when its merge requests are ready for review.
   A run writes only to the projects it changed, and whether a project has CI is decided in one place: the code host's answer (`CodeHost.ciEnabled`, each adapter by its own API, no third state).
   A host that cannot answer (no access, an outage) is the outage wait of rule 10: the task waits with a note that names the repository and the access the token lacks, never a guess.
