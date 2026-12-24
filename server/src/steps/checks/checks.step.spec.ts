@@ -440,6 +440,28 @@ describe('checks step', () => {
       }
     });
 
+    it('a checks visit that moves a conflicting run shows a rebase line from checks to implement and no CI line', async () => {
+      const { app, runs, clone, tree } = await targeted('PROJ-229');
+      try {
+        moveTarget(clone, 'README');
+        writeFileSync(join(tree, 'README'), 'edited here\n');
+        await app.get(PipelineService).step('checks', 'PROJ-229');
+        const run = (await runs.findRun('PROJ-229'))!;
+        const loops = await app.get(EventRepository).listLoops(run.id);
+        const edges = returns(run, loops, []);
+        expect(edges.map((edge) => edge.counter)).toEqual(['rebase']);
+        expect(edges[0]).toMatchObject({
+          counter: 'rebase',
+          count: 1,
+          from: 'checks',
+          to: 'implement',
+          words: 'The target branch moved and the run was rebased; the conflict went to implement',
+        });
+      } finally {
+        await app.close();
+      }
+    });
+
     it('runs the checks on a head that is only behind its target and merges into it', async () => {
       const { app, runs, clone, tree, check } = await targeted('PROJ-221');
       try {

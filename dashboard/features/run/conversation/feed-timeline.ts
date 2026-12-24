@@ -2,6 +2,7 @@ import type { FlowItem, FlowView } from '@contract/api';
 import type { ConversationView, PlanChatEntry, PlanRevision } from '@contract/backlog/plan-chat';
 import { type AgentTalk, type FeedEntry, isTalk, limitWaitSentence, plainText, waitsForPerson } from './words';
 import { relaunchLine } from '../status/relaunch-words';
+import { returnKey } from '../flow/return-words';
 
 /** One thing the conversation shows, with the time it happened. */
 type FeedRow =
@@ -48,7 +49,9 @@ export function feedTimeline(flow: FlowView, view: ConversationView, entries: Fe
       item,
     })),
     ...flow.returns.flatMap((edge): FeedRow[] =>
-      edge.words && edge.at ? [{ type: 'info', key: `return:${edge.counter}`, at: edge.at, sentence: edge.words }] : [],
+      edge.words && edge.at
+        ? [{ type: 'info', key: `return:${returnKey(edge)}`, at: edge.at, sentence: edge.words }]
+        : [],
     ),
     ...(flow.relaunches ?? []).map((relaunch): FeedRow => ({
       type: 'info',

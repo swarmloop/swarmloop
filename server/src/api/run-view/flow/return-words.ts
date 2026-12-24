@@ -27,8 +27,7 @@ function namesOf(counter: string, loop: LoopEventEntity, rows: CheckCommandView[
 /**
  * A return in plain words for a person, such as `Code review sent it back: requirements, quality`. Reviewers, check
  * commands and CI jobs are named, never shown as ids or command lines. A return that names none says the first line of
- * its reason instead, such as `CI sent it back: merge conflict: automatic rebase`. Undefined for a counter that is no
- * return.
+ * its reason instead, such as `CI sent it back: job test failed`. Undefined for a counter that is no return.
  */
 export function returnWords(counter: string, loop: LoopEventEntity, rows: CheckCommandView[]): string | undefined {
   const sender = SENDERS[counter];
@@ -36,4 +35,15 @@ export function returnWords(counter: string, loop: LoopEventEntity, rows: CheckC
   const names = [...new Set(namesOf(counter, loop, rows))];
   const cause = names.length > 0 ? names.join(', ') : shortLine(loop.reason.split('\n')[0] ?? '', REASON_CHARS);
   return cause ? `${sender} sent it back: ${cause}` : `${sender} sent it back`;
+}
+
+/**
+ * An automatic rebase in plain words: the target branch moved and the run was rebased, and the step the run went to when
+ * its row names one. A row with no step, or one that stayed at the step it started at, says only the rebase.
+ */
+export function rebaseWords(loop: LoopEventEntity): string {
+  const { from = 'pipeline', to } = readLoopDetail(loop.detail);
+  const base = 'The target branch moved and the run was rebased';
+  if (to === 'implement') return `${base}; the conflict went to implement`;
+  return to && to !== from ? `${base}; it went on to ${to}` : base;
 }

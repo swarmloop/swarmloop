@@ -2,6 +2,7 @@ import type { CheckCommandView, FlowView, StepView } from '@contract/api';
 import { pipelineStepOf } from '@contract/steps/steps';
 import { commandSummary, liveCommands, visitCommands } from '../../../check-commands';
 import { visitFacts } from '../../step-detail/data';
+import { newestFrom } from '@contract/reasons/newest-return';
 
 /**
  * The status of the step's chip on the board. `idle` is kept only for a step the open relaunch runs again: a chip
@@ -20,7 +21,7 @@ type ReturnEdge = FlowView['returns'][number];
 
 /** The return the step sent, only while its chip reads `returned`: a step that went on is not shown as returned. */
 function sentReturnOf(flow: FlowView, step: string, boardStatus: string | undefined): ReturnEdge | undefined {
-  return boardStatus === 'returned' ? flow.returns.find((edge) => edge.from === pipelineStepOf(step)) : undefined;
+  return boardStatus === 'returned' ? newestFrom(flow.returns, pipelineStepOf(step)) : undefined;
 }
 
 /**
@@ -32,7 +33,7 @@ function incomingReturnOf(flow: FlowView, step: string): ReturnEdge | undefined 
     return undefined;
   }
   return flow.returns
-    .filter((edge) => edge.words)
+    .filter((edge) => edge.words && edge.to === step)
     .sort((left, right) => (right.at ?? '').localeCompare(left.at ?? ''))[0];
 }
 
