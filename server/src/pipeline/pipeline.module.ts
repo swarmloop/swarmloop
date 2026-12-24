@@ -95,16 +95,9 @@ import { BacklogEvents } from './backlog/events';
 import { StopFacts } from './planner/stops/stop-facts';
 import { StopHolder } from './planner/stops/stop-holder';
 import { HeldTurn } from './planner/stops/held-turn';
-import { BacklogMerge } from './backlog/main/merge';
-import { BlockedParts } from './backlog/main/blocked-parts';
-import { EpicMainMoves } from './backlog/main/epic-main-moves';
-import { PersonBlockHold } from './backlog/main/person-block-hold';
-import { MainRebaseSend } from './backlog/main/rebase-send';
-import { MainEnvironmentTry, MainImageBuild } from './backlog/main/environment-try';
-import { MainWaitWake } from './backlog/main/wait-wake';
+import { backlogMainProviders } from './backlog/main/providers';
+import { MainImageBuild } from './backlog/main/environment-try';
 import { RedMainWait } from './backlog/main/red-main-wait';
-import { PartNeedsHold } from './subtasks/needs-hold';
-import { MainHeld } from './backlog/main/held';
 import { ServerStallWatch } from './housekeeping/server-stall-watch';
 import { BacklogScheduler } from './backlog/scheduling/scheduler';
 import { BacklogPassHealth } from './backlog/scheduling/pass-health';
@@ -241,16 +234,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     BacklogEvents,
     StopFacts,
     StopHolder,
-    BacklogMerge,
-    EpicMainMoves,
-    BlockedParts,
-    PersonBlockHold,
-    MainRebaseSend,
-    MainWaitWake,
-    MainEnvironmentTry,
-    RedMainWait,
-    PartNeedsHold,
-    MainHeld,
+    ...backlogMainProviders,
     OneActiveMilestone,
     EpicFiles,
     BacklogScheduler,

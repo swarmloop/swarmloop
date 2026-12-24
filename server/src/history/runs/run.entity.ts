@@ -18,6 +18,8 @@ export const KEPT_RUN_FIELDS = [
   'shellEdits',
   'requirementsMet',
   'requirementsTotal',
+  'checksMs',
+  'ciMs',
 ] as const;
 
 @Entity('runs')
@@ -108,6 +110,14 @@ export class RunEntity {
   /** Kept figure: the requirements of the run's brief. Null until the run merges and the figure is kept. */
   @Column({ name: 'requirements_total', type: 'integer', nullable: true })
   requirementsTotal!: number | null;
+
+  /** Kept figure: the time of the run's checks visits, added by the visit writer. */
+  @Column({ name: 'checks_ms', type: 'integer', default: 0 })
+  checksMs!: number;
+
+  /** Kept figure: the time of the run's pipeline visits, added by the visit writer. */
+  @Column({ name: 'ci_ms', type: 'integer', default: 0 })
+  ciMs!: number;
 
   /** Kept figure: the agents the run's visits ran on, added by the visit writer. The run's own agent is not among them unless a visit ran on it. */
   @Column({ type: 'jsonb', default: () => "'[]'" })
@@ -252,6 +262,10 @@ export class RunEntity {
   /** The flaky check the task fixes, as its flaky-check event names it. */
   @Column({ name: 'fixes_flaky', type: 'text', nullable: true })
   fixesFlaky!: string | null;
+
+  /** The repository whose checks the task tunes; null for any other task. */
+  @Column({ name: 'tunes_checks', type: 'text', nullable: true })
+  tunesChecks!: string | null;
 
   /** When the run reached done or failed. Null while it has not ended. */
   @Column({ name: 'ended_at', type: 'text', nullable: true })
