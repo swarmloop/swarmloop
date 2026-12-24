@@ -113,6 +113,8 @@ export interface LiveBacklog {
   turn?: BacklogTurnView;
   /** The items of the backlog's page that changed. */
   items?: BacklogItemsPart;
+  /** The names of the tasks the message offers or proposes, which the chat may not hold yet. */
+  names?: BacklogTaskName[];
   /** The backlog's entry of the list (by name), sent with its items, and the names in the list's order. */
   summaries?: ListChanges<BacklogSummary>;
 }

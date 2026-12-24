@@ -10,7 +10,7 @@ import {
   type BacklogTaskName,
   type BacklogView,
 } from '../../contract/backlog/backlog';
-import { isNamed, type ChatNamed } from '../../contract/backlog/chat-names';
+import type { ChatNamed } from '../../contract/backlog/chat-names';
 import type { BacklogItemsPart } from '../../contract/backlog/chat';
 import type { ListChanges } from '../../contract/views/list-changes';
 import type { SubtaskStatus } from '../../contract/steps/subtask';
@@ -290,21 +290,27 @@ export class BacklogQueries {
   async taskNames(name: string): Promise<BacklogTaskName[]> {
     const backlog = await this.backlogs.findBacklog(name);
     if (backlog === null) throw new NotFoundException(`no backlog ${name}`);
-    return this.namesOf(backlog.id as number, () => true);
+    const id = backlog.id as number;
+    const [milestones, tasks] = await Promise.all([this.backlogs.milestones(id), this.backlogs.tasks(id)]);
+    const numberOf = milestoneNumbers(milestones);
+    return tasks.map((task) => taskNameOf(task, numberOf));
   }
 
-  /** The names of the tasks with these slugs and of the tasks of these milestones, in plan order: what the planner chat names. */
-  chatNames(backlogId: number, named: ChatNamed): Promise<BacklogTaskName[]> {
-    return this.namesOf(backlogId, (task) => isNamed(task, named));
-  }
-
-  private async namesOf(backlogId: number, wanted: (task: BacklogTaskName) => boolean): Promise<BacklogTaskName[]> {
-    const [milestones, tasks] = await Promise.all([
-      this.backlogs.milestones(backlogId),
-      this.backlogs.tasks(backlogId),
+  /** The names of the tasks the chat names, by slug and by milestone, in plan order: it reads only those tasks. */
+  async chatNames(backlogId: number, named: ChatNamed): Promise<BacklogTaskName[]> {
+    const milestones = await this.backlogs.milestones(backlogId);
+    const ids = milestones.filter((item) => named.milestones.includes(item.number)).map((item) => item.id as number);
+    if (named.slugs.length === 0 && ids.length === 0) return [];
+    const [bySlug, byMilestone, order] = await Promise.all([
+      named.slugs.length > 0 ? this.taskReads(backlogId, { taskId: In(named.slugs) }) : { tasks: [] },
+      ids.length > 0 ? this.taskReads(backlogId, { milestoneId: In(ids) }) : { tasks: [] },
+      this.backlogs.taskSlugs(backlogId),
     ]);
     const numberOf = milestoneNumbers(milestones);
-    return tasks.map((task) => taskNameOf(task, numberOf)).filter(wanted);
+    const found = new Map(
+      [...bySlug.tasks, ...byMilestone.tasks].map((task) => [task.slug, taskNameOf(task, numberOf)]),
+    );
+    return order.flatMap((slug) => found.get(slug) ?? []);
   }
 
   /** The decisions of a backlog, oldest first: the list its folded section reads when it opens. */
@@ -345,14 +351,17 @@ export class BacklogQueries {
   private async build(backlog: StoredBacklog, shown: BacklogShown | null, phases?: PhaseTimes): Promise<BacklogView> {
     const id = backlog.id as number;
     const milestones = await this.backlogs.milestones(id);
-    const [{ tasks, runs }, slugs, requirements, decisions] = await timed(phases, 'tasks', () =>
+    // Every task record is read once: the read of all milestones already holds them, else a read of its own gives the requirements' tasks and the count.
+    const [{ tasks, runs }, stored, decisions, others] = await timed(phases, 'tasks', () =>
       Promise.all([
         this.shownReads(id, milestones, shown),
-        this.backlogs.taskSlugs(id),
-        this.requirementsOf(id, milestoneNumbers(milestones)),
+        this.backlogs.requirements(id),
         this.backlogs.decisions(id),
+        shown === 'all' ? null : this.backlogs.tasks(id),
       ]),
     );
+    const every = others ?? tasks;
+    const requirements = requirementViewsOf(stored, every, milestoneNumbers(milestones));
     const costs = await milestoneCosts(
       this.keptFigures,
       milestones.map((milestone) => milestone.id as number),
@@ -364,7 +373,7 @@ export class BacklogQueries {
       requirements,
       tasks,
       shown,
-      taskCount: slugs.length,
+      taskCount: every.length,
       statuses,
       decisions,
       costs,

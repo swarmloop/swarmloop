@@ -14,13 +14,26 @@ import type { BacklogSummaries } from '../../pipeline/backlog/summaries';
 import { timed } from '../../core/output/phase-times';
 import { Clock } from '../../core/clock';
 import { BacklogActions as ActionsToken } from '../../pipeline/backlog/actions/actions';
+import type { BacklogItemsPart } from '../../contract/backlog/chat';
 import { BacklogsController } from './backlogs.controller';
 
 const VIEW = { name: 'shop' };
+/** What a task write changed of the page: one row, its milestone and the action's event, no other task. */
+const PART = {
+  tasks: { changed: [{ slug: 'one', title: 'One' }], removed: [], order: ['one'] },
+  milestones: { changed: [{ number: 1 }], removed: [], order: ['1'] },
+  subtasks: {},
+  decisions: [],
+  decisionCount: 0,
+  events: [{ kind: 'action', facts: { action: 'change task', task: 'one' } }],
+  descriptions: [],
+  briefs: {},
+} as unknown as BacklogItemsPart;
 const SUMMARY = { name: 'shop', repositories: [], mergeMode: 'green', paused: false, milestones: [] };
 
 function controller() {
-  const answer = jest.fn().mockResolvedValue(VIEW);
+  const answer = jest.fn().mockResolvedValue(PART);
+  const view = jest.fn().mockResolvedValue(VIEW);
   const actions = {
     createBacklog: answer,
     runBacklog: answer,
@@ -46,7 +59,7 @@ function controller() {
   };
   const queries = {
     list: jest.fn().mockResolvedValue([SUMMARY]),
-    view: answer,
+    view,
     taskDetail: async (name: string, slug: string) => ({
       slug,
       revision: 1,
@@ -97,9 +110,17 @@ describe('BacklogsController', () => {
     ];
     for (const [call, args] of calls) {
       answer.mockClear();
-      expect(await call()).toBe(VIEW);
+      expect(await call()).toBe(PART);
       expect(answer).toHaveBeenCalledWith(...args);
     }
+  });
+
+  it('a task write answers with a BacklogItemsPart of what it changed', async () => {
+    const { controller: routes } = controller();
+    const part: BacklogItemsPart = await routes.changeTask('ada', 'shop', 'one', { title: 'One' });
+    expect(part.tasks.changed.map((task) => task.slug)).toEqual(['one']);
+    expect(part.events).toHaveLength(1);
+    expect(part).not.toHaveProperty('name');
   });
 
   it('answers the reads from the queries', async () => {

@@ -55,12 +55,19 @@ function withNames(held: BacklogTaskName[], tasks: BacklogItemsPart['tasks'], na
   return wanted.sort((first, second) => (place.get(first.slug) ?? 0) - (place.get(second.slug) ?? 0));
 }
 
+/** The names a chat holds with the given ones laid over them by slug, new ones last. */
+function withMessageNames(held: BacklogTaskName[], names: BacklogTaskName[]): BacklogTaskName[] {
+  const given = new Map(names.map((name) => [name.slug, name]));
+  const kept = held.map((name) => given.get(name.slug) ?? name);
+  return [...kept, ...names.filter((name) => !held.some((other) => other.slug === name.slug))];
+}
+
 /** The chat after a message, a turn or the items of a write: a message is kept once by its id, and a turn is the last turn. */
 export function applyChat(
   chat: BacklogChatView,
-  entry: Pick<LiveBacklog, 'message' | 'turn' | 'items'>,
+  entry: Pick<LiveBacklog, 'message' | 'turn' | 'items' | 'names'>,
 ): BacklogChatView {
-  const { message, turn, items } = entry;
+  const { message, turn, items, names } = entry;
   const messages = message
     ? chat.messages.some((held) => held.id === message.id)
       ? chat.messages.map((held) => (held.id === message.id ? message : held))
@@ -68,12 +75,13 @@ export function applyChat(
     : chat.messages;
   const events = items ? withEvents(chat.events, items.events) : chat.events;
   const named = chatNamed(events, messages);
+  const held = names ? withMessageNames(chat.tasks, names) : chat.tasks;
   return {
     ...chat,
     messages,
     lastTurn: turn ?? chat.lastTurn,
     events,
-    tasks: items ? withNames(chat.tasks, items.tasks, named) : chat.tasks.filter((name) => isNamed(name, named)),
+    tasks: items ? withNames(held, items.tasks, named) : held.filter((name) => isNamed(name, named)),
   };
 }
 

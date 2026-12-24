@@ -152,6 +152,17 @@ describe('applyChat', () => {
     expect(applyChat(before.chat, { items }).events).toHaveLength(50);
   });
 
+  it('lays the names a live message carries over the chat, so the task it offers shows with no other read', () => {
+    const offer = chatMessage({ id: 2, author: 'planner', text: 'Run it?', offers: [{ task: 'pay' }] });
+    const pay = taskName({ slug: 'pay', title: 'Pay' });
+
+    const once = applyChat(before.chat, { message: offer, names: [pay] });
+
+    expect(once.tasks).toEqual([pay]);
+    expect(applyChat(once, { message: offer, names: [pay] })).toEqual(once);
+    expect(applyChat(once, { message: offer }).tasks).toEqual(once.tasks);
+  });
+
   it('keeps a message once by its id, and the last turn', () => {
     const turn = { status: 'done' as const, reason: '', nextTryAt: null };
     const answer = chatMessage({ id: 2, author: 'planner', text: 'Done' });

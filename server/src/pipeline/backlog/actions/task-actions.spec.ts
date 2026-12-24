@@ -315,10 +315,13 @@ describe('task actions', () => {
   it('deletes the run of a task that has not started, with its dependency rows', () =>
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [task('base'), task('next', { depends: ['base'] })]);
-      await harness.actions.deleteTask('ada', 'shop', 'base');
+      const part = await harness.actions.deleteTask('ada', 'shop', 'base');
 
       expect(await harness.query('SELECT task_id FROM runs')).toEqual([{ task_id: 'next' }]);
       expect(await harness.query('SELECT COUNT(*) AS n FROM run_dependencies')).toEqual([{ n: 0 }]);
+      // The task that waited for it is answered as a changed row, which waits for nothing now.
+      expect(part.tasks.removed).toEqual(['base']);
+      expect(part.tasks.changed.map((row) => [row.slug, row.waitsFor])).toEqual([['next', null]]);
     }));
 
   it('skips a task that has not started by marking its run done with SKIPPED, and does not stop anything', () =>
