@@ -118,10 +118,9 @@ One approach for every test, whoever writes it:
 ## Checks and CI
 
 - Before handing over a change, run `bash scripts/autofix.sh origin/main` from the repository root once.
-  It runs ESLint's fixers, the strict lint of changed files and Prettier on the files you changed, in seconds.
-  It exits 1 after it changed a file; an exit 1 that only reports its own applied fixes needs no second run.
+  It applies ESLint's fixers and Prettier to the files you changed, in seconds; do not run it again after its own fixes.
   A lint error it cannot fix is yours to fix, and after fixing it by hand you run it once more.
-  The checks step runs the same strict lint of the changed files (`scripts/lint-changed.sh`), and a lint error there costs a whole round.
+  The checks step runs the strict lint of the changed files (`scripts/lint-changed.sh`), and a lint error there costs a whole round.
 - Before handing over a change, run the spec files you changed and, for each source file you changed, the specs whose names start with its name without the extension, with `npm test --prefix server -- <spec paths>` and `npm test --prefix dashboard -- <spec paths>`, until they pass.
   When the change touches `server/` or `skills/`, run the golden specs once before handing over, with `npm test --prefix server -- golden`.
   The golden specs record the main flows, so they catch a changed flow that the specs of the file miss.

@@ -119,5 +119,9 @@ Only CI runs eslint over the whole repository, the strict config over the whole 
 The one exception is swarmloop's own `.swarmloop.json`: its browser check runs the dashboard's Playwright tests (`npm run test:browser --prefix dashboard`) on the renderer when a change touches `dashboard/` or `server/src/contract`, so their failure returns to implement at checks.
 The Playwright config records a trace for a failing test, and only for one that fails, under `dashboard/test-results/`, the check's artifacts folder, so the trace is kept with the check's files and a flaky failure can be read; CI runs every test in full on a pull request into the default branch and on a push to it, and on a pull request into another branch only the related server specs ([tests, CI and releases](tests-ci-and-releases.md)).
 Before handing over, the implement agent runs only the spec files of the files it changed, and runs a test again only after an edit or after it was red.
-It leaves the project's check commands to the checks step that runs right after, except a command that came back red, run again until it passes, and what the project's own rules ask for before a hand-over, run once.
+It may run a type check while it edits, to find what a change broke, but not as a last check before the hand-over.
+It gives a long command its time, up to 10 minutes, and waits for it in the foreground, never in a loop of `sleep` or `pgrep`.
+It leaves the project's check commands (lint, types, builds and the checks of `.swarmloop.json`) to the checks step that runs right after, except a command that came back red, run again until it passes, and what the project's own rules ask for before a hand-over, run once.
+The project's formatter, the fixer the project's rules name, is one case of that last exception.
+The checks step and CI run the strict lint of the changed files.
 The tests therefore run in full on the code host's runners, once for a pull request into the default branch, not on the machine that runs the agents.

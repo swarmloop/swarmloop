@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
-const scripts = ['autofix.sh', 'changed-files.sh', 'lint-changed.sh'];
+const scripts = ['autofix.sh', 'changed-files.sh'];
 
 function git(cwd, ...args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8' });
@@ -38,8 +38,7 @@ function makeRepo() {
   for (const script of scripts) {
     copyFileSync(join(scriptsDir, script), join(root, 'scripts', script));
   }
-  // The linter itself is covered by check-worktree.test.mjs; here it is a script that finds nothing
-  // and, when LINT_RECORD names a file, appends its arguments to it, one call per line.
+  // The strict lint is not part of the fixer; this script only records a call so that a test can prove there is none.
   writeFile(
     root,
     'scripts/lint-added-lines.mjs',
@@ -56,8 +55,9 @@ function makeRepo() {
   return { root, base };
 }
 
-// Replaces npx with a stub that records its arguments. A prettier call appends a line to REWRITE_FILE,
-// then exits 2 when FIXER_FAILS is set.
+// Replaces npx with a stub that records its arguments. A prettier call writes a fixed formatted content to
+// REWRITE_FILE, so a second run changes nothing, and exits 2 when FIXER_FAILS is set.
+// An eslint call exits 1 when ESLINT_FAILS is set, as eslint does on an error it cannot fix.
 function stubNpx() {
   const dir = mkdtempSync(join(tmpdir(), 'npx-stub-'));
   const record = join(dir, 'npx-calls.txt');
@@ -67,10 +67,13 @@ function stubNpx() {
       '#!/usr/bin/env bash',
       `printf '%s\\n' "$*" >> "${record}"`,
       'if [[ "$*" == *prettier* && -n "${REWRITE_FILE:-}" ]]; then',
-      `  printf 'formatted\\n' >> "$REWRITE_FILE"`,
+      `  printf 'formatted\\n' > "$REWRITE_FILE"`,
       'fi',
       'if [[ "$*" == *prettier* && -n "${FIXER_FAILS:-}" ]]; then',
       '  exit 2',
+      'fi',
+      'if [[ "$*" == *eslint* && -n "${ESLINT_FAILS:-}" ]]; then',
+      '  exit 1',
       'fi',
       '',
     ].join('\n'),
@@ -97,99 +100,62 @@ test('exits 0 without calling a fixer when no file changed', () => {
   assert.throws(() => readFileSync(stub.record, 'utf8'), { code: 'ENOENT' });
 });
 
-test('exits 1 and prints the diff when a fixer changes a changed file', () => {
+test('exits 0 and leaves the changed file fixed after its own fixes', () => {
   const { root, base } = makeRepo();
   changeAndCommit(root, { 'a.ts': 'export const a = 2;\n' });
   const stub = stubNpx();
 
   const result = runAutofix(root, base, stub, { REWRITE_FILE: 'a.ts' });
 
-  assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stdout, /autofix: apply this diff exactly as it is/);
-  assert.match(result.stdout, /^\+formatted$/m);
-  assert.match(readFileSync(stub.record, 'utf8'), /prettier@3 --write --ignore-unknown a\.ts/);
-});
-
-test('exits 0 when the fixers change nothing', () => {
-  const { root, base } = makeRepo();
-  changeAndCommit(root, { 'a.ts': 'export const a = 2;\n' });
-  const stub = stubNpx();
-
-  const result = runAutofix(root, base, stub);
-
   assert.equal(result.status, 0, result.stderr);
-  assert.match(readFileSync(stub.record, 'utf8'), /prettier@3/);
-});
-
-test('prints the diff and exits 1 when a fixer fails after changing a file', () => {
-  const { root, base } = makeRepo();
-  changeAndCommit(root, { 'a.ts': 'export const a = 2;\n' });
-  const stub = stubNpx();
-
-  const result = runAutofix(root, base, stub, { REWRITE_FILE: 'a.ts', FIXER_FAILS: '1' });
-
-  assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stdout, /^\+formatted$/m);
-});
-
-test('exits 0 when the fixers leave uncommitted changes alone', () => {
-  const { root, base } = makeRepo();
-  changeAndCommit(root, { 'a.ts': 'export const a = 2;\n' });
-  writeFile(root, 'a.ts', 'export const a = 3;\n');
-  const stub = stubNpx();
-
-  const result = runAutofix(root, base, stub);
-
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(readFileSync(stub.record, 'utf8'), /prettier@3/);
-  assert.doesNotMatch(result.stdout, /autofix: apply this diff/);
-  assert.doesNotMatch(result.stdout, /^\+export const a = 3;$/m);
-});
-
-test('exits 1 and prints only the fixer change on uncommitted changes', () => {
-  const { root, base } = makeRepo();
-  changeAndCommit(root, { 'a.ts': 'export const a = 2;\n' });
-  writeFile(root, 'a.ts', 'export const a = 3;\n');
-  const stub = stubNpx();
-
-  const result = runAutofix(root, base, stub, { REWRITE_FILE: 'a.ts' });
-
-  assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stdout, /autofix: apply this diff exactly as it is/);
-  assert.match(result.stdout, /^\+formatted$/m);
-  assert.doesNotMatch(result.stdout, /^\+export const a = 3;$/m);
-});
-
-test('lints, formats and reports a fix to a new file that is not committed', () => {
-  const { root, base } = makeRepo();
-  writeFile(root, 'b.ts', 'export const b = 1;\n');
-  const stub = stubNpx();
-  const lintRecord = join(mkdtempSync(join(tmpdir(), 'lint-record-')), 'lint-calls.txt');
-
-  const result = runAutofix(root, base, stub, { REWRITE_FILE: 'b.ts', LINT_RECORD: lintRecord });
-
-  assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stdout, /autofix: apply this diff exactly as it is/);
-  assert.match(result.stdout, /^\+formatted$/m);
+  assert.equal(readFileSync(join(root, 'a.ts'), 'utf8'), 'formatted\n');
   const npxCalls = readFileSync(stub.record, 'utf8');
-  assert.match(npxCalls, /eslint --fix b\.ts/);
-  assert.match(npxCalls, /prettier@3 --write --ignore-unknown b\.ts/);
-  assert.match(readFileSync(lintRecord, 'utf8'), /--fix \S+ b\.ts/);
+  assert.match(npxCalls, /eslint --fix a\.ts/);
+  assert.match(npxCalls, /prettier@3 --write --ignore-unknown a\.ts/);
+  assert.doesNotMatch(result.stdout, /autofix: apply this diff/);
 });
 
-test('exits 0 when the fixers leave a new file that is not committed alone', () => {
+test('fixes an uncommitted change and a new file that is not committed', () => {
   const { root, base } = makeRepo();
+  changeAndCommit(root, { 'a.ts': 'export const a = 2;\n' });
+  writeFile(root, 'a.ts', 'export const a = 3;\n');
   writeFile(root, 'b.ts', 'export const b = 1;\n');
   const stub = stubNpx();
 
   const result = runAutofix(root, base, stub);
 
   assert.equal(result.status, 0, result.stderr);
-  assert.match(readFileSync(stub.record, 'utf8'), /prettier@3 --write --ignore-unknown b\.ts/);
-  assert.doesNotMatch(result.stdout, /autofix: apply this diff/);
+  const npxCalls = readFileSync(stub.record, 'utf8');
+  assert.match(npxCalls, /eslint --fix a\.ts b\.ts/);
+  assert.match(npxCalls, /prettier@3 --write --ignore-unknown a\.ts b\.ts/);
 });
 
-test('exits with the fixer status when a failing fixer changes nothing', () => {
+test('a second run exits 0 and changes nothing', () => {
+  const { root, base } = makeRepo();
+  changeAndCommit(root, { 'a.ts': 'export const a = 2;\n' });
+  const stub = stubNpx();
+
+  runAutofix(root, base, stub, { REWRITE_FILE: 'a.ts' });
+  const afterFirst = readFileSync(join(root, 'a.ts'), 'utf8');
+  const second = runAutofix(root, base, stub, { REWRITE_FILE: 'a.ts' });
+
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(readFileSync(join(root, 'a.ts'), 'utf8'), afterFirst);
+});
+
+test('exits non-zero on an error eslint cannot fix and still runs Prettier', () => {
+  const { root, base } = makeRepo();
+  changeAndCommit(root, { 'a.ts': 'export const a = 2;\n' });
+  const stub = stubNpx();
+
+  const result = runAutofix(root, base, stub, { ESLINT_FAILS: '1', REWRITE_FILE: 'a.ts' });
+
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(readFileSync(stub.record, 'utf8'), /prettier@3 --write --ignore-unknown a\.ts/);
+  assert.equal(readFileSync(join(root, 'a.ts'), 'utf8'), 'formatted\n');
+});
+
+test('exits with the status of a fixer that fails', () => {
   const { root, base } = makeRepo();
   changeAndCommit(root, { 'a.ts': 'export const a = 2;\n' });
   const stub = stubNpx();
@@ -197,5 +163,20 @@ test('exits with the fixer status when a failing fixer changes nothing', () => {
   const result = runAutofix(root, base, stub, { FIXER_FAILS: '1' });
 
   assert.equal(result.status, 2, result.stderr);
-  assert.doesNotMatch(result.stdout, /autofix: apply this diff/);
+});
+
+test('passes no file the change did not touch to a fixer and never calls the strict lint', () => {
+  const { root, base } = makeRepo();
+  changeAndCommit(root, { 'b.ts': 'export const b = 1;\n' });
+  const stub = stubNpx();
+  const lintRecord = join(mkdtempSync(join(tmpdir(), 'lint-record-')), 'lint-calls.txt');
+
+  const result = runAutofix(root, base, stub, { REWRITE_FILE: 'b.ts', LINT_RECORD: lintRecord });
+
+  assert.equal(result.status, 0, result.stderr);
+  const npxCalls = readFileSync(stub.record, 'utf8');
+  assert.doesNotMatch(npxCalls, /a\.ts/);
+  assert.match(npxCalls, /eslint --fix b\.ts/);
+  assert.equal(readFileSync(join(root, 'a.ts'), 'utf8'), 'export const a = 1;\n');
+  assert.throws(() => readFileSync(lintRecord, 'utf8'), { code: 'ENOENT' });
 });

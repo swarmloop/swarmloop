@@ -132,7 +132,7 @@ describe('implement step', () => {
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
     expect(input.mode).toBe('agent');
     expect(input.model).toBe('grok-4.7');
-    expect(input.timeLimitMs).toBe(30 * 60 * 1000);
+    expect(input.timeLimitMs).toBe(90 * 60 * 1000);
     expect(input.mounts.map((mount) => mount.containerPath)).toEqual(['/work/billing-api']);
     expect(input.allowHosts).toContain('registry.npmjs.org');
     expect(input.prompt).toContain('"decision": "approve"');
