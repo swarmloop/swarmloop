@@ -9,6 +9,9 @@ import { RunRepository } from '../runs/run.repository';
 import { StepStatEntity } from '../stats/step-stat.entity';
 import { waitsOfRuns } from '../waits/wait-stretches';
 
+/** A timed estimate whose end moved by less than this is no change. */
+const ETA_MOVE_MS = 60_000;
+
 /** The run columns an estimate is worked out from. */
 export type EtaRun = StoredStateColumns &
   Pick<RunEntity, 'id' | 'key' | 'status' | 'currentStep' | 'stepStartedAt' | 'parentRunId' | 'epicAt' | 'eta'>;
@@ -34,6 +37,25 @@ export function storedEta(column: string | null, now: number): RunEta | undefine
   } catch {
     return undefined;
   }
+}
+
+/** The kind of an estimate: none, timed, or the reason it has no time. */
+function etaKind(eta: RunEta | null): string {
+  if (eta === null) return 'none';
+  return eta.doneAt === null ? eta.why : 'timed';
+}
+
+/** Whether `eta` is the estimate the column stores, or one of the same kind whose end moved by less than a minute. Unreadable text is never the same. */
+function sameAsStored(column: string | null, eta: RunEta | null): boolean {
+  let stored: RunEta | null;
+  try {
+    stored = column === null ? null : (JSON.parse(column) as RunEta);
+  } catch {
+    return false;
+  }
+  if (etaKind(stored) !== etaKind(eta)) return false;
+  if (stored === null || eta === null || stored.doneAt === null || eta.doneAt === null) return true;
+  return Math.abs(Date.parse(eta.doneAt) - Date.parse(stored.doneAt)) < ETA_MOVE_MS;
 }
 
 /**
@@ -76,13 +98,14 @@ export class RunEtaStore {
   }
 
   /**
-   * Stores the estimate, or null for a run that has none, when it differs from the one stored, and tells the live side.
-   * Resolves true when it wrote the estimate, false when the stored one was already the same.
+   * Stores the estimate, or null for a run that has none, and tells the live side, only when its kind differs from the
+   * stored one or its end moved by a minute or more. Resolves true when it wrote the estimate, false when it kept the stored one.
    */
   async keep(run: Pick<EtaRun, 'id' | 'key' | 'eta'>, eta: RunEta | null): Promise<boolean> {
-    const text = eta === null ? null : JSON.stringify(eta);
-    if (text === run.eta) return false;
-    await this.dataSource.getRepository(RunEntity).update({ id: run.id }, { eta: text });
+    if (sameAsStored(run.eta, eta)) return false;
+    await this.dataSource
+      .getRepository(RunEntity)
+      .update({ id: run.id }, { eta: eta === null ? null : JSON.stringify(eta) });
     this.runs.notify(run.key, ['eta']);
     return true;
   }

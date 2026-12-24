@@ -24,10 +24,6 @@
         "durationMs": 50400000,
         "usd": 0.42
       },
-      "eta": {
-        "doneAt": "2026-01-01T02:45:42.857Z",
-        "leftMs": 0
-      },
       "key": "PROJ-810",
       "lastPassFailure": null,
       "name": "Line 0 of epic: change the field and prove it.",

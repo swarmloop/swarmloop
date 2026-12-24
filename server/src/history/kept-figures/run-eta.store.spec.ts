@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm';
-import { TAKES_LONGER, WAITS_FOR_YOU } from '../../contract/views/eta';
+import { HELD_BY_PLANNER, TAKES_LONGER, WAITS_FOR_YOU } from '../../contract/views/eta';
 import { LiveHub } from '../../live/live.hub';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunEntity } from '../runs/run.entity';
@@ -94,6 +94,68 @@ describe('RunEtaStore', () => {
         expect([wrote, again]).toEqual([true, false]);
         expect(first.run.eta).toBe(JSON.stringify(eta));
         expect(notices).toEqual([{ key: 'run-1', columns: ['eta'] }]);
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('writes a timed estimate only once its end moved by a minute', async () => {
+      const { db, run, store, notices } = await setup();
+      try {
+        const eta = { leftMs: 60_000, doneAt: T(31) };
+        await store.keep(run, eta);
+        notices.length = 0;
+        const later = (ms: number) => ({ leftMs: 60_000, doneAt: new Date(Date.parse(eta.doneAt) + ms).toISOString() });
+
+        const near = await store.keep((await store.factsOf(run.id))!.run, later(59_999));
+        const row = (await store.factsOf(run.id))!.run.eta;
+        const nearEarlier = await store.keep((await store.factsOf(run.id))!.run, later(-59_999));
+        const far = await store.keep((await store.factsOf(run.id))!.run, later(60_000));
+
+        expect([near, nearEarlier, far]).toEqual([false, false, true]);
+        expect(row).toBe(JSON.stringify(eta));
+        expect((await store.factsOf(run.id))!.run.eta).toBe(JSON.stringify(later(60_000)));
+        expect(notices).toEqual([{ key: 'run-1', columns: ['eta'] }]);
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('writes when the kind of the estimate changes, and nothing when none stays none', async () => {
+      const { db, run, store, notices } = await setup();
+      try {
+        const timed = { leftMs: 60_000, doneAt: T(31) };
+        const kept = async (eta: Parameters<typeof store.keep>[1]) =>
+          store.keep((await store.factsOf(run.id))!.run, eta);
+
+        const results = [
+          await kept(null),
+          await kept(timed),
+          await kept(TAKES_LONGER),
+          await kept(WAITS_FOR_YOU),
+          await kept(HELD_BY_PLANNER),
+          await kept(null),
+          await kept(timed),
+          await kept(null),
+        ];
+
+        expect(results).toEqual([false, true, true, true, true, true, true, true]);
+        expect(notices).toHaveLength(7);
+        expect((await store.factsOf(run.id))!.run.eta).toBeNull();
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('replaces stored text that cannot be read', async () => {
+      const { db, source, run, store } = await setup();
+      try {
+        await source.getRepository(RunEntity).update({ id: run.id }, { eta: '{not json' });
+
+        const wrote = await store.keep((await store.factsOf(run.id))!.run, null);
+
+        expect(wrote).toBe(true);
+        expect((await store.factsOf(run.id))!.run.eta).toBeNull();
       } finally {
         await db.close();
       }
