@@ -15,10 +15,10 @@ Rule 8.
    A question the planner approves is answered by the top planner (the backlog planner, or the run's planner without a backlog) and never reaches the person.
    A question that names no approver is as above.
    The same words over other images are a new question; the run waits on its open question as any run that asks does, with no state or wait of its own.
-   A mockup's OK is such a question.
+   A picture's OK is such a question.
 6. A question its planner may not be asked again (the door refuses the planner's turn on the same input) goes up as itself, as the planner's own escalation.
    Its answer comes back to the step that asked, never to `plan`.
 
-A person is asked only for spending, a mockup OK that the person approves, and what a planner passed on with its reason.
+A person is asked only for spending, a picture OK that the person approves, and what a planner passed on with its reason.
 A run that cannot go on is held by the nearest planner, and a person holds it only after a pass-on (rule 24 of ARCHITECTURE.md).
 A part's questions, hand-backs and `PIPELINE_UNFIXED` still go up the one question chain of rule 8, not through a stop.

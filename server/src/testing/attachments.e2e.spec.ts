@@ -149,7 +149,7 @@ describe('files with a message or a new run', () => {
     return epic;
   }
 
-  it("a part of an epic sees its epic's attachments and approved mockup, read only, and its prompt says where", async () => {
+  it("a part of an epic sees its epic's attachments and approved picture, read only, and its prompt says where", async () => {
     const epic = await epicWithFiles();
     const part = await flow.app.app.get(RunRepository).openSubtask(`${KEY}-a`, epic.id, 'a');
 

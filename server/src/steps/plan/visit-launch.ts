@@ -11,24 +11,24 @@ import { askedAgain, type AnsweredQuestion } from '../shared/questions/question-
 import { CONTRACT_KIND } from '../../contract/steps/subtask';
 import { requirementsSection } from '../shared/planning/coverage-correction';
 import type { Requirement } from '../../contract/documents/requirement-list';
-import { completePlan, type PlanResult } from '../../agent-result/definitions/plan/plan';
+import { completePlan, type PlanDrawing, type PlanResult } from '../../agent-result/definitions/plan/plan';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import { planErrors } from '../shared/planning/answer-checks/plan-errors';
 import { StarterExchange } from '../shared/starters/starter-exchange';
-import type { ScreenCapture } from '../shared/screens/screen-capture';
-import { looksErrors, type LooksDeps } from './mockups/approved-image';
-import { drawMockups, mockupRender } from './mockups/draw';
-import { checkedPageLines, mockupPromptLines } from './mockups/prompt-lines';
+import { looksErrors, type LooksDeps } from './drawings/approved-image';
+import { drawingErrors, drawPictures, latestDrawings, type DrawingRender, type DrawnPicture } from './drawings/draw';
+import { seeRenders } from './drawings/see-renders';
+import { checkedPageLines, drawingPromptLines } from './drawings/prompt-lines';
+import { drawingRender, type DrawingDeps } from './drawings/visit-pictures';
 import { planContinue, planFollowUp } from './plan.prompts';
 import { finished } from './messages';
-import type { DrawnMockup, PlanLaunch, PlanReads, PlanVisit } from './visit-state';
+import type { PlanLaunch, PlanReads, PlanVisit } from './visit-state';
 
 /** What the plan step lends to the launch of a visit. */
-export interface PlanLaunchDeps {
+export interface PlanLaunchDeps extends DrawingDeps {
   env: SwarmloopEnv;
   clock: Clock;
   step: StepName;
-  capture: ScreenCapture;
   parentDocument: (run: RunEntity, kind: string) => Promise<string | null>;
   answeredQuestions: (run: RunEntity, answers: string) => Promise<AnsweredQuestion[]>;
   looks: LooksDeps;
@@ -57,6 +57,7 @@ function promptsOf(
     environment,
     checkPages,
     design,
+    drawing,
   } = visit;
   const agents = plannerAgentsSection(deps.env, ctx.opened.run, limits.maySplit);
   const fullFor = (target: string, chatReceived: string | null, resumed = false): string =>
@@ -66,7 +67,7 @@ function promptsOf(
         rules: projectRules(names, mounts, target, resumed, design),
         screens: Boolean(environment),
       }),
-      ...mockupPromptLines(environment),
+      ...drawingPromptLines({ environment, pages: drawing.pages, baseline: drawing.baseline }),
       ...checkedPageLines(environment, checkPages),
       resultPromptFor(asked, chatReceived),
     ].join('\n\n');
@@ -87,7 +88,7 @@ function promptsOf(
   };
 }
 
-/** Launches the plan agent and reads its result. */
+/** Launches the plan agent, shows the agent its renders and reads its result. */
 export async function launchPlan(
   deps: PlanLaunchDeps,
   requirements: string,
@@ -101,7 +102,10 @@ export async function launchPlan(
   const contract = subtask ? await deps.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
   // A question the person answered before is not asked again: the agent is told the answer.
   const record = await deps.answeredQuestions(ctx.opened.run, reads.answers);
-  let made: DrawnMockup[] = [];
+  const render = drawingRender(deps, ctx, visit);
+  // The pictures the last accepted check drew, and the latest picture of each page and state across the checks.
+  let current: DrawnPicture[] = [];
+  let kept: DrawnPicture[] = [];
   const check = async (value: unknown): Promise<string[]> => {
     const read = completePlan(value as Partial<PlanResult>);
     const errors = [
@@ -109,35 +113,62 @@ export async function launchPlan(
       ...exchange.check(ctx.opened.run, read, contract),
       ...(subtask ? [] : askedAgain(read.questions, record, deps.step)),
       ...(await looksErrors(read, ctx.opened.run, deps.looks, visit.environment?.screens)),
+      ...drawingErrors(read, visit.drawing.pages),
     ];
-    // A page that fails to render goes back to the agent, so it redraws in the same launch.
     if (errors.length > 0) return errors;
-    const drew = await drawn(deps, ctx, visit, read);
-    made = drew.drawn;
-    return drew.errors;
+    const drew = await drawnOf(render, read.drawings ?? []);
+    // A drawing that fails to render goes back to the agent, so it redraws in the same launch.
+    if (drew.errors.length > 0) return drew.errors;
+    current = drew.drawn;
+    kept = latestPictures([...kept, ...drew.drawn]);
+    return [];
   };
+  const options = { mounts: visit.mounts, continuePrompt: planContinue(), result: visit.asked, check };
   const first = await ctx.launch({
+    ...options,
     prompt: prompts.first,
     briefFor: prompts.briefFor,
-    mounts: visit.mounts,
-    continuePrompt: planContinue(),
     briefing: { continued: visit.session.goesOn },
-    result: visit.asked,
-    check,
   });
-  return { result: completePlan(first.resultValue as Partial<PlanResult>), check, exchange, drawn: () => made };
+  const seen = await seeRenders({
+    key: ctx.opened.run.key,
+    value: { drawn: current, value: first.resultValue },
+    redraw: async (message) => {
+      const again = await ctx.launch({
+        ...options,
+        prompt: `${message}\n\n${resultPromptFor(visit.asked, null)}`,
+        briefFor: (other) => `${prompts.briefFor(other)}\n\n${message}`,
+      });
+      return { drawn: current, value: again.resultValue };
+    },
+  });
+  // The drawings the stored plan result holds for the pages this visit draws stay, so an OK in a later visit keeps them.
+  const carried = (reads.planned?.drawings ?? []).filter((drawing) => visit.drawing.pages.includes(drawing.page));
+  const result = withDrawings(
+    completePlan(seen.value as Partial<PlanResult>),
+    latestDrawings([...carried, ...kept.map((picture) => picture.drawing)]),
+  );
+  return { result, check, exchange, drawn: () => kept };
 }
 
-/** The mockups a result draws and the error lines of those that failed; none for a project without screens or a result without mockups. */
-async function drawn(
-  deps: PlanLaunchDeps,
-  ctx: ModelStepContext,
-  visit: PlanVisit,
-  read: PlanResult,
-): Promise<{ drawn: DrawnMockup[]; errors: string[] }> {
-  const render = mockupRender(deps.capture, ctx, visit);
-  if (!render || !read.mockups?.length) return { drawn: [], errors: [] };
-  return drawMockups(render, read.mockups);
+/** The pictures of the render's drawings, or none for a project without screens. */
+async function drawnOf(
+  render: DrawingRender | null,
+  drawings: PlanDrawing[],
+): Promise<{ drawn: DrawnPicture[]; errors: string[] }> {
+  return render ? drawPictures(render, drawings) : { drawn: [], errors: [] };
+}
+
+/** The latest picture of each page and state, in the order of their last drawing: a later one replaces an earlier one. */
+function latestPictures(pictures: DrawnPicture[]): DrawnPicture[] {
+  return latestDrawings(pictures.map((picture) => picture.drawing)).flatMap((drawing) =>
+    pictures.filter((picture) => picture.drawing === drawing).slice(-1),
+  );
+}
+
+/** The result with the drawings a visit kept set on it; no key when it kept none, so the stored result has none. */
+export function withDrawings(result: PlanResult, drawings: PlanDrawing[] | undefined): PlanResult {
+  return drawings?.length ? { ...result, drawings } : result;
 }
 
 /**

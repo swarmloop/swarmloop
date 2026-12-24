@@ -3,21 +3,17 @@ import { join } from 'path';
 import { crc32, deflateSync } from 'zlib';
 import type { AppConfig } from '../../config/env/env';
 import { fileRoute, type ColorScheme, type RunImageView } from '../../contract/documents/run-files';
-import { screenSchemes } from '../../environment/project/screens-schema';
+import { DEFAULT_SIZES, screenSchemes } from '../../environment/project/screens-schema';
 import { imagesDir } from '../../history/files/run-paths';
+import type { EnvironmentConfig } from '../../environment/image/manifest-types';
 import type {
   CapturePagesInput,
   CaptureResult,
-  RenderMockupInput,
+  RenderDrawingInput,
   ScreenCapture,
 } from '../../steps/shared/screens/screen-capture';
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const DEFAULT_SIZES = [
-  { width: 1440, height: 900 },
-  { width: 390, height: 844 },
-];
-
 function chunk(type: string, data: Buffer): Buffer {
   const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
   const head = Buffer.alloc(4);
@@ -48,7 +44,7 @@ function pngOf(width: number, height: number): Buffer {
 /** Writes small PNGs where the real renderer would, and records the calls it got. */
 export class FakeScreenCapture implements ScreenCapture {
   readonly pageCalls: CapturePagesInput[] = [];
-  readonly mockupCalls: RenderMockupInput[] = [];
+  readonly drawingCalls: RenderDrawingInput[] = [];
   /** A log that makes the next captures fail, or null. */
   failWith: string | null = null;
 
@@ -64,15 +60,21 @@ export class FakeScreenCapture implements ScreenCapture {
     return Promise.resolve(this.write(input, 'screenshot', '', wanted));
   }
 
-  renderMockup(input: RenderMockupInput): Promise<CaptureResult> {
-    this.mockupCalls.push(input);
-    const page = input.environment.screens?.pages.find((candidate) => candidate.name === input.screen);
-    const schemes = screenSchemes(input.environment.screens);
-    const sizes = (page?.sizes ?? DEFAULT_SIZES).flatMap((size) =>
-      schemes.map((scheme) => ({ screen: input.screen, ...size, scheme })),
-    );
-    const prefix = `${input.kind}-`;
-    return Promise.resolve(this.write(input, input.kind, prefix, sizes));
+  renderDrawing(input: RenderDrawingInput): Promise<CaptureResult> {
+    this.drawingCalls.push(input);
+    const sizes = this.sizesOf(input.environment, input.page, input.name);
+    return Promise.resolve(this.write(input, 'drawing', 'drawing-', sizes));
+  }
+
+  /** Each size of the page, or the default sizes, in each scheme of the screens, for an image named `screen`. */
+  private sizesOf(
+    environment: EnvironmentConfig,
+    page: string,
+    screen: string,
+  ): { screen: string; width: number; height: number; scheme: ColorScheme }[] {
+    const sizes = environment.screens?.pages.find((candidate) => candidate.name === page)?.sizes ?? DEFAULT_SIZES;
+    const schemes = screenSchemes(environment.screens);
+    return sizes.flatMap((size) => schemes.map((scheme) => ({ screen, ...size, scheme })));
   }
 
   private write(

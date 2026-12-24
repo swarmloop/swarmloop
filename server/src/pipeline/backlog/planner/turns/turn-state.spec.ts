@@ -9,7 +9,10 @@ type Harness = Awaited<ReturnType<typeof plannerFacts>>;
 async function withState(body: (h: Harness, state: BacklogTurnState) => Promise<void>): Promise<void> {
   const h = await plannerFacts();
   try {
-    await body(h, new BacklogTurnState(h.backlogs, h.chat, h.runs, h.documents, h.eventFacts(), h.runReasons()));
+    await body(
+      h,
+      new BacklogTurnState(h.backlogs, h.chat, h.runs, h.documents, h.eventFacts(), h.runReasons(), h.config),
+    );
   } finally {
     await h.close();
   }

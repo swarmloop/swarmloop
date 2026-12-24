@@ -28,7 +28,7 @@ export function attachmentsDir(config: AppConfig, key: string): string {
 }
 
 /**
- * The run's pictures: references, mockups and screenshots, read only for every agent.
+ * The run's pictures: drawings and screenshots, read only for every agent.
  * They sit beside its agent state and stay until retention removes the run folder.
  */
 export function imagesDir(config: AppConfig, key: string): string {

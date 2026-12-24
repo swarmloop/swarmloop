@@ -4,24 +4,47 @@ import type { PlanResult } from '../../../agent-result/definitions/plan/plan';
 import type { AppConfig } from '../../../config/env/env';
 import type { ColorScheme } from '../../../contract/documents/run-files';
 import { briefFolderPath, epicFolderPath } from '../../../core/files/brief-folders';
+import type { SandboxMount } from '../../../core/files/sandbox-mount';
+import { repositoryScreens } from '../../../environment/screens/repository-screens';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { attachmentsDir } from '../../../history/files/run-paths';
 import type { RunRepository } from '../../../history/runs/run.repository';
 import { epicsAbove } from '../../../history/runs/subtasks/epics-above';
 import { ARTIFACTS } from '../../contract/artifacts';
 
-/** A picture the person gave as the approved look of a page: the page, the colour scheme it shows, the run that holds the file in its attachments and its name. */
+/**
+ * A picture the person gave, or the plan drew and got approved, as the approved look of a page: the page, the colour
+ * scheme it shows, the run that holds the file in its attachments and its name. A state look names its state, and a
+ * drawn picture carries the width and height it shows; a person's picture carries neither.
+ */
 export interface ApprovedLook {
   page: string;
   scheme: ColorScheme;
   owner: string;
   name: string;
+  state?: string;
+  width?: number;
+  height?: number;
+}
+
+/** The optional fields a plan names for a look, as the plan result holds them. */
+type LookFields = Pick<ApprovedLook, 'state' | 'width' | 'height'>;
+
+/** The optional fields of a look that are set, and no others: a person's picture gets no key for a size it does not have. */
+function carriedFields(entry: LookFields): LookFields {
+  return {
+    ...(entry.state !== undefined ? { state: entry.state } : {}),
+    ...(entry.width !== undefined && entry.height !== undefined ? { width: entry.width, height: entry.height } : {}),
+  };
 }
 
 interface ResolveDeps {
   config: AppConfig;
   runs: Pick<RunRepository, 'findById'>;
 }
+
+/** What reading a run's looks needs: its stored plan results and its attachments. */
+type LookDeps = Pick<ResolveDeps, 'config'> & { documents: DocumentRepository };
 
 /** What names a picture: the run that holds it and the file. */
 type Picture = Pick<ApprovedLook, 'owner' | 'name'>;
@@ -83,32 +106,70 @@ export async function approvedLooks(
   deps: ResolveDeps & { documents: DocumentRepository },
   own?: PlanResult['approvedLooks'],
 ): Promise<ApprovedLook[]> {
-  const chain = [run, ...(await epicsAbove(deps.runs, run))];
+  return looksOf(deps, [run, ...(await epicsAbove(deps.runs, run))], own);
+}
+
+/** The approved looks the run's own stored plan names, resolved against its own attachments: the epics above it are not read. */
+export function ownApprovedLooks(run: { key: string }, deps: LookDeps): Promise<ApprovedLook[]> {
+  return looksOf(deps, [run]);
+}
+
+/** The looks each run of the chain names, the first run's first, each resolved against the chain from that run up; `own` replaces the first run's stored plan result. */
+async function looksOf(
+  deps: LookDeps,
+  chain: { key: string }[],
+  own?: PlanResult['approvedLooks'],
+): Promise<ApprovedLook[]> {
   const looks = new Map<string, ApprovedLook>();
   for (const [index, namer] of chain.entries()) {
-    for (const { page, picture, scheme } of await namedLooks(
-      deps.documents,
-      namer.key,
-      index === 0 ? own : undefined,
-    )) {
-      const resolvedPicture = await resolved(deps.config, picture, chain.slice(index));
+    for (const entry of await namedLooks(deps.documents, namer.key, index === 0 ? own : undefined)) {
+      const resolvedPicture = await resolved(deps.config, entry.picture, chain.slice(index));
       if (resolvedPicture)
-        looks.set(`${page}\n${resolvedPicture.owner}\n${resolvedPicture.name}`, {
-          page,
-          scheme: scheme ?? 'light',
+        looks.set(`${entry.page}\n${resolvedPicture.owner}\n${resolvedPicture.name}`, {
+          page: entry.page,
+          scheme: entry.scheme ?? 'light',
           ...resolvedPicture,
+          ...carriedFields(entry),
         });
     }
   }
   return [...looks.values()];
 }
 
-/** The pages with an approved picture of the run or of a run above it: their committed HTML may be removed. */
-export async function picturedPages(
-  run: { key: string; parentRunId?: number | null },
+/** The design rules file of each mounted repository that names one. */
+async function designRulePaths(mounts: SandboxMount[]): Promise<string[]> {
+  const rules = await Promise.all(
+    mounts.map(async (mount) => (await repositoryScreens(mount.hostPath))?.environment?.design?.rules),
+  );
+  return rules.filter((path): path is string => path !== undefined);
+}
+
+/** Whether a task's files are the design rules files only: such a task draws pictures and writes no code. */
+function isDesignTask(files: string, rules: string[]): boolean {
+  const named = JSON.parse(files) as string[];
+  return named.length > 0 && named.every((file) => rules.includes(file));
+}
+
+/** The pages the run's research names to check: the brief's pages, which the plan does not add the look pages to. */
+async function briefPages(documents: DocumentRepository, key: string): Promise<string[]> {
+  const body = await documents.latestBody(key, ARTIFACTS.researchResult.kind);
+  return (body ? ARTIFACTS.researchResult.parse(body).checkPages : undefined) ?? [];
+}
+
+/**
+ * The approved looks a run is held against a screenshot for: its own looks, and an epic's looks for a page its own
+ * brief names, so a part is not returned for a piece it does not build. The epic holds every look of its own. A design
+ * task holds none, because it builds no page.
+ */
+export async function heldLooks(
   deps: ResolveDeps & { documents: DocumentRepository },
-): Promise<string[]> {
-  return (await approvedLooks(run, deps)).map((look) => look.page);
+  run: { key: string; parentRunId?: number | null; files: string },
+  mounts: SandboxMount[],
+): Promise<ApprovedLook[]> {
+  const looks = await approvedLooks(run, deps);
+  if (looks.length === 0 || isDesignTask(run.files, await designRulePaths(mounts))) return [];
+  const brief = await briefPages(deps.documents, run.key);
+  return looks.filter((look) => look.owner === run.key || brief.includes(look.page));
 }
 
 /** The path of the look's picture as the viewer sees it: its own attachments, or those of the epic that holds it. */

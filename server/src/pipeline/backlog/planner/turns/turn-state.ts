@@ -7,8 +7,10 @@ import type {
 } from '../../../../contract/backlog/backlog';
 import type { MessageAuthor } from '../../../../contract/backlog/chat';
 import type { AttachmentRef } from '../../../../contract/documents/attachments';
+import type { ColorScheme } from '../../../../contract/documents/run-files';
 import { SwarmloopError } from '../../../../core/errors/swarmloop-error';
 import { type Subtask, SUBTASKS_KIND, parseSubtasks } from '../../../../contract/steps/subtask';
+import { AppConfig } from '../../../../config/env/env';
 import { BacklogChatRepository } from '../../../../history/backlog/chat.repository';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../../history/backlog/backlog.repository';
 import type {
@@ -21,12 +23,16 @@ import { DocumentRepository } from '../../../../history/documents/document.repos
 import { RunRepository } from '../../../../history/runs/run.repository';
 import { backlogTasks } from '../../scheduling/task-readiness';
 import { taskRunState } from '../../../../steps/shared/subtasks/task-run-state';
+import { ownApprovedLooks } from '../../../../steps/shared/screens/approved-looks';
 import type { TaskRunState } from '../../../../contract/steps/subtask';
 import { EventFacts } from '../facts/event-facts';
 import { RunReasons } from '../facts/run-reason';
 
 /** How many of the newest messages a turn reads. */
 const TURN_MESSAGES = 20;
+
+/** The name prefix of a drawn picture once its run's plan approved it (see `drawnLookName`). */
+const DRAWN_PREFIX = 'drawn-';
 
 /** How many of the newest decisions a turn's brief shows. */
 const TURN_DECISIONS = 20;
@@ -68,6 +74,8 @@ export interface TaskState {
   files: string[];
   /** The files on the task, by the id a change names them with. */
   attachments: AttachmentRef[];
+  /** The pictures the task's run drew and got approved, by the id a change names them with; empty for a task with no run. */
+  pictures: TaskPictures;
   fixesMain: string | null;
   fixesFlaky: string | null;
   /** Why the task's run failed or is blocked, or null when it is neither or gives no reason. */
@@ -75,6 +83,8 @@ export interface TaskState {
   /** The tasks of a run that split, read from the run's stored task list. */
   subtasks: SubtaskState[];
 }
+
+type TaskPictures = { id: string; page: string; state?: string; scheme: ColorScheme }[];
 
 /** A message of the chat; the files a person sent with it are named by id, so the planner can put them on a task. */
 interface ChatMessage {
@@ -138,6 +148,7 @@ export class BacklogTurnState {
     private readonly documents: DocumentRepository,
     private readonly facts: EventFacts,
     private readonly reasons: RunReasons,
+    private readonly config: AppConfig,
   ) {}
 
   async read(backlogName: string, turnKey: string): Promise<TurnState> {
@@ -210,11 +221,13 @@ export class BacklogTurnState {
     const active = new Set(milestones.filter((milestone) => milestone.status === 'active').map((m) => m.id as number));
     const runFacts = new Map<string, TaskRunState>();
     const reasons = new Map<string, string | null>();
+    const pictures = new Map<string, TaskPictures>();
     for (const record of records) {
       const run = record.runKey === null ? null : await this.runs.findRun(record.runKey);
       if (!run) continue;
       runFacts.set(run.key, taskRunState(run));
       reasons.set(run.key, await this.reasons.of(run));
+      pictures.set(run.key, await this.picturesOf(run));
     }
     const shown = new Map(backlogTasks(records, active, runFacts).map((task) => [task.id, task.status]));
     const states = [];
@@ -232,6 +245,7 @@ export class BacklogTurnState {
         depends: record.depends,
         files: record.files,
         attachments: record.attachments,
+        pictures: (record.runKey === null ? undefined : pictures.get(record.runKey)) ?? [],
         fixesMain: record.fixesMain,
         fixesFlaky: record.fixesFlaky,
         reason: (record.runKey && reasons.get(record.runKey)) || null,
@@ -240,6 +254,19 @@ export class BacklogTurnState {
       states.push({ milestoneId: record.milestoneId, state });
     }
     return states;
+  }
+
+  /** The drawn pictures in the run's own attachments that its plan approved as looks, each named by the id a change attaches it with. */
+  private async picturesOf(run: { key: string }): Promise<TaskPictures> {
+    const looks = await ownApprovedLooks(run, { config: this.config, documents: this.documents });
+    return looks
+      .filter((look) => look.name.startsWith(DRAWN_PREFIX))
+      .map((look) => ({
+        id: `${run.key}:${look.name}`,
+        page: look.page,
+        ...(look.state !== undefined ? { state: look.state } : {}),
+        scheme: look.scheme,
+      }));
   }
 
   private async subtasksOf(runKey: string | null): Promise<SubtaskState[]> {
