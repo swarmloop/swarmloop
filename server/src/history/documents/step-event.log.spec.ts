@@ -407,7 +407,7 @@ describe('StepEventLog', () => {
   });
 
   describe('live notification', () => {
-    function announcing(): { log: StepEventLog; seen: unknown[] } {
+    function announcing(): { log: StepEventLog; seen: unknown[]; hub: LiveHub } {
       const hub = new LiveHub();
       const seen: unknown[] = [];
       hub.onEvents((entry) => seen.push(entry));
@@ -418,7 +418,7 @@ describe('StepEventLog', () => {
         database.app.get(getRepositoryToken(RunEntity)),
         hub,
       );
-      return { log: announcer, seen };
+      return { log: announcer, seen, hub };
     }
 
     it('announces every stored event with its seq, mapped as page() maps rows', async () => {
@@ -439,6 +439,68 @@ describe('StepEventLog', () => {
       const { log: announcer, seen } = announcing();
       await announcer.replaceAgentEvents(run.id, 'implement', 'attempt-1', []);
       expect(seen).toEqual([]);
+    });
+
+    describe('the key of a run', () => {
+      /** The statements that read the runs table. */
+      const runReads = (sources: string[]) => sources.filter((source) => /FROM "runs"/i.test(source));
+
+      it('is read from its key column once, and a second append reads no run', async () => {
+        const run = await database.app.get(RunRepository).openWaiting('run-1', '/target');
+        const { log: announcer, seen } = announcing();
+        const meter = meterDatabase(database.app.get(DataSource));
+        const first = await meter.measure(() => announcer.append([event(1, { runId: run.id })]));
+        const second = await meter.measure(() => announcer.append([event(1, { runId: run.id })]));
+        expect(runReads(first.sources)).toHaveLength(1);
+        expect(runReads(first.sources)[0]).not.toContain('prompt');
+        expect(runReads(second.sources)).toEqual([]);
+        expect(seen.map((entry) => (entry as { key: string }).key)).toEqual(['run-1', 'run-1']);
+      });
+
+      it('is read again after the run was removed, and a removal of another run keeps it', async () => {
+        const run = await database.app.get(RunRepository).openWaiting('run-1', '/target');
+        const { log: announcer, hub } = announcing();
+        const meter = meterDatabase(database.app.get(DataSource));
+        await announcer.append([event(1, { runId: run.id })]);
+        hub.changed({ kind: 'removed', key: 'run-2' });
+        const kept = await meter.measure(() => announcer.append([event(1, { runId: run.id })]));
+        hub.changed({ kind: 'removed', key: 'run-1' });
+        const again = await meter.measure(() => announcer.append([event(1, { runId: run.id })]));
+        expect(runReads(kept.sources)).toEqual([]);
+        expect(runReads(again.sources)).toHaveLength(1);
+      });
+
+      it('is not held for a run without a row, which is read again at the next append', async () => {
+        const { log: announcer, seen } = announcing();
+        const meter = meterDatabase(database.app.get(DataSource));
+        await announcer.append([event(1, { runId: 99 })]);
+        const next = await meter.measure(() => announcer.append([event(1, { runId: 99 })]));
+        expect(runReads(next.sources)).toHaveLength(1);
+        expect(seen).toEqual([]);
+      });
+
+      it('is not held when the run was removed while its key was read', async () => {
+        const run = await database.app.get(RunRepository).openWaiting('run-1', '/target');
+        const hub = new LiveHub();
+        const real = database.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
+        const overtaken = Object.create(real) as Repository<RunEntity>;
+        overtaken.findOne = async (options) => {
+          const found = await real.findOne(options);
+          hub.changed({ kind: 'removed', key: 'run-1' });
+          return found;
+        };
+        const announcer = new StepEventLog(
+          database.clock,
+          database.config,
+          database.app.get(getRepositoryToken(StepEventEntity)),
+          overtaken,
+          hub,
+        );
+        const meter = meterDatabase(database.app.get(DataSource));
+        await announcer.append([event(1, { runId: run.id })]);
+        const next = await meter.measure(() => announcer.append([event(1, { runId: run.id })]));
+        expect(runReads(next.sources)).toHaveLength(1);
+      });
     });
 
     it('announces nothing for an empty batch or a run without a row', async () => {

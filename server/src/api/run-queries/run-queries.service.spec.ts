@@ -3,7 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { Repository } from 'typeorm';
+import { DataSource, type Repository } from 'typeorm';
 import type { StepEventDraft } from '../../contract/steps/step-events';
 import type { ListPart } from '../../contract/views/live';
 import type { RawLogEvent } from '../../contract/readable-log/raw-page';
@@ -15,6 +15,7 @@ import { LiveHub } from '../../live/live.hub';
 import { RunQueriesService } from './run-queries.service';
 import { LiveWatches } from '../../live/watch-registry';
 import { save } from '../../testing/runs.spec-helpers';
+import { meterDatabase } from '../database-meter.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 
 const ATTEMPT = 'attempt-1';
@@ -136,5 +137,31 @@ describe('the run page builds', () => {
     await save(app.get(RunRepository), 'proj-4', 'implement', 'running');
     const first = await service.flowWithNotes('proj-4');
     expect(await service.flowWithNotes('proj-4')).not.toBe(first);
+  });
+});
+
+describe('the reads of the brief of a run', () => {
+  it('gives the whole prompt on the brief route and reads none of it for the conversation and the events route', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-run-brief-reads-'));
+    const app = await seededBoot(root);
+    try {
+      await save(app.get(RunRepository), 'proj-long', 'implement', 'running');
+      const prompt = `Add a filter\n${'Details of the change. '.repeat(100)}\nTAIL-MARKER`;
+      const data = app.get(DataSource);
+      await data.query(`UPDATE runs SET prompt = $1 WHERE key = 'proj-long'`, [prompt]);
+      const queries = app.get(RunQueriesService);
+      const meter = meterDatabase(data);
+
+      expect((await queries.brief('proj-long')).brief.text).toContain('TAIL-MARKER');
+      const conversation = await meter.measure(() => queries.conversation('proj-long'));
+      const events = await meter.measure(() => queries.stepEventPage('proj-long', {}));
+
+      expect(conversation.strings.filter((text) => text.includes('TAIL-MARKER'))).toEqual([]);
+      expect(events.strings.filter((text) => text.includes('TAIL-MARKER'))).toEqual([]);
+      await expect(queries.stepEventPage('proj-missing', {})).rejects.toThrow('proj-missing is missing');
+    } finally {
+      await app.close();
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

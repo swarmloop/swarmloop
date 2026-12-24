@@ -1,4 +1,5 @@
-import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
+import type { DocumentEntity, StepStatEntity } from '../../../history/entities';
+import type { RunRow } from '../../../history/runs/reads/listed-runs';
 import { countedVisits, isLoopStep, loopMark } from '../../../core/errors/pipeline-result';
 import { isReturned, liveState, storedState, type LiveFacts } from '../../../history/run-state';
 import { ERROR_CODES, SUBTASK_WAIT_CODES } from '../../../contract/reasons/error-codes';
@@ -15,7 +16,7 @@ import { latest } from '../status';
 
 /** The honest state of the run and what the server allows in it. */
 export function stateView(
-  run: RunEntity,
+  run: RunRow,
   live: LiveFacts,
   stored: { parkedConflict?: boolean } = {},
 ): { state: RunState; reason: StateReason | null; outcome: RunOutcome | null; actions: RunAction[] } {
@@ -24,7 +25,7 @@ export function stateView(
 }
 
 export function resumeState(
-  run: RunEntity,
+  run: RunRow,
   open: FlowItem[],
   stored: { parkedConflict?: boolean } = {},
 ): FlowView['resume'] {
@@ -52,7 +53,7 @@ export function withSkip(said: string, step: string, skip: string | null): strin
   return `${note} ${said}`;
 }
 
-function doneSentence(run: RunEntity): string {
+function doneSentence(run: RunRow): string {
   const { outcome } = storedState(run);
   if (outcome === 'merged') return 'This run is merged: its merge request is in the target branch.';
   if (outcome === 'closed')
@@ -83,7 +84,7 @@ function nextWords(actions: RunAction[]): string {
 }
 
 /** What happens next for the codes that carry their own next step, or null for any other. */
-function codeSentence(run: RunEntity, maxReturns: number): string | null {
+function codeSentence(run: RunRow, maxReturns: number): string | null {
   const { state, reason, outcome } = storedState(run);
   if (state === 'stopped' && reason) return reason.message;
   if (state === 'waiting' && reason && reason.code in OUTAGE_NAMES) return outageSentence(reason);
@@ -103,7 +104,7 @@ function codeSentence(run: RunEntity, maxReturns: number): string | null {
 }
 
 /** What a run that ends blocked says: its own words for a parked conflict, a failed check, a stop its planner passed on, a blocked part, or else what its planner holds. */
-function blockedSentence(run: RunEntity, parkedConflict: boolean): string {
+function blockedSentence(run: RunRow, parkedConflict: boolean): string {
   const code = storedState(run).reason?.code;
   if (code === ERROR_CODES.REBASE_CONFLICT && parkedConflict) {
     return 'The rebase stopped at a conflict with the base branch. Resume has the implement agent resolve it; checks and code review judge the resolution, then the open tasks move onto the resolved branch.';
@@ -122,7 +123,7 @@ function blockedSentence(run: RunEntity, parkedConflict: boolean): string {
 }
 
 /** A run that cannot go on by itself: a wait on its planner or a person, or the failed check. */
-function endsBlocked(run: RunEntity): boolean {
+function endsBlocked(run: RunRow): boolean {
   const { state, reason: ended } = storedState(run);
   return blockedOnPerson(state, ended) || ended?.code === REASON.checkFailed;
 }
@@ -131,7 +132,7 @@ function endsBlocked(run: RunEntity): boolean {
  * The sentence of a run that stops: its code's own next step, else what a run that ends blocked says. A waiting run its
  * planner holds starts with that. Null for a run that goes on by itself.
  */
-function stopSentence(run: RunEntity, maxReturns: number, documents: DocumentEntity[]): string | null {
+function stopSentence(run: RunRow, maxReturns: number, documents: DocumentEntity[]): string | null {
   const { state, reason } = storedState(run);
   const text =
     codeSentence(run, maxReturns) || (endsBlocked(run) ? blockedSentence(run, parkedConflictIn(documents, run)) : null);
@@ -142,7 +143,7 @@ function stopSentence(run: RunEntity, maxReturns: number, documents: DocumentEnt
 }
 
 export function sentence(
-  run: RunEntity,
+  run: RunRow,
   open: FlowItem[],
   documents: DocumentEntity[],
   stats: StepStatEntity[],
@@ -199,7 +200,7 @@ export function sentence(
 }
 
 /** What a split run that waits for its subtasks says: their counts. Null for any other run. */
-function subtaskSentence(run: RunEntity, documents: DocumentEntity[]): string | null {
+function subtaskSentence(run: RunRow, documents: DocumentEntity[]): string | null {
   const code = storedState(run).reason?.code;
   if (run.status !== 'waiting' || !code || !SUBTASK_WAIT_CODES.some((wait) => wait === code)) {
     return null;
@@ -209,7 +210,7 @@ function subtaskSentence(run: RunEntity, documents: DocumentEntity[]): string | 
 }
 
 /** The spend note holds a waiting run only while its step has not waited, failed or run since: that visit was a later resume. */
-function spendHold(run: RunEntity, documents: DocumentEntity[], stats: StepStatEntity[]): string | null {
+function spendHold(run: RunRow, documents: DocumentEntity[], stats: StepStatEntity[]): string | null {
   if (run.status !== 'waiting') {
     return null;
   }
@@ -219,7 +220,7 @@ function spendHold(run: RunEntity, documents: DocumentEntity[], stats: StepStatE
 }
 
 /** The log of the step the run is on: its residual or error, with the kill reason of the step in front. */
-function stepLog(run: RunEntity, documents: DocumentEntity[], stats: StepStatEntity[]): string | null {
+function stepLog(run: RunRow, documents: DocumentEntity[], stats: StepStatEntity[]): string | null {
   const stat = [...stats].reverse().find((item) => item.step === run.currentStep);
   const kind =
     run.currentStep === 'code-review' ? 'review_residual' : run.currentStep === 'pipeline' ? 'pipeline_log' : null;
@@ -234,7 +235,7 @@ function stepLog(run: RunEntity, documents: DocumentEntity[], stats: StepStatEnt
 }
 
 /** The reason a failed or stopped run shows, or a waiting run its planner passed on: the planner's message, then the step's log. */
-export function reason(run: RunEntity, documents: DocumentEntity[], stats: StepStatEntity[]): string | null {
+export function reason(run: RunRow, documents: DocumentEntity[], stats: StepStatEntity[]): string | null {
   const { state, reason: held, outcome } = storedState(run);
   if (run.status !== 'failed' && run.status !== 'stopped' && !blockedOnPerson(state, held)) {
     return null;

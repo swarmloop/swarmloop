@@ -1,4 +1,5 @@
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
+import type { RunRow } from '../../../history/runs/reads/listed-runs';
 import type { CheckCommandView, FlowView } from '../../../contract/api';
 import type { RelaunchView } from '../../../contract/commands/relaunch';
 import { rebaseWords, returnWords } from './return-words';
@@ -39,7 +40,7 @@ export function usageFigures(
 }
 
 export function metrics(
-  run: RunEntity,
+  run: RunRow,
   stats: StepStatEntity[],
   peaks: { cpuPeak: number; memPeak: number },
 ): FlowView['metrics'] {
@@ -80,7 +81,7 @@ function reportOf(
 }
 
 export async function phases(
-  run: RunEntity,
+  run: RunRow,
   stats: StepStatEntity[],
   documents: DocumentEntity[],
   reads: FlowReads,
@@ -235,7 +236,7 @@ function rebaseEdges(rebaseRows: LoopEventEntity[]): ReturnEdge[] {
 }
 
 export function returns(
-  run: RunEntity,
+  run: RunRow,
   loops: LoopEventEntity[] = [],
   rows: CheckCommandView[] = [],
 ): FlowView['returns'] {
