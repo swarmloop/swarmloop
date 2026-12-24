@@ -306,7 +306,7 @@ describe('OverviewService scopes', () => {
         const service = overviewOn(app);
         const facts = await backlogFactsOn(app, new FakeClock(NOW)).reread();
         const figures = await service.figuresOf('all', WARSAW, facts);
-        const allTime = await new AllTimeFactsService(app.get(FigureReads)).of();
+        const allTime = await new AllTimeFactsService(app.get(FigureReads)).of(facts.runs);
         const answer = figures.answer(view, allTime, facts, NOW);
         expect(answer.scopes).toHaveLength(3);
         expect(answer).toEqual(await service.answer(view, 'all', WARSAW));
@@ -538,7 +538,12 @@ describe('OverviewService', () => {
         const service = overviewOn(app);
         const facts = await backlogFactsOn(app, new FakeClock(NOW)).reread();
         const figures = await service.figuresOf('week', WARSAW, facts);
-        const answer = figures.answer(view, await new AllTimeFactsService(app.get(FigureReads)).of(), facts, NOW);
+        const answer = figures.answer(
+          view,
+          await new AllTimeFactsService(app.get(FigureReads)).of(facts.runs),
+          facts,
+          NOW,
+        );
         expect(answer).toEqual(await service.answer(view, 'week', WARSAW));
       } finally {
         rows.onModuleDestroy();
@@ -618,8 +623,8 @@ describe('OverviewService', () => {
             expect(reads(sources, table)).toEqual([]);
           }
           expect(reads(sources, 'figure_quarters').length).toBeGreaterThan(0);
-          // The block costs', the all-time facts' and the held backlog facts' (every run): each one statement. The range's runs are taken from the held rows.
-          expect(runRows(sources)).toHaveLength(3);
+          // The block costs' and the held backlog facts' (every run): each one statement. The range's runs and the all-time facts' are taken from the held rows.
+          expect(runRows(sources)).toHaveLength(2);
         }
         expect(after.statements).toBe(before.statements);
         expect(after.result.period.usd).toBe(before.result.period.usd);

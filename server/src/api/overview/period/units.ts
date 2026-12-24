@@ -32,7 +32,7 @@ function tasksOf(runs: UnitRun[]): UnitRun[] {
 
 /** The top-level runs done in the range and their subtasks: the runs whose merges the period counts, whenever they were created. */
 export function mergedRunsOf<Run extends Pick<UnitRun, 'id' | 'parentRunId' | 'planned' | 'doneAt'>>(
-  runs: Run[],
+  runs: readonly Run[],
   since: string | null,
 ): Run[] {
   const done = new Set(

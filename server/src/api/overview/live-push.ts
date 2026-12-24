@@ -110,7 +110,7 @@ export class LivePush implements OnModuleDestroy {
       groups.set(key, [...(groups.get(key) ?? []), watching]);
     }
     const facts = await this.backlogs.held();
-    const allTime = await this.allTime.of();
+    const allTime = await this.allTime.of(facts.runs);
     for (const [first, ...rest] of groups.values()) {
       const figures = await this.overview.figuresOf(first.query.range, first.query.tz, facts);
       const blockCosts = await this.backlogs.blockCostsOf(figures, facts);

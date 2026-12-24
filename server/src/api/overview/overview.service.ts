@@ -99,6 +99,6 @@ export class OverviewService {
     const facts = await this.backlogs.reread();
     const figures = await this.figuresOf(range, tzOffset, facts);
     const blockCosts = await this.backlogs.blockCostsOf(figures, facts);
-    return figures.answer(view, await this.allTime.of(), facts, this.clock.now(), blockCosts);
+    return figures.answer(view, await this.allTime.of(facts.runs), facts, this.clock.now(), blockCosts);
   }
 }

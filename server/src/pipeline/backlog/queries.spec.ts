@@ -315,6 +315,25 @@ describe('BacklogQueries itemsPart', () => {
       expect(memory.known.get('run-1')).toEqual(['https://held.example/1']);
     }));
 
+  it('sends the order the memory holds and reads the task slugs only without one', () =>
+    withHarness(async (h) => {
+      await seedShop(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+      const view = await queries.view('shop', 'all');
+      const change = changeOf({ tasks: ['run'] });
+      const known = () => new Map<string, string[]>();
+      const own = await queries.itemsPart(change, { known: known(), reread: new Set<string>() });
+      const none = await queries.itemsPart(change);
+      const slugs = h.db.app.get<unknown>(BacklogRepository) as Record<string, () => Promise<never>>;
+      slugs.taskSlugs = () => Promise.reject(new Error('the task slugs were read'));
+
+      const held = await queries.itemsPart(change, { known: known(), reread: new Set<string>(), order: ['b', 'a'] });
+
+      expect(own.tasks.order).toEqual(view.tasks.map((task) => task.slug));
+      expect(none.tasks.order).toEqual(view.tasks.map((task) => task.slug));
+      expect(held.tasks.order).toEqual(['b', 'a']);
+    }));
+
   it('reads the decisions and events added, and the count of all decisions', () =>
     withHarness(async (h) => {
       const shop = await h.seedBacklog('shop');

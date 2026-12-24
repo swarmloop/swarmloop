@@ -250,7 +250,7 @@ describe('LivePush', () => {
 });
 
 describe('LivePush over the held facts of a real app', () => {
-  it('answers a run change as a fresh read does, and reads no backlog, milestone, main event, merge or readiness again', async () => {
+  it('answers a run change as a fresh read does, and reads no backlog, milestone, main event, merge, readiness or whole run rows again', async () => {
     const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-live-push-')));
     const rows = app.get(RunListRows);
     try {
@@ -307,6 +307,11 @@ describe('LivePush over the held facts of a real app', () => {
       ]) {
         backlogs[name] = () => Promise.reject(new Error(`${name} was read`));
       }
+      // A whole read of every run's rows grows with the runs: only the changed runs' rows may be read.
+      const figureReads = app.get(FigureReads);
+      const runRows = figureReads.runRows.bind(figureReads);
+      figureReads.runRows = (since, scope = {}) =>
+        since === null && !scope.keys ? Promise.reject(new Error('every run row was read')) : runRows(since, scope);
       readiness.fails = true;
       const change = { kind: 'run' as const, key: 'live', columns: ['spentUsd'] };
       await facts.apply([change], []);

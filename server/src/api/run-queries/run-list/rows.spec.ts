@@ -101,6 +101,24 @@ async function settledMeter(
   return meterDatabase(app.get(DataSource));
 }
 
+const rowOf = (view: { runs: RunSummary[] }, key: string) => view.runs.find((row) => row.key === key);
+
+/** Seeds the list with open runs, one of them with an estimate, and gives the instant they were estimated at. */
+async function seedOpenRuns(app: Awaited<ReturnType<typeof seededBoot>>): Promise<number> {
+  await seedRuns(app, 10);
+  const open = await runOf(app, SEEDED.open);
+  writeRunState(open, { status: 'running', currentStep: 'implement' });
+  await storeRun(app.get(RunRepository), open);
+  const plain = await runOf(app, SEEDED.plain);
+  writeRunState(plain, { status: 'running', currentStep: 'implement' });
+  await storeRun(app.get(RunRepository), plain);
+  // After the runs were created, so that an epic's wall clock is not cut to zero.
+  const start = Date.parse('2027-01-01T00:00:00Z');
+  jest.spyOn(Date, 'now').mockReturnValue(start);
+  await app.get(RunEtaStore).keep(plain, etaAfter(20 * 60_000, new Date(start).toISOString()));
+  return start;
+}
+
 describe('RunListRows', () => {
   it('reads no prompt column on the first read, and names and titles a run from its brief head', () =>
     withApp(async (app) => {
@@ -119,7 +137,6 @@ describe('RunListRows', () => {
     }));
 
   describe('read', () => {
-    const rowOf = (view: { runs: RunSummary[] }, key: string) => view.runs.find((row) => row.key === key);
     const taskNotes = (note: string) =>
       JSON.stringify([
         { id: 'a', title: 'A', description: '', depends: [], files: [], proof: [], note },
@@ -139,17 +156,7 @@ describe('RunListRows', () => {
 
     it('moves the estimate and the epic sum of open runs with the clock, as a fresh build does', () =>
       withApp(async (app) => {
-        await seedRuns(app, 10);
-        const open = await runOf(app, SEEDED.open);
-        writeRunState(open, { status: 'running', currentStep: 'implement' });
-        await storeRun(app.get(RunRepository), open);
-        const plain = await runOf(app, SEEDED.plain);
-        writeRunState(plain, { status: 'running', currentStep: 'implement' });
-        await storeRun(app.get(RunRepository), plain);
-        // After the runs were created, so that an epic's wall clock is not cut to zero.
-        const start = Date.parse('2027-01-01T00:00:00Z');
-        jest.spyOn(Date, 'now').mockReturnValue(start);
-        await app.get(RunEtaStore).keep(plain, etaAfter(20 * 60_000, new Date(start).toISOString()));
+        const start = await seedOpenRuns(app);
         const rows = app.get(RunListRows);
         const before = (await rows.read()).view;
 
@@ -210,6 +217,33 @@ describe('RunListRows', () => {
       await backgroundWork.settled();
       return meter.measure(() => rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock))));
     }
+
+    it('moves the estimate and the epic sum of open runs with the clock, as a fresh build does, reading no other run', () =>
+      withApp(async (app) => {
+        const start = await seedOpenRuns(app);
+        const rows = app.get(RunListRows);
+        const meter = await settledMeter(app);
+        const before = (await rows.read()).view;
+        const held = rows.latest() as RunSummary[];
+
+        jest.spyOn(Date, 'now').mockReturnValue(start + 5 * 60_000);
+        app.get(LiveHub).changed(runChanged(SEEDED.untitled));
+        const update = await meter.measure(() =>
+          rows.update([runChanged(SEEDED.untitled)], new PhaseTimes(app.get(Clock))),
+        );
+
+        const fresh = await freshView(app);
+        const ofFresh = (key: string) => rowOf(fresh, key);
+        const sent = (key: string) => update.result.rows.find((row) => row.key === key);
+        expect(update.result.read).toEqual([SEEDED.untitled]);
+        expect(sent(SEEDED.plain)).toEqual(ofFresh(SEEDED.plain));
+        expect(sent(SEEDED.plain)?.eta?.leftMs).not.toBe(rowOf(before, SEEDED.plain)?.eta?.leftMs);
+        expect(sent(SEEDED.parent)).toEqual(ofFresh(SEEDED.parent));
+        expect(sent(SEEDED.parent)?.epic?.durationMs).not.toBe(rowOf(before, SEEDED.parent)?.epic?.durationMs);
+        expect(rows.latest()).toEqual(fresh.runs);
+        expect(rows.latest()?.find((row) => row.key === SEEDED.done)).toBe(held.find((row) => row.key === SEEDED.done));
+        expect(update.strings.filter((text) => text.includes(SEEDED.plain))).toEqual([]);
+      }));
 
     it('reads only the changed subtask and returns it with its parent, whatever the size of the list', () =>
       withApp(async (app) => {

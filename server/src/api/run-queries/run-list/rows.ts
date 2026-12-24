@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { Injectable, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { In } from 'typeorm';
 import { Clock } from '../../../core/clock';
@@ -106,17 +107,38 @@ export class RunListRows implements OnModuleDestroy {
     const add = (entry: KeptRun | undefined): void => {
       if (entry) again.add(entry.run.key);
     };
+    for (const entry of this.openEntries(entries)) add(entry);
     for (const entry of entries) {
       const { run } = entry;
-      const open = !runOver(run);
       const named = this.named.has(run.key);
-      if (open || named || !this.current.has(run.key)) add(entry);
-      if (open || named) add(this.assembly.parentOf(run));
-      if (named) {
-        for (const child of this.assembly.childrenOf(run)) add(this.assembly.kept.get(child.key));
-      }
+      if (named || !this.current.has(run.key)) add(entry);
+      if (!named) continue;
+      add(this.assembly.parentOf(run));
+      for (const child of this.assembly.childrenOf(run)) add(this.assembly.kept.get(child.key));
     }
     return again;
+  }
+
+  /** The kept entries of the runs that are not over and of their parents: the rows that move with the clock. */
+  private openEntries(entries: Iterable<KeptRun>): Set<KeptRun> {
+    const open = new Set<KeptRun>();
+    for (const entry of entries) {
+      if (runOver(entry.run)) continue;
+      open.add(entry);
+      const parent = this.assembly.parentOf(entry.run);
+      if (parent) open.add(parent);
+    }
+    return open;
+  }
+
+  /**
+   * The rows of the wanted entries, and of the open runs and their parents whose row moved since it was held, newest
+   * first. A row that did not move stays the held object, and a row of an ended run is not put together again.
+   */
+  private assembledNow(wanted: Set<KeptRun>): RunSummary[] {
+    const rows = this.assembly.rowsOf([...new Set([...wanted, ...this.openEntries(this.assembly.kept.values())])]);
+    const named = new Set([...wanted].map((entry) => entry.run.key));
+    return rows.filter((row) => named.has(row.key) || !isDeepStrictEqual(row, this.current.get(row.key)));
   }
 
   /** The rows as the last read or update left them, newest first, with no read; null before the list was built or while a change waits for a read. */
@@ -131,7 +153,8 @@ export class RunListRows implements OnModuleDestroy {
 
   /**
    * The rows of the runs these changes name and of the runs that moved, with the parents they touch: only those runs are read again and
-   * assembled. A list never read is built whole, as `read` does. `removed` and `read` hold what any re-read found
+   * assembled, and the open runs and their epics are put together again with no read, those whose row moved with the clock
+   * being returned. A list never read is built whole, as `read` does. `removed` and `read` hold what any re-read found
    * since the last update, a page read's included, so a read between a change and its update loses nothing.
    */
   update(
@@ -148,8 +171,8 @@ export class RunListRows implements OnModuleDestroy {
       for (const key of [...keys, ...read, ...this.touched]) {
         if (this.assembly.kept.has(key)) wanted.add(key);
       }
-      const entries = [...wanted].map((key) => this.assembly.kept.get(key) as KeptRun);
-      const rows = await phases.time('assemble', () => Promise.resolve(this.assembly.rowsOf(entries)));
+      const entries = new Set([...wanted].map((key) => this.assembly.kept.get(key) as KeptRun));
+      const rows = await phases.time('assemble', () => Promise.resolve(this.assembledNow(entries)));
       for (const key of removed) this.current.delete(key);
       for (const row of rows) this.current.set(row.key, row);
       this.moved.clear();
