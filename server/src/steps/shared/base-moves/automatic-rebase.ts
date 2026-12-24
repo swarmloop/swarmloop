@@ -18,14 +18,19 @@ export function automaticRebase(input: {
   halted: () => boolean;
   /** What the code host said about the conflict; a head the move leaves in place goes to implement with it. */
   hostConflict?: string;
+  /** Called once when the move ends, with the step the run went to, or null when it did not end in a step. */
+  record?: (to: string | null) => Promise<void>;
 }): NonNullable<StepResult['afterClose']> {
   const { ctx, runs, rebase } = input;
   const run = ctx.opened.run;
   return async (ended) => {
-    if (input.halted()) return { ...ended, message: 'automatic rebase cancelled by Stop' };
+    if (input.halted()) {
+      await input.record?.(null);
+      return { ...ended, message: 'automatic rebase cancelled by Stop' };
+    }
+    let next: Awaited<ReturnType<typeof rebase.rebase>>;
     try {
-      const next = await rebase.rebase(run.key, false, false, false, false, input.hostConflict ?? null);
-      return { ...ended, resume: next === 'resume' };
+      next = await rebase.rebase(run.key, false, false, false, false, input.hostConflict ?? null);
     } catch (error) {
       if (isHostOutage(error)) {
         await runs.change(run.key, (fresh) => {
@@ -36,6 +41,7 @@ export function automaticRebase(input: {
           });
           fresh.stepStartedAt = null;
         });
+        await input.record?.(null);
         return { ...ended, message: error.message };
       }
       if (error instanceof ConflictException && error.message === ERROR_CODES.SUBTASKS_RUNNING) {
@@ -44,6 +50,7 @@ export function automaticRebase(input: {
           writeRunState(fresh, { status: 'waiting', reason: wait, at: ctx.clock.iso() });
           fresh.stepStartedAt = null;
         });
+        await input.record?.(null);
         return { ...ended, message: wait.message };
       }
       const detail = `automatic rebase failed: ${error instanceof Error ? error.message : 'unknown error'}`;
@@ -59,7 +66,13 @@ export function automaticRebase(input: {
         });
         fresh.stepStartedAt = null;
       });
+      await input.record?.(null);
       return { exitCode: 1, message: detail };
     }
+    if (input.record) {
+      const fresh = await runs.findRun(run.key);
+      await input.record(fresh?.currentStep ?? null);
+    }
+    return { ...ended, resume: next === 'resume' };
   };
 }

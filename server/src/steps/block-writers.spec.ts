@@ -19,7 +19,7 @@ import { stopEnd } from './pipeline/report/result';
 import { routeToEnd } from './contract/route';
 import type { StepResult } from './contract/step-contract';
 import type { StepContext } from './step-core';
-import { automaticRebase } from './pipeline/delivery/rebase';
+import { automaticRebase } from './shared/base-moves/automatic-rebase';
 import { storedState, writeRunState } from '../history/run-state';
 
 interface StoredEnd {

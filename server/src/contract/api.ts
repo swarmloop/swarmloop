@@ -205,7 +205,8 @@ export interface FlowView {
     counter: string;
     count: number;
     from: string;
-    to: 'implement';
+    /** The step the run went to: implement for a return; for a rebase, the step the run went to after the move. */
+    to: string;
     why?: string;
     /** The time of the latest loop event of this counter, as an ISO time. */
     at?: string;

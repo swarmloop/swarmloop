@@ -509,6 +509,69 @@ describe('StatusTab', () => {
       expect(window.location.pathname).toBe('/runs/run-1/code-review');
     });
 
+    it('tells the rebase words on the step a rebase sent the run from', async () => {
+      vi.mocked(getStep).mockResolvedValue(runningView());
+      const words = 'The target branch moved and the run was rebased; the conflict went to implement';
+      detail({
+        step: 'checks',
+        boardStatus: 'returned',
+        flow: {
+          returns: [
+            {
+              counter: 'checks',
+              count: 1,
+              from: 'checks',
+              to: 'implement',
+              at: '2026-01-01T08:00:00.000Z',
+              words: 'Checks sent it back: lint',
+            },
+            {
+              counter: 'rebase',
+              count: 1,
+              from: 'checks',
+              to: 'implement',
+              at: '2026-01-01T09:00:00.000Z',
+              words,
+            },
+          ],
+        },
+      });
+
+      expect(await screen.findByText(words)).toBeInTheDocument();
+      expect(screen.queryByText('Checks sent it back')).toBeNull();
+    });
+
+    it('does not tell implement of a rebase that went to checks', async () => {
+      vi.mocked(getStep).mockResolvedValue(runningView());
+      const words = 'The target branch moved and the run was rebased; it went on to checks';
+      detail({
+        runStatus: 'running',
+        flow: {
+          returns: [
+            {
+              counter: 'review',
+              count: 1,
+              from: 'code-review',
+              to: 'implement',
+              at: '2026-01-01T08:00:00.000Z',
+              words: 'Code review sent it back: quality',
+            },
+            {
+              counter: 'rebase',
+              count: 1,
+              from: 'pipeline',
+              to: 'checks',
+              at: '2026-01-01T09:00:00.000Z',
+              words,
+            },
+          ],
+        },
+      });
+
+      expect(await screen.findByText('Code review sent it back')).toBeInTheDocument();
+      expect(screen.queryByText(words)).toBeNull();
+    });
+
     it('offers no link on the step that sent the work back itself', async () => {
       detail({ step: 'checks', returnWords: 'Checks sent it back: lint' });
 

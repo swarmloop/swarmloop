@@ -1,4 +1,5 @@
 import type { FlowView } from '@contract/api';
+import { returnKey } from './return-words';
 
 type ReturnEdge = FlowView['returns'][number];
 
@@ -38,6 +39,8 @@ export interface BoardLayout {
 
 export interface ReturnRoute {
   counter: string;
+  /** The identity of its edge (`returnKey`): two lines of one counter differ by it. */
+  key: string;
   /** The SVG path of the line, with rounded corners. */
   path: string;
   start: Point;
@@ -98,7 +101,7 @@ function topRoute(
   target: Box,
   lane: number,
   count: number,
-): Omit<ReturnRoute, 'counter'> {
+): Omit<ReturnRoute, 'counter' | 'key'> {
   const start = { x: centre(sender.left, sender.right), y: layout.gridTop - 2 };
   const laneY = layout.gridTop - 12 - LINE_GAP * lane;
   const end = { x: centre(target.left, target.right) + endOffset(lane, count), y: layout.gridTop - 3 };
@@ -113,7 +116,7 @@ function railRoute(
   target: Box,
   lane: number,
   count: number,
-): Omit<ReturnRoute, 'counter'> {
+): Omit<ReturnRoute, 'counter' | 'key'> {
   const start = { x: sender.right, y: centre(sender.top, sender.bottom) };
   const railX = layout.width - railWidth(count) + LINE_GAP * (lane + 1);
   const end = { x: target.right + 2, y: centre(target.top, target.bottom) + endOffset(lane, count) };
@@ -141,6 +144,7 @@ export function returnRoutes(layout: BoardLayout, returns: ReturnEdge[]): Return
     return [
       {
         counter: edge.counter,
+        key: returnKey(edge),
         ...draw(layout, layout.sections[from].box, layout.sections[to].box, lane, returns.length),
       },
     ];

@@ -16,6 +16,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The rest of the environment (checks, setup, image) is the one the run read from its base;
 - `design`: `rules` (the design rules file, `DESIGN.md` by default), `approval` (`person`, `planner` or `agent`); `mockups` is accepted by the schema and read by nothing, as the two-step rule below says.
 
+A checks visit first checks that the run's head, with its uncommitted work, merges into its target, and moves the run by the automatic rebase of `base-moves-and-conflicts.md` when it does not, before any command.
+A target that cannot be fetched is named in the visit, and the checks run on the current head.
+
 A check runs:
 - a command with `paths` runs only when the run's change touches its own `paths`, or when the last return named it; a change outside every `paths` list runs no command with `paths`;
 - a command without `paths` covers the whole tree and runs on every change of it, `docs` included;

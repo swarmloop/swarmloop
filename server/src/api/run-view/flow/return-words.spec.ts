@@ -1,6 +1,6 @@
 import type { CheckCommandView } from '../../../contract/api';
 import type { LoopEventEntity } from '../../../history/entities';
-import { returnWords } from './return-words';
+import { rebaseWords, returnWords } from './return-words';
 
 const loop = (reason: string, detail: object | null = null): LoopEventEntity =>
   ({ reason, detail: detail ? JSON.stringify(detail) : null }) as LoopEventEntity;
@@ -37,5 +37,25 @@ describe('returnWords', () => {
 
   it('gives nothing for a counter that is no return', () => {
     expect(returnWords('stall', loop('x'), [])).toBeUndefined();
+  });
+});
+
+describe('rebaseWords', () => {
+  it('says the conflict went to implement', () => {
+    expect(rebaseWords(loop('x', { from: 'checks', to: 'implement' }))).toBe(
+      'The target branch moved and the run was rebased; the conflict went to implement',
+    );
+  });
+
+  it('says the step the run went on to after a clean move', () => {
+    expect(rebaseWords(loop('x', { from: 'pipeline', to: 'checks' }))).toBe(
+      'The target branch moved and the run was rebased; it went on to checks',
+    );
+  });
+
+  it('says only the rebase for a row with no detail, and for a move that stayed at its step', () => {
+    const plain = 'The target branch moved and the run was rebased';
+    expect(rebaseWords(loop('x'))).toBe(plain);
+    expect(rebaseWords(loop('x', { from: 'checks', to: 'checks' }))).toBe(plain);
   });
 });

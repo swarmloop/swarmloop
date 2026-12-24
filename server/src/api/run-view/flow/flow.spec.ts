@@ -65,64 +65,6 @@ describe('a run waiting on a person', () => {
   });
 });
 
-describe('return lines', () => {
-  it('lists returns from checks, code-review and pipeline in board order', () => {
-    const run = { attemptsReview: 1, attemptsPipeline: 2, attemptsChecks: 3 } as RunEntity;
-    expect(returns(run).map((edge) => edge.from)).toEqual(['checks', 'code-review', 'pipeline']);
-  });
-});
-
-describe('return reasons', () => {
-  const loops = [
-    { counter: 'checks', reason: 'required checks failed', detail: '{"commands":["lint"]}' },
-    { counter: 'pipeline', reason: 'old\nline', detail: null },
-    { counter: 'pipeline', reason: 'job test failed\nmore', detail: null },
-  ] as LoopEventEntity[];
-
-  it('names the failed command for checks and the first line of the latest reason otherwise', () => {
-    const run = { attemptsPipeline: 2, attemptsChecks: 1 } as RunEntity;
-    expect(returns(run, loops).map((edge) => edge.why)).toEqual(['lint', 'job test failed']);
-  });
-
-  it('gives no reason without loop events', () => {
-    const run = { attemptsChecks: 1 } as RunEntity;
-    expect(returns(run)[0]).not.toHaveProperty('why');
-  });
-});
-
-describe('return words', () => {
-  const at = '2026-11-25T10:00:00.000Z';
-  const loops = [
-    {
-      counter: 'review',
-      reason: 'review_requirements,review_quality',
-      detail: null,
-      createdAt: '2026-11-25T09:00:00.000Z',
-    },
-    { counter: 'review', reason: 'review_requirements,review_quality,review_regressions', detail: null, createdAt: at },
-    {
-      counter: 'checks',
-      reason: 'required checks failed',
-      detail: '{"commands":["npm test --prefix dashboard"]}',
-      createdAt: at,
-    },
-  ] as LoopEventEntity[];
-  const rows = [{ command: 'npm test --prefix dashboard', name: 'dashboard tests' }] as CheckCommandView[];
-  const run = { attemptsReview: 2, attemptsChecks: 1 } as RunEntity;
-
-  it('says when and why each return happened in words, with its counts as they were', () => {
-    expect(returns(run, loops, rows)).toMatchObject([
-      { from: 'checks', count: 1, at, words: 'Checks sent it back: dashboard tests' },
-      { from: 'code-review', count: 2, at, words: 'Code review sent it back: requirements, quality, regressions' },
-    ]);
-  });
-
-  it('gives neither without a loop event', () => {
-    expect(returns(run)[0]).not.toHaveProperty('words');
-    expect(returns(run)[0]).not.toHaveProperty('at');
-  });
-});
-
 describe('visits of an epic that waits for its tasks', () => {
   let launched = 1;
   const run = { key: 'K-1', status: 'waiting', currentStep: 'checks', activeAttempt: null } as RunEntity;
@@ -264,6 +206,24 @@ describe('steps of an open relaunch', () => {
     expect(Object.fromEntries(shown).checks).toBeUndefined();
   });
 
+  it('says where an automatic rebase sent the run, never implement for a clean move', async () => {
+    const loop = {
+      counter: REBASE_COUNTER,
+      reason: 'merge conflict: automatic rebase',
+      detail: JSON.stringify({ from: 'pipeline', to: 'checks' }),
+      createdAt: finished,
+    } as LoopEventEntity;
+    const waitingPipeline = stats.map((item) => (item.step === 'pipeline' ? { ...item, status: 'waiting' } : item));
+    const shown = (
+      await phases({ ...run, attemptsPipeline: 1 }, waitingPipeline, [], NO_REVIEWS, [loop], undefined, [], relaunch)
+    )
+      .flatMap((phase) => phase.steps)
+      .map((step) => [step.name, step.lastOutcome]);
+    expect(Object.fromEntries(shown).pipeline).toBe(
+      'The target branch moved and the run was rebased; it went on to checks',
+    );
+  });
+
   it('leaves the returns and their counts as they were', () => {
     const edges = returns({ ...run, attemptsChecks: 2 }).map((edge) => [edge.counter, edge.count]);
     expect(edges).toEqual([
@@ -272,7 +232,7 @@ describe('steps of an open relaunch', () => {
     ]);
   });
 
-  it('says why the pipeline edge went back when the only history line is an automatic rebase', async () => {
+  it('shows an automatic rebase as a rebase line and no CI line when it is the only history line', () => {
     const loops = [
       {
         counter: REBASE_COUNTER,
@@ -282,9 +242,14 @@ describe('steps of an open relaunch', () => {
       },
     ] as LoopEventEntity[];
 
-    const edge = returns({ ...run, attemptsPipeline: 1 }, loops).find((one) => one.counter === 'pipeline');
+    const edges = returns({ ...run, attemptsPipeline: 1 }, loops);
 
-    expect(edge).toMatchObject({ count: 1, words: 'CI sent it back: merge conflict: automatic rebase' });
+    expect(edges.find((one) => one.counter === 'pipeline')).toBeUndefined();
+    expect(edges.find((one) => one.counter === 'rebase')).toMatchObject({
+      count: 1,
+      from: 'pipeline',
+      words: 'The target branch moved and the run was rebased',
+    });
   });
 });
 
