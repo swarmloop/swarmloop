@@ -1,8 +1,9 @@
 import { join } from 'path';
+import { RUN_KEY_MAX_LENGTH } from '../errors/pipeline-result';
 import { SwarmloopError } from '../errors/swarmloop-error';
 
-/** A run key or a planner chat key that is safe to use as one folder name. */
-export const SAFE_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** A run key, chat key or owner key that is safe as one folder name, up to the longest key the key definition takes. */
+export const SAFE_KEY = new RegExp(`^[A-Za-z0-9][A-Za-z0-9._-]{0,${RUN_KEY_MAX_LENGTH - 1}}$`);
 
 /** Every file a run writes lives in this folder, and nothing else does. */
 export function runFolder(root: string, key: string): string {

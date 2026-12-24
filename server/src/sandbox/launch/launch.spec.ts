@@ -10,8 +10,10 @@ import { parseDockerStats } from '../containers/docker-stats';
 import type { SandboxLaunch } from './launch';
 import { packageRegistries, setupHosts } from './hosts';
 import { home, launch } from './launch.spec-helpers';
+import { runTmpDir } from '../mounts/run-tmp';
 import {
   agentStateDir,
+  containerName,
   mountsForRun,
   resolveDaemonPath,
   sandboxArgs,
@@ -268,6 +270,32 @@ describe('sandbox launch', () => {
       '/app/data/runs/PROJ-12--3/agent-state/code-review-security',
     );
     expect(() => agentStateDir('/app', 'PROJ-12--3', '../security')).toThrow(SwarmloopError);
+  });
+
+  it('takes the longest key a run can have and a part of a long epic, and refuses one past it', () => {
+    const longest = `${'a'.repeat(49)}-${'b'.repeat(41)}`;
+    const part = 'every-operation-has-a-query-budget-my1wbtzi-backlog-pass-snapshot';
+    for (const key of [longest, part]) {
+      expect(agentStateDir('/app', key)).toBe(`/app/data/runs/${key}/agent-state`);
+      expect(agentStateDir('/app', key, 'research')).toBe(`/app/data/runs/${key}/agent-state/research`);
+    }
+    for (const key of ['a'.repeat(92), '', '.', '..', 'a/b', 'a\\b']) {
+      expect(() => agentStateDir('/app', key)).toThrow(SwarmloopError);
+    }
+  });
+
+  it('names a container after its key and step, the same as before for a key that fit', () => {
+    const part = 'every-operation-has-a-query-budget-my1wbtzi-backlog-pass-snapshot';
+    expect(containerName('PROJ-1', 'implement')).toBe('swarmloop-proj-1-implement');
+    expect(containerName(part, 'research')).toBe(`swarmloop-${part}-research`);
+  });
+
+  it('gives the part of a long epic every name one launch makes from its key', () => {
+    const key = 'every-operation-has-a-query-budget-my1wbtzi-backlog-pass-snapshot';
+    expect(key).toHaveLength(65);
+    expect(agentStateDir('/app', key, 'plan')).toBe(`/app/data/runs/${key}/agent-state/plan`);
+    expect(runTmpDir('/app', key, 'plan')).toBe(`/app/worktrees/.tmp/${key}/plan`);
+    expect(containerName(key, 'research')).toBe(`swarmloop-${key}-research`);
   });
 
   it('matches a step container and its reviewers without a longer sibling key', () => {
