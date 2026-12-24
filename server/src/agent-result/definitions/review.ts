@@ -22,8 +22,6 @@ export interface ReviewResult {
   requirements?: RequirementMark[];
   /** Only a reviewer with named sections has it: one entry per section, `checked` or its findings. */
   sections?: Record<string, string>;
-  /** What the diff did not change: no finding of a section, a note for the backlog planner. */
-  notes?: string[];
   /** Only a reviewer that saw implement's answer to its last finding gives it. */
   reason?: string;
   /** One choice the reviewer cannot settle from the brief, the requirements, the plan and the decisions. */
@@ -77,12 +75,12 @@ function reviewSchema(name: string, required: boolean): Joi.ObjectSchema {
           ? 'The summary list, one line per entry; what you checked'
           : 'The summary list, one line per entry; what you checked, or the marks of the input list',
       ),
-    notes: Joi.array()
-      .items(Joi.string())
-      .default([])
-      .description('what the diff did not change goes here, for the backlog planner'),
     question: QUESTION,
   };
+  if (!required) {
+    // A result stored before the notes were removed still reads: its notes are dropped as it is read.
+    fields.notes = Joi.any().strip();
+  }
   const sections = REVIEW_SECTIONS[name];
   if (requirements) {
     return Joi.object({

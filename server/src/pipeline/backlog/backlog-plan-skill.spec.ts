@@ -160,14 +160,18 @@ describe('the backlog-plan skill', () => {
     expect(start).toContain('/work/brief/decisions.md');
   });
 
-  it('reads the marks of every merge, whether or not the task covers a requirement, and adds a fix task for a real miss', () => {
+  it('reads the marks of every merge, whether or not the task covers a requirement, and adds one task for a real miss as case d', () => {
     const section = skill.slice(skill.indexOf('## After a merge'), skill.indexOf('## Before anything starts'));
     expect(section).toContain(
       'Whether or not the task covers a milestone requirement, read its marks against its brief, as `The look after a merge` says',
     );
     expect(section).toContain("the report and the review's per-id statuses");
-    expect(section).toContain('A real miss gets a fix task in the same milestone, with a one-line reason in the chat');
-    expect(section).toContain('Close it with its evidence from the per-id statuses');
+    expect(section).toContain(
+      'A real miss is case d of `When a task is added`: it gets one task, in the same milestone, for what it missed, with a one-line reason in the chat',
+    );
+    expect(section).not.toContain('A real miss gets a fix task');
+    expect(section).toContain('Close it with its evidence from the per-id statuses, or add a task for it as case d');
+    expect(section).toContain('which is only what cases d and e of `When a task is added` name');
     expect(section).toContain('every task of the backlog that has not started');
   });
 
@@ -239,8 +243,42 @@ describe('the backlog-plan skill', () => {
     expect(skill).toContain('each failed CI job with the end of its log');
   });
 
-  it('asks `Milestone or backlog?` and records the answer as a decision', () => {
-    expect(skill).toContain('`Milestone or backlog?`');
+  it('adds a task only for the five cases of `When a task is added`, and for nothing else', () => {
+    const section = skill.split('## When a task is added')[1].split('\n## ')[0];
+    expect(section).toContain('This is the only rule by which you add a task.');
+    expect(section).toContain('- a. a red main of a repository: one fix task with `fixesMain`;');
+    expect(section).toContain('- b. an environment on main that does not build: one fix task with `fixesMain`;');
+    expect(section).toContain(
+      '- c. a run that cannot go on (it failed, or it is held) for a cause that no task fixes: that task, and the run depends on it;',
+    );
+    expect(section).toContain(
+      '- d. a merged task that missed what its brief or a requirement of the milestone asked (an unmet requirement, a `not built:` line, a mark that shows the brief not done): one task for what it missed;',
+    );
+    expect(section).toContain('- e. a requirement of the milestone that no task covers.');
+    expect(section).toContain(
+      'Nothing else becomes a task or a backlog item: not a flaky check whose run went on, not a slow test, not anything you notice in code the work did not touch.',
+    );
+    expect(section).toContain(
+      "A new behavior beyond the milestone's goal is still passed up to the person, as `Pass up what you do not hold` says.",
+    );
+    expect(section).toContain('covering every path its architecture file lists');
+    expect(section).toContain('Its `Do` has research name the cause first, with evidence');
+    expect(section).toContain('A test is changed only when that evidence names the test as the cause.');
+  });
+
+  it('adds no task for a note, something noticed, or a flaky check whose run went on', () => {
+    const questions = skill.split('## Questions and decisions')[1].split('\n## ')[0];
+    expect(skill).not.toContain('Milestone or backlog?');
+    expect(skill).not.toContain('Something new you noticed');
+    expect(skill).not.toContain('task-merged event carries `notes`');
+    expect(skill).not.toContain('which the reviewers repeat in `notes`');
+    expect(skill).not.toContain('Keep one fix task per flaky check');
+    expect(questions).toContain(
+      'It adds nothing: a flaky check whose run went on is no case of `When a task is added`.',
+    );
+    expect(questions).toContain(
+      'A check that stops a run is case c, and its fix task follows the fix rule of that section',
+    );
   });
 
   describe('Questions and decisions', () => {

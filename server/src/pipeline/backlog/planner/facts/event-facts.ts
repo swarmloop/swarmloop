@@ -32,13 +32,6 @@ function approvalFacts(parts: QuestionParts[]): Facts {
   return { approval: approvers.join(', '), ...(images.length > 0 ? { images: images.join('\n') } : {}) };
 }
 
-/** Each note of each reviewer's stored result as `<reviewer>: <note>` on one line, in the order the reviewers are given; a note's line breaks become spaces. */
-function reviewNoteLines(reviews: Record<string, { notes?: string[] } | null>): string[] {
-  return Object.entries(reviews).flatMap(([reviewer, result]) =>
-    (result?.notes ?? []).map((note) => `${reviewer}: ${note.replaceAll('\n', ' ')}`),
-  );
-}
-
 /** The folder the turn's agent reads the whole texts in, read only. */
 const TURN_FILES = briefFolderPath('attachments');
 
@@ -150,17 +143,10 @@ export class EventFacts {
     const facts: Facts = {};
     const report = (await this.documents.latestBody(runKey, ARTIFACTS.reviewReport.kind))?.trim();
     if (report) facts.report = report;
-    const reviews = {
-      code: await latestReview(this.documents, runKey, 'code'),
-      behavior: await latestReview(this.documents, runKey, 'behavior'),
-      requirements: await latestReview(this.documents, runKey, 'requirements'),
-    };
-    const statuses = reviews.requirements?.requirements;
+    const statuses = (await latestReview(this.documents, runKey, 'requirements'))?.requirements;
     if (statuses && statuses.length > 0) {
       facts.requirements = statuses.map((mark) => `${mark.id} is ${mark.status}: ${mark.note}`).join('\n');
     }
-    const notes = reviewNoteLines(reviews);
-    if (notes.length > 0) facts.notes = notes.join('\n');
     const marks = await this.marks.taskMarks(runKey, task);
     if (marks.length > 0) facts.marks = marks.join('\n');
     const commit = (await this.documents.latestBody(runKey, ARTIFACTS.commit.kind))?.trim();

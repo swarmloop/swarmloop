@@ -12,7 +12,6 @@ describe('storedReview', () => {
       decision: 'return',
       review: 'from result',
       summary: [],
-      notes: [],
     });
   });
 
