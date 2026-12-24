@@ -67,22 +67,3 @@ export function runEta(run: LiveRun, table: EtaTable, now: string): RunEta | und
   }
   return etaAfter(left, now);
 }
-
-/** The time until the run's time in its step passes the next longer sample; null when no sample is longer. */
-function nextSampleIn(run: LiveRun, table: EtaTable, now: string): number | null {
-  const spent = spentInStep(run, now);
-  const longer = samplesOf(run, table).filter((sample) => sample > spent);
-  return longer.length === 0 ? null : Math.min(...longer) - spent;
-}
-
-/**
- * When the estimate of a working run next changes by itself: when its time in the step passes the next longer sample,
- * or, for a relaunch, when its time is used up. Null when it has no such moment: it waits, or it has no sample left to pass.
- */
-export function recheckAt(run: LiveRun, table: EtaTable, now: string): string | null {
-  if (etaPhase(run.state, run.reason) !== 'working') {
-    return null;
-  }
-  const wait = run.relaunch ? relaunchLeft(run, run.relaunch, table, now) : nextSampleIn(run, table, now);
-  return wait === null ? null : new Date(Date.parse(now) + wait).toISOString();
-}

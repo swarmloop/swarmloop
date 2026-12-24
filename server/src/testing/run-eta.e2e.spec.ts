@@ -34,6 +34,8 @@ describe('the estimate of a run', () => {
     const epic = (await app.app.get(RunRepository).findRun(EPIC))!;
     markEpic(epic, app.app.get(Clock).iso());
     await storeRun(app.app.get(RunRepository), epic);
+    // The epic is running its implement step: a run with no visit yet has no estimate.
+    await begunAgo(EPIC, 0);
     await pages.open();
     await settle();
   });
@@ -62,8 +64,7 @@ describe('the estimate of a run', () => {
   const taskLine = (slug: string) => pages.epic.held()?.tasks?.find((task) => task.id === slug);
 
   it('is stored when a run enters a step, shown the same on every page, and held by an open page as a reload shows it', async () => {
-    await stepSubtask(app, 'review');
-    await settle();
+    await enterStep('review');
 
     const stored = await storedOf(SUBTASK);
     expect(stored).toMatchObject({ doneAt: expect.any(String) });
@@ -77,8 +78,7 @@ describe('the estimate of a run', () => {
   });
 
   it('says a run takes longer than usual on the run list and on the run page, and its epic does too', async () => {
-    await stepSubtask(app, 'review');
-    await settle();
+    await enterStep('review');
 
     // The subtask has been in its step far past every earlier run: the keeper stores that, and its epic follows.
     await begunAgo(SUBTASK, 600);
@@ -93,8 +93,7 @@ describe('the estimate of a run', () => {
   });
 
   it('waits for you on every page while a run waits for a person, and shows a time again after', async () => {
-    await stepSubtask(app, 'review');
-    await settle();
+    await enterStep('review');
     const run = (await app.app.get(RunRepository).findRun(SUBTASK))!;
     const store = app.app.get(RunEtaStore);
 
@@ -128,6 +127,12 @@ describe('the estimate of a run', () => {
     await settle();
   }
 
+  /** The subtask's run enters `step`, and the visit begins, as the pipeline sets the start of the step. */
+  async function enterStep(step: string): Promise<void> {
+    await stepSubtask(app, step);
+    await begunAgo(SUBTASK, 0);
+  }
+
   const backlogView = () => (pages.held().backlog as ShownBacklog).view;
   const taskEta = (slug: string) => backlogView().tasks.find((task) => task.slug === slug)?.etaMs;
   const milestoneEta = () => backlogView().milestones.find((milestone) => milestone.number === 2)?.etaMs;
@@ -136,8 +141,8 @@ describe('the estimate of a run', () => {
     // Nothing waits for a person in the active milestone, so its estimate has a time to lose.
     await move(FAILED_RUN, { status: 'running', currentStep: 'implement' });
     await move(RUNNING_RUN, { status: 'running', currentStep: 'implement' });
-    await stepSubtask(app, 'implement');
-    await settle();
+    await begunAgo(RUNNING_RUN, 0);
+    await enterStep('implement');
     expect(rowOf(RUNNING_RUN)?.eta?.leftMs).toBeGreaterThan(0);
     expect(rowOf(SUBTASK)?.eta?.leftMs).toBeGreaterThan(0);
     expect(taskEta('working')).toBeGreaterThan(0);

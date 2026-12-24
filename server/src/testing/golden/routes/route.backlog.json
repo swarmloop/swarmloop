@@ -171,7 +171,7 @@
       "covers": [],
       "depends": [],
       "elapsedMs": 50400000,
-      "etaMs": 0,
+      "etaMs": null,
       "key": "PROJ-810",
       "mergeRequests": [],
       "merged": {},
