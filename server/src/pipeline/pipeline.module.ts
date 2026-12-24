@@ -92,6 +92,7 @@ import { BacklogQueries } from './backlog/queries';
 import { BacklogSummaries } from './backlog/summaries';
 import { TaskFigures } from './backlog/task-figures';
 import { BacklogEvents } from './backlog/events';
+import { ChecksReportBuilder } from './backlog/checks-report/report-builder';
 import { StopFacts } from './planner/stops/stop-facts';
 import { StopHolder } from './planner/stops/stop-holder';
 import { HeldTurn } from './planner/stops/held-turn';
@@ -232,6 +233,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     BacklogSummaries,
     TaskFigures,
     BacklogEvents,
+    ChecksReportBuilder,
     StopFacts,
     StopHolder,
     ...backlogMainProviders,
