@@ -19,7 +19,7 @@ vi.mock('../../lib/endpoints/backlog-endpoints', () => ({ listBacklogs: vi.fn() 
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
 beforeEach(() => {
-  vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: null });
+  vi.mocked(getReadiness).mockResolvedValue({ items: [], changedAt: null });
   vi.mocked(getOverview).mockImplementation((range) => Promise.resolve({ ...overviewView(), range }));
   vi.mocked(getDoneLately).mockResolvedValue([]);
   vi.mocked(listBacklogs).mockResolvedValue([]);

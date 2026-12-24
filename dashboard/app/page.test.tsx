@@ -54,7 +54,7 @@ function renderPage(): void {
 
 describe('HomePage', () => {
   it('offers Connect in the empty state', async () => {
-    vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: null });
+    vi.mocked(getReadiness).mockResolvedValue({ items: [], changedAt: null });
     renderPage();
     act(() => receive('runs', runsMessage([])));
     expect(await screen.findByRole('link', { name: 'Connect GitHub or GitLab' })).toHaveAttribute(
@@ -66,7 +66,7 @@ describe('HomePage', () => {
 
 describe('HomePage run line', () => {
   beforeEach(() => {
-    vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: null });
+    vi.mocked(getReadiness).mockResolvedValue({ items: [], changedAt: null });
   });
 
   it('shows a skeleton and no empty text or connect button until the runs are loaded', async () => {

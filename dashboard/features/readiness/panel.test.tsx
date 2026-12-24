@@ -24,7 +24,7 @@ function renderPanel(): void {
   );
 }
 
-const CHECKED_AT = '2026-01-01T00:00:00.000Z';
+const CHANGED_AT = '2026-01-01T00:00:00.000Z';
 
 describe('ReadinessPanel', () => {
   it('shows a tile per check and spells out what to do for one that fails', async () => {
@@ -33,7 +33,7 @@ describe('ReadinessPanel', () => {
         { id: 'docker', status: 'ok', line: 'docker answers', short: 'running', action: 'nothing to do' },
         { id: 'disk', status: 'fail', line: '2.0 GB free', short: '2.0 GB free', action: 'free some disk space' },
       ],
-      checkedAt: CHECKED_AT,
+      changedAt: CHANGED_AT,
     });
     renderPanel();
     expect(await screen.findByText(/free some disk space/)).toHaveTextContent('Disk: 2.0 GB free');
@@ -55,7 +55,7 @@ describe('ReadinessPanel', () => {
           link: '/connections#claude',
         },
       ],
-      checkedAt: CHECKED_AT,
+      changedAt: CHANGED_AT,
     });
     renderPanel();
 
@@ -76,7 +76,7 @@ describe('ReadinessPanel', () => {
           action: 'nothing to do',
         },
       ],
-      checkedAt: CHECKED_AT,
+      changedAt: CHANGED_AT,
     });
     renderPanel();
     expect(await screen.findByLabelText(/^Docker: ready/)).toHaveTextContent('8 CPUs · 16 GB');
@@ -94,7 +94,7 @@ describe('ReadinessPanel', () => {
           link: '/stats#statistics',
         },
       ],
-      checkedAt: CHECKED_AT,
+      changedAt: CHANGED_AT,
     });
     renderPanel();
     expect(
@@ -106,7 +106,7 @@ describe('ReadinessPanel', () => {
   it('shows no stall alert without the item', async () => {
     vi.mocked(getReadiness).mockResolvedValue({
       items: [{ id: 'docker', status: 'ok', line: 'docker answers', short: 'running', action: 'nothing to do' }],
-      checkedAt: CHECKED_AT,
+      changedAt: CHANGED_AT,
     });
     renderPanel();
     await screen.findByText('Ready to run');
@@ -124,7 +124,7 @@ describe('ReadinessPanel', () => {
           action: 'nothing to do',
         },
       ],
-      checkedAt: CHECKED_AT,
+      changedAt: CHANGED_AT,
     });
     renderPanel();
     const tile = await screen.findByLabelText(/^Disk: ready/);
@@ -159,7 +159,7 @@ describe('ReadinessPanel', () => {
           action: 'give Docker more CPUs or memory',
         },
       ],
-      checkedAt: CHECKED_AT,
+      changedAt: CHANGED_AT,
     });
     renderPanel();
     expect(await screen.findByLabelText(/^Model key: ready/)).toHaveTextContent('claude · codex');
@@ -197,7 +197,7 @@ describe('ReadinessPanel', () => {
         },
         { id: 'disk', status: 'fail', line: diskLine, short: '2.0 GB free', action: 'free some disk space' },
       ],
-      checkedAt: CHECKED_AT,
+      changedAt: CHANGED_AT,
     });
     const user = userEvent.setup({ delay: null });
     renderPanel();
@@ -221,7 +221,7 @@ describe('ReadinessPanel', () => {
   it('says it is ready when every check passes', async () => {
     vi.mocked(getReadiness).mockResolvedValue({
       items: [{ id: 'docker', status: 'ok', line: 'docker answers', short: 'running', action: 'nothing to do' }],
-      checkedAt: CHECKED_AT,
+      changedAt: CHANGED_AT,
     });
     renderPanel();
     expect(await screen.findByText('Ready to run')).toBeInTheDocument();
@@ -247,26 +247,26 @@ describe('ReadinessPanel refresh', () => {
     expect(screen.getByRole('region', { name: 'Readiness' })).toHaveAttribute('id', 'readiness');
   });
 
-  it('says how old the report is', async () => {
+  it('says how long the result has been unchanged', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:30.000Z'));
     vi.mocked(getReadiness).mockResolvedValue({
       items: [{ id: 'docker', status: 'ok', line: 'docker answers', short: 'running', action: 'nothing to do' }],
-      checkedAt: CHECKED_AT,
+      changedAt: CHANGED_AT,
     });
     renderPanel();
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(screen.getByText('checked 30 s ago')).toBeInTheDocument();
+    expect(screen.getByText('unchanged for 30 s')).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(60_000));
-    expect(screen.getByText(/^checked 1 min ago/)).toBeInTheDocument();
+    expect(screen.getByText(/^unchanged for 1 min/)).toBeInTheDocument();
   });
 
   it('keeps the tiles and says quietly that the read after a reconnect failed', async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-01-01T00:00:30.000Z'));
+    vi.setSystemTime(new Date('2026-01-01T02:00:30.000Z'));
     vi.mocked(getReadiness).mockResolvedValueOnce({
       items: [{ id: 'docker', status: 'ok', line: 'docker answers', short: 'running', action: 'nothing to do' }],
-      checkedAt: CHECKED_AT,
+      changedAt: CHANGED_AT,
     });
     renderPanel();
     await act(() => vi.advanceTimersByTimeAsync(0));
@@ -276,6 +276,7 @@ describe('ReadinessPanel refresh', () => {
     act(() => receive('connect'));
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(screen.getByText('could not refresh, retrying')).toBeInTheDocument();
+    expect(screen.getByText('unchanged for 2 h')).toBeInTheDocument();
     expect(screen.getByLabelText('Docker: ready, docker answers')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -297,7 +298,7 @@ describe.each([
   it('lays the tiles out in the columns of its width, with the short text on one line', async () => {
     vi.mocked(getReadiness).mockResolvedValue({
       items: [{ id: 'docker', status: 'ok', line: 'docker answers', short: 'running', action: 'nothing to do' }],
-      checkedAt: CHECKED_AT,
+      changedAt: CHANGED_AT,
     });
     renderPanel();
     const tile = await screen.findByLabelText('Docker: ready, docker answers');
