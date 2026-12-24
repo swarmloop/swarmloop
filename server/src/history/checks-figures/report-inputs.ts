@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { settled } from '../../contract/steps/subtask';
+import { statusOf } from '../backlog/task-rows';
 import { rows } from '../database/raw-query';
-import { doneRunSql, mergedRunSql } from '../run-state';
+import { doneRunSql, mergedRunSql, taskStateColumn, type TaskStateRow } from '../run-state';
 import { readLoopDetail } from '../visits/loop-detail';
 
 /** A finished run of a repository, with the checks and CI time its visits kept. */
@@ -94,6 +96,13 @@ function readSteps(text: string | null): CiStepRow[] | null {
   return text === null ? null : (JSON.parse(text) as CiStepRow[]);
 }
 
+/** The SQL condition on `runs` that holds for a finished run of the repository: done, with check or CI rows of it. */
+function finishedRunSql(repositoryExpr: string): string {
+  return `${doneRunSql('runs')} AND done_at IS NOT NULL
+         AND (EXISTS (SELECT 1 FROM check_commands c WHERE c.run_id = runs.id AND c.repo = ${repositoryExpr})
+           OR EXISTS (SELECT 1 FROM ci_jobs j WHERE j.run_id = runs.id AND j.repository = ${repositoryExpr}))`;
+}
+
 /** The one reader of the stored rows a repository's checks report is computed from. Each read takes only the columns it uses. */
 @Injectable()
 export class ChecksReportInputs {
@@ -107,14 +116,44 @@ export class ChecksReportInputs {
     return rows<FinishedReportRun>(
       this.dataSource,
       `SELECT id, key, done_at AS "doneAt", checks_ms AS "checksMs", ci_ms AS "ciMs" FROM runs
-       WHERE ${doneRunSql('runs')} AND done_at IS NOT NULL
-         AND (EXISTS (SELECT 1 FROM check_commands c WHERE c.run_id = runs.id AND c.repo = :repository)
-           OR EXISTS (SELECT 1 FROM ci_jobs j WHERE j.run_id = runs.id AND j.repository = :repository))
+       WHERE ${finishedRunSql(':repository')}
          ${after === undefined ? '' : 'AND done_at > :after'}
        ORDER BY done_at DESC, id DESC
        LIMIT :limit`,
       { repository, limit, after },
     );
+  }
+
+  /**
+   * Of these pairs of a backlog and a repository, the ones the checks report pass has not looked at since a run finished:
+   * the newest finished run of the repository differs from the key the pair's baseline took in, or the pair has no
+   * baseline. A repository with no finished run is never returned. One query for every pair.
+   */
+  async newlyFinished(
+    pairs: { backlogId: number; repository: string }[],
+  ): Promise<{ backlogId: number; repository: string; runKey: string }[]> {
+    if (pairs.length === 0) return [];
+    return rows<{ backlogId: number; repository: string; runKey: string }>(
+      this.dataSource,
+      `SELECT p.backlog_id AS "backlogId", p.repository, newest.key AS "runKey"
+       FROM unnest(ARRAY[:...backlogIds]::integer[], ARRAY[:...repositories]::text[]) AS p(backlog_id, repository)
+       CROSS JOIN LATERAL (
+         SELECT key FROM runs WHERE ${finishedRunSql('p.repository')} ORDER BY done_at DESC, id DESC LIMIT 1
+       ) newest
+       LEFT JOIN checks_baselines b ON b.backlog_id = p.backlog_id AND b.repository = p.repository
+       WHERE b.id IS NULL OR b.last_run_key IS DISTINCT FROM newest.key`,
+      { backlogIds: pairs.map((pair) => pair.backlogId), repositories: pairs.map((pair) => pair.repository) },
+    );
+  }
+
+  /** Whether the backlog holds a task that tunes the repository's checks and is not settled, as a backlog task's status says. */
+  async tuningOpen(backlogId: number, repository: string): Promise<boolean> {
+    const found = await rows<{ taskState: string }>(
+      this.dataSource,
+      `SELECT ${taskStateColumn('runs')} AS "taskState" FROM runs WHERE backlog_id = :backlogId AND tunes_checks = :repository`,
+      { backlogId, repository },
+    );
+    return found.some((row) => !settled({ status: statusOf(JSON.parse(row.taskState) as TaskStateRow) }));
   }
 
   /** The rows of the repository's checks and CI over these runs. */

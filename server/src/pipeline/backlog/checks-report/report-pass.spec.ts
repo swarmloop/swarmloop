@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { PostgresQueryRunner } from 'typeorm/driver/postgres/PostgresQueryRunner';
 import { CI_LAST_JOB_FILE } from '../../../core/files/brief-folders';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { task } from '../../../history/backlog/backlog.repository.spec-helpers';
@@ -60,15 +61,34 @@ async function withPass(
   }
 }
 
-/** One finished run of 'web' that spent `minutes` in checks and CI together, an hour after the one before it. */
-async function finish(h: Harness, index: number, minutes: number) {
-  const key = `run-${String(index).padStart(3, '0')}`;
+/** One finished run of `repository` that spent `minutes` in checks and CI together, an hour after the one before it. */
+async function finish(h: Harness, index: number, minutes: number, repository = 'web', prefix = 'run') {
+  const key = `${prefix}-${String(index).padStart(3, '0')}`;
   h.clock.advance(HOUR);
   const doneAt = h.clock.iso();
   const half = (minutes * MINUTE) / 2;
   const run = await seedDoneRun(h.app, key, doneAt, { checksMs: half, ciMs: half });
-  await seedCheck(h.app, run, `${key}-attempt`, {});
+  await seedCheck(h.app, run, `${key}-attempt`, { repo: repository });
   return run;
+}
+
+/** The statements the body sends to Postgres, each one as its text. */
+async function statementsDuring(body: () => Promise<void>): Promise<string[]> {
+  const real = Reflect.get<PostgresQueryRunner, 'query'>(PostgresQueryRunner.prototype, 'query');
+  const statements: string[] = [];
+  const spy = jest.spyOn(PostgresQueryRunner.prototype, 'query').mockImplementation(function (
+    this: PostgresQueryRunner,
+    ...args: Parameters<typeof real>
+  ) {
+    statements.push(args[0]);
+    return real.apply(this, args);
+  });
+  try {
+    await body();
+  } finally {
+    spy.mockRestore();
+  }
+  return statements;
 }
 
 async function runPass(h: Harness, pass: ChecksReportPass): Promise<void> {
@@ -101,7 +121,7 @@ const baselineOf = (h: Harness, backlogId: number, repository = 'web') =>
   h.app.get(ChecksBaselineRepository).read(backlogId, repository);
 
 describe('ChecksReportPass', () => {
-  it('sends nothing below 5 finished runs and saves no baseline below 20', () =>
+  it('sends nothing below 5 finished runs and saves only the newest run key below 20', () =>
     withPass(async (h, pass, id) => {
       await finishWithPass(h, pass, 1, 4, 10);
       expect(await reportEvents(h, id)).toEqual([]);
@@ -109,7 +129,7 @@ describe('ChecksReportPass', () => {
       await finishWithPass(h, pass, 5, 15, 10);
 
       expect(await slowerEvents(h, id)).toEqual([]);
-      expect(await baselineOf(h, id)).toBeNull();
+      expect(await baselineOf(h, id)).toMatchObject({ lowestMs: null, slowerKey: null, lastRunKey: 'run-019' });
     }));
 
   it('saves the lowest median at 20 finished runs and sends the report once when checks and CI become twice as slow', () =>
@@ -166,7 +186,7 @@ describe('ChecksReportPass', () => {
       ]);
     }));
 
-  it('sends nothing and keeps the baseline while a task that tunes the checks is open', () =>
+  it('sends nothing and keeps the slower figures of the baseline while a task that tunes the checks is open', () =>
     withPass(async (h, pass, id) => {
       await finishWithPass(h, pass, 1, 20, 10);
       const baseline = await baselineOf(h, id);
@@ -178,7 +198,12 @@ describe('ChecksReportPass', () => {
       await finishWithPass(h, pass, 21, 12, 30);
 
       expect(await reportEvents(h, id)).toEqual(before);
-      expect(await baselineOf(h, id)).toEqual(baseline);
+      expect(await baselineOf(h, id)).toMatchObject({
+        lowestMs: baseline?.lowestMs,
+        slowerKey: baseline?.slowerKey,
+        sinceTask: baseline?.sinceTask,
+        lastRunKey: 'run-032',
+      });
     }));
 
   it('gives a repository the backlog only reads no report and no baseline', () =>
@@ -314,6 +339,96 @@ describe('the count triggers on stored runs', () => {
       await runPass(h, pass);
 
       expect(await reportEvents(h, id)).toEqual(before);
+    }));
+});
+
+describe('the pairs the pass looks at', () => {
+  it.each([2, 8])('sends one query and records no event for a pass with no new run, for %i backlogs', (count) =>
+    withPass(async (h, pass, id) => {
+      const backlogs = h.app.get(BacklogRepository);
+      for (let index = 1; index < count; index++) {
+        await backlogs.saveBacklog({
+          name: `backlog-${index}`,
+          owner: 'ada',
+          repositories: ['web', 'docs'],
+          mergeMode: 'green',
+          paused: false,
+          createdAt: h.clock.iso(),
+        });
+      }
+      for (let index = 1; index <= 6; index++) await finish(h, index, 10);
+      await runPass(h, pass);
+      const events = await reportEvents(h, id);
+      const listed = await backlogs.listBacklogs();
+
+      const statements = await statementsDuring(() => pass.run(listed));
+
+      expect(statements).toHaveLength(1);
+      expect(await reportEvents(h, id)).toEqual(events);
+    }),
+  );
+
+  it('looks only at the repository with a newly finished run', () =>
+    withPass(async (h, pass, id) => {
+      const beta = await h.app.get(BacklogRepository).saveBacklog({
+        name: 'beta',
+        owner: 'ada',
+        repositories: ['api'],
+        mergeMode: 'green',
+        paused: false,
+        createdAt: h.clock.iso(),
+      });
+      await finishWithPass(h, pass, 1, 4, 10);
+      for (let index = 1; index <= 3; index++) {
+        await finish(h, index, 10, 'api', 'api');
+        await runPass(h, pass);
+      }
+      const apiBaseline = await baselineOf(h, beta.id as number, 'api');
+      expect(apiBaseline).toMatchObject({ lastRunKey: 'api-003' });
+
+      await finishWithPass(h, pass, 5, 1, 10);
+
+      expect(await baselineOf(h, id)).toMatchObject({ lastRunKey: 'run-005' });
+      expect(await keysOf(h, id)).toEqual(['checks-report:web:runs:run-005']);
+      expect(await baselineOf(h, beta.id as number, 'api')).toEqual(apiBaseline);
+      expect(await reportEvents(h, beta.id as number)).toEqual([]);
+    }));
+
+  it('sends the report due at 20 when runs 20 and 21 finish between two passes, and the next 20 runs after it', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 19, 10);
+      expect((await keysOf(h, id)).slice(3)).toEqual([]);
+      await finish(h, 20, 10);
+      await finish(h, 21, 10);
+      await runPass(h, pass);
+      expect((await keysOf(h, id)).slice(3)).toEqual(['checks-report:web:runs:run-021']);
+
+      await finishWithPass(h, pass, 22, 20, 10);
+
+      expect((await keysOf(h, id)).slice(3)).toEqual([
+        'checks-report:web:runs:run-021',
+        'checks-report:web:runs:run-041',
+      ]);
+    }));
+
+  it('records the event of a report whose event write failed on the next pass with no new run', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 4, 10);
+      await finish(h, 5, 10);
+      const key = 'checks-report:web:runs:run-005';
+      const record = jest
+        .spyOn(h.app.get(BacklogRepository), 'recordEvent')
+        .mockRejectedValueOnce(new Error('the database is down'));
+
+      await expect(runPass(h, pass)).rejects.toThrow('the database is down');
+      record.mockRestore();
+      expect(await baselineOf(h, id)).toMatchObject({ lastRunKey: 'run-004' });
+      expect(await keysOf(h, id)).toEqual([]);
+
+      await runPass(h, pass);
+
+      expect(await keysOf(h, id)).toEqual([key]);
+      expect(await baselineOf(h, id)).toMatchObject({ lastRunKey: 'run-005' });
     }));
 });
 

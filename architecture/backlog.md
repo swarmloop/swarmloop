@@ -95,6 +95,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The report names the job that ends last, because that job alone sets how long CI takes, and the check that costs most.
   It carries the same figures of the report before it and the tuning task merged between the two.
   The scheduler's tick sends it as one `checks-report` event, after it observes the events (`ChecksReportPass`).
+  The pass looks only at the repositories with a run finished since its last look, found by one query for all backlogs, and after its triggers and their events it saves the newest run it looked at in `checks_baselines`.
   The count triggers start from 5 finished runs: while a repository has 20 or fewer, a report comes after every 5 finished runs.
   Once it has more than 20, a report comes after every 20 finished runs.
   The runs are counted from the later of the last stored report and the merge of the last tuning task, so two runs that finish between two passes never skip a count and a merged tuning task starts the count again.

@@ -1,4 +1,7 @@
+import { BacklogRepository } from '../backlog/backlog.repository';
+import { task } from '../backlog/backlog.repository.spec-helpers';
 import { repositoryDatabase } from '../repository.spec-helpers';
+import { ChecksBaselineRepository } from './checks-baseline.repository';
 import { ChecksReportInputs } from './report-inputs';
 import {
   MERGED_OUTCOME,
@@ -159,6 +162,82 @@ describe('ChecksReportInputs', () => {
       expect(await inputs.tuningMergedBetween(1, 'web', FIRST, FIRST)).toBeNull();
       expect(await inputs.tuningMergedBetween(1, 'docs', FIRST, THIRD)).toBeNull();
       expect(await inputs.tuningMergedBetween(3, 'web', FIRST, THIRD)).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives the pairs whose newest finished run is not the one their baseline took in, each backlog by its own baseline', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const inputs = db.app.get(ChecksReportInputs);
+      const baselines = db.app.get(ChecksBaselineRepository);
+      const older = await seedDoneRun(db.app, 'older', FIRST);
+      const newest = await seedDoneRun(db.app, 'newest', SECOND);
+      const apiRun = await seedDoneRun(db.app, 'api-run', THIRD);
+      await seedCheck(db.app, older, 'a1', {});
+      await seedCheck(db.app, newest, 'a2', {});
+      await seedCheck(db.app, apiRun, 'a3', { repo: 'api' });
+      const baseline = (backlogId: number, repository: string, lastRunKey: string) =>
+        baselines.save({
+          backlogId,
+          repository,
+          lowestMs: null,
+          sinceTask: null,
+          lastRunKey,
+          slowerKey: null,
+          updatedAt: FIRST,
+        });
+      await baseline(1, 'web', 'older');
+      await baseline(2, 'web', 'newest');
+      await baseline(1, 'api', 'api-run');
+
+      const found = await inputs.newlyFinished([
+        { backlogId: 1, repository: 'web' },
+        { backlogId: 2, repository: 'web' },
+        { backlogId: 3, repository: 'web' },
+        { backlogId: 1, repository: 'api' },
+        { backlogId: 1, repository: 'docs' },
+      ]);
+
+      expect(found).toEqual([
+        { backlogId: 1, repository: 'web', runKey: 'newest' },
+        { backlogId: 3, repository: 'web', runKey: 'newest' },
+      ]);
+      expect(await inputs.newlyFinished([])).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('says a task that tunes the repository is open until it is merged or skipped', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const inputs = db.app.get(ChecksReportInputs);
+      const backlogs = db.app.get(BacklogRepository);
+      const saved = await backlogs.saveBacklog({
+        name: 'alpha',
+        owner: 'ada',
+        repositories: ['web'],
+        mergeMode: 'green',
+        paused: false,
+        createdAt: FIRST,
+      });
+      const id = saved.id as number;
+      expect(await inputs.tuningOpen(id, 'web')).toBe(false);
+
+      const tuning = (slug: string, tunesChecks: string, status: 'waiting' | 'merged' | 'skipped') =>
+        backlogs.saveTask(task(id, slug, { fixesMain: null, tunesChecks, status, depends: [] }));
+      await tuning('tune-api', 'api', 'waiting');
+      expect(await inputs.tuningOpen(id, 'web')).toBe(false);
+      await tuning('tune-web', 'web', 'waiting');
+      expect(await inputs.tuningOpen(id, 'web')).toBe(true);
+      expect(await inputs.tuningOpen(id + 1, 'web')).toBe(false);
+
+      await tuning('tune-web', 'web', 'skipped');
+      expect(await inputs.tuningOpen(id, 'web')).toBe(false);
+      await tuning('tune-web', 'web', 'merged');
+      expect(await inputs.tuningOpen(id, 'web')).toBe(false);
     } finally {
       await db.close();
     }
