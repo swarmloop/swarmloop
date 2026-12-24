@@ -1,6 +1,5 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { checkedSections, resultAnswer } from '../../testing/result-answer';
 
 import { mkdir, mkdtemp } from 'fs/promises';
 
@@ -17,21 +16,14 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 
 import { VisitRepository } from '../../history/visits/visit.repository';
 
-import { LiveHub } from '../../live/live.hub';
-
 import { FLOW_PARTS } from './flow-parts';
 import { RunQueriesService } from './run-queries.service';
 
 import { loggedCall, save, visit } from '../../testing/runs.spec-helpers';
-import { countLaunches, seededBoot, storeLaunch } from '../runs-boot.spec-helpers';
+import { countLaunches, seededBoot, storeLaunch, storeReviewerVisit } from '../runs-boot.spec-helpers';
 
-/** What a reviewer's agent says to end its review. */
-function reviewLog(decision: 'ok' | 'return'): string {
-  return resultAnswer('notes', { decision, review: 'notes', summary: ['notes'], ...checkedSections('code') });
-}
-
-/** An agent that decided: it said its answer and its process ended. */
-const decided = (decision: 'ok' | 'return') => ({ launched: true, ended: true, said: [reviewLog(decision)] });
+/** An agent whose process ended: its decision is what its visit stores, which a test stores apart. */
+const ended = { launched: true, ended: true };
 
 /** The model an agent's visit names; a visit that names none is no agent visit and the board does not count it. */
 const AGENT_MODEL = 'claude-opus-5-5';
@@ -312,10 +304,18 @@ describe('runs api', () => {
         samples: [{ sampledAt: now, cpuPercent: 40, rssBytes: 2048, source: 'agent' }],
         documents: [{ kind: 'review_requirements', fileName: '', body: 'old\ndecision: return\n' }],
       });
-      // The finished visit names its attempt, which is where the reviewer's agent said its answer.
-      const [stat] = await visits.listStats(run.id);
-      await visits.saveStat(Object.assign(stat, { attemptId: run.activeAttempt }));
-      await storeLaunch(app, run, 'code-review-requirements', decided('ok'));
+      await visits.finishVisit(run, {
+        ...visit('code-review', 'done'),
+        samples: [{ sampledAt: now, cpuPercent: 40, rssBytes: 2048, source: 'agent' }],
+        documents: [
+          { kind: 'review_requirements', fileName: '', body: 'cleared\ndecision: ok\n' },
+          {
+            kind: 'review_requirements_result',
+            fileName: '',
+            body: JSON.stringify({ decision: 'ok', review: 'notes', summary: [] }),
+          },
+        ],
+      });
       const runs = app.get(RunQueriesService);
       const detail = await runs.step('proj-30', 'code-review-requirements');
       expect(detail.visits.at(-1)?.status).toBe('done');
@@ -352,11 +352,8 @@ describe('runs api', () => {
     const app = await seededBoot(root);
     try {
       const run = await save(app.get(RunRepository), 'proj-20', 'code-review', 'running');
-      await storeLaunch(app, run, 'code-review-code', {
-        launched: true,
-        ended: true,
-        said: ['look', resultAnswer('notes', { decision: 'ok', review: 'notes', summary: [] })],
-      });
+      await storeLaunch(app, run, 'code-review-code', { ...ended, said: ['look'] });
+      await storeReviewerVisit(app, 'proj-20', 'code-review-code', 'ok');
       await storeLaunch(app, run, 'code-review-behavior', { launched: true, said: ['still'] });
       const runs = app.get(RunQueriesService);
       const flow = await runs.flow('proj-20');
@@ -507,15 +504,11 @@ describe('runs api', () => {
     const app = await seededBoot(root);
     try {
       const run = await save(app.get(RunRepository), 'proj-31', 'code-review', 'running');
-      await storeLaunch(app, run, 'code-review-quality', decided('ok'));
+      await storeLaunch(app, run, 'code-review-quality', ended);
       const now = new Date().toISOString();
-      app.get(LiveHub).log({
-        key: 'proj-31',
-        step: 'code-review-quality',
-        at: 0,
-        text: 'notes\ndecision: ok\n',
-        samples: [{ at: now, cpu: 40, memory: 2048, source: 'agent' }],
-      });
+      await storeReviewerVisit(app, 'proj-31', 'code-review-quality', 'ok', [
+        { sampledAt: now, cpuPercent: 40, rssBytes: 2048, source: 'agent' },
+      ]);
       const quality = await app.get(RunQueriesService).step('proj-31', 'code-review-quality');
       expect(quality.visits.at(-1)?.status).toBe('done');
       expect(quality.visits.at(-1)?.samples).toEqual([{ at: now, cpu: 40, memory: 2048, source: 'agent' }]);
@@ -529,8 +522,10 @@ describe('runs api', () => {
     const app = await seededBoot(root);
     try {
       const run = await save(app.get(RunRepository), 'proj-22', 'code-review', 'failed');
-      await storeLaunch(app, run, 'code-review-code', decided('ok'));
-      await storeLaunch(app, run, 'code-review-behavior', { launched: true, said: ['nope'], ended: true });
+      await storeLaunch(app, run, 'code-review-code', ended);
+      await storeReviewerVisit(app, 'proj-22', 'code-review-code', 'ok');
+      await storeLaunch(app, run, 'code-review-behavior', { ...ended, said: ['nope'] });
+      await storeReviewerVisit(app, 'proj-22', 'code-review-behavior', null);
       const chips =
         (await app.get(RunQueriesService).flow('proj-22')).phases.find((phase) => phase.phase === 'code-review')
           ?.steps ?? [];

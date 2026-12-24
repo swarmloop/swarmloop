@@ -17,7 +17,7 @@ import { requireRun } from '../../run-queries/run';
 import type { stepMeta } from '../../run-queries/run';
 import { textSize } from '../../run-queries/log';
 import { decisionStatus } from '../flow/chips';
-import { reviewDecision, reviewLaunch, type ReviewReads } from '../flow/review-launch';
+import { reviewLaunch, type ReviewReads } from '../flow/review-launch';
 import { belongsToVisit, documentView, visitLogMessages, visitLogReader } from './documents';
 import { effortOf, exchangesOf, samplesOf } from './visit-parts';
 
@@ -71,12 +71,10 @@ export class ReviewerSteps {
         const owned = documents.filter((document) => document.stepStatId === stat.id && document.kind === kind);
         const shown = owned.map(documentView);
         const verdict =
-          (latestDone ? await reviewDecision(this.reads(), run, name, stat.attemptId) : null) ??
           storedReview(
             requireReviewer(name),
             documents.filter((document) => document.stepStatId === stat.id),
-          )?.decision ??
-          null;
+          )?.decision ?? null;
         return {
           id: stat.id,
           key: visitKey(stat.id),
@@ -108,10 +106,7 @@ export class ReviewerSteps {
         ...(await this.deps.runningVisit(run, name, visits.length, live?.samplesOf(run.key, name))),
         model,
         mode: 'agent',
-        status:
-          launch.state === 'launched'
-            ? 'running'
-            : decisionStatus(await reviewDecision(this.reads(), run, name, run.activeAttempt), 'failed'),
+        status: 'running',
         ...(open ?? {}),
       });
     }

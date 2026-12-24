@@ -49,7 +49,7 @@ describe('applyFlow', () => {
     expect([...state.openReviews]).toEqual(['code-review-quality']);
   });
 
-  it.each(['idle', 'failed'])('keeps an open %s reviewer live without mutating inputs', (status) => {
+  it.each(['idle', 'again'])('keeps an open %s reviewer live without mutating inputs', (status) => {
     const body = review(status);
     const state = memory({ openReviews: ['code-review-quality'] });
     const result = applyFlow(null, body, state);
@@ -58,7 +58,7 @@ describe('applyFlow', () => {
     expect(body.phases[0].steps[0].status).toBe(status);
   });
 
-  it.each(['done', 'waiting', 'returned'])('removes a finished %s reviewer from memory', (status) => {
+  it.each(['done', 'waiting', 'returned', 'failed'])('removes a finished %s reviewer from memory', (status) => {
     const result = applyFlow(null, review(status), memory({ openReviews: ['code-review-quality'] }));
     expect(result.flow?.phases[0].steps[0].status).toBe(status);
     expect([...result.memory.openReviews]).toEqual([]);
@@ -80,10 +80,13 @@ describe('applyReviewLog', () => {
   ])('finishes a chip from %s', (body, status) => {
     const current = review('running');
     const state = memory({ openReviews: ['code-review-quality'] });
-    const result = applyReviewLog(current, state, { key: current.key, step: 'code-review-quality', body });
-    expect(result.flow?.phases[0].steps[0]).toMatchObject({ status, current: false });
-    expect([...result.memory.openReviews]).toEqual([]);
-    expect([...state.openReviews]).toEqual(['code-review-quality']);
+    const logged = applyReviewLog(current, state, { key: current.key, step: 'code-review-quality', body });
+    expect(logged.flow?.phases[0].steps[0]).toMatchObject({ status: 'running' });
+    expect([...logged.memory.openReviews]).toEqual(['code-review-quality']);
+
+    const served = applyFlow(logged.flow, review(status), logged.memory);
+    expect(served.flow?.phases[0].steps[0]).toMatchObject({ status });
+    expect([...served.memory.openReviews]).toEqual([]);
     expect(current.phases[0].steps[0].status).toBe('running');
   });
 

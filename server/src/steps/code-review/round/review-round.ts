@@ -81,7 +81,11 @@ interface RoundInput {
   exchanges: Map<string, Exchange>;
 }
 
-/** Runs every pending angle together, then stores their visits once all of them have finished. */
+/**
+ * Runs every pending angle together. The visits are stored one write after the other in reviewer order, each as soon as
+ * its angle and the angles before it have finished, so the run's view reads a decision from the stored review while the
+ * later angles still run. Returns once every angle has ended and every visit is stored.
+ */
 export async function runRound(deps: ReviewDeps, input: RoundInput): Promise<Finished[]> {
   const documents = await deps.documents.listDocuments(input.opened.run.id);
   const changes = planChangesOf(documents);
@@ -93,27 +97,33 @@ export async function runRound(deps: ReviewDeps, input: RoundInput): Promise<Fin
   const design = await designRulesOf(input.mounts, input.pages);
   const jobs = input.pending.map((reviewer) => reviewJob(reviewer, input, changes, may, design));
   const fix = fixNotes(documents, input.handoff);
-  const finished = await Promise.all(
-    jobs.map((job) =>
-      runJob(
-        deps,
-        input.opened,
-        input.key,
-        input.env,
-        job,
-        fix,
-        changes ? `${input.plan}\n\n${changes.heading}:\n${changes.body}` : input.plan,
-        input.returned,
-        input.auto,
-        input.fresh,
-        input.retry,
-      ),
+  const running = jobs.map((job) =>
+    runJob(
+      deps,
+      input.opened,
+      input.key,
+      input.env,
+      job,
+      fix,
+      changes ? `${input.plan}\n\n${changes.heading}:\n${changes.body}` : input.plan,
+      input.returned,
+      input.auto,
+      input.fresh,
+      input.retry,
     ),
   );
-  for (const item of finished) {
-    await recordAngle(deps, input.opened, item);
+  let recording = Promise.resolve();
+  for (const angle of running) {
+    recording = recording.then(async () => recordAngle(deps, input.opened, await angle));
   }
-  return finished;
+  const [finished, stored] = await Promise.allSettled([Promise.all(running), recording]);
+  if (finished.status === 'rejected') {
+    throw finished.reason;
+  }
+  if (stored.status === 'rejected') {
+    throw stored.reason;
+  }
+  return finished.value;
 }
 
 /** Sorts the round's opinions into reviewer order and drafts the documents they are stored with. */

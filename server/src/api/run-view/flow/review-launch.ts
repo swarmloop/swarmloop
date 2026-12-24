@@ -1,11 +1,10 @@
-import { agentDecision } from '../../../contract/readable-log/agent';
 import type { RunEntity } from '../../../history/entities';
 import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import type { LaunchState, StepEventLog } from '../../../history/documents/step-event.log';
 
 /** What the chips read of a reviewer's or the report's launch: its stored events and the call rows its attempt opened. */
 export interface ReviewReads {
-  events: Pick<StepEventLog, 'launchState' | 'agentText'>;
+  events: Pick<StepEventLog, 'launchState'>;
   calls: Pick<AgentCallRepository, 'rowsOfAttemptStep'>;
 }
 
@@ -28,14 +27,4 @@ export async function reviewLaunch(
   }
   const state = await reads.events.launchState(run.id, step, attempt);
   return { state, admitted: state === 'none' && (await reads.calls.rowsOfAttemptStep(attempt, step)).length > 0 };
-}
-
-/** The decision in what the agent of `step` said in `attempt`. */
-export async function reviewDecision(
-  reads: ReviewReads,
-  run: RunEntity,
-  step: string,
-  attempt: string | null,
-): Promise<'ok' | 'return' | null> {
-  return attempt === null ? null : agentDecision((await reads.events.agentText(run.id, step, attempt)).join('\n'));
 }

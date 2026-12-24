@@ -7,7 +7,9 @@ describe('provider factory', () => {
   const direct = { write: jest.fn() };
 
   it('rejects an unknown issue tracker', () => {
-    expect(() => createIssueTracker('github', tracker)).toThrow(/ISSUE_TRACKER has unknown value github/);
+    expect(() => createIssueTracker('github', new Map([['jira', tracker]]))).toThrow(
+      /ISSUE_TRACKER has unknown value github/,
+    );
   });
 
   it('rejects an unknown requirements source', () => {
@@ -17,7 +19,7 @@ describe('provider factory', () => {
   });
 
   it('returns the jira tracker and the direct source', () => {
-    expect(createIssueTracker('jira', tracker)).toBe(tracker);
+    expect(createIssueTracker('jira', new Map([['jira', tracker]]))).toBe(tracker);
     expect(createRequirementsSource('direct', { agent, direct })).toBe(direct);
   });
 });
