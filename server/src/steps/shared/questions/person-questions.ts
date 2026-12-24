@@ -1,4 +1,3 @@
-import { answersOfPeople } from './answers';
 import { answeredBefore, imagesOf, type AnsweredQuestion, type StoredQuestion } from './question-parts';
 
 /** What a run already holds for the person: the open question lines, the stored parts to keep and the answers given before. */
@@ -23,12 +22,7 @@ export function partsOfOpen(parts: StoredQuestion[], lines: string[]): StoredQue
  * earlier entry of the same question, plus the ask.
  */
 export function askPerson(held: PersonHeld, ask: StoredQuestion): PersonAsk {
-  const answer = answeredBefore(
-    answersOfPeople(held.answered),
-    ask.parts.asker ?? '',
-    ask.parts.decide,
-    imagesOf(ask.parts),
-  );
+  const answer = answeredBefore(held.answered, ask.parts.asker ?? '', ask.parts.decide, imagesOf(ask.parts));
   if (answer !== null) return { kind: 'answered', answer };
   const kept = held.parts.filter((item) => item.question !== ask.question);
   return {

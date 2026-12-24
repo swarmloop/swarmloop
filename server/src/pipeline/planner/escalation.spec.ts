@@ -4,6 +4,7 @@ import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
 import { REASON } from '../../contract/states/run-state';
 import { storedState } from '../../history/run-state';
+import { recordAnswers } from '../../steps/shared/questions/answer-record';
 import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import {
   closeEscalation,
@@ -229,6 +230,60 @@ describe('the escalation of a question the door refused', () => {
 
       expect(await documents.latestBody('PROJ-1', 'questions')).toBeNull();
       expect(await documents.latestBody('PROJ-1', 'question_parts')).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives back the answer of a person after the planner read it and the question is refused again', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await db.app.get(RunRepository).openWaiting('PROJ-1', '/target');
+      const documents = db.app.get(DocumentRepository);
+      const at = '2026-01-01T00:00:30.000Z';
+      const line = { line: question.text, asker: 'implement', decide: question.text, at };
+      await recordAnswers(documents, run, [{ ...line, answer: 'The person answered: Cursor' }]);
+      await recordAnswers(documents, run, [{ ...line, answer: 'The planner decided: Cursor, as the person said.' }]);
+      const entries = [
+        question,
+        ...answered('1', 'implement', question.text, 'Cursor, as the person said.', '2026-01-01T00:00:40.000Z'),
+      ];
+      const { escalation, earlierAnswer } = refusedEscalation(entries, question, '2026-01-01T00:01:00.000Z');
+
+      expect(await escalateToPerson(documents, run, escalation, undefined, earlierAnswer)).toEqual({
+        kind: 'answered',
+        answer: 'The person answered: Cursor',
+      });
+      expect(await documents.latestBody('PROJ-1', 'questions')).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("does not give back the planner's own earlier answer as the answer of a person", async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await db.app.get(RunRepository).openWaiting('PROJ-1', '/target');
+      const documents = db.app.get(DocumentRepository);
+      const record = [
+        {
+          asker: 'implement',
+          decide: question.text,
+          answer: 'The planner decided: Cursor, as in the brief.',
+          at: '2026-01-01T00:00:30.000Z',
+        },
+      ];
+      await documents.putDocument(run, 'answered_questions', JSON.stringify(record));
+      const entries = [
+        question,
+        ...answered('1', 'implement', question.text, 'Cursor, as in the brief.', '2026-01-01T00:00:10.000Z'),
+      ];
+      const { escalation, earlierAnswer } = refusedEscalation(entries, question, '2026-01-01T00:01:00.000Z');
+
+      const put = await escalateToPerson(documents, run, escalation, undefined, earlierAnswer);
+
+      expect(put.kind).toBe('asked');
+      expect(await documents.latestBody('PROJ-1', 'questions')).toContain(question.text);
     } finally {
       await db.close();
     }

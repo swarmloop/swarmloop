@@ -20,7 +20,7 @@ import {
   type Escalated,
 } from '../../steps/shared/subtasks/subtask-ops';
 import { askRecord } from '../../steps/shared/questions/answer-record';
-import { answersOfPeople } from '../../steps/shared/questions/answers';
+import { withoutPlannerAnswer } from '../../steps/shared/questions/answers';
 import {
   answeredBefore,
   askerOf,
@@ -30,7 +30,7 @@ import {
 } from '../../steps/shared/questions/question-parts';
 import { normalizedText } from '../../steps/shared/visits/visit-input';
 import type { OpenedStep } from '../../steps/step-run';
-import { recordApproval, recordPlannerAnswer } from './approval-record';
+import { recordApproval } from './approval-record';
 import { escalateToPerson, releaseAsked } from './escalation';
 import { askPlanner, openedFor } from './question';
 
@@ -139,12 +139,13 @@ export class PlannerChain {
         break;
       }
     }
-    const stored = await this.storedAnswer(run, above[0] ?? null, question);
+    const earlier = await this.ownAnswer(run, question);
+    const stored = await this.storedAnswer(run, above[0] ?? null, question, earlier);
     if (stored !== null) {
       return { asked: 'starter', level: starter, answer: await this.recorded(run, question, stored) };
     }
     if (!done.includes(starter)) {
-      const given = await this.toStarter(run, above[0] ?? null, question, lines);
+      const given = await this.toStarter(run, above[0] ?? null, question, lines, earlier);
       await this.remember(run, levels, key, starter);
       const answer = given === null ? null : await this.recorded(run, question, given);
       return { asked: 'starter', level: starter, answer, lines };
@@ -234,8 +235,16 @@ export class PlannerChain {
     if (isEscalated(decision)) return { kind: 'escalated', words: decision.escalate };
     const handoff = await this.documents.latestBody(run.key, ARTIFACTS.handoff.kind);
     await this.documents.putDocument(run, ARTIFACTS.handoff.kind, mergeHandoff(handoff, question.from, decision));
-    await recordPlannerAnswer(this.documents, run, question, decision, this.clock.iso());
     return { kind: 'answered', text: decision };
+  }
+
+  /**
+   * What the run's own planner answered to this question before. It is in the record too, but a question asked again
+   * after it is one it did not settle, so it is not a person's answer.
+   */
+  private async ownAnswer(run: RunEntity, question: ChainQuestion): Promise<string | null> {
+    const { entries } = await this.chat.read(run.key);
+    return entries.find((entry) => entry.key === `answer-${entryKey(question)}`)?.text ?? null;
   }
 
   /** The answer the person gave before to this question of the run, asked by `question.from` or by the task of the epic above. */
@@ -243,9 +252,9 @@ export class PlannerChain {
     run: RunEntity,
     parent: RunEntity | null,
     question: ChainQuestion,
+    earlier: string | null,
   ): Promise<string | null> {
-    // A planner's answer is in the record too, but a question asked again after it is one that answer did not settle: it goes on to the person.
-    const record = answersOfPeople(await askRecord(this.documents, run, parent));
+    const record = withoutPlannerAnswer(await askRecord(this.documents, run, parent), earlier);
     return answeredBefore(record, askerOf(run, question.from), question.text, imagesOf(question));
   }
 
@@ -259,6 +268,7 @@ export class PlannerChain {
     parent: RunEntity | null,
     question: ChainQuestion,
     lines: PlannerLine[],
+    earlier: string | null,
   ): Promise<string | null> {
     const waiting = parent ?? run;
     if (parent) {
@@ -285,7 +295,7 @@ export class PlannerChain {
         ...(question.attachments ? { attachments: question.attachments } : {}),
       };
       await this.chat.appendEntry(run.key, escalation);
-      const put = await escalateToPerson(this.documents, run, escalation, question.approval);
+      const put = await escalateToPerson(this.documents, run, escalation, question.approval, earlier);
       if (put.kind === 'answered') {
         await this.chat.markTaken(run.key, [escalation.key]);
         return put.answer;

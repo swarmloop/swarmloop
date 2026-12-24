@@ -57,9 +57,13 @@ export function readAnswerHead(stored: string): { source: AnswerSource; body: st
   return null;
 }
 
-/** The answers of the record that a planner did not give: a person is asked again for a question that only a planner answered. */
-export function answersOfPeople(record: AnsweredQuestion[]): AnsweredQuestion[] {
-  return record.filter((item) => readAnswerHead(item.answer)?.source !== 'planner');
+/** The record without the planner's own `earlier` answer: asked again after it, the question was not settled, so it goes on to a person. */
+export function withoutPlannerAnswer(record: AnsweredQuestion[], earlier?: string | null): AnsweredQuestion[] {
+  if (!earlier) return record;
+  return record.filter((item) => {
+    const head = readAnswerHead(item.answer);
+    return !(head?.source === 'planner' && head.body.trim() === earlier.trim());
+  });
 }
 
 /** The `answers` document body for these `[question, answer]` pairs, one block per pair. */

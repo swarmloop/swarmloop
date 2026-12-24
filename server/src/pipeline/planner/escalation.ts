@@ -4,7 +4,7 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { RunRepository } from '../../history/runs/run.repository';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { renderQuestions } from '../../steps/research/record';
-import { openQuestions } from '../../steps/shared/questions/answers';
+import { openQuestions, withoutPlannerAnswer } from '../../steps/shared/questions/answers';
 import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { askPerson, type PersonAsk } from '../../steps/shared/questions/person-questions';
 import { askedParts, readAnsweredQuestions, readStoredQuestions } from '../../steps/shared/questions/question-parts';
@@ -97,7 +97,10 @@ export async function escalateToPerson(
   const held = {
     lines: await openLines(documents, run),
     parts: readStoredQuestions((await documents.latestBody(run.key, ARTIFACTS.questionParts.kind)) ?? ''),
-    answered: readAnsweredQuestions((await documents.latestBody(run.key, ARTIFACTS.answeredQuestions.kind)) ?? ''),
+    answered: withoutPlannerAnswer(
+      readAnsweredQuestions((await documents.latestBody(run.key, ARTIFACTS.answeredQuestions.kind)) ?? ''),
+      earlier,
+    ),
   };
   const result = askPerson(held, ask);
   if (result.kind === 'asked' && result.lines.length !== held.lines.length) {

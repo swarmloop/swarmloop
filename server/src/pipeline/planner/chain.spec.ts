@@ -86,19 +86,29 @@ describe('PlannerChain', () => {
     }
   });
 
-  it("records the answer of the part's own planner and of its epic's planner under the part's asker", async () => {
+  it("records the answer of the part's own planner under the part's asker", async () => {
     const h = await setup();
     try {
       h.turns.push({ reply: 'Keep it in b.' });
       await h.chain.askUp(h.task, question, 0);
-      h.epicAnswers.push('Retry twice.');
-      await h.chain.askUp(h.task, { ...question, text: 'a needs c: which timeout wins' }, 1);
 
       const record = readAnsweredQuestions((await h.documents.latestBody(h.task.key, 'answered_questions')) ?? '');
       expect(record.map(({ asker, decide, answer }) => [asker, decide, answer])).toEqual([
         ['subtask:a', question.text, 'The planner decided: Keep it in b.'],
-        ['subtask:a', 'a needs c: which timeout wins', 'The planner decided: Retry twice.'],
       ]);
+    } finally {
+      await h.db.close();
+    }
+  });
+
+  it("does not give back the own planner's answer as the person's when the question is asked again", async () => {
+    const h = await setup();
+    try {
+      h.turns.push({ reply: 'Keep it in b.' });
+      await h.chain.askUp(h.alone, question, 0);
+      const again = await h.chain.askUp(h.alone, question, 0);
+
+      expect(again).toMatchObject({ asked: 'starter', answer: null });
     } finally {
       await h.db.close();
     }
