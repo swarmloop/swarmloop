@@ -24,7 +24,9 @@ import {
 import { handBackErrors } from '../../steps/shared/visits/hand-back';
 import { renderNeeds, type Need } from '../../steps/shared/subtasks/needs';
 import { askPerson, partsOfOpen } from '../../steps/shared/questions/person-questions';
+import { recordAnswers } from '../../steps/shared/questions/answer-record';
 import {
+  askerOf,
   readAnsweredQuestions,
   readStoredQuestions,
   type PlannerLine,
@@ -180,7 +182,7 @@ export class SubtaskPlannerAnswer {
    * so the parent's needs path adds the dependencies and starts it again when they are merged.
    */
   private async waitOn(child: RunEntity, given: StarterAnswerResult): Promise<void> {
-    await this.close(child, given.decision.trim());
+    await this.close(child, headedAnswer('planner', given.decision.trim()));
     await this.writeNeeds(child, given.waitFor ?? []);
   }
 
@@ -249,9 +251,21 @@ export class SubtaskPlannerAnswer {
         at: this.clock.iso(),
         state: 'pending',
       });
+      const closed = asks.filter((item) => item.from === ask.from);
       await this.chat.markTaken(
         child.key,
-        asks.filter((item) => item.from === ask.from).map((item) => item.key),
+        closed.map((item) => item.key),
+      );
+      await recordAnswers(
+        this.documents,
+        child,
+        closed.map((item) => ({
+          line: item.text,
+          asker: askerOf(child, ask.from ?? child.currentStep),
+          decide: item.text,
+          answer: text,
+          at: this.clock.iso(),
+        })),
       );
     }
     if ((await this.documents.latestBody(child.key, ARTIFACTS.questions.kind))?.trim()) {

@@ -9,9 +9,9 @@ import { PlannerTurns } from '../../pipeline/planner/turns';
 import { AnswersBody, AnswerSource, FlowItem, FlowView } from '../../contract/api';
 import { requireRun, RunQueriesService } from '../run-queries/run-queries.service';
 import { Clock } from '../../core/clock';
-import { headedAnswer, renderAnswers } from '../../steps/shared/questions/answers';
-import { imagesOf, readAnsweredQuestions, type AnsweredQuestion } from '../../steps/shared/questions/question-parts';
-import { ARTIFACTS } from '../../steps/contract/artifacts';
+import { headedAnswer } from '../../steps/shared/questions/answers';
+import { recordAnswers, type GivenAnswer } from '../../steps/shared/questions/answer-record';
+import { askerOf, imagesOf } from '../../steps/shared/questions/question-parts';
 import { RedMainWait } from '../../pipeline/backlog/main/red-main-wait';
 import { RunCommandsService } from './run-commands.service';
 
@@ -93,44 +93,26 @@ export class RunAnswersService {
     return questions.map((item) => [item.id, target.includes(item) ? text : item.answer]);
   }
 
-  /** The `answers` document: one `question`/`answer` pair per answered question, and the record of the answered ones. */
-  private async saveQuestions(run: RunEntity, pairs: string[][], items: FlowItem[]): Promise<void> {
-    if (pairs.length === 0) return;
-    await this.documents.putDocument(
-      run,
-      'answers',
-      renderAnswers(pairs.map(([question, answer]) => [question, answer])),
-    );
-    await this.recordAnswered(run, pairs, items);
-  }
-
   /**
-   * Adds one entry of asker, decision, answer and time per answered question the view shows with its parts, stored or
-   * item-only, so the question is never asked again. An entry of the same asker and decision is replaced.
+   * Records one answer of asker, decision, answer and time per answered question, so the question is never asked again:
+   * the item's parts give the asker and the decision, and a line the view does not show falls back to the run's own asker.
    */
-  private async recordAnswered(run: RunEntity, pairs: string[][], items: FlowItem[]): Promise<void> {
-    const given: AnsweredQuestion[] = pairs.flatMap(([question, answer]) => {
-      const parts = items.find((item) => item.kind === 'question' && item.id === question)?.parts;
-      if (!parts) return [];
-      const images = imagesOf(parts);
-      return [
-        { asker: parts.asker ?? '', decide: parts.decide, answer, at: this.clock.iso(), ...(images ? { images } : {}) },
-      ];
-    });
-    if (given.length === 0) return;
-    const before = readAnsweredQuestions(
-      (await this.documents.latestBody(run.key, ARTIFACTS.answeredQuestions.kind)) ?? '',
-    );
-    const kept = before.filter(
-      (item) =>
-        !given.some(
-          (one) => one.asker === item.asker && one.decide === item.decide && (one.images ?? '') === (item.images ?? ''),
-        ),
-    );
-    await this.documents.putDocument(
+  private async saveQuestions(run: RunEntity, pairs: string[][], items: FlowItem[]): Promise<void> {
+    await recordAnswers(
+      this.documents,
       run,
-      ARTIFACTS.answeredQuestions.kind,
-      ARTIFACTS.answeredQuestions.format([...kept, ...given]),
+      pairs.map(([question, answer]): GivenAnswer => {
+        const parts = items.find((item) => item.kind === 'question' && item.id === question)?.parts;
+        const images = parts ? imagesOf(parts) : '';
+        return {
+          line: question,
+          asker: parts ? (parts.asker ?? '') : askerOf(run, run.currentStep),
+          decide: parts?.decide ?? question,
+          answer,
+          at: this.clock.iso(),
+          ...(images ? { images } : {}),
+        };
+      }),
     );
   }
 

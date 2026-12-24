@@ -2,7 +2,7 @@ import type { DocumentEntity, RunEntity } from '../../../history/entities';
 import type { FlowItem } from '../../../contract/api';
 import { issueKeyOf } from '../../../integrations/issue-tracker/issue-tracker.registry';
 import { answered, openQuestions } from './answers';
-import { readStoredQuestions } from './question-parts';
+import { askerOf, readStoredQuestions } from './question-parts';
 import { withoutSkipped } from '../subtasks/subtask-question-line';
 import { parseSubtasks, SUBTASKS_KIND, isEpic } from '../../../contract/steps/subtask';
 import { research } from '../../../agent-result/definitions/plan/research';
@@ -62,22 +62,23 @@ export const OPEN_ITEM_KINDS = [
 
 export function openItems(run: RunEntity, documents: DocumentEntity[], pasteUrls: string[]): FlowItem[] {
   const itemsOut: FlowItem[] = [];
+  const asker = askerOf(run, run.currentStep);
   if (run.currentStep === 'research' || run.currentStep === 'plan') {
     itemsOut.push(
       ...questionItems(
         documents,
         'questions',
         [storedResult<ResearchResult>(research, documents), storedResult<PlanResult>(plan, documents)],
-        run.currentStep,
+        asker,
       ),
     );
   } else {
     // A question the planner escalated to the person who started the run waits in the questions at the step the run is at.
-    itemsOut.push(...questionItems(documents, 'questions', [], run.currentStep, true));
+    itemsOut.push(...questionItems(documents, 'questions', [], asker, true));
   }
   if (isEpic(run) && run.currentStep === 'implement') {
     // A question of a skipped task is asked of no one.
-    const items = questionItems(documents, 'subtask_questions', [], run.currentStep);
+    const items = questionItems(documents, 'subtask_questions', [], asker);
     const asked = new Set(
       withoutSkipped(
         items.map((item) => item.id),
@@ -87,7 +88,7 @@ export function openItems(run: RunEntity, documents: DocumentEntity[], pasteUrls
     itemsOut.push(...items.filter((item) => asked.has(item.id)));
   }
   if (run.currentStep === 'code-review') {
-    itemsOut.push(...questionItems(documents, 'review_questions', [], run.currentStep));
+    itemsOut.push(...questionItems(documents, 'review_questions', [], asker));
   }
   if (run.currentStep === 'requirements') {
     itemsOut.push(...pasteItems(documents, pasteUrls));

@@ -7,7 +7,7 @@ import { ARTIFACTS } from '../../contract/artifacts';
 import { renderQuestions } from '../../research/record';
 import { reviewAnswerKey } from '../../shared/review-rounds/review-answer-key';
 import { renderReview } from '../report/record';
-import { askedParts, type StoredQuestion } from '../../shared/questions/question-parts';
+import { askedParts, readAnsweredQuestions, type StoredQuestion } from '../../shared/questions/question-parts';
 import { askReviewer, reviewAsks, settleAsked } from './review-ask';
 
 const ASKED_AT = '2026-11-15T07:11:43.444Z';
@@ -164,7 +164,16 @@ describe('putting the questions of the reviewers to the person', () => {
   });
   const recorded = [{ kind: 'review_code', body: 'review' }] as never;
   const carried = { documents: recorded, call: null, usage: { tokensIn: 0, tokensOut: 0, usd: 0, samples: [] } };
-  const documents = {} as DocumentRepository;
+
+  /** The documents a visit writes beside its end, kept in memory by kind. */
+  function store() {
+    const bodies = new Map<string, string>();
+    const documents = {
+      latestBody: async (_key: string, kind: string) => bodies.get(kind) ?? null,
+      putDocument: async (_run: unknown, kind: string, body: string) => void bodies.set(kind, body),
+    } as unknown as DocumentRepository;
+    return { documents, bodies };
+  }
 
   function open() {
     const ended: { moveTo?: string; visit: { documents: { kind: string; body: string }[] } }[] = [];
@@ -181,6 +190,7 @@ describe('putting the questions of the reviewers to the person', () => {
 
   it('waits for the person with the questions and their parts when none was answered before', async () => {
     const { ctx, ended } = open();
+    const { documents, bodies } = store();
     const asks = [ask('code', 'Is the code review right?')];
 
     await askReviewer(ctx, asks, [], carried, documents);
@@ -188,11 +198,12 @@ describe('putting the questions of the reviewers to the person', () => {
     expect(ended[0].moveTo).toBeUndefined();
     expect(bodyOf(ended, ARTIFACTS.reviewQuestions.kind)).toBe(renderQuestions([asks[0].question]));
     expect(JSON.parse(bodyOf(ended, ARTIFACTS.questionParts.kind) ?? '[]')).toHaveLength(1);
-    expect(bodyOf(ended, ARTIFACTS.answers.kind)).toBeUndefined();
+    expect(bodies.has(ARTIFACTS.answers.kind)).toBe(false);
   });
 
   it('settles a question the person answered before as the person decided, and puts nothing', async () => {
     const { ctx, ended } = open();
+    const { documents } = store();
     const record = [{ asker: 'code-review-code', decide: 'Is  the code review right?', answer: 'It holds.', at: 't' }];
 
     await askReviewer(ctx, [ask('code', 'Is the code review right?')], record, carried, documents);
@@ -205,6 +216,7 @@ describe('putting the questions of the reviewers to the person', () => {
 
   it('waits for the questions not answered before and keeps the answers of the others', async () => {
     const { ctx, ended } = open();
+    const { documents, bodies } = store();
     const [first, second] = [
       ask('code', 'Is the code review right?'),
       ask('behavior', 'Is the behavior review right?'),
@@ -214,7 +226,10 @@ describe('putting the questions of the reviewers to the person', () => {
     await askReviewer(ctx, [first, second], record, carried, documents);
 
     expect(ended[0].moveTo).toBeUndefined();
-    expect(bodyOf(ended, ARTIFACTS.answers.kind)).toBe(`question: ${first.question}\nanswer: It holds.\n`);
+    expect(bodies.get(ARTIFACTS.answers.kind)).toBe(`question: ${first.question}\nanswer: It holds.\n`);
+    expect(readAnsweredQuestions(bodies.get(ARTIFACTS.answeredQuestions.kind) ?? '')).toEqual([
+      { asker: 'code-review-code', decide: first.parts.decide, answer: 'It holds.', at: 't' },
+    ]);
     expect(bodyOf(ended, ARTIFACTS.reviewQuestions.kind)).toBe(renderQuestions([first.question, second.question]));
   });
 });
