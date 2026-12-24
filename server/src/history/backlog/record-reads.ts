@@ -277,17 +277,17 @@ export async function latestMainEvent(
 
 /** The newest main event (`main-red` or `main-green`) of each repository of each backlog, in one statement. */
 export function latestMainEvents(manager: EntityManager): Promise<LatestMainEvent[]> {
-  const repository = (alias: string): string => jsonText(`${alias}.facts`, 'repository');
-  const main = (alias: string): string => `${alias}.kind IN ('main-red', 'main-green')`;
+  const repository = jsonText('event.facts', 'repository');
   return rows<LatestMainEvent>(
     manager,
-    `SELECT event.backlog_id AS "backlogId", ${repository('event')} AS "repository", event.kind AS "kind"
-       FROM backlog_events event
-       WHERE ${main('event')} AND event.id = (
-         SELECT MAX(later.id) FROM backlog_events later
-         WHERE later.backlog_id = event.backlog_id AND ${main('later')}
-           AND ${repository('later')} = ${repository('event')})
-       ORDER BY event.backlog_id, event.id`,
+    `SELECT latest."backlogId", latest."repository", latest."kind"
+       FROM (
+         SELECT DISTINCT ON (event.backlog_id, ${repository})
+             event.backlog_id AS "backlogId", ${repository} AS "repository", event.kind AS "kind", event.id AS id
+           FROM backlog_events event
+           WHERE event.kind IN ('main-red', 'main-green') AND ${repository} IS NOT NULL
+           ORDER BY event.backlog_id, ${repository}, event.id DESC) latest
+       ORDER BY latest."backlogId", latest.id`,
   );
 }
 

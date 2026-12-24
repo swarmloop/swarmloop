@@ -7,7 +7,7 @@ import type { PlanConversation } from '../../../steps/shared/planning/plan-conve
 import { plannerCoreSection } from '../../../steps/shared/planning/planner-core';
 import type { CommandService } from '../../commands/command.service';
 import type { QuestionPassOn } from '../question-pass-on';
-import { HeldTurn, pendingStops } from './held-turn';
+import { HeldTurn, pendingStops, pendingStopsOf } from './held-turn';
 
 const EARLIEST = '2025-12-31T23:50:00.000Z';
 const EARLIER = '2025-12-31T23:55:00.000Z';
@@ -97,6 +97,17 @@ describe('pendingStops', () => {
     return pendingStops(chat as unknown as PlanChatStore, 'epic-1').then((found) =>
       expect(found.map((entry) => entry.key)).toEqual(['stop:part-1:visit-1', 'stop:part-2:visit-2']),
     );
+  });
+
+  it('gives the same stops from a chat that was read already', async () => {
+    const later = stop('stop:part-2:visit-2', 'part-2', LATER);
+    const earlier = stop('stop:part-1:visit-1');
+    const taken = { ...stop('stop:part-3:visit-3', 'part-3'), state: 'taken' as const };
+    const person = { ...stop('stop:part-4:visit-4'), role: 'person' as const };
+    const entries = [later, taken, person, earlier];
+    const chat = fakeChat(entries);
+    expect(pendingStopsOf({ entries })).toEqual(await pendingStops(chat as unknown as PlanChatStore, 'epic-1'));
+    expect(pendingStopsOf({ entries }).map((entry) => entry.key)).toEqual([earlier.key, later.key]);
   });
 });
 

@@ -1,9 +1,7 @@
-import { readdirSync, readFileSync } from 'fs';
 import { request as httpRequest, createServer, type IncomingMessage, type Server } from 'http';
-import { join } from 'path';
 import type { Duplex } from 'stream';
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
 import { Worker } from 'worker_threads';
+import { threadScriptFromSource } from '../../thread-source.spec-helpers';
 import type { CdpRelayRequest } from './listener';
 import { acceptKey, encodeFrame, FrameDecoder, OPCODE } from './ws-frames';
 import { clientFrame } from './ws-frames.spec-helpers';
@@ -256,29 +254,9 @@ export function get(
   });
 }
 
-let threadScript: string | undefined;
-
-/** The script of a relay thread: the relay's sources compiled once for every thread of the spec, and its entry. */
-function threadScriptFromSource(): string {
-  if (threadScript) return threadScript;
-  const compiled: Record<string, string> = {};
-  for (const name of readdirSync(__dirname).filter((file) => file.endsWith('.ts') && !file.includes('.spec'))) {
-    const path = join(__dirname, name);
-    compiled[path] = transpileModule(readFileSync(path, 'utf8'), {
-      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022, esModuleInterop: true },
-    }).outputText;
-  }
-  threadScript = [
-    `const compiled = ${JSON.stringify(compiled)};`,
-    `require.extensions['.ts'] = (module, filename) => module._compile(compiled[filename], filename);`,
-    `require(${JSON.stringify(join(__dirname, 'thread-entry.ts'))});`,
-  ].join('\n');
-  return threadScript;
-}
-
 /** Starts the relay's thread from the TypeScript source, as the specs run without a build. */
 export function startThreadFromSource(request: CdpRelayRequest): Worker {
-  return new Worker(threadScriptFromSource(), { eval: true, workerData: request });
+  return new Worker(threadScriptFromSource(__dirname, 'thread-entry.ts'), { eval: true, workerData: request });
 }
 
 const ASKER_SCRIPT = `

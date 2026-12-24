@@ -1,0 +1,144 @@
+import type { PipelineSnapshot } from '../../integrations/code-host/code-host';
+import { pipelineOf } from '../../testing/fakes/fake-backlog-host';
+import { events, withHarness } from './events.spec-helpers';
+
+/** A failed pipeline of one run whose job `jobId` failed before the project's own steps ran. */
+function outageOf(jobId: number): PipelineSnapshot {
+  const job = { id: jobId, name: 'cycles', stage: '', status: 'failed', allowFailure: false, failedBeforeSteps: true };
+  const check = {
+    id: jobId,
+    name: 'cycles',
+    app: '',
+    status: 'failed' as const,
+    durationMs: 1000,
+    url: '',
+    summary: '',
+    annotations: [],
+    workflow: true,
+    counts: true,
+  };
+  return { ...pipelineOf('failed', [check]), jobs: [job], runs: [{ id: 9, status: 'failed', url: '', jobs: [job] }] };
+}
+
+describe('BacklogEvents mains', () => {
+  it('writes main-red once per head and main-green only after a main-red', () =>
+    withHarness(async (h) => {
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a');
+      h.setMain('web', 'green');
+      await h.tick();
+      expect(await events(h, id, 'main-green')).toEqual([]);
+
+      h.fake.setHead('acme/web', 'head-red');
+      h.setMain('web', 'red');
+      await h.tick();
+      await h.tick();
+      expect(await events(h, id, 'main-red')).toMatchObject([{ facts: { repository: 'web', head: 'head-red' } }]);
+
+      h.setMain('web', 'pending');
+      await h.tick();
+      expect(await events(h, id, 'main-green')).toEqual([]);
+
+      h.fake.setHead('acme/web', 'head-1');
+      h.setMain('web', 'green');
+      await h.tick();
+      await h.tick();
+      h.fake.setHead('acme/web', 'head-2');
+      h.setMain('web', 'green');
+      await h.tick();
+      expect(await events(h, id, 'main-green')).toMatchObject([{ facts: { repository: 'web', head: 'head-1' } }]);
+
+      h.fake.setHead('acme/web', 'head-3');
+      h.setMain('web', 'red');
+      await h.tick();
+      h.fake.setHead('acme/web', 'head-4');
+      h.setMain('web', 'green');
+      await h.tick();
+      expect(await events(h, id, 'main-green')).toHaveLength(2);
+    }));
+
+  it('re-runs a main whose CI did not run the project steps, holds the merge, and sends main-red when the re-runs fail the same way', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }]);
+      h.fake.setPipeline('acme/web', outageOf(4));
+
+      await h.tick();
+      await h.tick();
+      expect(await events(h, id, 'main-red')).toEqual([]);
+      expect(await events(h, id, 'task-merged')).toEqual([]);
+      expect(h.fake.reruns).toEqual([]);
+
+      h.db.clock.advance(60_000);
+      await h.tick();
+      expect(h.fake.reruns).toEqual([{ project: 'acme/web', id: 9 }]);
+
+      h.fake.setPipeline('acme/web', outageOf(5));
+      await h.tick();
+      h.db.clock.advance(299_000);
+      await h.tick();
+      expect(h.fake.reruns).toHaveLength(1);
+      h.db.clock.advance(1_000);
+      await h.tick();
+      expect(h.fake.reruns).toHaveLength(2);
+      expect(await events(h, id, 'main-red')).toEqual([]);
+
+      h.fake.setPipeline('acme/web', outageOf(6));
+      await h.tick();
+      await h.tick();
+      expect(await events(h, id, 'main-red')).toMatchObject([
+        { facts: { repository: 'web', head: 'acme/web-head-0', tried: expect.stringContaining('2 of 2 re-runs') } },
+      ]);
+      expect(await events(h, id, 'task-merged')).toEqual([]);
+      expect(h.fake.reruns).toHaveLength(2);
+
+      h.fake.setPipeline('acme/web', pipelineOf('success', []));
+      await h.tick();
+      await h.tick();
+      expect(await events(h, id, 'task-merged')).toMatchObject([{ facts: { slug: 'a' } }]);
+      expect(h.fake.reruns).toHaveLength(2);
+    }));
+
+  it('merges a task when the CI of a red main passes on the same head', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }]);
+      h.setMain('web', 'red');
+      await h.tick();
+      await h.tick();
+      expect(await events(h, id, 'main-red')).toMatchObject([
+        { facts: { repository: 'web', head: 'acme/web-head-0' } },
+      ]);
+      expect(await events(h, id, 'task-merged')).toEqual([]);
+
+      h.setMain('web', 'green');
+      await h.tick();
+      await h.tick();
+
+      expect(await events(h, id, 'task-merged')).toMatchObject([{ facts: { slug: 'a' } }]);
+    }));
+
+  it('lets a task merge when the re-run of an outage main turns green, with no main-red', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }]);
+      h.fake.setPipeline('acme/web', outageOf(4));
+      await h.tick();
+      h.db.clock.advance(60_000);
+      await h.tick();
+      expect(h.fake.reruns).toHaveLength(1);
+
+      h.fake.setPipeline('acme/web', pipelineOf('success', []));
+      await h.tick();
+      await h.tick();
+
+      expect(await events(h, id, 'task-merged')).toMatchObject([{ facts: { slug: 'a' } }]);
+      expect(await events(h, id, 'main-red')).toEqual([]);
+    }));
+});

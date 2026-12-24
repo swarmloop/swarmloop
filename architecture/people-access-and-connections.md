@@ -13,6 +13,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   When the HTTP guard lets a request in by its session and the stored expiry is more than a day short of 14 days from now, it moves the expiry to now + 14 days and sets the session cookie again with the same 14 days, so a session is written at most once a day.
   The live socket and the upload check read the session without renewing it.
   Logout ends a session at once, and a session with no request for 14 days is gone.
+  The server holds a live session by its id after its first read, so a request with a held session reads no row.
+  A sign-out, an expiry and a renewal change the held session at once, through the one writer of the sessions table.
+  A restart holds nothing, and reads each session again from the database at its first request.
   Personal tokens keep their own expiry.
 - **The first person** is an admin, and one admin always stays.
 - **Connections.**

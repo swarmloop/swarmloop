@@ -23,7 +23,7 @@ function png(width: number, height: number): Buffer {
 async function setup() {
   const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: mkdtempSync(join(tmpdir(), 'run-files-')) }));
   const store = new AttachmentStore(config, new FakeClock());
-  const runs = { findRun: (key: string) => Promise.resolve(key === 'proj-1' ? { key } : null) };
+  const runs = { listedRuns: ({ key }: { key: string }) => Promise.resolve(key === 'proj-1' ? [{ key }] : []) };
   const files = new RunFiles(config, runs as unknown as RunRepository, store);
   const attach = async (name: string, bytes: Buffer) => {
     const staged = await store.stage(name, bytes);

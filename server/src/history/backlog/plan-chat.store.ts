@@ -14,6 +14,13 @@ import type { RunEntity } from '../entities';
 import { keepPlanChatEntry } from '../kept-figures/person-messages';
 import { RunRepository } from '../runs/run.repository';
 
+/** The person's messages of a read chat that wait for the planner, oldest first. */
+export function pendingMessages(log: Pick<PlanChatLog, 'entries'>): PlanChatEntry[] {
+  return log.entries
+    .filter((entry) => entry.role === 'person' && entry.state === 'pending')
+    .sort((a, b) => a.at.localeCompare(b.at));
+}
+
 /** The plan chat of a run: its entries and plan revisions, written one after another per run. */
 @Injectable()
 export class PlanChatStore {
@@ -31,6 +38,16 @@ export class PlanChatStore {
 
   async read(key: string): Promise<PlanChatLog> {
     return readPlanChat(await this.documents.latestBody(key, PLAN_CHAT_KIND));
+  }
+
+  /** The latest chat of each of the runs, by run key, in one read of the documents; a run with none gets the empty chat. */
+  async readMany(runs: readonly Pick<RunEntity, 'id' | 'key'>[]): Promise<Map<string, PlanChatLog>> {
+    const documents = await this.documents.latestDocuments(
+      runs.map((run) => run.id),
+      [PLAN_CHAT_KIND],
+    );
+    const bodies = new Map(documents.map((document) => [document.runId, document.body]));
+    return new Map(runs.map((run) => [run.key, readPlanChat(bodies.get(run.id) ?? null)]));
   }
 
   /**
@@ -60,10 +77,7 @@ export class PlanChatStore {
 
   /** The person's messages that wait for the planner, oldest first. */
   async pending(key: string): Promise<PlanChatEntry[]> {
-    const { entries } = await this.read(key);
-    return entries
-      .filter((entry) => entry.role === 'person' && entry.state === 'pending')
-      .sort((a, b) => a.at.localeCompare(b.at));
+    return pendingMessages(await this.read(key));
   }
 
   /** The questions of steps that wait for the planner, oldest first. */

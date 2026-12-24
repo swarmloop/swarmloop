@@ -1,6 +1,8 @@
-import { lchown, lstat, readdir, readFile } from 'fs/promises';
+import { lstat, readFile } from 'fs/promises';
 import { join, resolve } from 'path';
+import { Worker } from 'worker_threads';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
+import type { HandOverMessage, HandOverRequest } from './hand-over-thread';
 
 /** Reuses a hand-over until Git rewrites the index, the directory is replaced, or the container user changes. */
 export class SandboxOwnership {
@@ -60,27 +62,34 @@ async function ownershipStamp(path: string, uid: number): Promise<string> {
   }
 }
 
-type Hand = (path: string, uid: number, gid: number) => Promise<void>;
-
-/**
- * Gives every entry of the tree that the uid does not own to that uid, so a container running as it can write.
- * Symlinks are handed over but never followed. Returns the paths it handed over.
- */
-export async function handToSandbox(path: string, uid: number, hand: Hand = lchown): Promise<string[]> {
-  const handed: string[] = [];
-  await walk(path, uid, hand, handed);
-  return handed;
+function startHandOverThread(request: HandOverRequest): Worker {
+  return new Worker(join(__dirname, 'hand-over-thread.js'), { workerData: request });
 }
 
-async function walk(path: string, uid: number, hand: Hand, handed: string[]): Promise<void> {
-  const stat = await lstat(path);
-  if (stat.uid !== uid) {
-    await hand(path, uid, uid);
-    handed.push(path);
-  }
-  if (stat.isDirectory()) {
-    for (const name of await readdir(path)) {
-      await walk(join(path, name), uid, hand, handed);
-    }
+/**
+ * Gives every entry of the tree that the uid does not own to that uid in a worker thread, so a container running as it
+ * can write and the server's main loop is not held. Symlinks are handed over but never followed.
+ * Returns the paths it handed over, and the thread has ended when it returns.
+ */
+export async function handToSandbox(
+  path: string,
+  uid: number,
+  start: (request: HandOverRequest) => Worker = startHandOverThread,
+): Promise<string[]> {
+  const thread = start({ path, uid });
+  let ending = false;
+  try {
+    return await new Promise<string[]>((resolve, reject) => {
+      thread.on('message', (message: HandOverMessage) =>
+        'error' in message ? reject(new Error(message.error)) : resolve(message.handed),
+      );
+      thread.on('error', reject);
+      thread.on('exit', () => {
+        if (!ending) reject(new Error('The hand-over thread ended before it answered'));
+      });
+    });
+  } finally {
+    ending = true;
+    await thread.terminate();
   }
 }

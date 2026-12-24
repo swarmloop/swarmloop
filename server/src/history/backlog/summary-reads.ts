@@ -85,10 +85,11 @@ export class BacklogSummaryReads {
   /**
    * The runs that hold a task of a backlog (of these backlogs, or of every one), in a milestone or not, with the
    * milestone and its status and the columns of the run that tell the task's status. One statement, one row per run.
-   * The slugs of the tasks a run depends on are read only for a task of an active milestone.
+   * The slugs of the tasks a run depends on are read only for a task of an active milestone. `keys` leaves out every run
+   * but those with these keys; a run with no backlog gives no row.
    */
-  async taskRows(backlogIds?: readonly number[]): Promise<StatsTaskRow[]> {
-    if (backlogIds?.length === 0) return [];
+  async taskRows(backlogIds?: readonly number[], keys?: readonly string[]): Promise<StatsTaskRow[]> {
+    if (backlogIds?.length === 0 || keys?.length === 0) return [];
     const found = await rows<Omit<StatsTaskRow, 'taskState'> & { taskState: string }>(
       this.dataSource.manager,
       `SELECT run.id AS id, run.key AS key, run.task_id AS "taskId", run.backlog_id AS "backlogId",
@@ -102,8 +103,9 @@ export class BacklogSummaryReads {
          ) END AS "dependencySlugs"
        FROM runs run LEFT JOIN backlog_milestones milestone ON milestone.id = run.milestone_id
          LEFT JOIN backlogs backlog ON backlog.id = run.backlog_id
-       WHERE run.backlog_id IS NOT NULL ${backlogIds ? 'AND run.backlog_id IN (:...backlogIds)' : ''} ORDER BY run.id`,
-      { backlogIds: backlogIds ?? [] },
+       WHERE run.backlog_id IS NOT NULL ${backlogIds ? 'AND run.backlog_id IN (:...backlogIds)' : ''}
+         ${keys ? 'AND run.key IN (:...keys)' : ''} ORDER BY run.id`,
+      { backlogIds: backlogIds ?? [], keys: keys ?? [] },
     );
     return found.map((row) => ({ ...row, taskState: JSON.parse(row.taskState) as StatsTaskRow['taskState'] }));
   }

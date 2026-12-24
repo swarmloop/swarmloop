@@ -1,5 +1,5 @@
 import type { Socket } from 'socket.io-client';
-import type { DatabaseMeter } from '../api/database-meter.spec-helpers';
+import type { DatabaseMeter, Measure } from '../api/database-meter.spec-helpers';
 import type { ListPart, ViewPart } from '../contract/views/live';
 import { applyListPart, applyViewPart } from '../contract/views/live-parts';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
@@ -71,14 +71,14 @@ export function repeatedItems(first: DoneLatelyItem[], parts: ListPart<DoneLatel
 }
 
 /**
- * The SQL the server runs for `work` while the pages' reads wait: a page reads again only after what the server sent,
- * so the meter holds only what the server does itself.
+ * What the server's database does for `work` while the pages' reads wait: a page reads again only after what the server
+ * sent, so the meter holds only what the server does itself.
  */
-export async function serverStatements(
+export async function serverMeasure(
   app: TestApp,
   meter: DatabaseMeter,
   work: () => Promise<void>,
-): Promise<string[]> {
+): Promise<Measure<void>> {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
   const real = global.fetch;
@@ -87,15 +87,23 @@ export async function serverStatements(
     return real(...args);
   });
   try {
-    const { sources } = await meter.measure(async () => {
+    return await meter.measure(async () => {
       await work();
       await published();
       // The reads the change sets going, the wait log's among them, are part of the change's.
       await app.settled();
     });
-    return sources;
   } finally {
     release();
     reads.mockRestore();
   }
+}
+
+/** The SQL the server runs for `work`, in order. */
+export async function serverStatements(
+  app: TestApp,
+  meter: DatabaseMeter,
+  work: () => Promise<void>,
+): Promise<string[]> {
+  return (await serverMeasure(app, meter, work)).sources;
 }
