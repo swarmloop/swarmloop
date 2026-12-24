@@ -43,6 +43,7 @@ import type { Requirement } from '../../contract/documents/requirement-list';
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,
   answers: lateInput(ARTIFACTS.answers),
+  answeredQuestions: lateInput(ARTIFACTS.answeredQuestions),
   repos: lateInput(ARTIFACTS.repos),
   requirementList: lateInput(ARTIFACTS.requirementList),
   instructions: instructionsInput('research'),

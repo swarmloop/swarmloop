@@ -42,6 +42,7 @@ const INPUTS = {
   implementationResult: lateInput(ARTIFACTS.implementationResult),
   implementationImproveResult: lateInput(ARTIFACTS.implementationImproveResult),
   implementation: { ...lateInput(ARTIFACTS.implementation), need: 'start' },
+  answeredQuestions: lateInput(ARTIFACTS.answeredQuestions),
   returns: lateInput(ARTIFACTS.issues),
   repos: lateInput(ARTIFACTS.repos),
   addedRepos: lateInput(ARTIFACTS.addedRepos),

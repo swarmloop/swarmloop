@@ -47,6 +47,7 @@ const INPUTS = {
   requirements: REQUIREMENTS_INPUT,
   questions: lateInput(ARTIFACTS.questions),
   answers: lateInput(ARTIFACTS.answers),
+  answeredQuestions: lateInput(ARTIFACTS.answeredQuestions),
   impact: lateInput(ARTIFACTS.impact),
   mechanisms: lateInput(ARTIFACTS.mechanisms),
   researchResult: lateInput(ARTIFACTS.researchResult),
