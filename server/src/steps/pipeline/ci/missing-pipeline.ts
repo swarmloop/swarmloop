@@ -1,8 +1,6 @@
 import type { RunRepository } from '../../../history/runs/run.repository';
 import type { EventRepository } from '../../../history/documents/event.repository';
 import type { StepResult } from '../../contract/step-contract';
-import { REASON } from '../../../contract/states/run-state';
-import { REBASE_COUNTER } from '../../../history/visits/loop-detail';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { stopRoute } from '../../contract/route';
 import type { CodeHost, PipelineRef } from '../../../integrations/code-host/code-host';
@@ -13,9 +11,8 @@ import { checkedRepoNames, worktreePath } from '../../../git/repo-names';
 import { withWorktree } from '../../../git/worktree-lock';
 import { originProject, type Seen, type StoredOrigins } from '../report/report';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { automaticRebase } from '../delivery/rebase';
+import { moveOnConflict } from '../../shared/base-moves/conflict-move';
 import { waitForCi } from './not-started';
-import { subtasksWait } from '../delivery/subtasks-wait';
 
 /** Only the trigger is automatic. Rebase itself is the action used by the API button. */
 export async function missingPipeline(input: {
@@ -68,33 +65,20 @@ export async function missingPipeline(input: {
     if (unexplained.length === 0) return end('failed');
     return (await input.readyDraft()) ?? waitForCi({ ctx, events, host, refs: unexplained, notes });
   }
-  if (run.attemptsPipeline >= input.limit) {
-    return end(
-      'waiting',
-      `automatic rebase limit reached after ${run.attemptsPipeline} automatic rebases`,
-      REASON.loopLimit,
-    );
-  }
   const changed = await changedWorktree(input.root, run.key, ctx, records, input.origins);
   if (changed) return end('waiting', changed);
-  if (!(await rebase.subtasksIdle(run))) {
-    const { code, message, retryAt } = subtasksWait(ctx.clock.now());
-    return {
-      route: { to: 'wait', code, reason: message, retryAt },
-      summary: `${ctx.opened.startedAt} ${message}\n${notes.join('\n')}`,
-      outputs: [],
-      visit: { status: 'waiting' },
-    };
-  }
-  run.attemptsPipeline += 1;
-  await events.recordLoop(run, REBASE_COUNTER, run.attemptsPipeline, 'merge conflict: automatic rebase');
-  return {
-    route: { to: 'wait', reason: 'automatic rebase' },
-    summary: `${ctx.opened.startedAt} automatic rebase\n${notes.join('\n')}`,
+  return moveOnConflict({
+    ctx,
+    runs,
+    events,
+    rebase,
+    halted: input.halted,
+    limit: input.limit,
+    from: 'pipeline',
+    notes,
+    hostConflict: conflictReasons.join('\n'),
     outputs: [{ artifact: ARTIFACTS.pipelineLog, value: `result: rebase\n${notes.join('\n')}\n` }],
-    visit: { status: 'waiting' },
-    afterClose: automaticRebase({ ctx, runs, rebase, halted: input.halted, hostConflict: conflictReasons.join('\n') }),
-  };
+  });
 }
 
 async function changedWorktree(

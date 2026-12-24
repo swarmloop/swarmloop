@@ -33,6 +33,14 @@ interface LoopDetail {
   /** A pipeline return: its failed jobs, and whether the checks of the same content had passed. */
   jobs?: string[];
   ciOnly?: boolean;
+  /** An automatic rebase row: the step whose visit started it, 'checks' or 'pipeline'. Rows written before it have none and read as 'pipeline'. */
+  from?: string;
+  /**
+   * An automatic rebase row: the run's step read fresh after the move returned (checks or commit after a clean move,
+   * implement after a conflict, the same step after a stay). Left out when the move ended in no step: Stop, a host
+   * outage, the epic's parts running or a failed move.
+   */
+  to?: string;
 }
 
 /** The detail of a loop row; older rows and unreadable text give an empty one. */

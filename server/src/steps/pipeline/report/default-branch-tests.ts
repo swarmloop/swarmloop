@@ -11,7 +11,7 @@ import type { RebaseHosts } from '../../../git/rebase/types';
 import { checkedRepoNames, worktreePath } from '../../../git/repo-names';
 import { withWorktree } from '../../../git/worktree-lock';
 import { isHostOutage } from '../../../core/errors/swarmloop-error';
-import { automaticRebase } from '../delivery/rebase';
+import { automaticRebase } from '../../shared/base-moves/automatic-rebase';
 import { originProject, type Failure } from './report';
 
 export interface DefaultBranchDeps {
