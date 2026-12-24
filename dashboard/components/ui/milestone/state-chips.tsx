@@ -5,6 +5,7 @@ import Chip from '@mui/material/Chip';
 import { alpha } from '@mui/material/styles';
 import { mainWords, stateWords } from '../progress/scope-words';
 import { spanWords } from '../../../lib/format/format';
+import { useNow } from '../../../lib/format/use-now';
 
 const CHIP_SX = {
   height: 'auto',
@@ -23,13 +24,13 @@ function Dot({ color }: { color: string }): ReactElement {
   );
 }
 
-function mergeWords(sinceMergeMs: number | null): ReactNode {
-  if (sinceMergeMs === null) return 'no merge yet';
+function mergeWords(lastMergeAt: string | null, now: number): ReactNode {
+  if (lastMergeAt === null) return 'no merge yet';
   return (
     <>
       {'last merge '}
       <Box component="strong" sx={{ fontWeight: 500, color: 'text.primary', mx: 0.5 }}>
-        {spanWords(sinceMergeMs)}
+        {spanWords(Math.max(0, now - Date.parse(lastMergeAt)))}
       </Box>
       {' ago'}
     </>
@@ -38,6 +39,7 @@ function mergeWords(sinceMergeMs: number | null): ReactNode {
 
 /** Three chips: the state in words, the time since the last merge, and the repositories' main. */
 export function StateChips({ scope }: { scope: OverviewScope }): ReactElement {
+  const now = useNow();
   const color = { moving: 'success', waits: 'warning', blocked: 'error' }[scope.state.kind] as
     'success' | 'warning' | 'error';
   const mainColor = scope.main.red.length > 0 ? 'error.main' : scope.main.green > 0 ? 'success.main' : 'text.secondary';
@@ -57,7 +59,7 @@ export function StateChips({ scope }: { scope: OverviewScope }): ReactElement {
           bgcolor: (theme) => alpha(theme.palette[color].main, 0.16),
         }}
       />
-      <Chip label={mergeWords(scope.sinceMergeMs)} variant="outlined" sx={CHIP_SX} />
+      <Chip label={mergeWords(scope.lastMergeAt, now)} variant="outlined" sx={CHIP_SX} />
       <Chip
         label={
           <>

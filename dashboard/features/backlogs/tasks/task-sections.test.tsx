@@ -1,8 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { addBacklogTasks, changeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
-import { backlogView, task } from '../../../test/fixtures/backlog-fixtures';
+import { addBacklogTasks, changeBacklogTask, getBacklogTaskNames } from '../../../lib/endpoints/backlog-endpoints';
+import { backlogView, itemsPart, task } from '../../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../../test/render/query-wrapper';
 import { TaskSections } from './task-sections';
 
@@ -13,6 +13,7 @@ vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   deleteBacklogTask: vi.fn(),
   runBacklogTaskNow: vi.fn(),
   skipBacklogTask: vi.fn(),
+  getBacklogTaskNames: vi.fn(),
 }));
 
 const working = { state: 'working' as const, stateReason: null, outcome: null };
@@ -43,15 +44,16 @@ const merged = (count: number): Task[] =>
   );
 
 function sections(tasks: Task[], owner = true): void {
-  render(<TaskSections view={backlogView({ tasks })} owner={owner} milestone={3} onView={vi.fn()} />);
+  render(<TaskSections view={backlogView({ tasks })} owner={owner} milestone={3} onItems={vi.fn()} />);
 }
 
 const card = (name: string): HTMLElement => screen.getByRole('region', { name });
 
 beforeEach(() => {
   vi.mocked(changeBacklogTask).mockReset();
-  vi.mocked(changeBacklogTask).mockResolvedValue(backlogView());
-  vi.mocked(addBacklogTasks).mockReset().mockResolvedValue(backlogView());
+  vi.mocked(changeBacklogTask).mockResolvedValue(itemsPart());
+  vi.mocked(addBacklogTasks).mockReset().mockResolvedValue(itemsPart());
+  vi.mocked(getBacklogTaskNames).mockReset().mockResolvedValue([]);
 });
 
 describe('TaskSections folds', () => {
@@ -109,7 +111,7 @@ describe('TaskSections for Backlog items and All milestones', () => {
       task({ slug: 'loose', key: 'loose-k', title: 'Loose', milestone: null, status: 'waiting', position: 0 }),
       task({ slug: 'm3', key: 'm3-k', title: 'Milestone three', milestone: 3, status: 'waiting', position: 1 }),
     ];
-    render(<TaskSections view={backlogView({ tasks })} owner milestone="items" onView={vi.fn()} />);
+    render(<TaskSections view={backlogView({ tasks })} owner milestone="items" onItems={vi.fn()} />);
 
     expect(within(card('UP NEXT')).getByText('Loose')).toBeInTheDocument();
     expect(screen.queryByText('Milestone three')).not.toBeInTheDocument();
@@ -117,10 +119,10 @@ describe('TaskSections for Backlog items and All milestones', () => {
 
   it('adds a task with + Task on Backlog items with no milestone', async () => {
     const user = userEvent.setup({ delay: null });
-    render(<TaskSections view={backlogView()} owner milestone="items" onView={vi.fn()} />, { wrapper: QueryWrapper });
+    render(<TaskSections view={backlogView()} owner milestone="items" onItems={vi.fn()} />, { wrapper: QueryWrapper });
 
     await user.click(screen.getByRole('button', { name: '+ Task' }));
-    expect(screen.getByRole('combobox', { name: 'Milestone' })).toHaveTextContent('Backlog items');
+    expect(await screen.findByRole('combobox', { name: 'Milestone' })).toHaveTextContent('Backlog items');
     await user.click(screen.getByLabelText('Title'));
     await user.paste('Fresh item');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -135,13 +137,13 @@ describe('TaskSections for Backlog items and All milestones', () => {
       task({ slug: 'eight', key: 'eight-k', title: 'Eight', milestone: 8, status: 'waiting', position: 0 }),
       task({ slug: 'loose', key: 'loose-k', title: 'Loose', milestone: null, status: 'waiting', position: 1 }),
     ];
-    const { unmount } = render(<TaskSections view={backlogView({ tasks })} owner milestone="all" onView={vi.fn()} />);
+    const { unmount } = render(<TaskSections view={backlogView({ tasks })} owner milestone="all" onItems={vi.fn()} />);
 
     expect(within(card('UP NEXT')).getByText('M8')).toBeInTheDocument();
     expect(within(card('UP NEXT')).getByText('Backlog items')).toBeInTheDocument();
     unmount();
 
-    render(<TaskSections view={backlogView({ tasks })} owner milestone={8} onView={vi.fn()} />);
+    render(<TaskSections view={backlogView({ tasks })} owner milestone={8} onItems={vi.fn()} />);
     expect(screen.getByText('Eight')).toBeInTheDocument();
     expect(screen.queryByText('M8')).not.toBeInTheDocument();
     expect(screen.queryByText('Backlog items')).not.toBeInTheDocument();
@@ -170,7 +172,15 @@ describe('TaskSections scenario', () => {
         subtaskCounts: { merged: 1, running: 1, waiting: 0, total: 2 },
       }),
       task({ slug: 'base', key: 'base-k', title: 'Base', position: 2, status: 'waiting' }),
-      task({ slug: 'after', key: 'after-k', title: 'After', position: 3, status: 'waiting', depends: ['base'] }),
+      task({
+        slug: 'after',
+        key: 'after-k',
+        title: 'After',
+        position: 3,
+        status: 'waiting',
+        depends: ['base'],
+        waitsFor: 'base',
+      }),
       ...merged(1),
       task({ slug: 'skip', key: 'skip-k', title: 'Skipped', position: 200, status: 'skipped' }),
     ]);

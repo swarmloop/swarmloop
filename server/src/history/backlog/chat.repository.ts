@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import type { DataSource } from 'typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
 import { In, IsNull, Not } from 'typeorm';
 import type { AttachmentRef } from '../../contract/documents/attachments';
 import { Clock } from '../../core/clock';
@@ -10,8 +10,10 @@ import { BacklogMessageEntity, BacklogTurnEntity } from './planner.entities';
 import { toMessage, toTurn, type BacklogMessageRecord, type BacklogTurnRecord } from './rows/message-writers';
 import { messageWritersOn } from './rows/message-writers';
 import { toEvent, type BacklogEventRecord } from './writers';
-import { rows as readRows } from '../database/raw-query';
+import { rows as readRows, write } from '../database/raw-query';
 import { transaction } from '../database/transaction';
+import { addToQuarter, PLANNER_STEP, type QuarterSplit } from '../kept-figures/figure-writes';
+import { keepPersonMessage } from '../kept-figures/person-messages';
 
 /** The record of what a person or the planner did is state the planner reads, never an event that wakes it. */
 const ACTION_RECORD = 'action';
@@ -24,6 +26,28 @@ function waiting<Match extends object>(match: Match, from: string[]) {
         { ...match, turn: IsNull() },
         { ...match, turn: In(from) },
       ];
+}
+
+/** What a turn's quarter row is split by: its backlog and milestone, the planner step and the agent of its last launch. */
+function turnSplit(turn: BacklogTurnRecord): QuarterSplit {
+  return {
+    backlogId: turn.backlogId,
+    milestoneId: turn.milestoneId ?? null,
+    step: PLANNER_STEP,
+    runtime: turn.runtime ?? '',
+    model: turn.model ?? '',
+    effort: turn.effort ?? '',
+  };
+}
+
+/** The spend and tokens of a turn, as a quarter row adds them. */
+function spendOf(turn: Pick<BacklogTurnRecord, 'usd' | 'tokensIn' | 'tokensOut'>) {
+  return { usd: turn.usd ?? 0, tokensIn: turn.tokensIn ?? 0, tokensOut: turn.tokensOut ?? 0 };
+}
+
+/** One visit for a turn that named a model or spent: a turn that did neither is no visit of the planner step. */
+function visitOf(turn: { model?: string | null }, spent: { usd: number; tokensIn: number; tokensOut: number }): number {
+  return (turn.model ?? '') !== '' || spent.tokensIn + spent.tokensOut > 0 || spent.usd > 0 ? 1 : 0;
 }
 
 /** A person's messages and events that no turn has taken, together. */
@@ -46,28 +70,31 @@ export class BacklogChatRepository {
     private readonly clock: Clock,
   ) {}
 
-  /** Writes a person's message once per key; null when the key was written before. */
+  /** Writes a person's message once per key, and keeps it as a person message in the same transaction; null when the key was written before. */
   async addPersonMessage(
     backlogId: number,
     text: string,
     key: string,
     attachments: AttachmentRef[],
   ): Promise<BacklogMessageRecord | null> {
-    const manager = this.dataSource.manager;
-    const stored = await messageWritersOn(manager).addMessage({
-      backlogId,
-      messageKey: key,
-      author: 'person',
-      kind: 'message',
-      text,
-      proposes: null,
-      turn: null,
-      attachments,
-      offers: [],
-      createdAt: this.clock.iso(),
+    const createdAt = this.clock.iso();
+    return transaction(this.dataSource, async (manager) => {
+      const stored = await messageWritersOn(manager).addMessage({
+        backlogId,
+        messageKey: key,
+        author: 'person',
+        kind: 'message',
+        text,
+        proposes: null,
+        turn: null,
+        attachments,
+        offers: [],
+        createdAt,
+      });
+      if (!stored) return null;
+      await keepPersonMessage(manager, createdAt, { backlogId });
+      return toMessage(await manager.findOneOrFail(BacklogMessageEntity, { where: { backlogId, messageKey: key } }));
     });
-    if (!stored) return null;
-    return toMessage(await manager.findOneOrFail(BacklogMessageEntity, { where: { backlogId, messageKey: key } }));
   }
 
   async lastMessages(backlogId: number, count: number): Promise<RecentMessages> {
@@ -119,6 +146,56 @@ export class BacklogChatRepository {
     return messageWritersOn(this.dataSource.manager).saveTurn(record);
   }
 
+  /**
+   * Saves the fields a launch gives the turn over its stored row, and when its last launch ended, and keeps the turn's
+   * place in its quarters in the same transaction: the whole turn sits at the end of its last launch, under its last
+   * agent, as the one-time fill puts it. What the turn's last finish put in, kept on its row, is taken out first, so a
+   * turn that runs again moves its figures whatever the call log added to its row since.
+   * The turn's usd and tokens are the call log's, so the save does not write them.
+   */
+  async finishLaunch(previous: BacklogTurnRecord, fields: Partial<BacklogTurnRecord>): Promise<BacklogTurnRecord> {
+    const finishedAt = this.clock.iso();
+    return transaction(this.dataSource, async (manager) => {
+      const stored = await manager.findOne(BacklogTurnEntity, { where: { turnKey: previous.turnKey } });
+      if (stored) await this.takeOutPlaced(manager, toTurn(stored));
+      const saved = await messageWritersOn(manager).saveTurn({
+        ...(stored ? toTurn(stored) : previous),
+        ...fields,
+        finishedAt,
+      });
+      // A turn that named a model or spent is a visit, and one that ran an agent.
+      const visits = visitOf(saved, spendOf(saved));
+      await addToQuarter(manager, finishedAt, turnSplit(saved), { ...spendOf(saved), visits, agentVisits: visits });
+      await write(
+        manager,
+        `UPDATE backlog_turns SET placed_usd = :usd, placed_tokens_in = :tokensIn, placed_tokens_out = :tokensOut
+         WHERE id = :id`,
+        { id: saved.id as number, ...spendOf(saved) },
+      );
+      return saved;
+    });
+  }
+
+  /** Takes out of its quarter row what the turn's last finish put in, its visit included, at the time and under the agent of that finish. */
+  private async takeOutPlaced(manager: EntityManager, turn: BacklogTurnRecord): Promise<void> {
+    const [placed] = await readRows<Required<Pick<BacklogTurnRecord, 'usd' | 'tokensIn' | 'tokensOut'>>>(
+      manager,
+      `SELECT placed_usd AS usd, placed_tokens_in AS "tokensIn", placed_tokens_out AS "tokensOut"
+       FROM backlog_turns WHERE id = :id`,
+      { id: turn.id as number },
+    );
+    // A turn that put in a visit put in something; one that put in nothing has nothing to take out.
+    const visits = placed ? visitOf(turn, placed) : 0;
+    if (!placed || visits === 0) return;
+    await addToQuarter(manager, turn.finishedAt ?? turn.createdAt, turnSplit(turn), {
+      usd: -placed.usd,
+      tokensIn: -placed.tokensIn,
+      tokensOut: -placed.tokensOut,
+      visits: -visits,
+      agentVisits: -visits,
+    });
+  }
+
   async findTurn(turnKey: string): Promise<BacklogTurnRecord | null> {
     const row = await this.dataSource.manager.findOne(BacklogTurnEntity, { where: { turnKey } });
     return row ? toTurn(row) : null;
@@ -154,17 +231,6 @@ export class BacklogChatRepository {
       order: { id: 'DESC' },
     });
     return row ? toTurn(row) : null;
-  }
-
-  /** The planner spend stored with each milestone of the backlog, by milestone id; a turn with no milestone is in none. */
-  async usdByMilestone(backlogId: number): Promise<Map<number, number>> {
-    const found = await readRows<{ milestoneId: number; usd: number | null }>(
-      this.dataSource,
-      `SELECT milestone_id AS "milestoneId", SUM(usd) AS usd FROM backlog_turns
-       WHERE backlog_id = :backlogId AND milestone_id IS NOT NULL GROUP BY milestone_id`,
-      { backlogId },
-    );
-    return new Map(found.map((row) => [row.milestoneId, Number(row.usd) || 0]));
   }
 
   /** The backlogs that have a person's message or an event no turn has taken, in id order. */

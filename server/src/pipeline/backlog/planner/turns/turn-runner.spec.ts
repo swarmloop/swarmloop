@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { FigureReads } from '../../../../history/kept-figures/figure-reads';
 import { FlakyTestRepository } from '../../../../history/stats/flaky-test.repository';
 import { HostUnavailable } from '../../../../core/errors/swarmloop-error';
 import { backlogMessageKey } from '../../../../history/backlog/message-key';
@@ -65,6 +66,18 @@ describe('BacklogTurnRunner', () => {
         { task: 'a', general: false },
       ]);
       expect(await h.chat.findTurn('turn-a')).toMatchObject({ usd: 0.5, tokensIn: 10, tokensOut: 5 });
+    }));
+
+  it("lands a turn's spend in its Backlog planner quarter once, whatever launches it took", () =>
+    withTurn(async (h) => {
+      h.agent.script = [turnResult('Done.')];
+      await h.runner.run('one', 'turn-a', 'machine');
+
+      const day = h.db.clock.iso().slice(0, 10);
+      const quarters = await h.db.app.get(FigureReads).quarters({ from: day, to: day, tzOffset: 0, unit: 'day' });
+      expect(quarters.filter(({ step }) => step === 'Backlog planner')).toMatchObject([
+        { usd: 0.5, tokensIn: 10, tokensOut: 5, runtime: 'cursor' },
+      ]);
     }));
 
   it('grows a running turn row with each request and leaves it as the log kept it when the turn ends', () =>

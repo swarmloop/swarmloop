@@ -23,8 +23,19 @@ import { CodeHostRegistry, type CodeHostName } from '../../integrations/code-hos
 import type { RunHosts } from '../../integrations/code-host/run-hosts';
 import { LiveWatches } from '../../live/watch-registry';
 import { CheckoutPlacement } from './checkout-placement';
-import { entryOf, type HostList, named, readHost } from './remote-entries';
+import { entryOf, named, readHost } from './remote-entries';
 import { RemoteWrites } from './remote-writes';
+
+/** What one host adds to a person's remote list. */
+export interface HostSlice {
+  host: string;
+  repositories: RemoteEntry[];
+  owners: RepositoryOwner[];
+  /** The stored failure of the host's last try, named by the host's label; null when none. */
+  error: string | null;
+  /** True while a Refresh of this person's list on this host is pending. */
+  loading: boolean;
+}
 
 const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -52,44 +63,74 @@ export class RemoteRepositories {
 
   /** The list from the stored rows of this person's hosts. It never calls a host or git; a host with no row adds nothing. */
   async cachedList(actor: string | null): Promise<RemoteListView> {
-    const names = this.configured(await this.hosts.forRun(actor));
-    if (names.length === 0) {
+    const slices: HostSlice[] = [];
+    for (const host of await this.configuredHosts(actor)) {
+      slices.push(await this.hostSlice(actor, host));
+    }
+    return this.listOf(slices);
+  }
+
+  /** The hosts the person has a token for, in the order the registry names them. It reads no row. */
+  async configuredHosts(actor: string | null): Promise<CodeHostName[]> {
+    return this.configured(await this.hosts.forRun(actor));
+  }
+
+  /** What one host adds to the person's list. It reads only that host's stored row; a host with no row adds nothing. */
+  async hostSlice(actor: string | null, host: CodeHostName): Promise<HostSlice> {
+    const row = await this.lists.find(await this.rowLogin(actor, host), host);
+    const allowedNames = this.config.env.SWARMLOOP_REPOS;
+    const repositories: RemoteEntry[] = [];
+    for (const repository of row ? (JSON.parse(row.repositories) as RemoteRepository[]) : []) {
+      // A name the checkouts root would not list as a project cannot be cloned into it.
+      if (!isProjectName(repository.name)) {
+        continue;
+      }
+      const placed = await this.placement.place(repository);
+      if (repoAllowed(allowedNames, 'folder' in placed ? placed.folder : repository.name)) {
+        repositories.push(entryOf(repository, placed));
+      }
+    }
+    return {
+      host,
+      repositories,
+      owners: row ? (JSON.parse(row.owners) as RepositoryOwner[]) : [],
+      error:
+        row && row.failure !== null
+          ? `${codeHostAdapter(host)?.label ?? host}: ${row.failure} (tried at ${row.triedAt ?? 'an unknown time'})`
+          : null,
+      loading: this.writes.has(actor ?? '', host),
+    };
+  }
+
+  /** The list the slices of the configured hosts make; the missing-token answer when no host is configured. */
+  listOf(slices: readonly HostSlice[]): RemoteListView {
+    if (slices.length === 0) {
       return this.noToken();
     }
-    const stored: HostList[] = [];
-    const errors: string[] = [];
-    let loading = false;
-    for (const name of names) {
-      const row = await this.lists.find(await this.rowLogin(actor, name), name);
-      if (row) {
-        stored.push({
-          repositories: JSON.parse(row.repositories) as RemoteRepository[],
-          owners: JSON.parse(row.owners) as RepositoryOwner[],
-        });
-        if (row.failure !== null) {
-          errors.push(
-            `${codeHostAdapter(name)?.label ?? name}: ${row.failure} (tried at ${row.triedAt ?? 'an unknown time'})`,
-          );
-        }
-      }
-      loading ||= this.writes.has(actor ?? '', name);
-    }
-    return this.view(stored, loading, errors.length > 0 ? errors.join('; ') : null);
+    const errors = slices.flatMap((slice) => (slice.error === null ? [] : [slice.error]));
+    return {
+      repositories: slices.flatMap((slice) => slice.repositories),
+      owners: slices.flatMap((slice) => slice.owners),
+      reason: null,
+      allowedNames: this.config.env.SWARMLOOP_REPOS,
+      loading: slices.some((slice) => slice.loading),
+      error: errors.length > 0 ? errors.join('; ') : null,
+    };
   }
 
   /** Marks each configured host of the person as being refreshed, and returns the hosts that were not already being refreshed. */
   async markPending(actor: string | null): Promise<CodeHostName[]> {
-    const names = this.configured(await this.hosts.forRun(actor)).filter((name) => !this.writes.has(actor ?? '', name));
+    const names = (await this.configuredHosts(actor)).filter((name) => !this.writes.has(actor ?? '', name));
     for (const name of names) {
       this.writes.mark(actor ?? '', name);
     }
-    await this.watches?.refresh('remote');
+    await this.told(names);
     return names;
   }
 
   async clearPending(actor: string | null, host: CodeHostName): Promise<void> {
     this.writes.clear(actor ?? '', host);
-    await this.watches?.refresh('remote');
+    await this.told([host]);
   }
 
   /** Reads one host again and stores the list in the person's row, or the failure, which is thrown on. */
@@ -199,7 +240,7 @@ export class RemoteRepositories {
       .byName(body.host)
       .createRepository({ owner, name, isPublic: body.public === true });
     await this.writes.serial(login, body.host, () => this.lists.addRepository(login, body.host, repository));
-    await this.watches?.refresh('remote');
+    await this.told([body.host]);
     if (actor && codeHostAdapter(repository.host)?.ownerFromActor === true) {
       await this.connections?.addRepository(actor, `${repository.owner}/${repository.name}`);
     }
@@ -271,14 +312,19 @@ export class RemoteRepositories {
       const read = await readHost(hosts.byName(host));
       const list = { repositories: JSON.stringify(read.repositories), owners: JSON.stringify(read.owners) };
       await this.writes.serial(login, host, () => this.lists.saveList(login, host, list, this.clock.iso()));
-      await this.watches?.refresh('remote');
+      await this.told([host]);
     } catch (error) {
       await this.writes.serial(login, host, () =>
         this.lists.saveFailure(login, host, errorMessage(error), this.clock.iso()),
       );
-      await this.watches?.refresh('remote');
+      await this.told([host]);
       throw error;
     }
+  }
+
+  /** Tells the watchers of the remote list which hosts a write changed. */
+  private async told(hosts: readonly string[]): Promise<void> {
+    await this.watches?.refresh('remote', undefined, [{ kind: 'items', ids: hosts }]);
   }
 
   private noToken(): RemoteListView {
@@ -289,29 +335,6 @@ export class RemoteRepositories {
       allowedNames: this.config.env.SWARMLOOP_REPOS,
       loading: false,
       error: null,
-    };
-  }
-
-  private async view(stored: HostList[], loading: boolean, error: string | null): Promise<RemoteListView> {
-    const allowedNames = this.config.env.SWARMLOOP_REPOS;
-    const repositories: RemoteEntry[] = [];
-    for (const repository of stored.flatMap((list) => list.repositories)) {
-      // A name the checkouts root would not list as a project cannot be cloned into it.
-      if (!isProjectName(repository.name)) {
-        continue;
-      }
-      const placed = await this.placement.place(repository);
-      if (repoAllowed(allowedNames, 'folder' in placed ? placed.folder : repository.name)) {
-        repositories.push(entryOf(repository, placed));
-      }
-    }
-    return {
-      repositories,
-      owners: stored.flatMap((list) => list.owners),
-      reason: null,
-      allowedNames,
-      loading,
-      error,
     };
   }
 }

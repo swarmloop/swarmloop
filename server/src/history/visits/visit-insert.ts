@@ -1,11 +1,10 @@
 import type { EntityManager, Repository } from 'typeorm';
-import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { LIMIT_VISIT } from '../kept-figures/figure-writes';
 import type { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { summarizeSamples } from './visit';
 import type { VisitDraft } from './visit';
-import { holdAttemptCalls, writeVisitSums } from '../kept-figures/visit-sums';
+import { holdAttemptCalls, keepVisitFigures, writeVisitSums } from '../kept-figures/visit-sums';
 import { write } from '../database/raw-query';
-import { activeMsOfRuns } from '../runs/reads/run-durations';
 import { StepStatEntity, ResourceSampleEntity, DocumentEntity } from '../entities';
 import type { RunEntity } from '../entities';
 
@@ -23,8 +22,7 @@ export function tablesOf(manager: EntityManager): VisitTables {
   };
 }
 
-/** How a visit that ended on a provider limit is recorded. */
-export const LIMIT_VISIT = { status: 'interrupted', killReason: ERROR_CODES.RUNTIME_LIMIT } as const;
+export { LIMIT_VISIT };
 
 /** The number the next visit of a step gets: the visits of the step before it that were no provider limit, plus one. */
 export async function nextAttempt(stepStats: Repository<StepStatEntity>, runId: number, step: string): Promise<number> {
@@ -89,7 +87,9 @@ export async function insertVisit(
   await calls.linkVisit(visit.callIds ?? [], stat.id, manager);
   await holdAttemptCalls(manager, [stat.id]);
   await writeVisitSums(manager, [stat.id]);
-  await keepRunFigures(manager, run.id, stats);
+  // The row now holds the sums of its calls, which the saved copy does not.
+  const saved = await stepStats.findOneByOrFail({ id: stat.id });
+  await keepRunFigures(manager, saved, stats);
   for (const document of visit.documents ?? (visit.document ? [visit.document] : [])) {
     const latest = await documents.findOne({
       where: { runId: run.id, kind: document.kind },
@@ -109,23 +109,22 @@ export async function insertVisit(
       );
     }
   }
-  // The row now holds the sums of its calls, which the saved copy does not.
-  return stepStats.findOneByOrFail({ id: stat.id });
+  return saved;
 }
 
-/** Sets the run's active time from its step rows and raises its peaks to the visit's, in the visit's transaction. */
+/** Keeps the visit's figures and raises the run's peaks to the visit's, in the visit's transaction. */
 async function keepRunFigures(
   manager: EntityManager,
-  runId: number,
+  stat: StepStatEntity,
   peaks: { cpuPeak: number; memPeak: number },
 ): Promise<void> {
-  const activeMs = (await activeMsOfRuns(manager, [runId])).get(runId) ?? 0;
+  await keepVisitFigures(manager, stat);
   await write(
     manager,
-    `UPDATE runs SET active_ms = :activeMs,
+    `UPDATE runs SET
        cpu_peak = CASE WHEN cpu_peak > :cpuPeak THEN cpu_peak ELSE :cpuPeak END,
        mem_peak = CASE WHEN mem_peak > :memPeak THEN mem_peak ELSE :memPeak END
      WHERE id = :runId`,
-    { activeMs, cpuPeak: peaks.cpuPeak, memPeak: peaks.memPeak, runId },
+    { cpuPeak: peaks.cpuPeak, memPeak: peaks.memPeak, runId: stat.runId },
   );
 }

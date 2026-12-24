@@ -58,7 +58,7 @@ export class TaskMoves {
     checkRunnable({ ...task, milestoneId });
     const others = existing.filter((other) => other.slug !== slug);
     const { chained, mine } = await this.chainChecked(backlog, others, [{ ...task, milestoneId }], reads);
-    await this.support.write(context, async (writers) => {
+    const change = await this.support.change(context, name, async (writers) => {
       await claimOrRefuse(writers, task, task.revision ?? 0);
       await writers.saveTask(mine[0]);
       await this.writeEdges(writers, backlog, chained, mine, who);
@@ -71,7 +71,7 @@ export class TaskMoves {
         context,
       );
     });
-    return outcome(this.queries, name, context);
+    return outcome(this.queries, change, context);
   }
 
   /**

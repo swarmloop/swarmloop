@@ -5,7 +5,8 @@ import type { ClientToServerEvents, ServerToClientEvents } from '../contract/vie
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { Clock } from '../core/clock';
 import { PhaseTimes, SLOW_MS } from '../core/output/phase-times';
-import type { BacklogChange, LiveChange } from '../live/change';
+import type { LiveBatch } from '../live/batches';
+import type { LiveChange } from '../live/change';
 import type { LiveWatches } from '../live/watch-registry';
 import type { BacklogLive } from './backlogs/backlog-live';
 import { DoneLatelyChanges } from './done-lately/changes';
@@ -16,14 +17,6 @@ import type { StatsPush } from './stats/push';
 import { RunListChanges } from './run-queries/run-list/changes';
 import type { RunListRows } from './run-queries/run-list/rows';
 import type { RunUsageReader } from './run-usage';
-
-/** What one batch window heard: the run changes, the keys whose run spent in flight, and the backlog changes. */
-interface LiveBatch {
-  changes: LiveChange[];
-  /** The runs whose in-flight spend moved: nothing is stored, so only the run rows and the run's own page follow it. */
-  spent: string[];
-  backlogChanges: BacklogChange[];
-}
 
 /** Works out and sends what one batch of changes changed, to every socket and the rooms that watch it. */
 export class LivePublisher {
@@ -89,7 +82,7 @@ export class LivePublisher {
         await phases.time('backlogs', () => this.publishBacklogs(batch));
       }
       if (changes.length > 0 || backlogChanges.length > 0) {
-        void this.statsPush.refresh(changes, backlogChanges);
+        await this.statsPush.refresh(changes, backlogChanges);
       }
       if (this.doneChanges.hasBaseline() && this.changes.hasBaseline()) {
         const accepted = await this.doneChanges.acceptanceMoved(backlogChanges, (backlog, numbers) =>
@@ -179,8 +172,8 @@ export class LivePublisher {
   private async refreshTasks(parent: string, subtasks: LiveChange[], rows: RunSummary[]): Promise<void> {
     const entry = (await this.usage.entries(parent)).find((item) => item.key === parent);
     if (entry) {
-      const { tokens, usd, cpuPeak, memPeak } = entry;
-      await this.flows.publishTasks(parent, { tokens, usd, cpuPeak, memPeak }, subtasks, rows);
+      const { tokens, usd, cpuPeak, memPeak, workedMs } = entry;
+      await this.flows.publishTasks(parent, { tokens, usd, cpuPeak, memPeak }, workedMs, subtasks, rows);
     }
   }
 }

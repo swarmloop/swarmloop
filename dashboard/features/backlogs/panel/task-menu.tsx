@@ -7,6 +7,7 @@ import MenuItem from '@mui/material/MenuItem';
 import MoreVert from '@mui/icons-material/MoreVert';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import {
   changeBacklogTask,
   deleteBacklogTask,
@@ -25,12 +26,12 @@ export function TaskMenu({
   view,
   task,
   owner,
-  onView,
+  onItems,
 }: {
   view: BacklogView;
   task: Task;
   owner: boolean;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
 }): ReactElement {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [moving, setMoving] = useState(false);
@@ -40,10 +41,10 @@ export function TaskMenu({
     setAnchor(null);
     setMoving(false);
   };
-  const act = (call: () => Promise<BacklogView>): void => {
+  const act = (call: () => Promise<BacklogItemsPart>): void => {
     close();
     setRefusal('');
-    call().then(onView, (error: unknown) =>
+    call().then(onItems, (error: unknown) =>
       setRefusal(error instanceof Error ? error.message : 'The action was refused.'),
     );
   };
@@ -117,7 +118,7 @@ export function TaskMenu({
           task={task}
           milestone={task.milestone}
           owner={owner}
-          onView={onView}
+          onItems={onItems}
           onClose={() => setDialog(null)}
         />
       ) : null}
@@ -128,7 +129,7 @@ export function TaskMenu({
           body="The task is removed from the backlog."
           verb="Delete task"
           tone="danger"
-          onConfirm={async () => onView(await deleteBacklogTask(view.name, task.slug))}
+          onConfirm={async () => onItems(await deleteBacklogTask(view.name, task.slug))}
           onClose={() => setDialog(null)}
         />
       ) : null}
@@ -139,7 +140,7 @@ export function TaskMenu({
           body="The task is not done and the milestone goes on without it."
           verb="Skip task"
           tone="danger"
-          onConfirm={async () => onView(await skipBacklogTask(view.name, task.slug))}
+          onConfirm={async () => onItems(await skipBacklogTask(view.name, task.slug))}
           onClose={() => setDialog(null)}
         />
       ) : null}

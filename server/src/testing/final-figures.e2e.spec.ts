@@ -57,7 +57,7 @@ const storedOf = async (app: App, key: string) =>
 
 /** What every view shows of the runs' cost, read now. */
 async function costsShown(app: App) {
-  const page = await backlogQueriesOn(app, app.get(Clock)).view('shop');
+  const page = await backlogQueriesOn(app, app.get(Clock)).view('shop', 'all');
   const { service, close } = doneLately(app as never);
   try {
     const list = (await app.get(RunListRows).read()).view.runs;

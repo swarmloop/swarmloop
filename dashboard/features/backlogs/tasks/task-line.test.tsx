@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runBacklogTaskNow } from '../../../lib/endpoints/backlog-endpoints';
 import { PHASES } from '@contract/steps/steps';
-import { backlogView, task } from '../../../test/fixtures/backlog-fixtures';
+import { backlogView, itemsPart, task } from '../../../test/fixtures/backlog-fixtures';
 import { TaskLine, type TaskLineProps } from './task-line';
 
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
@@ -14,27 +14,26 @@ vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   skipBacklogTask: vi.fn(),
 }));
 
-const onView = vi.fn();
+const onItems = vi.fn();
 const working = { state: 'working' as const, stateReason: null, outcome: null };
 
 function line(
   overrides: Parameters<typeof task>[0],
-  others: Partial<Pick<TaskLineProps, 'place' | 'onDrop' | 'milestone'>> & { before?: ReturnType<typeof task>[] } = {},
+  others: Partial<Pick<TaskLineProps, 'place' | 'onDrop' | 'milestone'>> = {},
   owner = true,
 ): HTMLElement {
-  const { before = [], ...props } = others;
   const shown = task(overrides);
-  const view = backlogView({ tasks: [...before, shown] });
+  const view = backlogView({ tasks: [shown] });
   render(
     <ul>
-      <TaskLine view={view} task={shown} owner={owner} onView={onView} {...props} />
+      <TaskLine view={view} task={shown} owner={owner} onItems={onItems} {...others} />
     </ul>,
   );
   return screen.getByRole('listitem');
 }
 
 beforeEach(() => {
-  onView.mockReset();
+  onItems.mockReset();
   vi.mocked(runBacklogTaskNow).mockReset();
 });
 
@@ -86,12 +85,12 @@ describe('TaskLine', () => {
   });
 
   it('shows Run now to the owner on an Up next row only, and starts the task', async () => {
-    vi.mocked(runBacklogTaskNow).mockResolvedValue(backlogView());
+    vi.mocked(runBacklogTaskNow).mockResolvedValue(itemsPart());
     line({ status: 'waiting' }, { place: { group: 'tasks:M3', index: 0, count: 1 }, onDrop: vi.fn() });
     await userEvent.click(screen.getByRole('button', { name: 'Run now' }));
 
     expect(runBacklogTaskNow).toHaveBeenCalledWith('swarmloop', 'pay-by-card');
-    expect(onView).toHaveBeenCalled();
+    expect(onItems).toHaveBeenCalled();
   });
 
   it('shows no Run now to another user', () => {
@@ -100,11 +99,11 @@ describe('TaskLine', () => {
     expect(screen.queryByRole('button', { name: 'Run now' })).not.toBeInTheDocument();
   });
 
-  it("says 'waits for <slug>' instead of Run now while a dependency is not merged", () => {
-    const first = task({ slug: 'first', key: 'first-k', status: 'running', runKey: 'r' });
+  it("says 'waits for <slug>' of a dependency in another milestone, instead of Run now", () => {
+    // The dependency is not among the rows the view holds: the server names it in the row's waitsFor.
     line(
-      { status: 'waiting', depends: ['first'] },
-      { place: { group: 'tasks:M3', index: 1, count: 2 }, onDrop: vi.fn(), before: [first] },
+      { status: 'waiting', depends: ['first'], waitsFor: 'first', milestone: 4 },
+      { place: { group: 'tasks:M4', index: 1, count: 2 }, onDrop: vi.fn() },
     );
 
     expect(screen.getByText('waits for first')).toBeInTheDocument();

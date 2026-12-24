@@ -1,13 +1,18 @@
 import { ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import { BACKLOG_EVENTS_SHOWN } from '../../contract/backlog/backlog';
+import { chatNamed } from '../../contract/backlog/chat-names';
 import type { BacklogChatView, BacklogMessageView } from '../../contract/backlog/chat';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { AttachmentStore } from '../../history/files/attachment-store';
 import { backlogMessageKey } from '../../history/backlog/message-key';
 import { LiveHub } from '../../live/live.hub';
 import { withFilePaths } from '../files/run-files';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import { BacklogActionSupport } from '../../pipeline/backlog/actions/action-support';
+import { BacklogQueries } from '../../pipeline/backlog/queries';
+import { eventViewsOf } from '../../pipeline/backlog/view-rows';
 import { checkText } from '../../pipeline/backlog/scheduling/rules';
 import { BacklogPlanner, NoFailedTurn } from '../../pipeline/backlog/planner/backlog-planner';
 import { messageView, turnView } from '../../pipeline/backlog/planner/views';
@@ -36,6 +41,8 @@ export class BacklogChatService {
     private readonly chats: BacklogChatRepository,
     private readonly planner: BacklogPlanner,
     private readonly files: AttachmentStore,
+    private readonly backlogs: BacklogRepository,
+    private readonly queries: BacklogQueries,
     @Optional() private readonly live?: LiveHub,
   ) {}
 
@@ -64,10 +71,15 @@ export class BacklogChatService {
     const id = backlog.id as number;
     const recent = await this.chats.lastMessages(id, SHOWN_MESSAGES);
     const last = await this.chats.lastTurnOf(id);
+    const events = eventViewsOf(await this.backlogs.events(id, BACKLOG_EVENTS_SHOWN));
+    const messages = recent.messages.map((message) => shownMessage(id, message, last ? [last] : []));
+    const named = chatNamed(events, messages);
     return {
-      messages: recent.messages.map((message) => shownMessage(id, message, last ? [last] : [])),
+      messages,
       older: recent.older,
       lastTurn: last ? turnView(last) : null,
+      events,
+      tasks: await this.queries.chatNames(id, named),
     };
   }
 

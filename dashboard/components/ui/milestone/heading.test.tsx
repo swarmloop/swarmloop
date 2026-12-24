@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OverviewMilestonePick, OverviewScope } from '@contract/api';
 import { overviewScopes } from '../../../test/fixtures/overview-scopes';
 import { MilestoneHeading } from './heading';
@@ -18,6 +18,12 @@ function heading(
 }
 
 describe('MilestoneHeading', () => {
+  beforeEach(() => {
+    // The fixture's last merge was 2 h 33 min before this instant.
+    vi.useFakeTimers({ now: Date.parse('2026-01-07T12:00:00.000Z'), toFake: ['Date'] });
+  });
+  afterEach(() => vi.useRealTimers());
+
   it('draws the milestone pills with All milestones, and a pill calls the setter', async () => {
     const onSelect = vi.fn();
     heading(inshop, inshop.milestones[1], onSelect);
@@ -52,6 +58,7 @@ describe('MilestoneHeading', () => {
     const scope: OverviewScope = {
       ...inshop,
       state: { kind: 'waits', count: 3 },
+      lastMergeAt: null,
       sinceMergeMs: null,
       main: { repositories: 4, red: ['api', 'web'], green: 2, unchecked: 0 },
     };

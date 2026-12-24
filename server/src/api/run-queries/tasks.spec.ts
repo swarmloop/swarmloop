@@ -145,7 +145,7 @@ describe('RunQueriesService.tasks', () => {
       await storeRun(runs, first);
       const change = { kind: 'run' as const, key: first.key, columns: ['currentStep'] };
       const { rows } = await list.update([change], new PhaseTimes(app.get(Clock)));
-      const laid = taskSectionFromRows(older, notes, 'proj-t3', [change], rows, new Map());
+      const laid = taskSectionFromRows(older, notes, 'proj-t3', older.epic?.workedMs ?? 0, [change], rows, new Map());
 
       const { section: whole } = await queries.tasks('proj-t3');
       expect(laid?.tasks?.find((line) => line.id === 'a')?.run?.currentStep).toBe('code-review');
@@ -153,6 +153,13 @@ describe('RunQueriesService.tasks', () => {
         expect(laid?.[name]).toEqual(whole[name]);
       }
       expect(sectionOf(older).tasks).not.toEqual(laid?.tasks);
+
+      // The epic's row has no worked time, so the one the caller gives is laid over its epic, with a line moved or not.
+      expect(older.epic).toBeDefined();
+      const worked = taskSectionFromRows(older, notes, 'proj-t3', 2_100_000, [change], rows, new Map());
+      expect(worked?.epic).toEqual({ ...whole.epic, workedMs: 2_100_000 });
+      const steady = taskSectionFromRows(older, notes, 'proj-t3', 300_000, [], [], new Map());
+      expect(steady?.epic).toEqual({ ...older.epic, workedMs: 300_000 });
     } finally {
       now.mockRestore();
       await app.close();
@@ -172,7 +179,7 @@ describe('RunQueriesService.tasks', () => {
       for (const step of SEQUENCE_STEPS) {
         const change = await sequence.move(step);
         const { rows } = await list.update([change], new PhaseTimes(app.get(Clock)));
-        const laid = taskSectionFromRows(page, notes, 'proj-t4', [change], rows, new Map());
+        const laid = taskSectionFromRows(page, notes, 'proj-t4', page.epic?.workedMs ?? 0, [change], rows, new Map());
         const whole = await queries.flowWithNotes('proj-t4');
         for (const name of TASK_SECTION_KEYS) {
           expect(laid?.[name]).toEqual(whole.view[name]);

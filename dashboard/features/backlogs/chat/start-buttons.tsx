@@ -5,6 +5,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { runBacklog, runBacklogTaskNow, runMilestone } from '../../../lib/endpoints/backlog-endpoints';
 import type { LiveOffer } from './rows';
 
@@ -16,19 +17,19 @@ import type { LiveOffer } from './rows';
 export function StartButtons({
   view,
   offers,
-  onView,
+  onItems,
 }: {
   view: BacklogView;
   offers: LiveOffer[];
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
 }): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const act = (run: () => Promise<BacklogView>): void => {
+  const act = (run: () => Promise<BacklogItemsPart>): void => {
     setBusy(true);
     setError(null);
     run()
-      .then(onView)
+      .then(onItems)
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'The action was refused'))
       .finally(() => setBusy(false));
   };

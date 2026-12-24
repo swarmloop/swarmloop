@@ -4,7 +4,7 @@ import { type ReactElement, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { BacklogDecisionView, BacklogView } from '@contract/backlog/backlog';
-import type { BacklogChatView } from '@contract/backlog/chat';
+import type { BacklogChatView, BacklogItemsPart } from '@contract/backlog/chat';
 import { AttachedFiles } from '../../../components/images/attached-files';
 import { resumeBacklogTurn } from '../../../lib/endpoints/backlog-endpoints';
 import { FeedLog, InfoLine, MessageBubble, ProblemCard } from '../../run';
@@ -23,7 +23,7 @@ interface BacklogChatProps {
   login: string | null;
   /** The slug of the task the page is about; the message box carries it as a chip. */
   about?: string | null;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
   onChat: (chat: BacklogChatView) => void;
 }
 
@@ -34,7 +34,7 @@ export function BacklogChat({
   decisions = [],
   login,
   about = null,
-  onView,
+  onItems,
   onChat,
 }: BacklogChatProps): ReactElement {
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +66,7 @@ export function BacklogChat({
       case 'message':
         return (
           <MessageBubble key={row.key} entry={toEntry(row.message)} meta={stateWord(row.message)}>
-            {owner && row.offers.length > 0 ? <StartButtons view={view} offers={row.offers} onView={onView} /> : null}
+            {owner && row.offers.length > 0 ? <StartButtons view={view} offers={row.offers} onItems={onItems} /> : null}
           </MessageBubble>
         );
       case 'proposal':
@@ -74,11 +74,12 @@ export function BacklogChat({
           <ProposalEntry
             key={row.key}
             view={view}
+            tasks={chat.tasks}
             message={row.message}
             number={row.milestone.number}
             offers={row.offers}
             owner={owner}
-            onView={onView}
+            onItems={onItems}
           />
         );
       case 'problem':

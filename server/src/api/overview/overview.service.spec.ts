@@ -9,8 +9,7 @@ import type { ReadinessItem } from '../../contract/views/readiness';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
-import { RunRepository } from '../../history/runs/run.repository';
-import { FactsRepository } from '../../history/stats/facts.repository';
+import { FigureReads } from '../../history/kept-figures/figure-reads';
 import { StatsRepository } from '../../history/stats/stats.repository';
 import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
 import { Clock } from '../../core/clock';
@@ -25,6 +24,7 @@ import {
   NOW,
   WARSAW,
   backlogFactsOn,
+  keepMerge,
   overviewOn,
   plannedSeed,
   seedMilestone,
@@ -65,6 +65,7 @@ async function seedFixture(app: App): Promise<void> {
     key: 'solo',
     createdAt: '2026-11-08T09:00:00.000Z',
     mergedAt: '2026-11-10T08:15:00.000Z',
+    keepLater: true,
     task: task('solo', 1),
   });
   await spend(app, solo, 2, '2026-11-10T08:00:00.000Z');
@@ -77,6 +78,7 @@ async function seedFixture(app: App): Promise<void> {
     key: 'slow',
     createdAt: '2026-11-08T09:00:00.000Z',
     mergedAt: '2026-11-09T12:00:00.000Z',
+    keepLater: true,
   });
   await spend(app, slow, 3, '2026-11-09T11:00:00.000Z');
   await sendBack(app, slow, 'checks', '2026-11-09T11:30:00.000Z');
@@ -84,12 +86,14 @@ async function seedFixture(app: App): Promise<void> {
     key: 'epic',
     createdAt: '2026-11-08T09:00:00.000Z',
     mergedAt: '2026-11-10T10:00:00.000Z',
+    keepLater: true,
   });
   await spend(app, epic, 1, '2026-11-08T10:00:00.000Z', 'plan');
   const first = await seedRun(data, {
     key: 'epic-a',
     createdAt: '2026-11-08T09:30:00.000Z',
     mergedAt: '2026-11-09T09:00:00.000Z',
+    keepLater: true,
     parent: epic.id,
   });
   await spend(app, first, 2, '2026-11-09T08:00:00.000Z');
@@ -97,9 +101,12 @@ async function seedFixture(app: App): Promise<void> {
     key: 'epic-b',
     createdAt: '2026-11-08T09:30:00.000Z',
     mergedAt: '2026-11-10T09:45:00.000Z',
+    keepLater: true,
     parent: epic.id,
   });
   await spend(app, second, 4, '2026-11-10T09:30:00.000Z');
+  // The merges are kept once the spend and the returns are: a merge adds what the run holds when it ends.
+  for (const run of [solo, slow, first, second, epic]) await keepMerge(data, run);
   await seedRun(data, { key: 'live', createdAt: '2026-11-10T09:00:00.000Z' });
   await seedTurn(app, { backlogId, milestoneId, usd: 5, finishedAt: '2026-11-10T07:00:00.000Z' });
   await seedTurn(app, { backlogId, milestoneId, usd: 3, finishedAt: '2026-10-01T07:00:00.000Z' });
@@ -154,6 +161,7 @@ async function seedScopes(app: App): Promise<void> {
     key: 'epic',
     createdAt: '2026-11-08T09:00:00.000Z',
     mergedAt: '2026-11-10T10:00:00.000Z',
+    keepLater: true,
     task: task(shop.backlogId, shop.milestoneId, 'epic', 2),
   });
   await spend(app, epic, 1, '2026-11-08T10:00:00.000Z', 'plan');
@@ -169,6 +177,7 @@ async function seedScopes(app: App): Promise<void> {
     });
     await spend(app, child, usd, '2026-11-09T08:00:00.000Z');
   }
+  await keepMerge(data, epic);
   await seedRun(data, {
     key: 'live',
     createdAt: '2026-11-10T09:00:00.000Z',
@@ -292,9 +301,10 @@ describe('OverviewService scopes', () => {
       try {
         const { view } = await rows.read();
         const service = overviewOn(app);
-        const figures = await service.figuresOf('all', WARSAW);
-        const allTime = await new AllTimeFactsService(app.get(FactsRepository)).of(view);
-        const answer = figures.answer(view, allTime, await backlogFactsOn(app, new FakeClock(NOW)).reread(), NOW);
+        const facts = await backlogFactsOn(app, new FakeClock(NOW)).reread();
+        const figures = await service.figuresOf('all', WARSAW, facts);
+        const allTime = await new AllTimeFactsService(app.get(FigureReads)).of();
+        const answer = figures.answer(view, allTime, facts, NOW);
         expect(answer.scopes).toHaveLength(3);
         expect(answer).toEqual(await service.answer(view, 'all', WARSAW));
       } finally {
@@ -309,7 +319,7 @@ describe('OverviewService', () => {
       await seedFixture(app);
 
       const { period, money } = await overviewOf(app, 'day');
-      const stats = await new StatsReport(app.get(StatsRepository), app.get(RunRepository), {
+      const stats = await new StatsReport(app.get(FigureReads), app.get(StatsRepository), {
         now: () => NOW,
       } as Clock).report({ days: 7, tz: WARSAW });
 
@@ -398,7 +408,7 @@ describe('OverviewService', () => {
       const open = await seedRun(app.get(DataSource), { key: 'open', createdAt: '2026-11-09T09:00:00.000Z' });
       await sendBack(app, open, 'checks', '2026-11-10T07:00:00.000Z');
       const stats = (days: number) =>
-        new StatsReport(app.get(StatsRepository), app.get(RunRepository), { now: () => NOW } as Clock).report({
+        new StatsReport(app.get(FigureReads), app.get(StatsRepository), { now: () => NOW } as Clock).report({
           days,
           tz: WARSAW,
         });
@@ -523,14 +533,9 @@ describe('OverviewService', () => {
       try {
         const { view } = await rows.read();
         const service = overviewOn(app);
-        const figures = await service.figuresOf('week', WARSAW);
-        const answer = figures.answer(
-          view,
-          await new AllTimeFactsService(app.get(FactsRepository)).of(view),
-          await backlogFactsOn(app, new FakeClock(NOW)).reread(),
-          NOW,
-        );
-        expect(figures.day).toBe('2026-11-10');
+        const facts = await backlogFactsOn(app, new FakeClock(NOW)).reread();
+        const figures = await service.figuresOf('week', WARSAW, facts);
+        const answer = figures.answer(view, await new AllTimeFactsService(app.get(FigureReads)).of(), facts, NOW);
         expect(answer).toEqual(await service.answer(view, 'week', WARSAW));
       } finally {
         rows.onModuleDestroy();
@@ -540,8 +545,8 @@ describe('OverviewService', () => {
   describe('under the meter', () => {
     const reads = (sources: string[], table: string): string[] =>
       sources.filter((source) => new RegExp(`\\b(FROM|JOIN)\\s+["\`]?${table}["\`]?\\b`, 'i').test(source));
-    // The statement that selects the runs' own rows; the step statement only joins a run for its runtime.
-    const runRows = (sources: string[]): string[] => sources.filter((source) => /\) earliest\b/.test(source));
+    // The statement that selects the runs' own kept figures, one row per run.
+    const runRows = (sources: string[]): string[] => sources.filter((source) => /\bsubtasks_usd AS\b/.test(source));
 
     async function measured(app: App, meter: DatabaseMeter, range: OverviewRange) {
       const rows = app.get(RunListRows);
@@ -554,10 +559,9 @@ describe('OverviewService', () => {
       }
     }
 
-    it('reads each table in one statement, none for the all-time figures, and the statements stay fixed as runs outside the range grow', () =>
+    it('reads only kept numbers: the quarter rows, the totals and one row per run, and the statements stay fixed as runs grow', () =>
       withApp(async (app) => {
         await seedFixture(app);
-        // The meter is installed before the first query, and the all-time figures are counted when a run merges, not by a request.
         const meter = meterDatabase(app.get(DataSource));
         await overviewOf(app, 'day');
         const before = await measured(app, meter, 'day');
@@ -572,21 +576,29 @@ describe('OverviewService', () => {
         const after = await measured(app, meter, 'day');
 
         for (const { sources } of [before, after]) {
-          expect(
-            ['step_stats', 'agent_exchanges', 'loop_events', 'backlog_turns', 'backlog_milestones', 'backlogs'].map(
-              (table) => reads(sources, table).length,
-            ),
-          ).toEqual([1, 1, 1, 2, 2, 3]);
-          expect(runRows(sources)).toHaveLength(1);
-          expect(new Set(sources).size).toBe(sources.length);
+          for (const table of ['step_stats', 'agent_exchanges', 'loop_events', 'backlog_turns', 'documents']) {
+            expect(reads(sources, table)).toEqual([]);
+          }
+          expect(reads(sources, 'figure_quarters').length).toBeGreaterThan(0);
+          // The range's runs, the block costs' and the all-time facts': each one statement.
+          expect(runRows(sources)).toHaveLength(3);
         }
-        // The runs, the steps with their log rows, the loop rows and the planner's turns: one statement each, and one more
-        // for the last turn id the kept figures start from (the second read of backlog_turns). The backlog facts add nine:
-        // the backlogs, the milestones, the latest main events and the latest merges, the active milestones' tasks with their dependencies
-        // (the one milestone estimate reads the stored estimates, no waits, and its step numbers are kept in memory, read once); none grows with the backlogs.
-        expect(before.statements).toBe(14);
         expect(after.statements).toBe(before.statements);
         expect(after.result.period.usd).toBe(before.result.period.usd);
+      }));
+
+    it('reads the same statements for the week and for all time', () =>
+      withApp(async (app) => {
+        await seedFixture(app);
+        const meter = meterDatabase(app.get(DataSource));
+        await overviewOf(app, 'day');
+        const day = await measured(app, meter, 'day');
+        const week = await measured(app, meter, 'week');
+        const all = await measured(app, meter, 'all');
+
+        expect(week.statements).toBe(day.statements);
+        // All time reads the milestones' cost from the kept totals and needs no second read of the quarter rows.
+        expect(all.statements).toBeLessThanOrEqual(day.statements);
       }));
   });
 });

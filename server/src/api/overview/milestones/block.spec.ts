@@ -1,7 +1,6 @@
 import type { SubtaskStatus } from '../../../contract/steps/subtask';
-import { MICRO } from '../figures/family-figures';
 import { blockOf, sumBlocks } from './block';
-import { emptySum, type MilestoneSum } from './milestone-sums';
+import { emptySum, MICRO, type MilestoneSum } from './milestone-sums';
 import type { OverviewTime } from '../../../contract/api';
 
 const NOW = Date.parse('2026-11-10T08:00:00.000Z');
@@ -18,7 +17,6 @@ const TIME: OverviewTime = {
 function sumOf(extra: Partial<MilestoneSum> = {}): MilestoneSum {
   return {
     ...emptySum(),
-    usd: 10 * MICRO,
     kinds: { review: 3, checks: 2, pipeline: 1 },
     epics: { count: 2, usd: 9 * MICRO, ms: 300, timed: 2, subtasks: 5 },
     subtasks: { count: 4, usd: 2 * MICRO, ms: 400, timed: 4 },
@@ -27,8 +25,9 @@ function sumOf(extra: Partial<MilestoneSum> = {}): MilestoneSum {
   };
 }
 
-function block(statuses: SubtaskStatus[], sum = sumOf(), turn = 1.5) {
-  return blockOf({ milestoneId: 1, statuses, sum, time: TIME, turnUsd: new Map([[1, turn]]), repositories: 2 });
+function block(statuses: SubtaskStatus[], sum = sumOf(), plannerUsd = 1.5) {
+  const cost = { usd: 10 + plannerUsd, tasksUsd: 10, plannerUsd };
+  return blockOf({ statuses, sum, time: TIME, cost, repositories: 2 });
 }
 
 describe('blockOf', () => {

@@ -1,18 +1,19 @@
 import type { StatsShare } from '../../contract/api';
-import type { StatsStepRow } from '../../history/stats/stats.repository';
+import type { QuarterRow } from '../../history/kept-figures/figure-reads';
+import { limitKey } from '../../history/kept-figures/figure-writes';
 import { LIMIT_VISIT } from '../../history/visits/visit.repository';
 
 /** The name of the effort share for a visit that ran at its runtime's default. */
 export const RUNTIME_DEFAULT = 'runtime default';
 
-/** Steps that ran an agent. The others (branch, commit, pipeline watch) spend nothing. */
-export function agentStep(step: StatsStepRow): boolean {
-  return step.model !== null || step.tokensIn > 0 || step.usd > 0;
+/** Rows with agent work: a visit that ran an agent, or a spend. The others (branch, commit, pipeline watch) and the rows of returns and merges have none. */
+export function agentStep(row: Pick<QuarterRow, 'agentVisits' | 'tokensIn' | 'usd'>): boolean {
+  return row.agentVisits > 0 || row.tokensIn > 0 || row.usd > 0;
 }
 
-/** A launch that ended on a provider limit. Its spend counts under the agent that hit it; it counts as `limit`, not as a visit. */
-export function limited(step: StatsStepRow): boolean {
-  return step.status === LIMIT_VISIT.status && step.killReason === LIMIT_VISIT.killReason;
+/** The launches of a row that ended on a provider limit. Their spend counts under the agent that hit them; they count as `limit`, not as a visit. */
+export function limited(row: Pick<QuarterRow, 'limits'>): number {
+  return row.limits[limitKey(LIMIT_VISIT.status, LIMIT_VISIT.killReason)] ?? 0;
 }
 
 export function share(rows: Map<string, StatsShare>, name: string, usd: number, tokens: number, count = 1): void {

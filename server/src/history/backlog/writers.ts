@@ -202,7 +202,7 @@ export async function toTasks(manager: EntityManager, rows: RunEntity[]): Promis
 export async function taskRunsOn(
   manager: EntityManager,
   backlogId: number,
-  only: Pick<FindOptionsWhere<RunEntity>, 'taskId' | 'milestoneId'> = {},
+  only: Pick<FindOptionsWhere<RunEntity>, 'id' | 'taskId' | 'milestoneId'> = {},
 ): Promise<{ tasks: BacklogTaskRecord[]; runs: Map<string, RunEntity> }> {
   const rows = await manager.find(RunEntity, {
     select: TASK_RUN_COLUMNS,

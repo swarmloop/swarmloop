@@ -182,6 +182,20 @@ async function readPostgres(dataSource: DataSource): Promise<Schema> {
   };
 }
 
+/** The tables the kept-figures migration adds: no SQLite table of them exists. */
+const KEPT_TABLES = ['chat_spend', 'figure_quarters', 'figure_totals'];
+
+function withoutKeptTables(schema: Schema): Schema {
+  const own = (name: string): boolean =>
+    KEPT_TABLES.some((table) => name.startsWith(`${table}.`) || name.startsWith(`${table}(`));
+  return {
+    ...schema,
+    columns: new Map([...schema.columns].filter(([name]) => !own(name))),
+    primaryKeys: schema.primaryKeys.filter((key) => !own(key)),
+    indexes: schema.indexes.filter((index) => !KEPT_TABLES.some((table) => index.includes(` ${table}(`))),
+  };
+}
+
 describe('the PostgreSQL initial schema', () => {
   let directory: string;
   let database: PostgresDatabase;
@@ -194,7 +208,7 @@ describe('the PostgreSQL initial schema', () => {
     database = await migratedDatabase();
     sqlite = await readSqlite(join(directory, 'schema.sqlite'), await entityBooleans(database));
     dataSource = await new DataSource(database.options).initialize();
-    postgres = await readPostgres(dataSource);
+    postgres = withoutKeptTables(await readPostgres(dataSource));
   });
 
   afterAll(async () => {
@@ -206,7 +220,24 @@ describe('the PostgreSQL initial schema', () => {
   it('has the tables and columns of the last SQLite schema, and commands.seq and the columns later migrations add besides', () => {
     const extra = [...postgres.columns.keys()].filter((name) => !sqlite.columns.has(name));
     const missing = [...sqlite.columns.keys()].filter((name) => !postgres.columns.has(name));
-    expect(extra.sort()).toEqual(['backlogs.changed_at', 'backlogs.last_message_at', 'commands.seq', 'runs.eta']);
+    expect(extra.sort()).toEqual([
+      'backlog_turns.placed_tokens_in',
+      'backlog_turns.placed_tokens_out',
+      'backlog_turns.placed_usd',
+      'backlogs.changed_at',
+      'backlogs.last_message_at',
+      'commands.seq',
+      'runs.active_parts',
+      'runs.eta',
+      'runs.requirements_met',
+      'runs.requirements_total',
+      'runs.runtimes',
+      'runs.shell_edits',
+      'runs.subtasks_active_ms',
+      'runs.subtasks_returns',
+      'runs.subtasks_tokens',
+      'runs.subtasks_usd',
+    ]);
     expect(missing).toEqual([]);
   });
 

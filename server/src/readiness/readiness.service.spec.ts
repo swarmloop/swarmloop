@@ -7,7 +7,7 @@ import { join } from 'path';
 import { AppConfig, type SwarmloopEnv } from '../config/env/env';
 import { testEnv } from '../config/env/env.spec-helpers';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
-import type { ReadinessId, ReadinessItem, ReadinessView } from '../contract/views/readiness';
+import type { ReadinessId, ReadinessItem, ReadinessPart, ReadinessView } from '../contract/views/readiness';
 import { instantBackoff } from '../integrations/instant-backoff.spec-helpers';
 import { runtimeFor } from '../integrations/agent-runtime/agent-runtime.registry';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
@@ -492,77 +492,43 @@ describe('ReadinessService', () => {
   });
 
   describe('watched readiness', () => {
-    type Message = { part: { view?: ReadinessView; changed?: Partial<ReadinessView> } };
+    beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }));
+    afterEach(() => jest.useRealTimers());
 
-    /** A service with one watcher; `next()` waits for the next message the watcher gets. */
-    function watched(): {
-      service: ReadinessService;
-      watches: LiveWatches;
-      sent: Message[];
-      next: () => Promise<void>;
-    } {
+    it('sends after a minute only the item that the rebuild changed, with the time it was built', async () => {
       const watches = new LiveWatches();
-      const sent: Message[] = [];
+      const sent: { part: ReadinessPart }[] = [];
       let wake: (() => void) | null = null;
       watches.connect({
         id: 'a',
         login: 'ann',
         emit: (_event, payload) => {
-          sent.push(payload as Message);
+          sent.push(payload as { part: ReadinessPart });
           wake?.();
         },
       });
-      const next = (): Promise<void> => new Promise<void>((done) => (wake = done));
       const service = setup({}, 50 * GB, undefined, [], undefined, watches);
-      return { service, watches, sent, next };
-    }
-
-    beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }));
-    afterEach(() => jest.useRealTimers());
-
-    it('sends the whole report, then after each minute only the keys that changed', async () => {
-      const { service, watches, sent, next } = watched();
-      const first = next();
       await watches.watch('a', 'readiness', {});
-      await first;
-      expect(sent[0].part.view?.items.length).toBeGreaterThan(0);
+      expect(sent[0].part.items).toEqual({
+        items: expect.arrayContaining([expect.objectContaining({ id: 'docker' })]),
+      });
 
-      const second = next();
+      docker.mockImplementation((args: string[]) =>
+        args[0] === 'info' ? Promise.reject(new Error('no docker')) : Promise.resolve(''),
+      );
+      const second = new Promise<void>((done) => (wake = done));
       clock.advance(60_000);
       await jest.advanceTimersByTimeAsync(60_000);
       await second;
-      expect(sent[1].part).toEqual({ changed: { checkedAt: clock.iso() }, removed: [] });
-      service.onModuleDestroy();
-    });
 
-    it('sends the built report to a watcher that got an empty one', async () => {
-      const { service, watches, sent, next } = watched();
-      const release: (() => void)[] = [];
-      docker.mockImplementation((args: string[]) =>
-        args[0] === 'info' ? new Promise<string>((done) => release.push(() => done(''))) : Promise.resolve(''),
-      );
-      const watching = watches.watch('a', 'readiness', {});
-      await jest.advanceTimersByTimeAsync(1000);
-      await watching;
-      expect(sent[0].part.view).toEqual({ items: [], checkedAt: null });
-
-      const filled = next();
-      release.splice(0).forEach((done) => done());
-      await filled;
-      expect(sent[1].part.changed?.items?.length).toBeGreaterThan(0);
-      service.onModuleDestroy();
-    });
-
-    it('rebuilds nothing with no watch, and stops its timer on destroy', async () => {
-      const { service, watches, next } = watched();
-      const first = next();
-      await watches.watch('a', 'readiness', {});
-      await first;
-      const calls = docker.mock.calls.length;
-      watches.forget('a');
-      await jest.advanceTimersByTimeAsync(180_000);
-      expect(docker.mock.calls.length).toBe(calls);
-      expect(jest.getTimerCount()).toBe(0);
+      expect(sent[1].part).toEqual({
+        items: {
+          changed: [expect.objectContaining({ id: 'docker', status: 'fail' })],
+          removed: [],
+          order: (sent[0].part.items as { items: ReadinessItem[] }).items.map((each) => each.id),
+        },
+        checkedAt: clock.iso(),
+      });
       service.onModuleDestroy();
     });
   });

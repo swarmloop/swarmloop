@@ -64,7 +64,7 @@ describe('a question of a backlog run while the planner turn that holds it waits
   async function expectHeldByPlanner(runKey: string): Promise<void> {
     expect((await stored(runKey)).reason?.code).toBe('ASKS_PLANNER');
     expect(await items(runKey)).toMatchObject([{ id: QUESTION, holder: 'planner' }]);
-    const [task] = (await get(BacklogQueries).view(BACKLOG)).tasks;
+    const [task] = (await get(BacklogQueries).view(BACKLOG, 'all')).tasks;
     expect(needsPerson(task.run!.state, task.run!.stateReason)).toBe(false);
   }
 
@@ -161,7 +161,7 @@ describe('a question of a backlog run while the planner turn that holds it waits
       expect(await statuses()).toEqual(['failed', 'done']);
       expect((await stored(runKey)).reason?.code).toBe('NEEDS_ANSWERS');
       expect(await items(runKey)).toMatchObject([{ id: QUESTION, passedOn: LEFT_LINE }]);
-      const [task] = (await get(BacklogQueries).view(BACKLOG)).tasks;
+      const [task] = (await get(BacklogQueries).view(BACKLOG, 'all')).tasks;
       expect(needsPerson(task.run!.state, task.run!.stateReason)).toBe(true);
       await settle(boot.flow.app);
       await assertSettled(boot.flow.app);

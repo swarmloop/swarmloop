@@ -6,6 +6,7 @@ import Button from '@mui/material/Button';
 import PauseIcon from '@mui/icons-material/Pause';
 import type { OverviewBlock, OverviewMilestonePick } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { milestoneWork } from '@contract/steps/milestone-work';
 import { milestoneStatusWords } from '../../../components/ui/milestone/status';
 import { acceptMilestone, pauseBacklog, runMilestone, unpauseBacklog } from '../../../lib/endpoints/backlog-endpoints';
@@ -19,20 +20,20 @@ interface MilestoneActionsProps {
   pick: OverviewMilestonePick | null;
   owner: boolean;
   login: string | null;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
 }
 
 /** Pause or Resume for a signed-in person, Start for the owner of a proposed milestone, Accept for the owner of an active one. */
-export function MilestoneActions({ view, block, pick, owner, login, onView }: MilestoneActionsProps): ReactElement {
+export function MilestoneActions({ view, block, pick, owner, login, onItems }: MilestoneActionsProps): ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accepting, setAccepting] = useState(false);
 
-  const send = (call: () => Promise<BacklogView>, failure: string): void => {
+  const send = (call: () => Promise<BacklogItemsPart>, failure: string): void => {
     setBusy(true);
     setError(null);
     call()
-      .then(onView)
+      .then(onItems)
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : failure))
       .finally(() => setBusy(false));
   };
@@ -107,7 +108,7 @@ export function MilestoneActions({ view, block, pick, owner, login, onView }: Mi
           body="The milestone closes and the next queued one starts. This cannot be undone."
           verb="Accept milestone"
           tone="primary"
-          onConfirm={async () => onView(await acceptMilestone(view.name, pick.number))}
+          onConfirm={async () => onItems(await acceptMilestone(view.name, pick.number))}
           onClose={() => setAccepting(false)}
         />
       ) : null}

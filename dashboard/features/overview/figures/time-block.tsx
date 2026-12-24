@@ -3,6 +3,7 @@ import type { OverviewTime } from '@contract/api';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { aboutSpan, spanWords, weekdayTime } from '../../../lib/format/format';
+import { useCountedTime } from '../../../lib/format/counted-time';
 import { CardLabel } from '../../../components/ui/cards/card-label';
 import { FigureCard } from '../../../components/ui/cards/figure-card';
 import { FigureText } from '../../../components/ui/cards/figure-text';
@@ -66,7 +67,8 @@ function TimeBar({ time }: { time: OverviewTime }): ReactElement {
 }
 
 /** How long the milestone has run, a bar from its start to its expected end, and the end time. */
-export function TimeBlock({ time }: { time: OverviewTime }): ReactElement {
+export function TimeBlock({ time: sent }: { time: OverviewTime }): ReactElement {
+  const time = useCountedTime(sent);
   return (
     <FigureCard component="section" aria-label="Time" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <CardLabel component="h2">Time</CardLabel>

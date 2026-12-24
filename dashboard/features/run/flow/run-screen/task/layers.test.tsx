@@ -121,7 +121,15 @@ describe('TaskLayers', () => {
   });
 
   it("says how many tasks are merged, running and waiting, and the money in tasks against the epic's own", () => {
-    render(<TaskLayers now={0} tasks={tasks} epic={{ usd: 9, durationMs: 1000 }} ownUsd={2.75} onSkip={vi.fn()} />);
+    render(
+      <TaskLayers
+        now={0}
+        tasks={tasks}
+        epic={{ usd: 9, durationMs: 1000, workedMs: 125000 }}
+        ownUsd={2.75}
+        onSkip={vi.fn()}
+      />,
+    );
 
     const region = screen.getByRole('region', { name: 'Tasks' });
     expect(region).toHaveTextContent('7 tasks4 merged · 1 running · 2 waiting');
@@ -147,7 +155,15 @@ describe('TaskLayers', () => {
 
   it('shows every task as a row with none folded, and no button that folds them', () => {
     const merged = ['a', 'b', 'c', 'd'].map((id, index) => ({ ...task(id), index }));
-    render(<TaskLayers now={0} tasks={merged} epic={{ usd: 9, durationMs: 1000 }} ownUsd={1.19} onSkip={vi.fn()} />);
+    render(
+      <TaskLayers
+        now={0}
+        tasks={merged}
+        epic={{ usd: 9, durationMs: 1000, workedMs: 125000 }}
+        ownUsd={1.19}
+        onSkip={vi.fn()}
+      />,
+    );
 
     const region = screen.getByRole('region', { name: 'Tasks' });
     expect(within(region).getAllByRole('listitem')).toHaveLength(4);
@@ -195,7 +211,15 @@ describe('TaskLayers', () => {
       task('w2', { depends: ['r2', 'r3'], status: 'waiting', waitsFor: ['Title r2', 'Title r3'], run: undefined }),
       task('w3', { depends: ['m2'], status: 'waiting', waitsFor: [], run: undefined }),
     ].map((item, index) => ({ ...item, index }));
-    render(<TaskLayers now={0} tasks={f54} epic={{ usd: 20, durationMs: 1000 }} ownUsd={5} onSkip={vi.fn()} />);
+    render(
+      <TaskLayers
+        now={0}
+        tasks={f54}
+        epic={{ usd: 20, durationMs: 1000, workedMs: 125000 }}
+        ownUsd={5}
+        onSkip={vi.fn()}
+      />,
+    );
 
     const region = screen.getByRole('region', { name: 'Tasks' });
     expect(region).toHaveTextContent('13 tasks6 merged · 3 running · 3 waiting · 1 skipped');
@@ -210,12 +234,36 @@ describe('TaskLayers', () => {
     );
   });
 
-  it('puts the agent time in the tooltip of the money in tasks', async () => {
-    render(<TaskLayers now={0} tasks={tasks} epic={{ usd: 9, durationMs: 1000 }} ownUsd={2.75} onSkip={vi.fn()} />);
+  it('puts the worked time the server sends in the tooltip of the money in tasks', async () => {
+    render(
+      <TaskLayers
+        now={0}
+        tasks={tasks}
+        epic={{ usd: 9, durationMs: 1000, workedMs: 125000 }}
+        ownUsd={2.75}
+        onSkip={vi.fn()}
+      />,
+    );
 
     await userEvent.setup({ delay: null }).hover(screen.getByText('$6.25'));
 
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('agents worked 4m 25s');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('agents worked 2m 5s');
+  });
+
+  it('puts no worked time in the tooltip of the money in tasks before any subtask has worked', () => {
+    render(
+      <TaskLayers
+        now={0}
+        tasks={tasks}
+        epic={{ usd: 9, durationMs: 1000, workedMs: 0 }}
+        ownUsd={2.75}
+        onSkip={vi.fn()}
+      />,
+    );
+
+    const money = screen.getByText('$6.25').parentElement as HTMLElement;
+    expect(money).toHaveTextContent("$6.25 in tasks, $2.75 the epic's own");
+    expect(money).not.toHaveAttribute('aria-label', expect.stringContaining('agents worked'));
   });
 
   it('shows a running task and a task waiting for another with the working look of the run list', () => {

@@ -3,12 +3,13 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { CardLabel } from '../../../components/ui/cards/card-label';
 import { FigureCard } from '../../../components/ui/cards/figure-card';
 import { boardGroups, taskGroupKey, type Task } from '../drag/milestone-groups';
 import { useBoardOrder } from '../drag/use-board-order';
 import { AddTaskButton } from '../task-editing/task-editor';
-import { milestoneWord } from '../milestones/backlog-items';
+import { milestoneWord } from '../milestones/milestone-words';
 import { sectionTasks, type TaskSelection } from './section-tasks';
 import { TaskLine, type TaskLineProps } from './task-line';
 
@@ -60,14 +61,14 @@ interface TaskSectionsProps {
   owner: boolean;
   /** The milestone's number, 'items' for the tasks with no milestone, or 'all' for every task. */
   milestone: TaskSelection;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
 }
 
 /** The Running, Up next and Merged cards of the tasks of the selection; All milestones names each row's milestone. */
-export function TaskSections({ view, owner, milestone, onView }: TaskSectionsProps): ReactElement {
+export function TaskSections({ view, owner, milestone, onItems }: TaskSectionsProps): ReactElement {
   const [upNextAll, setUpNextAll] = useState(false);
   const [mergedAll, setMergedAll] = useState(false);
-  const { drop, refusal } = useBoardOrder(view, onView);
+  const { drop, refusal } = useBoardOrder(view, onItems);
   const { running, upNext, merged } = sectionTasks(view, milestone);
   const groups = boardGroups(view);
   const placeOf = (task: Task): { group: string; index: number; count: number } => {
@@ -84,7 +85,7 @@ export function TaskSections({ view, owner, milestone, onView }: TaskSectionsPro
       view={view}
       task={task}
       owner={owner}
-      onView={onView}
+      onItems={onItems}
       milestone={milestone === 'all' ? milestoneWord(task.milestone) : undefined}
       {...extra}
     />
@@ -105,7 +106,7 @@ export function TaskSections({ view, owner, milestone, onView }: TaskSectionsPro
             <Typography variant="caption" color="text.secondary">
               drag to change the order
             </Typography>
-            <AddTaskButton view={view} milestone={typeof milestone === 'number' ? milestone : null} onView={onView} />
+            <AddTaskButton view={view} milestone={typeof milestone === 'number' ? milestone : null} onItems={onItems} />
           </>
         }
       >

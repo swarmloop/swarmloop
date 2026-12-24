@@ -117,6 +117,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **Writes.**
   The planner ([planners and the conversation](planners-and-the-conversation.md)) and the person write through one writer (`backlog-actions`), which validates the change, writes it in one transaction and records who did it.
   A task change or delete carries the revision it read (the expected revision of [commands and a person's actions](commands-and-a-persons-actions.md)), and a stale one is refused with the current task.
+  Every write answers with a `BacklogItemsPart` of the parts it changed, built by `itemsPart` from the change its transaction recorded, which the dashboard applies as it applies a live part; a write never answers with the whole page.
+  The read of a page takes the tasks of the milestone it shows with the fields their rows show, and a task's files and the backlog's events are read by their own request when the task editor or the planner chat opens them.
 - **Creating a backlog** first clones the picked repositories that are not cloned yet, by the same `RemoteRepositories.clone` a new run uses (see [steps one by one](steps-one-by-one.md)), then stores their folders.
   A repository that cannot be cloned is named with the reason and no backlog is written; a code host outage is a wait as everywhere else.
 - **Adding a repository** to a backlog clones its pick the same way and adds the folder the clone returns.

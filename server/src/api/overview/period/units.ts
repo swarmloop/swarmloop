@@ -1,65 +1,88 @@
 import type { OverviewUnits } from '../../../contract/api';
-import type { StatsRunRow } from '../../../history/stats/stats.repository';
-import { average, countedRunsOf, endedBy, epicMs, median, medianMs, sumOver, taskMs } from '../../stats/units';
+import type { RunFiguresRow } from '../../../history/kept-figures/figure-reads';
+import { average, countedRunsOf, endedBy, epicMs, median, medianMs, taskMs } from '../../stats/units';
 
-/** What a unit's figures are read from, by run id: its spend and the time its agents worked. No planner turn is in a spend. */
-interface UnitReads {
-  usdOf: (id: number) => number;
-  workMsOf: (id: number) => number;
-}
-
-/** A run and the ids whose spend is its own, itself first. */
-interface Unit {
-  run: StatsRunRow;
-  ids: number[];
-}
+/** The columns of a run's row that its unit values are read from. */
+export type UnitRun = Pick<
+  RunFiguresRow,
+  | 'id'
+  | 'parentRunId'
+  | 'planned'
+  | 'state'
+  | 'mergeOutcome'
+  | 'createdAt'
+  | 'doneAt'
+  | 'milestoneId'
+  | 'spentUsd'
+  | 'activeMs'
+  | 'returns'
+  | 'subtasksUsd'
+>;
 
 /**
  * The tasks merged: a run without subtasks, or a subtask of a counted run, that ended merged. A subtask its epic
  * skipped is not one. `runs` are the top-level runs merged in the range and their subtasks; a planned run is in no count.
  */
-function tasksOf(runs: StatsRunRow[]): Unit[] {
+function tasksOf(runs: UnitRun[]): UnitRun[] {
   const byId = new Map(runs.map((run) => [run.id, run]));
   return countedRunsOf(runs)
     .flatMap(({ run, ids }) => (ids.length === 1 ? [run] : ids.slice(1).flatMap((id) => byId.get(id) ?? [])))
-    .filter((run) => endedBy(run) === 'merged')
-    .map((run) => ({ run, ids: [run.id] }));
+    .filter((run) => endedBy(run) === 'merged');
 }
 
-/** The runs merged that have subtasks; their ids carry the subtasks', so an epic's cost is the sum. */
-function epicsOf(runs: StatsRunRow[]): Unit[] {
-  return countedRunsOf(runs).filter(({ run, ids }) => ids.length > 1 && endedBy(run) === 'merged');
-}
-
-/** The ids of the tasks merged in the range, for the facts that read their returns. */
-export function mergedTaskIds(runs: StatsRunRow[]): number[] {
-  return tasksOf(runs).map(({ run }) => run.id);
-}
-
-function dollars(values: number[]): number {
-  return (median(values.map((usd) => Math.round(usd * 100))) ?? 0) / 100;
+/** The top-level runs done in the range and their subtasks: the runs whose merges the period counts, whenever they were created. */
+export function mergedRunsOf<Run extends Pick<UnitRun, 'id' | 'parentRunId' | 'planned' | 'doneAt'>>(
+  runs: Run[],
+  since: string | null,
+): Run[] {
+  const done = new Set(
+    runs
+      .filter(
+        (run) =>
+          run.parentRunId === null && !run.planned && run.doneAt !== null && (since === null || run.doneAt >= since),
+      )
+      .map(({ id }) => id),
+  );
+  return runs.filter((run) => done.has(run.id) || (run.parentRunId !== null && done.has(run.parentRunId)));
 }
 
 /** What each task merged and each epic merged in the range cost and took, before any count, average or median. */
 export interface UnitValues {
-  tasks: { usd: number; workMs: number }[];
-  epics: { usd: number; tasksInside: number; epicMs: number }[];
+  tasks: { usd: number; workMs: number; returns: number; milestoneId: number | null; ofEpic: boolean }[];
+  epics: { usd: number; tasksInside: number; epicMs: number; milestoneId: number | null }[];
 }
 
 /**
- * The values of the tasks and the epics merged in the range. An epic's cost is its own and all its tasks'; its time
- * runs from its start to done, a task's is the time its agents worked. No cost holds a backlog planner turn.
+ * The values of the tasks and the epics merged, from the runs' own kept figures. An epic's cost is its own and all its
+ * subtasks'; its time runs from its start to done, a task's is the time its agents worked. No cost holds a backlog planner
+ * turn. `runs` are the merged runs of the range: the top-level runs done in it and their subtasks.
  */
-export function unitValuesOf(runs: StatsRunRow[], reads: UnitReads): UnitValues {
-  const byId = new Map(runs.map((run) => [run.id, run]));
+export function unitValuesOf(runs: UnitRun[]): UnitValues {
+  const insideOf = new Map<number, UnitRun[]>();
+  for (const run of runs) {
+    if (run.parentRunId !== null) insideOf.set(run.parentRunId, [...(insideOf.get(run.parentRunId) ?? []), run]);
+  }
   return {
-    tasks: tasksOf(runs).map(({ ids }) => ({ usd: sumOver(ids, reads.usdOf), workMs: taskMs(ids[0], reads.workMsOf) })),
-    epics: epicsOf(runs).map((unit) => ({
-      usd: sumOver(unit.ids, reads.usdOf),
-      tasksInside: unit.ids.slice(1).filter((id) => endedBy(byId.get(id) ?? { state: null }) !== 'skipped').length,
-      epicMs: epicMs(unit.run) ?? 0,
+    tasks: tasksOf(runs).map((run) => ({
+      usd: run.spentUsd,
+      workMs: taskMs(run.id, () => run.activeMs),
+      returns: run.returns,
+      milestoneId: run.milestoneId,
+      ofEpic: run.parentRunId !== null,
     })),
+    epics: countedRunsOf(runs)
+      .filter(({ run, ids }) => ids.length > 1 && endedBy(run) === 'merged')
+      .map(({ run }) => ({
+        usd: run.spentUsd + run.subtasksUsd,
+        tasksInside: (insideOf.get(run.id) ?? []).filter((sub) => endedBy(sub) !== 'skipped').length,
+        epicMs: epicMs(run) ?? 0,
+        milestoneId: run.milestoneId,
+      })),
   };
+}
+
+function dollars(values: number[]): number {
+  return (median(values.map((usd) => Math.round(usd * 100))) ?? 0) / 100;
 }
 
 /** The counts, averages and medians of the unit values. */
