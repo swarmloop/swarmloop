@@ -67,6 +67,35 @@ describe('AgentProcessRunner writes', () => {
     expect(await slot.read()).toMatchObject({ completed: true, chatId: 'chat-7', model: 'm' });
   });
 
+  it('saves the session twice for a stream of 1000 lines of one chat', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-once-'));
+    mkdirSync(join(root, 'data'), { recursive: true });
+    const stream = [
+      ...Array.from({ length: 1000 }, () => `${JSON.stringify({ session_id: 'chat-7' })}\n`),
+      `${JSON.stringify({ type: 'result', result: 'done' })}\n`,
+    ];
+    const spawn = jest.fn(() => Promise.resolve(fakeChild(stream, 0)));
+    const runner = new AgentProcessRunner(
+      config(root),
+      new SystemClock(),
+      sandbox(spawn),
+      new RunStop(),
+      pricedStored(),
+    );
+    const slot = sessionSlot(memoryAgentSteps(), { runKey: 'run1', chatKey: 'run1', home: 'plan', runtime: 'cursor' });
+    let saves = 0;
+    const counting: SessionSlot = {
+      ...slot,
+      save: async (state) => {
+        saves += 1;
+        await slot.save(state);
+      },
+    };
+    await runner.run(input(root, { resumeChatId: null, sessionFile: counting }));
+    expect(saves).toBe(2);
+    expect(await slot.read()).toMatchObject({ chatId: 'chat-7', completed: true });
+  });
+
   it('keeps the CLI state under the chat key and the run log under the run key', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-agent-chat-'));
     mkdirSync(join(root, 'data'), { recursive: true });
