@@ -28,6 +28,7 @@ import { RuntimeModelsRepository } from './catalogs/runtime-models.repository';
 import { CheckoutRepository } from './accounts/checkout.repository';
 import { StatsRepository } from './stats/stats.repository';
 import { FigureReads } from './kept-figures/figure-reads';
+import { QuarterCommitSubscriber } from './kept-figures/quarter-commits';
 import { AgentStepRepository } from './visits/agent-step.repository';
 import { ServerSettingRepository } from './accounts/server-setting.repository';
 import { RetentionSetting } from './accounts/retention-setting';
@@ -97,7 +98,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     extra: { max: env.DATABASE_POOL },
     entities,
     migrations: postgresMigrations(root),
-    subscribers: [RunReadSubscriber, TextSubscriber],
+    subscribers: [RunReadSubscriber, TextSubscriber, QuarterCommitSubscriber],
     synchronize: false,
     migrationsRun: true,
     logging: false,

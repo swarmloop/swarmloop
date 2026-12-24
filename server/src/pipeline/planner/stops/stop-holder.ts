@@ -42,12 +42,14 @@ export class StopHolder {
   ) {}
 
   /**
-   * Holds the run when it failed or waits on its planner; every other state writes nothing. When the run's own planner
-   * has the stop to take, that planner takes it in the background: the entry written now, or the one of this event still
-   * pending from an earlier drive.
+   * Reads the run again and holds it when it failed or waits on its planner; every other state writes nothing, and a run
+   * that is gone or went on since the caller read it gets no stop. Every check and the write use the fresh copy. When the
+   * run's own planner has the stop to take, that planner takes it in the background: the entry written now, or the one
+   * of this event still pending from an earlier drive.
    */
-  async hold(run: RunEntity): Promise<void> {
-    if (await this.write(run)) this.ownTurn?.background(run.key);
+  async hold(held: Pick<RunEntity, 'id'>): Promise<void> {
+    const run = await this.runs.findById(held.id);
+    if (run && (await this.write(run))) this.ownTurn?.background(run.key);
   }
 
   /** Writes the run's stop for its event. True when the run's own chat holds it pending. */

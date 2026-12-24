@@ -2,7 +2,7 @@ import { DataSource } from 'typeorm';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { CommandEntity } from '../entities';
 import { FigureReads } from '../kept-figures/figure-reads';
-import { PlanChatStore } from './plan-chat.store';
+import { PlanChatStore, pendingMessages } from './plan-chat.store';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunRepository } from '../runs/run.repository';
 
@@ -146,6 +146,37 @@ describe('PlanChatStore', () => {
       await store.markTaken('run-1', ['message-early']);
       expect(await store.read('run-1')).toEqual(once);
       expect(once.entries.find((item) => item.key === 'message-early')?.state).toBe('taken');
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the chats of many runs as read does, and the empty chat for a run with none', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      const [first, second, none] = [
+        await runs.openWaiting('run-1', '/target'),
+        await runs.openWaiting('run-2', '/target'),
+        await runs.openWaiting('run-3', '/target'),
+      ];
+      const store = db.app.get(PlanChatStore);
+      await store.appendEntry('run-1', entry('message-a', '2026-01-01T00:00:02.000Z'));
+      await store.appendEntry('run-1', entry('message-b', '2026-01-01T00:00:01.000Z'));
+      await store.appendEntry('run-2', entry('message-c', '2026-01-01T00:00:03.000Z'));
+
+      const chats = await store.readMany([first, second, none]);
+
+      expect([...chats.keys()]).toEqual(['run-1', 'run-2', 'run-3']);
+      expect(chats.get('run-1')).toEqual(await store.read('run-1'));
+      expect(chats.get('run-2')).toEqual(await store.read('run-2'));
+      expect(chats.get('run-3')).toEqual({ entries: [], revisions: [] });
+      expect(pendingMessages(chats.get('run-1') ?? { entries: [] }).map((item) => item.key)).toEqual([
+        'message-b',
+        'message-a',
+      ]);
+      expect((await store.pending('run-1')).map((item) => item.key)).toEqual(['message-b', 'message-a']);
+      expect(await store.readMany([])).toEqual(new Map());
     } finally {
       await db.close();
     }

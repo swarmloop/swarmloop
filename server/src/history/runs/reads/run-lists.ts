@@ -1,5 +1,6 @@
 import { In, type FindOptionsWhere, type Repository } from 'typeorm';
 import type { RunEntity } from '../../entities';
+import type { TaskStateRow } from '../run-state-sql';
 
 /** The most keys one read names: SQLite binds a limited number of variables in a statement. */
 const KEY_CHUNK = 500;
@@ -19,4 +20,30 @@ export async function listByKeys(runs: Repository<RunEntity>, keys: readonly str
     found.push(...(await listRuns(runs, { key: In(keys.slice(at, at + KEY_CHUNK)) })));
   }
   return found;
+}
+
+/** What a task chip shows of a run: who it is and the columns that tell the status of its task. */
+export type TaskStateChipRow = Pick<RunEntity, 'id' | 'key' | 'taskId'> & TaskStateRow;
+
+/** The runs with these ids, in the order of `ids`, with only the columns a task chip shows, read in one statement. */
+export async function taskStateRows(runs: Repository<RunEntity>, ids: readonly number[]): Promise<TaskStateChipRow[]> {
+  if (ids.length === 0) {
+    return [];
+  }
+  const found = await runs.find({
+    where: { id: In([...ids]) },
+    select: {
+      id: true,
+      key: true,
+      taskId: true,
+      status: true,
+      taskStatus: true,
+      state: true,
+      stateReason: true,
+      mergeOutcome: true,
+      currentStep: true,
+    },
+  });
+  const byId = new Map(found.map((row) => [row.id, row]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
 }

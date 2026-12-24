@@ -212,6 +212,40 @@ describe('reviewer chip after the round ended', () => {
   });
 });
 
+describe('reviewer chip seen only through an older attempt', () => {
+  /** A newer attempt 'new' is active; the reviewer has no stat of its own, and was stored only under attempt 'old'. */
+  async function chipOf(stored: StoredReviewer | null, decision?: 'ok' | 'return') {
+    const reads = new StoredReviews();
+    if (stored) reads.store('code-review-code', 'old', stored);
+    const run = { id: 1, key: 'K-1', status: 'waiting', currentStep: 'code-review', activeAttempt: 'new' } as RunEntity;
+    const stats = [
+      { id: 1, step: 'code-review', attemptId: 'old' },
+      { id: 2, step: 'code-review', attemptId: 'new' },
+    ] as StepStatEntity[];
+    const documents = decision ? [reviewResult(1, 'code', decision)] : [];
+    const steps = (await phases(run, stats, documents, reads)).flatMap((phase) => phase.steps);
+    return steps.find((item) => item.name === 'code-review-code')!;
+  }
+
+  it('shows a reviewer that launched and ended in the older attempt with no decision as failed', async () => {
+    const chip = await chipOf({ launched: true, ended: true });
+    expect(chip).toMatchObject({ status: 'failed', attempts: 0 });
+    expect(chip).not.toHaveProperty('note');
+  });
+
+  it('shows a reviewer stored in neither attempt as idle', async () => {
+    const chip = await chipOf(null);
+    expect(chip).toMatchObject({ status: 'idle', attempts: 0 });
+    expect(chip).not.toHaveProperty('note');
+  });
+
+  it('shows the decision of a reviewer that launched in the older attempt as done', async () => {
+    const chip = await chipOf({ launched: true }, 'ok');
+    expect(chip).toMatchObject({ status: 'done', attempts: 0 });
+    expect(chip).not.toHaveProperty('note');
+  });
+});
+
 describe('reviewers of a run on the board', () => {
   const reviewers = async (documents: Partial<DocumentEntity>[]): Promise<Record<string, string>> => {
     const run = { key: 'K-1', status: 'done', currentStep: 'done' } as RunEntity;

@@ -3,7 +3,11 @@ import { generateKeyPairSync } from 'crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { DataSource, type Repository } from 'typeorm';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { LiveGateway } from '../../api/live.gateway';
+import { SessionEntity } from '../../history/accounts/session.entity';
 import { ConnectionsService } from '../connections/connections.service';
 import { HostAppsService } from '../oauth/host-apps.service';
 import { FAKE_MODEL_KEY } from '../../testing/env.spec-helpers';
@@ -16,6 +20,10 @@ import { SessionService } from './session.service';
 
 const TOKEN = 'machine-secret';
 const DAY = 24 * 3600 * 1000;
+
+/** The statements that read the sessions table. */
+const sessionSelects = (sources: string[]) =>
+  sources.filter((source) => source.startsWith('SELECT') && source.includes('"sessions"')).length;
 const GITLAB_TOKENS = {
   provider: 'gitlab',
   base: 'https://gitlab.com',
@@ -147,11 +155,52 @@ describe('login and the auth guard', () => {
   it('keeps the photo of a person after a restart', async () => {
     await start('github:ann');
     const cookie = sessionCookie(await login('ann'));
+    expect((await fetch(`${app.url}/runs`, { headers: { cookie } })).status).toBe(200);
     app = await app.restart();
-    expect(await (await fetch(`${app.url}/auth/me`, { headers: { cookie } })).json()).toMatchObject({
-      user: 'ann',
-      avatarUrl: 'https://avatars.test/ann.png',
+    const { result: me, sources } = await meterDatabase(app.app.get(DataSource)).measure(async () =>
+      (await fetch(`${app.url}/auth/me`, { headers: { cookie } })).json(),
+    );
+    expect(me).toMatchObject({ user: 'ann', avatarUrl: 'https://avatars.test/ann.png' });
+    expect(sessionSelects(sources)).toBe(1);
+  });
+
+  it('reads a session from the database once for two requests, and not at all an id it lacks', async () => {
+    await start('github:ann');
+    const cookie = sessionCookie(await login('ann'));
+    const meter = meterDatabase(app.app.get(DataSource));
+    const twice = async (headers: Record<string, string>) =>
+      meter.measure(async () => [
+        (await fetch(`${app.url}/runs`, { headers })).status,
+        (await fetch(`${app.url}/runs`, { headers })).status,
+      ]);
+    const held = await twice({ cookie });
+    expect(held.result).toEqual([200, 200]);
+    expect(sessionSelects(held.sources)).toBe(1);
+    const unknown = await twice({ cookie: 'swarmloop_session=nope' });
+    expect(unknown.result).toEqual([401, 401]);
+    expect(sessionSelects(unknown.sources)).toBe(2);
+  });
+
+  it('takes a changed role on the next request with the held session', async () => {
+    await start('github:ann');
+    const cookie = sessionCookie(await login('ann'));
+    const me = async () =>
+      (await (await fetch(`${app.url}/auth/me`, { headers: { cookie } })).json()) as { role: string };
+    const people = () => fetch(`${app.url}/people`, { headers: { cookie } });
+    expect((await me()).role).toBe('member');
+    expect((await people()).status).toBe(403);
+    const promoted = await fetch(`${app.url}/people/ann/role`, {
+      method: 'PUT',
+      headers: {
+        authorization: `Bearer ${TOKEN}`,
+        'content-type': 'application/json',
+        'x-swarmloop': '1',
+      },
+      body: JSON.stringify({ role: 'admin' }),
     });
+    expect(promoted.status).toBe(200);
+    expect((await me()).role).toBe('admin');
+    expect((await people()).status).toBe(200);
   });
 
   it('gives no source URL when the image value is not an http address', async () => {
@@ -249,6 +298,7 @@ describe('login and the auth guard', () => {
   it('logs out: the session no longer opens the API', async () => {
     await start('github:ann');
     const cookie = sessionCookie(await login('ann'));
+    expect((await fetch(`${app.url}/runs`, { headers: { cookie } })).status).toBe(200);
     const out = await fetch(`${app.url}/auth/logout`, {
       method: 'POST',
       headers: { cookie, 'content-type': 'application/json' },
@@ -256,6 +306,23 @@ describe('login and the auth guard', () => {
     });
     expect(out.status).toBe(201);
     expect(out.headers.get('set-cookie')).toContain('swarmloop_session=;');
+    expect((await fetch(`${app.url}/runs`, { headers: { cookie } })).status).toBe(401);
+  });
+
+  it('refuses a session after a sign-out even when a request read it while the row was being deleted', async () => {
+    await start('github:ann');
+    const cookie = sessionCookie(await login('ann'));
+    const id = cookie.split('=')[1];
+    const sessions = app.app.get(SessionService);
+    const table = app.app.get<Repository<SessionEntity>>(getRepositoryToken(SessionEntity));
+    const realDelete = table.delete.bind(table);
+    let racing: SessionEntity | null = null;
+    jest.spyOn(table, 'delete').mockImplementation(async (criteria) => {
+      racing = await sessions.find(id);
+      return realDelete(criteria);
+    });
+    await sessions.delete(id);
+    expect(racing).not.toBeNull();
     expect((await fetch(`${app.url}/runs`, { headers: { cookie } })).status).toBe(401);
   });
 
@@ -275,6 +342,17 @@ describe('login and the auth guard', () => {
       expect((await runs({ cookie })).status).toBe(401);
     });
 
+    it('drops a held session that expired without a request when the next session is created', async () => {
+      await start('github:ann');
+      const cookie = sessionCookie(await login('ann'));
+      expect((await runs({ cookie })).status).toBe(200);
+      app.clock.advance(15 * DAY);
+      await app.sessionCookie('bob');
+      const { result, sources } = await meterDatabase(app.app.get(DataSource)).measure(async () => runs({ cookie }));
+      expect(result.status).toBe(401);
+      expect(sessionSelects(sources)).toBe(1);
+    });
+
     it('writes the renewed expiry once a day', async () => {
       await start('github:ann');
       const cookie = sessionCookie(await login('ann'));
@@ -286,7 +364,12 @@ describe('login and the auth guard', () => {
       expect((await sessions.find(id))?.expiresAt).toBe(first);
       app.clock.advance(2 * DAY);
       expect(setSession(await runs({ cookie }))).toBeDefined();
-      const renewed = (await sessions.find(id))?.expiresAt;
+      const held = await meterDatabase(app.app.get(DataSource)).measure(
+        async () => (await sessions.find(id))?.expiresAt,
+      );
+      const renewed = held.result;
+      expect(sessionSelects(held.sources)).toBe(0);
+      expect(renewed).toBe(new Date(app.clock.now() + 14 * DAY).toISOString());
       expect(renewed).not.toBe(first);
       app.clock.advance(3600 * 1000);
       expect(setSession(await runs({ cookie }))).toBeUndefined();

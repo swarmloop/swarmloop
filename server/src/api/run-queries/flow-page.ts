@@ -12,9 +12,10 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { EventRepository } from '../../history/documents/event.repository';
 import type { FlowRepository } from '../../history/documents/flow.repository';
 import type { StepEventLog } from '../../history/documents/step-event.log';
-import type { DocumentEntity, FlowEntity, LoopEventEntity, RunEntity, StepStatEntity } from '../../history/entities';
+import type { DocumentEntity, FlowEntity, LoopEventEntity, StepStatEntity } from '../../history/entities';
 import type { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
+import type { ListedRun, RunRow } from '../../history/runs/reads/listed-runs';
 import type { AgentStepRepository } from '../../history/visits/agent-step.repository';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import { parsePassFailure } from '../../history/waits/pass-failure';
@@ -47,7 +48,7 @@ import { launchView } from '../run-view/visits/live';
 import { withPlaceChips } from '../run-view/visits/agent-place';
 import { latestCommandViews } from '../run-view/visits/visit-parts';
 import { documentKinds, FLOW_PARTS, PART_SOURCES, type FlowPartName, type PartSources } from './flow-parts';
-import { requireRun, runState } from './run';
+import { requireListedRun, runState } from './run';
 import { tasksAndEta, type TaskSources } from './tasks';
 
 /** What the parts of the run page are built from. */
@@ -95,12 +96,12 @@ export interface PageState {
 
 /** The documents and rows one build reads, each read once however many parts need it. */
 export class PageReads {
-  readonly shown: RunEntity;
+  readonly shown: ListedRun;
   private readonly memo = new Map<string, Promise<unknown>>();
 
   constructor(
     readonly sources: FlowSources,
-    readonly run: RunEntity,
+    readonly run: ListedRun,
     readonly documents: DocumentEntity[],
   ) {
     this.shown = shownRun(run, (held) => sources.pipeline.claimed(held));
@@ -128,8 +129,8 @@ export class PageReads {
     return this.once('loops', () => this.sources.events.listLoops(this.run.id));
   }
 
-  children(): Promise<RunEntity[]> {
-    return this.once('children', () => this.sources.runs.childRuns(this.run));
+  children(): Promise<ListedRun[]> {
+    return this.once('children', () => this.sources.runs.listedChildRuns(this.run));
   }
 
   checkCommands(): Promise<CheckCommandView[]> {
@@ -148,22 +149,25 @@ export class PageReads {
 
   /** The open items and the state of the run, read the same way for every part that shows them. */
   state(): Promise<PageState> {
-    return this.once('state', async () => {
-      const { run, documents, shown } = this;
-      const pastes = await this.sources.checkouts.listPastes(run.key);
-      const open = await this.sources.holds.mark(
-        run,
-        openItems(
-          run,
-          documents,
-          pastes.map((paste) => paste.url),
-        ),
-        documents,
-      );
-      const state = await runState(this.sources.commands, shown, open, parkedConflictIn(documents, run));
-      return { open, state };
-    });
+    return this.once('state', () => pageState(this.sources, this.run, this.documents));
   }
+}
+
+/** The open items and the state of a run, as the run page shows them, from its row (the brief is not needed) and its documents. */
+export async function pageState(sources: FlowSources, run: RunRow, documents: DocumentEntity[]): Promise<PageState> {
+  const shown = shownRun(run, (held) => sources.pipeline.claimed(held));
+  const pastes = await sources.checkouts.listPastes(run.key);
+  const open = await sources.holds.mark(
+    run,
+    openItems(
+      run,
+      documents,
+      pastes.map((paste) => paste.url),
+    ),
+    documents,
+  );
+  const state = await runState(sources.commands, shown, open, parkedConflictIn(documents, run));
+  return { open, state };
 }
 
 type PartBuilder = (reads: PageReads) => Partial<FlowView> | Promise<Partial<FlowView>>;
@@ -174,8 +178,8 @@ async function identity(reads: PageReads): Promise<Partial<FlowView>> {
   const label = await reads.label();
   return {
     key: run.key,
-    name: runName(run.key, run.prompt),
-    title: viewTitle({ key: run.key, title: run.title, briefHead: run.prompt }, latest(documents, 'requirements')),
+    name: runName(run.key, run.briefHead),
+    title: viewTitle({ key: run.key, title: run.title, briefHead: run.briefHead }, latest(documents, 'requirements')),
     status: shown.status,
     currentStep: run.currentStep,
     updatedAt: run.updatedAt,
@@ -192,7 +196,7 @@ async function identity(reads: PageReads): Promise<Partial<FlowView>> {
 }
 
 /** True when a person took the run over from machine: the owner changed after the run was made, as a backlog start does not. */
-function tookOver(run: RunEntity): run is RunEntity & { ownerSince: string } {
+function tookOver(run: RunRow): run is RunRow & { ownerSince: string } {
   return run.ownerSince !== null && Date.parse(run.ownerSince) > Date.parse(run.createdAt);
 }
 
@@ -315,7 +319,7 @@ const BUILDERS: Record<FlowPartName, PartBuilder> = {
 /** The documents a view needs: the latest of some kinds, every one of others, oldest first. */
 export async function documentsOf(
   sources: FlowSources,
-  run: RunEntity,
+  run: Pick<RunRow, 'id'>,
   built: readonly PartSources[],
 ): Promise<DocumentEntity[]> {
   const kinds = documentKinds(built);
@@ -330,7 +334,7 @@ export async function buildFlowParts(
   key: string,
   parts: ReadonlySet<FlowPartName>,
 ): Promise<BuiltFlowParts> {
-  const run = await requireRun(sources.runs, key);
+  const run = await requireListedRun(sources.runs, key);
   const reads = new PageReads(
     sources,
     run,

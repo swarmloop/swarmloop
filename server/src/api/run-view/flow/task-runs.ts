@@ -1,4 +1,5 @@
-import type { DocumentEntity, RunEntity } from '../../../history/entities';
+import type { DocumentEntity } from '../../../history/entities';
+import type { RunRow } from '../../../history/runs/reads/listed-runs';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
 import type { PipelineService } from '../../../pipeline/pipeline.service';
 import type { InterruptionNote } from '../../../contract/states/interruption';
@@ -38,7 +39,7 @@ export const TASK_LINE_DOCUMENT_KINDS = [
 /** The own run of each task of a split run, with its state, step, spend and time. The state is read as the run list reads it. */
 export async function taskRuns(
   visits: Pick<VisitRepository, 'latestVisits'>,
-  rows: RunEntity[],
+  rows: RunRow[],
   documents: DocumentEntity[],
   pipeline: PipelineService,
   sources: StateSources & { documents: Pick<DocumentRepository, 'latestDocuments'> },
@@ -81,7 +82,7 @@ export interface StoredLine {
 export async function storedLines(
   visits: Pick<VisitRepository, 'latestVisits'>,
   documents: Pick<DocumentRepository, 'latestDocuments'>,
-  runs: RunEntity[],
+  runs: Pick<RunRow, 'id' | 'key'>[],
 ): Promise<Map<string, StoredLine>> {
   const ids = runs.map((run) => run.id);
   const stored = await documents.latestDocuments(ids, TASK_LINE_DOCUMENT_KINDS);

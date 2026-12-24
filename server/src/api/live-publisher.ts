@@ -13,6 +13,7 @@ import { DoneLatelyChanges } from './done-lately/changes';
 import type { DoneLatelyService } from './done-lately/done-lately.service';
 import { type LiveFlowRooms, room } from './live-flow-rooms';
 import type { LivePush } from './overview/live-push';
+import type { BacklogFacts } from './overview/scopes/backlog-facts';
 import type { StatsPush } from './stats/push';
 import { RunListChanges } from './run-queries/run-list/changes';
 import type { RunListRows } from './run-queries/run-list/rows';
@@ -34,6 +35,7 @@ export class LivePublisher {
     private readonly flows: LiveFlowRooms,
     private readonly backlogLive: BacklogLive,
     private readonly watches: LiveWatches,
+    private readonly facts: BacklogFacts,
     private readonly server: () => Server<ClientToServerEvents, ServerToClientEvents>,
   ) {}
 
@@ -65,6 +67,7 @@ export class LivePublisher {
     const keys = [...new Set(changes.map((change) => change.key))];
     const moved = [...changes, ...spent.map((key): LiveChange => ({ kind: 'run', key, columns: ['spentUsd'] }))];
     const movedKeys = [...new Set(moved.map((change) => change.key))];
+    // With no socket the held backlog facts miss this batch, safely: every Overview and figures watch starts with a whole read.
     if (this.server().sockets.sockets.size === 0) {
       return;
     }
@@ -72,6 +75,10 @@ export class LivePublisher {
     let read: string[] = [];
     let doneTouched = false;
     try {
+      // First, so that a failed read of the run rows below never leaves a batch out of the held facts.
+      if (this.factsWatched(batch)) {
+        await phases.time('facts', () => this.applyFacts(batch));
+      }
       if (movedKeys.length > 0) {
         const update = await this.rows.update(moved, phases);
         read = update.read;
@@ -103,6 +110,33 @@ export class LivePublisher {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'live update failed';
       this.logger.error(message);
+    }
+  }
+
+  /**
+   * Whether the batch has stored changes and something answers from the held backlog facts: an Overview watch or the
+   * `figures` watch. With none, the held facts miss the batch, safely, since each of them starts with a whole read.
+   */
+  private factsWatched({ changes, backlogChanges }: LiveBatch): boolean {
+    return (
+      (changes.length > 0 || backlogChanges.length > 0) &&
+      (this.overviewPush.watched() || this.watches.watching('figures'))
+    );
+  }
+
+  /**
+   * Lays the stored changes of the batch over the held backlog facts, once, before the watches and the Overview answer
+   * from them; a readiness rebuild since the last read goes with them. A spend moves no stored figure, so it is left out.
+   * A failure is logged and the batch goes on: the next answer reads the facts whole.
+   */
+  private async applyFacts({ changes, backlogChanges }: LiveBatch): Promise<void> {
+    try {
+      await this.facts.apply([...changes, ...(await this.facts.readinessChanges())], backlogChanges);
+    } catch (error) {
+      const named = [...changes.map(({ key }) => key), ...backlogChanges.map(({ backlog }) => backlog)];
+      this.logger.warn(
+        `the held backlog facts were not brought up to date by ${[...new Set(named)].join(', ')}: ${String(error)}`,
+      );
     }
   }
 

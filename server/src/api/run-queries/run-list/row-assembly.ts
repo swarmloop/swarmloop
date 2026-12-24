@@ -16,7 +16,7 @@ import { ALL_PARTS, type RowPart } from './change-parts';
 import { holdsPlan, readParts, type AssemblyDeps, type KeptRun } from './row-parts';
 
 /** Newest first, like `listRuns`. */
-function newestFirst(a: ListedRun, b: ListedRun): number {
+export function newestFirst(a: ListedRun, b: ListedRun): number {
   if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
   return b.id - a.id;
 }
