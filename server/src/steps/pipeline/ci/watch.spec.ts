@@ -3,7 +3,12 @@ import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import { AwakeTime } from '../../../core/runtime/awake-time';
 import * as delays from '../../../core/runtime/delay';
 import { RunStop } from '../../../agent/run/stop';
-import type { CodeHost, PipelineRun, PipelineSnapshot } from '../../../integrations/code-host/code-host';
+import type {
+  CodeHost,
+  PipelineDiagnosis,
+  PipelineRun,
+  PipelineSnapshot,
+} from '../../../integrations/code-host/code-host';
 import type { StepContext } from '../../step-core';
 import type { StoredOrigins } from '../report/report';
 import { watchCi } from './watch';
@@ -64,5 +69,70 @@ describe('watchCi after a re-run request', () => {
 
     expect((await watch(host, STARTED)).verdict).toBe('red');
     expect(readBranchPipeline).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Watches a request that shows no run; the host names the next of `diagnoses` at each look, the last one again after that. */
+async function watchNoRun(...diagnoses: PipelineDiagnosis[]) {
+  const clock = new FakeClock();
+  const start = clock.now();
+  jest.spyOn(delays, 'delay').mockImplementation((ms) => {
+    clock.advance(ms);
+    return Promise.resolve();
+  });
+  const diagnoseMissingPipeline = jest.fn();
+  diagnoses.forEach((diagnosis, index) => {
+    if (index < diagnoses.length - 1) diagnoseMissingPipeline.mockResolvedValueOnce(diagnosis);
+    else diagnoseMissingPipeline.mockResolvedValue(diagnosis);
+  });
+  const host = {
+    readBranchPipeline: jest.fn().mockResolvedValue({ snapshot: null }),
+    diagnoseMissingPipeline,
+  } as unknown as CodeHost;
+  const ctx = {
+    opened: { run: { key: 'PROJ-1' } },
+    reread: async () => ['demo'],
+    activity: async (_t: string, fn: () => Promise<unknown>) => fn(),
+  };
+  const origins = { originOf: async () => 'https://gitlab.example/group/demo.git' };
+  const deps = { awake: new AwakeTime(clock, ENV.TICK_MS), runStop: new RunStop(), origins };
+  const watched = await watchCi(ctx as unknown as StepContext, RECORDS, ENV, host, deps);
+  return { verdict: watched.verdict, elapsedMs: clock.now() - start };
+}
+
+describe('watchCi when a request shows no run', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('ends the wait at the first look when the host names a merge conflict for a request with no run', async () => {
+    expect(await watchNoRun({ reason: 'MR has conflicts', code: 'merge-conflict' })).toEqual({
+      verdict: 'absent',
+      elapsedMs: 0,
+    });
+  });
+
+  it('ends the wait at once for a closed request', async () => {
+    expect(await watchNoRun({ reason: 'merge request is closed', code: 'closed' })).toEqual({
+      verdict: 'absent',
+      elapsedMs: 0,
+    });
+  });
+
+  it('asks the host again at the next look while it names no cause, and ends at the look where it names one', async () => {
+    const watched = await watchNoRun(
+      { reason: null },
+      { reason: 'mergeable not computed yet' },
+      { reason: 'PR has merge conflicts', code: 'merge-conflict' },
+    );
+
+    expect(watched).toEqual({ verdict: 'absent', elapsedMs: 2 * ENV.TICK_MS });
+  });
+
+  it('waits the start timeout when the host never names a cause', async () => {
+    expect(await watchNoRun({ reason: null })).toEqual({
+      verdict: 'absent',
+      elapsedMs: ENV.PIPELINE_START_TIMEOUT_MS,
+    });
   });
 });

@@ -66,7 +66,7 @@ An agent entry is `runtime:model[:effort]`, with `runtime` one of `cursor`, `cla
 | `CODE_REVIEW_TIMEOUT_MS` | `900000` | The time limit of a code review (15 minutes). |
 | `MERGE_REQUEST_TIMEOUT_MS` | `600000` | The time limit of the merge request step (10 minutes). |
 | `PIPELINE_TIMEOUT_MS` | `1800000` | How long the pipeline step waits for CI to finish (30 minutes). |
-| `PIPELINE_START_TIMEOUT_MS` | `180000` | How long the pipeline step waits for CI to start (3 minutes). |
+| `PIPELINE_START_TIMEOUT_MS` | `180000` | How long the pipeline step waits for CI to start when the code host names no cause (3 minutes). |
 | **Ordered runtime:model[:effort] agent lists. Subtask agents work at medium; plan, implement and review work at high** | | |
 | `AGENTS_PLAN` | `claude:claude-opus-5-5:high` | Agents of the plan role: research, plan, plan improve and the merge request text. Each person can override it in Settings. |
 | `AGENTS_IMPLEMENT` | `claude:claude-sonnet-5-5:high` | Agents of the implement role: implement, implement improve and rebase conflicts. Each person can override it in Settings. |

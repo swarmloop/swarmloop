@@ -1,18 +1,36 @@
 import 'reflect-metadata';
 
-import { mkdtemp } from 'fs/promises';
+import { mkdirSync } from 'fs';
+import { mkdtemp, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { RunStop } from '../../agent/run/stop';
 import { HostUnavailable } from '../../core/errors/swarmloop-error';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { EventRepository } from '../../history/documents/event.repository';
+import { REBASE_COUNTER, readLoopDetail } from '../../history/visits/loop-detail';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import type { PipelineRef } from '../../integrations/code-host/code-host';
+import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { PipelineService } from '../../pipeline/pipeline.service';
+import { git } from '../../testing/runs.spec-helpers';
+import { storeRun } from '../../testing/store-run.spec-helpers';
+import { RunRebase } from '../run-rebase';
 import { renderMergeRequest } from '../merge-request/record';
-import { appCheck, boot, fakeWait, gitRepo, one, seed, shot, stampSettled, two } from './pipeline.step.spec-helpers';
+import {
+  appCheck,
+  boot,
+  commitAll,
+  fakeWait,
+  gitRepo,
+  one,
+  seed,
+  shot,
+  stampSettled,
+  two,
+} from './pipeline.step.spec-helpers';
 
 const KEY = 'PROJ-330';
 /** A host whose branches never had a pipeline: nothing on any commit, nothing on the whole branch. */
@@ -248,6 +266,52 @@ describe('pipeline step and projects with no CI', () => {
       const result = await app.get(PipelineService).step('pipeline', KEY);
       expect(result.exitCode).toBe(0);
       expect(result.message).toContain('CI skipped: there is no origin to push.');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('takes the automatic rebase at the first look when the host names a conflict, without waiting the start timeout', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-early-conflict-'));
+    const clock = fakeWait();
+    const app = await boot(
+      root,
+      jest.fn(nothing),
+      jest.fn(),
+      'TICK_MS=1\nPIPELINE_START_TIMEOUT_MS=50\nPIPELINE_TIMEOUT_MS=1500\n',
+      undefined,
+      clock,
+    );
+    try {
+      const cwd = join(root, 'worktrees', KEY, 'demo');
+      await gitRepo(app, cwd, 'https://gitlab.example/group/demo.git');
+      mkdirSync(join(cwd, '.github', 'workflows'), { recursive: true });
+      await writeFile(join(cwd, '.github', 'workflows', 'ci.yml'), 'name: CI\non: pull_request\n');
+      git(cwd, ['checkout', '-b', 'feature/task']);
+      const sha = commitAll(cwd, 'base');
+      await seed(app, KEY, `project: group/demo\nref: feature/task\nsha: ${sha}\n`);
+      const runs = app.get(RunRepository);
+      const run = (await runs.findRun(KEY))!;
+      await app.get(DocumentRepository).putDocument(run, 'repos', 'demo\n');
+      (await app.get(CodeHostRegistry).forRun(null)).byName('gitlab').diagnoseMissingPipeline = jest.fn(async () => ({
+        reason: 'MR has conflicts',
+        code: 'merge-conflict' as const,
+      }));
+      jest.spyOn(app.get(RunRebase), 'rebase').mockImplementation(async () => {
+        const moved = (await runs.findRun(KEY))!;
+        moved.currentStep = 'checks';
+        moved.status = 'waiting';
+        await storeRun(runs, moved);
+        return 'start';
+      });
+
+      await app.get(PipelineService).step('pipeline', KEY);
+
+      expect(clock.now() - Date.UTC(2026, 0, 1)).toBeLessThan(50);
+      expect(await app.get(DocumentRepository).latestBody(KEY, 'pipeline_log')).toContain('result: rebase');
+      const loops = await app.get(EventRepository).listLoops(run.id);
+      expect(loops.map((loop) => loop.counter)).toEqual([REBASE_COUNTER]);
+      expect(readLoopDetail(loops[0].detail)?.from).toBe('pipeline');
     } finally {
       await app.close();
     }

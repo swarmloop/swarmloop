@@ -7,7 +7,7 @@ import { assertNotStopped } from '../../../agent/run/step-stopped';
 import type { StepContext } from '../../step-core';
 import type { StoredOrigins } from '../report/report';
 import type { StartedAttempt } from '../../shared/ci-outage/rerun-jobs';
-import { missingRuns } from './missing-pipeline';
+import { diagnoseMissing, missingRuns } from './missing-pipeline';
 import { externalWork, verdictOf, waitingFor, type Seen, type Verdict } from '../report/report';
 import { loadSeen } from '../delivery/load-seen';
 import { stuckAtStart } from './stuck-start';
@@ -50,8 +50,36 @@ async function sayWaiting(
 }
 
 /**
+ * True when a look at refs that wait for no run ends the wait: a green with no repository missing its run, no run anywhere
+ * with no repository missing, or a host that names a cause (a conflict or a closed request) for a repository with no run.
+ * A diagnosis with no code waits for the next look; settle routes a cause.
+ */
+async function lookEndsWait(
+  ctx: StepContext,
+  records: PipelineRef[],
+  host: CodeHost,
+  { awake, origins }: Pick<WatchDeps, 'awake' | 'origins'>,
+  seen: Seen[],
+  verdict: Verdict,
+): Promise<boolean> {
+  const missing = await awake.run(() => missingRuns(ctx, origins, seen));
+  const someMissing = Boolean(missing && missing.length > 0);
+  if (verdict === 'green' && !someMissing) {
+    return true;
+  }
+  if (verdict === 'absent' && missing?.length === 0) {
+    return true;
+  }
+  if (!someMissing) {
+    return false;
+  }
+  const causes = await awake.run(() => diagnoseMissing(host, records, seen));
+  return causes.some(({ diagnosis }) => Boolean(diagnosis.code));
+}
+
+/**
  * The first look at the CI of every ref (the given one, or a new load), then the wait for a run that has not started or has
- * not ended. After a re-run request, `started` names the attempts it started: a run the host still shows at an older attempt is waited for.
+ * not ended. A look that finds no run asks the host why. After a re-run request, `started` names the attempts it started: a run the host still shows at an older attempt is waited for.
  */
 export async function watchCi(
   ctx: StepContext,
@@ -71,11 +99,7 @@ export async function watchCi(
   stuckAtStart(unstartedSince, seen, awake.elapsedMs(), env.PIPELINE_START_TIMEOUT_MS);
   while (awake.elapsedMs() < env.PIPELINE_TIMEOUT_MS && keepsWatching(verdict, held)) {
     const waiting = held || verdict === 'wait';
-    const missing = waiting ? null : await awake.run(() => missingRuns(ctx, origins, seen));
-    if (!waiting && verdict === 'green' && !(missing && missing.length > 0)) {
-      break;
-    }
-    if (verdict === 'absent' && missing?.length === 0) {
+    if (!waiting && (await lookEndsWait(ctx, records, host, { awake, origins }, seen, verdict))) {
       break;
     }
     const limit = waiting ? env.PIPELINE_TIMEOUT_MS : env.PIPELINE_START_TIMEOUT_MS;
