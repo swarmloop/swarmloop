@@ -3,7 +3,7 @@
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 import Box from '@mui/material/Box';
-import type { StatsDay } from '@contract/api';
+import type { StatsDay, StatsTotals } from '@contract/api';
 import { STALL_KIND_WORDS, type ServerStallKind } from '@contract/states/server-stall';
 import { CHART, ChartCard, ChartTip, Legend, LegendItem, TipRow, roundedTop, useWidth } from './chart-parts';
 import { dayLabel, longDayLabel, ticks } from '../format';
@@ -19,8 +19,8 @@ const KINDS: { kind: ServerStallKind; color: string }[] = [
 
 const countOf = (day: StatsDay): number => KINDS.reduce((sum, { kind }) => sum + day.stalls[kind], 0);
 
-/** Times the server stopped answering each day, stacked by why. */
-export function StallsPerDay({ days }: { days: StatsDay[] }): ReactElement {
+/** Times the server stopped answering each day, stacked by why. The headline and the legend show the totals the server sends. */
+export function StallsPerDay({ days, stalls }: { days: StatsDay[]; stalls: StatsTotals['stalls'] }): ReactElement {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const plotWidth = Math.max(width - PAD.left - PAD.right, 1);
@@ -32,9 +32,8 @@ export function StallsPerDay({ days }: { days: StatsDay[] }): ReactElement {
   const barWidth = Math.max(2, Math.min(28, band * 0.68));
   const labelEvery = Math.max(1, Math.ceil(days.length / Math.max(2, Math.floor(plotWidth / 64))));
   const hovered = hover === null ? null : days[hover];
-  const count = days.reduce((sum, day) => sum + countOf(day), 0);
-  const minutes = Math.round(days.reduce((sum, day) => sum + day.stalledMs, 0) / 60_000);
-  const totalOf = (kind: ServerStallKind): number => days.reduce((sum, day) => sum + day.stalls[kind], 0);
+  const { count } = stalls;
+  const minutes = Math.round(stalls.stalledMs / 60_000);
 
   return (
     <ChartCard
@@ -44,7 +43,7 @@ export function StallsPerDay({ days }: { days: StatsDay[] }): ReactElement {
       legend={
         <Legend>
           {KINDS.map(({ kind, color }) => (
-            <LegendItem key={kind} color={color} label={STALL_KIND_WORDS[kind]} value={String(totalOf(kind))} />
+            <LegendItem key={kind} color={color} label={STALL_KIND_WORDS[kind]} value={String(stalls.byKind[kind])} />
           ))}
         </Legend>
       }

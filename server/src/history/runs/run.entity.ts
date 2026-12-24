@@ -109,6 +109,10 @@ export class RunEntity {
   @Column({ name: 'requirements_total', type: 'integer', nullable: true })
   requirementsTotal!: number | null;
 
+  /** Kept figure: the agents the run's visits ran on, added by the visit writer. The run's own agent is not among them unless a visit ran on it. */
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  runtimes!: string[];
+
   @Column({ name: 'target_path', type: 'text', nullable: true })
   targetPath!: string | null;
 

@@ -47,6 +47,7 @@ export function statsView(overrides: Partial<StatsView> = {}): StatsView {
       requirementsTotal: 0,
       caughtAndFixed: 0,
       personMessages: 0,
+      stalls: { count: 3, stalledMs: 150_000, byKind: { 'server-blocked': 2, 'host-paused': 1 } },
     },
     days: [
       day('2026-11-08', {

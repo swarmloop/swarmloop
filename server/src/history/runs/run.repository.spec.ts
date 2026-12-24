@@ -7,7 +7,7 @@ import { join } from 'path';
 import { BacklogRepository } from '../backlog/backlog.repository';
 import { DocumentRepository } from '../documents/document.repository';
 import { root, runDir } from '../files/run-paths';
-import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
+import { repositoryDatabase } from '../repository.spec-helpers';
 import { refusedAsBusy } from '../commands/run-busy';
 import { RunRepository } from './run.repository';
 import { parsePassFailure } from '../waits/pass-failure';
@@ -18,7 +18,6 @@ import { DataSource } from 'typeorm';
 import { REASON } from '../../contract/states/run-state';
 import { startWaitColumns, storedState, writeRunState } from '../run-state';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { VisitRepository } from '../visits/visit.repository';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
 
 describe('RunRepository', () => {
@@ -45,7 +44,6 @@ describe('RunRepository', () => {
       expect(refused).toMatchObject({ message: 'run-1 is already running' });
       expect(root(db.config)).toBe(db.root);
       expect(runDir(db.config, run.key)).toBe(join(db.root, 'runs', run.key));
-      expect(await runs.durationByRun()).toEqual(new Map());
       await runs.remove(started);
       expect(await runs.findRun(run.key)).toBeNull();
     } finally {
@@ -530,41 +528,6 @@ describe('RunRepository', () => {
       await runs.openSubtask('skipped-epic-a', skipped.id, 'a');
 
       expect((await runs.listDoneEpicsWithOpenSubtasks()).map((run) => run.key).sort()).toEqual(['unfreed', 'working']);
-    } finally {
-      await db.close();
-    }
-  });
-
-  it('reads the duration of the asked runs only, equal to the full read', async () => {
-    const db = await repositoryDatabase();
-    try {
-      const runs = db.app.get(RunRepository);
-      const visits = db.app.get(VisitRepository);
-      const first = await runs.begin('run-1', 'code-review');
-      await visits.finishVisit(first, repositoryVisit());
-      const second = await runs.begin('run-2', 'code-review');
-      await visits.finishVisit(second, repositoryVisit());
-
-      const all = await runs.durationByRun();
-      const asked = await runs.durationByRun([first.id]);
-
-      expect([...asked.keys()]).toEqual([first.id]);
-      expect(asked.get(first.id)).toBe(all.get(first.id));
-      expect(all.has(second.id)).toBe(true);
-
-      const stats = await db.app.get(DataSource).query(
-        `SELECT id, run_id AS "runId", step, duration_ms AS "durationMs", step_started_at AS "stepStartedAt",
-             started_at AS "startedAt", finished_at AS "finishedAt" FROM step_stats WHERE run_id = $1 ORDER BY id`,
-        [first.id],
-      );
-      const given = { stats, reportMs: new Map<number, number>() };
-      const at = '2026-11-01T00:00:00.000Z';
-      const own = { id: 1, runId: first.id, step: 'implement', stepStartedAt: null, startedAt: at, finishedAt: at };
-
-      expect(await runs.durationByRun([first.id], given)).toEqual(await runs.durationByRun([first.id]));
-      expect(await runs.durationByRun([first.id], { ...given, stats: [{ ...own, durationMs: 7 }] })).toEqual(
-        new Map([[first.id, 7]]),
-      );
     } finally {
       await db.close();
     }

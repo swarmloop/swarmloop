@@ -117,7 +117,7 @@ export function StatsSection(): ReactElement {
             onSelect={pickOn('epics')}
           />
           <SpendPerDay days={stats.days} totals={stats.totals} tasks={stats.tasks} />
-          <StallsPerDay days={stats.days} />
+          <StallsPerDay days={stats.days} stalls={stats.totals.stalls} />
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 2 }}>
             <MergeShare days={stats.days} totals={stats.totals} />
             <TimeToMerge days={stats.days} totals={stats.totals} />

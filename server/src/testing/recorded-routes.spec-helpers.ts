@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
+import type { PlanChatEntry } from '../contract/backlog/plan-chat';
 import type { StepEventDraft } from '../contract/steps/step-events';
 import { REASON } from '../contract/states/run-state';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
@@ -8,6 +9,9 @@ import { seedTurnCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import type { BacklogTaskInput } from '../history/backlog/task-rows';
 import { addToQuarter, PLANNER_STEP } from '../history/kept-figures/figure-writes';
+import { FigureReads } from '../history/kept-figures/figure-reads';
+import { isPersonPrompt, keepPersonMessage, keepPlanChatEntry } from '../history/kept-figures/person-messages';
+import { mergeRequirements } from '../pipeline/merges/merge-watch';
 import { CommandRepository } from '../history/commands/command.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { EventRepository } from '../history/documents/event.repository';
@@ -191,11 +195,26 @@ async function stepEvents(app: TestApp, runKey: string, step: string): Promise<v
 }
 
 /**
+ * The prompts of the runs a person started. The scenario stores its runs directly, not through the command that starts a
+ * run, so they are kept here as that command keeps them: one person message at the run's creation.
+ */
+async function keepStartedPrompts(app: TestApp): Promise<void> {
+  const started = new Map((await app.app.get(RunRepository).listRuns()).map((run) => [run.id, run.startedBy] as const));
+  const prompted = (await app.app.get(FigureReads).runRows(null)).filter((run) =>
+    isPersonPrompt({ parentRunId: run.parentRunId, planned: run.planned, startedBy: started.get(run.id) ?? null }),
+  );
+  await app.app.get(DataSource).transaction(async (manager) => {
+    for (const run of prompted) await keepPersonMessage(manager, run.createdAt, { runId: run.id });
+  });
+}
+
+/**
  * What the scenario lacks: a run that waits, and visits with agent calls, their texts, step events and documents on the
  * finished, running, failed and subtask runs. Returns the ids of the calls each run holds.
  */
 export async function addRecordedHistory(app: TestApp): Promise<Record<string, number[]>> {
   const runs = app.app.get(RunRepository);
+  await keepStartedPrompts(app);
   const waiting = await runs.begin(WAITING_RUN, 'implement');
   writeRunState(waiting, {
     status: 'waiting',
@@ -329,6 +348,9 @@ async function mergedRequirements(app: TestApp): Promise<void> {
     'review_requirements_result',
     JSON.stringify({ decision: 'ok', review: 'Two of three are met.', summary: [], requirements: marks }),
   );
+  // The merge path keeps a merged run's requirements in its write; the scenario merged the run before it had any.
+  const fact = await mergeRequirements(documents, run.id);
+  if (fact) await app.app.get(RunRepository).keepRequirements(run.id, fact);
 }
 
 /**
@@ -361,7 +383,9 @@ async function plannerTurn(app: TestApp, scenario: Scenario): Promise<void> {
   };
   await app.app
     .get(DataSource)
-    .transaction((manager) => addToQuarter(manager, finishedAt, split, { usd: 0.25, tokensIn: 900, tokensOut: 200 }));
+    .transaction((manager) =>
+      addToQuarter(manager, finishedAt, split, { usd: 0.25, tokensIn: 900, tokensOut: 200, visits: 1, agentVisits: 1 }),
+    );
 }
 
 function looseTask(backlogId: number, slug: string, key: string, status: BacklogTaskInput['status']): BacklogTaskInput {
@@ -418,6 +442,8 @@ async function personWrites(app: TestApp): Promise<void> {
   await app.app
     .get(DocumentRepository)
     .putDocument(epic, 'plan_chat', JSON.stringify({ entries: [entry], revisions: [] }));
+  // The plan chat's own writer keeps a person's entry; the scenario stores the chat directly.
+  await app.app.get(DataSource).transaction((manager) => keepPlanChatEntry(manager, epic.id, entry as PlanChatEntry));
   const events = app.app.get(EventRepository);
   moveTo(app, '2026-11-30T18:20:00.000Z');
   await events.recordLoop(subtask, 'checks', 1, 'tests fail');
