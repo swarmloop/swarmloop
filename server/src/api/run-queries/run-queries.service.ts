@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
+import { SharedBuilds } from '../../core/runtime/shared-builds';
 import { RunEntity } from '../../history/entities';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -58,7 +59,7 @@ import { OpenReviewRounds } from '../../steps/shared/review-rounds/open-review-r
 export { requireRun } from './run';
 
 @Injectable()
-export class RunQueriesService {
+export class RunQueriesService implements OnModuleDestroy {
   constructor(
     private readonly runs: RunRepository,
     private readonly documents: DocumentRepository,
@@ -116,9 +117,23 @@ export class RunQueriesService {
         runningVisit(this.visitDeps(), run, name, previousAttempt, samples),
       meta: (run, name) => this.meta(run, name),
     });
+    this.stops = live
+      ? [
+          live.onChanged((change) => this.pages.moved(change.key)),
+          live.onEvents((entry) => this.pages.moved(entry.key)),
+          live.onSpend((key) => this.pages.moved(key)),
+        ]
+      : [];
   }
 
   private readonly reviewers: ReviewerSteps;
+  /** Reads of one run page that run at once share one build; an announcement for the run ends the sharing. */
+  private readonly pages = new SharedBuilds<{ view: FlowView; notes: TaskNotes }>();
+  private readonly stops: Array<() => void>;
+
+  onModuleDestroy(): void {
+    this.stops.forEach((stop) => stop());
+  }
 
   async list(query: RunsQuery = { part: 'active', q: '' }): Promise<RunsPage> {
     return pageOf((await this.rows.read()).view.runs, query);
@@ -128,9 +143,9 @@ export class RunQueriesService {
     return (await this.flowWithNotes(key)).view;
   }
 
-  /** The whole page of a run with the plan's task notes it was built with. */
+  /** The whole page of a run with the plan's task notes it was built with; reads at the same time share one build. */
   flowWithNotes(key: string): Promise<{ view: FlowView; notes: TaskNotes }> {
-    return buildFlowPage(this.flowSources(), key);
+    return this.pages.share(key, () => buildFlowPage(this.flowSources(), key));
   }
 
   /** Only the parts of the run page that a change touches, to lay over the page a room has. */
