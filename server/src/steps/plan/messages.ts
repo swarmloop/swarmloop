@@ -24,6 +24,7 @@ import { PLAN_EXECUTION_RULE } from '../shared/prompts/skill-prompt';
 import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
 import { storedGraph } from '../shared/subtasks/stored-graph';
 import { appendImpact, appendMechanisms } from '../shared/visits/handoff';
+import { readExchangeFacts, type ExchangeFacts } from '../shared/starters/exchange-facts';
 import type { StarterExchange } from '../shared/starters/starter-exchange';
 import { addTasksCheck, startedTasks, type TaskLimits } from './tasks';
 import { planChatAddsTasks, planChatAmends, planChatFollowUp } from './plan.prompts';
@@ -44,8 +45,8 @@ export interface MessageDeps {
   runtimeOf: (run: RunEntity) => RuntimeName;
   /** The one place that acts on what a subtask's reply hands back. */
   exchange: StarterExchange;
-  /** The run a subtask belongs to and its contract as it is now; null for any other run. */
-  parentOf: (run: RunEntity) => Promise<{ run: RunEntity; contract: string | null } | null>;
+  /** The run a subtask belongs to and the facts its replies are checked against as they are now; null for any other run. */
+  parentOf: (run: RunEntity) => Promise<{ run: RunEntity; facts: ExchangeFacts } | null>;
 }
 
 /** The prompt with the added repositories and the rule every plan prompt ends with. */
@@ -55,14 +56,14 @@ export function finished(prompt: string, added: string | null): string {
 
 /**
  * What a message is asked and checked with: tasks only for a split run whose tasks started, an amendment for a run
- * that implemented. A subtask implemented once its own implement visit exists; its decisions are checked against the contract.
+ * that implemented. A subtask implemented once its own implement visit exists; its reply is checked against the facts of its epic.
  */
 async function replyRoute(
   deps: MessageDeps,
   ctx: ModelStepContext,
   limits: TaskLimits,
   subtask: boolean,
-  contract: string | null,
+  facts: ExchangeFacts,
   docs: readonly string[],
   mechanisms: MechanismName[],
 ) {
@@ -85,7 +86,7 @@ async function replyRoute(
       ? addTasksCheck(graph, limits, docs, mechanisms)
       : (value: unknown) => {
           const read = completePlan(value as Partial<PlanResult>);
-          return [...planErrors(read, limits, subtask, mechanisms), ...deps.exchange.check(run, read, contract)];
+          return [...planErrors(read, limits, subtask, mechanisms), ...deps.exchange.check(run, read, facts, 'plan')];
         },
   };
 }
@@ -143,7 +144,7 @@ export async function answerMessages(deps: MessageDeps | null, ctx: ModelStepCon
     ctx,
     limits,
     subtask,
-    parent?.contract ?? null,
+    parent?.facts ?? (await readExchangeFacts(deps.documents, run, null)),
     await conversation.docs.ofRun(run.key),
     sections.mechanisms,
   );

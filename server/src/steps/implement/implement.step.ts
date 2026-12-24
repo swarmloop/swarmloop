@@ -6,7 +6,7 @@ import { StepKernel } from '../step-kernel';
 import { SwarmloopEnv } from '../../config/env/env';
 import { root } from '../../history/files/run-paths';
 import { resumableChat } from '../../agent/run/session';
-import { CONTRACT_KIND, isSubtask, isEpic } from '../../contract/steps/subtask';
+import { isSubtask, isEpic } from '../../contract/steps/subtask';
 import { StepOptions } from '../../core/errors/pipeline-result';
 import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
@@ -146,7 +146,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     }
     // A conflict launch took the answer it carried: what is read now is for the checklist.
     const prompt = await this.promptOf(input, ctx, start);
-    const contract = isSubtask(ctx.opened.run) ? await this.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
+    const facts = await this.exchangeFacts(ctx.opened.run);
     const deps = {
       config: this.config,
       clock: this.clock,
@@ -155,16 +155,11 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
       planChat: this.planChat,
       agentSteps: this.door.agentSteps,
       step: this.name,
-      contract,
+      facts,
       capture: this.capture,
     };
     const first = await launchFirst(deps, ctx, start, prompt);
-    const asks = await implementExchange(
-      first.exchange,
-      ctx,
-      { answered: Boolean(prompt.answer), mayAsk: first.mayQuestion },
-      first.value,
-    );
+    const asks = await implementExchange(first.exchange, ctx, { mayAsk: first.mayQuestion }, first.value);
     if (asks.wait) {
       return asks.wait;
     }

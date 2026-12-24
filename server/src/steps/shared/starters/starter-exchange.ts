@@ -2,7 +2,7 @@ import type { Clock } from '../../../core/clock';
 import type { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import type { RunEntity } from '../../../history/entities';
 import { REASON } from '../../../contract/states/run-state';
-import { isSubtask } from '../../../contract/steps/subtask';
+import { isSubtask, type Subtask } from '../../../contract/steps/subtask';
 import type { Need } from '../../../agent-result/definitions/plan/research';
 import type { OutOfScope, StarterDecision } from '../../../agent-result/definitions/starter/fields';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -11,8 +11,10 @@ import type { ModelStepContext } from '../../model-step-context';
 import { waitForPlanner } from '../../implement/asking/question';
 import { renderQuestions } from '../../research/record';
 import { readContract } from '../planning/contract-items';
+import { askedAgain, askerOf } from '../questions/question-parts';
 import { needsWait } from '../subtasks/needs';
 import { handBackLine } from '../visits/hand-back';
+import type { ExchangeFacts } from './exchange-facts';
 
 /** What a subtask's result hands to the run that started it, beside its own result. */
 interface StarterFields {
@@ -27,8 +29,6 @@ interface StarterVisit {
   step: string;
   /** `document`: a question waits in the step's questions document (research, plan). `chat`: it goes to the planner's chat (implement, implement-improve). */
   route: 'document' | 'chat';
-  /** An answer was read in this visit: a further question is decided by the step and recorded as an assumption. */
-  answered: boolean;
   /** Whether there is a planner to ask. */
   mayAsk: boolean;
   /** What a wait carries besides its own outputs: the step's result. */
@@ -41,6 +41,22 @@ interface StarterVisit {
 export interface StarterOutcome {
   wait: StepResult | null;
   assumed: string[];
+}
+
+/** The parts the result leaves out, as the lines a planner is asked. */
+function handBacksOf(fields: StarterFields): string[] {
+  return (fields.outOfScope ?? []).map(handBackLine);
+}
+
+/**
+ * The lines a result asks: its question, its needs (a part's needs wait on a task before `act` gets here, so only the
+ * needs of a run that is not a subtask become questions for the planner) and the parts it leaves out. The one list
+ * that `act` puts and `check` checks.
+ */
+function askedLines(fields: StarterFields): string[] {
+  const question = fields.question?.trim() ?? '';
+  const needLines = (fields.needs ?? []).flatMap(({ what }) => (what.trim() ? [what.trim()] : []));
+  return [...(question ? [question] : []), ...needLines, ...handBacksOf(fields)];
 }
 
 /** The words a subtask waits with while the planner of its parent has what it asked. */
@@ -59,16 +75,37 @@ export class StarterExchange {
   ) {}
 
   /**
-   * What the server checks on the decisions of an answer: a subtask decides about the items it owns, and a choice
-   * about an item another task owns goes up as `question`.
+   * What the server checks on a result: a line it asks that this asker was answered before goes back with its answer,
+   * and a subtask decides about the items it owns and leaves out only work that no other task of its epic lists.
    */
-  check(run: RunEntity, value: StarterFields, contract: string | null): string[] {
+  check(run: RunEntity, value: StarterFields, facts: ExchangeFacts, step: string): string[] {
+    return [
+      ...askedAgain(askedLines(value), facts.record, askerOf(run, step)),
+      ...this.decisionErrors(run, value, facts.contract),
+      ...this.outOfScopeErrors(run, value, facts.tasks),
+    ];
+  }
+
+  /** A choice about an item another task owns goes up as `question`. */
+  private decisionErrors(run: RunEntity, value: StarterFields, contract: string | null): string[] {
     if (!isSubtask(run) || !value.decisions?.length) return [];
     const { items } = readContract(contract ?? '');
     return value.decisions.flatMap(({ item }) => {
       const owner = items.find((entry) => entry.id === item)?.owner;
       return owner && owner !== run.taskId ? [`decisions: ${item} is owned by ${owner}; send it as question`] : [];
     });
+  }
+
+  /** A file of a part left out that another task of the epic lists is that task's work. */
+  private outOfScopeErrors(run: RunEntity, value: StarterFields, tasks: Subtask[]): string[] {
+    if (!isSubtask(run)) return [];
+    const others = tasks.filter((task) => task.id !== run.taskId);
+    return (value.outOfScope ?? []).flatMap(({ files }) =>
+      files.flatMap((file) => {
+        const owner = others.find((task) => task.files.includes(file.trim()))?.id;
+        return owner ? [`outOfScope: ${file.trim()} is ${owner}'s; that work is ${owner}'s, leave it out`] : [];
+      }),
+    );
   }
 
   async act(ctx: ModelStepContext, fields: StarterFields, visit: StarterVisit): Promise<StarterOutcome> {
@@ -80,13 +117,10 @@ export class StarterExchange {
       return { wait: { ...wait, outputs: [...wait.outputs, ...(visit.needsOutputs ?? visit.outputs)] }, assumed: [] };
     }
     await this.report(ctx, visit.step, fields);
-    const question = fields.question?.trim() ?? '';
-    const handBacks = this.handBacks(fields);
-    // A need of a run that is not a subtask names no task: it is a question for the planner.
-    const needLines = subtask ? [] : (fields.needs ?? []).flatMap(({ what }) => (what.trim() ? [what.trim()] : []));
-    const asked = [...(question ? [question] : []), ...needLines, ...handBacks];
+    const handBacks = handBacksOf(fields);
+    const asked = askedLines(fields);
     if (asked.length === 0) return { wait: null, assumed: [] };
-    if (visit.answered || (visit.route === 'chat' && !this.chat)) return { wait: null, assumed: asked };
+    if (visit.route === 'chat' && !this.chat) return { wait: null, assumed: asked };
     if (visit.route === 'document') {
       const body = renderQuestions(asked);
       return {
@@ -121,11 +155,6 @@ export class StarterExchange {
     };
   }
 
-  /** The parts the result leaves out, as the lines a planner is asked. */
-  private handBacks(fields: StarterFields): string[] {
-    return (fields.outOfScope ?? []).map(handBackLine);
-  }
-
   /**
    * Hands what a reply leaves to the starter without making the run wait: the decisions and parts left out are
    * reported, and the question, the parts and the `more` texts are pending escalations in the run's own chat that the
@@ -137,7 +166,7 @@ export class StarterExchange {
     await this.escalateFor(ctx.opened.run, step, ctx.opened.attemptId, [
       ...(question ? [question] : []),
       ...more,
-      ...this.handBacks(fields),
+      ...handBacksOf(fields),
     ]);
   }
 
