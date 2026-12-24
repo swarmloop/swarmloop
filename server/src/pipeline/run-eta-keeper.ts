@@ -21,10 +21,14 @@ import { epicTaskInputs } from './epic-task-inputs';
 import { EtaSummary } from './eta-summary';
 import { relaunchSteps } from './relaunch';
 
-/** A run the keeper follows: its id, and what it last worked its estimate out from. */
+/**
+ * A run the keeper has heard: its id, and what it last worked its estimate out from.
+ * A run that has not started has no estimate to work out again when the step numbers change.
+ */
 interface Tracked {
   id: number;
   inputs: string;
+  started: boolean;
 }
 
 /** What a change of a run is compared on: when one of these moves, the estimate may change. A split makes a run an epic. */
@@ -47,8 +51,8 @@ function inputsOf(run: SeenRun): string {
  * of a run the wait log sees, after the wait log has recorded the run's waits, and works the estimate out only when it
  * can change: the run enters a step, a wait starts or ends, it is relaunched, a part of it starts, ends or has its
  * estimate changed (which works its epic out again), or the step numbers change. It arms no timer: time that passes is
- * counted by the one who shows the estimate. A run with no visit yet has no estimate: it is stored as none and followed
- * no more, and the keeper hears of it again at its next change. An epic's estimate is the longest chain of its tasks' stored
+ * counted by the one who shows the estimate. A run with no visit yet has no estimate: it is stored as none, its inputs
+ * are kept so that its own write works nothing out, and a change of the step numbers leaves it out. An epic's estimate is the longest chain of its tasks' stored
  * estimates plus its own next steps, and its own step-table estimate is read only once no task is left; a wait of the
  * epic itself on a person or its planner stays `WAITS_FOR_YOU` or `HELD_BY_PLANNER`. Its own write comes back as a change of the run with the same inputs and works
  * nothing out. An ended run has its estimate cleared. Work is done one run after another in its own queue, which closing
@@ -84,14 +88,14 @@ export class RunEtaKeeper implements OnModuleDestroy {
   private hear(run: SeenRun): void {
     const inputs = inputsOf(run);
     if (this.closed || this.tracked.get(run.key)?.inputs === inputs) return;
-    this.tracked.set(run.key, { id: run.id, inputs });
+    this.tracked.set(run.key, { id: run.id, inputs, started: true });
     this.enqueue(run.id);
     if (typeof run.parentRunId === 'number') this.enqueue(run.parentRunId);
   }
 
-  /** The step numbers changed: every run followed has its estimate worked out again. */
+  /** The step numbers changed: every run that has started has its estimate worked out again. */
   private workAll(): void {
-    for (const { id } of this.tracked.values()) this.enqueue(id);
+    for (const { id, started } of this.tracked.values()) if (started) this.enqueue(id);
   }
 
   private enqueue(runId: number): void {
@@ -121,7 +125,8 @@ export class RunEtaKeeper implements OnModuleDestroy {
     }
     if (run.stepStartedAt === null && (await this.visits.lastStat(run.id)) === null) {
       await this.keep(run, null);
-      this.forget(run.key);
+      const followed = this.tracked.get(run.key);
+      if (followed) followed.started = false;
       return;
     }
     const table = await this.summary.table();

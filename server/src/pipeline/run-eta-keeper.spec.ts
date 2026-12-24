@@ -303,6 +303,24 @@ describe('RunEtaKeeper', () => {
     }
   });
 
+  it('works a run with no visit out again at neither its own notice nor a change of the step numbers', async () => {
+    const { db, run, keeper, hearDone, heard, stored } = await setup();
+    try {
+      await heard();
+      const later = estimate(db, 20 * MIN);
+      await db.app.get(RunEtaStore).keep(run, later);
+
+      await heard();
+      expect(await stored()).toEqual(later);
+
+      await hearDone(9, 40);
+      expect(await stored()).toEqual(later);
+      await keeper.onModuleDestroy();
+    } finally {
+      await db.close();
+    }
+  });
+
   it('keeps waits for you for a run that waits after a finished visit', async () => {
     const { db, source, run, keeper, working, move, stored } = await setup();
     try {

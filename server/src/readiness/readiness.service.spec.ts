@@ -626,6 +626,23 @@ describe('ReadinessService', () => {
         }));
     });
 
+    it("moves a person's time when their own credential changes, for every later read, and no one else's", () =>
+      withPerson(CLAUDE, async (service, store) => {
+        const first = await service.report('alice');
+        await service.report('bob');
+        clock.advance(30_000);
+        const claude = fakeConnection({ id: 'claude', fields: ['ANTHROPIC_API_KEY'] });
+        await store.store(claude, 'alice', { ANTHROPIC_API_KEY: 'sk-ant-alice-1234' }, null);
+
+        const changed = await service.report('alice');
+        expect(changed.changedAt).toBe(clock.iso());
+        expect(changed.changedAt).not.toBe(first.changedAt);
+
+        clock.advance(10_000);
+        expect((await service.report('alice')).changedAt).toBe(changed.changedAt);
+        expect((await service.report('bob')).changedAt).toBe(first.changedAt);
+      }));
+
     it('tells a person with no connection which runtime is missing, and keeps env views env-only', () =>
       withPerson(CLAUDE, async (service, store) => {
         const claude = fakeConnection({ id: 'claude', fields: ['ANTHROPIC_API_KEY'] });
