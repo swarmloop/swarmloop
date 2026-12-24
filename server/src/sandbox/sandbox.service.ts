@@ -18,7 +18,7 @@ import { workRootsAt } from './mounts/allowed-path';
 import { emptyWorkPath } from './mounts/empty-work-mount';
 import { Egress, egressMode } from './containers/egress';
 import { imageMissing } from './images/image-resolver';
-import { withEgress } from './containers/egress-launch';
+import { withEgress } from './containers/proxy/egress-launch';
 import { gitMetadataDir, projectGitMounts } from './mounts/project-git';
 import { defaultDocker } from './containers/default-docker';
 import type { DockerMachine } from './containers/docker-machine';

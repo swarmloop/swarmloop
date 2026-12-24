@@ -17,6 +17,8 @@ import { fromDevcontainer } from '../image/devcontainer-config';
 import { BROWSER_CORES, CHECK_CORES } from '../../sandbox/limits/core-slices';
 import { NETWORKS, hostsSchema, projectHosts } from './hosts';
 import { designSchema, repoPath, resolvedDesign, screensSchema } from './screens-schema';
+import { servicesSchema } from './services-schema';
+import type { ServiceConfig } from './types';
 
 export const SWARMLOOP_FILE = '.swarmloop.json';
 const SWARMLOOP_DIR = '.swarmloop';
@@ -112,6 +114,7 @@ const swarmloopKeys = {
   git: gitSchema,
   screens: screensSchema,
   design: designSchema,
+  services: servicesSchema,
 };
 
 const swarmloopSchema = Joi.object(swarmloopKeys).xor('image', 'dockerfile').unknown(true);
@@ -202,6 +205,7 @@ export function fromSwarmloop(text: string): EnvironmentConfig {
     git?: GitSection;
     screens?: ScreensConfig;
     design?: Partial<DesignConfig>;
+    services?: ServiceConfig[];
   };
   const hosts = projectHosts(value.hosts, value.network, (message) => {
     throw new SwarmloopError(`${SWARMLOOP_FILE}: ${message}`);
@@ -224,5 +228,6 @@ export function fromSwarmloop(text: string): EnvironmentConfig {
     ...(value.git ? { git: value.git } : {}),
     ...(value.screens ? { screens: value.screens } : {}),
     ...(design ? { design } : {}),
+    ...(value.services ? { services: value.services } : {}),
   };
 }
