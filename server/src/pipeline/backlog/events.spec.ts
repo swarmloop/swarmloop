@@ -1,6 +1,6 @@
-import type { BacklogEventKind } from '../../contract/backlog/backlog';
 import { join } from 'path';
-import type { PipelineSnapshot } from '../../integrations/code-host/code-host';
+import { DataSource } from 'typeorm';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { ENVIRONMENT_BUILD } from '../../contract/states/environment-build';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
@@ -15,24 +15,7 @@ import { readStoredQuestions } from '../../steps/shared/questions/question-parts
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import { PlannerChain } from '../planner/chain';
 import { SubtaskPlannerAnswer } from '../subtasks/planner-answer';
-import { pipelineOf } from '../../testing/fakes/fake-backlog-host';
-import { backlogHarness } from './main/backlog.spec-helpers';
-
-type Harness = Awaited<ReturnType<typeof backlogHarness>>;
-
-async function withHarness(body: (harness: Harness) => Promise<void>): Promise<void> {
-  const harness = await backlogHarness();
-  try {
-    await body(harness);
-  } finally {
-    await harness.scheduler().onModuleDestroy();
-    await harness.db.close();
-  }
-}
-
-async function events(h: Harness, id: number, kind: BacklogEventKind) {
-  return (await h.backlogs.events(id, 100)).filter((event) => event.kind === kind);
-}
+import { events, withHarness, type Harness } from './events.spec-helpers';
 
 /** Seeds the run `key` in the state `change` with a work tree that clones the main of `web`; returns the head the clone has. */
 async function seedEnded(h: Harness, key: string, change: Parameters<Harness['moveRun']>[1]) {
@@ -47,24 +30,6 @@ async function errorOf(h: Harness, key: string, step: string, body: string) {
   const run = (await h.runs.findRun(key)) as NonNullable<Awaited<ReturnType<typeof h.runs.findRun>>>;
   const document = { kind: 'error', fileName: 'error.md', body };
   await h.db.app.get(VisitRepository).finishVisit(run, { ...repositoryVisit(), step, document });
-}
-
-/** A failed pipeline of one run whose job `jobId` failed before the project's own steps ran. */
-function outageOf(jobId: number): PipelineSnapshot {
-  const job = { id: jobId, name: 'cycles', stage: '', status: 'failed', allowFailure: false, failedBeforeSteps: true };
-  const check = {
-    id: jobId,
-    name: 'cycles',
-    app: '',
-    status: 'failed' as const,
-    durationMs: 1000,
-    url: '',
-    summary: '',
-    annotations: [],
-    workflow: true,
-    counts: true,
-  };
-  return { ...pipelineOf('failed', [check]), jobs: [job], runs: [{ id: 9, status: 'failed', url: '', jobs: [job] }] };
 }
 
 const waitingRun = { status: 'waiting', reason: { code: 'GIT_AUTH', message: 'the git login was refused' } };
@@ -352,127 +317,6 @@ describe('BacklogEvents', () => {
       expect(await events(h, id, 'task-merged')).toMatchObject([{ facts: { slug: 'a' } }]);
     }));
 
-  it('writes main-red once per head and main-green only after a main-red', () =>
-    withHarness(async (h) => {
-      const id = (await h.seedBacklog('one')).id as number;
-      await h.seedTask(id, 'a');
-      h.setMain('web', 'green');
-      await h.tick();
-      expect(await events(h, id, 'main-green')).toEqual([]);
-
-      h.fake.setHead('acme/web', 'head-red');
-      h.setMain('web', 'red');
-      await h.tick();
-      await h.tick();
-      expect(await events(h, id, 'main-red')).toMatchObject([{ facts: { repository: 'web', head: 'head-red' } }]);
-
-      h.setMain('web', 'pending');
-      await h.tick();
-      expect(await events(h, id, 'main-green')).toEqual([]);
-
-      h.fake.setHead('acme/web', 'head-1');
-      h.setMain('web', 'green');
-      await h.tick();
-      await h.tick();
-      h.fake.setHead('acme/web', 'head-2');
-      h.setMain('web', 'green');
-      await h.tick();
-      expect(await events(h, id, 'main-green')).toMatchObject([{ facts: { repository: 'web', head: 'head-1' } }]);
-
-      h.fake.setHead('acme/web', 'head-3');
-      h.setMain('web', 'red');
-      await h.tick();
-      h.fake.setHead('acme/web', 'head-4');
-      h.setMain('web', 'green');
-      await h.tick();
-      expect(await events(h, id, 'main-green')).toHaveLength(2);
-    }));
-
-  it('re-runs a main whose CI did not run the project steps, holds the merge, and sends main-red when the re-runs fail the same way', () =>
-    withHarness(async (h) => {
-      h.setMain('web');
-      const id = (await h.seedBacklog('one')).id as number;
-      await h.seedTask(id, 'a', { runKey: 'a-1' });
-      await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }]);
-      h.fake.setPipeline('acme/web', outageOf(4));
-
-      await h.tick();
-      await h.tick();
-      expect(await events(h, id, 'main-red')).toEqual([]);
-      expect(await events(h, id, 'task-merged')).toEqual([]);
-      expect(h.fake.reruns).toEqual([]);
-
-      h.db.clock.advance(60_000);
-      await h.tick();
-      expect(h.fake.reruns).toEqual([{ project: 'acme/web', id: 9 }]);
-
-      h.fake.setPipeline('acme/web', outageOf(5));
-      await h.tick();
-      h.db.clock.advance(299_000);
-      await h.tick();
-      expect(h.fake.reruns).toHaveLength(1);
-      h.db.clock.advance(1_000);
-      await h.tick();
-      expect(h.fake.reruns).toHaveLength(2);
-      expect(await events(h, id, 'main-red')).toEqual([]);
-
-      h.fake.setPipeline('acme/web', outageOf(6));
-      await h.tick();
-      await h.tick();
-      expect(await events(h, id, 'main-red')).toMatchObject([
-        { facts: { repository: 'web', head: 'acme/web-head-0', tried: expect.stringContaining('2 of 2 re-runs') } },
-      ]);
-      expect(await events(h, id, 'task-merged')).toEqual([]);
-      expect(h.fake.reruns).toHaveLength(2);
-
-      h.fake.setPipeline('acme/web', pipelineOf('success', []));
-      await h.tick();
-      await h.tick();
-      expect(await events(h, id, 'task-merged')).toMatchObject([{ facts: { slug: 'a' } }]);
-      expect(h.fake.reruns).toHaveLength(2);
-    }));
-
-  it('merges a task when the CI of a red main passes on the same head', () =>
-    withHarness(async (h) => {
-      h.setMain('web');
-      const id = (await h.seedBacklog('one')).id as number;
-      await h.seedTask(id, 'a', { runKey: 'a-1' });
-      await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }]);
-      h.setMain('web', 'red');
-      await h.tick();
-      await h.tick();
-      expect(await events(h, id, 'main-red')).toMatchObject([
-        { facts: { repository: 'web', head: 'acme/web-head-0' } },
-      ]);
-      expect(await events(h, id, 'task-merged')).toEqual([]);
-
-      h.setMain('web', 'green');
-      await h.tick();
-      await h.tick();
-
-      expect(await events(h, id, 'task-merged')).toMatchObject([{ facts: { slug: 'a' } }]);
-    }));
-
-  it('lets a task merge when the re-run of an outage main turns green, with no main-red', () =>
-    withHarness(async (h) => {
-      h.setMain('web');
-      const id = (await h.seedBacklog('one')).id as number;
-      await h.seedTask(id, 'a', { runKey: 'a-1' });
-      await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }]);
-      h.fake.setPipeline('acme/web', outageOf(4));
-      await h.tick();
-      h.db.clock.advance(60_000);
-      await h.tick();
-      expect(h.fake.reruns).toHaveLength(1);
-
-      h.fake.setPipeline('acme/web', pipelineOf('success', []));
-      await h.tick();
-      await h.tick();
-
-      expect(await events(h, id, 'task-merged')).toMatchObject([{ facts: { slug: 'a' } }]);
-      expect(await events(h, id, 'main-red')).toEqual([]);
-    }));
-
   it('tells the planner once per content that a waiting run cannot build its environment', () =>
     withHarness(async (h) => {
       h.setMain('web');
@@ -740,6 +584,84 @@ describe('BacklogEvents', () => {
       expect(stored.map(({ parts }) => parts.sides.map((side) => side.who))).toEqual([['epic planner']]);
       expect(await events(h, id, 'run-needs-person')).toMatchObject([
         { facts: { slug: 'a', runKey: 'a-1', state: 'waiting', reason: 'waiting for a person' } },
+      ]);
+    }));
+
+  it('reads no run of a settled task', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      const meter = meterDatabase(h.db.app.get(DataSource));
+      const merged = async (slug: string) => {
+        await h.seedTask(id, slug, { runKey: `${slug}-1` });
+        await h.seedDoneRun(`${slug}-1`, [{ repo: 'web', iid: 5 }]);
+      };
+      await merged('a');
+      await h.tick();
+      await h.tick();
+      const one = (await meter.measure(() => h.tick())).statements;
+
+      for (const slug of ['b', 'c', 'd']) await merged(slug);
+      await h.tick();
+      await h.tick();
+      const four = (await meter.measure(() => h.tick())).statements;
+
+      expect(await events(h, id, 'task-merged')).toHaveLength(4);
+      expect(four).toBe(one);
+    }));
+
+  it("writes run-asks-planner and holds the stop of a part two levels below the task's run once", () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', []);
+      const blocked = {
+        status: 'waiting' as const,
+        currentStep: 'implement',
+        reason: { code: 'SUBTASK_BLOCKED', message: 'a part is blocked' },
+      };
+      await h.moveRun('a-1', blocked);
+      await h.seedPart('a-1', 'p-1', blocked);
+      await h.seedPart('p-1', 'pp-1', { status: 'failed', currentStep: 'review' });
+      const asking = await h.seedPart('p-1', 'pp-2', { status: 'waiting', currentStep: 'research' });
+      await h.db.app.get(DocumentRepository).putDocument(asking, 'questions', '- Which store?\n');
+
+      await h.tick();
+      await h.tick();
+
+      expect(await events(h, id, 'run-asks-planner')).toMatchObject([
+        { facts: { slug: 'a', runKey: 'pp-2', questionId: 'Which store?' } },
+      ]);
+      expect(await events(h, id, 'run-needs-person')).toEqual([]);
+      const { entries } = await h.db.app.get(PlanChatStore).read('p-1');
+      expect(entries).toMatchObject([{ kind: 'stop', from: 'review', link: 'pp-1' }]);
+    }));
+
+  it('tells environment-broken for a part that waits on main', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      await h.seedTask(id, 'a', { runKey: 'a-1' });
+      await h.seedDoneRun('a-1', []);
+      await h.moveRun('a-1', {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: 'SUBTASK_BLOCKED', message: 'a part is blocked' },
+      });
+      const part = await h.seedPart('a-1', 'p-1', {
+        status: 'waiting',
+        reason: { code: 'WAITS_FOR_MAIN', message: 'waits for web' },
+      });
+      await h.db.app
+        .get(DocumentRepository)
+        .putDocument(part, ENVIRONMENT_BUILD, '{"repository":"web","file":"f","content":"c","output":"o"}');
+
+      await h.tick();
+      await h.tick();
+
+      expect(await events(h, id, 'environment-broken')).toMatchObject([
+        { facts: { slug: 'a', runKey: 'p-1', repository: 'web', file: 'f' } },
       ]);
     }));
 });
