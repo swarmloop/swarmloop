@@ -1,8 +1,10 @@
 import type { FlowView } from '@contract/api';
 import type { ShownLog } from '@contract/views/live-parts';
-import { reviewChipStatus } from '@contract/readable-log/review';
 import { visitStored } from '../../../lib/format/elapsed';
-import { keepOpenReviews, markReviewFinished, markReviewLive, reviewChipName } from './phases';
+import { keepOpenReviews, markReviewLive, reviewChipName } from './phases';
+
+/** What the server shows of a reviewer whose visit is stored: its review is over, whatever its log says. */
+const FINISHED = new Set(['done', 'returned', 'failed', 'waiting']);
 
 export interface FlowMemory {
   pinnedAt: string | null;
@@ -37,7 +39,7 @@ export function applyFlow(current: FlowView | null, body: FlowView, memory: Flow
   const phases = keepOpenReviews(body.phases, openReviews);
   for (const phase of phases) {
     for (const step of phase.steps) {
-      if (step.status === 'done' || step.status === 'waiting' || step.status === 'returned') {
+      if (FINISHED.has(step.status)) {
         openReviews.delete(step.name);
       }
     }
@@ -45,36 +47,27 @@ export function applyFlow(current: FlowView | null, body: FlowView, memory: Flow
   return { flow: { ...body, phases }, memory: { ...next, openReviews: [...openReviews] } };
 }
 
+/** A live reviewer log marks its chip open until the flow view shows the review finished from its stored result. */
 export function applyReviewLog(
   current: FlowView | null,
   memory: FlowMemory,
   entry: Pick<ShownLog, 'key' | 'step' | 'body'>,
 ): FlowResult {
   const chip = reviewChipName(entry.step);
-  const status = reviewChipStatus(entry.body);
   const trimmed = entry.body.trim();
   const live = trimmed !== '' && trimmed !== 'waiting for output';
+  const finished = current?.phases.some((phase) =>
+    phase.steps.some((step) => step.name === chip && FINISHED.has(step.status)),
+  );
   const openReviews = new Set(memory.openReviews);
-  if (status) {
+  if (finished) {
     openReviews.delete(chip);
   } else if (live) {
     openReviews.add(chip);
   }
-  const next = { ...memory, openReviews };
-  if (!current) {
-    return { flow: current, memory: { ...next, openReviews: [...openReviews] } };
+  const next = { ...memory, openReviews: [...openReviews] };
+  if (!current || !live || finished || current.status !== 'running' || current.currentStep !== 'code-review') {
+    return { flow: current, memory: next };
   }
-  if (status) {
-    return {
-      flow: { ...current, phases: markReviewFinished(current.phases, chip, status) },
-      memory: { ...next, openReviews: [...openReviews] },
-    };
-  }
-  if (current.status !== 'running' || current.currentStep !== 'code-review' || !live) {
-    return { flow: current, memory: { ...next, openReviews: [...openReviews] } };
-  }
-  return {
-    flow: { ...current, phases: markReviewLive(current.phases, chip) },
-    memory: { ...next, openReviews: [...openReviews] },
-  };
+  return { flow: { ...current, phases: markReviewLive(current.phases, chip) }, memory: next };
 }

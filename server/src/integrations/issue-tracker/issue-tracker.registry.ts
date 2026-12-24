@@ -1,8 +1,11 @@
-import { Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
+import { AppConfig } from '../../config/env/env';
+import { Clock } from '../../core/clock';
 import { registerSecretSource } from '../../core/files/secret-sources';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { adaptersOfFolders } from '../adapter-folders';
-import { JiraIssueTracker } from './jira/issue-tracker';
+import { LinkedPagesService } from '../linked-pages/linked-pages';
 import type { Connection } from '../connection';
 import { IssueTracker, type IssueTrackerAdapter } from './issue-tracker';
 
@@ -25,20 +28,31 @@ export function issueKeyOf(url: string): string | null {
   return null;
 }
 
-export function createIssueTracker(value: string, jira: IssueTracker): IssueTracker {
-  if (value === 'jira') {
-    return jira;
+/** The tracker of the configured name among the built ones. */
+export function createIssueTracker(value: string, trackers: ReadonlyMap<string, IssueTracker>): IssueTracker {
+  const tracker = trackers.get(value);
+  if (!tracker) {
+    throw new SwarmloopError(`ISSUE_TRACKER has unknown value ${value}`);
   }
-  throw new SwarmloopError(`ISSUE_TRACKER has unknown value ${value}`);
+  return tracker;
 }
 
 @Injectable()
 export class IssueTrackerRegistry implements OnModuleInit, OnModuleDestroy {
-  static readonly names = ['jira'] as const;
-
   private unregisterSecrets: (() => void) | undefined;
 
-  constructor(private readonly jira: JiraIssueTracker) {}
+  private readonly built: ReadonlyMap<string, IssueTracker>;
+
+  constructor(
+    config: AppConfig,
+    linkedPages: LinkedPagesService,
+    clock: Clock,
+    @Optional() personal?: PersonalCredentials,
+  ) {
+    this.built = new Map(
+      issueTrackerAdapters().map((adapter) => [adapter.name, adapter.create({ config, linkedPages, clock, personal })]),
+    );
+  }
 
   onModuleInit(): void {
     this.unregisterSecrets = registerSecretSource(() =>
@@ -51,7 +65,7 @@ export class IssueTrackerRegistry implements OnModuleInit, OnModuleDestroy {
   }
 
   byName(name: string): IssueTracker {
-    return createIssueTracker(name, this.jira);
+    return createIssueTracker(name, this.built);
   }
 
   /** How a person connects each tracker that offers a connection. */
@@ -60,6 +74,6 @@ export class IssueTrackerRegistry implements OnModuleInit, OnModuleDestroy {
   }
 
   private trackers(): IssueTracker[] {
-    return [this.jira];
+    return [...this.built.values()];
   }
 }

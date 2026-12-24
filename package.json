@@ -59,6 +59,7 @@
           "test/**/*.ts",
           "src/history/data-source.ts",
           "src/integrations/code-host/*/index.ts",
+          "src/integrations/issue-tracker/*/index.ts",
           "src/sandbox/render/relay/thread-entry.ts"
         ],
         "project": [
