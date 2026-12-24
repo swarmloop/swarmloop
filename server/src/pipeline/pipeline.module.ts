@@ -93,6 +93,8 @@ import { BacklogSummaries } from './backlog/summaries';
 import { TaskFigures } from './backlog/task-figures';
 import { BacklogEvents } from './backlog/events';
 import { ChecksReportBuilder } from './backlog/checks-report/report-builder';
+import { ChecksReportPass } from './backlog/checks-report/report-pass';
+import { TuningLogs } from './backlog/checks-report/tuning-logs';
 import { StopFacts } from './planner/stops/stop-facts';
 import { StopHolder } from './planner/stops/stop-holder';
 import { HeldTurn } from './planner/stops/held-turn';
@@ -234,6 +236,8 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     TaskFigures,
     BacklogEvents,
     ChecksReportBuilder,
+    ChecksReportPass,
+    TuningLogs,
     StopFacts,
     StopHolder,
     ...backlogMainProviders,
@@ -304,6 +308,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     CommitStep,
     RebasedPublisher,
     RepositoryHost,
+    TuningLogs,
     MergeLanding,
     MergedFilesRecord,
     HistoryModule,

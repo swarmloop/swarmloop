@@ -2,6 +2,7 @@ import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { AppConfig } from '../../../config/env/env';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
+import { ChecksReportRepository } from '../../../history/checks-figures/checks-report.repository';
 import { CheckCommandRepository } from '../../../history/commands/check-command.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
@@ -37,6 +38,7 @@ export function eventFactsOf(app: { get<T>(token: new (...args: never[]) => T): 
     host,
     runFacts,
     app.get(AttachmentStore),
+    app.get(ChecksReportRepository),
   );
 }
 

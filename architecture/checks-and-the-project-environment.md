@@ -102,6 +102,9 @@ A command starts when its cores are free among Docker's CPUs and fewer than `CHE
 The checks never hold more cores than Docker has.
 A browser check's place also holds `browserCores` (two when it names none) for its browser on the renderer, for as long as the check runs, so no other check takes them and no agent or setup that starts meanwhile is given them; one that already runs keeps its cores at its lower weight.
 The renderer's browser runs on the cores the running browser checks hold, set before the check's browser work starts and given back when it ends, and on all of Docker's cores when none is held.
+Each check command records when it waited for a place, when it started and the cores it holds with its browser's, so the checks report can say what a check holds against what it uses.
+While a browser check holds cores for its browser, the renderer's CPU is sampled like a command's and stored with the visit under a source of its own, `renderer:<command index>`.
+The visit's figures and the run page leave those samples out.
 A screens capture holds no place and renders on the renderer's cores as they are.
 A capture that runs while a browser check holds cores renders on those cores, which on 8 CPUs with the default 4 + 2 cores is 2 of 8, since only one such check fits at a time, instead of all of Docker's cores.
 With no browser check running it has all of them.

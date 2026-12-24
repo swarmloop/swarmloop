@@ -122,6 +122,12 @@ export class RepositoryHost {
     return { name: failed.name, trace, url: failed.url || snapshot?.url || '' };
   }
 
+  /** The whole log of one job of a repository's project, a green one included. */
+  async readJobLog(repo: string, person: string | null, project: string, jobId: number): Promise<string> {
+    const { host } = await this.hostOf(repo, person);
+    return (await host.readJobTrace(project, jobId)).trace;
+  }
+
   /** A merge request's gate, with the names of its failing and pending checks on the head. */
   async gate(run: HostRun, request: MergeRequestRef, branch: string): Promise<GateReading> {
     const host = await this.hosts.hostFor(run);
