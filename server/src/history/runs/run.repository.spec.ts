@@ -473,6 +473,7 @@ describe('RunRepository', () => {
       await db.app
         .get(DataSource)
         .query(`UPDATE runs SET prompt = 'Brief of a part' || repeat('x', 1500) || 'TAIL-MARKER' WHERE id = $1`, [first.id]);
+      await backgroundWork.settled();
       const meter = meterDatabase(db.app.get(DataSource));
 
       const parts = await meter.measure(() => runs.listedChildRuns(parent));
