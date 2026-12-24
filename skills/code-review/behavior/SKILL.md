@@ -16,6 +16,9 @@ In a subtask of a split run, a change to a file that another task lists, when th
 
 The later pass of a CI fix reads the failing test's log, not only the changed lines.
 
+You judge only the change and the task. Code the task does not touch is not reviewed and is no finding.
+A path of the task's own mechanism that its brief asks to change and the diff left unchanged is a return, because the task missed it.
+
 The regressions decision is ok when existing behavior still holds. The regressions decision is return when a caller or a stored case would break.
 
 ## Performance
@@ -25,7 +28,6 @@ A second read of data the flow already holds, and a recomputation of a value the
 Name each one with the new code and the read or computation it repeats.
 
 The performance decision is ok when the change does not add a cost that should be fixed first. The performance decision is return when it does.
-What the diff did not change is no finding of this section: write it in `notes`, one line per item.
 A result cannot be `ok` while a section holds a finding.
 
 ## The decision

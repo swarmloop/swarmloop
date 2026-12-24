@@ -150,7 +150,7 @@ describe('EventFacts', () => {
       });
     }));
 
-  it('gives a merged task the notes of its code, behavior and requirements reviews, one line each naming its reviewer', () =>
+  it('gives a merged task no reviewer notes, even when its stored reviews hold some', () =>
     withFacts(async (h, facts) => {
       const id = await h.addBacklog();
       await h.addTask(id, 'a', { runKey: 'a-1' });
@@ -160,7 +160,7 @@ describe('EventFacts', () => {
           review: 'code',
           summary: [],
           sections: { quality: 'checked', security: 'checked', architecture: 'checked' },
-          notes: ['the old helper stays', 'a note\nover two lines'],
+          notes: ['the old helper stays'],
         }),
         [ARTIFACTS.reviewBehaviorResult.kind]: JSON.stringify({
           decision: 'ok',
@@ -179,32 +179,9 @@ describe('EventFacts', () => {
       });
       const event = await eventOf(h, id, 'task-merged', { slug: 'a' });
 
-      expect((await facts.of('owner', event, 'turn-1')).notes).toBe(
-        [
-          'code: the old helper stays',
-          'code: a note over two lines',
-          'behavior: the cache is unchanged',
-          'requirements: the tests are unchanged',
-        ].join('\n'),
-      );
-    }));
-
-  it('leaves the notes out of a merged task whose reviews stored none', () =>
-    withFacts(async (h, facts) => {
-      const id = await h.addBacklog();
-      await h.addTask(id, 'a', { runKey: 'a-1' });
-      await h.addRun('a-1', {
-        review_report: 'Ready to merge',
-        [ARTIFACTS.reviewRequirementsResult.kind]: JSON.stringify({
-          decision: 'ok',
-          review: 'requirements',
-          summary: [],
-          requirements: [{ id: 'R1', status: 'met', note: 'in x.ts' }],
-        }),
-      });
-      const event = await eventOf(h, id, 'task-merged', { slug: 'a' });
-
-      expect(await facts.of('owner', event, 'turn-1')).not.toHaveProperty('notes');
+      const read = await facts.of('owner', event, 'turn-1');
+      expect(read).not.toHaveProperty('notes');
+      expect(read.requirements).toBe('R1 is met: in x.ts');
     }));
 
   it('names the files a merged backlog task changed outside its files and its not built lines', () =>

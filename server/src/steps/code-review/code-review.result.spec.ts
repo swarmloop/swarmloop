@@ -88,7 +88,6 @@ describe('code-review step result blocks', () => {
       review: SUMMARY_REVIEW,
       summary: ['the parser keeps the segment'],
       sections: CODE_SECTIONS,
-      notes: [],
     });
   });
 
