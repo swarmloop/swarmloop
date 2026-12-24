@@ -33,6 +33,8 @@ The lint config, `scripts/structure-rules.json` and `.github/workflows/ci.yml` e
 - Text the dashboard shows is plain words for a person: no raw JSON, no internal ids or class names, each document shown by its kind.
 - Never cut text an agent or a person reads without saying so: a shortened log or text says how much is left out and where the whole is.
 - An agent hands data to the server only as the JSON block of its step's result, declared with defineResult in server/src/agent-result/; never read structured data out of an agent's prose.
+- A stored value is worked out and written only when something happened, and time that passes is counted by the one who shows it; a repeating timer only looks at what sends no event (a code host, a container, the disk, the end of a limit), and a look that finds nothing new writes nothing and tells nobody.
+- The cost of a change follows what changed, not how much is stored: a loop does not send one query for each item, and what ended is not read again.
 
 ## Code structure
 

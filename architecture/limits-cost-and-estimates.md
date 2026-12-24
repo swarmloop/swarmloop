@@ -9,6 +9,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **Per agent:** `IDLE_TIMEOUT_MS`, `MAX_LAUNCHES` and `LOOP_REPEAT`.
   The loop guards (`MAX_RETURNS`, `MAX_PIPELINE_RETURNS`, `MAX_LAUNCHES`, `LOOP_REPEAT`, the same-input refusal) are not budgets.
 - **Stored values:** a stored value is worked out and written only when something happened; time that passes is counted by the one who shows it.
+  A repeating timer only looks at what sends no event (a code host, a container, the disk, the end of a limit), and a look that finds nothing new writes nothing and tells nobody.
 
 A limit stops the run in a wait that names it (rule 18).
 Every call is a row of the log (rule 2, see [an agent visit](an-agent-visit.md)) with only its own cost and tokens, by one rule for a resumed chat, and a run's money, tokens, active time, CPU and memory peaks and returns are kept on its row (rule 20): money and tokens by the call log's writer in the write of the call row, active time and peaks by the visit writer in the write of the step row, returns by the loop writer.
