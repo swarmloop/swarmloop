@@ -291,6 +291,9 @@ describe('the backlog-plan skill', () => {
     expect(questions).toContain("the head of the report and the path of the whole report in the turn's files");
     expect(questions).toContain('first in the active milestone, as it does for a red main, and you do not place it');
     expect(questions).toContain('a second one for the same repository is refused while one is open');
+    expect(questions).toContain(
+      'The server sends it after every 5 finished runs while the repository has 20 or fewer, after every 20 finished runs after that, counted from the last report or from the merge of the last tuning task, whichever is later, and at once when checks and CI become twice as slow.',
+    );
   });
 
   it('adds one tuning task for a checks-report event, or one line in the chat, and takes back a change that made the figures worse', () => {
@@ -301,6 +304,9 @@ describe('the backlog-plan skill', () => {
     expect(section).toContain('or one line in the chat that says why nothing is worth a change');
     expect(section).toContain(
       'when the figures after the last tuning task are worse than before it, the new task first takes that change back.',
+    );
+    expect(section).toContain(
+      'When a report covers fewer than 20 runs, read whether the last tuning task made things worse from the checks and CI jobs that task changed, not from the median of all.',
     );
   });
 

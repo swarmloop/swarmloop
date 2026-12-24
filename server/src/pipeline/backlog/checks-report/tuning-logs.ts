@@ -17,8 +17,8 @@ function reasonOf(error: unknown): string {
 /**
  * The run of a task that tunes the checks reads the whole log of the CI job that ends last and the whole output of the
  * check that costs most, as files of its own under /work/brief/attachments, as the run that fixes main reads main's
- * failed job. Both come from the newest stored report of the repository. A read that fails or finds nothing gives no
- * file and never holds the start.
+ * failed job. Both come from the newest stored report of the repository. A read that fails, of the report or of a
+ * file, or finds nothing gives no file and never holds the start.
  */
 @Injectable()
 export class TuningLogs {
@@ -33,11 +33,22 @@ export class TuningLogs {
   ) {}
 
   async write(runKey: string, backlogId: number, repository: string, owner: string): Promise<void> {
-    const stored = await this.reports.latestBefore(backlogId, repository, this.clock.iso());
-    if (!stored) return;
-    const report = JSON.parse(stored.report) as ChecksReport;
+    const report = await this.latestReport(runKey, backlogId, repository);
+    if (!report) return;
     await this.writeLastJob(runKey, report, repository, owner);
     await this.writeCostliestCheck(runKey, report);
+  }
+
+  private async latestReport(runKey: string, backlogId: number, repository: string): Promise<ChecksReport | null> {
+    try {
+      const stored = await this.reports.latestBefore(backlogId, repository, this.clock.iso());
+      return stored ? (JSON.parse(stored.report) as ChecksReport) : null;
+    } catch (error) {
+      this.logger.warn(
+        `${runKey} starts without the log of the CI job that ends last and the output of the check that costs most: ${reasonOf(error)}`,
+      );
+      return null;
+    }
   }
 
   private async writeLastJob(runKey: string, report: ChecksReport, repository: string, owner: string): Promise<void> {

@@ -13,6 +13,7 @@ import {
 } from '../../../history/checks-figures/report-inputs.spec-helpers';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import { ChecksReportBuilder } from './report-builder';
+import { reportText } from './report-text';
 
 type Database = Awaited<ReturnType<typeof repositoryDatabase>>;
 
@@ -101,6 +102,20 @@ describe('ChecksReportBuilder', () => {
       expect(second.tuningBetween).toBe('tune-web');
       expect(second.previous).toEqual({ ...first, previous: undefined, tuningBetween: undefined });
       expect(await storedReports(db)).toBe(2);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('computes a report over 7 finished runs and says it covers 7', async () => {
+    const db = await repositoryDatabase();
+    try {
+      for (let day = 1; day <= 7; day++) {
+        await seedWebRun(db, `run-${day}`, `2026-12-0${day}T10:00:00.000Z`);
+      }
+      const report = await builderOf(db).build(1, 'web', 'checks-report:web:runs:run-7');
+      expect(report.runs).toBe(7);
+      expect(reportText(report).split('\n')[0]).toContain('over the last 7 finished runs');
     } finally {
       await db.close();
     }

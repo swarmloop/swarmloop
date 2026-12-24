@@ -117,6 +117,23 @@ describe('TuningLogs', () => {
       expect(warned).toEqual(['tune-1 starts without the log of the CI job that ends last: code host is down']);
     }));
 
+  it('writes no file when the stored report cannot be read, says so, and never rejects', () =>
+    withSetup(async (h) => {
+      const warned: string[] = [];
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation((message: unknown) => void warned.push(String(message)));
+      h.writeOutput(CHECK_OUTPUT);
+      jest
+        .spyOn(h.app.get(ChecksReportRepository), 'latestBefore')
+        .mockRejectedValue(new Error('the database is gone'));
+
+      await expect(h.logs.write('tune-1', 1, 'web', 'ada')).resolves.toBeUndefined();
+
+      expect(h.store.names('tune-1')).toEqual([]);
+      expect(warned).toEqual([
+        'tune-1 starts without the log of the CI job that ends last and the output of the check that costs most: the database is gone',
+      ]);
+    }));
+
   it('writes no check output file when the check kept none, and says so', () =>
     withSetup(async (h) => {
       const warned: string[] = [];

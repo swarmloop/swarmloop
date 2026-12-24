@@ -69,6 +69,12 @@ describe('reportText', () => {
     ]);
   });
 
+  it('says over how many finished runs a report with fewer than 20 runs was computed', () => {
+    expect(reportText(report({ runs: 7 })).split('\n')[0]).toMatch(
+      /^Checks and CI of web over the last 7 finished runs:/,
+    );
+  });
+
   it('writes a figure it lacks as not measured, and leaves out the browser of a check with none', () => {
     const text = reportText(
       report({
