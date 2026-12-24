@@ -38,5 +38,9 @@ Rule 23.
 - It checks that the page has no failed answer, no element marked `aria-busy`, every font face the page asked for loaded or failed, and the boxes of the page's landmarks equal over two animation frames.
 - The app marks the body `aria-busy` while any read is in flight, from the live bridge, `api()` and the QueryClient, so a page with a read in flight is not settled.
 - When the wait runs out, the error names the owners of the work left as `still running: <owners>`, and `app.settled()` gives up on a real timer that counts from the start of each test, just under the test timeout.
+- The settled-page waits of a browser test count down to the test's own deadline, which the shared fixtures hand to `settledPage`, and end a margin before it, as the timer of `app.settled()` does.
+- Each call's budget is the lesser of `BUSY_LIMIT_MS` and what is left of the test's time less that margin, however many calls the test makes, and the capture, which has no test deadline, keeps `BUSY_LIMIT_MS` for each call.
+- Every read of the rule, the font-face read and the single check on a spent budget included, ends within what its budget leaves, and its line names what it found or that the page did not answer in time.
+- The browser tests' worker start bounds each stage, from the attach to the window close, to what is left of its fixture's timer less a margin, and when a stage runs out the worker line is still written and names the stage that stalled.
 - The lint rules that hold this fail a call of a component's door in a spec, a new `idle`, `settled` or `whenIdle` method in product code, and a `boundingBox` or `screenshot` call in a browser test with no `settledPage` before it in the same test.
 - The wait rules of `eslint/eslint.spec-rules.mjs` keep sleeps and real timers out of specs, except the one in `test-app.ts`.

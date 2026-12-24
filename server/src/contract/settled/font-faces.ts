@@ -1,6 +1,6 @@
-import { BUSY_LIMIT_MS, waitWithinLimit, type WaitingPage } from './busy-marks';
+import { limitSeconds, waitWithinLimit, type WaitingPage } from './busy-marks';
 import { atSize, sizeName, type PageSize } from './page-size';
-import type { WaitBudget } from './wait-budget';
+import { readWithin, type WaitBudget } from './wait-budget';
 
 export interface FontFace {
   family: string;
@@ -48,13 +48,18 @@ export async function fontFailure(page: WaitingPage, size?: PageSize, budget?: W
   const unsettled = await waitWithinLimit(
     page,
     fontsSettled,
-    `the page's fonts are still loading after ${BUSY_LIMIT_MS / 1000} s${atSize(size)}`,
+    `the page's fonts are still loading after ${limitSeconds(budget)}${atSize(size)}`,
     budget,
   );
   if (unsettled !== null) {
     return unsettled;
   }
-  const missing = missingFonts(await page.evaluate(declaredFaces));
+  const read = (): Promise<FontFace[]> => page.evaluate(declaredFaces);
+  const faces = budget ? await readWithin(budget, read) : { answered: true as const, value: await read() };
+  if (!faces.answered) {
+    return `the page did not answer the read of its font faces within ${faces.waitedMs / 1000} s${atSize(size)}`;
+  }
+  const missing = missingFonts(faces.value);
   if (missing.length === 0) {
     return null;
   }

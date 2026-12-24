@@ -19,6 +19,17 @@ describe('workerLine', () => {
   it('says not seen for a phase that was not seen', () => {
     expect(workerLine(1, ready({}), start)).toContain("app's first answer not seen, first API answer not seen");
   });
+
+  it('opens a stalled start with its stage and limit, and says not seen for what it did not reach', () => {
+    const line = workerLine(
+      undefined,
+      { stalled: { stage: 'window close', limitMs: 27999.6 }, contextMs: 12.4 },
+      start,
+    );
+    expect(line).toBe(
+      "worker start stalled: window close did not finish within 28000 ms; attach through the CDP door and relay not seen, context 12 ms, page in its own window not seen, app's first answer not seen, first API answer not seen, worker process start to attach 9100 ms, app load up to its first API answer not seen, test setup loaded to attach 3200 ms, whole start 4301 ms",
+    );
+  });
 });
 
 describe('phaseLine', () => {
