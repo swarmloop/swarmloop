@@ -37,7 +37,7 @@ beforeEach(() => {
   window.innerHeight = 900;
   const scopes = overviewScopes();
   scopes[0].milestones[1].title = LONG_TITLE;
-  vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: null });
+  vi.mocked(getReadiness).mockResolvedValue({ items: [], changedAt: null });
   vi.mocked(listRuns).mockImplementation(listRunsFrom([]));
   vi.mocked(getFlow).mockReset();
   vi.mocked(getDoneLately).mockResolvedValue([]);

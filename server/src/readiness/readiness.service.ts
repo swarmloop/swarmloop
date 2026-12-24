@@ -11,7 +11,7 @@ import { codeHostAdapters } from '../integrations/code-host/adapters';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { ReadinessModelCredential } from './model-credential';
 import { ReadinessPaths } from './paths';
-import { ReadinessWatch } from './watch';
+import { changedIds, ReadinessWatch } from './watch';
 import { probePort } from './port-probe';
 import { ReadinessStalls } from './stalls';
 import { ReadinessBacklogPass } from './backlog-pass';
@@ -61,6 +61,7 @@ export class ReadinessService implements OnModuleDestroy {
       STALE_MS,
       (login) => this.report(login),
       () => this.refresh(),
+      () => this.clock.iso(),
     );
   }
 
@@ -91,15 +92,16 @@ export class ReadinessService implements OnModuleDestroy {
     try {
       return await withinWait(this.refresh(), FIRST_WAIT_MS);
     } catch {
-      return { items: [], checkedAt: null };
+      return { items: [], changedAt: null };
     }
   }
 
-  /** One build at a time, shared by every caller; it fills the cache when it ends. */
+  /** One build at a time, shared by every caller; it fills the cache when it ends. A build that finds nothing new keeps the report and its time. */
   private refresh(): Promise<ReadinessView> {
     this.building ??= this.build()
-      .then((report) => {
+      .then((built) => {
         const before = this.cached?.report ?? null;
+        const report = before && changedIds(before, built).length === 0 ? before : built;
         this.cached = { report, at: this.clock.now() };
         this.watch.rebuilt(before, report);
         return report;
@@ -139,7 +141,7 @@ export class ReadinessService implements OnModuleDestroy {
       }),
     );
     const stalls = await this.stallItem();
-    return { items: stalls ? [...items, stalls] : items, checkedAt: this.clock.iso() };
+    return { items: stalls ? [...items, stalls] : items, changedAt: this.clock.iso() };
   }
 
   private async stallItem(): Promise<ReadinessItem | null> {

@@ -13,7 +13,7 @@ const item = (id: ReadinessId, status: ReadinessItem['status'] = 'ok', line = `$
   action: `${id} action`,
 });
 
-const built = (checkedAt: string, ...items: ReadinessItem[]): ReadinessView => ({ items, checkedAt });
+const built = (changedAt: string, ...items: ReadinessItem[]): ReadinessView => ({ items, changedAt });
 
 describe('ReadinessWatch', () => {
   let report: ReadinessView;
@@ -51,8 +51,9 @@ describe('ReadinessWatch', () => {
       }),
       async () => {
         rebuilds += 1;
-        rebuild(built(`t${rebuilds}`, ...report.items));
+        rebuild(built(report.changedAt ?? 't0', ...report.items));
       },
+      () => 'own-change',
     );
   });
 
@@ -76,29 +77,21 @@ describe('ReadinessWatch', () => {
   it('sends the whole report first', async () => {
     await watches.watch('a', 'readiness', {});
 
-    expect(sent.a).toEqual([{ items: { items: report.items }, checkedAt: 't0' }]);
+    expect(sent.a).toEqual([{ items: { items: report.items }, changedAt: 't0' }]);
   });
 
-  it('sends only the item that a rebuild changed, with the time of the report', async () => {
+  it('sends only the item that a rebuild changed, with the time the result changed', async () => {
     await watches.watch('a', 'readiness', {});
 
     await rebuiltWith(built('t1', item('docker', 'fail'), item('disk'), item('model-credential')));
 
     expect(sent.a[1]).toEqual({
       items: { changed: [item('docker', 'fail')], removed: [], order: ['docker', 'disk', 'model-credential'] },
-      checkedAt: 't1',
+      changedAt: 't1',
     });
   });
 
-  it('sends the time alone when a rebuild changes no item', async () => {
-    await watches.watch('a', 'readiness', {});
-
-    await rebuiltWith(built('t1', ...report.items));
-
-    expect(sent.a[1]).toEqual({ checkedAt: 't1' });
-  });
-
-  it('sends nothing for a rebuild that changes neither an item nor the time', async () => {
+  it('sends nothing for a rebuild that changes no item', async () => {
     await watches.watch('a', 'readiness', {});
 
     await rebuiltWith(built('t0', ...report.items));
@@ -113,7 +106,7 @@ describe('ReadinessWatch', () => {
 
     expect(sent.a[1]).toEqual({
       items: { changed: [], removed: ['disk'], order: ['docker', 'model-credential'] },
-      checkedAt: 't1',
+      changedAt: 't1',
     });
   });
 
@@ -125,29 +118,29 @@ describe('ReadinessWatch', () => {
     expect(sent.b[0].items).toEqual({ items: [item('docker'), item('disk'), own.bob] });
 
     own = { ...own, bob: item('model-credential', 'fail', 'bob lost it') };
-    await rebuiltWith(built('t1', ...report.items));
+    await rebuiltWith(built('t0', ...report.items));
 
-    expect(sent.a[1]).toEqual({ checkedAt: 't1' });
+    expect(sent.a).toHaveLength(1);
     expect(sent.b[1]).toEqual({
       items: {
         changed: [item('model-credential', 'fail', 'bob lost it')],
         removed: [],
         order: ['docker', 'disk', 'model-credential'],
       },
-      checkedAt: 't1',
+      changedAt: 'own-change',
     });
   });
 
   it('sends every item to a watcher that got an empty first report, when the build ends', async () => {
-    report = { items: [], checkedAt: null };
+    report = { items: [], changedAt: null };
     await watches.watch('a', 'readiness', {});
-    expect(sent.a[0]).toEqual({ items: { items: [] }, checkedAt: null });
+    expect(sent.a[0]).toEqual({ items: { items: [] }, changedAt: null });
 
     await rebuiltWith(built('t1', item('docker'), item('disk')));
 
     expect(sent.a[1]).toEqual({
       items: { changed: [item('docker'), item('disk')], removed: [], order: ['docker', 'disk'] },
-      checkedAt: 't1',
+      changedAt: 't1',
     });
   });
 
@@ -156,7 +149,7 @@ describe('ReadinessWatch', () => {
 
     await jest.advanceTimersByTimeAsync(PERIOD_MS);
     expect(rebuilds).toBe(1);
-    expect(sent.a[1]).toEqual({ checkedAt: 't1' });
+    expect(sent.a).toHaveLength(1);
 
     watches.forget('a');
     await jest.advanceTimersByTimeAsync(3 * PERIOD_MS);

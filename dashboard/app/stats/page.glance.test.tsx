@@ -30,7 +30,7 @@ vi.mock('../../lib/live', async () => (await import('../../test/environment/fake
 
 const ready = {
   items: [{ id: 'docker' as const, status: 'ok' as const, line: 'docker is running', short: 'running', action: '' }],
-  checkedAt: null,
+  changedAt: null,
 };
 
 /** The runs the live list holds once the page is open, and the Done lately items of them. */
@@ -205,7 +205,7 @@ describe('At a glance on the Stats page', () => {
       items: [
         { id: 'docker', status: 'fail', line: 'docker is not running', short: 'not running', action: 'start Docker' },
       ],
-      checkedAt: null,
+      changedAt: null,
     });
     renderPage();
     expect(await screen.findByText('A run cannot start yet')).toBeInTheDocument();
@@ -240,7 +240,7 @@ describe('At a glance on the Stats page', () => {
     load(manyRuns());
     vi.mocked(getReadiness).mockResolvedValue({
       items: [{ id: 'docker', status, line: 'docker is not running', short: 'not running', action: 'start Docker' }],
-      checkedAt: null,
+      changedAt: null,
     });
     renderPage();
     await screen.findByText('Title of done-0');
@@ -271,7 +271,7 @@ describe('At a glance on the Stats page', () => {
       items: [
         { id: 'docker', status: 'fail', line: 'docker is not running', short: 'not running', action: 'start Docker' },
       ],
-      checkedAt: null,
+      changedAt: null,
     });
     renderPage();
     expect(await screen.findByText(/docker is not running/)).toHaveTextContent('start Docker');
