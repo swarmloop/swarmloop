@@ -9,8 +9,14 @@ describe('etaText', () => {
   it('counts a stored time down to now', () => {
     const eta = { leftMs: 25 * MIN, doneAt: new Date(NOW + 25 * MIN).toISOString() };
 
-    expect(etaText(eta, NOW).text).toBe('~25m left');
-    expect(etaText(eta, NOW + 15 * MIN).text).toBe('~10m left');
+    expect(etaText(eta, NOW)).toMatchObject({ text: '~25m left', leftMs: 25 * MIN });
+    expect(etaText(eta, NOW + 15 * MIN)).toMatchObject({ text: '~10m left', leftMs: 10 * MIN });
+  });
+
+  it('says takes longer than usual with no time once the estimate is past its end', () => {
+    const eta = { leftMs: 25 * MIN, doneAt: new Date(NOW + 25 * MIN).toISOString() };
+
+    expect(etaText(eta, NOW + 30 * MIN)).toMatchObject({ text: 'takes longer than usual', leftMs: null });
   });
 
   it('shows the words of a run that has run longer than every earlier run in place of a time', () => {

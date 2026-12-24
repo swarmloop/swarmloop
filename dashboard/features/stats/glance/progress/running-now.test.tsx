@@ -1,5 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { overviewView } from '../../../../test/fixtures/overview-fixtures';
 import { mediaWidth } from '../../../../test/environment/viewport';
 import { RunningNow } from './running-now';
@@ -7,6 +7,12 @@ import { RunningNow } from './running-now';
 mediaWidth(390);
 
 describe('RunningNow', () => {
+  beforeEach(() => {
+    // The fixture times lie on this day: the clock stands before them, so their `done about` times are still ahead.
+    vi.useFakeTimers({ now: Date.parse('2026-01-07T08:00:00.000Z'), toFake: ['Date', 'setInterval', 'clearInterval'] });
+  });
+  afterEach(() => vi.useRealTimers());
+
   it('shows an epic with its tasks and own spend, and a task with its kind and spend', () => {
     render(<RunningNow running={overviewView().running} />);
     const epic = screen.getByText('Rebuild the cart').closest('div') as HTMLElement;
@@ -28,6 +34,16 @@ describe('RunningNow', () => {
     const card = screen.getByText('Rebuild the cart').closest('div') as HTMLElement;
     expect(within(card).getByText(/^Started /)).toHaveTextContent('takes longer than usual');
     expect(within(card).getByText(/Cart page/)).toHaveTextContent('takes longer than usual');
+    expect(within(card).getByText(/Cart totals/)).toHaveTextContent(/done about \d\d:\d\d/);
+  });
+
+  it('says a run past its estimated end takes longer than usual', () => {
+    const { runs, more } = overviewView().running;
+    const [epic, ...rest] = runs;
+    render(<RunningNow running={{ runs: [{ ...epic, etaAt: '2026-01-07T07:00:00.000Z' }, ...rest], more }} />);
+    const card = screen.getByText('Rebuild the cart').closest('div') as HTMLElement;
+    expect(within(card).getByText(/^Started /)).toHaveTextContent('takes longer than usual');
+    expect(within(card).getByText(/^Started /)).not.toHaveTextContent('done about');
     expect(within(card).getByText(/Cart totals/)).toHaveTextContent(/done about \d\d:\d\d/);
   });
 
