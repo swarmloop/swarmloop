@@ -477,6 +477,38 @@ describe('gitlab host', () => {
     expect(result.snapshot?.jobs.map((job) => job.id)).toEqual([7]);
     expect(seen.filter((item) => item.url.includes('/pipelines/9/jobs'))).toHaveLength(2);
   });
+
+  it('gives the check of a finished job its id, wait and times, and no steps', async () => {
+    mockFetch([
+      [{ id: 9, status: 'success' }],
+      { id: 9, status: 'success', web_url: 'https://gitlab.example/group/demo/-/pipelines/9' },
+      [
+        {
+          id: 7,
+          name: 'unit',
+          stage: 'test',
+          status: 'success',
+          duration: 61.5,
+          queued_duration: 2.5,
+          started_at: '2026-12-20T10:00:03.000Z',
+          finished_at: '2026-12-20T10:01:04.500Z',
+        },
+        { id: 8, name: 'lint', stage: 'test', status: 'success', queued_duration: null },
+      ],
+      [],
+    ]);
+    const result = await service().readBranchPipeline({ project: 'group/demo', ref: 'feature/PROJ-1' });
+    expect(result.snapshot?.checks[0]).toMatchObject({
+      jobId: 7,
+      durationMs: 61500,
+      queuedMs: 2500,
+      startedAt: '2026-12-20T10:00:03.000Z',
+      endedAt: '2026-12-20T10:01:04.500Z',
+    });
+    expect(result.snapshot?.checks[0]).not.toHaveProperty('steps');
+    expect(result.snapshot?.checks[1]).toMatchObject({ jobId: 8 });
+    expect(result.snapshot?.checks[1]).not.toHaveProperty('queuedMs');
+  });
 });
 
 describe('gitlab host ciEnabled', () => {

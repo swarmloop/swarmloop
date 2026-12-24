@@ -79,6 +79,27 @@ export function appCheck(overrides: Partial<PipelineCheck> = {}): PipelineCheck 
   };
 }
 
+/** A finished job of a workflow run that counts, with the timing a code host gives it. */
+export function workflowCheck(overrides: Partial<PipelineCheck> = {}): PipelineCheck {
+  return {
+    id: 5,
+    name: 'unit',
+    app: 'GitLab CI',
+    status: 'success',
+    durationMs: 90000,
+    url: 'https://gitlab.example/group/demo/-/jobs/5',
+    summary: '',
+    annotations: [],
+    workflow: true,
+    counts: true,
+    jobId: 5,
+    queuedMs: 4000,
+    startedAt: '2026-12-20T09:00:04.000Z',
+    endedAt: '2026-12-20T09:01:34.000Z',
+    ...overrides,
+  };
+}
+
 /** The snapshot of a commit whose workflow run is `runStatus` and whose other checks are `checks`. */
 export function withChecks(runStatus: string, checks: PipelineCheck[]): PipelineSnapshot {
   const base = shot(runStatus, []);
