@@ -36,4 +36,24 @@ describe('BacklogSections', () => {
     expect(screen.getByText(/^open$/)).toBeInTheDocument();
     expect(screen.getByText(/closed · closed by hand/)).toBeInTheDocument();
   });
+
+  it('names the titles of the tasks that closed a requirement, whatever milestone they sit in', async () => {
+    const closed = backlogView({
+      requirements: [
+        requirement({
+          status: 'closed',
+          closedBy: [
+            { slug: 'card-form', title: 'Card form' },
+            { slug: 'receipt', title: 'Receipt page' },
+          ],
+        }),
+      ],
+      tasks: [],
+    });
+    render(<BacklogSections view={closed} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Requirements (1)' }));
+
+    expect(screen.getByText(/closed · closed by Card form, Receipt page/)).toBeInTheDocument();
+  });
 });

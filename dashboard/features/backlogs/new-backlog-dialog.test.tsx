@@ -5,7 +5,7 @@ import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBacklog } from '../../lib/endpoints/backlog-endpoints';
 import { createRepository, listProjects, listRemote, refreshRemote } from '../../lib/endpoints/endpoints';
-import { backlogView } from '../../test/fixtures/backlog-fixtures';
+import { itemsPart } from '../../test/fixtures/backlog-fixtures';
 import { receive } from '../../test/environment/fake-socket';
 import { LiveBridgeProvider } from '../shell';
 import { NewBacklogDialog } from './new-backlog-dialog';
@@ -46,7 +46,7 @@ async function fill(): Promise<void> {
 
 describe('NewBacklogDialog', () => {
   it('creates the backlog with its name, repositories and merge mode, then opens it', async () => {
-    vi.mocked(createBacklog).mockResolvedValue(backlogView({ name: 'checkout' }));
+    vi.mocked(createBacklog).mockResolvedValue(itemsPart());
     render(<NewBacklogDialog open onClose={vi.fn()} />);
 
     await fill();
@@ -89,7 +89,7 @@ describe('NewBacklogDialog', () => {
       );
       return { commandId: 'c1' };
     });
-    vi.mocked(createBacklog).mockResolvedValue(backlogView({ name: 'checkout' }));
+    vi.mocked(createBacklog).mockResolvedValue(itemsPart());
     render(<NewBacklogDialog open onClose={vi.fn()} />);
 
     await fill();

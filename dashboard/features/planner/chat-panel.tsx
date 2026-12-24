@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { BacklogChat, useBacklog, useBacklogs, useDecisions } from '../backlogs';
+import { BacklogChat, useBacklog, useBacklogChat, useBacklogs, useDecisions } from '../backlogs';
 import { SidePanelSlot } from '../shell';
 import { BacklogSwitch } from './backlog-switch';
 import { usePlannerTarget } from './use-planner-dot';
@@ -35,7 +35,9 @@ function PlannerContent({ about }: { about: string | null }): ReactElement {
 }
 
 function Chat({ name, about }: { name: string; about: string | null }): ReactElement {
-  const { view, chat, login, error, onView, onChat } = useBacklog(name);
+  // The chat reads on its own: its events and the names of the tasks they mention come with it, no task rows.
+  const { view, login, error, onItems } = useBacklog(name, null);
+  const { chat, onChat } = useBacklogChat(name);
   const decisions = useDecisions(name) ?? [];
   if (error) {
     return <Alert severity="error">{error}</Alert>;
@@ -51,7 +53,7 @@ function Chat({ name, about }: { name: string; about: string | null }): ReactEle
         decisions={decisions}
         login={login}
         about={about}
-        onView={onView}
+        onItems={onItems}
         onChat={onChat}
       />
     </Box>

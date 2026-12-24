@@ -47,9 +47,9 @@ describe('task actions chain', () => {
   it('chains an added task behind a running task that shares a file, and shows why in the decisions', () =>
     withActions(async (harness) => {
       await started(harness, 'live');
-      const view = await harness.actions.addTasks('ada', 'shop', [task('next', { files: ['live.ts', 'other.ts'] })]);
+      await harness.actions.addTasks('ada', 'shop', [task('next', { files: ['live.ts', 'other.ts'] })]);
       expect((await tasksOf(harness)).map((record) => record.depends)).toEqual([[], ['live']]);
-      expect(view.tasks[1].files).toEqual(['live.ts', 'other.ts']);
+      expect((await tasksOf(harness))[1].files).toEqual(['live.ts', 'other.ts']);
       expect(await harness.backlogs.decisions(1)).toMatchObject([
         { text: 'next depends on live: both change live.ts', who: 'ada' },
       ]);

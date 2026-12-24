@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { DragHandle } from '../drag/row-handle';
 import { boardGroups, type Milestone } from '../drag/milestone-groups';
 import { MILESTONE_ID_PREFIX, useBoardOrder } from '../drag/use-board-order';
@@ -15,12 +16,12 @@ const STATES = [
 /** The queued and the proposed milestones in their order, each movable by its handle among those of its status. */
 export function MilestoneOrder({
   view,
-  onView,
+  onItems,
 }: {
   view: BacklogView;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
 }): ReactElement | null {
-  const { drop, refusal } = useBoardOrder(view, onView);
+  const { drop, refusal } = useBoardOrder(view, onItems);
   const groups = boardGroups(view).flatMap((group) => (group.milestone ? [group.milestone] : []));
   const movable = groups.filter((item) => item.status === 'queued' || item.status === 'proposed');
   if (movable.length === 0) return null;

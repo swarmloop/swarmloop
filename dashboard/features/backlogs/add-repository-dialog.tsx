@@ -9,6 +9,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import type { RemoteEntry } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { addBacklogRepository } from '../../lib/endpoints/backlog-endpoints';
 import { listProjects } from '../../lib/endpoints/endpoints';
 import { mergeNames } from '../../lib/format/names';
@@ -18,10 +19,10 @@ interface AddRepositoryDialogProps {
   open: boolean;
   view: BacklogView;
   onClose: () => void;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
 }
 
-export function AddRepositoryDialog({ open, view, onClose, onView }: AddRepositoryDialogProps): ReactElement {
+export function AddRepositoryDialog({ open, view, onClose, onItems }: AddRepositoryDialogProps): ReactElement {
   const [available, setAvailable] = useState<string[]>([]);
   const { remote, error: remoteError, reload, refresh } = useRemoteList(open);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +48,7 @@ export function AddRepositoryDialog({ open, view, onClose, onView }: AddReposito
     setError(null);
     addBacklogRepository(view.name, { repository })
       .then((answer) => {
-        onView(answer);
+        onItems(answer);
         onClose();
       })
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'repository failed'))

@@ -153,6 +153,15 @@ describe('BacklogScreen', () => {
     expect(screen.getByLabelText('Panel')).toHaveTextContent('closed');
   });
 
+  it('keeps the Planner panel closed when the backlog has tasks but none in the shown milestone', async () => {
+    vi.mocked(getBacklog).mockResolvedValue(backlogView({ tasks: [], taskCount: 5, shown: 3 }));
+    render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
+    await screen.findByRole('heading', { name: 'One look' });
+    await act(async () => {});
+
+    expect(screen.getByLabelText('Panel')).toHaveTextContent('closed');
+  });
+
   it('opens the Planner panel on the backlog on the first visit when it has no tasks', async () => {
     vi.mocked(getBacklog).mockResolvedValue(backlogView({ tasks: [] }));
     const entries = window.history.length;
@@ -305,6 +314,7 @@ describe('BacklogScreen with Backlog items', () => {
 
   it('has no Backlog items pill for a backlog with no task without a milestone, and the word items falls back', async () => {
     window.history.pushState(null, '', `/backlogs/${CRM}?milestone=items`);
+    vi.mocked(getBacklog).mockResolvedValue(crmView());
     render(<BacklogScreen name={CRM} />, { wrapper: Wrapper });
 
     expect(await screen.findByRole('heading', { name: 'Sales pipeline' })).toBeInTheDocument();
@@ -370,6 +380,8 @@ describe('BacklogScreen with live events', () => {
     let land: (view: ReturnType<typeof backlogView>) => void = () => undefined;
     vi.mocked(getBacklog).mockReturnValue(new Promise((resolve) => (land = resolve)));
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
+    // The board reads its tasks once the figures name the milestone it shows, so the event comes while that read runs.
+    await vi.waitFor(() => expect(getBacklog).toHaveBeenCalledTimes(1));
 
     act(() =>
       receive('backlog', {

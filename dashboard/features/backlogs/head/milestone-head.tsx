@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import type { OverviewMilestonePick, OverviewScope } from '@contract/api';
 import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import type { StatusCounts } from '@contract/steps/status-counts';
 import { MilestoneHeading } from '../../../components/ui/milestone/heading';
 import { MilestoneProgress } from '../../../components/ui/milestone/progress';
@@ -16,7 +17,7 @@ interface MilestoneHeadProps {
   pick: OverviewMilestonePick | null;
   owner: boolean;
   login: string | null;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
   /** The tasks with no milestone, or null when there are none; they get the Backlog items pill. */
   items: StatusCounts | null;
   itemsPicked: boolean;
@@ -30,7 +31,7 @@ export function MilestoneHead({
   pick,
   owner,
   login,
-  onView,
+  onItems,
   items,
   itemsPicked,
   onSelect,
@@ -49,7 +50,7 @@ export function MilestoneHead({
           mergeMode={view.mergeMode}
           paused={view.paused}
           actions={
-            <MilestoneActions view={view} block={block} pick={pick} owner={owner} login={login} onView={onView} />
+            <MilestoneActions view={view} block={block} pick={pick} owner={owner} login={login} onItems={onItems} />
           }
         />
       )}

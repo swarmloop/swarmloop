@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
-import type { BacklogView } from '../../../contract/backlog/backlog';
+import type { BacklogItemsPart } from '../../../contract/backlog/chat';
 import type { AddRepositoryBody, CreateBacklogBody } from '../../../contract/commands/backlog-actions';
 import { listGitProjects } from '../../../config/agents/checkout-path';
 import { AppConfig } from '../../../config/env/env';
@@ -8,7 +8,8 @@ import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { root } from '../../../history/files/run-paths';
 import { RemoteRepositories } from '../../../steps/prepare/remote-repositories.service';
-import { BacklogActionSupport } from './action-support';
+import { emptyChange } from '../../../live/change';
+import { BacklogActionSupport, outcome } from './action-support';
 import { clonePicked } from '../clones';
 import { BacklogQueries } from '../queries';
 import { checkRepositories } from '../scheduling/rules';
@@ -29,12 +30,12 @@ export class BacklogScopeActions {
    * The picked repositories that are not cloned yet are cloned first, so a backlog stores checkout folders.
    * Adding a repository to a backlog clones its pick the same way.
    */
-  async createBacklog(actor: string | null, body: CreateBacklogBody): Promise<BacklogView> {
+  async createBacklog(actor: string | null, body: CreateBacklogBody): Promise<BacklogItemsPart> {
     const who = this.support.person(actor);
     const { name, mergeMode } = body;
     if ((await this.backlogs.findBacklog(name)) !== null) throw new ConflictException(`backlog ${name} exists`);
     const repositories = checkRepositories(await clonePicked(this.remote, actor, body.repositories), this.checkouts());
-    await this.backlogs.transaction(async (writers) => {
+    const change = await this.support.change(undefined, name, async (writers) => {
       const saved = await writers.saveBacklog({
         name,
         owner: who,
@@ -47,20 +48,20 @@ export class BacklogScopeActions {
         repositories: repositories.join(', '),
       });
     });
-    return this.queries.view(name);
+    return outcome<undefined>(this.queries, change);
   }
 
-  async addRepository(actor: string | null, name: string, body: AddRepositoryBody): Promise<BacklogView> {
+  async addRepository(actor: string | null, name: string, body: AddRepositoryBody): Promise<BacklogItemsPart> {
     await this.support.owned(actor, name); // refuses another person before anything is cloned
     const [repository] = checkRepositories(await clonePicked(this.remote, actor, [body.repository]), this.checkouts());
     // The clone can take long, so the scope is read after it: a repository added meanwhile is not overwritten.
     const { who, backlog } = await this.support.owned(actor, name);
-    if (backlog.repositories.includes(repository)) return this.queries.view(name);
-    await this.backlogs.transaction(async (writers) => {
+    if (backlog.repositories.includes(repository)) return this.queries.itemsPart(emptyChange(name));
+    const change = await this.support.change(undefined, name, async (writers) => {
       await writers.saveBacklog({ ...backlog, repositories: [...backlog.repositories, repository] });
       await this.support.record(writers, backlog.id as number, who, 'add repository', { repository });
     });
-    return this.queries.view(name);
+    return outcome<undefined>(this.queries, change);
   }
 
   private checkouts(): string[] {

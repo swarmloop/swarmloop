@@ -10,7 +10,14 @@ import {
   sendBacklogMessage,
 } from '../../lib/endpoints/backlog-endpoints';
 import { getSession } from '../../lib/endpoints/endpoints';
-import { backlogChatView, backlogView, chatMessage, milestone, summaryOf } from '../../test/fixtures/backlog-fixtures';
+import {
+  backlogChatView,
+  backlogView,
+  chatMessage,
+  itemsPart,
+  milestone,
+  summaryOf,
+} from '../../test/fixtures/backlog-fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
 import { mediaWidth } from '../../test/environment/viewport';
 import { LiveBridgeProvider, SidePanelHost, SidePanelProvider, useSidePanel, usePanelPage } from '../shell';
@@ -84,6 +91,9 @@ describe('PlannerPanel', () => {
     expect(await screen.findByText('Swarmloop plan')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'swarmloop' })).not.toBeInTheDocument();
     expect(screen.queryByText(/^about /)).not.toBeInTheDocument();
+    // The panel reads the backlog with no milestone (no task rows) and the chat on its own.
+    expect(getBacklog).toHaveBeenCalledWith('swarmloop', null);
+    expect(getBacklogChat).toHaveBeenCalledWith('swarmloop');
   });
 
   it('shows what the planner decided among the messages', async () => {
@@ -201,7 +211,7 @@ describe('PlannerPanel', () => {
         messages: [chatMessage({ author: 'planner', text: 'It is ready.', offers: [{ milestone: 1 }] })],
       }),
     );
-    vi.mocked(runMilestone).mockResolvedValue(proposed);
+    vi.mocked(runMilestone).mockResolvedValue(itemsPart());
     show(<Page backlog="shop" />);
     const user = await open();
 

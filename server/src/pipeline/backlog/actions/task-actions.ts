@@ -1,5 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import type { BacklogView } from '../../../contract/backlog/backlog';
+import type { BacklogItemsPart } from '../../../contract/backlog/chat';
 import type {
   AddItemBody,
   AddTaskBody,
@@ -71,7 +71,7 @@ export class BacklogTaskActions {
     added.forEach(checkFiles);
     added.forEach(checkRunnable);
     const { chained, mine } = await this.moves.chainChecked(backlog, existing, added, reads);
-    await this.support.write(context, async (writers) => {
+    const change = await this.support.change(context, name, async (writers) => {
       const saved: BacklogTaskRecord[] = [];
       for (const [index, task] of mine.entries()) {
         const attachments = await this.attachments.claim(task, body[index].attachments ?? []);
@@ -85,7 +85,7 @@ export class BacklogTaskActions {
       await this.moves.writeEdges(writers, backlog, chained, mine, who);
       await this.support.record(writers, backlog.id as number, who, 'add tasks', { tasks: slugs.join(', ') }, context);
     });
-    return outcome(this.queries, name, context);
+    return outcome(this.queries, change, context);
   }
 
   async changeTask<Context extends PlannerContext | undefined = undefined>(
@@ -128,7 +128,7 @@ export class BacklogTaskActions {
     const others = rest.map((other) => moved.find(({ slug: movedSlug }) => movedSlug === other.slug) ?? other);
     const { chained, mine } = await this.moves.chainChecked(backlog, others, [placed], reads);
     const after: (() => Promise<void>)[] = [];
-    await this.support.write(context, async (writers) => {
+    const change = await this.support.change(context, name, async (writers) => {
       await claimOrRefuse(writers, task, body.expectedRevision ?? task.revision ?? 0);
       const attachments =
         body.attachments === undefined ? task.attachments : await this.attachments.claim(task, body.attachments);
@@ -144,7 +144,7 @@ export class BacklogTaskActions {
       await this.support.record(writers, backlog.id as number, who, 'change task', facts, context);
     });
     await this.support.afterCommit(context, after);
-    return outcome(this.queries, name, context);
+    return outcome(this.queries, change, context);
   }
 
   deleteTask<Context extends PlannerContext | undefined = undefined>(
@@ -171,38 +171,38 @@ export class BacklogTaskActions {
     // A planner's turn runs this inside its transaction, which the stop command cannot join: the task is saved
     // skipped and the backlog tick ends its run (TaskRunSkip.endSkipped).
     if (context === undefined) await this.taskRun.end(task.key);
-    await this.support.write(context, async (writers) => {
+    const change = await this.support.change(context, name, async (writers) => {
       await writers.saveTask({ ...task, status: 'skipped', note: '' });
       await this.support.record(writers, backlog.id as number, who, 'skip task', { task: slug }, context);
     });
-    return outcome(this.queries, name, context);
+    return outcome(this.queries, change, context);
   }
 
   /** The OK of a task that has started and waits for it. */
-  async mergeTask(actor: string | null, name: string, slug: string): Promise<BacklogView> {
+  async mergeTask(actor: string | null, name: string, slug: string): Promise<BacklogItemsPart> {
     const { who, backlog } = await this.support.owned(actor, name);
     const task = this.moves.find(await this.backlogs.tasks(backlog.id as number), slug);
     checkNotSettled(task);
     if (!isStarted(task) || task.mergeOk) throw new ConflictException(`${slug} is not waiting for your OK to merge`);
-    await this.backlogs.transaction(async (writers) => {
+    const change = await this.support.change(undefined, name, async (writers) => {
       await writers.saveTask({ ...task, mergeOk: true });
       await this.support.record(writers, backlog.id as number, who, 'merge task', { task: slug });
     });
-    return this.queries.view(name);
+    return outcome<undefined>(this.queries, change);
   }
 
   /** Run now is the owner's, also in an active milestone, and starts as soon as its depends are merged, whatever main's state. */
-  async runTaskNow(actor: string | null, name: string, slug: string): Promise<BacklogView> {
+  async runTaskNow(actor: string | null, name: string, slug: string): Promise<BacklogItemsPart> {
     const { who, backlog } = await this.support.owned(actor, name);
     const task = this.moves.find(await this.backlogs.tasks(backlog.id as number), slug);
     checkNotStartedForChange(task);
     checkNotSettled(task);
     checkRunnable({ ...task, runNow: true });
-    await this.backlogs.transaction(async (writers) => {
+    const change = await this.support.change(undefined, name, async (writers) => {
       await writers.saveTask({ ...task, runNow: true });
       await this.support.record(writers, backlog.id as number, who, 'run task now', { task: slug });
     });
-    return this.queries.view(name);
+    return outcome<undefined>(this.queries, change);
   }
 
   /** A backlog item is a task with no milestone: a title and a description until it is planned. */
@@ -222,11 +222,11 @@ export class BacklogTaskActions {
     const last = existing.reduce((top, task) => Math.max(top, task.position), 0);
     const [key] = await this.keysOf([slug]);
     const item = this.newTask(backlog, slug, key, { ...body, milestone: null }, last + 1, []);
-    await this.support.write(context, async (writers) => {
+    const change = await this.support.change(context, name, async (writers) => {
       await writers.saveTask(item);
       await this.support.record(writers, backlog.id as number, who, 'add item', { task: slug }, context);
     });
-    return outcome(this.queries, name, context);
+    return outcome(this.queries, change, context);
   }
 
   moveItem<Context extends PlannerContext | undefined = undefined>(
@@ -260,13 +260,13 @@ export class BacklogTaskActions {
     const backlog = await this.support.load(name, context);
     const task = this.moves.find(await this.support.reads(context).tasks(backlog.id as number), slug);
     checkNotStartedForDelete(task);
-    await this.support.write(context, async (writers) => {
+    const change = await this.support.change(context, name, async (writers) => {
       await claimOrRefuse(writers, task, expectedRevision ?? task.revision ?? 0);
       await writers.deleteTask(task.id as number);
       await this.support.record(writers, backlog.id as number, who, action, { task: slug }, context);
     });
     await this.support.afterCommit(context, [() => this.attachments.removeAll(task)]);
-    return outcome(this.queries, name, context);
+    return outcome(this.queries, change, context);
   }
 
   /** The run key of each new task: its slug and the time in base 36, as the backlog has always keyed its runs. */

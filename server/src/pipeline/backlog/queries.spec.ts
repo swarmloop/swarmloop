@@ -59,7 +59,7 @@ describe('BacklogQueries view', () => {
       await h.seedBacklog('shop');
       const phases = new PhaseTimes(h.db.clock);
 
-      await backlogQueriesOn(h.db.app, h.db.clock).view('shop', phases);
+      await backlogQueriesOn(h.db.app, h.db.clock).view('shop', 'all', phases);
 
       expect(phases.line()).toMatch(/^tasks \d+ ms, figures \d+ ms$/);
     }));
@@ -82,7 +82,7 @@ describe('BacklogQueries view', () => {
       await paid(h, { turnKey: 'in-m1' }, 0.5, 'chat-3');
       await paid(h, { turnKey: 'in-none' }, 4, 'chat-4');
 
-      const view = await backlogQueriesOn(h.db.app, h.db.clock).view('shop');
+      const view = await backlogQueriesOn(h.db.app, h.db.clock).view('shop', 1);
 
       expect(view.tasks[0]).toMatchObject({
         usd: 3,
@@ -99,7 +99,7 @@ describe('BacklogQueries view', () => {
       await h.runs.change('pay-1', (row) =>
         writeRunState(row, { status: 'done', merge, doneAt: '2026-02-03T04:05:06.000Z' }),
       );
-      const merged = await backlogQueriesOn(h.db.app, h.db.clock).view('shop');
+      const merged = await backlogQueriesOn(h.db.app, h.db.clock).view('shop', 1);
 
       expect(merged.tasks[0]).toMatchObject({
         mergedAt: '2026-02-03T04:05:06.000Z',
@@ -218,11 +218,12 @@ describe('BacklogQueries itemsPart', () => {
     withHarness(async (h) => {
       await seedShop(h);
       const queries = backlogQueriesOn(h.db.app, h.db.clock);
-      const view = await queries.view('shop');
+      const view = await queries.view('shop', 'all');
 
       const part = await queries.itemsPart(changeOf({ tasks: ['run', 'split'], descriptions: ['run'] }));
 
-      expect(part.tasks.changed).toEqual(view.tasks.filter((task) => ['run', 'split'].includes(task.slug)));
+      // `planned` waits for `run`, so its row is rebuilt with the rows the change names.
+      expect(part.tasks.changed).toEqual(view.tasks.filter((task) => ['run', 'split', 'planned'].includes(task.slug)));
       expect(part.tasks.order).toEqual(view.tasks.map((task) => task.slug));
       expect(part.milestones.changed).toEqual([view.milestones[0]]);
       expect(part.milestones.changed[0].cost).toEqual({ usd: 4.75, tasksUsd: 4.5, plannerUsd: 0.25 });
@@ -265,7 +266,7 @@ describe('BacklogQueries itemsPart', () => {
     withHarness(async (h) => {
       await seedShop(h);
       const queries = backlogQueriesOn(h.db.app, h.db.clock);
-      const view = await queries.view('shop');
+      const view = await queries.view('shop', 'all');
 
       const part = await queries.itemsPart(changeOf({ own: true, mergeMode: true, requirements: true }));
 
@@ -278,7 +279,7 @@ describe('BacklogQueries itemsPart', () => {
     withHarness(async (h) => {
       await seedShop(h);
       const queries = backlogQueriesOn(h.db.app, h.db.clock);
-      const view = await queries.view('shop');
+      const view = await queries.view('shop', 'all');
 
       const moved = await queries.itemsPart(changeOf({ tasks: ['other'], milestones: [1] }));
       const paused = await queries.itemsPart(changeOf({ own: true }));
@@ -295,7 +296,7 @@ describe('BacklogQueries itemsPart', () => {
       const queries = backlogQueriesOn(h.db.app, h.db.clock);
       const stored = 'project: web\niid: 1\nurl: https://host.example/web/1\ndraft: false\n';
       await h.db.app.get(DocumentRepository).putDocument((await h.runs.findRun('run-1'))!, 'merge_request', stored);
-      const view = await queries.view('shop');
+      const view = await queries.view('shop', 'all');
       const change = changeOf({ tasks: ['run'] });
       const held = () => new Map([['run-1', ['https://held.example/1']]]);
       const mergeRequestsOf = (part: Awaited<ReturnType<typeof queries.itemsPart>>) =>
@@ -310,7 +311,7 @@ describe('BacklogQueries itemsPart', () => {
       expect(mergeRequestsOf(kept)).toEqual(['https://held.example/1']);
       expect(mergeRequestsOf(again)).toEqual(['https://host.example/web/1']);
       expect(mergeRequestsOf(everything)).toEqual(['https://host.example/web/1']);
-      expect(none.tasks.changed).toEqual(view.tasks.filter((task) => task.slug === 'run'));
+      expect(none.tasks.changed).toEqual(view.tasks.filter((task) => ['run', 'planned'].includes(task.slug)));
       expect(memory.known.get('run-1')).toEqual(['https://held.example/1']);
     }));
 
@@ -323,13 +324,157 @@ describe('BacklogQueries itemsPart', () => {
       }
       await backlogs.recordEvent(shop.id as number, 'a', 'action', { action: 'x' });
       const queries = backlogQueriesOn(h.db.app, h.db.clock);
-      const view = await queries.view('shop');
+      const view = await queries.view('shop', 'all');
 
       const part = await queries.itemsPart(changeOf({ decisions: 2, events: 1 }));
 
       expect(part.decisions.map((decision) => decision.text)).toEqual(['two', 'three']);
       expect(part.decisionCount).toBe(view.decisionCount);
-      expect(part.events).toEqual(view.events.slice(0, 1));
+      expect(part.events).toEqual([{ kind: 'action', facts: { action: 'x' }, at: expect.any(String) }]);
+    }));
+});
+
+/** The shop of `seedShop` with a task of M2 that depends on the open `run` of M1, and a requirement that `merged` closed. */
+async function seedCrossing(h: Harness): Promise<void> {
+  await seedShop(h);
+  const backlogs = h.db.app.get(BacklogRepository);
+  const shop = (await backlogs.findBacklog('shop'))!;
+  const [m1, m2] = await backlogs.milestones(shop.id as number);
+  await h.seedTask(shop.id as number, 'cross', { milestoneId: m2.id as number, depends: ['run'] });
+  await h.seedTask(shop.id as number, 'loose', {});
+  await backlogs.saveRequirement({ milestoneId: m1.id as number, ref: 'M1.R1', text: 'It works', status: 'closed' });
+  const merged = await h.task(shop.id as number, 'merged');
+  await backlogs.saveTask({ ...merged, covers: ['M1.R1'] });
+  const other = await h.task(shop.id as number, 'other');
+  await backlogs.saveTask({ ...other, covers: ['M1.R1'] });
+}
+
+describe('BacklogQueries view by milestone word', () => {
+  it("holds only that milestone's tasks, with the row fields and no files or events, and counts every task", () =>
+    withHarness(async (h) => {
+      await seedCrossing(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+      const slugs = async (shown?: Parameters<typeof queries.view>[1]) =>
+        (await queries.view('shop', shown)).tasks.map((task) => task.slug);
+
+      expect(await slugs(1)).toEqual(['merged', 'skipped', 'run', 'split', 'planned', 'last']);
+      expect(await slugs(2)).toEqual(['other', 'cross']);
+      expect(await slugs('items')).toEqual(['loose']);
+      expect(await slugs('all')).toHaveLength(9);
+      expect(await slugs(7)).toEqual([]);
+      expect(await slugs()).toEqual([]);
+      const view = await queries.view('shop', 2);
+      expect(view).toMatchObject({ shown: 2, taskCount: 9 });
+      expect(view).not.toHaveProperty('events');
+      expect(view.tasks[0]).not.toHaveProperty('files');
+      expect((await queries.view('shop')).shown).toBeNull();
+    }));
+
+  it('reads no time left for a milestone whose tasks it did not take', () =>
+    withHarness(async (h) => {
+      await seedCrossing(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+
+      const view = await queries.view('shop', 2);
+      const all = await queries.view('shop', 'all');
+
+      expect(view.milestones.find((item) => item.number === 1)?.etaMs).toBeNull();
+      expect(all.milestones.find((item) => item.number === 1)?.etaMs).toBeGreaterThan(0);
+    }));
+
+  it('says what a row of M2 waits for: the slug of an open task of M1', () =>
+    withHarness(async (h) => {
+      await seedCrossing(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+
+      const rows = (await queries.view('shop', 2)).tasks;
+
+      expect(rows.map((row) => [row.slug, row.waitsFor])).toEqual([
+        ['other', null],
+        ['cross', 'run'],
+      ]);
+      const m1 = (await queries.view('shop', 1)).tasks;
+      expect(m1.find((row) => row.slug === 'planned')?.waitsFor).toBe('run');
+      expect(m1.find((row) => row.slug === 'run')?.waitsFor).toBeNull();
+    }));
+
+  it('lists the merged covering tasks in task order, with their titles, for a closed requirement only', () =>
+    withHarness(async (h) => {
+      await seedCrossing(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+
+      const view = await queries.view('shop', 'items');
+
+      expect(view.requirements.find((item) => item.ref === 'M1.R1')?.closedBy).toEqual([
+        { slug: 'merged', title: 'merged' },
+        { slug: 'other', title: 'other' },
+      ]);
+    }));
+
+  it("rebuilds the rows of a task's dependents when it changes, with waitsFor null once it merged", () =>
+    withHarness(async (h) => {
+      await seedCrossing(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+      const before = await queries.itemsPart(changeOf({ tasks: ['run'] }));
+      await h.runs.change('run-1', (row) => writeRunState(row, { status: 'done', merge: { merged: {} } }));
+
+      const part = await queries.itemsPart(changeOf({ tasks: ['run'] }));
+
+      expect(before.tasks.changed.map((row) => [row.slug, row.waitsFor])).toEqual([
+        ['run', null],
+        ['planned', 'run'],
+        ['cross', 'run'],
+      ]);
+      expect(part.tasks.changed.find((row) => row.slug === 'cross')?.waitsFor).toBeNull();
+      expect(part.tasks.changed.find((row) => row.slug === 'planned')?.waitsFor).toBeNull();
+    }));
+});
+
+describe('BacklogQueries task reads', () => {
+  it("answers a task's files and its row, with what it waits for", () =>
+    withHarness(async (h) => {
+      await seedCrossing(h);
+      const queries = backlogQueriesOn(h.db.app, h.db.clock);
+
+      const detail = await queries.taskDetail('shop', 'cross');
+
+      expect(detail).toMatchObject({ slug: 'cross', description: 'Do cross', files: ['cross.ts'] });
+      expect(detail.task).toMatchObject({ slug: 'cross', milestone: 2, waitsFor: 'run' });
+      expect(detail.task).toEqual((await queries.view('shop', 2)).tasks[1]);
+    }));
+
+  it('names every task in plan order across milestones', () =>
+    withHarness(async (h) => {
+      await seedCrossing(h);
+
+      const names = await backlogQueriesOn(h.db.app, h.db.clock).taskNames('shop');
+
+      expect(names.map((name) => [name.slug, name.milestone])).toEqual([
+        ['merged', 1],
+        ['skipped', 1],
+        ['run', 1],
+        ['split', 1],
+        ['planned', 1],
+        ['other', 2],
+        ['last', 1],
+        ['cross', 2],
+        ['loose', null],
+      ]);
+      expect(names[0]).toEqual({ slug: 'merged', title: 'merged', milestone: 1, status: 'merged', runKey: null });
+      await expect(backlogQueriesOn(h.db.app, h.db.clock).taskNames('none')).rejects.toThrow('no backlog none');
+    }));
+
+  it("gives the named tasks and a proposed milestone's tasks in plan order", () =>
+    withHarness(async (h) => {
+      await seedCrossing(h);
+      const shop = (await h.db.app.get(BacklogRepository).findBacklog('shop'))!;
+
+      const names = await backlogQueriesOn(h.db.app, h.db.clock).chatNames(shop.id as number, {
+        slugs: ['loose', 'run'],
+        milestones: [2],
+      });
+
+      expect(names.map((name) => name.slug)).toEqual(['run', 'other', 'cross', 'loose']);
     }));
 });
 

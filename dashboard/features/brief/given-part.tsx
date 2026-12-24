@@ -7,13 +7,12 @@ import Typography from '@mui/material/Typography';
 import type { RunBriefView } from '@contract/views/run-brief';
 import { when } from '../../lib/format/format';
 import { MarkdownBody } from '../../components/ui/markdown-body';
-import { useBacklog } from '../backlogs';
+import { useTaskDetail } from '../backlogs';
 import { PlannedBrief, READING_WIDTH } from './planned-brief';
 
 /** The task the run is, as `backlog / slug` with its revision: the backlog row's, else the one the brief carries. */
 export function TaskChip({ task }: { task: { backlog: string; slug: string; revision: number } }): ReactElement {
-  const { view } = useBacklog(task.backlog);
-  const revision = view?.tasks.find((item) => item.slug === task.slug)?.revision ?? task.revision;
+  const revision = useTaskDetail(task.backlog, task.slug)?.task.revision ?? task.revision;
   return (
     <Box
       component="span"

@@ -2,35 +2,39 @@
 
 import { useRef, type ReactElement } from 'react';
 import type { BacklogView } from '@contract/backlog/backlog';
-import { TaskEditorForm, useTaskDescription } from '../backlogs';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
+import { TaskEditorForm, useTaskDetail, useTaskNames } from '../backlogs';
 
 /** The brief of a planned run as the task editor, in place; `onDone` says whether the task was saved. */
 export function BriefEdit({
   view,
   slug,
-  onView,
+  onItems,
   onDone,
 }: {
   view: BacklogView;
   slug: string;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
   onDone: (saved: boolean) => void;
 }): ReactElement | null {
   const saved = useRef(false);
-  const task = view.tasks.find((item) => item.slug === slug);
-  const detail = useTaskDescription(view.name, task);
-  if (!task || !detail) {
+  // The task sits in any milestone, so it is read through its own read; the other tasks come by name.
+  const detail = useTaskDetail(view.name, slug);
+  const names = useTaskNames(view.name, true);
+  if (!detail || !names) {
     return null;
   }
+  const { task } = detail;
   return (
     <TaskEditorForm
       view={view}
       task={task}
       detail={detail}
+      names={names}
       milestone={task.milestone}
-      onView={(next) => {
+      onItems={(next) => {
         saved.current = true;
-        onView(next);
+        onItems(next);
       }}
       onUnchanged={() => onDone(false)}
       onDone={() => onDone(saved.current)}

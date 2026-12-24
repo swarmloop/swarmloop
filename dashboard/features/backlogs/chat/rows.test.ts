@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { backlogChatView, backlogView, chatMessage, milestone, task } from '../../../test/fixtures/backlog-fixtures';
+import {
+  backlogChatView,
+  backlogView,
+  chatMessage,
+  milestone,
+  taskName,
+} from '../../../test/fixtures/backlog-fixtures';
 import { chatRows, liveOffers } from './rows';
 
 describe('chatRows', () => {
   it('orders messages and by-hand actions by time, newest last, and leaves out the planner’s own actions', () => {
-    const view = backlogView({
+    const view = backlogView();
+    const chat = backlogChatView({
       events: [
         { kind: 'action', facts: { action: 'pause', who: 'ada' }, at: '2026-01-01T10:05:00.000Z' },
         { kind: 'action', facts: { action: 'pause', who: 'ada', via: 'the planner' }, at: '2026-01-01T10:06:00.000Z' },
       ],
-    });
-    const chat = backlogChatView({
       messages: [
         chatMessage({ id: 2, author: 'planner', text: 'Done', createdAt: '2026-01-01T10:10:00.000Z' }),
         chatMessage({ id: 1, text: 'Hi', createdAt: '2026-01-01T10:00:00.000Z' }),
@@ -24,7 +29,7 @@ describe('chatRows', () => {
   });
 
   it('puts each decision among the messages by its time as a decision row', () => {
-    const view = backlogView({ events: [] });
+    const view = backlogView();
     const decisions = [{ text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' }];
     const chat = backlogChatView({
       messages: [
@@ -40,7 +45,7 @@ describe('chatRows', () => {
   });
 
   it('puts a decision older than every message first and one newer last, before the turn row', () => {
-    const view = backlogView({ events: [] });
+    const view = backlogView();
     const decisions = [
       { text: 'Late', who: 'ada', at: '2026-01-01T11:00:00.000Z' },
       { text: 'Early', who: 'ada', at: '2026-01-01T09:00:00.000Z' },
@@ -62,7 +67,8 @@ describe('chatRows', () => {
   });
 
   it('names task titles, never slugs, in an action', () => {
-    const view = backlogView({
+    const chat = backlogChatView({
+      messages: [],
       events: [
         {
           kind: 'action',
@@ -70,11 +76,14 @@ describe('chatRows', () => {
           at: '2026-01-01T10:05:00.000Z',
         },
       ],
+      tasks: [taskName()],
     });
 
-    const rows = chatRows(backlogChatView({ messages: [] }), view, 'ada');
+    const rows = chatRows(chat, backlogView({ tasks: [] }), 'ada');
 
     expect(rows).toEqual([{ type: 'info', key: 'action-0', sentence: 'ada skipped “Pay by card”.' }]);
+    const gone = chatRows({ ...chat, tasks: [] }, backlogView({ tasks: [] }), 'ada');
+    expect(gone).toEqual([{ type: 'info', key: 'action-0', sentence: 'ada skipped a task.' }]);
   });
 
   it('marks a proposal only while its milestone is proposed, and the lowest one as first', () => {
@@ -175,7 +184,7 @@ describe('liveOffers', () => {
   it('counts the milestone a message proposes as an offer, once, with the offered ones', () => {
     const view = backlogView({ milestones: [milestone({ number: 4, status: 'proposed' })], tasks: [] });
 
-    expect(liveOffers(planner({ proposes: 4, offers: [{ milestone: 4 }] }), view, 4)).toEqual([
+    expect(liveOffers(planner({ proposes: 4, offers: [{ milestone: 4 }] }), view, 4, [])).toEqual([
       { kind: 'milestone', number: 4, first: true },
     ]);
   });
@@ -189,25 +198,26 @@ describe('liveOffers', () => {
       ],
     });
 
-    expect(liveOffers(planner({ offers: [{ milestone: 3 }, { milestone: 4 }, { milestone: 5 }] }), view, 4)).toEqual([
+    expect(
+      liveOffers(planner({ offers: [{ milestone: 3 }, { milestone: 4 }, { milestone: 5 }] }), view, 4, []),
+    ).toEqual([
       { kind: 'milestone', number: 4, first: true },
       { kind: 'milestone', number: 5, first: false },
     ]);
   });
 
   it('keeps an offered task only while it has not started, and is not settled, whatever its milestone', () => {
-    const view = backlogView({
-      tasks: [
-        task({ slug: 'idle', title: 'Idle one', status: 'waiting', milestone: null }),
-        task({ slug: 'going', status: 'running', runKey: 'going-1', milestone: null }),
-        task({ slug: 'dropped', status: 'skipped', milestone: null }),
-        task({ slug: 'done', status: 'merged', milestone: null }),
-        task({ slug: 'inside', status: 'waiting', milestone: 3 }),
-      ],
-    });
+    // The names come from the chat, not from the tasks the page shows: the view holds none of them.
+    const names = [
+      taskName({ slug: 'idle', title: 'Idle one', status: 'waiting', milestone: null }),
+      taskName({ slug: 'going', status: 'running', runKey: 'going-1', milestone: null }),
+      taskName({ slug: 'dropped', status: 'skipped', milestone: null }),
+      taskName({ slug: 'done', status: 'merged', milestone: null }),
+      taskName({ slug: 'inside', status: 'waiting', milestone: 3 }),
+    ];
     const offers = ['idle', 'going', 'dropped', 'done', 'inside', 'missing'].map((slug) => ({ task: slug }));
 
-    expect(liveOffers(planner({ offers }), view, undefined)).toEqual([
+    expect(liveOffers(planner({ offers }), backlogView({ tasks: [] }), undefined, names)).toEqual([
       { kind: 'task', slug: 'idle', title: 'Idle one' },
       { kind: 'task', slug: 'inside', title: 'Pay by card' },
     ]);

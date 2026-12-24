@@ -8,7 +8,8 @@ import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import type { BacklogTaskDetail, BacklogView } from '@contract/backlog/backlog';
+import type { BacklogTaskDetail, BacklogTaskName, BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
 import { MilestoneSelect } from './milestone-select';
 import { TaskFiles } from './task-files';
@@ -54,20 +55,23 @@ export function TaskEditorForm({
   view,
   task,
   detail,
+  names,
   milestone,
   owner = false,
-  onView,
+  onItems,
   onDone,
   onUnchanged,
 }: {
   view: BacklogView;
   task?: Task;
-  /** The description and revision of `task`, read when it opened; given with `task`. */
+  /** The description, files and revision of `task`, read when it opened; given with `task`. */
   detail?: BacklogTaskDetail;
+  /** Every task of the backlog by name, read when the editor opened: the Dependencies menu and the ids a new task must not repeat. */
+  names: readonly BacklogTaskName[];
   milestone: number | null;
   /** Whether the person owns the backlog: the owner adds and removes a task's files while it has no run. */
   owner?: boolean;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
   onDone: () => void;
   /** The caller's choice for a Save of a task with no field changed: when given, Save calls it and writes nothing. */
   onUnchanged?: () => void;
@@ -80,13 +84,13 @@ export function TaskEditorForm({
   const [preview, setPreview] = useState(false);
   const [repositories, setRepositories] = useState<string[]>(task?.repositories ?? view.repositories);
   const [depends, setDepends] = useState<string[]>(task?.depends ?? []);
-  const [filesText, setFilesText] = useState((task?.files ?? []).join('\n'));
+  const [filesText, setFilesText] = useState((detail?.files ?? []).join('\n'));
   const [target, setTarget] = useState<number | null>(task ? task.milestone : milestone);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState('');
-  const { writing, change } = useTaskRevision(view.name, opened, openedDetail, onView);
+  const { writing, change } = useTaskRevision(view.name, opened, openedDetail, onItems);
   const uploads = useAttachments();
-  const others = view.tasks.filter((item) => item.slug !== task?.slug);
+  const others = names.filter((item) => item.slug !== task?.slug);
   const save = async (): Promise<void> => {
     setBusy(true);
     setRefusal('');
@@ -99,7 +103,7 @@ export function TaskEditorForm({
         files: filesOf(filesText),
         milestone: target,
       };
-      const written = await saveTask({ view, opened, detail: openedDetail, next, change, onView, onUnchanged });
+      const written = await saveTask({ view, names, opened, detail: openedDetail, next, change, onItems, onUnchanged });
       if (written) {
         onDone();
       }

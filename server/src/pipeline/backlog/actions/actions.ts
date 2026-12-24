@@ -1,5 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import type { BacklogView } from '../../../contract/backlog/backlog';
+import type { BacklogItemsPart } from '../../../contract/backlog/chat';
 import type {
   AddItemBody,
   AddRepositoryBody,
@@ -51,7 +51,7 @@ export class BacklogActions {
     private readonly milestoneMoves: MilestoneMoves,
   ) {}
 
-  async createBacklog(actor: string | null, body: CreateBacklogBody): Promise<BacklogView> {
+  async createBacklog(actor: string | null, body: CreateBacklogBody): Promise<BacklogItemsPart> {
     return this.scope.createBacklog(actor, checkInput<CreateBacklogBody>(createBacklogBody, body));
   }
 
@@ -68,7 +68,7 @@ export class BacklogActions {
     const number = nextMilestoneNumber(
       (await this.support.reads(context).milestones(backlog.id as number)).map((m) => m.number),
     );
-    await this.support.write(context, async (writers) => {
+    const change = await this.support.change(context, name, async (writers) => {
       await writers.saveMilestone({
         backlogId: backlog.id as number,
         number,
@@ -86,7 +86,7 @@ export class BacklogActions {
         context,
       );
     });
-    return outcome(this.queries, name, context);
+    return outcome(this.queries, change, context);
   }
 
   /** Accepting is the owner's and the planner's, and only when the milestone's work is done; the milestone queued behind this one starts in the same write. */
@@ -109,7 +109,7 @@ export class BacklogActions {
       own(await reads.requirements(backlog.id as number)),
     );
     const next = milestones.find((other) => other.queuedAfterId === milestone.id && other.status === 'queued');
-    await this.support.write(context, async (writers) => {
+    const change = await this.support.change(context, name, async (writers) => {
       await writers.saveMilestone({ ...milestone, status: 'accepted' });
       if (next) await writers.saveMilestone({ ...next, status: 'active', queuedAfterId: null });
       await this.support.record(
@@ -121,7 +121,7 @@ export class BacklogActions {
         context,
       );
     });
-    return outcome(this.queries, name, context);
+    return outcome(this.queries, change, context);
   }
 
   async moveMilestone(
@@ -129,7 +129,7 @@ export class BacklogActions {
     name: string,
     number: number,
     body: MoveMilestoneBody,
-  ): Promise<BacklogView> {
+  ): Promise<BacklogItemsPart> {
     return this.milestoneMoves.moveMilestone(
       actor,
       name,
@@ -139,41 +139,42 @@ export class BacklogActions {
   }
 
   /** Starts the milestone when none is active; while one is active it queues behind the end of the queue, by the rule Run backlog uses. */
-  async runMilestone(actor: string | null, name: string, number: number): Promise<BacklogView> {
+  async runMilestone(actor: string | null, name: string, number: number): Promise<BacklogItemsPart> {
     const { who, backlog } = await this.support.owned(actor, name);
     const milestones = await this.backlogs.milestones(backlog.id as number);
     const milestone = this.support.milestone(milestones, number);
     checkTransition(milestone.status, 'active');
-    await this.writeQueue(who, backlog.id as number, milestones, [milestone], 'run milestone', {
+    const change = await this.writeQueue(name, who, backlog.id as number, milestones, [milestone], 'run milestone', {
       milestone: `M${number}`,
     });
-    return this.queries.view(name);
+    return outcome<undefined>(this.queries, change);
   }
 
   /** Queues every proposed milestone in number order: the first starts when none is active, the others wait behind it or behind the queue. */
-  async runBacklog(actor: string | null, name: string): Promise<BacklogView> {
+  async runBacklog(actor: string | null, name: string): Promise<BacklogItemsPart> {
     const { who, backlog } = await this.support.owned(actor, name);
     const milestones = await this.backlogs.milestones(backlog.id as number);
     const proposed = milestones.filter((milestone) => milestone.status === 'proposed');
     if (proposed.length === 0) throw new ConflictException('the backlog has no proposed milestone to run');
-    await this.writeQueue(who, backlog.id as number, milestones, proposed, 'run backlog', {
+    const change = await this.writeQueue(name, who, backlog.id as number, milestones, proposed, 'run backlog', {
       milestones: String(proposed.length),
     });
-    return this.queries.view(name);
+    return outcome<undefined>(this.queries, change);
   }
 
   /** The moves of the queue rule for `chosen`, written with the action that asked for them in one transaction. */
   private async writeQueue(
+    name: string,
     who: string,
     backlogId: number,
     milestones: Milestone[],
     chosen: Milestone[],
     action: string,
     facts: Record<string, string>,
-  ): Promise<void> {
+  ) {
     const queueable = (list: Milestone[]) => list.map((m) => ({ ...m, id: m.id as number }));
     const moves = queueMilestones(queueable(chosen), queueable(milestones));
-    await this.backlogs.transaction(async (writers) => {
+    return this.support.change(undefined, name, async (writers) => {
       for (const move of moves) {
         const milestone = milestones.find((other) => other.id === move.id) as Milestone;
         await writers.saveMilestone({ ...milestone, status: move.status, queuedAfterId: move.queuedAfterId });
@@ -214,7 +215,7 @@ export class BacklogActions {
     return this.setPaused(actor, name, false, context);
   }
 
-  async addRepository(actor: string | null, name: string, body: AddRepositoryBody): Promise<BacklogView> {
+  async addRepository(actor: string | null, name: string, body: AddRepositoryBody): Promise<BacklogItemsPart> {
     return this.scope.addRepository(actor, name, checkInput<AddRepositoryBody>(addRepositoryBody, body));
   }
 
@@ -227,11 +228,11 @@ export class BacklogActions {
     const { text } = checkInput<RecordDecisionBody>(recordDecisionBody, body);
     const who = this.support.person(actor);
     const backlog = await this.support.load(name, context);
-    await this.support.write(context, async (writers) => {
+    const change = await this.support.change(context, name, async (writers) => {
       await writers.addDecision({ backlogId: backlog.id as number, text, who, createdAt: this.clock.iso() });
       await this.support.record(writers, backlog.id as number, who, 'record decision', {}, context);
     });
-    return outcome(this.queries, name, context);
+    return outcome(this.queries, change, context);
   }
 
   async closeRequirement<Context extends PlannerContext | undefined = undefined>(
@@ -288,11 +289,11 @@ export class BacklogActions {
     return this.taskActions.skipTask(actor, name, slug, context);
   }
 
-  mergeTask(actor: string | null, name: string, slug: string): Promise<BacklogView> {
+  mergeTask(actor: string | null, name: string, slug: string): Promise<BacklogItemsPart> {
     return this.taskActions.mergeTask(actor, name, slug);
   }
 
-  runTaskNow(actor: string | null, name: string, slug: string): Promise<BacklogView> {
+  runTaskNow(actor: string | null, name: string, slug: string): Promise<BacklogItemsPart> {
     return this.taskActions.runTaskNow(actor, name, slug);
   }
 
@@ -332,10 +333,10 @@ export class BacklogActions {
   ): Promise<Outcome<Context>> {
     const who = this.support.person(actor);
     const backlog = await this.support.load(name, context);
-    await this.support.write(context, async (writers) => {
+    const change = await this.support.change(context, name, async (writers) => {
       await writers.saveBacklog({ ...backlog, paused });
       await this.support.record(writers, backlog.id as number, who, paused ? 'pause' : 'unpause', {}, context);
     });
-    return outcome(this.queries, name, context);
+    return outcome(this.queries, change, context);
   }
 }

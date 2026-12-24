@@ -5,6 +5,7 @@ import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { FigureReads } from '../../history/kept-figures/figure-reads';
 import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { FinalFiguresStore } from '../../history/figures/final-figures.store';
 import { EtaHistoryRepository } from '../../history/stats/eta-history.repository';
@@ -37,5 +38,6 @@ export function backlogQueriesOn(app: { get<T>(token: Type<T>): T }, clock: Cloc
     app.get(FigureReads),
     taskFiguresOn(app, clock),
     backlogSummariesOn(app),
+    app.get(RunDependencyRepository),
   );
 }

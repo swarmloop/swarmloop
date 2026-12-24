@@ -1,10 +1,12 @@
+import { BACKLOG_EVENTS_SHOWN } from '../../../contract/backlog/backlog';
 import { REASON, SKIPPED_NOTE } from '../../../contract/states/run-state';
 import { BACKLOG_PLANNER_ACTOR } from '../../../contract/states/state-words';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { storedState } from '../../../history/run-state';
 import { OPEN_ITEM_KINDS, openItems } from '../../../steps/shared/questions/open-items';
-import { backlogQueriesOn } from '../queries.spec-helpers';
+import { eventViewsOf } from '../view-rows';
 import { turnResult, withPlanner } from './planner-scenarios.spec-helpers';
 
 const task = (id: string, extra: object = {}) => ({
@@ -266,7 +268,7 @@ describe('planner scenarios: scripted turn results', () => {
       await harness.task(backlogId, milestoneId, 'going', { runKey: 'going-1', status: 'running' });
       await harness.run('going-1', { status: 'failed', reason: { code: 'loop-limit', message: 'loop-limit' } });
       await harness.turns.apply('alpha', 'turn-1', turnResult('Trying again.', { action: 'resume', run: 'going-1' }));
-      const shown = (await backlogQueriesOn(harness.app, harness.clock).view('alpha')).events;
+      const shown = eventViewsOf(await harness.app.get(BacklogRepository).events(backlogId, BACKLOG_EVENTS_SHOWN));
       const resumed = shown.find((event) => event.facts.action === 'resume run');
       expect(resumed?.facts).toEqual({
         action: 'resume run',

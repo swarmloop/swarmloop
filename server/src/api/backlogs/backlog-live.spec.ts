@@ -159,7 +159,7 @@ describe('BacklogLive', () => {
         );
         const [event] = await liveOf(harness).parts(batch);
 
-        const view = await harness.queries.view('shop');
+        const view = await harness.queries.view('shop', 'all');
         expect(event.items?.tasks.changed).toEqual(view.tasks.filter((row) => row.slug === 'one'));
         expect(event.summaries).toEqual(await harness.queries.summaryChange('shop'));
       }));
@@ -257,7 +257,7 @@ describe('BacklogLive', () => {
 
         expect(first.reads).toBe(2);
         expect(step.reads).toBe(0);
-        expect(step.event.items?.tasks.changed).toEqual((await harness.queries.view('shop')).tasks);
+        expect(step.event.items?.tasks.changed).toEqual((await harness.queries.view('shop', 'all')).tasks);
         expect(step.event.items?.tasks.changed[0].mergeRequests).toEqual(['https://host.example/web/1']);
       }));
 
@@ -272,9 +272,9 @@ describe('BacklogLive', () => {
         const sub = await built(harness, live, () => harness.documents.putDocument(subtask, 'merge_request', MERGE));
 
         expect(own.reads).toBe(1);
-        expect(own.event.items?.tasks.changed).toEqual((await harness.queries.view('shop')).tasks);
+        expect(own.event.items?.tasks.changed).toEqual((await harness.queries.view('shop', 'all')).tasks);
         expect(sub.reads).toBe(1);
-        expect(sub.event.items?.tasks.changed).toEqual((await harness.queries.view('shop')).tasks);
+        expect(sub.event.items?.tasks.changed).toEqual((await harness.queries.view('shop', 'all')).tasks);
       }));
 
     it("sends the line of a subtask whose step changed, with the order of the epic's lines, and none for the epic's own change", () =>
@@ -309,7 +309,7 @@ describe('BacklogLive', () => {
         const next = await built(harness, live, stepChange(harness, epic.key));
 
         expect(next.event.items?.tasks.changed[0].mergeRequests).toEqual(['https://host.example/web/1']);
-        expect(next.event.items?.tasks.changed).toEqual((await harness.queries.view('shop')).tasks);
+        expect(next.event.items?.tasks.changed).toEqual((await harness.queries.view('shop', 'all')).tasks);
       }));
 
     it('builds the row whole, merge requests read again, for a write to the task', () =>
@@ -324,7 +324,7 @@ describe('BacklogLive', () => {
         });
 
         expect(write.reads).toBe(1);
-        expect(write.event.items?.tasks.changed).toEqual((await harness.queries.view('shop')).tasks);
+        expect(write.event.items?.tasks.changed).toEqual((await harness.queries.view('shop', 'all')).tasks);
       }));
   });
 });

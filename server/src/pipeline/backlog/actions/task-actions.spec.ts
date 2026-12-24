@@ -161,14 +161,16 @@ describe('task actions', () => {
     it('sets them when a task is added and shows them under the task owner before a run', () =>
       withActions(async (harness) => {
         const mockup = await upload(harness, 'mockup.png');
-        const view = await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [mockup.id] })]);
+        const part = await harness.actions.addTasks('ada', 'shop', [task('one', { attachments: [mockup.id] })]);
         const [saved] = await tasksOf(harness);
         expect(saved.attachments).toEqual([mockup]);
         const owner = saved.attachmentsOwner as string;
         expect(owner).not.toBe(saved.key);
         expect(harness.files.names(owner)).toEqual(['mockup.png']);
         expect(harness.files.names(saved.key)).toEqual([]);
-        expect(view.tasks[0].attachments).toEqual([{ ...mockup, path: `/files/${owner}/attachments/mockup.png` }]);
+        expect(part.tasks.changed[0].attachments).toEqual([
+          { ...mockup, path: `/files/${owner}/attachments/mockup.png` },
+        ]);
       }));
 
     it('replaces the list on a change, keeps the ids it holds and removes the dropped files', () =>
@@ -219,7 +221,7 @@ describe('task actions', () => {
           'one has started: its run takes changes through its own planner',
         );
         expect(harness.files.names(record.attachmentsOwner as string)).toEqual(['a.png']);
-        const view = await harness.queries.view('shop');
+        const view = await harness.queries.view('shop', 'all');
         expect(view.tasks[0].attachments[0].path).toBe(`/files/${record.attachmentsOwner}/attachments/a.png`);
       }));
 
@@ -361,8 +363,8 @@ describe('task actions', () => {
   it('moves the revision of a task by each change and refuses a change or a delete that read an older one', () =>
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [task('one')]);
-      const view = await harness.actions.changeTask('ada', 'shop', 'one', { title: 'First', expectedRevision: 0 });
-      expect(view.tasks[0].revision).toBe(1);
+      const part = await harness.actions.changeTask('ada', 'shop', 'one', { title: 'First', expectedRevision: 0 });
+      expect(part.tasks.changed[0].revision).toBe(1);
 
       const stale = harness.actions.changeTask('ada', 'shop', 'one', { files: ['x.ts'], expectedRevision: 0 });
       await expect(stale).rejects.toThrow(ConflictException);
@@ -375,7 +377,7 @@ describe('task actions', () => {
       expect((await tasksOf(harness))[0]).toMatchObject({ title: 'First', files: ['one.ts'], revision: 1 });
 
       const second = await harness.actions.changeTask('ada', 'shop', 'one', { title: 'Second' });
-      expect(second.tasks[0].revision).toBe(2);
+      expect(second.tasks.changed[0].revision).toBe(2);
       await expect(
         harness.actions.changeTask('ada', 'shop', 'one', { title: 'Bad', expectedRevision: -1 }),
       ).rejects.toThrow(BadRequestException);
@@ -388,8 +390,19 @@ describe('task actions', () => {
     withActions(async (harness) => {
       await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
       await harness.actions.addTasks('ada', 'shop', [task('idea')]);
-      const view = await harness.actions.moveItem('ada', 'shop', 'idea', { milestone: 1 });
-      expect(view.tasks[0].revision).toBe(1);
+      const part = await harness.actions.moveItem('ada', 'shop', 'idea', { milestone: 1 });
+      expect(part.tasks.changed[0].revision).toBe(1);
+    }));
+
+  it('changing a task answers the part with its row, its milestones and the action event, and no other task', () =>
+    withActions(async (harness) => {
+      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.addTasks('ada', 'shop', [task('one', { milestone: 1 }), task('two', { milestone: 1 })]);
+      const part = await harness.actions.changeTask('ada', 'shop', 'one', { title: 'First' });
+      expect(part.tasks.changed.map((row) => [row.slug, row.title])).toEqual([['one', 'First']]);
+      expect(part.tasks.order).toEqual(['one', 'two']);
+      expect(part.milestones.changed.map((milestone) => milestone.number)).toEqual([1]);
+      expect(part.events.map((event) => [event.kind, event.facts.action])).toEqual([['action', 'change task']]);
     }));
 
   it('changes the position of a task and renumbers its group, in a milestone or among the items', () =>

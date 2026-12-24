@@ -133,7 +133,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -160,6 +159,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": true
               }
             ],
@@ -299,7 +299,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -321,6 +320,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -538,7 +538,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -565,6 +564,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": true
               }
             ],
@@ -742,7 +742,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -764,6 +763,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -866,7 +866,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -893,6 +892,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": true
               }
             ],
@@ -985,7 +985,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -1007,6 +1006,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -1109,7 +1109,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -1136,6 +1135,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": true
               }
             ],
@@ -1228,7 +1228,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -1250,6 +1249,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -1435,7 +1435,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -1462,6 +1461,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": true
               }
             ],
@@ -1601,7 +1601,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -1623,6 +1622,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -1725,7 +1725,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -1752,6 +1751,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": true
               }
             ],
@@ -1844,7 +1844,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -1866,6 +1865,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -1968,7 +1968,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -1995,6 +1994,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": true
               }
             ],
@@ -2373,7 +2373,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -2395,6 +2394,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -2852,7 +2852,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -2879,6 +2878,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": true
               }
             ],
@@ -3128,7 +3128,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/working.ts"],
                 "key": "PROJ-802",
                 "mergeRequests": [],
                 "merged": {},
@@ -3150,6 +3149,7 @@
                 "subtaskCounts": null,
                 "title": "Task working",
                 "usd": 0.42,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],

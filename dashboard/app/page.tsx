@@ -64,14 +64,14 @@ function BacklogProgress({
   pick: OverviewMilestonePick | null;
   block: OverviewBlock;
 }): ReactElement | null {
-  const { view, owner, login, onView } = useOverviewBacklog(backlog);
+  const { view, owner, login, onItems } = useOverviewBacklog(backlog, pick?.number ?? null);
   if (view === null) return null;
   return (
     <MilestoneProgress
       block={block}
       mergeMode={view.mergeMode}
       paused={view.paused}
-      actions={<MilestoneActions view={view} block={block} pick={pick} owner={owner} login={login} onView={onView} />}
+      actions={<MilestoneActions view={view} block={block} pick={pick} owner={owner} login={login} onItems={onItems} />}
     />
   );
 }

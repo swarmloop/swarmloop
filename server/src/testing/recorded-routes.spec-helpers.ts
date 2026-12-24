@@ -236,7 +236,7 @@ export async function readRecordedRoutes(
     await read(`overview.${range}`, `/overview?range=${range}&tz=${TZ}`);
   }
   await read('backlogs', '/backlogs');
-  await read('backlog', '/backlogs/swarmloop');
+  await read('backlog', '/backlogs/swarmloop?milestone=all');
   answers['backlog-page'] = await shownBacklog(reads, 'swarmloop');
   await read('runs.active', '/runs?part=active&q=');
   await read('runs.all', '/runs?part=all&q=');
@@ -452,7 +452,7 @@ export async function readFigureRoutes(app: TestApp): Promise<Record<string, unk
   await read('runs', '/runs?part=all&q=');
   await read('run.epic', `/runs/${EPIC}`);
   await read('run.subtask', `/runs/${REVIEWED_SUBTASK}`);
-  await read('backlog', `/backlogs/${BACKLOG}`);
+  await read('backlog', `/backlogs/${BACKLOG}?milestone=all`);
   answers['figures.backlog-page'] = await shownBacklog(reads, BACKLOG);
   return answers;
 }

@@ -1,7 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import type { BacklogView } from '../../../contract/backlog/backlog';
+import type { BacklogItemsPart } from '../../../contract/backlog/chat';
 import type { MoveMilestoneBody } from '../../../contract/commands/backlog-actions';
-import { BacklogActionSupport, type Milestone } from './action-support';
+import { BacklogActionSupport, outcome, type Milestone } from './action-support';
 import { BacklogQueries } from '../queries';
 import { orderByQueue } from '../scheduling/rules';
 import { TaskMoves } from './task-moves';
@@ -28,10 +28,10 @@ export class MilestoneMoves {
     name: string,
     number: number,
     body: MoveMilestoneBody,
-  ): Promise<BacklogView> {
+  ): Promise<BacklogItemsPart> {
     const { who, backlog } = await this.support.owned(actor, name);
     // Read, check and write in one transaction: an accept or a run that lands first is seen, never saved over.
-    await this.support.write(undefined, async (writers) => {
+    const change = await this.support.change(undefined, name, async (writers) => {
       const milestones = await writers.milestones(backlog.id as number);
       const milestone = this.support.milestone(milestones, number);
       if (milestone.status !== 'queued' && milestone.status !== 'proposed') {
@@ -61,7 +61,7 @@ export class MilestoneMoves {
         after: after === null ? 'first' : `M${after.number}`,
       });
     });
-    return this.queries.view(name);
+    return outcome<undefined>(this.queries, change);
   }
 
   /** The milestone it follows: null for the first place, else one of the same status that is not the milestone itself. */
