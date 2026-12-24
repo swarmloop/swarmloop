@@ -1,5 +1,7 @@
 import type { QuestionParts } from '../../../contract/api';
 import type { ReviewResult } from '../../../agent-result/definitions/review';
+import { isSubtask } from '../../../contract/steps/subtask';
+import type { RunEntity } from '../../../history/entities';
 
 /** A question that waits for a person: the text answers are matched on, and the same question in parts. */
 export interface StoredQuestion {
@@ -88,6 +90,11 @@ export function askedParts(
     askedAt,
     ...source,
   };
+}
+
+/** Who asks for a run: `subtask:<taskId>` for a subtask, whatever its step, else the step's name. */
+export function askerOf(run: Pick<RunEntity, 'key' | 'taskId' | 'parentRunId'>, step: string): string {
+  return isSubtask(run) ? `subtask:${run.taskId ?? run.key}` : step;
 }
 
 function collapsed(text: string): string {
