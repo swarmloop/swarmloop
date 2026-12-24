@@ -46,7 +46,6 @@ function stateOf(stored: StoredSession): SessionState {
     killReason: stored.killReason as KillReason | null,
     runtime: stored.runtime,
     model: stored.model,
-    ...(stored.usd === null ? {} : { usd: stored.usd }),
     ...(stored.resultName === null ? {} : { resultName: stored.resultName }),
   };
 }
@@ -78,7 +77,6 @@ export function sessionSlot(
         resumed: state.resumed,
         completed: state.completed,
         killReason: state.killReason,
-        usd: state.usd ?? null,
         resultName: state.resultName ?? null,
       }),
     drop: () => steps.dropSession(chatKey, home),

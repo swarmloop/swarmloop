@@ -5,7 +5,6 @@ import type { Subtask } from '../../../contract/steps/subtask';
 import type { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import type { CommandRepository } from '../../../history/commands/command.repository';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
-import type { FinalFiguresStore } from '../../../history/figures/final-figures.store';
 import type { ListedRun } from '../../../history/runs/reads/listed-runs';
 import type { PipelineService } from '../../../pipeline/pipeline.service';
 import { listPlans } from '../../run-view/list-state';
@@ -20,7 +19,6 @@ export interface AssemblyDeps {
   backlogs: BacklogRepository;
   pipeline: PipelineService;
   clock: Clock;
-  figures: FinalFiguresStore;
 }
 
 /** What is read from the database for one run, and the claim its state was worked out with. */
@@ -32,7 +30,7 @@ export interface KeptRun {
   plan: Subtask[] | undefined;
   own: OwnState;
   label: RunBacklog | undefined;
-  /** What the run cost: its kept spent_usd, or its stored figures once done. */
+  /** What the run cost: its kept spent_usd. */
   usd: number;
   claimed: boolean;
 }
@@ -72,14 +70,11 @@ export async function readParts(
     });
   }
 
-  const wantsFigures = parts.has('duration') || parts.has('figures');
-  const stored = wantsFigures ? await phases.time('figures', () => deps.figures.of(runs)) : undefined;
-
   if (parts.has('duration')) {
-    for (const run of runs) set(run, { durationMs: stored?.get(run.key)?.durationMs ?? run.activeMs });
+    for (const run of runs) set(run, { durationMs: run.activeMs });
   }
   if (parts.has('figures')) {
-    for (const run of runs) set(run, { usd: stored?.get(run.key)?.usd ?? run.spentUsd });
+    for (const run of runs) set(run, { usd: run.spentUsd });
   }
 
   if (parts.has('state') || parts.has('label')) {

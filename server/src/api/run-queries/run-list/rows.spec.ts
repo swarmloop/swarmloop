@@ -485,7 +485,7 @@ describe('RunListRows', () => {
           .line()
           .split(', ')
           .map((part) => part.replace(/ \d+ ms$/, ''));
-        expect(named).toEqual(['re-read', 'documents', 'figures', 'states', 'assemble']);
+        expect(named).toEqual(['re-read', 'documents', 'states', 'assemble']);
       }));
 
     it('returns a removed run and the parent row without it', () =>
@@ -562,7 +562,7 @@ describe('RunListRows', () => {
       expect(row(SEEDED.parent)).toHaveProperty('taskCounts');
     }));
 
-  it('reads the cost and time of an open run from its row, and those of a done run from its stored figures', () =>
+  it('reads the cost and time of every run from its row, a done run with an old stored final_figures too', () =>
     withApp(async (app) => {
       await seedRuns(app, 10);
       await backgroundWork.settled();
@@ -574,6 +574,16 @@ describe('RunListRows', () => {
       };
       const setRow = (key: string, usd: number, ms: number) =>
         data.query(`UPDATE runs SET spent_usd = $2, active_ms = $3 WHERE key = $1`, [key, usd, ms]);
+      const old = JSON.stringify({
+        usd: 40,
+        elapsedMs: 0,
+        durationMs: 41_000,
+        returns: 4,
+        mergeRequests: [],
+        steps: [],
+        waits: [],
+      });
+      await data.query(`UPDATE runs SET final_figures = $2 WHERE key = $1`, [SEEDED.done, old]);
       await setRow(SEEDED.plain, 1, 60_000);
       await setRow(SEEDED.done, 2, 5_000);
 
@@ -583,26 +593,18 @@ describe('RunListRows', () => {
       const reads = first.sources.join(' ');
       expect(reads).not.toContain('agent_exchanges');
       expect(reads).not.toContain('step_stats');
-      expect(await figuresOf(SEEDED.done)).toEqual({ usd: 0, durationMs: 0 });
+      expect(await figuresOf(SEEDED.done)).toEqual({ usd: 2, durationMs: 5_000 });
 
       await setRow(SEEDED.plain, 1.5, 90_000);
       await setRow(SEEDED.done, 3, 9_000);
       app.get(RunRepository).notify(SEEDED.plain);
       app.get(RunRepository).notify(SEEDED.done);
       expect(await figuresOf(SEEDED.plain)).toEqual({ usd: 1.5, durationMs: 90_000 });
-      expect(await figuresOf(SEEDED.done)).toEqual({ usd: 0, durationMs: 0 });
-    }));
+      expect(await figuresOf(SEEDED.done)).toEqual({ usd: 3, durationMs: 9_000 });
 
-  it('works out the figures of a done run that has none when it reads it', () =>
-    withApp(async (app) => {
-      await seedRuns(app, 10);
-      await backgroundWork.settled();
-      const rows = app.get(RunListRows);
-      await seedCall(app.get(AgentCallRepository), { runKey: SEEDED.done, usd: 2 });
-      await app.get(DataSource).query(`UPDATE runs SET final_figures = NULL WHERE key = $1`, [SEEDED.done]);
+      await data.query(`UPDATE runs SET final_figures = NULL WHERE key = $1`, [SEEDED.done]);
       app.get(RunRepository).notify(SEEDED.done);
-
-      expect((await rows.read()).view.runs.find((run) => run.key === SEEDED.done)?.usd).toBe(2);
+      expect(await figuresOf(SEEDED.done)).toEqual({ usd: 3, durationMs: 9_000 });
     }));
 
   it('keeps a list equal to a fresh build after changes, a new run, a removed run and a merged subtask', () =>

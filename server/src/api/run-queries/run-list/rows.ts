@@ -7,7 +7,6 @@ import { PhaseTimes } from '../../../core/output/phase-times';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { CommandRepository } from '../../../history/commands/command.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
-import { FinalFiguresStore } from '../../../history/figures/final-figures.store';
 import type { ListedRun } from '../../../history/runs/reads/listed-runs';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { runOver } from '../../../history/runs/reads/run-over';
@@ -56,7 +55,6 @@ export class RunListRows implements OnModuleDestroy {
     backlogs: BacklogRepository,
     private readonly pipeline: PipelineService,
     private readonly clock: Clock,
-    figures: FinalFiguresStore,
     @Optional() private readonly live?: LiveHub,
   ) {
     this.assembly = new RowAssembly({
@@ -65,7 +63,6 @@ export class RunListRows implements OnModuleDestroy {
       backlogs,
       pipeline,
       clock,
-      figures,
     });
   }
 

@@ -53,8 +53,8 @@ describe('the session slot', () => {
 
   it('saves a session with its runtime and model and reads it back', async () => {
     const slot = sessionSlot(memoryAgentSteps(), { ...place, runtime: 'cursor' });
-    await slot.save({ ...CHAT, model: 'm', usd: 1.5, resultName: 'plan' });
-    expect(await slot.read()).toEqual({ ...CHAT, runtime: 'cursor', model: 'm', usd: 1.5, resultName: 'plan' });
+    await slot.save({ ...CHAT, model: 'm', resultName: 'plan' });
+    expect(await slot.read()).toEqual({ ...CHAT, runtime: 'cursor', model: 'm', resultName: 'plan' });
   });
 
   it('reads a session saved before the agent named its chat as no chat to resume', async () => {
