@@ -85,6 +85,19 @@ On the board of a backlog, each milestone header shows its **Cost** in whole dol
 Hover it to see the two parts: `tasks`, what the milestone's tasks spent, and `planner`, what the backlog planner's turns about it spent.
 Each task row shows its own cost and time.
 
+## Checks and CI report
+
+The server tells a backlog's planner how long the checks and the CI of each repository take and what they lose.
+The planner gets it as a `checks-report` event, once for each repository, when the checks and CI of its last 20 finished runs have become twice as slow as their lowest median since the last tuning task merged.
+No report is sent for a repository with fewer than 20 finished runs, or while a task that tunes its checks is open.
+The report holds the median minutes a run spends in checks and in CI, then each check and each CI job, ordered by the hours it costs.
+A check shows how often it ran, its median and longest minutes, its wait for a place, the cores it holds and uses, the returns it caused and its passes after a failure.
+A CI job shows its median and longest minutes, its set-up and its own minutes, its wait for a runner, the returns it caused and its passes on a re-run, and the report names the job that ends last.
+It also gives the same figures of the report before it, and the tuning task merged between the two.
+The planner reads the first lines of the report in the event, with how many lines are left out, and the whole report as `<repository>-checks-report.md` in the turn's files.
+The run of a tuning task gets the whole log of the CI job that ends last as `ci-last-job.txt`, and the whole output of the check that costs most as `costliest-check.txt`.
+It starts without a file whose read fails.
+
 ## Slow lines
 
 The server says in its log when it was slow, so a slow dashboard can be traced to the work that caused it.

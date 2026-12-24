@@ -26,6 +26,7 @@ import { BacklogActions } from '../pipeline/backlog/actions/actions';
 import { BacklogScheduler } from '../pipeline/backlog/scheduling/scheduler';
 import { RepositoryHost } from '../steps/shared/git-work/repository-host';
 import { BacklogStartPort } from '../pipeline/backlog/scheduling/start-port';
+import { TuningLogs } from '../pipeline/backlog/checks-report/tuning-logs';
 import type { RunEntity } from '../history/entities';
 import { putStamped } from '../steps/shared/visits/gate.spec-helpers';
 import { SubtaskOps } from '../steps/shared/subtasks/subtask-ops';
@@ -357,6 +358,7 @@ function wireBacklog(harness: FlowHarness): void {
     app.get(AttachmentStore),
     app.get(Clock),
     app.get(RepositoryHost),
+    app.get(TuningLogs),
   ).onModuleInit();
   const registry = app.get(CodeHostRegistry);
   jest.spyOn(registry, 'forRun').mockReturnValue(registry.forRun(null));

@@ -30,6 +30,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   That re-run is the one re-run of a failed CI job: it goes through the same re-run as an outage (`steps/shared/ci-outage`), without its pauses.
   It runs once per commit and failed jobs, read from the latest failed pipeline log (`pipeline_log`, with each job's pipeline id): a new commit or other failed jobs run once more.
   A pass is recorded flaky by the one flaky recorder, and the run goes on.
+  Each job of a finished CI is kept with the run (`ci_jobs`): its name, result and minutes, its wait for a runner, its start and end, and the minutes of each of its steps where the host lists steps, set-up steps apart from the job's own.
+  Both code host adapters fill them, and the checks report of the repository reads them.
   A second failure returns the run to implement with the trace, as below.
   A Resume by a person or a planner of a run whose last CI run failed starts that run's failed jobs again on the same commit, instead of reading the old result.
   A machine wake (a timer, the reconciler, a relaunch) is an automatic visit and keeps the once-per-commit rule above.
