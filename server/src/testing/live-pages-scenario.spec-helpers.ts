@@ -206,7 +206,7 @@ export async function buildScenario(app: TestApp): Promise<Scenario> {
   };
 }
 
-async function send<T>(app: TestApp, method: string, path: string, body?: unknown): Promise<T> {
+export async function send<T>(app: TestApp, method: string, path: string, body?: unknown): Promise<T> {
   const response = await fetch(`${app.url}${path}`, {
     method,
     headers: { ...app.auth, 'content-type': 'application/json' },

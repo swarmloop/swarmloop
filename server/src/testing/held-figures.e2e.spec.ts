@@ -5,15 +5,17 @@ import type { BacklogFiguresView } from '../contract/backlog/figures';
 import type { ViewPart } from '../contract/views/live';
 import { applyViewPart } from '../contract/views/live-parts';
 import type { StatsView } from '../contract/views/stats';
+import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
+import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { repositoryVisit } from '../history/repository.spec-helpers';
 import { Reconciler } from '../pipeline/reconciler/reconciler';
-import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { buildFigureHistory, FEW } from './figure-history.spec-helpers';
 import { askOverview, askStats, connect, fakeBatchTimer, newSocket, pass, watch } from './live-clients.spec-helpers';
-import { BACKLOG, FAILED_RUN, RUNNING_RUN, stepSubtask, type Scenario } from './live-pages-scenario.spec-helpers';
+import { BACKLOG, DONE_RUN, FAILED_RUN, send, stepSubtask, type Scenario } from './live-pages-scenario.spec-helpers';
 import { fakeHour } from './page-load.spec-helpers';
+import { moveTo } from './recorded-routes.spec-helpers';
 import { RouteReads } from './route-reads.spec-helpers';
 import { createTestApp, type TestApp } from './test-app';
 
@@ -21,7 +23,6 @@ import { createTestApp, type TestApp } from './test-app';
 const VIEWERS = [-60, -345];
 const RANGES: OverviewRange[] = ['day', 'week', '30d', 'all'];
 const STATS_DAYS = [0, 7];
-const DELETED_RUN = 'PROJ-801';
 /** The steps a run change moves the subtask through, so each one is a change the open watches answer. */
 const STEPS = ['checks', 'code-review', 'research', 'plan'];
 
@@ -73,10 +74,6 @@ class LiveViews {
   }
 }
 
-function moveTo(app: TestApp, iso: string): void {
-  app.clock.advance(Date.parse(iso) - app.clock.now());
-}
-
 describe('the live figures equal those of a server just started on the same database', () => {
   let app: TestApp;
   let scenario: Scenario;
@@ -112,8 +109,14 @@ describe('the live figures equal those of a server just started on the same data
     await app.settled();
   }
 
-  /** Everything the open watches hold now: a write that changes a figure changes it. */
-  const everything = (): string => JSON.stringify([...live.views]);
+  /** The first viewer's Overview of every range without its running list, which moves whenever a run does: what a figure moves. */
+  const figures = (): string =>
+    JSON.stringify(
+      RANGES.map((range) => {
+        const { running: _running, ...rest } = live.views.get(`/overview?range=${range}&tz=${VIEWERS[0]}`) ?? {};
+        return rest;
+      }),
+    );
 
   /** The live views against those of the app started again on the same database at the same instant. */
   async function expectFresh(): Promise<void> {
@@ -131,21 +134,26 @@ describe('the live figures equal those of a server just started on the same data
     for (const [path, view] of held) expect({ path, view }).toEqual({ path, view: await reads.json(path) });
   }
 
-  async function send(method: string, path: string, body?: unknown): Promise<void> {
-    const response = await fetch(`${app.url}${path}`, {
-      method,
-      headers: { ...app.auth, 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}: ${await response.text()}`);
-  }
-
-  /** A visit of the running task's run that ended at `finishedAt`. */
+  /**
+   * A visit of the failed task's run that ended at `finishedAt`. Not of the running run: a stored estimate is worked out when a
+   * run enters a step, so a boot works out again what a visit alone leaves, and the running list of the app that stands differs.
+   */
   async function visitEnded(startedAt: string, finishedAt: string): Promise<void> {
-    const run = (await app.app.get(RunRepository).findRun(RUNNING_RUN))!;
-    await app.app
-      .get(VisitRepository)
-      .finishVisit(run, { ...repositoryVisit(), step: 'implement', usd: 0.5, startedAt, finishedAt, document: null });
+    const run = (await app.app.get(RunRepository).findRun(FAILED_RUN))!;
+    // The visit's spend is the calls it links: the call is logged first, as a launch logs it.
+    const callIds = [
+      await seedCall(app.app.get(AgentCallRepository), { runKey: FAILED_RUN, usd: 0.5, input: 100, output: 10 }),
+    ];
+    await app.app.get(VisitRepository).finishVisit(run, {
+      ...repositoryVisit(),
+      step: 'implement',
+      usd: 0.5,
+      callIds,
+      startedAt,
+      finishedAt,
+      durationMs: Date.parse(finishedAt) - Date.parse(startedAt),
+      document: null,
+    });
     await changed();
   }
 
@@ -156,33 +164,28 @@ describe('the live figures equal those of a server just started on the same data
   it('holds them after a visit that ends after midnight', async () => {
     moveTo(app, '2026-12-03T22:50:00.000Z');
     await answerAgain();
-    const before = everything();
 
     moveTo(app, '2026-12-03T23:00:05.000Z');
+    await answerAgain();
+    const before = figures();
     await visitEnded('2026-12-03T22:50:00.000Z', new Date(app.clock.now()).toISOString());
 
-    expect(everything()).not.toEqual(before);
+    expect(figures()).not.toEqual(before);
     await expectFresh();
   });
 
   it('holds them after a run is taken back', async () => {
     moveTo(app, '2026-12-03T12:00:00.000Z');
     await answerAgain();
-    const before = everything();
+    const before = figures();
 
-    // A run resumes with the plan its requirements hold, as one that planned before it failed does.
-    const failed = (await app.app.get(RunRepository).findRun(FAILED_RUN))!;
-    await app.app
-      .get(DocumentRepository)
-      .putDocument(
-        failed,
-        'requirements',
-        JSON.stringify({ prompt: 'x', plan: { items: ['x'], decision: 'approve' } }),
-      );
-    await send('POST', `/runs/${FAILED_RUN}/resume`, {});
+    // The merge of a run is taken back from the day it counted in, as a run that is opened again takes it back.
+    const runs = app.app.get(RunRepository);
+    const merged = (await runs.findRun(DONE_RUN))!;
+    await runs.release(merged, { status: 'running', currentStep: merged.currentStep });
     await changed();
 
-    expect(everything()).not.toEqual(before);
+    expect(figures()).not.toEqual(before);
     await expectFresh();
   });
 
@@ -190,7 +193,7 @@ describe('the live figures equal those of a server just started on the same data
     moveTo(app, '2026-12-03T12:00:00.000Z');
     await answerAgain();
 
-    await send('PATCH', `/backlogs/${BACKLOG}/items/idea`, { milestone: 2 });
+    await send(app, 'PATCH', `/backlogs/${BACKLOG}/items/idea`, { milestone: 2 });
     await changed();
 
     await expectFresh();
@@ -199,12 +202,12 @@ describe('the live figures equal those of a server just started on the same data
   it('holds them after a run is deleted', async () => {
     moveTo(app, '2026-12-03T12:00:00.000Z');
     await answerAgain();
-    const before = everything();
+    const before = figures();
 
-    await send('DELETE', `/runs/${DELETED_RUN}`);
+    await send(app, 'DELETE', `/runs/${DONE_RUN}`);
     await changed();
 
-    expect(everything()).not.toEqual(before);
+    expect(figures()).not.toEqual(before);
     await expectFresh();
   });
 
@@ -221,11 +224,11 @@ describe('the live figures equal those of a server just started on the same data
   it('holds them for two viewers whose midnights are hours apart', async () => {
     moveTo(app, '2026-12-03T20:00:00.000Z');
     await answerAgain();
-    const before = everything();
+    const before = figures();
 
     await visitEnded('2026-12-03T17:50:00.000Z', '2026-12-03T18:00:00.000Z');
 
-    expect(everything()).not.toEqual(before);
+    expect(figures()).not.toEqual(before);
     await expectFresh();
   });
 });

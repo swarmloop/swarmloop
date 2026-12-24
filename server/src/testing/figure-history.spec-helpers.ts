@@ -1,10 +1,7 @@
 import { DataSource, type EntityManager } from 'typeorm';
-import { renderProjects } from '../config/agents/checkout-path';
 import { addToQuarter, NO_SPLIT } from '../history/kept-figures/figure-writes';
-import { RunRepository } from '../history/runs/run.repository';
-import { writeRunState } from '../history/run-state';
-import { LiveHub } from '../live/live.hub';
 import { buildScenario, type Scenario } from './live-pages-scenario.spec-helpers';
+import { insertTask, storedQuietly } from './stored-tasks.spec-helpers';
 import type { TestApp } from './test-app';
 
 /** The instant the history is built at: its own day is today, so every seeded day and the scenario's runs are past ones. */
@@ -19,9 +16,6 @@ export interface FigureHistory {
 export const FEW: FigureHistory = { tasks: 20, days: 10 };
 export const MANY: FigureHistory = { tasks: 400, days: 100 };
 
-/** When the added tasks merged: before FIGURE_DAY. */
-const MERGED_AT = '2026-11-30T10:00:00Z';
-const SHIPPED = { merged: { demo: { sha: 'abc', by: 'person', at: MERGED_AT, url: 'https://host.example/pull/1' } } };
 const DAY_MS = 24 * 3_600_000;
 /** The first run key of the tasks the history adds to the scenario's own. */
 const FIRST_KEY = 1000;
@@ -30,34 +24,20 @@ const SCENARIO_TASKS = 5;
 /** The hours of the quarters a day holds. */
 const HOURS = [8, 12, 16];
 
-/** A task is its run's row: this one is done and merged, as a shipped task of the accepted milestone is, with no flow of its own. */
-async function addMergedTask(app: TestApp, scenario: Scenario, at: number): Promise<void> {
-  const runs = app.app.get(RunRepository);
-  const slug = `merged-${at}`;
-  const run = Object.assign(runs.newWaitingRun(`PROJ-${FIRST_KEY + at}`, null, 'test-admin'), {
-    backlogId: scenario.backlogId,
-    milestoneId: scenario.acceptedMilestoneId,
-    taskId: slug,
-    position: 2 + at,
-    title: `Task ${slug}`,
-    prompt: `Do ${slug}`,
-    projects: renderProjects(['demo']),
-    files: JSON.stringify([`src/${slug}.ts`]),
-    taskStatus: 'merged',
-    merged: JSON.stringify({ demo: 'abc' }),
-  });
-  writeRunState(run, { status: 'done', currentStep: 'done', doneAt: MERGED_AT, merge: SHIPPED });
-  await runs.insertRun(run);
-}
-
-/** The tasks the accepted milestone is short of, stored before any page opens: the dashboard is not told of each row. */
+/** The tasks the accepted milestone is short of: each is a stored, merged task. */
 async function addMergedTasks(app: TestApp, scenario: Scenario, count: number): Promise<void> {
-  const quiet = jest.spyOn(app.app.get(LiveHub), 'changed').mockImplementation(() => undefined);
-  try {
-    for (let at = 0; at < count; at += 1) await addMergedTask(app, scenario, at);
-  } finally {
-    quiet.mockRestore();
-  }
+  await storedQuietly(app, async () => {
+    for (let at = 0; at < count; at += 1) {
+      await insertTask(app, {
+        backlogId: scenario.backlogId,
+        milestoneId: scenario.acceptedMilestoneId,
+        slug: `merged-${at}`,
+        key: `PROJ-${FIRST_KEY + at}`,
+        position: 2 + at,
+        kind: 'merged',
+      });
+    }
+  });
 }
 
 /** The quarter rows of one past day, written in the caller's transaction as the writers of a visit and a merge write them. */
