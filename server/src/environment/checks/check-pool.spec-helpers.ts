@@ -5,6 +5,7 @@ import { join } from 'path';
 import { PassThrough } from 'stream';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { CheckCommandEntity, RunEntity } from '../../history/entities';
+import type { SampleDraft } from '../../history/visits/visit';
 import type { ContainerGate } from '../../sandbox/containers/container-gate';
 import { heldSpawn } from '../../sandbox/containers/container-gate.spec-helpers';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
@@ -22,14 +23,19 @@ const GB = 1024 ** 3;
 /**
  * The real sandbox hold code on a docker fake: 8 CPUs, and a renderer at its address on the render network that starts on
  * all of them. `written` lists every cpuset the renderer was given, `current()` is the one it runs on, and `changed()`
- * resolves at the next write.
+ * resolves at the next write. `docker stats` lists the renderer at 150% CPU, and `statsAnswered` resolves at its first answer.
  */
 export async function rendererSandbox() {
   const sandbox = new SandboxService(new AppConfig(testEnv({ RESERVE_MEMORY_GB: 1 })));
   const written: string[] = [];
   const waiting: (() => void)[] = [];
+  let statsAnswered: () => void = () => undefined;
   sandbox.useDocker(async (args) => {
     if (args[0] === 'info') return `8 ${3 * GB}`;
+    if (args[0] === 'stats') {
+      statsAnswered();
+      return 'swarmloop-renderer-1 150.00% 300MiB / 2GiB';
+    }
     if (args[0] === 'network') {
       return JSON.stringify({ rendererid: { Name: 'swarmloop-renderer-1', IPv4Address: '198.19.0.3/24' } });
     }
@@ -41,6 +47,7 @@ export async function rendererSandbox() {
   return {
     sandbox,
     written,
+    statsAnswered: new Promise<void>((resolve) => (statsAnswered = resolve)),
     current: () => written.at(-1) ?? '0-7',
     changed: () => new Promise<void>((resolve) => waiting.push(resolve)),
   };
@@ -63,6 +70,8 @@ export function setup(options: {
   readCores?: () => Promise<{ cpus: number } | undefined>;
   /** Holds the cores of a browser check's browser, as the sandbox does. */
   holdCores?: (cores: number[]) => Promise<() => Promise<void>>;
+  /** Samples the renderer while a browser check holds cores, as the environment does. */
+  sampleRenderer?: (samples: SampleDraft[], commandIndex: number) => Promise<() => void>;
   /** Keeps a command running until it resolves, so a spec orders which place frees first. */
   holdClose?: (launch: SandboxLaunch) => Promise<void> | undefined;
   /** Runs a browser check, as the environment does with the renderer. */
@@ -126,6 +135,7 @@ export function setup(options: {
     checksParallel: () => limit.value,
     readCores: options.readCores,
     holdCores: options.holdCores,
+    sampleRenderer: options.sampleRenderer,
     halted: options.stopped,
     clock,
     documents,
@@ -146,6 +156,7 @@ export function setup(options: {
       key,
       step: 'checks',
       mounts: [],
+      samples: [],
       runtime: 'codex' as const,
     }) as EnvironmentInput;
   const input = inputOf('r1');

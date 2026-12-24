@@ -75,12 +75,14 @@ export interface VisitDraft {
   checkedCommits?: Record<string, string>;
 }
 
-export function summarizeSamples(samples: SampleDraft[]): {
+/** The visit's CPU and memory figures. The renderer's samples are stored with the visit but are not part of them. */
+export function summarizeSamples(allSamples: SampleDraft[]): {
   cpuAvg: number;
   cpuPeak: number;
   memAvg: number;
   memPeak: number;
 } {
+  const samples = allSamples.filter((sample) => !isRendererSample(sample.source));
   if (samples.length === 0) {
     return { cpuAvg: 0, cpuPeak: 0, memAvg: 0, memPeak: 0 };
   }

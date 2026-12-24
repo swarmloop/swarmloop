@@ -105,6 +105,11 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
     return this.limits.holdCores(cores);
   }
 
+  /** The name of the renderer container that `stats` reads, or undefined outside compose. */
+  rendererContainer(): Promise<string | undefined> {
+    return this.limits.rendererContainer();
+  }
+
   /** The egress proxy all sandboxes go out through. SANDBOX_EGRESS=open turns it off. */
   egress(): Egress | null {
     if (egressMode(rawEnv().SANDBOX_EGRESS) === 'open') {
