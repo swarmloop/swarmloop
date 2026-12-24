@@ -1,7 +1,7 @@
 import Joi from 'joi';
 import { parseAllow } from '../../auth/guard/allow-list';
 import { EFFORTS } from '../../contract/steps/effort';
-import { IssueTrackerRegistry } from '../../integrations/issue-tracker/issue-tracker.registry';
+import { issueTrackerAdapters } from '../../integrations/issue-tracker/issue-tracker.registry';
 import { names } from '../../integrations/requirements-source/requirements-source.registry';
 
 /** The env keys of the code hosts' base urls and server tokens. */
@@ -52,7 +52,7 @@ function mainAgents(): Joi.StringSchema {
 
 export const envSchema = Joi.object({
   REQUIREMENTS_VIA: Joi.string().valid(...names),
-  ISSUE_TRACKER: Joi.string().valid(...IssueTrackerRegistry.names),
+  ISSUE_TRACKER: Joi.string().valid(...issueTrackerAdapters().map((adapter) => adapter.name)),
   ...optionalStrings(ISSUE_TRACKER_ENV_KEYS),
   GITLAB_BASE_URL: Joi.string().allow(''),
   GITLAB_TOKEN: Joi.string().allow(''),

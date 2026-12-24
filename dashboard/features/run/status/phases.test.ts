@@ -5,7 +5,6 @@ import {
   expandReviewPhases,
   keepOpenReviews,
   liveLogStep,
-  markReviewFinished,
   markReviewLive,
   phaseOf,
   replaySelection,
@@ -36,7 +35,7 @@ void describe('liveLogStep', () => {
     assert.equal(pipelineStepOf('code-review-quality'), 'code-review');
     assert.equal(pipelineStepOf('implement'), 'implement');
     const expanded = expandReviewPhases([
-      { phase: 'code review', steps: [{ name: 'code-review', status: 'running', current: false }] },
+      { phase: 'code review', steps: [{ name: 'code-review', status: 'idle', current: false }] },
     ]);
     assert.deepEqual(
       expanded[0]?.steps.map((step) => step.name),
@@ -44,27 +43,14 @@ void describe('liveLogStep', () => {
     );
     const locked = replaySelection([...PHASES], [...PHASES], 'code-review-code');
     assert.equal(locked.locked.includes('code-review'), true);
-    const marked = markReviewFinished(expanded, 'code-review-code', 'waiting');
-    assert.equal(marked[0]?.steps.find((step) => step.name === 'code-review-code')?.status, 'waiting');
-    const passed = markReviewFinished(marked, 'code-review-code', 'done');
-    assert.equal(passed[0]?.steps.find((step) => step.name === 'code-review-code')?.status, 'done');
-    assert.equal(marked[0]?.steps.find((step) => step.name === 'code-review-behavior')?.status, 'running');
-    const live = markReviewLive(marked, 'code-review-code');
+    const live = markReviewLive(expanded, 'code-review-code');
     assert.equal(live[0]?.steps.find((step) => step.name === 'code-review-code')?.status, 'running');
-    assert.equal(live[0]?.steps.find((step) => step.name === 'code-review-behavior')?.status, 'running');
+    assert.equal(live[0]?.steps.find((step) => step.name === 'code-review-behavior')?.status, 'idle');
     const retired = keepOpenReviews(
       [{ phase: 'code review', steps: [{ name: 'code-review-security', status: 'idle', current: false }] }],
       new Set(['code-review-security']),
     );
     assert.equal(retired[0]?.steps[0]?.status, 'running', 'a retired reviewer of an old run is still a reviewer chip');
-    const failed = markReviewFinished(
-      [{ phase: 'code review', steps: [{ name: 'code-review-security', status: 'failed', current: false }] }],
-      'code-review-security',
-      'done',
-    );
-    assert.equal(failed[0]?.steps[0]?.status, 'done');
-    const kept = markReviewFinished(failed, 'code-review-security', 'failed');
-    assert.equal(kept[0]?.steps[0]?.status, 'done');
   });
 
   void it('treats an open reviewer that will run again like an idle one', () => {
@@ -82,7 +68,7 @@ void describe('liveLogStep', () => {
     assert.equal(steps[1]?.status, 'again');
   });
 
-  void it('keeps open review chips running when a snapshot says idle or failed', () => {
+  void it('keeps open review chips running when a snapshot says idle, and leaves a failed one failed', () => {
     assert.equal(reviewChipName('code-review-report'), 'code-review');
     assert.equal(reviewChipName('code-review-quality'), 'code-review-quality');
     const snapshot = [
@@ -114,16 +100,16 @@ void describe('liveLogStep', () => {
       steps.find((step) => step.name === 'code-review-security'),
       {
         name: 'code-review-security',
-        status: 'running',
-        current: true,
+        status: 'failed',
+        current: false,
         attempts: 1,
       },
     );
     assert.equal(steps.find((step) => step.name === 'code-review-requirements')?.status, 'done');
     assert.equal(steps.find((step) => step.name === 'code-review-regressions')?.status, 'waiting');
     assert.equal(steps.find((step) => step.name === 'code-review-performance')?.status, 'idle');
-    assert.equal(steps.find((step) => step.name === 'code-review')?.status, 'running');
-    assert.equal(steps.find((step) => step.name === 'code-review')?.current, true);
+    assert.equal(steps.find((step) => step.name === 'code-review')?.status, 'failed');
+    assert.equal(steps.find((step) => step.name === 'code-review')?.current, false);
     assert.equal(steps.find((step) => step.name === 'code-review')?.attempts, 3);
     assert.equal(steps.find((step) => step.name === 'implement')?.status, 'idle');
   });

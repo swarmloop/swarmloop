@@ -1,6 +1,5 @@
 import 'reflect-metadata';
 import { storeRun } from '../../testing/store-run.spec-helpers';
-import { checkedSections, resultAnswer } from '../../testing/result-answer';
 
 import { mkdtemp } from 'fs/promises';
 
@@ -17,15 +16,10 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import { RunQueriesService } from './run-queries.service';
 
 import { loggedCall, save, visit } from '../../testing/runs.spec-helpers';
-import { countLaunches, seededBoot, storeLaunch } from '../runs-boot.spec-helpers';
+import { countLaunches, seededBoot, storeLaunch, storeReviewerVisit } from '../runs-boot.spec-helpers';
 
-/** What a reviewer's agent says to end its review. */
-function reviewLog(decision: 'ok' | 'return'): string {
-  return resultAnswer('notes', { decision, review: 'notes', summary: ['notes'], ...checkedSections('code') });
-}
-
-/** An agent that decided: it said its answer and its process ended. */
-const decided = (decision: 'ok' | 'return') => ({ launched: true, ended: true, said: [reviewLog(decision)] });
+/** An agent whose process ended: its decision is what its visit stores, which a test stores apart. */
+const ended = { launched: true, ended: true };
 
 describe('runs api', () => {
   it('gives the page of a planned run only whether it is planned, and the page of an epic no decisions', async () => {
@@ -138,11 +132,12 @@ describe('runs api', () => {
       await countLaunches(app, 'proj-29', 'code-review-requirements', 2);
       const killed = (await app.get(RunQueriesService).flow('proj-29')).phases.flatMap((phase) => phase.steps);
       expect(killed.find((step) => step.name === 'code-review-requirements')?.attempts).toBe(1);
-      expect(killed.find((step) => step.name === 'code-review-requirements')?.status).toBe('failed');
+      expect(killed.find((step) => step.name === 'code-review-requirements')?.status).toBe('running');
       await storeLaunch(app, run, requirements, { relaunched: true });
       const again = (await app.get(RunQueriesService).flow('proj-29')).phases.flatMap((phase) => phase.steps);
       expect(again.find((step) => step.name === 'code-review-requirements')?.status).toBe('running');
-      await storeLaunch(app, run, requirements, { said: [reviewLog('ok')], ended: true });
+      await storeLaunch(app, run, requirements, { ended: true });
+      await storeReviewerVisit(app, 'proj-29', requirements, 'ok');
       await countLaunches(app, 'proj-29', 'code-review-requirements', 3);
       const decided = (await app.get(RunQueriesService).flow('proj-29')).phases.flatMap((phase) => phase.steps);
       expect(decided.find((step) => step.name === 'code-review-requirements')?.attempts).toBe(1);
@@ -182,9 +177,11 @@ describe('runs api', () => {
       run.stepStartedAt = round2;
       await storeRun(runRepository, run);
       // Round 2 stores its events under the run's new attempt. Quality and security have stored nothing in it yet.
-      await storeLaunch(app, run, 'code-review-requirements', decided('ok'));
+      await storeLaunch(app, run, 'code-review-requirements', ended);
+      await storeReviewerVisit(app, 'proj-round', 'code-review-requirements', 'ok');
       await storeLaunch(app, run, 'code-review-regressions', { launched: true, said: ['thinking'] });
-      await storeLaunch(app, run, 'code-review-performance', decided('return'));
+      await storeLaunch(app, run, 'code-review-performance', ended);
+      await storeReviewerVisit(app, 'proj-round', 'code-review-performance', 'return');
       const runs = app.get(RunQueriesService);
       const chips = async () =>
         (await runs.flow('proj-round')).phases.find((phase) => phase.phase === 'code-review')?.steps ?? [];
@@ -205,7 +202,7 @@ describe('runs api', () => {
       run.status = 'waiting';
       await storeRun(runRepository, run);
       const held = await chips();
-      expect(at(held, 'code-review-requirements')?.attempts).toBe(1);
+      expect(at(held, 'code-review-requirements')?.attempts).toBe(2);
       expect(at(held, 'code-review-requirements')?.status).toBe('done');
       expect(at(held, 'code-review-quality')?.attempts).toBe(1);
       expect(at(held, 'code-review-quality')?.status).toBe('returned');
@@ -213,20 +210,19 @@ describe('runs api', () => {
       expect(at(held, 'code-review-regressions')?.status).toBe('done');
       expect(at(held, 'code-review-security')?.attempts).toBe(1);
       expect(at(held, 'code-review-security')?.status).toBe('returned');
-      expect(at(held, 'code-review-performance')?.attempts).toBe(1);
-      expect(at(held, 'code-review-performance')?.status).toBe('done');
+      expect(at(held, 'code-review-performance')?.attempts).toBe(2);
+      expect(at(held, 'code-review-performance')?.status).toBe('returned');
       expect(at(held, 'code-review')?.status).toBe('returned');
 
       run.status = 'running';
       run.currentStep = 'code-review';
       run.stepStartedAt = round2;
       await storeRun(runRepository, run);
+      // Requirements and performance stored their round 2 visits as they ended; the others store theirs now.
       const next = [
-        ['requirements', 'return', 'waiting'],
         ['quality', 'ok', 'done'],
         ['regressions', 'return', 'waiting'],
         ['security', 'ok', 'done'],
-        ['performance', 'ok', 'done'],
       ] as const;
       for (const [name, decision, status] of next) {
         await visits.finishVisit(run, {
@@ -237,7 +233,7 @@ describe('runs api', () => {
       await storeLaunch(app, run, 'code-review-report', { launched: true, said: ['thinking'] });
       const saved = await chips();
       expect(at(saved, 'code-review-requirements')?.attempts).toBe(2);
-      expect(at(saved, 'code-review-requirements')?.status).toBe('returned');
+      expect(at(saved, 'code-review-requirements')?.status).toBe('done');
       expect(at(saved, 'code-review-quality')?.attempts).toBe(2);
       expect(at(saved, 'code-review-quality')?.status).toBe('done');
       expect(at(saved, 'code-review-regressions')?.attempts).toBe(2);
@@ -245,7 +241,7 @@ describe('runs api', () => {
       expect(at(saved, 'code-review-security')?.attempts).toBe(2);
       expect(at(saved, 'code-review-security')?.status).toBe('done');
       expect(at(saved, 'code-review-performance')?.attempts).toBe(2);
-      expect(at(saved, 'code-review-performance')?.status).toBe('done');
+      expect(at(saved, 'code-review-performance')?.status).toBe('returned');
     } finally {
       await app.close();
     }
@@ -274,7 +270,7 @@ describe('runs api', () => {
           .flatMap((phase) => phase.steps)
           .find((step) => step.name === 'code-review-requirements');
       expect((await chip())?.attempts).toBe(2);
-      expect((await chip())?.status).toBe('failed');
+      expect((await chip())?.status).toBe('running');
       await storeLaunch(app, run, requirements, { relaunched: true });
       expect((await chip())?.attempts).toBe(2);
       expect((await chip())?.status).toBe('running');
@@ -288,7 +284,8 @@ describe('runs api', () => {
     const app = await seededBoot(root);
     try {
       const run = await save(app.get(RunRepository), 'proj-23', 'code-review', 'failed');
-      await storeLaunch(app, run, 'code-review-code', decided('return'));
+      await storeLaunch(app, run, 'code-review-code', ended);
+      await storeReviewerVisit(app, 'proj-23', 'code-review-code', 'return');
       const chips =
         (await app.get(RunQueriesService).flow('proj-23')).phases.find((phase) => phase.phase === 'code-review')
           ?.steps ?? [];
