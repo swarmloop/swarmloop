@@ -1,4 +1,5 @@
 import type { RunEntity } from '../../../history/entities';
+import type { RunRow } from '../../../history/runs/reads/listed-runs';
 import type { RunDependencyRepository } from '../../../history/runs/dependencies/run-dependency.repository';
 import type { RunRepository } from '../../../history/runs/run.repository';
 import { statusOf } from '../../../history/backlog/task-rows';
@@ -16,7 +17,7 @@ async function chipsOf(runs: RunRepository, ids: readonly number[] | undefined):
 export async function dependencyChips(
   dependencies: RunDependencyRepository,
   runs: RunRepository,
-  run: RunEntity,
+  run: RunRow,
 ): Promise<{ dependsOn: RunDependencyChip[]; neededBy: RunDependencyChip[] }> {
   const [dependsOn, neededBy] = await Promise.all([
     dependencies.dependenciesOf([run.id]),

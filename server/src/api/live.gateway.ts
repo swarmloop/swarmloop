@@ -22,6 +22,7 @@ import { DoneLatelyService } from './done-lately/done-lately.service';
 import { BacklogLive } from './backlogs/backlog-live';
 import { LivePublisher } from './live-publisher';
 import { LivePush } from './overview/live-push';
+import { BacklogFacts } from './overview/scopes/backlog-facts';
 import { input } from '../core/input/pipe';
 import { overviewMessage } from './overview/range-query';
 import { StatsPush } from './stats/push';
@@ -92,6 +93,7 @@ export class LiveGateway
     private readonly stats: StatsPush,
     backlogLive: BacklogLive,
     protected readonly watches: LiveWatches,
+    facts: BacklogFacts,
   ) {
     super();
     this.flows = new LiveFlowRooms(runs, () => this.server);
@@ -105,6 +107,7 @@ export class LiveGateway
       this.flows,
       backlogLive,
       watches,
+      facts,
       () => this.server,
     );
     this.batches = new LiveBatches((batch) => this.publisher.publish(batch), this.work);

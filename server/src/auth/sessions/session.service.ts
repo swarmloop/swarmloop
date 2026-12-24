@@ -26,16 +26,25 @@ export function cookieValue(cookieHeader: string | undefined, name: string): str
 /** A session's expiry moves at most once in this time. */
 const RENEW_AFTER_MS = 24 * 3600 * 1000;
 
-/** Login sessions: a random id, the person, and 14 days from the last request that renewed it. */
+/**
+ * Login sessions: a random id, the person, and 14 days from the last request that renewed it.
+ * The one writer of the sessions table holds a live session by its id after its first read, and a sign-out,
+ * an expiry and a renewal change the held copy at once. A restart holds nothing: the database stays the owner.
+ */
 @Injectable()
 export class SessionService {
+  /** The read of each session found, by id; a request that comes while it is read waits for the same read. */
+  private readonly held = new Map<string, Promise<SessionEntity | null>>();
+
   constructor(
     private readonly clock: Clock,
     @InjectRepository(SessionEntity) private readonly sessions: Repository<SessionEntity>,
   ) {}
 
   async create(user: string, provider: string): Promise<SessionEntity> {
-    await this.sessions.delete({ expiresAt: LessThanOrEqual(this.clock.iso()) });
+    const now = this.clock.iso();
+    await this.sessions.delete({ expiresAt: LessThanOrEqual(now) });
+    await this.dropExpired(now);
     return this.sessions.save({ id: randomBytes(32).toString('hex'), user, provider, expiresAt: this.expiryFromNow() });
   }
 
@@ -53,12 +62,18 @@ export class SessionService {
       { id: session.id, expiresAt: session.expiresAt },
       { expiresAt: next },
     );
-    return affected ? next : null;
+    if (!affected) {
+      return null;
+    }
+    if (this.held.has(session.id)) {
+      this.held.set(session.id, Promise.resolve({ ...session, expiresAt: next }));
+    }
+    return next;
   }
 
   /** The live session, or null. An expired one is deleted here. */
   async find(id: string | null): Promise<SessionEntity | null> {
-    const session = id ? await this.sessions.findOneBy({ id }) : null;
+    const session = id ? await this.read(id) : null;
     if (session && session.expiresAt <= this.clock.iso()) {
       await this.delete(session.id);
       return null;
@@ -66,8 +81,53 @@ export class SessionService {
     return session;
   }
 
+  /**
+   * Drops the held session before the row goes, so a read in flight is not held again, and once more after it,
+   * so a read that started while the row was going and still saw it is not kept either.
+   */
   async delete(id: string): Promise<void> {
-    await this.sessions.delete({ id });
+    this.held.delete(id);
+    try {
+      await this.sessions.delete({ id });
+    } finally {
+      this.held.delete(id);
+    }
+  }
+
+  /** The held read of a session, or a new one. An id the database lacks, or a read that failed, is not held. */
+  private async read(id: string): Promise<SessionEntity | null> {
+    let read = this.held.get(id);
+    if (!read) {
+      read = this.sessions.findOneBy({ id });
+      this.held.set(id, read);
+    }
+    try {
+      const session = await read;
+      if (!session) {
+        this.release(id, read);
+      }
+      return session;
+    } catch (error) {
+      this.release(id, read);
+      throw error;
+    }
+  }
+
+  /** Drops the held expired sessions, as the purge of the table does. */
+  private async dropExpired(now: string): Promise<void> {
+    for (const [id, read] of this.held) {
+      const session = await read.catch(() => null);
+      if (!session || session.expiresAt <= now) {
+        this.release(id, read);
+      }
+    }
+  }
+
+  /** Drops a held read only while it is still the one held for the id. */
+  private release(id: string, read: Promise<SessionEntity | null>): void {
+    if (this.held.get(id) === read) {
+      this.held.delete(id);
+    }
   }
 
   private expiryFromNow(): string {

@@ -47,7 +47,14 @@ async function runsInRange({ data, db }: Metered, days: number): Promise<number>
   return Number(count);
 }
 
-async function reports({ meter, controller }: Metered) {
+/** Reads the reports once, so the ended days are held and the next read counts the statements of a held answer. */
+async function warmUp({ controller }: Metered): Promise<void> {
+  for (const days of [0, 30]) await controller.report({ days, tz: 0 });
+}
+
+async function reports(metered: Metered) {
+  const { meter, controller } = metered;
+  await warmUp(metered);
   const all = await meter.measure(() => controller.report({ days: 0, tz: 0 }));
   const last30 = await meter.measure(() => controller.report({ days: 30, tz: 0 }));
   return { all, last30 };
@@ -100,6 +107,8 @@ describe('StatsReport', () => {
   it('reads only kept numbers: the quarter rows once, the runs, and no step, loop, call, turn, command or message row', async () => {
     const small = await metered(50);
     try {
+      await warmUp(full);
+      await warmUp(small);
       for (const days of [30, 0]) {
         const big = await full.meter.measure(() => full.controller.report({ days, tz: 0 }));
         const few = await small.meter.measure(() => small.controller.report({ days, tz: 0 }));

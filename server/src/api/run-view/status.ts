@@ -1,4 +1,4 @@
-import type { RunEntity, StepStatEntity } from '../../history/entities';
+import type { StepStatEntity } from '../../history/entities';
 import type { RunRow } from '../../history/runs/reads/listed-runs';
 import { isLoopStep } from '../../core/errors/pipeline-result';
 import { readOutcome } from '../../history/run-state';
@@ -10,7 +10,7 @@ import type { StepName } from '../../contract/steps/steps';
 
 export function stepStatus(
   name: string,
-  run: RunEntity,
+  run: RunRow,
   stat: StepStatEntity | undefined,
   relaunch?: RelaunchView,
 ): string {

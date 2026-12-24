@@ -8,11 +8,21 @@ import type { RunEntity } from '../../history/entities';
 import type { StepEventLog } from '../../history/documents/step-event.log';
 import type { StepRegistry } from '../../steps/step.registry';
 import type { RunRepository } from '../../history/runs/run.repository';
+import type { ListedRun, RunRow } from '../../history/runs/reads/listed-runs';
 import { resumeState, stateView } from '../run-view/flow/waiting';
 import { mergeView } from '../run-view/status';
 
 export async function requireRun(runs: RunRepository, key: string): Promise<RunEntity> {
   const run = await runs.findRun(key);
+  if (!run) {
+    throw new NotFoundException(`${key} is missing`);
+  }
+  return run;
+}
+
+/** The run without its prompt and with its brief head, for a read that does not show or use the brief. */
+export async function requireListedRun(runs: RunRepository, key: string): Promise<ListedRun> {
+  const [run] = await runs.listedRuns({ key });
   if (!run) {
     throw new NotFoundException(`${key} is missing`);
   }
@@ -83,7 +93,7 @@ export async function stepMeta(
 /** The resume answer, the honest state and what the server allows in it, with the revision they were read at. */
 export async function runState(
   commands: CommandRepository,
-  run: RunEntity,
+  run: RunRow,
   open: FlowItem[],
   parkedConflict: boolean,
 ): Promise<Pick<FlowView, 'resume' | 'state' | 'stateReason' | 'outcome' | 'merge' | 'actions' | 'revision'>> {
