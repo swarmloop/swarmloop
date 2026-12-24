@@ -117,11 +117,13 @@ One approach for every test, whoever writes it:
 
 ## Checks and CI
 
-- Before handing over a change, run `bash scripts/autofix.sh origin/main` from the repository root.
+- Before handing over a change, run `bash scripts/autofix.sh origin/main` from the repository root once.
   It runs ESLint's fixers, the strict lint of changed files and Prettier on the files you changed, in seconds.
-  It exits 1 after it changed a file, so run it again until it exits 0; a lint error it cannot fix is yours to fix.
+  It exits 1 after it changed a file; an exit 1 that only reports its own applied fixes needs no second run.
+  A lint error it cannot fix is yours to fix, and after fixing it by hand you run it once more.
   The checks step runs the same strict lint of the changed files (`scripts/lint-changed.sh`), and a lint error there costs a whole round.
-- Before handing over a change, run the spec files you changed and, for each source file you changed, the specs whose names start with its name without the extension, with `npm test --prefix server -- <spec paths>` and `npm test --prefix dashboard -- <spec paths>`, and the golden specs, with `npm test --prefix server -- golden`, until they pass.
+- Before handing over a change, run the spec files you changed and, for each source file you changed, the specs whose names start with its name without the extension, with `npm test --prefix server -- <spec paths>` and `npm test --prefix dashboard -- <spec paths>`, until they pass.
+  When the change touches `server/` or `skills/`, run the golden specs once before handing over, with `npm test --prefix server -- golden`.
   The golden specs record the main flows, so they catch a changed flow that the specs of the file miss.
   The checks step runs no tests, except the dashboard's Playwright tests, which swarmloop's own browser check runs when a change touches `dashboard/` or `server/src/contract`; CI runs every test, and a red test there returns the run after its review.
 - Every check lives in the one workflow `.github/workflows/ci.yml`, and the checks step runs some of its commands from `.swarmloop.json`.
