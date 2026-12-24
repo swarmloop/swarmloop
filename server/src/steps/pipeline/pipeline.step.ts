@@ -6,6 +6,7 @@ import { backToReview, staleGates } from './delivery/stale-gates';
 import { type SwarmloopEnv } from '../../config/env/env';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
+import { CiJobRepository } from '../../history/checks-figures/ci-job.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { root } from '../../history/files/run-paths';
 import { AwakeTime } from '../../core/runtime/awake-time';
@@ -86,6 +87,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     private readonly environments: EnvironmentService,
     private readonly flaky: FlakyRecorder,
     private readonly checkouts: CheckoutRepository,
+    private readonly ciJobs: CiJobRepository,
   ) {
     super(kernel);
   }
@@ -95,6 +97,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
       environments: this.environments,
       events: this.events,
       visits: this.kernel.visits,
+      ciJobs: this.ciJobs,
       config: this.config,
       defaultBranch: {
         runs: this.runs,
@@ -121,6 +124,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
       checkouts: this.checkouts,
       documents: this.kernel.documents,
       flaky: this.flaky,
+      ciJobs: this.ciJobs,
       registry: this.registry,
       root: root(this.config),
     };
