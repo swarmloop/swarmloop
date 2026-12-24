@@ -18,6 +18,7 @@ A task has:
 
 A task **has not started** while its status is `pending` (as planned) or `waiting` (as the split pass stores it); `hasStarted` (`contract/steps/subtask.ts`) is the one test.
 Only a task that has not started may change or go: the plan review, a plan reply, a starter answer and merge look all use it.
+The one exception is a starter answer's `changeTask` that only adds files to a started task, as the failed job of a part needs.
 Every other status (running, green, blocked, merged, skipped) is started, and is only taken as stored.
 
 **An epic's Stop and Resume.**

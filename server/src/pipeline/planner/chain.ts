@@ -20,6 +20,7 @@ import {
   type Escalated,
 } from '../../steps/shared/subtasks/subtask-ops';
 import { askRecord } from '../../steps/shared/questions/answer-record';
+import { readAnswerHead } from '../../steps/shared/questions/answers';
 import {
   answeredBefore,
   askerOf,
@@ -29,7 +30,7 @@ import {
 } from '../../steps/shared/questions/question-parts';
 import { normalizedText } from '../../steps/shared/visits/visit-input';
 import type { OpenedStep } from '../../steps/step-run';
-import { recordApproval } from './approval-record';
+import { recordApproval, recordPlannerAnswer } from './approval-record';
 import { escalateToPerson, releaseAsked } from './escalation';
 import { askPlanner, openedFor } from './question';
 
@@ -192,7 +193,7 @@ export class PlannerChain {
     await this.chat.appendEntry(run.key, entry);
     const known = (await this.chat.read(run.key)).entries.find((item) => item.key === key) ?? entry;
     const outcome = await askPlanner(
-      { chat: this.chat, conversation: this.conversation, clock: this.clock },
+      { chat: this.chat, conversation: this.conversation, clock: this.clock, documents: this.documents },
       run,
       known,
     );
@@ -233,6 +234,7 @@ export class PlannerChain {
     if (isEscalated(decision)) return { kind: 'escalated', words: decision.escalate };
     const handoff = await this.documents.latestBody(run.key, ARTIFACTS.handoff.kind);
     await this.documents.putDocument(run, ARTIFACTS.handoff.kind, mergeHandoff(handoff, question.from, decision));
+    await recordPlannerAnswer(this.documents, run, question, decision, this.clock.iso());
     return { kind: 'answered', text: decision };
   }
 
@@ -242,7 +244,10 @@ export class PlannerChain {
     parent: RunEntity | null,
     question: ChainQuestion,
   ): Promise<string | null> {
-    const record = await askRecord(this.documents, run, parent);
+    // A planner's answer is in the record too, but a question asked again after it is one that answer did not settle: it goes on to the person.
+    const record = (await askRecord(this.documents, run, parent)).filter(
+      (item) => readAnswerHead(item.answer)?.source !== 'planner',
+    );
     return answeredBefore(record, askerOf(run, question.from), question.text, imagesOf(question));
   }
 

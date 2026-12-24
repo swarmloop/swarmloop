@@ -24,8 +24,7 @@ import {
 } from './escalation';
 import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { answered } from '../../steps/shared/questions/answers';
-import { recordAnswers } from '../../steps/shared/questions/answer-record';
-import { imagesOf } from '../../steps/shared/questions/question-parts';
+import { giveBackAnswers } from '../../steps/shared/questions/answer-record';
 import { askPlanner, readPersonAnswer } from './question';
 import type { PlanReplyResult } from '../../agent-result/definitions/plan/reply';
 import { HeldTurn, pendingStops } from './stops/held-turn';
@@ -138,7 +137,7 @@ export class PlannerTurns implements OnModuleDestroy {
     this.offer(key, { id: question.key, at: question.at, text: question.text });
     if (!this.begin(key)) return false;
     try {
-      const deps = { chat: this.chat, conversation: this.conversation, clock: this.clock };
+      const deps = { chat: this.chat, conversation: this.conversation, clock: this.clock, documents: this.documents };
       const outcome = await askPlanner(deps, run, question);
       if (outcome.kind === 'answered') declined.delete(question.key);
       else if (outcome.kind === 'escalated') await this.escalate(run, outcome.escalation);
@@ -215,17 +214,7 @@ export class PlannerTurns implements OnModuleDestroy {
   /** Writes the answer given before under the line of the escalation, which stays pending, so the planner reads it as the person's. */
   private async giveStored(run: RunEntity, escalation: PlanChatEntry, answer: string): Promise<void> {
     if (!this.documents) return;
-    const images = imagesOf({ attachments: escalation.attachments });
-    await recordAnswers(this.documents, run, [
-      {
-        line: escalationLine(escalation),
-        asker: escalation.from ?? '',
-        decide: escalation.text.trim(),
-        answer,
-        at: this.clock?.iso() ?? escalation.at,
-        ...(images ? { images } : {}),
-      },
-    ]);
+    await giveBackAnswers(this.documents, run, [[escalationLine(escalation), answer]]);
     this.offer(run.key, { id: escalation.key, at: escalation.at, text: escalation.text });
   }
 
@@ -286,7 +275,7 @@ export class PlannerTurns implements OnModuleDestroy {
       const asked = escalation.key.slice('escalate-'.length);
       const { entries } = await this.chat.read(key);
       const question = entries.find((entry) => entry.key === asked) ?? { ...escalation, key: asked, text: '' };
-      const deps = { chat: this.chat, conversation: this.conversation, clock: this.clock };
+      const deps = { chat: this.chat, conversation: this.conversation, clock: this.clock, documents: this.documents };
       const outcome = await readPersonAnswer(deps, run, escalation, question, person);
       if (outcome.kind !== 'answered') {
         this.logger.warn(

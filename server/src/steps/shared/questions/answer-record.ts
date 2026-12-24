@@ -23,12 +23,17 @@ function sameEntry(one: AnsweredQuestion, other: AnsweredQuestion): boolean {
   return one.asker === other.asker && one.decide === other.decide && (one.images ?? '') === (other.images ?? '');
 }
 
-/** Keeps the answers already in the run's `answers` document and sets each pair's line to its answer. */
-async function mergeAnswers(
+/**
+ * Keeps the answers already in the run's `answers` document and sets each pair's line to its answer. It writes the
+ * document only: an answer found in the record is given back through it, and the record keeps its entry as it is.
+ * It writes nothing for no pair.
+ */
+export async function giveBackAnswers(
   documents: DocumentRepository,
   run: RunEntity,
   pairs: readonly (readonly [line: string, answer: string])[],
 ): Promise<void> {
+  if (pairs.length === 0) return;
   const lines = answered((await documents.latestBody(run.key, ARTIFACTS.answers.kind)) ?? '');
   for (const [line, answer] of pairs) lines.set(line, answer);
   await documents.putDocument(run, ARTIFACTS.answers.kind, renderAnswers([...lines.entries()]));
@@ -45,8 +50,7 @@ export async function closeQuestions(
   lines: readonly string[],
   reason: string,
 ): Promise<void> {
-  if (lines.length === 0) return;
-  await mergeAnswers(
+  await giveBackAnswers(
     documents,
     run,
     lines.map((line) => [line, reason]),
@@ -63,7 +67,7 @@ export async function recordAnswers(
   given: readonly GivenAnswer[],
 ): Promise<void> {
   if (given.length === 0) return;
-  await mergeAnswers(
+  await giveBackAnswers(
     documents,
     run,
     given.map((one) => [one.line, one.answer]),

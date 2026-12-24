@@ -32,6 +32,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A part's questions, hand-backs and `PIPELINE_UNFIXED` stay with the question chain of rule 8, not with this stop event.
 - **Every answer a run gets is kept in one record.**
   One function, `recordAnswers` (`steps/shared/questions/answer-record.ts`), writes a planner's answer and a person's answer alike: the run's `answers` document and one `answered_questions` entry with its asker, its question, its answer and its time.
+  A planner's answer to a step's question, at the run's own planner or at an epic's, goes through it too, so the step is told that answer when it asks the same line again.
+  An answer found in the record and given back is written to the answers document only, so the record keeps the time of the answer.
   A close, a skip or a replay, is not an answer: `closeQuestions` writes only the answers document, so a replayed run asks its questions again.
 - **One asked-again rule holds for every ask of every step.**
   In each launch the starter exchange (`StarterExchange.check`) checks every line the step asks (its question, its needs, and its hand-backs) against that record, a part's together with its epic's entries under its asker.
