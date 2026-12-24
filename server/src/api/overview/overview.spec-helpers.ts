@@ -208,7 +208,7 @@ export const NO_BACKLOGS: BacklogFactsRead = {
 
 /** The backlog facts over the app's repositories; `readiness` is the report the readiness service gives, with no docker to ask. */
 export function backlogFactsOn(app: TestingModule, clock: Clock, readiness: ReadinessItem[] = []): BacklogFacts {
-  const report = { report: async () => ({ items: readiness, checkedAt: null }) } as unknown as ReadinessService;
+  const report = { report: async () => ({ items: readiness, changedAt: null }) } as unknown as ReadinessService;
   return new BacklogFacts(
     app.get(BacklogRepository),
     app.get(BacklogSummaryReads),

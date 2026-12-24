@@ -122,7 +122,7 @@ describe('At a glance layout at 1440x900', () => {
     ['with a warning', 'warn'],
     ['with a failure', 'fail'],
   ] as const)('lays the parts in the rows of the mockup and clips nothing, %s', async (_name, status) => {
-    vi.mocked(getReadiness).mockResolvedValue({ items: [item(status)], checkedAt: null });
+    vi.mocked(getReadiness).mockResolvedValue({ items: [item(status)], changedAt: null });
     renderInShell();
     await screen.findByText('Title of done-0');
     await screen.findByText('shop · Checkout');
@@ -154,7 +154,7 @@ describe('At a glance layout at 390 px', () => {
   mediaWidth(390);
 
   it('stacks the parts in one column with no height limit, nothing clipped and nothing pushing sideways', async () => {
-    vi.mocked(getReadiness).mockResolvedValue({ items: [item('ok')], checkedAt: null });
+    vi.mocked(getReadiness).mockResolvedValue({ items: [item('ok')], changedAt: null });
     renderInShell();
     await screen.findByText('Title of done-0');
     await screen.findByText('shop · Checkout');
@@ -172,7 +172,7 @@ describe('At a glance layout at 390 px', () => {
   it('stands the placeholders in the same single column', async () => {
     vi.mocked(getOverview).mockReturnValue(new Promise(() => undefined));
     vi.mocked(getDoneLately).mockReturnValue(new Promise(() => undefined));
-    vi.mocked(getReadiness).mockResolvedValue({ items: [item('ok')], checkedAt: null });
+    vi.mocked(getReadiness).mockResolvedValue({ items: [item('ok')], changedAt: null });
     renderInShell();
     await screen.findByTestId('period-chart-placeholder');
     expect(getComputedStyle(cellOf('The period').parentElement as HTMLElement).gridTemplateColumns).toBe(

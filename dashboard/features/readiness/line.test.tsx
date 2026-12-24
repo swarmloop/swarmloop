@@ -10,7 +10,7 @@ import { ReadinessProvider } from './use-readiness';
 vi.mock('../../lib/endpoints/endpoints', () => ({ getReadiness: vi.fn() }));
 vi.mock('../../lib/live', async () => (await import('../../test/environment/fake-socket')).fakeLive());
 
-const CHECKED_AT = '2026-01-01T00:00:00.000Z';
+const CHANGED_AT = '2026-01-01T00:00:00.000Z';
 
 function renderLine(): void {
   render(
@@ -36,7 +36,7 @@ describe('ReadinessLine', () => {
   });
 
   it('reads Everything is ready when every item is ok', async () => {
-    vi.mocked(getReadiness).mockResolvedValue({ items: [item('ok', 'docker answers')], checkedAt: CHECKED_AT });
+    vi.mocked(getReadiness).mockResolvedValue({ items: [item('ok', 'docker answers')], changedAt: CHANGED_AT });
     renderLine();
     expect(await screen.findByText('Everything is ready')).toBeInTheDocument();
     expect(screen.queryByText('Docker')).not.toBeInTheDocument();
@@ -45,7 +45,7 @@ describe('ReadinessLine', () => {
   it('shows the panel when a check fails', async () => {
     vi.mocked(getReadiness).mockResolvedValue({
       items: [item('ok', 'docker answers'), item('fail', 'docker is not running')],
-      checkedAt: CHECKED_AT,
+      changedAt: CHANGED_AT,
     });
     renderLine();
     expect(await screen.findByText(/docker is not running/)).toHaveTextContent('start Docker');
@@ -53,7 +53,7 @@ describe('ReadinessLine', () => {
   });
 
   it('shows the panel when a check warns', async () => {
-    vi.mocked(getReadiness).mockResolvedValue({ items: [item('warn', 'docker is slow')], checkedAt: CHECKED_AT });
+    vi.mocked(getReadiness).mockResolvedValue({ items: [item('warn', 'docker is slow')], changedAt: CHANGED_AT });
     renderLine();
     expect(await screen.findByText(/docker is slow/)).toBeInTheDocument();
     expect(screen.queryByText('Everything is ready')).not.toBeInTheDocument();
