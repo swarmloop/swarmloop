@@ -15,7 +15,7 @@ export function BacklogSections({ view }: { view: BacklogView }): ReactElement {
           return own.length === 0 ? null : (
             <Box key={item.number} sx={{ mb: 1 }}>
               <Typography variant="subtitle2" component="h3">{`M${item.number} · ${item.title}`}</Typography>
-              <RequirementList requirements={own} tasks={view.tasks} />
+              <RequirementList requirements={own} />
             </Box>
           );
         })}

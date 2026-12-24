@@ -2,22 +2,58 @@
 export type LiveChange =
   /** A run row was written: the columns it wrote. */
   | { kind: 'run'; key: string; columns: readonly string[] }
-  /** A document of a run was stored: its kind. */
-  | { kind: 'document'; key: string; document: string }
-  /** A visit of a step was stored. */
-  | { kind: 'visit'; key: string; step: string }
+  /** A document of a run was stored: its kind and the id of its row. */
+  | { kind: 'document'; key: string; document: string; id?: number }
+  /** A visit of a step was stored: the id of its step_stats row. */
+  | { kind: 'visit'; key: string; step: string; id?: number }
   /** A loop row of the run was written. */
   | { kind: 'loop'; key: string }
-  /** A review round of a step was opened or settled. */
-  | { kind: 'review-round'; key: string; step: string }
-  /** A check of a step started, ended or took a new figure. */
-  | { kind: 'check'; key: string; step: string }
+  /** A review round of a step was opened or settled: the id of the round. */
+  | { kind: 'review-round'; key: string; step: string; round?: string }
+  /** A check of a step started, ended or took a new figure: the id of its round. */
+  | { kind: 'check'; key: string; step: string; round?: string }
   /** An agent of a step started, ended or took a new figure. */
   | { kind: 'agent'; key: string; step: string }
   /** The run and its rows are gone. */
   | { kind: 'removed'; key: string }
   /** The label of the run's backlog task changed. */
   | { kind: 'label'; key: string };
+
+/** A step event was appended: its sequence number. It reaches a watch only through a refresh, never the hub. */
+export interface StepEventChange {
+  kind: 'event';
+  key: string;
+  step: string;
+  seq: number;
+}
+
+/**
+ * The ids of the items a watch's own owner rebuilt or wrote (a readiness item id, a remote host name).
+ * It reaches a watch only through a refresh, never the hub.
+ */
+export interface ItemsChange {
+  kind: 'items';
+  ids: readonly string[];
+}
+
+/**
+ * A backlog was written: its name. A watch is handed one for each backlog change of a batch that it heeds; it never goes
+ * through the hub.
+ */
+export interface BacklogWatchChange {
+  kind: 'backlog';
+  backlog: string;
+}
+
+/** What a watched read can be told it changed. */
+export type WatchChange = LiveChange | StepEventChange | ItemsChange | BacklogWatchChange;
+
+/** The ids that the items changes of a batch name. */
+export function namedItems(changes: readonly WatchChange[]): Set<string> {
+  return new Set(
+    changes.filter((change): change is ItemsChange => change.kind === 'items').flatMap((change) => change.ids),
+  );
+}
 
 /** What one backlog transaction wrote to one backlog. */
 export interface BacklogChange {

@@ -5,9 +5,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlowView, TaskEntry } from '@contract/api';
 import type { RunBriefView } from '@contract/views/run-brief';
 import { requirementsView } from '@contract/documents/requirements-view';
-import { changeBacklogTask, getBacklog, getBacklogChat, getBacklogTask } from '../../lib/endpoints/backlog-endpoints';
+import {
+  changeBacklogTask,
+  getBacklog,
+  getBacklogChat,
+  getBacklogTask,
+  getBacklogTaskNames,
+} from '../../lib/endpoints/backlog-endpoints';
 import { getBrief, getSession } from '../../lib/endpoints/endpoints';
-import { backlogChatView, backlogView, task, taskDetail } from '../../test/fixtures/backlog-fixtures';
+import {
+  backlogChatView,
+  backlogView,
+  itemsPart,
+  task,
+  taskDetail,
+  taskName,
+} from '../../test/fixtures/backlog-fixtures';
 import { flowView } from '../../test/fixtures/fixtures';
 import { runBrief } from '../../test/fixtures/run-fixtures';
 import { QueryWrapper } from '../../test/render/query-wrapper';
@@ -19,6 +32,7 @@ vi.mock('../../lib/endpoints/backlog-endpoints', () => ({
   getBacklog: vi.fn(),
   getBacklogChat: vi.fn(),
   getBacklogTask: vi.fn(),
+  getBacklogTaskNames: vi.fn(),
   changeBacklogTask: vi.fn(),
   addBacklogTasks: vi.fn(),
 }));
@@ -91,8 +105,14 @@ beforeEach(() => {
   vi.mocked(getBacklog).mockResolvedValue(shop);
   vi.mocked(getBacklogChat).mockResolvedValue(backlogChatView());
   vi.mocked(getBacklogTask).mockResolvedValue(
-    taskDetail({ slug: 'b04', revision: 3, description: 'Add the card form.' }),
+    taskDetail({
+      slug: 'b04',
+      revision: 3,
+      description: 'Add the card form.',
+      task: task({ slug: 'b04', title: 'Pay by card', revision: 3 }),
+    }),
   );
+  vi.mocked(getBacklogTaskNames).mockResolvedValue([taskName({ slug: 'b04', title: 'Pay by card' })]);
   vi.mocked(getBrief).mockResolvedValue(briefView());
 });
 
@@ -176,7 +196,7 @@ describe('the Brief part', () => {
   });
 
   it('saves Edit with the backlog revision, reads the brief again and opens the Planner on the task', async () => {
-    vi.mocked(changeBacklogTask).mockResolvedValue(shop);
+    vi.mocked(changeBacklogTask).mockResolvedValue(itemsPart());
     const user = userEvent.setup({ delay: null });
     show();
     await user.click(await readyEdit());
@@ -268,7 +288,7 @@ describe('the Brief part', () => {
 
     it('writes the description from before back with the current revision on Undo, and shows the refusal of a stale one', async () => {
       const user = userEvent.setup({ delay: null });
-      vi.mocked(changeBacklogTask).mockResolvedValueOnce(shop);
+      vi.mocked(changeBacklogTask).mockResolvedValueOnce(itemsPart());
       show();
       await readyEdit();
       await user.click(await screen.findByRole('button', { name: 'Undo' }));

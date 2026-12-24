@@ -6,14 +6,14 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { SLOW_MS } from '../../core/output/phase-times';
 import { CommandEntity, DocumentEntity, RunEntity } from '../../history/entities';
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
-import { RunRepository } from '../../history/runs/run.repository';
+import { FigureReads } from '../../history/kept-figures/figure-reads';
 import { StatsRepository } from '../../history/stats/stats.repository';
 import { checkInput } from '../../core/input/check-input';
 import { StatsReport } from './report';
 import { statsQuery } from './stats.controller';
 import { meterDatabase } from '../database-meter.spec-helpers';
 import { rangeStart } from './stats';
-import { seedStatsFixture } from './stats-fixture.spec-helpers';
+import { keepFigures, seedStatsFixture } from './stats-fixture.spec-helpers';
 
 // Characters of string values SQLite returned to one report call over the 500-run fixture (counted with meterDatabase): 11_992_329 for the whole report, rounded up by about half.
 const MAX_REPORT_CHARACTERS = 18_000_000;
@@ -25,7 +25,7 @@ async function metered(count?: number) {
   const data = db.app.get(DataSource);
   const meter = meterDatabase(data);
   await seedStatsFixture(data, db.clock.now(), count);
-  const controller = new StatsReport(db.app.get(StatsRepository), db.app.get(RunRepository), db.clock);
+  const controller = new StatsReport(db.app.get(FigureReads), db.app.get(StatsRepository), db.clock);
   return { db, data, meter, controller };
 }
 
@@ -97,7 +97,7 @@ describe('StatsReport', () => {
     expect(one.sources).toEqual(['SELECT 1']);
   });
 
-  it('reads the step rows, the backlog turns and the documents once, grows at most linearly with the runs of the range and reads no body of a run outside it', async () => {
+  it('reads only kept numbers: the quarter rows once, the runs, and no step, loop, call, turn, command or message row', async () => {
     const small = await metered(50);
     try {
       for (const days of [30, 0]) {
@@ -106,9 +106,19 @@ describe('StatsReport', () => {
         const [bigRuns, fewRuns] = [await runsInRange(full, days), await runsInRange(small, days)];
 
         for (const measure of [big, few]) {
-          expect(statementsReading(measure.sources, 'step_stats')).toHaveLength(1);
-          expect(statementsReading(measure.sources, 'backlog_turns')).toHaveLength(1);
-          expect(statementsReading(measure.sources, 'documents').length).toBeLessThanOrEqual(1);
+          expect(statementsReading(measure.sources, 'figure_quarters')).toHaveLength(2);
+          expect(statementsReading(measure.sources, 'runs').length).toBeGreaterThan(0);
+          for (const table of [
+            'step_stats',
+            'loop_events',
+            'agent_exchanges',
+            'backlog_turns',
+            'commands',
+            'backlog_messages',
+          ]) {
+            expect(statementsReading(measure.sources, table)).toEqual([]);
+          }
+          expect(statementsReading(measure.sources, 'documents').length).toBeLessThanOrEqual(2);
         }
         expect(big.characters).toBeLessThanOrEqual(MAX_RUN_CHARACTERS * bigRuns);
         expect(few.characters).toBeLessThanOrEqual(MAX_RUN_CHARACTERS * fewRuns);
@@ -142,7 +152,7 @@ describe('StatsReport', () => {
     }
 
     const reportWith = (clock: FakeClock) =>
-      new StatsReport(full.db.app.get(StatsRepository), full.db.app.get(RunRepository), clock).report({
+      new StatsReport(full.db.app.get(FigureReads), full.db.app.get(StatsRepository), clock).report({
         days: 0,
         tz: 0,
       });
@@ -153,7 +163,7 @@ describe('StatsReport', () => {
         await reportWith(new TickingClock(SLOW_MS));
         expect(warn).toHaveBeenCalledTimes(1);
         expect(warn.mock.calls[0][0]).toMatch(
-          /^GET \/stats took \d+ ms: runs \d+ ms, turns \d+ ms, steps \d+ ms, loops \d+ ms, stalls \d+ ms, person \d+ ms, documents \d+ ms, wanted documents \d+ ms, durations \d+ ms, build \d+ ms$/,
+          /^GET \/stats took \d+ ms: quarters \d+ ms, runs \d+ ms, stalls \d+ ms, documents \d+ ms, build \d+ ms$/,
         );
       } finally {
         warn.mockRestore();
@@ -208,7 +218,8 @@ describe('StatsReport', () => {
         path: 'p',
         createdAt: at,
       });
-      const controller = new StatsReport(db.app.get(StatsRepository), db.app.get(RunRepository), db.clock);
+      await keepFigures(data);
+      const controller = new StatsReport(db.app.get(FigureReads), db.app.get(StatsRepository), db.clock);
 
       expect((await controller.report({ days: 30, tz: 0 })).totals.personMessages).toBe(2);
     } finally {

@@ -1,11 +1,13 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, IsNull, LessThanOrEqual, Not, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull, LessThanOrEqual, Not, Repository } from 'typeorm';
 import { Clock } from '../../core/clock';
 import type { CommandState, CommandType } from '../../contract/commands/command';
 import { insertAcceptedCommand } from './accepted-command';
 import { CommandEntity, RunEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
+import { isPersonAnswer, isPersonPrompt, keepPersonMessage } from '../kept-figures/person-messages';
+import { isPlannedRun } from '../backlog/task-rows';
 import { likeAnyCase } from '../database/sql-dialect';
 import { transaction } from '../database/transaction';
 import type { StoredAgents } from '../../contract/api';
@@ -104,6 +106,7 @@ export class CommandRepository {
         actor: input.actor,
         now,
       });
+      await keepPersonMessageOf(manager, input, run, command);
       await runTable.update({ id: run.id }, { revision: () => 'revision + 1' });
       return { command, run: await runTable.findOneByOrFail({ id: run.id }), replayed: false };
     });
@@ -266,6 +269,27 @@ export function conflict(code: 'REVISION_CONFLICT', message: string, run: RunEnt
     state: storedState(run).state,
     revision: run.revision,
   });
+}
+
+/**
+ * Keeps the person message this command is, in its own transaction: the prompt of a top-level run a person starts, at the
+ * time the run's own time starts, or a person's answer, at the time of the command. A run has one prompt: a start that
+ * comes after an earlier start of the same run, as a backlog task's does when its first start failed, adds none.
+ */
+async function keepPersonMessageOf(
+  manager: EntityManager,
+  input: Pick<AcceptInput, 'type' | 'actor'>,
+  run: RunEntity,
+  command: CommandEntity,
+): Promise<void> {
+  if (input.type === 'start') {
+    const prompt = { parentRunId: run.parentRunId, planned: isPlannedRun(run) ? 1 : 0, startedBy: run.startedBy };
+    const first =
+      isPersonPrompt(prompt) &&
+      !(await manager.getRepository(CommandEntity).existsBy({ runId: run.id, type: 'start', id: Not(command.id) }));
+    if (first) await keepPersonMessage(manager, run.createdAt, { runId: run.id });
+  }
+  if (isPersonAnswer(input)) await keepPersonMessage(manager, command.createdAt, { runId: run.id });
 }
 
 function waitingRun(runs: RunRepository, key: string, create: AcceptInput['create']): RunEntity {

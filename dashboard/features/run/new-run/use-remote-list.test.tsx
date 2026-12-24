@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RemoteListView } from '@contract/api';
+import { remoteEntryKey } from '@contract/views/live';
 import { listRemote, refreshRemote } from '../../../lib/endpoints/endpoints';
 import { emitted, receive, resetFakeSocket } from '../../../test/environment/fake-socket';
 import { LiveBridgeProvider } from '../../shell';
@@ -26,6 +27,7 @@ function Probe() {
     <div>
       <p>{remote === null ? 'no list' : remote.loading ? 'loading' : `list ${remote.reason ?? 'ready'}`}</p>
       <p>{error === null ? 'no error' : `error ${error}`}</p>
+      <p>rows: {remote?.repositories.map((row) => `${row.host}/${row.name}`).join(' ')}</p>
       <button onClick={reload}>reload</button>
       <button onClick={refresh}>refresh</button>
     </div>
@@ -61,7 +63,7 @@ describe('useRemoteList', () => {
     expect(await screen.findByText('loading')).toBeInTheDocument();
     expect(emitted).toHaveBeenCalledWith('remote', {});
 
-    act(() => receive('remote', { part: { changed: { loading: false, reason: 'done' }, removed: [] } }));
+    act(() => receive('remote', { part: { rest: { changed: { loading: false, reason: 'done' }, removed: [] } } }));
     expect(screen.getByText('list done')).toBeInTheDocument();
     act(() => receive('command', { commandId: 'c1', part: { view: { commandId: 'c1', state: 'succeeded' } } }));
 
@@ -72,14 +74,39 @@ describe('useRemoteList', () => {
     let answer: (v: RemoteListView) => void = () => undefined;
     vi.mocked(listRemote).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     show();
-    act(() => receive('remote', { part: { changed: { reason: 'newer' }, removed: [] } }));
+    act(() => receive('remote', { part: { rest: { changed: { reason: 'newer' }, removed: [] } } }));
     expect(screen.getByText('no list')).toBeInTheDocument();
 
     await act(async () => answer(view({ loading: true })));
 
     expect(screen.getByText('loading')).toBeInTheDocument();
-    act(() => receive('remote', { part: { changed: { loading: false }, removed: [] } }));
+    act(() => receive('remote', { part: { rest: { changed: { loading: false }, removed: [] } } }));
     expect(screen.getByText('list newer')).toBeInTheDocument();
+  });
+
+  it('changes only the rows of the host a list part names', async () => {
+    const entry = (host: string, name: string) => ({
+      host,
+      owner: 'acme',
+      name,
+      visibility: 'private' as const,
+      defaultBranch: 'main',
+      cloned: false,
+    });
+    const [one, two, three] = [entry('github', 'one'), entry('gitlab', 'two'), entry('github', 'three')];
+    vi.mocked(listRemote).mockResolvedValueOnce(view({ repositories: [one, two] }));
+    show();
+    await screen.findByText('rows: github/one gitlab/two');
+
+    act(() =>
+      receive('remote', {
+        part: {
+          repositories: { changed: [three], removed: [], order: [one, three, two].map(remoteEntryKey) },
+        },
+      }),
+    );
+
+    expect(screen.getByText('rows: github/one github/three gitlab/two')).toBeInTheDocument();
   });
 
   it('stops the watch when it closes', () => {

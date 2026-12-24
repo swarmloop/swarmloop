@@ -92,7 +92,7 @@ function sumBlock(): OverviewBlock {
   return {
     tasks: counts(28, 4, 49),
     time: {
-      startedAt: '2025-12-10T08:00:00.000Z',
+      startedAt: '2025-12-12T08:00:00.000Z',
       endAt: '2026-01-12T08:00:00.000Z',
       finished: false,
       elapsedMs: 26 * 24 * HOUR,
@@ -154,6 +154,7 @@ function scope(overrides: Partial<OverviewScope>): OverviewScope {
     working: { runs: WORKING, count: 4 },
     milestones: [],
     all: sumBlock(),
+    items: null,
     ...overrides,
   };
 }

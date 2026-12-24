@@ -209,7 +209,7 @@ describe('RunHeader', () => {
     const base = flowView();
     const flow = flowView({
       tasks,
-      epic: { usd: 33.52, durationMs: 4 * 3600000 + 47 * 60000 },
+      epic: { usd: 33.52, durationMs: 4 * 3600000 + 47 * 60000, workedMs: 3 * 3600000 },
       metrics: { ...base.metrics, usd: 11.12 },
     });
     const { container } = render(<RunHeader {...headerProps('running', { flow })} />);

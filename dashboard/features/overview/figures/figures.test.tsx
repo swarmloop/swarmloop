@@ -1,5 +1,5 @@
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OverviewTime } from '@contract/api';
 import { overviewScopes } from '../../../test/fixtures/overview-scopes';
 import { weekdayTime } from '../../../lib/format/format';
@@ -11,7 +11,15 @@ const [inshop] = overviewScopes();
 const HOUR = 3_600_000;
 const [done, open, queued] = inshop.milestones.map((pick) => pick.block);
 
+const MINUTE = 60_000;
+
 describe('TimeBlock', () => {
+  beforeEach(() => {
+    // The open fixture milestone started 5 days before this instant and ends in 5 days; the picture's started 24 h 07 min before it.
+    vi.useFakeTimers({ now: Date.parse('2026-01-07T08:00:00.000Z'), toFake: ['Date', 'setInterval', 'clearInterval'] });
+  });
+  afterEach(() => vi.useRealTimers());
+
   it('shows an open milestone: elapsed, left, the bar and the end', () => {
     const { container } = render(<TimeBlock time={open.time} />);
     expect(screen.getByRole('heading', { name: 'Time' })).toBeInTheDocument();
@@ -23,9 +31,42 @@ describe('TimeBlock', () => {
     expect(screen.getByRole('img', { name: 'Time: 50% of the time used, the rest left' })).toBeInTheDocument();
   });
 
+  it('counts elapsed, time left and the percent on with the page clock, from the sent times', () => {
+    const { container } = render(<TimeBlock time={open.time} />);
+    expect(screen.getByText('120 h 00 min')).toBeInTheDocument();
+    expect(container).toHaveTextContent('running · about 120 h left');
+    expect(screen.getByText('50% of the time')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(10 * MINUTE);
+    });
+
+    expect(screen.getByText('120 h 10 min')).toBeInTheDocument();
+    expect(container).toHaveTextContent('running · about 119 h left');
+    expect(screen.getByText('50% of the time')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(12 * HOUR);
+    });
+
+    expect(screen.getByText('132 h 10 min')).toBeInTheDocument();
+    expect(screen.getByText('55% of the time')).toBeInTheDocument();
+  });
+
+  it('stops counting a finished milestone: its elapsed time is its start to its end', () => {
+    render(<TimeBlock time={done.time} />);
+    act(() => {
+      vi.advanceTimersByTime(10 * MINUTE);
+    });
+    expect(screen.getByText('504 h 00 min')).toBeInTheDocument();
+    expect(screen.getByText('100% of the time')).toBeInTheDocument();
+  });
+
   it('writes the picture words for a time started on a Monday evening', () => {
+    const startedAt = new Date(2026, 11, 14, 20, 3).toISOString();
+    vi.setSystemTime(Date.parse(startedAt) + 24 * HOUR + 7 * 60_000);
     const time: OverviewTime = {
-      startedAt: new Date(2026, 11, 14, 20, 3).toISOString(),
+      startedAt,
       endAt: new Date(2026, 11, 16, 6, 15).toISOString(),
       finished: false,
       elapsedMs: 24 * HOUR + 7 * 60_000,
@@ -37,7 +78,7 @@ describe('TimeBlock', () => {
     expect(screen.getByText('24 h 07 min')).toBeInTheDocument();
     expect(container).toHaveTextContent('running · about 10 h left');
     expect(screen.getByText('started Mon 20:03')).toBeInTheDocument();
-    expect(screen.getByText('70% of the time')).toBeInTheDocument();
+    expect(screen.getByText('71% of the time')).toBeInTheDocument();
     expect(screen.getByText('done about Wed 06:15')).toBeInTheDocument();
   });
 
@@ -77,7 +118,9 @@ describe('TimeBlock', () => {
   });
 
   it('only formats a left time of under a minute, with no minimum of its own', () => {
-    const { container } = render(<TimeBlock time={{ ...open.time, leftMs: 30_000 }} />);
+    const { container } = render(
+      <TimeBlock time={{ ...open.time, endAt: new Date(Date.now() + 30_000).toISOString() }} />,
+    );
     expect(container).toHaveTextContent('running · about under 1 min left');
   });
 

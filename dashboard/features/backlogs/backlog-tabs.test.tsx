@@ -23,7 +23,7 @@ function tabs(count = 7) {
       owner
       milestone={1}
       count={count}
-      onView={vi.fn()}
+      onItems={vi.fn()}
       onChat={vi.fn()}
     />,
   );

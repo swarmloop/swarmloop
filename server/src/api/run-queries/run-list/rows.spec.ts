@@ -313,7 +313,7 @@ describe('RunListRows', () => {
       expect(few.length).toBeGreaterThan(0);
     });
 
-    it('sums no spend of an open run it did not read again', () =>
+    it('leaves the cost of an open run as read when a call row is written with no change, and moves it on a change', () =>
       withApp(async (app) => {
         await seedRuns(app, 10);
         const rows = app.get(RunListRows);
@@ -326,7 +326,34 @@ describe('RunListRows', () => {
         await rows.update([runChanged(child.key)], new PhaseTimes(app.get(Clock)));
         const plain = (await rows.update([runChanged(SEEDED.plain)], new PhaseTimes(app.get(Clock)))).rows[0];
         expect(plain.usd).toBe(1);
+        expect((await rows.read()).view.runs.find((row) => row.key === SEEDED.plain)?.usd).toBe(1);
+
+        app.get(RunRepository).notify(SEEDED.plain);
         expect((await rows.read()).view.runs.find((row) => row.key === SEEDED.plain)?.usd).toBe(1.5);
+      }));
+
+    it("moves only the run's row and its parent's for an in-flight spend", () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        const meter = await settledMeter(app);
+        await rows.read();
+        await seedCall(app.get(AgentCallRepository), { runKey: SEEDED.open, usd: 1.25 });
+        app.get(LiveHub).log({
+          key: SEEDED.open,
+          step: 'implement',
+          at: 0,
+          text: '',
+          usage: { tokensIn: 1, tokensOut: 1, usd: 1.25 },
+        });
+
+        const update = await meter.measure(() => rows.update([], new PhaseTimes(app.get(Clock))));
+
+        expect(update.result.rows.map((row) => row.key).sort()).toEqual([SEEDED.parent, SEEDED.open].sort());
+        const byKey = (key: string) => update.result.rows.find((row) => row.key === key);
+        expect(byKey(SEEDED.open)?.usd).toBe(1.25);
+        expect(byKey(SEEDED.parent)?.epic?.usd).toBe(1.25);
+        expect(update.sources.join(' ')).not.toContain('agent_exchanges');
       }));
 
     it('times each phase on the PhaseTimes it is given', () =>
@@ -342,7 +369,7 @@ describe('RunListRows', () => {
           .line()
           .split(', ')
           .map((part) => part.replace(/ \d+ ms$/, ''));
-        expect(named).toEqual(['re-read', 'documents', 'figures', 'states', 'spend', 'assemble']);
+        expect(named).toEqual(['re-read', 'documents', 'figures', 'states', 'assemble']);
       }));
 
     it('returns a removed run and the parent row without it', () =>
@@ -419,22 +446,35 @@ describe('RunListRows', () => {
       expect(row(SEEDED.parent)).toHaveProperty('taskCounts');
     }));
 
-  it('reads the cost of an open run on each read, and takes that of a done run from its stored figures', () =>
+  it('reads the cost and time of an open run from its row, and those of a done run from its stored figures', () =>
     withApp(async (app) => {
       await seedRuns(app, 10);
       await backgroundWork.settled();
       const rows = app.get(RunListRows);
-      const costOf = async (key: string) => (await rows.read()).view.runs.find((run) => run.key === key)?.usd;
-      const calls = app.get(AgentCallRepository);
-      await seedCall(calls, { runKey: SEEDED.plain, usd: 1 });
-      await seedCall(calls, { runKey: SEEDED.done, usd: 2 });
-      expect(await costOf(SEEDED.plain)).toBe(1);
-      expect(await costOf(SEEDED.done)).toBe(0);
+      const data = app.get(DataSource);
+      const figuresOf = async (key: string) => {
+        const row = (await rows.read()).view.runs.find((run) => run.key === key);
+        return { usd: row?.usd, durationMs: row?.durationMs };
+      };
+      const setRow = (key: string, usd: number, ms: number) =>
+        data.query(`UPDATE runs SET spent_usd = $2, active_ms = $3 WHERE key = $1`, [key, usd, ms]);
+      await setRow(SEEDED.plain, 1, 60_000);
+      await setRow(SEEDED.done, 2, 5_000);
 
-      await seedCall(calls, { runKey: SEEDED.plain, usd: 0.5 });
+      const meter = await settledMeter(app);
+      const first = await meter.measure(figuresOf.bind(null, SEEDED.plain));
+      expect(first.result).toEqual({ usd: 1, durationMs: 60_000 });
+      const reads = first.sources.join(' ');
+      expect(reads).not.toContain('agent_exchanges');
+      expect(reads).not.toContain('step_stats');
+      expect(await figuresOf(SEEDED.done)).toEqual({ usd: 0, durationMs: 0 });
+
+      await setRow(SEEDED.plain, 1.5, 90_000);
+      await setRow(SEEDED.done, 3, 9_000);
+      app.get(RunRepository).notify(SEEDED.plain);
       app.get(RunRepository).notify(SEEDED.done);
-      expect(await costOf(SEEDED.plain)).toBe(1.5);
-      expect(await costOf(SEEDED.done)).toBe(0);
+      expect(await figuresOf(SEEDED.plain)).toEqual({ usd: 1.5, durationMs: 90_000 });
+      expect(await figuresOf(SEEDED.done)).toEqual({ usd: 0, durationMs: 0 });
     }));
 
   it('works out the figures of a done run that has none when it reads it', () =>

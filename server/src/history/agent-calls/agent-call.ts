@@ -95,8 +95,3 @@ export function figuresOf(rows: readonly AgentCallRow[]): { tokensIn: number; to
     usd: rows.reduce((sum, row) => sum + row.ownUsd, 0),
   };
 }
-
-export interface CallTotals {
-  usd: number;
-  tokens: number;
-}

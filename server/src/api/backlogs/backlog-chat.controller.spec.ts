@@ -15,12 +15,15 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { BacklogChatRepository } from '../../history/backlog/chat.repository';
 import type { BacklogMessageRecord, BacklogTurnRecord } from '../../history/backlog/writers';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
+import type { BacklogEventRecord } from '../../history/backlog/writers';
+import type { BacklogQueries } from '../../pipeline/backlog/queries';
 import { BacklogActionSupport } from '../../pipeline/backlog/actions/action-support';
 import { NoFailedTurn, type BacklogPlanner } from '../../pipeline/backlog/planner/backlog-planner';
 import { BacklogChatController, postBody } from './backlog-chat.controller';
 import { BacklogChatService } from './backlog-chat.service';
 import type { Clock } from '../../core/clock';
 import type { LiveBacklog } from '../../contract/backlog/chat';
+import type { ChatNamed } from '../../contract/backlog/chat-names';
 import type { LiveHub } from '../../live/live.hub';
 
 function setup(resumeError?: Error) {
@@ -30,8 +33,17 @@ function setup(resumeError?: Error) {
   const resumed: string[] = [];
   const shown: LiveBacklog[] = [];
   const live = { backlog: (entry: LiveBacklog) => shown.push(entry) };
+  const events: BacklogEventRecord[] = [];
+  const named: ChatNamed[] = [];
   const backlogs = {
     findBacklog: async (name: string) => (name === 'shop' ? { id: 7, name, owner: 'ada' } : null),
+    events: async () => events,
+  };
+  const queries = {
+    chatNames: async (_id: number, names: ChatNamed) => {
+      named.push(names);
+      return [{ slug: 'pay', title: 'Pay', milestone: 2, status: 'waiting', runKey: null }];
+    },
   };
   const chats = {
     addPersonMessage: async (backlogId: number, text: string, key: string, attachments: AttachmentRef[]) => {
@@ -71,9 +83,11 @@ function setup(resumeError?: Error) {
     chats as unknown as BacklogChatRepository,
     planner as unknown as BacklogPlanner,
     files,
+    backlogs as unknown as BacklogRepository,
+    queries as unknown as BacklogQueries,
     live as unknown as LiveHub,
   );
-  return { routes: new BacklogChatController(service), files, messages, turns, woken, resumed, shown };
+  return { routes: new BacklogChatController(service), files, messages, turns, woken, resumed, shown, events, named };
 }
 
 describe('BacklogChatController', () => {
@@ -189,6 +203,52 @@ describe('BacklogChatController', () => {
       durationMs: 1500,
       startedAt: 'then',
     });
+  });
+
+  it('carries the events and the names of the tasks they and the messages name', async () => {
+    const { routes, messages, events, named } = setup();
+    events.push(
+      {
+        id: 1,
+        turn: null,
+        backlogId: 7,
+        eventKey: 'a',
+        kind: 'action',
+        facts: { action: 'add tasks', tasks: 'pay, ship' },
+        createdAt: 'e1',
+      },
+      {
+        id: 2,
+        turn: null,
+        backlogId: 7,
+        eventKey: 'b',
+        kind: 'action',
+        facts: { action: 'skip task', task: 'old' },
+        createdAt: 'e2',
+      },
+    );
+    messages.push({
+      id: 1,
+      backlogId: 7,
+      messageKey: 'k',
+      author: 'planner',
+      kind: 'message',
+      text: 'Run it?',
+      proposes: 2,
+      turn: null,
+      attachments: [],
+      offers: [{ task: 'pay' }, { milestone: 3 }],
+      createdAt: 'now',
+    });
+
+    const chat = await routes.messages('shop');
+
+    expect(chat.events).toEqual([
+      { kind: 'action', facts: { action: 'add tasks', tasks: 'pay, ship' }, at: 'e1' },
+      { kind: 'action', facts: { action: 'skip task', task: 'old' }, at: 'e2' },
+    ]);
+    expect(chat.tasks).toEqual([{ slug: 'pay', title: 'Pay', milestone: 2, status: 'waiting', runKey: null }]);
+    expect(named).toEqual([{ slugs: ['pay', 'ship', 'old', 'pay'], milestones: [3, 2] }]);
   });
 
   it('asks the planner to rerun the failed turn and answers the chat', async () => {

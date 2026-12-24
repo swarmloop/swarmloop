@@ -4,7 +4,10 @@ import { DataSource, In } from 'typeorm';
 import type { MilestoneStatus } from '../../contract/backlog/backlog';
 import type { SubtaskStatus } from '../../contract/steps/subtask';
 import { RunEntity } from '../runs/run.entity';
-import type { TaskStateRow } from '../run-state';
+import { plannedColumn, taskStateColumn, type TaskStateRow } from '../run-state';
+import { rows } from '../database/raw-query';
+import { joinedText } from '../database/sql-dialect';
+import type { StatsTaskRow } from '../stats/milestone-tasks';
 import { MilestoneEntity } from './backlog.entities';
 import { isStartedRun, statusOf } from './task-rows';
 import { dependencySlugs } from './writers';
@@ -77,5 +80,31 @@ export class BacklogSummaryReads {
       depends: [...(slugs.get(row.id) ?? []), ...(JSON.parse(row.dependsRefs) as string[])],
       run: isStartedRun(row) ? row : null,
     }));
+  }
+
+  /**
+   * The runs that hold a task of a backlog (of these backlogs, or of every one), in a milestone or not, with the
+   * milestone and its status and the columns of the run that tell the task's status. One statement, one row per run.
+   * The slugs of the tasks a run depends on are read only for a task of an active milestone.
+   */
+  async taskRows(backlogIds?: readonly number[]): Promise<StatsTaskRow[]> {
+    if (backlogIds?.length === 0) return [];
+    const found = await rows<Omit<StatsTaskRow, 'taskState'> & { taskState: string }>(
+      this.dataSource.manager,
+      `SELECT run.id AS id, run.key AS key, run.task_id AS "taskId", run.backlog_id AS "backlogId",
+         backlog.name AS "backlogName", run.milestone_id AS "milestoneId", milestone.number AS "milestoneNumber",
+         milestone.title AS "milestoneTitle", milestone.status AS "milestoneStatus", run.created_at AS "createdAt",
+         run.done_at AS "doneAt", ${plannedColumn('run')}, run.task_note AS "taskNote", run.position AS position,
+         run.depends_refs AS "dependsRefs", ${taskStateColumn('run')} AS "taskState",
+         CASE WHEN milestone.status = 'active' THEN (
+           SELECT ${joinedText('depended.task_id', 31)} FROM run_dependencies link
+           JOIN runs depended ON depended.id = link.depends_on_run_id WHERE link.run_id = run.id
+         ) END AS "dependencySlugs"
+       FROM runs run LEFT JOIN backlog_milestones milestone ON milestone.id = run.milestone_id
+         LEFT JOIN backlogs backlog ON backlog.id = run.backlog_id
+       WHERE run.backlog_id IS NOT NULL ${backlogIds ? 'AND run.backlog_id IN (:...backlogIds)' : ''} ORDER BY run.id`,
+      { backlogIds: backlogIds ?? [] },
+    );
+    return found.map((row) => ({ ...row, taskState: JSON.parse(row.taskState) as StatsTaskRow['taskState'] }));
   }
 }

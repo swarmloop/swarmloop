@@ -5,6 +5,7 @@ import { backgroundWork, type WorkOwner } from '../../../core/runtime/background
 import type { AgentCallRow, CallStart, OpenScope, Tie } from '../../../history/agent-calls/agent-call';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
+import { FigureReads } from '../../../history/kept-figures/figure-reads';
 import { RunRepository } from '../../../history/runs/run.repository';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import { CallContexts } from './call-context';
@@ -38,6 +39,7 @@ export class AgentCallRecorder {
     private readonly calls: AgentCallRepository,
     private readonly runs: RunRepository,
     private readonly chat: BacklogChatRepository,
+    private readonly figures: FigureReads,
     private readonly contexts: CallContexts,
     private readonly clock: Clock,
   ) {}
@@ -139,7 +141,7 @@ export class AgentCallRecorder {
     const turn = context.owner === 'turn';
     const [spentUsd, chatSpentUsd] = await Promise.all([
       turn ? this.turnSpend(context.key) : this.runSpend(context.key),
-      chatId === null ? 0 : this.calls.spendOfChat(chatId),
+      chatId === null ? 0 : this.figures.chatSpend(chatId),
     ]);
     const reported =
       last && last.reportedUsd !== null && last.reportedTokensIn !== null && last.reportedTokensOut !== null

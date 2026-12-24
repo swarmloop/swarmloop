@@ -5,7 +5,7 @@ import Box from '@mui/material/Box';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import type { BacklogView } from '@contract/backlog/backlog';
-import type { BacklogChatView } from '@contract/backlog/chat';
+import type { BacklogChatView, BacklogItemsPart } from '@contract/backlog/chat';
 import { backlogPath } from '../../lib/endpoints/backlog-path';
 import { useViewUrl } from '../../lib/view-url';
 import { backlogChatPath, backlogTabOf } from '../../lib/view-paths';
@@ -25,7 +25,7 @@ interface BacklogTabsProps {
   milestone: TaskSelection;
   /** The count of the tasks the selection lists, merged ones included. */
   count: number;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
   onChat: (chat: BacklogChatView) => void;
 }
 
@@ -44,7 +44,7 @@ export function BacklogTabs({
   owner,
   milestone,
   count,
-  onView,
+  onItems,
   onChat,
 }: BacklogTabsProps): ReactElement {
   const { pathname, go } = useViewUrl();
@@ -78,15 +78,15 @@ export function BacklogTabs({
             chat={chat}
             decisions={decisions ?? []}
             login={login}
-            onView={onView}
+            onItems={onItems}
             onChat={onChat}
           />
         </Box>
       ) : (
         <Box role="tabpanel" aria-label="Tasks" sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
-          <TaskSections view={view} owner={owner} milestone={milestone} onView={onView} />
+          <TaskSections view={view} owner={owner} milestone={milestone} onItems={onItems} />
           <BacklogSections view={view} />
-          <MilestoneOrder view={view} onView={onView} />
+          <MilestoneOrder view={view} onItems={onItems} />
         </Box>
       )}
     </Box>

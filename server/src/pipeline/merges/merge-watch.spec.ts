@@ -92,6 +92,38 @@ describe('MergeWatch', () => {
     });
   });
 
+  /** A done run whose requirements review marks one of its two requirements met. */
+  async function reviewedRun(key: string): Promise<void> {
+    await doneRun(key, ['acme/demo']);
+    const documents = app.get(DocumentRepository);
+    const list = [
+      { id: 'R1', text: 'one' },
+      { id: 'R2', text: 'two' },
+    ];
+    const marks = [
+      { id: 'R1', status: 'met', note: 'a' },
+      { id: 'R2', status: 'missing', note: 'b' },
+    ];
+    await documents.putDocument(await find(key), 'requirement_list', JSON.stringify(list));
+    const review = { decision: 'ok', review: 'text', summary: [], requirements: marks };
+    await documents.putDocument(await find(key), 'review_requirements_result', JSON.stringify(review));
+  }
+
+  it('stores the requirements its review marked met in the write that makes a run merged', async () => {
+    await reviewedRun('PROJ-M');
+    answers.set('acme/demo#1', merged('someone-else'));
+    await app.get(MergeWatch).run();
+    expect(await find('PROJ-M')).toMatchObject({ requirementsMet: 1, requirementsTotal: 2 });
+  });
+
+  it('stores no requirements for a run that was closed', async () => {
+    await reviewedRun('PROJ-X');
+    answers.set('acme/demo#1', { state: 'closed', by: null, at: '2026-05-01T10:00:00Z' });
+    await app.get(MergeWatch).run();
+    expect(storedState(await find('PROJ-X')).outcome).toBe('closed');
+    expect(await find('PROJ-X')).toMatchObject({ requirementsMet: null, requirementsTotal: null });
+  });
+
   it('does not settle a run merged while a repository is still publishing, and settles it once nothing is', async () => {
     await doneRun('PROJ-9', ['acme/demo']);
     answers.set('acme/demo#1', merged('someone-else'));

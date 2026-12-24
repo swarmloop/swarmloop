@@ -1,4 +1,5 @@
-import type { BacklogTaskDetail, BacklogView } from '@contract/backlog/backlog';
+import type { BacklogTaskDetail, BacklogTaskName, BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import type { ChangeTaskBody } from '@contract/commands/backlog-actions';
 import { addBacklogTasks } from '../../../lib/endpoints/backlog-endpoints';
 import { taskSlug } from './task-slug';
@@ -15,7 +16,7 @@ function changes(task: Task, detail: BacklogTaskDetail, next: Fields): ChangeTas
   if (next.description !== detail.description) body.description = next.description;
   if (next.repositories.join('\n') !== task.repositories.join('\n')) body.repositories = next.repositories;
   if (next.depends.join('\n') !== task.depends.join('\n')) body.depends = next.depends;
-  if (next.files.join('\n') !== task.files.join('\n')) body.files = next.files;
+  if (next.files.join('\n') !== detail.files.join('\n')) body.files = next.files;
   if (next.milestone !== task.milestone) body.milestone = next.milestone;
   return body;
 }
@@ -27,27 +28,30 @@ function changes(task: Task, detail: BacklogTaskDetail, next: Fields): ChangeTas
  */
 export async function saveTask({
   view,
+  names,
   opened,
   detail,
   next,
   change,
-  onView,
+  onItems,
   onUnchanged,
 }: {
   view: BacklogView;
+  /** Every task of the backlog by name: a new task's id is made unique among their slugs. */
+  names: readonly BacklogTaskName[];
   opened: Task | undefined;
   detail: BacklogTaskDetail | undefined;
   next: Fields;
   change: (body: ChangeTaskBody) => Promise<void>;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
   onUnchanged?: () => void;
 }): Promise<boolean> {
   if (!opened || !detail) {
     const id = taskSlug(
       next.title,
-      view.tasks.map((item) => item.slug),
+      names.map((item) => item.slug),
     );
-    onView(await addBacklogTasks(view.name, [{ id, ...next }]));
+    onItems(await addBacklogTasks(view.name, [{ id, ...next }]));
     return true;
   }
   const body = changes(opened, detail, next);

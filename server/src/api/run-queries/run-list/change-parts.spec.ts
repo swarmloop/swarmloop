@@ -61,10 +61,14 @@ describe('parentPartsOf', () => {
     expect(parentPartsOf(run('key', 'status', 'parentRunId'))).toEqual(['plan']);
   });
 
+  it('feeds the figures of the parent for a spend of the run and for a call written for it', () => {
+    expect(parentPartsOf(run('spentUsd'))).toEqual(['figures']);
+    expect(parentPartsOf({ kind: 'agent', key: 'run-1', step: 'implement' })).toEqual(['figures']);
+  });
+
   it('feeds nothing for a column change without it, and for any other change', () => {
     expect(parentPartsOf(run('status', 'state'))).toEqual([]);
     expect(parentPartsOf({ kind: 'visit', key: 'run-1', step: 'implement' })).toEqual([]);
-    expect(parentPartsOf({ kind: 'agent', key: 'run-1', step: 'implement' })).toEqual([]);
     expect(parentPartsOf({ kind: 'document', key: 'run-1', document: 'subtasks' })).toEqual([]);
   });
 });

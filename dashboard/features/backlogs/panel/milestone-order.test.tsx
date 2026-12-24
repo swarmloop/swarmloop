@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { moveBacklogMilestone } from '../../../lib/endpoints/backlog-endpoints';
-import { backlogView, boardBacklog, milestone } from '../../../test/fixtures/backlog-fixtures';
+import { backlogView, boardBacklog, itemsPart, milestone } from '../../../test/fixtures/backlog-fixtures';
 import { MilestoneOrder } from './milestone-order';
 
 vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
@@ -10,11 +10,11 @@ vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
   changeBacklogTask: vi.fn(),
 }));
 
-const onView = vi.fn();
-const answer = backlogView({ name: 'answered' });
+const onItems = vi.fn();
+const answer = itemsPart({ decisionCount: 5 });
 
 async function open(view = boardBacklog()): Promise<void> {
-  render(<MilestoneOrder view={view} onView={onView} />);
+  render(<MilestoneOrder view={view} onItems={onItems} />);
   await userEvent.click(screen.getByRole('button', { name: /^Milestones' order/ }));
 }
 
@@ -25,13 +25,13 @@ function twoQueued() {
 }
 
 beforeEach(() => {
-  onView.mockReset();
+  onItems.mockReset();
   vi.mocked(moveBacklogMilestone).mockReset().mockResolvedValue(answer);
 });
 
 describe('MilestoneOrder', () => {
   it('is folded, and lists the queued and the proposed milestones once opened', async () => {
-    render(<MilestoneOrder view={boardBacklog()} onView={onView} />);
+    render(<MilestoneOrder view={boardBacklog()} onItems={onItems} />);
     expect(screen.getByRole('button', { name: /^Milestones' order/ })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('M2 · Queue')).not.toBeInTheDocument();
 
@@ -57,7 +57,7 @@ describe('MilestoneOrder', () => {
     await userEvent.keyboard(' {ArrowUp} ');
 
     expect(moveBacklogMilestone).toHaveBeenCalledWith('swarmloop', 5, null);
-    await waitFor(() => expect(onView).toHaveBeenCalledWith(answer));
+    await waitFor(() => expect(onItems).toHaveBeenCalledWith(answer));
   });
 
   it('puts a milestone after the one it is dropped below, by a pointer drop', async () => {
@@ -83,7 +83,7 @@ describe('MilestoneOrder', () => {
   });
 
   it('shows nothing when no milestone is queued or proposed', () => {
-    const { container } = render(<MilestoneOrder view={backlogView({ milestones: [] })} onView={onView} />);
+    const { container } = render(<MilestoneOrder view={backlogView({ milestones: [] })} onItems={onItems} />);
 
     expect(container).toBeEmptyDOMElement();
   });

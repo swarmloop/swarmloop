@@ -1,4 +1,4 @@
-import type { OverviewMilestonePick } from '@contract/api';
+import type { OverviewMilestonePick, OverviewScope } from '@contract/api';
 import type { MilestoneStatus } from '@contract/backlog/backlog';
 import type { BacklogFigures } from '@contract/backlog/figures';
 import type { StateWord } from '@contract/states/state-words';
@@ -9,6 +9,17 @@ import { hoursMinutes, money } from '../../../lib/format/format';
 export function mergedOfTotal(pick: OverviewMilestonePick): string | undefined {
   const started = pick.status === 'active' || pick.status === 'accepted';
   return started ? `${pick.block.tasks.merged}/${pick.block.tasks.total}` : undefined;
+}
+
+/** The milestone a task row names: `M8`, or `Backlog items` for a task with no milestone. */
+export function milestoneWord(milestone: number | null): string {
+  return milestone === null ? 'Backlog items' : `M${milestone}`;
+}
+
+/** The task count of what the page shows: the scope's items when they are picked, else the milestone picked or all of them. */
+export function shownTaskCount(scope: OverviewScope, pick: OverviewMilestonePick | null, itemsPicked: boolean): number {
+  if (itemsPicked && scope.items !== null) return scope.items.total;
+  return (pick?.block ?? scope.all).tasks.total;
 }
 
 /** The title of a milestone's row: `M2 · Checkout`. */

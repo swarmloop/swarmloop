@@ -1,21 +1,21 @@
-import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogTaskName } from '@contract/backlog/backlog';
 
 type Facts = Record<string, string>;
 
 const PLAIN = 'a task';
 
 /** The title of a task from its slug; a task that is gone is named plainly, never by its slug. */
-function titleOf(view: BacklogView, slug: string | undefined): string {
-  const found = view.tasks.find((task) => task.slug === slug);
+function titleOf(tasks: readonly BacklogTaskName[], slug: string | undefined): string {
+  const found = tasks.find((task) => task.slug === slug);
   return found ? `“${found.title}”` : PLAIN;
 }
 
-function titlesOf(view: BacklogView, slugs: string | undefined): string {
+function titlesOf(tasks: readonly BacklogTaskName[], slugs: string | undefined): string {
   const list = (slugs ?? '').split(', ').filter((slug) => slug !== '');
-  return list.length > 0 ? list.map((slug) => titleOf(view, slug)).join(', ') : 'tasks';
+  return list.length > 0 ? list.map((slug) => titleOf(tasks, slug)).join(', ') : 'tasks';
 }
 
-function sentenceFor(view: BacklogView, facts: Facts): string {
+function sentenceFor(tasks: readonly BacklogTaskName[], facts: Facts): string {
   switch (facts.action) {
     case 'create backlog':
       return 'created this backlog';
@@ -38,28 +38,28 @@ function sentenceFor(view: BacklogView, facts: Facts): string {
     case 'unpause':
       return 'resumed the backlog';
     case 'add tasks':
-      return `added ${titlesOf(view, facts.tasks)}`;
+      return `added ${titlesOf(tasks, facts.tasks)}`;
     case 'change task':
-      return `changed ${titleOf(view, facts.task)}`;
+      return `changed ${titleOf(tasks, facts.task)}`;
     case 'skip task':
-      return `skipped ${titleOf(view, facts.task)}`;
+      return `skipped ${titleOf(tasks, facts.task)}`;
     case 'merge task':
-      return `merged ${titleOf(view, facts.task)}`;
+      return `merged ${titleOf(tasks, facts.task)}`;
     case 'run task now':
-      return `ran ${titleOf(view, facts.task)} now`;
+      return `ran ${titleOf(tasks, facts.task)} now`;
     case 'add item':
-      return `added ${titleOf(view, facts.task)} to the backlog items`;
+      return `added ${titleOf(tasks, facts.task)} to the backlog items`;
     case 'move item':
-      return `moved ${titleOf(view, facts.task)} to milestone ${facts.milestone}`;
+      return `moved ${titleOf(tasks, facts.task)} to milestone ${facts.milestone}`;
     case 'drop item':
     case 'delete task':
-      return `deleted ${titleOf(view, facts.task)}`;
+      return `deleted ${titleOf(tasks, facts.task)}`;
     default:
       return 'changed the backlog';
   }
 }
 
 /** One plain sentence for a by-hand action of the backlog's events: who did what, with task titles in place of slugs. */
-export function actionSentence(view: BacklogView, facts: Facts): string {
-  return `${facts.who ?? 'Someone'} ${sentenceFor(view, facts)}.`;
+export function actionSentence(tasks: readonly BacklogTaskName[], facts: Facts): string {
+  return `${facts.who ?? 'Someone'} ${sentenceFor(tasks, facts)}.`;
 }

@@ -375,6 +375,8 @@ describe('SubtaskPort merge requests', () => {
       const docs = {
         latestBody: async (_key: string, kind: string) => documents[kind] ?? null,
         listDocuments: async () => [{ stepStatId: 0, kind: 'subtasks', body: documents.subtasks }],
+        documentsOfKinds: async (_runId: number, kinds: string[]) =>
+          kinds.flatMap((kind) => (documents[kind] === undefined ? [] : [{ kind, body: documents[kind] }])),
         putDocument: async (_run: RunEntity, kind: string, body: string) => {
           documents[kind] = body;
         },

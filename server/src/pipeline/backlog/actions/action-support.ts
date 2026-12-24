@@ -1,9 +1,11 @@
 import { ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../../core/clock';
-import { PLANNER_VIA, type BacklogView } from '../../../contract/backlog/backlog';
+import { PLANNER_VIA } from '../../../contract/backlog/backlog';
+import type { BacklogItemsPart } from '../../../contract/backlog/chat';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import type { BacklogWriters } from '../../../history/backlog/writers';
+import { emptyChange, type BacklogChange } from '../../../live/change';
 import type { BacklogQueries } from '../queries';
 
 export type Backlog = NonNullable<Awaited<ReturnType<BacklogRepository['findBacklog']>>>;
@@ -17,16 +19,18 @@ export interface PlannerContext {
   afterCommit: (() => Promise<void>)[];
 }
 
-/** What an action answers: the view of the backlog for a route, nothing for the planner, which reads its own state. */
-export type Outcome<Context extends PlannerContext | undefined> = Context extends PlannerContext ? void : BacklogView;
+/** What an action answers: the part of the backlog's page it changed for a route, nothing for the planner, which reads its own state. */
+export type Outcome<Context extends PlannerContext | undefined> = Context extends PlannerContext
+  ? void
+  : BacklogItemsPart;
 
-/** The answer of an action once its writes are done. */
+/** The answer of an action once its writes are done: the items its change touched, built as a live part is. */
 export function outcome<Context extends PlannerContext | undefined>(
-  queries: Pick<BacklogQueries, 'view'>,
-  name: string,
+  queries: Pick<BacklogQueries, 'itemsPart'>,
+  change: BacklogChange | null,
   context?: Context,
 ): Promise<Outcome<Context>> {
-  return (context ? Promise.resolve() : queries.view(name)) as Promise<Outcome<Context>>;
+  return (change === null || context ? Promise.resolve() : queries.itemsPart(change)) as Promise<Outcome<Context>>;
 }
 
 /** What every backlog action needs: who acts, the backlog it acts on, and the record of the action. */
@@ -56,6 +60,23 @@ export class BacklogActionSupport {
       return work(context.writers);
     }
     return this.backlogs.transaction(work);
+  }
+
+  /**
+   * Runs the writes of an action as `write` does and gives the change they made to the backlog `name`, an empty one
+   * when they touched none; null inside the planner's turn, which ends with its own `backlog` event.
+   */
+  async change(
+    context: PlannerContext | undefined,
+    name: string,
+    work: (writers: BacklogWriters) => Promise<void>,
+  ): Promise<BacklogChange | null> {
+    if (context) {
+      await work(context.writers);
+      return null;
+    }
+    const { changes } = await this.backlogs.transactionChanges(work);
+    return changes.find((change) => change.backlog === name) ?? emptyChange(name);
   }
 
   /** Runs work that must follow a commit: at once after a person's write, or once the planner's turn has committed. */

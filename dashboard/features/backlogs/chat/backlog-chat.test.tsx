@@ -16,9 +16,10 @@ import {
   backlogChatView,
   backlogView,
   chatMessage,
+  itemsPart,
   milestone,
   requirement,
-  task,
+  taskName,
 } from '../../../test/fixtures/backlog-fixtures';
 import { BacklogChat } from './backlog-chat';
 
@@ -31,7 +32,8 @@ vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
 }));
 vi.mock('../../../lib/endpoints/endpoints', () => ({ uploadFile: vi.fn() }));
 
-const onView = vi.fn();
+const onItems = vi.fn();
+const part = itemsPart({ decisionCount: 3 });
 const onChat = vi.fn();
 
 beforeEach(() => {
@@ -45,7 +47,7 @@ function show(
   login: string | null = 'ada',
   decisions: BacklogDecisionView[] = [],
 ): void {
-  render(<BacklogChat view={view} chat={chat} decisions={decisions} login={login} onView={onView} onChat={onChat} />);
+  render(<BacklogChat view={view} chat={chat} decisions={decisions} login={login} onItems={onItems} onChat={onChat} />);
 }
 
 /** A backlog that proposes M4 and M5, each with a planner message that offers it. */
@@ -59,9 +61,10 @@ function proposals(): { view: BacklogView; chat: BacklogChatView } {
       requirement({ ref: 'M4.R1', milestone: 4, text: 'A refund returns the money' }),
       requirement({ ref: 'M5.R1', milestone: 5, text: 'A gift has a card' }),
     ],
-    tasks: [task({ slug: 'refund-form', title: 'Refund form', milestone: 4 })],
+    tasks: [],
   });
   const chat = backlogChatView({
+    tasks: [taskName({ slug: 'refund-form', title: 'Refund form', milestone: 4 })],
     messages: [
       chatMessage({
         id: 1,
@@ -80,8 +83,8 @@ describe('BacklogChat proposals', () => {
   it('shows the first proposed milestone as a question with both actions, each one click', async () => {
     const user = userEvent.setup({ delay: null });
     const { view, chat } = proposals();
-    vi.mocked(runMilestone).mockResolvedValue(view);
-    vi.mocked(runBacklog).mockResolvedValue(view);
+    vi.mocked(runMilestone).mockResolvedValue(part);
+    vi.mocked(runBacklog).mockResolvedValue(part);
     show(chat, view);
 
     expect(screen.getAllByText('Question for you')).toHaveLength(2);
@@ -96,7 +99,7 @@ describe('BacklogChat proposals', () => {
 
     expect(runMilestone).toHaveBeenCalledWith('swarmloop', 4);
     expect(runBacklog).toHaveBeenCalledWith('swarmloop');
-    await waitFor(() => expect(onView).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(onItems).toHaveBeenCalledTimes(2));
   });
 
   it('offers only Run milestone under a later proposal, and nothing to anyone but the owner', () => {
@@ -125,7 +128,7 @@ describe('BacklogChat offered starts', () => {
   it('puts Run milestone and Run backlog under a plain message that offers a proposed milestone', async () => {
     const user = userEvent.setup({ delay: null });
     const view = backlogView({ milestones: [milestone({ number: 1, status: 'proposed' })], tasks: [] });
-    vi.mocked(runMilestone).mockResolvedValue(view);
+    vi.mocked(runMilestone).mockResolvedValue(part);
     show(offered([{ milestone: 1 }]), view);
 
     expect(screen.getByText('It is ready.')).toBeInTheDocument();
@@ -138,21 +141,20 @@ describe('BacklogChat offered starts', () => {
     await user.click(screen.getByRole('button', { name: 'Run milestone' }));
 
     expect(runMilestone).toHaveBeenCalledWith('swarmloop', 1);
-    await waitFor(() => expect(onView).toHaveBeenCalledWith(view));
+    await waitFor(() => expect(onItems).toHaveBeenCalledWith(part));
   });
 
   it('puts Run <task title> under a message that offers an idle task, and a click runs it now', async () => {
     const user = userEvent.setup({ delay: null });
-    const view = backlogView({
-      tasks: [task({ slug: 'add-login', title: 'Add login', status: 'waiting', milestone: null })],
-    });
-    vi.mocked(runBacklogTaskNow).mockResolvedValue(view);
-    show(offered([{ task: 'add-login' }]), view);
+    // The task is only in the chat's names: the page's view holds none of its tasks.
+    const names = [taskName({ slug: 'add-login', title: 'Add login', status: 'waiting', milestone: null })];
+    vi.mocked(runBacklogTaskNow).mockResolvedValue(part);
+    show({ ...offered([{ task: 'add-login' }]), tasks: names }, backlogView({ tasks: [] }));
 
     await user.click(screen.getByRole('button', { name: 'Run Add login' }));
 
     expect(runBacklogTaskNow).toHaveBeenCalledWith('swarmloop', 'add-login');
-    await waitFor(() => expect(onView).toHaveBeenCalledWith(view));
+    await waitFor(() => expect(onItems).toHaveBeenCalledWith(part));
   });
 
   it('shows no button to a person who is not the owner, and none for an offer that is no longer live', () => {
@@ -191,17 +193,16 @@ describe('BacklogChat turns and lines', () => {
   });
 
   it('shows info and refused messages and a by-hand action as info lines, and no JSON', () => {
-    const view = backlogView({
-      events: [
-        {
-          kind: 'action',
-          facts: { action: 'skip task', who: 'ada', task: 'pay-by-card' },
-          at: '2026-01-01T10:02:00.000Z',
-        },
-      ],
-    });
     show(
       backlogChatView({
+        events: [
+          {
+            kind: 'action',
+            facts: { action: 'skip task', who: 'ada', task: 'pay-by-card' },
+            at: '2026-01-01T10:02:00.000Z',
+          },
+        ],
+        tasks: [taskName()],
         messages: [
           chatMessage({
             id: 1,
@@ -219,7 +220,6 @@ describe('BacklogChat turns and lines', () => {
           }),
         ],
       }),
-      view,
     );
 
     const log = screen.getByRole('log');
@@ -230,7 +230,7 @@ describe('BacklogChat turns and lines', () => {
   });
 
   it('shows a decision as one small grey line among the messages', () => {
-    const view = backlogView({ events: [] });
+    const view = backlogView();
     show(
       backlogChatView({ messages: [chatMessage({ id: 1, text: 'Hi', createdAt: '2026-01-01T10:00:00.000Z' })] }),
       view,
@@ -271,7 +271,7 @@ describe('BacklogChat turns and lines', () => {
   it('ends the feed with a thinking row and its start time while the planner works, and has no caption', () => {
     const startedAt = '2026-01-01T10:00:00.000Z';
     const { rerender } = render(
-      <BacklogChat view={backlogView()} chat={backlogChatView()} login="ada" onView={onView} onChat={onChat} />,
+      <BacklogChat view={backlogView()} chat={backlogChatView()} login="ada" onItems={onItems} onChat={onChat} />,
     );
     expect(screen.queryByText('The planner is thinking…')).not.toBeInTheDocument();
 
@@ -280,7 +280,7 @@ describe('BacklogChat turns and lines', () => {
         view={backlogView()}
         chat={backlogChatView({ lastTurn: { status: 'running', reason: '', nextTryAt: null, startedAt } })}
         login="ada"
-        onView={onView}
+        onItems={onItems}
         onChat={onChat}
       />,
     );
@@ -341,7 +341,13 @@ describe('BacklogChat message box', () => {
     vi.mocked(sendBacklogMessage).mockResolvedValue(sent);
     const view = backlogView();
     const { rerender } = render(
-      <BacklogChat view={view} chat={backlogChatView({ messages: [] })} login="ada" onView={onView} onChat={onChat} />,
+      <BacklogChat
+        view={view}
+        chat={backlogChatView({ messages: [] })}
+        login="ada"
+        onItems={onItems}
+        onChat={onChat}
+      />,
     );
     const box = screen.getByRole('textbox', { name: 'Message to the planner' });
     await user.type(box, 'See the file');
@@ -355,7 +361,7 @@ describe('BacklogChat message box', () => {
     expect(screen.getByRole('textbox', { name: 'Message to the planner' })).toHaveValue('');
     expect(screen.queryByText('a.txt')).not.toBeInTheDocument();
 
-    rerender(<BacklogChat view={view} chat={sent} login="ada" onView={onView} onChat={onChat} />);
+    rerender(<BacklogChat view={view} chat={sent} login="ada" onItems={onItems} onChat={onChat} />);
     expect(screen.getByText('a.txt')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'a.txt' })).not.toBeInTheDocument();
   });
@@ -392,7 +398,7 @@ describe('BacklogChat message box', () => {
         chat={backlogChatView()}
         login="ada"
         about="b04"
-        onView={onView}
+        onItems={onItems}
         onChat={onChat}
       />,
     );
@@ -416,7 +422,7 @@ describe('BacklogChat message box', () => {
         chat={backlogChatView()}
         login="ada"
         about="b04"
-        onView={onView}
+        onItems={onItems}
         onChat={onChat}
       />,
     );

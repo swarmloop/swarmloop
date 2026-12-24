@@ -30,7 +30,6 @@ import { StatsController } from '../api/stats/stats.controller';
 import { StatsPush } from '../api/stats/push';
 import { StatsReport } from '../api/stats/report';
 import { OverviewController } from '../api/overview/overview.controller';
-import { KeptOverview } from '../api/overview/figures/kept-overview';
 import { OverviewService } from '../api/overview/overview.service';
 import { BacklogFacts } from '../api/overview/scopes/backlog-facts';
 import { HealthController } from '../api/system/health.controller';
@@ -257,7 +256,6 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       OverviewService,
       BacklogFiguresService,
       BacklogFacts,
-      KeptOverview,
       LivePush,
       StatsReport,
       StatsPush,

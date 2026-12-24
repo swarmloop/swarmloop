@@ -155,4 +155,17 @@ describe('the runs watch', () => {
     await watches.onBatch([changed('c')], []);
     expect(reads).toHaveBeenCalledTimes(2);
   });
+
+  it('gives a socket that joins a held query the page as of the last part, whole', async () => {
+    const { watches, held } = setup([row('a')]);
+    const query: RunsQuery = { part: 'active', q: '' };
+    await watches.watch('s', 'runs', query);
+    held.rows = [row('b'), row('a', { state: 'done' })];
+    await watches.onBatch([changed('b'), changed('a')], []);
+    const joined: Sent[] = [];
+    watches.connect({ id: 'late', login: null, emit: (_event, payload) => void joined.push(payload as Sent) });
+    await watches.watch('late', 'runs', query);
+    const { runs, ...rest } = pageOf(held.rows, query);
+    expect(joined).toEqual([{ query, rows: { items: runs }, page: { view: rest } }]);
+  });
 });

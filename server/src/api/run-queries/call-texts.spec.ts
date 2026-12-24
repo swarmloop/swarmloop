@@ -10,7 +10,6 @@ import { AgentCallRepository } from '../../history/agent-calls/agent-call.reposi
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { save, visit } from '../../testing/runs.spec-helpers';
-import { meterDatabase } from '../database-meter.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { RunQueriesService } from './run-queries.service';
 import { DataSource } from 'typeorm';
@@ -178,15 +177,6 @@ describe('call texts', () => {
       expect(await runs.callTexts('proj-1', first)).toEqual({ request: 'first prompt', response: 'last answer' });
       expect(await runs.callTexts('proj-1', moved)).toEqual({ request: 'moved prompt', response: 'moved answer' });
       expect(await runs.callTexts('proj-1', refused)).toEqual({ request: 'refused prompt', response: '' });
-
-      const meter = meterDatabase(app.get(DataSource));
-      const spend = await meter.measure(async () => {
-        const log = app.get(AgentCallRepository);
-        return { runs: await log.spendOfRuns(['proj-1']) };
-      });
-      expect(spend.result).toEqual({ runs: new Map([['proj-1', 10.75]]) });
-      expect(spend.sources.join(' ')).not.toContain('agent_exchange_texts');
-      expect(spend.strings).not.toContain('first prompt');
 
       const removing = app.get(RunRepository);
       const run = (await removing.findRun('proj-1'))!;

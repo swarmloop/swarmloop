@@ -2,8 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { testEnv } from '../../config/env/env.spec-helpers';
-import type { RemoteListView, RemoteRepository, RepositoryOwner } from '../../contract/api';
-import { viewRead } from '../../contract/views/live-parts';
+import type { RemoteRepository, RepositoryOwner } from '../../contract/api';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { FetchFailed, HostUnavailable } from '../../core/errors/swarmloop-error';
 import * as gitModule from '../../git/git';
@@ -13,7 +12,7 @@ import type { RunHosts } from '../../integrations/code-host/run-hosts';
 import { LiveWatches } from '../../live/watch-registry';
 import { FakeRemoteLists } from '../../testing/fakes/fake-remote-lists';
 import { git } from '../../testing/git-fixture';
-import { RemoteRepositories } from './remote-repositories.service';
+import { RemoteRepositories, type HostSlice } from './remote-repositories.service';
 
 const TOKEN = 'super-secret-token';
 
@@ -349,19 +348,27 @@ describe('RemoteRepositories', () => {
     await service.refreshDue();
     const told: Array<{ event: string; payload: unknown }> = [];
     watches.connect({ id: 's', login: 'ana', emit: (event, payload) => told.push({ event, payload }) });
-    const watched = viewRead<unknown, RemoteListView>((_query, login) => service.cachedList(login));
+    const named: string[][] = [];
+    const slices: HostSlice[] = [];
     watches.define('remote', {
-      first: (query, login) => watched.first(query, login),
-      next: (query, login, state) => watched.next(query, login, state as RemoteListView),
+      first: async () => ({ part: {}, state: null }),
+      next: async (_query, login, _state, changes) => {
+        const hosts = changes.flatMap((change) => (change.kind === 'items' ? change.ids : []));
+        named.push(hosts);
+        for (const host of hosts) {
+          slices.push(await service.hostSlice(login, host));
+        }
+        return { part: {}, state: null };
+      },
     });
     await watches.watch('s', 'remote', {});
     told.length = 0;
     await service.create({ host: 'github', owner: 'acme', name: 'fresh' }, 'ana');
     expect(told).toHaveLength(1);
-    expect(told[0]).toMatchObject({
-      event: 'remote',
-      payload: { part: { changed: { repositories: [{ name: 'fresh' }] } } },
-    });
+    expect(named).toEqual([['github']]);
+    expect(slices.map((slice) => [slice.host, slice.repositories.map((entry) => entry.name)])).toEqual([
+      ['github', ['fresh']],
+    ]);
   });
 
   it('creates a public repository only when asked and refuses an owner or a folder it cannot use', async () => {

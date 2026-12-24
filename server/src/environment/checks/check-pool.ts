@@ -157,7 +157,7 @@ export class CheckPool {
    */
   async runAll(input: EnvironmentInput, attemptId: string, repos: CheckedRepo[]): Promise<void> {
     const errors: unknown[] = [];
-    this.deps.live?.changed({ kind: 'check', key: input.key, step: input.step });
+    this.deps.live?.changed({ kind: 'check', key: input.key, step: input.step, round: attemptId });
     let stopped = false;
     const run = async (repo: CheckedRepo, row: CheckCommandEntity, othersEnded?: Promise<unknown>): Promise<void> => {
       try {
@@ -313,6 +313,6 @@ export class CheckPool {
     patch: Partial<CheckCommandEntity>,
   ): Promise<void> {
     await this.deps.commands.save(Object.assign(row, patch));
-    this.deps.live?.changed({ kind: 'check', key: input.key, step: input.step });
+    this.deps.live?.changed({ kind: 'check', key: input.key, step: input.step, round: row.attemptId });
   }
 }

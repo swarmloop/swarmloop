@@ -13,7 +13,7 @@ vi.mock('../add-repository-dialog', () => ({
 
 const view = backlogView({ repositories: ['api', 'web'] });
 
-const heading = (owner: boolean) => <BacklogHeading view={view} owner={owner} onView={vi.fn()} />;
+const heading = (owner: boolean) => <BacklogHeading view={view} owner={owner} onItems={vi.fn()} />;
 
 describe('BacklogHeading', () => {
   it('shows a chip per repository', () => {

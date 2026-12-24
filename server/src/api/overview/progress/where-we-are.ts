@@ -2,7 +2,7 @@ import type { RunSummary } from '../../../contract/api';
 import { isPlanned } from '../../../contract/states/planned';
 import type { OverviewMilestone } from '../../../contract/views/overview/progress';
 import type { ActiveMilestoneRows } from '../../../history/stats/milestone-tasks';
-import { milestoneCost } from '../../../pipeline/backlog/milestone-cost';
+import { milestoneCost, type MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
 
 /** How many tasks Up next names. */
 const UP_NEXT = 3;
@@ -36,25 +36,21 @@ function upNextOf(tasks: ActiveMilestoneRows['tasks'], runs: ReadonlyMap<string,
     .map((task) => task.key);
 }
 
-/** The active milestone of each backlog: its counts, percent merged, cost and the tasks that start next. */
+/** The active milestone of each backlog: its counts, percent merged, kept cost and the tasks that start next. */
 export function whereWeAre(
   milestones: ActiveMilestoneRows[],
   runs: ReadonlyMap<string, RunSummary>,
-  turnUsd: ReadonlyMap<number, number>,
+  costs: ReadonlyMap<number, MilestoneCost>,
 ): OverviewMilestone[] {
   return milestones.map(({ backlog, milestone, tasks }) => {
     const counts = countOf(tasks);
-    const costed = tasks.map((task) => {
-      const run = task.runKey ? runs.get(task.runKey) : undefined;
-      return { milestoneId: milestone.id, usd: run?.epic?.usd ?? run?.usd ?? 0 };
-    });
     return {
       backlog,
       number: milestone.number,
       title: milestone.title,
       ...counts,
       percent: counts.total === 0 ? 0 : Math.round((counts.merged / counts.total) * 100),
-      cost: milestoneCost(milestone.id, costed, turnUsd),
+      cost: costs.get(milestone.id) ?? milestoneCost(undefined),
       upNext: upNextOf(tasks, runs),
     };
   });

@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OverviewTime } from '@contract/api';
 import { ReadinessProvider } from '../features/readiness';
 import { Shell } from '../features/shell';
@@ -56,6 +56,8 @@ function open(query: string): void {
 }
 
 beforeEach(() => {
+  // The open milestone of the fixture started 5 days before this instant and ends in 5 days; its last merge was 2 h 33 min before 12:00.
+  vi.useFakeTimers({ now: Date.parse('2026-01-07T08:00:00.000Z'), toFake: ['Date'] });
   window.localStorage.clear();
   vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: null });
   vi.mocked(listRuns).mockImplementation(listRunsFrom([]));
@@ -68,6 +70,8 @@ beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
   vi.mocked(getOverview).mockResolvedValue(answer());
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe('Overview page', () => {
   it('shows the milestone the URL names: its title, goal and blocks', async () => {
@@ -181,7 +185,7 @@ describe('Overview page', () => {
     expect(await screen.findByText('running · takes longer than usual')).toBeInTheDocument();
     expect(screen.queryByText(/^done about /)).not.toBeInTheDocument();
 
-    send({ leftMs: 2 * 3_600_000 });
+    send({ endAt: new Date(Date.now() + 2 * 3_600_000).toISOString() });
     expect(await screen.findByText(/^running · about/)).toHaveTextContent('running · about 2 h left');
     expect(screen.queryByText('running · takes longer than usual')).not.toBeInTheDocument();
   });

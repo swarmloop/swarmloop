@@ -1,6 +1,6 @@
 import type { ConversationView } from '../backlog/plan-chat';
 import type { RunBriefView } from './run-brief';
-import type { FlowView, RemoteListView, RunSummary, StatsView, StepView } from '../api';
+import type { FlowView, RemoteEntry, RemoteListView, RepositoryOwner, RunSummary, StatsView, StepView } from '../api';
 import type { CommandView } from '../commands/command';
 import type { LiveBacklog } from '../backlog/chat';
 import type { BacklogFiguresView } from '../backlog/figures';
@@ -10,7 +10,7 @@ import type { RawLogEvent } from '../readable-log/raw-page';
 import type { ListChanges } from './list-changes';
 import type { DoneLatelyItem } from './overview/done';
 import type { OverviewRange, OverviewView } from './overview/period';
-import type { ReadinessView } from './readiness';
+import type { ReadinessPart } from './readiness';
 import type { RunsPage, RunsQuery } from './run-list';
 import type { ServerState } from '../states/server-pause';
 
@@ -68,6 +68,22 @@ export type ListPart<T> = { items: T[] } | ListChanges<T> | { appended: T[] };
 /** The whole page of a run, or only the top-level parts of it that changed since the last one sent to the room. */
 export type LiveFlow = { key: string } & ViewPart<FlowView>;
 
+/** The rest of a remote list answer: everything but its repositories and owners. */
+export type RemoteListRest = Omit<RemoteListView, 'repositories' | 'owners'>;
+
+/** What a remote list watcher is sent: the repositories and the owners as lists by key, and the rest as a view part. */
+export interface RemoteListPart {
+  repositories?: ListPart<RemoteEntry>;
+  owners?: ListPart<RepositoryOwner>;
+  rest?: ViewPart<RemoteListRest>;
+}
+
+/** The key of a repository in a remote list: its host, owner and name. */
+export const remoteEntryKey = (entry: RemoteEntry): string => `${entry.host}\u0000${entry.owner}\u0000${entry.name}`;
+
+/** The key of an owner in a remote list: its host and login. */
+export const remoteOwnerKey = (owner: RepositoryOwner): string => `${owner.host}\u0000${owner.login}`;
+
 /** What a Stats watcher is sent: a part of the report for its days, or why the report could not be worked out. */
 export type LiveStats = { days: number; part: ViewPart<StatsView> } | { days: number; failed: string };
 
@@ -114,10 +130,10 @@ export type ServerToClientEvents = {
   conversation: (entry: { key: string; part: ViewPart<ConversationView> }) => void;
   /** A watched run's brief and plan: the whole view first, then its changed parts. */
   brief: (entry: { key: string; part: ViewPart<RunBriefView> }) => void;
-  readiness: (entry: { part: ViewPart<ReadinessView> }) => void;
+  readiness: (entry: { part: ReadinessPart }) => void;
   figures: (entry: { tz: number; part: ViewPart<BacklogFiguresView> }) => void;
   signIn: (entry: { id: string; session: string; part: ViewPart<SignInView> }) => void;
-  remote: (entry: { part: ViewPart<RemoteListView> }) => void;
+  remote: (entry: { part: RemoteListPart }) => void;
   /** A message the input door refused, answered to its sender only. */
   exception: (refusal: { status: 400; message: string }) => void;
 };

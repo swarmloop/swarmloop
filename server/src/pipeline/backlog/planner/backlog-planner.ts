@@ -8,8 +8,10 @@ import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import type { BacklogRecord, BacklogTurnRecord } from '../../../history/backlog/writers';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
+import { chatNamed } from '../../../contract/backlog/chat-names';
 import { emptyChange } from '../../../live/change';
 import { LiveHub } from '../../../live/live.hub';
+import { BacklogQueries } from '../queries';
 import { BacklogScheduler } from '../scheduling/scheduler';
 import { PlannerTurnActions } from './actions';
 import { messageView, turnView } from './views';
@@ -51,6 +53,7 @@ export class BacklogPlanner implements OnModuleDestroy {
 
   constructor(
     private readonly backlogs: BacklogRepository,
+    private readonly queries: BacklogQueries,
     private readonly chat: BacklogChatRepository,
     private readonly runner: BacklogTurnRunner,
     private readonly actions: PlannerTurnActions,
@@ -295,7 +298,10 @@ export class BacklogPlanner implements OnModuleDestroy {
   private async publish(backlog: BacklogRecord, turnKey: string): Promise<void> {
     const recent = await this.chat.lastMessages(backlog.id as number, 20);
     for (const message of recent.messages.filter((item) => item.turn === turnKey && item.author === 'planner')) {
-      this.live?.backlog({ backlog: backlog.name, message: messageView(message) });
+      const view = messageView(message);
+      // The chat may not hold the tasks the message offers or proposes: it carries their names, as the chat's own read does.
+      const names = await this.queries.chatNames(backlog.id as number, chatNamed([], [view]));
+      this.live?.backlog({ backlog: backlog.name, message: view, names });
     }
     await this.publishTurn(backlog, turnKey);
   }

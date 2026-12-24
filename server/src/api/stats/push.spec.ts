@@ -1,11 +1,19 @@
+import { DataSource } from 'typeorm';
 import type { StatsView } from '../../contract/api';
 import type { LiveStats, ViewPart } from '../../contract/views/live';
 import { applyViewPart } from '../../contract/views/live-parts';
 import { emptyChange, type BacklogChange, type LiveChange } from '../../live/change';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { LiveHub } from '../../live/live.hub';
+import { EventRepository } from '../../history/documents/event.repository';
+import { FigureReads } from '../../history/kept-figures/figure-reads';
+import { repositoryDatabase, repositoryVisit } from '../../history/repository.spec-helpers';
+import { RunRepository } from '../../history/runs/run.repository';
+import { StatsRepository } from '../../history/stats/stats.repository';
+import { VisitRepository } from '../../history/visits/visit.repository';
+import { meterDatabase } from '../database-meter.spec-helpers';
 import { StatsPush, type StatsQuery } from './push';
-import type { StatsReport } from './report';
+import { StatsReport } from './report';
 
 type Sent = { socket: string; days: number; part: ViewPart<StatsView> };
 
@@ -273,5 +281,56 @@ describe('StatsPush', () => {
     await backgroundWork.settled();
 
     expect(sent.at(-1)?.part).toEqual({ changed: { totals: { runs: 12 } }, removed: [] });
+  });
+});
+
+describe('StatsPush over the kept numbers', () => {
+  it('answers a watched query from the kept rows once, whatever the number of sockets on it', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      const first = await runs.begin('run-1', 'code-review');
+      await db.app.get(VisitRepository).finishVisit(first, repositoryVisit());
+      await db.app.get(EventRepository).recordLoop(first, 'review', 1, 'review_quality');
+      await runs.begin('run-2', 'code-review');
+      const report = new StatsReport(db.app.get(FigureReads), db.app.get(StatsRepository), db.clock);
+      const push = new StatsPush(report, new LiveHub());
+      const sent: Sent[] = [];
+      const socket = (id: string) => ({
+        id,
+        emit: (_event: 'stats', entry: LiveStats) =>
+          void ('failed' in entry ? undefined : sent.push({ socket: id, ...entry })),
+      });
+      const week = { days: 7, tz: 0 };
+      const all = { days: 0, tz: 0 };
+      await push.watch(socket('a'), week);
+      await push.watch(socket('b'), week);
+      await push.watch(socket('c'), all);
+      const whole = new Map(sent.map(({ socket: id, part }) => [id, 'view' in part ? part.view : undefined]));
+      sent.length = 0;
+      await runs.begin('run-3', 'code-review');
+
+      const { sources } = await meterDatabase(db.app.get(DataSource)).measure(() => push.refresh([visit], []));
+
+      const reading = (table: string) =>
+        sources.filter((source) => new RegExp(`\\b(FROM|JOIN)\\s+["\`]?${table}["\`]?\\b`, 'i').test(source));
+      expect(reading('figure_quarters').filter((source) => /ORDER BY at, id/.test(source))).toHaveLength(2);
+      for (const table of ['step_stats', 'loop_events', 'agent_exchanges', 'backlog_turns']) {
+        expect(reading(table)).toEqual([]);
+      }
+      const answers = new Map([
+        ['a', await report.report(week)],
+        ['b', await report.report(week)],
+        ['c', await report.report(all)],
+      ]);
+      expect(answers.get('a')?.totals).toMatchObject({ runs: 3, reviewReturns: 1 });
+      expect(sent.map(({ socket: id }) => id).sort()).toEqual(['a', 'b', 'c']);
+      for (const { socket: id, part } of sent) {
+        expect(applyViewPart(whole.get(id)!, part)).toEqual(answers.get(id));
+      }
+      await push.onModuleDestroy();
+    } finally {
+      await db.close();
+    }
   });
 });

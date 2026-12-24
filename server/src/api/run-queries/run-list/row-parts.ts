@@ -2,13 +2,11 @@ import type { PhaseTimes } from '../../../core/output/phase-times';
 import type { Clock } from '../../../core/clock';
 import type { RunBacklog } from '../../../contract/backlog/backlog';
 import type { Subtask } from '../../../contract/steps/subtask';
-import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import type { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import type { CommandRepository } from '../../../history/commands/command.repository';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { FinalFiguresStore } from '../../../history/figures/final-figures.store';
 import type { ListedRun } from '../../../history/runs/reads/listed-runs';
-import type { RunRepository } from '../../../history/runs/run.repository';
 import type { PipelineService } from '../../../pipeline/pipeline.service';
 import { listPlans } from '../../run-view/list-state';
 import { ownStates, type OwnState } from '../../run-view/own-state';
@@ -17,13 +15,11 @@ import type { RowPart } from './change-parts';
 
 /** What the assembly reads its facts from. */
 export interface AssemblyDeps {
-  runs: RunRepository;
   documents: DocumentRepository;
   commands: CommandRepository;
   backlogs: BacklogRepository;
   pipeline: PipelineService;
   clock: Clock;
-  calls: AgentCallRepository;
   figures: FinalFiguresStore;
 }
 
@@ -36,7 +32,7 @@ export interface KeptRun {
   plan: Subtask[] | undefined;
   own: OwnState;
   label: RunBacklog | undefined;
-  /** What the run's rows in the log cost; read again on each list read only while the run can still gain rows. */
+  /** What the run cost: its kept spent_usd, or its stored figures once done. */
   usd: number;
   claimed: boolean;
 }
@@ -78,16 +74,16 @@ export async function readParts(
 
   const wantsFigures = parts.has('duration') || parts.has('figures');
   const stored = wantsFigures ? await phases.time('figures', () => deps.figures.of(runs)) : undefined;
-  const open = runs.filter((run) => !stored?.has(run.key));
 
-  if (parts.has('duration') || parts.has('state') || parts.has('label')) {
+  if (parts.has('duration')) {
+    for (const run of runs) set(run, { durationMs: stored?.get(run.key)?.durationMs ?? run.activeMs });
+  }
+  if (parts.has('figures')) {
+    for (const run of runs) set(run, { usd: stored?.get(run.key)?.usd ?? run.spentUsd });
+  }
+
+  if (parts.has('state') || parts.has('label')) {
     await phases.time('states', async () => {
-      if (parts.has('duration')) {
-        const durations =
-          open.length === 0 ? new Map<number, number>() : await deps.runs.durationByRun(open.map((run) => run.id));
-        for (const run of runs)
-          set(run, { durationMs: stored?.get(run.key)?.durationMs ?? durations.get(run.id) ?? 0 });
-      }
       if (parts.has('state')) {
         const states = await ownStates({ commands: deps.commands }, runs, (key) => claimed.get(key) ?? false);
         for (const run of runs) set(run, { own: states.get(run.key), claimed: claimed.get(run.key) });
@@ -97,11 +93,6 @@ export async function readParts(
         for (const run of runs) set(run, { label: labels.get(run.key) });
       }
     });
-  }
-
-  if (parts.has('figures') && stored) {
-    const costs = await phases.time('spend', () => deps.calls.spendOfRuns(open.map((run) => run.key)));
-    for (const run of runs) set(run, { usd: stored.get(run.key)?.usd ?? costs.get(run.key) ?? 0 });
   }
   return patches;
 }

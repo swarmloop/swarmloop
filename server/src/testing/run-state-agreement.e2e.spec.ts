@@ -18,6 +18,7 @@ import { REASON, type RunOutcome, type RunState } from '../contract/states/run-s
 import { NEEDS_PERSON } from '../contract/commands/run-actions';
 import { CommandRepository } from '../history/commands/command.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
+import { FigureReads } from '../history/kept-figures/figure-reads';
 import { RunRepository } from '../history/runs/run.repository';
 import { StatsRepository } from '../history/stats/stats.repository';
 import { recoveringSince, storedState, writeRunState, type RunStateChange } from '../history/run-state';
@@ -82,7 +83,10 @@ async function readings(setup: Setup): Promise<Readings> {
   const { view } = await app.get(RunListRows).read();
   const row = view.runs.find((item) => item.key === key)!;
   const column = storedState(stored);
-  const stats = await new StatsReport(app.get(StatsRepository), runs, app.get(Clock)).report({ days: 0, tz: 0 });
+  const stats = await new StatsReport(app.get(FigureReads), app.get(StatsRepository), app.get(Clock)).report({
+    days: 0,
+    tz: 0,
+  });
   const retention = new RunRetention(
     runs,
     { remove: async () => undefined, removeLeftTmp: async () => undefined } as never,

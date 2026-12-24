@@ -1,52 +1,59 @@
 import type { StatsReason } from '../../../contract/api';
-import type { StatsRunRow } from '../../../history/stats/stats.repository';
-import { bucketsOf } from '../../stats/counting';
-import { factsOf, firstTryOf, type AllTimeFacts } from './facts';
+import { PLANNER_STEP } from '../../../history/kept-figures/figure-writes';
+import { localDay } from '../../done-lately/local-day';
+import { keptBucketsOf, localHour } from '../../stats/counting';
+import { factsOf, type AllTimeFacts } from './facts';
 import { moneyOf } from './money';
-import { periodOf, windowOf, type CountWindow, type PeriodRows } from './period';
+import { periodOf, windowOf, type CountWindow, type FirstTimes } from './period';
 import { sourcesOf } from './sources';
-import { mergedTaskIds, unitsOfValues, unitValuesOf } from './units';
+import { mergedRunsOf, unitsOfValues, unitValuesOf, type UnitRun } from './units';
 
 const WARSAW = -60;
 // 12:30 in Warsaw on 2026-11-10.
 const NOW = Date.parse('2026-11-10T11:30:00.000Z');
 const MERGED = JSON.stringify({ merged: { repo: { sha: 'abc', by: 'ada', at: '2026-11-10T09:00:00.000Z' } } });
 
-const NONE: PeriodRows = { firstRunAt: '2026-11-01T00:00:00.000Z', steps: [], turns: [], doneRuns: [], loops: [] };
+const FIRST: FirstTimes = { firstRunAt: '2026-11-01T00:00:00.000Z', plannerAt: null };
 
-function rows(extra: Partial<PeriodRows>): PeriodRows {
-  return { ...NONE, ...extra };
+/** What a quarter row is seeded with: its start, its step and what it holds. */
+interface Seed {
+  at: string;
+  step?: string;
+  usd?: number;
+  merged?: number;
+  returns?: Record<string, number>;
 }
 
-function step(step: string, usd: number, finishedAt: string) {
-  return { step, usd, finishedAt };
+/** The quarter rows of the seeds, each with the local key of its start for the window's unit, as `FigureReads.quarters` gives it. */
+function quartersOf(seeds: Seed[], window: CountWindow) {
+  const keyOf = window.unit === 'day' ? localDay : localHour;
+  return seeds.map(({ at, step = '', usd = 0, merged = 0, returns = {} }) => ({
+    key: keyOf(at, window.tzOffset),
+    step,
+    usd,
+    merged,
+    returns,
+    reasons: {},
+  }));
 }
 
-function merged(id: number, doneAt: string) {
-  return { id, state: 'done', mergeOutcome: MERGED, doneAt };
-}
-
-function periodIn(data: PeriodRows, window: CountWindow) {
-  return periodOf(bucketsOf(data, window), window, NOW);
+function periodIn(seeds: Seed[], window: CountWindow) {
+  return periodOf(keptBucketsOf(quartersOf(seeds, window), window), window, NOW);
 }
 
 describe('periodOf', () => {
-  const data = rows({
-    steps: [
-      step('implement', 1, '2026-11-09T23:30:00.000Z'),
-      step('implement', 2, '2026-11-10T08:10:00.000Z'),
-      step('code-review', 5, '2026-11-10T08:40:00.000Z'),
-      step('implement', 9, '2026-11-08T08:40:00.000Z'),
-    ],
-    doneRuns: [merged(1, '2026-11-10T08:20:00.000Z'), merged(2, '2026-11-09T08:20:00.000Z')],
-    loops: [
-      { counter: 'review', createdAt: '2026-11-10T08:30:00.000Z' },
-      { counter: 'merge-watch', createdAt: '2026-11-10T08:30:00.000Z' },
-    ],
-  });
+  const seeds: Seed[] = [
+    { at: '2026-11-09T23:30:00.000Z', step: 'implement', usd: 1 },
+    { at: '2026-11-10T08:10:00.000Z', step: 'implement', usd: 2 },
+    { at: '2026-11-10T08:40:00.000Z', step: 'code-review', usd: 5 },
+    { at: '2026-11-08T08:40:00.000Z', step: 'implement', usd: 9 },
+    { at: '2026-11-10T08:15:00.000Z', merged: 1 },
+    { at: '2026-11-09T08:15:00.000Z', merged: 1 },
+    { at: '2026-11-10T08:30:00.000Z', returns: { review: 1 } },
+  ];
 
   it('gives Day the 24 local hours of today, the hours to come empty, and the busiest hour', () => {
-    const period = periodIn(data, windowOf(data, 'day', NOW, WARSAW));
+    const period = periodIn(seeds, windowOf(FIRST, 'day', NOW, WARSAW));
 
     expect(period.buckets).toHaveLength(24);
     expect(period.buckets[0]).toMatchObject({ start: '2026-11-09T23:00:00.000Z', label: '00', usd: 1, future: false });
@@ -60,8 +67,8 @@ describe('periodOf', () => {
   });
 
   it('gives the other ranges local days, and a day holds what its hours hold', () => {
-    const week = periodIn(data, windowOf(data, 'week', NOW, WARSAW));
-    const all = periodIn(data, windowOf(data, 'all', NOW, WARSAW));
+    const week = periodIn(seeds, windowOf(FIRST, 'week', NOW, WARSAW));
+    const all = periodIn(seeds, windowOf(FIRST, 'all', NOW, WARSAW));
 
     expect(week.buckets).toHaveLength(7);
     expect(week.buckets[6]).toMatchObject({ start: '2026-11-09T23:00:00.000Z', label: '10 Nov', usd: 8, merged: 1 });
@@ -73,61 +80,69 @@ describe('periodOf', () => {
     expect(all.usd).toBe(week.usd);
   });
 
+  it('cuts days at the midnight of a viewer ahead of UTC by 5:30', () => {
+    const ist = windowOf(FIRST, 'week', NOW, -330);
+
+    const week = periodIn(
+      [
+        { at: '2026-11-09T18:20:00.000Z', usd: 2 },
+        { at: '2026-11-09T18:40:00.000Z', usd: 3 },
+      ],
+      ist,
+    );
+
+    // 18:20 is before the viewer's midnight, 18:40 after it.
+    expect(week.buckets.slice(-2).map(({ start, usd }) => [start, usd])).toEqual([
+      ['2026-11-08T18:30:00.000Z', 2],
+      ['2026-11-09T18:30:00.000Z', 3],
+    ]);
+  });
+
   it('starts a range no earlier than the first run, and the first planner turn when it came before', () => {
-    const early = rows({ firstRunAt: '2026-11-08T10:00:00.000Z' });
-    expect(periodIn(early, windowOf(early, '30d', NOW, WARSAW)).buckets).toHaveLength(3);
-    const turned = rows({ ...early, turns: [{ usd: 4, finishedAt: '2026-11-06T10:00:00.000Z' }] });
-    const period = periodIn(turned, windowOf(turned, '30d', NOW, WARSAW));
+    const early: FirstTimes = { firstRunAt: '2026-11-08T10:00:00.000Z', plannerAt: null };
+    expect(periodIn([], windowOf(early, '30d', NOW, WARSAW)).buckets).toHaveLength(3);
+    const turned = { ...early, plannerAt: '2026-11-06T10:00:00.000Z' };
+    const seeded = [{ at: '2026-11-06T10:00:00.000Z', step: PLANNER_STEP, usd: 4 }];
+    const period = periodIn(seeded, windowOf(turned, '30d', NOW, WARSAW));
     expect(period.buckets).toHaveLength(5);
     expect(period.usd).toBe(4);
   });
 
   it('has no busiest bucket and no returns per task when nothing happened', () => {
-    const period = periodIn(NONE, windowOf(NONE, 'week', NOW, WARSAW));
+    const period = periodIn([], windowOf(FIRST, 'week', NOW, WARSAW));
     expect(period).toMatchObject({ usd: 0, merged: 0, returnsPerTask: 0, busiest: null });
   });
 });
 
-function run(id: number, extra: Partial<StatsRunRow> = {}): StatsRunRow {
+function run(id: number, extra: Partial<UnitRun> = {}): UnitRun {
   return {
     id,
-    key: `r${id}`,
-    prompt: '',
-    status: 'done',
-    runtime: 'claude',
-    createdAt: '2026-11-10T00:00:00.000Z',
-    milestoneId: null,
+    parentRunId: null,
+    planned: 0,
     state: 'done',
     mergeOutcome: MERGED,
+    createdAt: '2026-11-10T00:00:00.000Z',
     doneAt: '2026-11-10T04:00:00.000Z',
+    milestoneId: null,
+    spentUsd: 0,
+    activeMs: id * 1000,
+    returns: 0,
+    subtasksUsd: 0,
     ...extra,
   };
 }
 
 describe('unitsOfValues', () => {
-  const usd = new Map([
-    [1, 2],
-    [2, 1],
-    [3, 3],
-    [4, 5],
-    [5, 7],
-    [6, 100],
-  ]);
-  const reads = {
-    usdOf: (id: number) => usd.get(id) ?? 0,
-    workMsOf: (id: number) => id * 1000,
-  };
-
   it('counts the tasks and epics merged, an epic with the cost of its tasks and no turn', () => {
     const runs = [
-      run(1),
-      run(2),
-      run(3, { parentRunId: 2 }),
-      run(4, { parentRunId: 2 }),
-      run(5, { parentRunId: 2, mergeOutcome: null }),
+      run(1, { spentUsd: 2 }),
+      run(2, { spentUsd: 1, subtasksUsd: 15 }),
+      run(3, { parentRunId: 2, spentUsd: 3 }),
+      run(4, { parentRunId: 2, spentUsd: 5 }),
+      run(5, { parentRunId: 2, spentUsd: 7, mergeOutcome: null }),
     ];
 
-    expect(unitsOfValues(unitValuesOf(runs, reads))).toEqual({
+    expect(unitsOfValues(unitValuesOf(runs))).toEqual({
       // The run alone and the two merged subtasks; the skipped subtask is no task.
       tasks: { count: 3, averageUsd: 3.33, medianUsd: 3, medianMs: 3000 },
       // The epic: 1 + 3 + 5 + 7 with its skipped subtask's spend, 2 tasks inside, 4 hours.
@@ -135,10 +150,13 @@ describe('unitsOfValues', () => {
     });
   });
 
-  it('names the tasks merged, for the first-try count', () => {
-    const runs = [run(1), run(2), run(3, { parentRunId: 2 }), run(4, { parentRunId: 2, mergeOutcome: null })];
+  it('gives the tasks merged their returns, for the first-try count, and takes no time of 0 into the median', () => {
+    const runs = [run(1, { returns: 1 }), run(2), run(3, { parentRunId: 2, returns: 2, activeMs: 0 })];
 
-    expect(mergedTaskIds(runs)).toEqual([1, 3]);
+    const { tasks } = unitValuesOf(runs);
+
+    expect(tasks.map(({ returns }) => returns)).toEqual([1, 2]);
+    expect(unitsOfValues({ tasks, epics: [] }).tasks.medianMs).toBe(1000);
   });
 
   it('leaves out a planned run, a run that did not merge and a subtask of a run not listed', () => {
@@ -148,9 +166,22 @@ describe('unitsOfValues', () => {
       run(6, { parentRunId: 99 }),
     ];
 
-    const { tasks, epics } = unitsOfValues(unitValuesOf(runs, reads));
+    const { tasks, epics } = unitsOfValues(unitValuesOf(runs));
     expect(tasks).toEqual({ count: 0, averageUsd: 0, medianUsd: 0, medianMs: 0 });
     expect(epics.count).toBe(0);
+  });
+
+  it('lists the top-level runs done in the range and their subtasks, whenever they were created', () => {
+    const runs = [
+      run(1, { doneAt: '2026-11-05T00:00:00.000Z' }),
+      run(2, { parentRunId: 1, doneAt: null }),
+      run(3, { doneAt: '2026-10-05T00:00:00.000Z' }),
+      run(4, { doneAt: null }),
+      run(5, { planned: 1, doneAt: '2026-11-06T00:00:00.000Z' }),
+    ];
+
+    expect(mergedRunsOf(runs, '2026-11-01T00:00:00.000Z').map(({ id }) => id)).toEqual([1, 2]);
+    expect(mergedRunsOf(runs, null).map(({ id }) => id)).toEqual([1, 2, 3]);
   });
 });
 
@@ -177,24 +208,17 @@ describe('sourcesOf', () => {
 });
 
 describe('moneyOf', () => {
-  it('splits the range into four groups that add up to the period, leaving out what finished outside it', () => {
-    const data = rows({
-      steps: [
-        step('code-review-code', 1, '2026-11-10T08:00:00.000Z'),
-        step('code-review-report', 2, '2026-11-10T08:00:00.000Z'),
-        step('implement', 2, '2026-11-10T08:00:00.000Z'),
-        step('', 4, '2026-11-10T09:00:00.000Z'),
-        step('plan', 8, '2026-11-10T09:00:00.000Z'),
-        step('implement', 16, '2026-10-20T09:00:00.000Z'),
-      ],
-      turns: [{ usd: 32, finishedAt: '2026-11-10T10:00:00.000Z' }],
-    });
-    const window = windowOf(data, 'week', NOW, WARSAW);
-
-    const money = moneyOf(data, window);
+  it('splits the quarter rows into four groups that add up to what they hold', () => {
+    const money = moneyOf([
+      { step: 'code-review-code', usd: 1 },
+      { step: 'code-review-report', usd: 2 },
+      { step: 'implement', usd: 2 },
+      { step: '', usd: 4 },
+      { step: 'plan', usd: 8 },
+      { step: PLANNER_STEP, usd: 32 },
+    ]);
 
     expect(money).toEqual({ reviewers: 3, code: 6, planning: 8, backlogPlanner: 32 });
-    expect(Object.values(money).reduce((sum, usd) => sum + usd, 0)).toBe(periodIn(data, window).usd);
   });
 });
 
@@ -215,18 +239,6 @@ describe('facts', () => {
     },
   };
   const times: AllTimeFacts['times'] = { taskMs: 1_800_000, epicMs: 7_200_000 };
-
-  it('counts a task merged on the first try: only a loop row of a return spoils it, never a rebase relaunch', () => {
-    const loops = [
-      { runId: 1, counter: 'review' },
-      { runId: 2, counter: 'merge-watch' },
-      { runId: 3, counter: 'stall' },
-      { runId: 9, counter: 'checks' },
-    ];
-
-    // Task 4 had a relaunch after a rebase, which is a flows row and no loop row at all.
-    expect(firstTryOf([1, 2, 3, 4], loops)).toEqual({ merged: 4, firstTry: 3 });
-  });
 
   it('builds the three facts', () => {
     expect(factsOf({ merged: 59, firstTry: 5 }, { firstTry: { merged: 40, firstTry: 10 }, epics, times })).toEqual({

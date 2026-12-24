@@ -1,9 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RemoteListView } from '@contract/api';
-import { applyViewPart } from '@contract/views/live-parts';
-import type { ViewPart } from '@contract/views/live';
+import { applyListPart, applyViewPart } from '@contract/views/live-parts';
+import { remoteEntryKey, remoteOwnerKey, type RemoteListPart } from '@contract/views/live';
 import { listRemote, refreshRemote } from '../../../lib/endpoints/endpoints';
 import { useLiveMessage, useLiveWatch, useOnReconnect } from '../../shell';
+
+/**
+ * The list after a part: a part with all three of its parts whole gives the whole list; any other part is laid over
+ * the held list and gives nothing while none is held.
+ */
+function applyRemotePart(current: RemoteListView | null, part: RemoteListPart): RemoteListView | null {
+  const { repositories, owners, rest } = part;
+  if (repositories && 'items' in repositories && owners && 'items' in owners && rest && 'view' in rest) {
+    return { ...rest.view, repositories: repositories.items, owners: owners.items };
+  }
+  if (!current) {
+    return null;
+  }
+  const next = rest ? applyViewPart(current, rest) : current;
+  return {
+    ...(next ?? current),
+    repositories:
+      (repositories && applyListPart(current.repositories, repositories, remoteEntryKey)) ?? current.repositories,
+    owners: (owners && applyListPart(current.owners, owners, remoteOwnerKey)) ?? current.owners,
+  };
+}
 
 interface RemoteList {
   remote: RemoteListView | null;
@@ -25,7 +46,7 @@ export function useRemoteList(open: boolean): RemoteList {
   const latestRead = useRef(0);
   const reading = useRef(false);
   const held = useRef<RemoteListView | null>(null);
-  const meanwhile = useRef<Array<ViewPart<RemoteListView>>>([]);
+  const meanwhile = useRef<RemoteListPart[]>([]);
 
   const keep = useCallback((view: RemoteListView | null): void => {
     held.current = view;
@@ -44,7 +65,9 @@ export function useRemoteList(open: boolean): RemoteList {
             return;
           }
           reading.current = false;
-          keep(meanwhile.current.reduce<RemoteListView>((answer, part) => applyViewPart(answer, part) ?? answer, view));
+          keep(
+            meanwhile.current.reduce<RemoteListView>((answer, part) => applyRemotePart(answer, part) ?? answer, view),
+          );
           setError(null);
         })
         .catch((cause: unknown) => {
@@ -68,7 +91,7 @@ export function useRemoteList(open: boolean): RemoteList {
       meanwhile.current.push(part);
       return;
     }
-    const next = applyViewPart(held.current, part);
+    const next = applyRemotePart(held.current, part);
     if (next !== null) {
       keep(next);
     }

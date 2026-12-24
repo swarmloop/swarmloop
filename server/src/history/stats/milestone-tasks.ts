@@ -18,17 +18,17 @@ export interface ActiveMilestoneRows {
   }[];
 }
 
-/** What the runs statement reads of a run that holds a task of any milestone. */
+/** What the runs statement reads of a run that holds a task of a backlog; the milestone fields are null for a task with no milestone. */
 export interface StatsTaskRow {
   id: number;
   key: string;
   taskId: string;
   backlogId: number;
   backlogName: string;
-  milestoneId: number;
-  milestoneNumber: number;
-  milestoneTitle: string;
-  milestoneStatus: MilestoneStatus;
+  milestoneId: number | null;
+  milestoneNumber: number | null;
+  milestoneTitle: string | null;
+  milestoneStatus: MilestoneStatus | null;
   /** When the run was created. */
   createdAt: string;
   /** When the run was done; null while it is open. */
@@ -45,6 +45,17 @@ export interface StatsTaskRow {
   taskState: TaskStateRow;
 }
 
+/** A task row of a task that is in a milestone: its milestone fields are set. */
+type MilestoneTaskRow = StatsTaskRow & {
+  milestoneId: number;
+  milestoneNumber: number;
+  milestoneTitle: string;
+  milestoneStatus: MilestoneStatus;
+};
+
+/** Whether the task is in a milestone; a task with none is a backlog item. */
+export const inMilestone = (row: StatsTaskRow): row is MilestoneTaskRow => row.milestoneId !== null;
+
 const SEPARATOR = String.fromCharCode(31);
 
 /**
@@ -53,6 +64,7 @@ const SEPARATOR = String.fromCharCode(31);
  */
 export function activeMilestonesOf(rows: StatsTaskRow[]): ActiveMilestoneRows[] {
   const ordered = rows
+    .filter(inMilestone)
     .filter((row) => row.milestoneStatus === 'active')
     .sort(
       (a, b) =>

@@ -253,7 +253,7 @@ describe('the task section of a watched epic', () => {
       const change = { kind: 'run' as const, key: child.key, columns: ['currentStep'] };
       const { rows } = await list.update([change], new PhaseTimes(app.get(Clock)));
       const meter = meterDatabase(app.get(DataSource));
-      const first = await meter.measure(() => flows.publishTasks('proj-r1', figures, [change], rows));
+      const first = await meter.measure(() => flows.publishTasks('proj-r1', figures, 0, [change], rows));
       expect(first.sources.filter((source) => /documents/.test(source))).toEqual([]);
       expect(first.strings.filter((text) => text.startsWith('other document'))).toEqual([]);
       expect(told).toHaveLength(1);
@@ -262,7 +262,7 @@ describe('the task section of a watched epic', () => {
       expect(sent.changed).toHaveProperty('tasks');
 
       told.length = 0;
-      const again = await meter.measure(() => flows.publishTasks('proj-r1', figures, [change], rows));
+      const again = await meter.measure(() => flows.publishTasks('proj-r1', figures, 0, [change], rows));
       expect(again.sources.filter((source) => /documents/.test(source))).toEqual([]);
       expect(told).toEqual([]);
     } finally {
@@ -298,7 +298,9 @@ describe('the task section of a watched epic', () => {
         const meter = meterDatabase(app.get(DataSource));
         const whole = await queries.flow('proj-r2');
         const { metrics } = whole;
-        const { sources } = await meter.measure(() => flows.publishTasks('proj-r2', metrics, [change], rows));
+        const { sources } = await meter.measure(() =>
+          flows.publishTasks('proj-r2', metrics, whole.epic?.workedMs ?? 0, [change], rows),
+        );
         expect(sources.filter((source) => /documents/.test(source))).toEqual([]);
         expect(sectionOf(page as unknown as FlowView)).toEqual(sectionOf(whole));
         notes.push((page as unknown as FlowView).tasks?.find((line) => line.id === 'b')?.note);

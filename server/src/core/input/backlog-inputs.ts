@@ -11,6 +11,8 @@ const strings = Joi.array().items(Joi.string().allow(''));
 
 export const taskSlug = Joi.string().min(1);
 export const milestoneNumber = Joi.number().integer().min(1);
+/** The milestone word of a backlog read: a milestone's number, `items` or `all`. */
+export const shownMilestone = Joi.alternatives(milestoneNumber, Joi.string().valid('items', 'all'));
 export const revision = Joi.number().integer().min(0);
 export const position = Joi.number().integer().min(0);
 export const requirementRef = Joi.string().min(1);

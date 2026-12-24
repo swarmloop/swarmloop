@@ -1,0 +1,245 @@
+{
+  "actions": ["stop", "replay"],
+  "backlog": {
+    "milestone": 2,
+    "name": "swarmloop",
+    "task": "epic"
+  },
+  "brief": {
+    "planned": false
+  },
+  "currentStep": "implement",
+  "delivery": [],
+  "dependsOn": [],
+  "epic": {
+    "durationMs": 50400000,
+    "usd": 0.92,
+    "workedMs": 2100000
+  },
+  "eta": {
+    "doneAt": "2026-01-01T02:45:42.857Z",
+    "leftMs": 0
+  },
+  "files": {
+    "attachments": [],
+    "checkFiles": [],
+    "images": []
+  },
+  "items": [],
+  "key": "PROJ-810",
+  "lastPassFailure": null,
+  "launches": [
+    {
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "fromStep": null,
+      "phases": ["planning", "implementation", "checks", "code-review", "ci"]
+    }
+  ],
+  "mergeRequests": [],
+  "metrics": {
+    "attemptsChecks": 0,
+    "attemptsPipeline": 0,
+    "attemptsReview": 0,
+    "closedStarts": [],
+    "cpuPeak": 0,
+    "durationMs": 0,
+    "memPeak": 0,
+    "status": "running",
+    "tokens": 0,
+    "usd": 0
+  },
+  "name": "Line 0 of epic: change the field and prove it.",
+  "neededBy": [],
+  "outcome": null,
+  "paths": [],
+  "phases": [
+    {
+      "phase": "planning",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "requirements",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "prepare",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "research",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "plan",
+          "status": "done"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "plan-improve",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "phase": "implementation",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "branch",
+          "status": "done"
+        },
+        {
+          "attempts": 1,
+          "current": true,
+          "name": "implement",
+          "status": "running"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "implement-improve",
+          "status": "idle"
+        }
+      ]
+    },
+    {
+      "phase": "checks",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "checks",
+          "status": "idle"
+        }
+      ]
+    },
+    {
+      "phase": "code-review",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-requirements",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-code",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review-behavior",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "code-review",
+          "status": "idle"
+        }
+      ]
+    },
+    {
+      "phase": "ci",
+      "steps": [
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "commit",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "merge-request",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "pipeline",
+          "status": "idle"
+        },
+        {
+          "attempts": 0,
+          "current": false,
+          "name": "done",
+          "status": "idle"
+        }
+      ]
+    }
+  ],
+  "projects": ["demo"],
+  "reason": null,
+  "resume": "running",
+  "returns": [],
+  "revision": 1,
+  "sentence": "This step is running. The output is below.",
+  "startedBy": "test-admin",
+  "state": "working",
+  "stateReason": null,
+  "status": "running",
+  "stepStartedAt": null,
+  "taskLine": "Split: 2 tasks · 0 merged",
+  "tasks": [
+    {
+      "depends": [],
+      "eta": {
+        "doneAt": "2026-01-01T00:45:42.857Z",
+        "leftMs": 0
+      },
+      "files": [],
+      "id": "a",
+      "index": 0,
+      "proof": "",
+      "run": {
+        "currentStep": "implement",
+        "durationMs": 300000,
+        "key": "PROJ-810-a",
+        "outcome": null,
+        "state": "working",
+        "stateReason": null,
+        "usd": 0.42
+      },
+      "status": "running",
+      "title": "Task a"
+    },
+    {
+      "depends": ["a"],
+      "eta": {
+        "doneAt": "2026-01-01T01:20:00.000Z",
+        "leftMs": 0
+      },
+      "files": [],
+      "id": "b",
+      "index": 1,
+      "proof": "",
+      "run": {
+        "currentStep": "requirements",
+        "durationMs": 1800000,
+        "key": "PROJ-810-b",
+        "outcome": null,
+        "state": "waiting",
+        "stateReason": null,
+        "usd": 0.5
+      },
+      "status": "running",
+      "title": "Task b"
+    }
+  ],
+  "title": "Task epic",
+  "updatedAt": "2026-01-01T00:00:00.000Z",
+  "workspace": null
+}

@@ -48,6 +48,7 @@ export const TASK_RUN_COLUMNS: FindOptionsSelect<RunEntity> = {
   eta: true,
   finalFigures: true,
   spentUsd: true,
+  subtasksUsd: true,
   activeMs: true,
   returns: true,
 };

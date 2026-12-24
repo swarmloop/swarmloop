@@ -44,7 +44,8 @@ async function received(
 /**
  * Records, on the code as it is, what people and the dashboard rely on: the answer of every route the pages read and the
  * live parts the socket sends for each change. A golden under golden/routes/ holds each; they are written by running this
- * spec with UPDATE_GOLDEN=1 and compared otherwise.
+ * spec with UPDATE_GOLDEN=1 and compared otherwise. The figures of the Overview, Stats, the panels, the run list and the
+ * backlog are recorded in kept-figures.e2e.spec.ts, on a second scenario that adds what they combine.
  */
 describe('the recorded routes and live updates', () => {
   let app: TestApp;

@@ -1,7 +1,7 @@
 import type { Socket } from 'socket.io-client';
 import { applyChat, applyItems, applySummaries } from '../contract/backlog/apply-part';
-import type { BacklogSubtaskView, BacklogView } from '../contract/backlog/backlog';
-import type { BacklogChatView, LiveBacklog } from '../contract/backlog/chat';
+import type { BacklogSubtaskView } from '../contract/backlog/backlog';
+import type { BacklogChatView, BacklogItemsPart, LiveBacklog } from '../contract/backlog/chat';
 import type { ViewPart } from '../contract/views/live';
 import { applyListPart, applyViewPart } from '../contract/views/live-parts';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
@@ -21,7 +21,7 @@ import {
   type RunsEntry,
 } from './live-clients.spec-helpers';
 import { RouteReads } from './route-reads.spec-helpers';
-import { opened, shownBacklog, shownBacklogs, type ShownBacklog } from './shown-backlog.spec-helpers';
+import { shownBacklog, shownBacklogs, type ShownBacklog } from './shown-backlog.spec-helpers';
 import { shownRunPage, shownRuns } from './shown-runs.spec-helpers';
 import { shownDone, shownOverview, shownStats, TZ, type ShownDone, type ShownStats } from './shown-views.spec-helpers';
 import type { TestApp } from './test-app';
@@ -179,12 +179,9 @@ class BacklogPage extends OpenPage {
     });
   }
 
-  /** The backlog view an action answered with, kept until the next read; what opens is read through its routes. */
-  onView(view: BacklogView): void {
-    if (!this.page) return;
-    this.later(async () => {
-      if (this.page) this.page = await opened(this.reads, BACKLOG, view, this.page.chat, this.page);
-    });
+  /** The items an action answered with, applied as the live part they are; what opens is read through its routes. */
+  onItems(items: BacklogItemsPart): void {
+    this.onBacklog({ backlog: BACKLOG, items });
   }
 
   /** The chat a message answered with, kept until the next read. */
@@ -476,9 +473,9 @@ export class LivePages {
   }
 
   /** What an action of the person answered with: the backlog page keeps it, as the dashboard does. */
-  answered(answer: BacklogView | BacklogChatView): void {
-    if ('tasks' in answer) this.backlog.onView(answer);
-    else this.backlog.onChat(answer);
+  answered(answer: BacklogItemsPart | BacklogChatView): void {
+    if ('messages' in answer) this.backlog.onChat(answer);
+    else this.backlog.onItems(answer);
   }
 
   /** The sockets close while `work` happens, then every page connects again and reads what a reconnect reads. */

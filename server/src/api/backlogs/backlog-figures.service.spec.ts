@@ -5,14 +5,15 @@ import { join } from 'path';
 import type { AddressInfo } from 'net';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
+import { RunEntity } from '../../history/entities';
+import { meterDatabase } from '../database-meter.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
-import { FactsRepository } from '../../history/stats/facts.repository';
+import { FigureReads } from '../../history/kept-figures/figure-reads';
 import { noWatches, backlogWritten, runChanged } from '../live.gateway.spec-helpers';
 import type { LiveWatches } from '../../live/watch-registry';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
-import { AllTimeFactsService } from '../overview/all-time-facts';
 import { MAX_TZ_OFFSET } from '../stats/stats';
 import {
   NOW,
@@ -22,6 +23,7 @@ import {
   seedMilestone,
   seedMilestoneOf,
   seedRun,
+  sendBack,
 } from '../overview/overview.spec-helpers';
 import { BacklogFiguresController } from './backlog-figures.controller';
 import { BacklogFiguresService } from './backlog-figures.service';
@@ -52,13 +54,18 @@ async function seedBacklogs(app: App): Promise<void> {
     position,
   });
   const at = '2026-11-08T09:00:00.000Z';
-  await seedRun(data, {
+  const merged = await seedRun(data, {
     key: 'merged',
     createdAt: at,
     mergedAt: '2026-11-10T08:00:00.000Z',
     task: task(shop.milestoneId, 'merged', 1),
   });
-  await seedRun(data, { key: 'live', createdAt: at, task: task(shop.milestoneId, 'live', 2) });
+  const live = await seedRun(data, { key: 'live', createdAt: at, task: task(shop.milestoneId, 'live', 2) });
+  // Returns of every kind, a failed required check among them recorded under implement, as an older build wrote it.
+  await sendBack(app, merged, 'review', '2026-11-09T08:00:00.000Z', 'review_code');
+  await sendBack(app, merged, 'implement', '2026-11-09T09:00:00.000Z', 'required checks failed');
+  await sendBack(app, live, 'pipeline', '2026-11-09T10:00:00.000Z');
+  await sendBack(app, live, 'implement', '2026-11-09T11:00:00.000Z', 'another reason');
   await seedRun(data, { key: 'stuck', createdAt: at, state: 'failed', task: task(shop.milestoneId, 'stuck', 3) });
   await seedRun(data, { ...plannedSeed({ key: 'later', createdAt: at }), task: task(shop.milestoneId, 'later', 4) });
   await seedRun(data, { ...plannedSeed({ key: 'idea', createdAt: at }), task: task(proposed, 'idea', 1) });
@@ -81,8 +88,9 @@ function serviceOn(app: App, watches?: LiveWatches): BacklogFiguresService {
     clock,
     app.get(RunListRows),
     overview,
-    new AllTimeFactsService(app.get(FactsRepository)),
     backlogFactsOn(app, clock),
+    app.get(FigureReads),
+    app.get(BacklogRepository),
     watches,
   );
 }
@@ -93,7 +101,7 @@ describe('BacklogFiguresService', () => {
       await seedBacklogs(app);
       const rows = app.get(RunListRows);
       try {
-        const view = await serviceOn(app).read(0);
+        const view = await serviceOn(app).read();
         const overview = await overviewOn(app).answer((await rows.read()).view, 'all', 0);
         const [shop, idle, blog] = view.backlogs;
 
@@ -111,11 +119,50 @@ describe('BacklogFiguresService', () => {
           [2, 'proposed', 1],
         ]);
         expect(shop.scope.milestones.map(({ number }) => number)).toEqual([1]);
+        expect(shop.scope.milestones[0].block.sentBack).toEqual({ review: 1, checks: 1, pipeline: 1, total: 3 });
         expect(idle.active).toBeNull();
         expect(blog.active).toBeNull();
         expect(blog.proposed).toEqual([]);
         expect(shop.changedAt).toEqual(expect.stringMatching(/^\d{4}-\d\d-\d\dT/));
         expect((await app.get(BacklogRepository).findBacklog('shop'))?.changedAt).toEqual(shop.changedAt);
+      } finally {
+        rows.onModuleDestroy();
+      }
+    }));
+
+  it('reads no quarter row, for the first read or a later one, and gives the same figures as the Overview of all time', () =>
+    withApp(async (app) => {
+      await seedBacklogs(app);
+      const rows = app.get(RunListRows);
+      const watches = noWatches();
+      const service = serviceOn(app, watches);
+      const received: Array<{ part: { view?: unknown; changed?: Record<string, unknown> } }> = [];
+      watches.connect({ id: 'socket-1', login: null, emit: (_event, payload) => received.push(payload as never) });
+      try {
+        const meter = meterDatabase(app.get(DataSource));
+        const quarters = (sources: string[]) => sources.filter((source) => /\bfigure_quarters\b/.test(source));
+
+        const first = await meter.measure(() => watches.watch('socket-1', 'figures', { tz: 0 }));
+        const live = await app.get(DataSource).getRepository(RunEntity).findOneByOrFail({ key: 'live' });
+        await sendBack(app, live, 'review', '2026-11-10T08:00:00.000Z', 'review_code');
+        const later = await meter.measure(() => watches.onBatch([runChanged('live')], []));
+        const whole = await meter.measure(() => service.read());
+
+        expect(received).toHaveLength(2);
+        expect(quarters(first.sources)).toEqual([]);
+        expect(quarters(later.sources)).toEqual([]);
+        expect(quarters(whole.sources)).toEqual([]);
+        const overview = await overviewOn(app).answer((await rows.read()).view, 'all', 0);
+        expect(whole.result.all).toEqual(overview.scopes.find(({ backlog }) => backlog === null));
+        for (const figures of whole.result.backlogs) {
+          expect(figures.scope).toEqual(overview.scopes.find(({ backlog }) => backlog === figures.backlog));
+        }
+        expect(whole.result.backlogs[0].scope.milestones[0].block.sentBack).toEqual({
+          review: 2,
+          checks: 1,
+          pipeline: 1,
+          total: 4,
+        });
       } finally {
         rows.onModuleDestroy();
       }
@@ -223,6 +270,35 @@ describe('BacklogFiguresService', () => {
         expect(received).toHaveLength(1);
         await watches.onBatch([{ kind: 'run', key: 'live', columns: ['spentUsd', 'status'] }], []);
         expect(received).toHaveLength(2);
+      } finally {
+        rows.onModuleDestroy();
+      }
+    }));
+
+  it('reads only the backlog a run change names, lays it over the held view and sums All backlogs again', () =>
+    withApp(async (app) => {
+      await seedBacklogs(app);
+      const rows = app.get(RunListRows);
+      const watches = noWatches();
+      serviceOn(app, watches);
+      const received: Array<{ part: { view?: { backlogs: unknown[] }; changed?: Record<string, unknown> } }> = [];
+      watches.connect({ id: 'socket-1', login: null, emit: (_event, payload) => received.push(payload as never) });
+      try {
+        await watches.watch('socket-1', 'figures', { tz: 0 });
+        const meter = meterDatabase(app.get(DataSource));
+        // A return of `live` in `shop` moves its backlog's figures and All backlogs.
+        const live = await app.get(DataSource).getRepository(RunEntity).findOneByOrFail({ key: 'live' });
+        await sendBack(app, live, 'checks', '2026-11-10T08:00:00.000Z');
+
+        const { sources } = await meter.measure(() => watches.onBatch([runChanged('live')], []));
+
+        const part = received[1].part.changed as { backlogs: { backlog: string }[]; all: unknown };
+        expect(part.backlogs.map(({ backlog }) => backlog)).toEqual(['shop', 'idle', 'blog']);
+        expect(Object.keys(received[1].part.changed ?? {}).sort()).toEqual(['all', 'backlogs']);
+        const quarterReads = sources.filter((source) => /\bfigure_quarters\b/.test(source));
+        expect(quarterReads).toEqual([]);
+        const runReads = sources.filter((source) => /subtasks_usd AS/.test(source));
+        expect(runReads.every((source) => /top\.backlog_id IN|run\.key IN/.test(source))).toBe(true);
       } finally {
         rows.onModuleDestroy();
       }

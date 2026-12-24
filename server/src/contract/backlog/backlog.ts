@@ -65,13 +65,22 @@ export interface BacklogMilestoneView {
   cost: BacklogMilestoneCost;
 }
 
+/** The milestone word a backlog read takes: a milestone's number, the tasks with no milestone (`items`) or every task (`all`). */
+export type BacklogShown = number | 'items' | 'all';
+
+/** A task that closed a requirement, by slug and title. */
+interface BacklogClosingTask {
+  slug: string;
+  title: string;
+}
+
 interface BacklogRequirementView {
   ref: string;
   milestone: number;
   text: string;
   status: RequirementStatus;
-  /** The slugs of the merged tasks that closed it; empty for a requirement that is not closed or was closed by hand. */
-  closedBy: string[];
+  /** The merged tasks that closed it; empty for a requirement that is not closed or was closed by hand. */
+  closedBy: BacklogClosingTask[];
 }
 
 /** A subtask of a task's run, as the board lists it under the task. */
@@ -95,10 +104,10 @@ export interface BacklogTaskView {
   covers: string[];
   /** The slugs of the tasks it waits for. */
   depends: string[];
-  /** Every file the task changes, docs included. */
-  files: string[];
   milestone: number | null;
   status: SubtaskStatus;
+  /** The slug of the first task it depends on that is not settled; null when it waits for none. */
+  waitsFor: string | null;
   /** What the task waits for, in words. */
   note: string;
   runKey: string | null;
@@ -131,13 +140,26 @@ export interface BacklogTaskView {
   subtaskCounts: { merged: number; running: number; waiting: number; total: number } | null;
 }
 
-/** What an opened task adds to its row: its description, read once when the task opens. */
+/** What an opened task adds to its row: its description and files, read once when the task opens, and its row. */
 export interface BacklogTaskDetail {
   slug: string;
   /** The revision the description was read at. */
   revision: number;
   /** What the task is to do, as markdown. */
   description: string;
+  /** Every file the task changes, docs included. */
+  files: string[];
+  /** The task's row, so a task outside the shown milestone is read through its own read. */
+  task: BacklogTaskView;
+}
+
+/** A task by name, status and place: what the task editor and the planner chat need of the tasks they do not show whole. */
+export interface BacklogTaskName {
+  slug: string;
+  title: string;
+  milestone: number | null;
+  status: SubtaskStatus;
+  runKey: string | null;
 }
 
 export interface BacklogDecisionView {
@@ -146,13 +168,13 @@ export interface BacklogDecisionView {
   at: string;
 }
 
-interface BacklogEventView {
+export interface BacklogEventView {
   kind: BacklogEventKind;
   facts: Record<string, string>;
   at: string;
 }
 
-/** What the queries route answers for one backlog. */
+/** What the queries route answers for one backlog: its tasks only of the milestone word the read took. */
 export interface BacklogView {
   name: string;
   owner: string;
@@ -161,10 +183,14 @@ export interface BacklogView {
   paused: boolean;
   milestones: BacklogMilestoneView[];
   requirements: BacklogRequirementView[];
+  /** The tasks of the shown milestone; none when the read took no milestone word. */
   tasks: BacklogTaskView[];
+  /** The milestone word the read took; null for none. */
+  shown: BacklogShown | null;
+  /** How many tasks the backlog has, whatever milestone is shown. */
+  taskCount: number;
   /** How many decisions it has; the list is read when its section opens. */
   decisionCount: number;
-  events: BacklogEventView[];
 }
 
 /** What the list route answers for one backlog: a few aggregate figures, never the whole view. */

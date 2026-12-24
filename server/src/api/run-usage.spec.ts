@@ -4,14 +4,12 @@ import { DataSource } from 'typeorm';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { storeRun } from '../testing/store-run.spec-helpers';
-import { Clock } from '../core/clock';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedCall, seedPingCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import { LiveHub } from '../live/live.hub';
-import { PipelineService } from '../pipeline/pipeline.service';
 import { EventRepository } from '../history/documents/event.repository';
 import { save, visit } from '../testing/runs.spec-helpers';
 import { meterDatabase } from './database-meter.spec-helpers';
@@ -24,7 +22,7 @@ async function setup(prefix: string) {
   const app = await seededBoot(await mkdtemp(join(tmpdir(), prefix)));
   const runs = app.get(RunRepository);
   const hub = app.get(LiveHub);
-  const reader = new RunUsageReader(runs, app.get(PipelineService), app.get(Clock), hub);
+  const reader = new RunUsageReader(runs, hub);
   return { app, runs, hub, reader, queries: app.get(RunQueriesService) };
 }
 
@@ -51,6 +49,7 @@ describe('RunUsageReader', () => {
         usd: metrics.usd,
         cpuPeak: metrics.cpuPeak,
         memPeak: metrics.memPeak,
+        workedMs: 0,
       });
       expect(entry).toMatchObject({ tokens: 120, usd: 1.75, cpuPeak: 40, memPeak: 300 });
       const row = (await app.get(RunListRows).read()).view.runs.find((item) => item.key === 'proj-u1');
@@ -60,35 +59,36 @@ describe('RunUsageReader', () => {
     }
   });
 
-  it('adds the epic total of a run with subtask runs, and the parent entry for a subtask', async () => {
+  it("gives a run the time its subtasks' agents worked, and a subtask the parent entry", async () => {
     const { app, runs, reader, queries } = await setup('swarmloop-usage-epic-');
     try {
       const parent = await save(runs, 'proj-u2', 'implement', 'waiting');
       parent.epicAt = '2026-01-01T00:00:00.000Z';
       await storeRun(runs, parent);
-      await seedCall(app.get(AgentCallRepository), { runKey: parent.key, usd: 2 });
       await app.get(DocumentRepository).putDocument(parent, 'subtasks', `${JSON.stringify([{ id: 'a' }])}\n`);
-      const child = await save(runs, 'proj-u2-a', 'implement', 'waiting');
-      child.parentRunId = parent.id;
-      child.taskId = 'a';
-      await storeRun(runs, child);
-      await seedCall(app.get(AgentCallRepository), { runKey: child.key, usd: 3 });
+      const child = await runs.openSubtask('proj-u2-a', parent.id, 'a');
+      await app.get(VisitRepository).finishVisit(child, {
+        ...visit('implement', 'done'),
+        durationMs: 90_000,
+        callIds: [await seedCall(app.get(AgentCallRepository), { runKey: child.key, usd: 3 })],
+      });
 
       const flow = await queries.flow('proj-u2');
       const [own] = await reader.entries('proj-u2');
-      expect(own?.epic).toEqual(flow.epic);
-      expect(own?.epic?.usd).toBe(5);
+      const worked = (await runs.findRun('proj-u2'))?.subtasksActiveMs;
+      expect(worked).toBe(90_000);
+      expect(own?.workedMs).toBe(worked);
+      expect(flow.epic?.workedMs).toBe(worked);
 
       const [task, up] = await reader.entries('proj-u2-a');
-      expect(task).toMatchObject({ key: 'proj-u2-a', usd: 3 });
-      expect(task?.epic).toBeUndefined();
+      expect(task).toMatchObject({ key: 'proj-u2-a', usd: 3, workedMs: 0 });
       expect(up).toEqual(own);
     } finally {
       await app.close();
     }
   });
 
-  it('reads only the run row, the epic row and the subtask lines for one usage event', async () => {
+  it('reads only the run row and the parent row for one usage event', async () => {
     const { app, runs, hub, reader } = await setup('swarmloop-usage-meter-');
     try {
       const parent = await save(runs, 'proj-u3', 'implement', 'waiting');
@@ -119,12 +119,14 @@ describe('RunUsageReader', () => {
 
       const [task, up] = measured.result;
       expect(task).toMatchObject({ key: child.key, usd: 3, tokens: 60, cpuPeak: 55, memPeak: 900 });
-      expect(up).toMatchObject({ key: parent.key, usd: 2, epic: { usd: 5 } });
+      expect(up).toMatchObject({ key: parent.key, usd: 2 });
       const read = measured.sources.join(' ');
       for (const table of ['agent_exchanges', 'step_stats', 'loop_events']) {
         expect(read).not.toContain(table);
       }
       expect(measured.strings).not.toContain('sibling brief');
+      // Only the two rows are read: no line of a subtask is.
+      expect(measured.strings).not.toContain('proj-u3-b');
     } finally {
       await app.close();
     }
