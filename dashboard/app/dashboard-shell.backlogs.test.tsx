@@ -44,7 +44,7 @@ function renderShell(): void {
 }
 
 beforeEach(() => {
-  vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: '2026-01-01T00:00:00.000Z' });
+  vi.mocked(getReadiness).mockResolvedValue({ items: [], changedAt: '2026-01-01T00:00:00.000Z' });
   vi.mocked(getSession).mockResolvedValue({ user: null });
   window.history.pushState(null, '', '/backlogs/inshop-crm-legacy-rewrite');
   vi.mocked(listRuns).mockImplementation(listRunsFrom([]));

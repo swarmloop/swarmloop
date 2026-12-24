@@ -49,7 +49,7 @@ describe('DashboardShell readiness', () => {
       items: [
         { id: 'docker', status: 'fail', line: 'docker is not running', short: 'not running', action: 'start Docker' },
       ],
-      checkedAt: null,
+      changedAt: null,
     });
     renderShell();
     expect(await screen.findByRole('link', { name: '1 setup problem' })).toBeInTheDocument();
@@ -62,7 +62,7 @@ describe('DashboardShell readiness', () => {
       items: [
         { id: 'docker', status: 'fail', line: 'docker is not running', short: 'not running', action: 'start Docker' },
       ],
-      checkedAt: null,
+      changedAt: null,
     });
     renderShell();
 
@@ -83,7 +83,7 @@ describe('DashboardShell readiness', () => {
       items: [
         { id: 'docker', status: 'fail', line: 'docker is not running', short: 'not running', action: 'start Docker' },
       ],
-      checkedAt: null,
+      changedAt: null,
     });
     renderShell();
     await userEvent.setup({ delay: null }).click(await screen.findByRole('button', { name: /octocat/ }));
@@ -97,7 +97,7 @@ describe('DashboardShell readiness', () => {
       items: [
         { id: 'docker', status: 'fail', line: 'docker is not running', short: 'not running', action: 'start Docker' },
       ],
-      checkedAt: null,
+      changedAt: null,
     });
     renderShell();
     expect(await screen.findByRole('link', { name: '1 setup problem' })).toHaveAttribute('href', '/#readiness');
@@ -112,7 +112,7 @@ describe('DashboardShell readiness at 375 px', () => {
       items: [
         { id: 'docker', status: 'fail', line: 'docker is not running', short: 'not running', action: 'start Docker' },
       ],
-      checkedAt: null,
+      changedAt: null,
     });
     renderShell();
 

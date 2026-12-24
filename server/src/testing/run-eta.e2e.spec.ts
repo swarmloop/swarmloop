@@ -11,7 +11,15 @@ import { storeRun } from './store-run.spec-helpers';
 import type { ShownBacklog } from './shown-backlog.spec-helpers';
 import { fakeBatchTimer } from './live-clients.spec-helpers';
 import { LivePages } from './live-pages.spec-helpers';
-import { buildScenario, EPIC, FAILED_RUN, RUNNING_RUN, stepSubtask, SUBTASK } from './live-pages-scenario.spec-helpers';
+import {
+  beginStep,
+  buildScenario,
+  EPIC,
+  FAILED_RUN,
+  RUNNING_RUN,
+  stepSubtask,
+  SUBTASK,
+} from './live-pages-scenario.spec-helpers';
 import { fakeHour } from './page-load.spec-helpers';
 import { createTestApp, type TestApp } from './test-app';
 
@@ -34,6 +42,8 @@ describe('the estimate of a run', () => {
     const epic = (await app.app.get(RunRepository).findRun(EPIC))!;
     markEpic(epic, app.app.get(Clock).iso());
     await storeRun(app.app.get(RunRepository), epic);
+    // The epic is running its implement step: a run with no visit yet has no estimate.
+    await beginStep(app, EPIC);
     await pages.open();
     await settle();
   });
@@ -136,6 +146,7 @@ describe('the estimate of a run', () => {
     // Nothing waits for a person in the active milestone, so its estimate has a time to lose.
     await move(FAILED_RUN, { status: 'running', currentStep: 'implement' });
     await move(RUNNING_RUN, { status: 'running', currentStep: 'implement' });
+    await begunAgo(RUNNING_RUN, 0);
     await stepSubtask(app, 'implement');
     await settle();
     expect(rowOf(RUNNING_RUN)?.eta?.leftMs).toBeGreaterThan(0);

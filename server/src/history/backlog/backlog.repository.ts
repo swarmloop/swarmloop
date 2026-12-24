@@ -255,7 +255,9 @@ export class BacklogRepository implements BacklogWriters {
     return this.writers.holdTask(id, readRevision);
   }
 
-  recordEvent(backlogId: number, key: string, kind: BacklogEventKind, facts: Facts): Promise<boolean> {
+  /** A stored key is looked up first and sends no insert; insertedOnce and the unique index still refuse a race. */
+  async recordEvent(backlogId: number, key: string, kind: BacklogEventKind, facts: Facts): Promise<boolean> {
+    if (await this.hasEvent(backlogId, key)) return false;
     return this.writers.recordEvent(backlogId, key, kind, facts);
   }
 

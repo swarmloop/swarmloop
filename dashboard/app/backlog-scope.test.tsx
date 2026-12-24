@@ -95,7 +95,7 @@ function footerLinks(name: string): { planned: string; done: string } {
 beforeEach(() => {
   window.localStorage.clear();
   vi.mocked(getSession).mockResolvedValue({ user: 'ada' });
-  vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: null });
+  vi.mocked(getReadiness).mockResolvedValue({ items: [], changedAt: null });
   vi.mocked(getFlow).mockReset();
   vi.mocked(getDoneLately).mockResolvedValue([]);
   vi.mocked(listProjects).mockResolvedValue({ projects: [] });

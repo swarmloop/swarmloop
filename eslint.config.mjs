@@ -9,6 +9,7 @@ import { doorRuleBlocks } from './eslint/eslint.door-blocks.mjs';
 import { stepRuleBlocks } from './eslint/eslint.step-rules.mjs';
 import { mainThreadPlugin, SYNC_DIRECTORY_ALLOWLIST } from './eslint/eslint.main-thread-rules.mjs';
 import { runWritePlugin } from './eslint/eslint.run-write-rules.mjs';
+import { repeatingTimerPlugin, REPEATING_TIMER_ALLOWLIST } from './eslint/eslint.timer-rules.mjs';
 
 const sourceFiles = ['**/*.{js,mjs,ts,tsx}'];
 const serverLayers = [
@@ -118,6 +119,13 @@ export default tseslint.config(
     ignores: TEST_FILES,
     plugins: { 'main-thread': mainThreadPlugin },
     rules: { 'main-thread/no-sync-child-process': 'error' },
+  },
+  {
+    // Its own rule key, so a per-folder block that sets no-restricted-syntax cannot replace it.
+    files: ['server/src/**/*.ts'],
+    ignores: [...TEST_FILES, ...Object.keys(REPEATING_TIMER_ALLOWLIST)],
+    plugins: { 'repeating-timer': repeatingTimerPlugin },
+    rules: { 'repeating-timer/no-repeating-timer': 'error' },
   },
   {
     // Its own rule key, so a per-folder block that sets no-restricted-syntax cannot replace it.

@@ -10,7 +10,7 @@ const differs = (before: ReadinessItem, after: ReadinessItem): boolean =>
   JSON.stringify(before) !== JSON.stringify(after);
 
 /** The ids of the items a rebuild changed: new or different in the new report, or gone from the old one. */
-function changedIds(before: ReadinessView | null, after: ReadinessView): string[] {
+export function changedIds(before: ReadinessView | null, after: ReadinessView): string[] {
   const held = new Map((before?.items ?? []).map((item) => [item.id, item]));
   const now = new Set(after.items.map((item) => item.id));
   const moved = after.items.filter((item) => {
@@ -22,7 +22,9 @@ function changedIds(before: ReadinessView | null, after: ReadinessView): string[
 
 /**
  * The watched readiness read of every login and the timer that rebuilds the report while somebody watches it.
- * A watcher gets the items its own rebuild named, its own model-credential item when that moved, and the time of the report.
+ * A watcher gets the items its own rebuild named and its own model-credential item when that moved, with the time its result last changed,
+ * the same time that a read of the report gives.
+ * A login whose result did not change gets nothing.
  */
 export class ReadinessWatch {
   private readonly timer: RebuildTimer;
@@ -38,18 +40,18 @@ export class ReadinessWatch {
       first: async (_query, login) => {
         this.timer.start();
         const view = await this.report(login);
-        return { part: { items: { items: view.items }, checkedAt: view.checkedAt }, state: view };
+        return { part: { items: { items: view.items }, changedAt: view.changedAt }, state: view };
       },
       next: (_query, login, state, changes) => this.next(login, state as ReadinessView, changes),
       whole: (state) => {
-        const { items, checkedAt } = state as ReadinessView;
-        return { items: { items }, checkedAt } satisfies ReadinessPart;
+        const { items, changedAt } = state as ReadinessView;
+        return { items: { items }, changedAt } satisfies ReadinessPart;
       },
       perLogin: true,
     });
   }
 
-  /** Names the items a build changed to the watchers; the time of the report moves with every build. */
+  /** Names the items a build changed to the watchers; a watcher whose own result did not change is sent nothing. */
   rebuilt(before: ReadinessView | null, after: ReadinessView): void {
     if (this.watches?.watching('readiness')) {
       void this.watches.refresh('readiness', undefined, [{ kind: 'items', ids: changedIds(before, after) }]);
@@ -74,17 +76,16 @@ export class ReadinessWatch {
     });
     const now = new Set(view.items.map((item) => item.id));
     const removed = held.items.map((item) => item.id).filter((id) => !now.has(id));
-    if (changed.length === 0 && removed.length === 0 && view.checkedAt === held.checkedAt) {
+    if (changed.length === 0 && removed.length === 0) {
       return null;
     }
     const sent = new Set(changed.map((item) => item.id));
     const items = view.items.map((item) => (sent.has(item.id) ? item : (before.get(item.id) ?? item)));
+    const { changedAt } = view;
     const part: ReadinessPart = {
-      ...(changed.length > 0 || removed.length > 0
-        ? { items: { changed, removed, order: view.items.map((item) => item.id) } }
-        : {}),
-      checkedAt: view.checkedAt,
+      items: { changed, removed, order: view.items.map((item) => item.id) },
+      changedAt,
     };
-    return { part, state: { items, checkedAt: view.checkedAt } satisfies ReadinessView };
+    return { part, state: { items, changedAt } satisfies ReadinessView };
   }
 }

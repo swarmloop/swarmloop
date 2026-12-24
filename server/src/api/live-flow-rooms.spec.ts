@@ -347,7 +347,7 @@ describe('the page a watched run is sent', () => {
         { emit: (_event: string, sent: LiveFlow) => first.push(sent), to: () => ({ emit: jest.fn() }) } as never,
         'proj-r3',
       );
-      await documents.putDocument(epic, 'subtasks', JSON.stringify([{ ...task, status: 'green' }]));
+      await documents.putDocument(epic, 'subtasks', JSON.stringify([{ ...task, title: 'b', status: 'green' }]));
       await flows.publish('proj-r3', [{ kind: 'document', key: 'proj-r3', document: 'subtasks' }]);
 
       const page = first[0] as { view: FlowView };
