@@ -28,9 +28,9 @@ async function withApp(body: (app: App) => Promise<void>): Promise<void> {
   }
 }
 
-/** Facts over the app whose readiness report is the one the spec holds: it moves when the spec sets `checkedAt`. */
-function factsOver(app: App, report: { checkedAt: string | null }): BacklogFacts {
-  const readiness = { report: async () => ({ items: [], checkedAt: report.checkedAt }) } as unknown as ReadinessService;
+/** Facts over the app whose readiness report is the one the spec holds: it moves when the spec sets `changedAt`. */
+function factsOver(app: App, report: { changedAt: string | null }): BacklogFacts {
+  const readiness = { report: async () => ({ items: [], changedAt: report.changedAt }) } as unknown as ReadinessService;
   return new BacklogFacts(
     app.get(BacklogRepository),
     app.get(BacklogSummaryReads),
@@ -165,7 +165,7 @@ describe('BacklogFacts', () => {
   describe('the readiness rebuild', () => {
     it('is no change while nothing is held', () =>
       withApp(async (app) => {
-        const report = { checkedAt: '2026-11-10T08:00:00.000Z' };
+        const report = { changedAt: '2026-11-10T08:00:00.000Z' };
         const facts = factsOver(app, report);
 
         await expect(facts.readinessChanges()).resolves.toEqual([]);
@@ -173,7 +173,7 @@ describe('BacklogFacts', () => {
 
     it('is no change while the report is the one the held read has', () =>
       withApp(async (app) => {
-        const report = { checkedAt: '2026-11-10T08:00:00.000Z' };
+        const report = { changedAt: '2026-11-10T08:00:00.000Z' };
         const facts = factsOver(app, report);
         await facts.reread();
 
@@ -182,10 +182,10 @@ describe('BacklogFacts', () => {
 
     it('names the items once after the report was built again', () =>
       withApp(async (app) => {
-        const report = { checkedAt: '2026-11-10T08:00:00.000Z' };
+        const report = { changedAt: '2026-11-10T08:00:00.000Z' };
         const facts = factsOver(app, report);
         await facts.reread();
-        report.checkedAt = '2026-11-10T08:05:00.000Z';
+        report.changedAt = '2026-11-10T08:05:00.000Z';
 
         await expect(facts.readinessChanges()).resolves.toEqual([{ kind: 'items', ids: [] }]);
         await expect(facts.readinessChanges()).resolves.toEqual([]);
@@ -211,7 +211,7 @@ describe('BacklogFacts over one queue', () => {
     } as unknown as BacklogRepository;
     const reads = { taskRows: async () => [], activeTasks: async () => [] } as unknown as BacklogSummaryReads;
     const figures = { timeLeftOf: () => new Map() } as unknown as ConstructorParameters<typeof BacklogFacts>[2];
-    const readiness = { report: async () => ({ items: [], checkedAt: null }) } as unknown as ReadinessService;
+    const readiness = { report: async () => ({ items: [], changedAt: null }) } as unknown as ReadinessService;
     const figureReads = {
       runRows: async (_since: string | null, scope: { keys?: string[] } = {}) =>
         database.keys.filter((key) => scope.keys === undefined || scope.keys.includes(key)).map(runOf),

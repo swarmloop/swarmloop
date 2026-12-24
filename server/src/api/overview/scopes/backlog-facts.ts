@@ -38,8 +38,8 @@ export class BacklogFacts implements OnModuleDestroy {
 
   private readonly work = backgroundWork.owner('BacklogFacts');
   private kept: HeldBacklogFacts | undefined;
-  /** When the readiness report of the kept read was built. */
-  private checkedAt: string | null = null;
+  /** When the result of the readiness report of the kept read last changed. */
+  private changedAt: string | null = null;
 
   private get sources(): FactSources {
     return {
@@ -85,16 +85,16 @@ export class BacklogFacts implements OnModuleDestroy {
   }
 
   /**
-   * The readiness change a rebuild of the report makes: an `items` change naming no item once the report was built
-   * again since the kept read, which `apply` lays over it, and none when nothing is kept (the first read takes the
-   * report whole) or the report did not move.
+   * The readiness change a new result of the report makes: an `items` change naming no item once the result changed
+   * since the kept read, which `apply` lays over it, and none when nothing is kept (the first read takes the report
+   * whole) or the result did not move.
    */
   readinessChanges(): Promise<ItemsChange[]> {
     return this.work.queue(async () => {
       if (this.kept === undefined) return [];
-      const { checkedAt } = await this.readiness.report();
-      if (checkedAt === this.checkedAt) return [];
-      this.checkedAt = checkedAt;
+      const { changedAt } = await this.readiness.report();
+      if (changedAt === this.changedAt) return [];
+      this.changedAt = changedAt;
       return [{ kind: 'items', ids: [] }];
     });
   }
@@ -114,7 +114,7 @@ export class BacklogFacts implements OnModuleDestroy {
       this.readiness.report(),
       this.reads.taskRows(),
     ]);
-    this.checkedAt = report.checkedAt;
+    this.changedAt = report.changedAt;
     return {
       backlogs,
       milestones,

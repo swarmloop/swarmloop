@@ -90,7 +90,7 @@ function factsWithReadiness(app: App) {
   const readiness = {
     report: async () => {
       if (stub.broken) throw new Error('readiness read');
-      return { items: [...stub.items], checkedAt: null };
+      return { items: [...stub.items], changedAt: null };
     },
   } as unknown as ReadinessService;
   stub.facts = new BacklogFacts(
