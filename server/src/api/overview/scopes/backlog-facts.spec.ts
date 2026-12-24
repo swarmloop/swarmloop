@@ -7,6 +7,8 @@ import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { seedTurnCall } from '../../../history/agent-calls/agent-call.spec-helpers';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
+import { FigureReads } from '../../../history/kept-figures/figure-reads';
+import { emptyChange } from '../../../live/change';
 import { seededBoot } from '../../runs-boot.spec-helpers';
 import { meterDatabase } from '../../database-meter.spec-helpers';
 import { NOW, backlogFactsOn, seedMilestone, seedRun, seedTurn, spend } from '../overview.spec-helpers';
@@ -120,6 +122,46 @@ describe('BacklogFacts', () => {
       backlogs.listBacklogs = () => Promise.reject(new Error('database busy'));
 
       await expect(facts.reread()).rejects.toThrow('database busy');
+
+      expect(await facts.current()).toEqual(earlier);
+    }));
+
+  it("holds every run's figure row, the parts of a task's run included", () =>
+    withApp(async (app) => {
+      const { backlogId, milestoneId } = await seedMilestone(app);
+      const task = await seedRun(app.get(DataSource), {
+        key: 'one',
+        createdAt: '2026-11-09T08:00:00.000Z',
+        task: { backlogId, milestoneId, slug: 'one', position: 1 },
+      });
+      await seedRun(app.get(DataSource), { key: 'one-part', createdAt: '2026-11-09T08:00:00.000Z', parent: task.id });
+      const facts = backlogFactsOn(app, new FakeClock(NOW));
+
+      const read = await facts.reread();
+
+      expect(read.runs.map(({ key }) => key)).toEqual(['one', 'one-part']);
+      expect(read.runs).toEqual(await app.get(FigureReads).runRows(null));
+    }));
+
+  it('reads a whole read when apply has nothing held', () =>
+    withApp(async (app) => {
+      await seedMilestone(app);
+      const facts = backlogFactsOn(app, new FakeClock(NOW));
+
+      const applied = await facts.apply([], []);
+
+      expect(applied.backlogs).toHaveLength(1);
+      expect(await facts.current()).toEqual(applied);
+    }));
+
+  it('keeps the earlier held facts when an apply fails', () =>
+    withApp(async (app) => {
+      const backlogs = app.get(BacklogRepository);
+      const facts = backlogFactsOn(app, new FakeClock(NOW));
+      const earlier = await facts.reread();
+      backlogs.findBacklog = () => Promise.reject(new Error('database busy'));
+
+      await expect(facts.apply([], [{ ...emptyChange('shop'), own: true }])).rejects.toThrow('database busy');
 
       expect(await facts.current()).toEqual(earlier);
     }));
