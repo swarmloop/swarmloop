@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { mkdir, writeFile } from 'fs/promises';
+import { mkdir, stat, writeFile } from 'fs/promises';
 import { basename, dirname, join } from 'path';
 import { AppConfig } from '../../config/env/env';
 import { agentFor } from '../../config/agents/agents';
@@ -13,25 +13,18 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { CheckNetworks } from '../../sandbox/containers/check-network';
 import { RendererClient } from '../../sandbox/render/renderer-client';
 import { SandboxService } from '../../sandbox/sandbox.service';
-import type { CapturePagesInput, CaptureResult, RenderMockupInput, ScreenCapture } from './capture-types';
+import type { CapturePagesInput, CaptureResult, RenderDrawingInput, ScreenCapture } from './capture-types';
 import { EnvironmentService } from '../environment.service';
 import type { PreparedEnvironment } from '../project/types';
-import { screenSchemes } from '../project/screens-schema';
+import { DEFAULT_SIZES, screenSchemes } from '../project/screens-schema';
 import type { ShellInput } from '../project/shell-launch';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { ScreenPage, ScreensConfig } from '../image/manifest-types';
 import { fontFiles } from './font-files';
-import { inside } from './worktree-path';
 import { leaseHosts } from './lease-hosts';
 import { serveOn, type Served } from './serve-container';
 import { signInOf } from './sign-in';
-
-/** The sizes of a mockup of a screen that has no page yet. */
-const DEFAULT_SIZES = [
-  { width: 1440, height: 900 },
-  { width: 390, height: 844 },
-];
 
 interface RenderTarget {
   key: string;
@@ -44,7 +37,10 @@ interface RenderTarget {
   fonts: string[];
 }
 
-/** Renders the pages and mockups of a project through the one renderer; the pages are served from its check image on a network of their own. */
+/**
+ * Renders the pages of a project through the one renderer, and the HTML drawings of its runs as pictures; the pages are
+ * served from its check image on a network of their own.
+ */
 @Injectable()
 export class CaptureService implements ScreenCapture {
   constructor(
@@ -62,8 +58,8 @@ export class CaptureService implements ScreenCapture {
     return this.kept(input, 'pages', await this.pagesOf(input));
   }
 
-  async renderMockup(input: RenderMockupInput): Promise<CaptureResult> {
-    return this.kept(input, `${input.kind}-${input.screen}`, await this.mockupOf(input));
+  async renderDrawing(input: RenderDrawingInput): Promise<CaptureResult> {
+    return this.kept(input, `drawing-${input.name}`, await this.drawingOf(input));
   }
 
   /**
@@ -141,14 +137,22 @@ export class CaptureService implements ScreenCapture {
     return { mounts, place, prepared: await this.environments.checkImage({ ...place, run }) };
   }
 
-  private async mockupOf(input: RenderMockupInput): Promise<CaptureResult> {
-    const { key, tree, screen } = input;
-    const screens = input.environment.screens;
-    const html = inside(tree, input.html);
-    if (!html) {
-      return { ok: false, images: [], log: `${input.html} is not a file of the worktree` };
+  /**
+   * Renders the HTML file of a drawing in the run's folder at the sizes of its page, or the default sizes, in each scheme
+   * of the screens, with the fonts of the worktree. The file is checked first. Its PNGs are named
+   * `drawing-<name>-<width>x<height>-<scheme>.png` and are the images of `name`.
+   */
+  private async drawingOf(input: RenderDrawingInput): Promise<CaptureResult> {
+    const isFile = await stat(input.htmlFile).then(
+      (info) => info.isFile(),
+      () => false,
+    );
+    if (!isFile) {
+      return { ok: false, images: [], log: `${input.htmlFile} is not a file` };
     }
-    const sizes = screens?.pages.find((page) => page.name === screen)?.sizes ?? DEFAULT_SIZES;
+    const { key, tree, environment } = input;
+    const screens = environment.screens;
+    const sizes = screens?.pages.find((page) => page.name === input.page)?.sizes ?? DEFAULT_SIZES;
     const lease = leaseHosts(screens?.hosts, []);
     const fonts = fontFiles(tree, screens?.fonts ?? []);
     if ('missing' in fonts) {
@@ -158,10 +162,10 @@ export class CaptureService implements ScreenCapture {
     const lines = [...lease.refused];
     let ok = true;
     for (const scheme of screenSchemes(screens)) {
-      const outputs = this.outputs(input, `${input.kind}-${screen}`, sizes, scheme);
+      const outputs = this.outputs(input, `drawing-${input.name}`, sizes, scheme);
       const done = await this.renderer.render({
         run: key,
-        source: { htmlFile: html },
+        source: { htmlFile: input.htmlFile },
         sizes: outputs.map((item) => ({ ...item.size, output: item.output })),
         scheme,
         hosts: lease.allowed,
@@ -170,7 +174,7 @@ export class CaptureService implements ScreenCapture {
       lines.push(done.log);
       ok &&= done.ok;
       if (done.ok) {
-        images.push(...outputs.map((item) => this.view(input, input.kind, screen, item)));
+        images.push(...outputs.map((item) => this.view(input, 'drawing', input.name, item)));
       }
     }
     return { ok, images, log: lines.join('\n') };

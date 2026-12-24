@@ -88,6 +88,18 @@ export class AttachmentStore {
   }
 
   /**
+   * Copies one file of one key's attachments folder into another key's folder under the name `as`, and returns its
+   * size. An earlier file of that name is replaced and the source stays in place.
+   */
+  copyAs(fromKey: string, name: string, toKey: string, as: string): Promise<number> {
+    return this.queue.run(toKey, async () => {
+      await this.prepareFolder(toKey);
+      await this.copyFileAs(fromKey, toKey, name, as);
+      return (await stat(join(attachmentsDir(this.config, toKey), basename(as)))).size;
+    });
+  }
+
+  /**
    * Copies the named files of one key's attachments folder into another key's folder, with the same names, and leaves
    * out a file whose source is gone. The source stays in place, so a replayed copy changes nothing.
    */
@@ -186,15 +198,20 @@ export class AttachmentStore {
   }
 
   private async copyAll(fromKey: string, toKey: string, names: readonly string[]): Promise<void> {
-    const source = attachmentsDir(this.config, fromKey);
-    const target = attachmentsDir(this.config, toKey);
+    await this.prepareFolder(toKey);
+    for (const name of names) await this.copyFileAs(fromKey, toKey, name, name);
+  }
+
+  private async prepareFolder(key: string): Promise<void> {
+    const target = attachmentsDir(this.config, key);
     await mkdir(target, { recursive: true, mode: 0o755 });
     await chmod(target, 0o755);
-    for (const name of names) {
-      const file = basename(name);
-      await copyFile(join(source, file), join(target, file));
-      await chmod(join(target, file), 0o644);
-    }
+  }
+
+  private async copyFileAs(fromKey: string, toKey: string, name: string, as: string): Promise<void> {
+    const target = join(attachmentsDir(this.config, toKey), basename(as));
+    await copyFile(join(attachmentsDir(this.config, fromKey), basename(name)), target);
+    await chmod(target, 0o644);
   }
 
   private async known(id: string, key: string, shared: string | undefined): Promise<StagedMeta> {

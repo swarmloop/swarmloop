@@ -25,6 +25,8 @@ export interface EnvironmentInput {
   attempt?: number;
   /** The files the run's plan names: a run that changes the environment's files works without an image that does not build. */
   files?: string[];
+  /** The run has an approved look of a state: its browser checks run on every visit, so their kept files are in this visit's attempt. */
+  stateLooks?: boolean;
 }
 
 /** What a run keeps about its environment: the config it started with and how the setup went. */

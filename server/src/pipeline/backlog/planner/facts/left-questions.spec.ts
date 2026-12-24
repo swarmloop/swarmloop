@@ -16,7 +16,7 @@ type Harness = Parameters<Parameters<typeof withPlanner>[0]>[0];
 const QUESTION = 'Which store?';
 
 const SHOWN = { id: 'going-1-plan-1-m.png', name: 'going-1-plan-1-m.png', size: 4 };
-const IMAGE = { id: 'mockup-home.png', name: 'mockup-home.png', size: 4, path: '/files/going-1/images/plan/1/m.png' };
+const IMAGE = { id: 'drawing-home.png', name: 'drawing-home.png', size: 4, path: '/files/going-1/images/plan/1/m.png' };
 
 /** A task whose run waits at research on a question the planner holds, and the turn that took that question's event. */
 async function asking(h: Harness, approval?: 'person' | 'planner') {
@@ -178,7 +178,7 @@ describe('LeftQuestions', () => {
     }));
 });
 
-describe('LeftQuestions with the approval of a mockup', () => {
+describe('LeftQuestions with the approval of a picture', () => {
   it('passes a question the person approves on with its images in the chat line', () =>
     withPlanner(async (h) => {
       const { backlogId, passed } = await asking(h, 'person');

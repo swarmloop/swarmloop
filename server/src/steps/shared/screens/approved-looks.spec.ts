@@ -7,14 +7,18 @@ import type { DocumentRepository } from '../../../history/documents/document.rep
 import type { RunEntity } from '../../../history/entities';
 import { attachmentsDir } from '../../../history/files/run-paths';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { approvedLooks, lookPicturePath, picturedPages, resolvePicture } from './approved-looks';
+import { approvedLooks, heldLooks, lookPicturePath, resolvePicture } from './approved-looks';
 
 const EPIC = { id: 1, key: 'EPIC-1', parentRunId: null } as RunEntity;
 const PART = { id: 2, key: 'EPIC-1-a', parentRunId: 1 } as RunEntity;
 
 function setup(
   held: Record<string, string[]>,
-  plans: Record<string, { page: string; picture: string; scheme?: 'light' | 'dark' }[]>,
+  plans: Record<
+    string,
+    { page: string; picture: string; scheme?: 'light' | 'dark'; state?: string; width?: number; height?: number }[]
+  >,
+  briefs: Record<string, string[]> = {},
 ) {
   const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: mkdtempSync(join(tmpdir(), 'swarmloop-looks-')) }));
   for (const [owner, names] of Object.entries(held)) {
@@ -23,17 +27,19 @@ function setup(
   }
   const documents = {
     latestBody: async (key: string, kind: string) =>
-      kind === ARTIFACTS.planResult.kind && plans[key]
-        ? ARTIFACTS.planResult.format({
-            summary: [],
-            plan: ['Do it'],
-            questions: [],
-            contract: [],
-            tasks: [],
-            keep: [],
-            approvedLooks: plans[key],
-          })
-        : null,
+      kind === ARTIFACTS.researchResult.kind && briefs[key]
+        ? ARTIFACTS.researchResult.format({ summary: [], questions: [], impact: [], checkPages: briefs[key] })
+        : kind === ARTIFACTS.planResult.kind && plans[key]
+          ? ARTIFACTS.planResult.format({
+              summary: [],
+              plan: ['Do it'],
+              questions: [],
+              contract: [],
+              tasks: [],
+              keep: [],
+              approvedLooks: plans[key],
+            })
+          : null,
   } as unknown as DocumentRepository;
   const runs = { findById: async (id: number) => [EPIC, PART].find((run) => run.id === id) ?? null };
   return { config, documents, runs };
@@ -97,6 +103,62 @@ describe('approvedLooks', () => {
     expect((await approvedLooks(PART, deps, [])).map((look) => look.name)).toEqual(['far.png', 'panel.png']);
   });
 
+  it('carries the state and the size of a drawn look to the run that names it', async () => {
+    const drawn = { page: 'backlogs', picture: '/work/brief/attachments/menu.png', scheme: 'dark' as const };
+    const deps = setup(
+      { 'EPIC-1': ['menu.png'] },
+      { 'EPIC-1': [{ ...drawn, state: 'menu-open', width: 390, height: 844 }] },
+    );
+    expect(await approvedLooks(EPIC, deps)).toEqual([
+      {
+        page: 'backlogs',
+        scheme: 'dark',
+        owner: 'EPIC-1',
+        name: 'menu.png',
+        state: 'menu-open',
+        width: 390,
+        height: 844,
+      },
+    ]);
+  });
+
+  it("carries the state and the size of an epic's drawn look to its part, seen at the epic's path", async () => {
+    const deps = setup(
+      { 'EPIC-1': ['open.png'] },
+      {
+        'EPIC-1': [
+          { page: 'backlogs', picture: '/work/brief/attachments/open.png', state: 'open', width: 1440, height: 900 },
+        ],
+      },
+    );
+    const looks = await approvedLooks(PART, deps);
+    expect(looks).toEqual([
+      { page: 'backlogs', scheme: 'light', owner: 'EPIC-1', name: 'open.png', state: 'open', width: 1440, height: 900 },
+    ]);
+    expect(lookPicturePath(PART, looks[0])).toBe('/work/brief/epics/EPIC-1/attachments/open.png');
+  });
+
+  it("gives a person's look no state, width or height key, and gives the look of a page no screens name", async () => {
+    const deps = setup(
+      { 'EPIC-1': ['look.png'] },
+      {
+        'EPIC-1': [
+          { page: 'backlogs', picture: '/work/brief/attachments/look.png' },
+          { page: 'new-page', picture: '/work/brief/attachments/look.png', state: 'open' },
+        ],
+      },
+    );
+    const looks = await approvedLooks(EPIC, deps);
+    expect(looks[0]).toStrictEqual({ page: 'backlogs', scheme: 'light', owner: 'EPIC-1', name: 'look.png' });
+    expect(looks[1]).toStrictEqual({
+      page: 'new-page',
+      scheme: 'light',
+      owner: 'EPIC-1',
+      name: 'look.png',
+      state: 'open',
+    });
+  });
+
   it('drops a picture that is no file, and gives nothing for a run with no looks', async () => {
     const deps = setup(
       { 'EPIC-1': ['look.png'] },
@@ -107,17 +169,43 @@ describe('approvedLooks', () => {
   });
 });
 
-describe('picturedPages', () => {
-  it('gives the page of every look of the run and of the epics above it', async () => {
+describe('heldLooks', () => {
+  const WORKER = { key: 'EPIC-1-a', parentRunId: 1, files: '["src/app.ts"]' };
+  const EPIC_RUN = { key: 'EPIC-1', parentRunId: null, files: '["src/app.ts"]' };
+
+  it("holds a part its epic's look only for a page its brief names", async () => {
     const deps = setup(
-      { 'EPIC-1': ['far.png'], 'EPIC-1-a': ['near.png'] },
+      { 'EPIC-1': ['look.png', 'cart.png'] },
       {
-        'EPIC-1': [{ page: 'backlogs', picture: '/work/brief/attachments/far.png' }],
-        'EPIC-1-a': [{ page: 'settings', picture: '/work/brief/attachments/near.png' }],
+        'EPIC-1': [
+          { page: 'backlogs', picture: '/work/brief/attachments/look.png' },
+          { page: 'cart', picture: '/work/brief/attachments/cart.png' },
+        ],
+      },
+      { 'EPIC-1-a': ['backlogs'] },
+    );
+    expect((await heldLooks(deps, WORKER, [])).map((look) => look.page)).toEqual(['backlogs']);
+  });
+
+  it('holds a part its own looks, whatever its brief names', async () => {
+    const deps = setup(
+      { 'EPIC-1-a': ['own.png'] },
+      { 'EPIC-1-a': [{ page: 'cart', picture: '/work/brief/attachments/own.png' }] },
+    );
+    expect((await heldLooks(deps, WORKER, [])).map((look) => look.page)).toEqual(['cart']);
+  });
+
+  it('holds an epic every look of its own, whatever its brief names', async () => {
+    const deps = setup(
+      { 'EPIC-1': ['look.png', 'cart.png'] },
+      {
+        'EPIC-1': [
+          { page: 'backlogs', picture: '/work/brief/attachments/look.png' },
+          { page: 'cart', picture: '/work/brief/attachments/cart.png' },
+        ],
       },
     );
-    expect(await picturedPages(PART, deps)).toEqual(['settings', 'backlogs']);
-    expect(await picturedPages(EPIC, deps)).toEqual(['backlogs']);
+    expect((await heldLooks(deps, EPIC_RUN, [])).map((look) => look.page)).toEqual(['backlogs', 'cart']);
   });
 });
 

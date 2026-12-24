@@ -3,21 +3,21 @@ import { readdir } from 'fs/promises';
 import { join } from 'path';
 import type { AppConfig } from '../../../config/env/env';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
+import { DEFAULT_DESIGN } from '../../../environment/project/screens-schema';
 import { repositoryScreens } from '../../../environment/screens/repository-screens';
 import { attachmentsDir, imagesDir } from '../../../history/files/run-paths';
 import type { OutsideRead } from '../../shared/requirement-reads/outside-reads';
-import { designFiles } from '../../shared/screens/design-files';
 import type { LookPage } from '../../shared/screens/look-judgement';
+import { lookLabel, NO_SCREENSHOT, pairedLooks, type PairedLook } from '../../shared/screens/look-pairs';
 
 const IMAGES_PATH = briefFolderPath('images');
 const ATTACHMENTS_PATH = briefFolderPath('attachments');
 /** The paths the section sends the reviewer to, which its prompt allows reading. */
 export const IMAGE_READS: OutsideRead[] = [
-  { path: `${IMAGES_PATH}/`, what: 'the screenshots and reference images of the run' },
+  { path: `${IMAGES_PATH}/`, what: 'the screenshots and drawings of the run' },
   { path: `${ATTACHMENTS_PATH}/`, what: 'the images attached to the task' },
 ];
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i;
-const REFERENCE_FILE = /(^|\/)(reference|mockup)-[^/]+\.png$/;
 
 async function names(folder: string): Promise<string[]> {
   return readdir(folder, { recursive: true }).catch(() => [] as string[]);
@@ -42,48 +42,45 @@ async function rulesPath(mounts: SandboxMount[]): Promise<string | null> {
   for (const mount of mounts) {
     const screens = await repositoryScreens(mount.hostPath);
     if (screens) {
-      return designFiles(screens.environment).rules;
+      return (screens.environment.design ?? DEFAULT_DESIGN).rules;
     }
   }
   return null;
 }
 
-/** The line that tells a reviewer how strictly a page with an approved picture is judged, by its place in the epic. */
+/** The line that tells a reviewer how strictly a page with approved pictures is judged, by its place in the epic. */
 function pictureRule(part: boolean): string {
-  return `A page with approved pictures is judged strictly by each of them, the whole page and its pieces: every visible difference is a return, listed region by region. ${
+  return `A page with approved pictures is judged strictly by each of them, the whole page and its pieces, and every state: every visible difference is a return, listed region by region. ${
     part
       ? 'You review a part of an epic: judge only the piece of the page your task builds, as your task names it.'
       : 'You review the run at the top: judge the whole page.'
   }`;
 }
 
-/** The pages judged by look: each screenshot of the latest round beside the mockup render of the same size and scheme, or the approved picture in its scheme. */
-function lookLines(looks: LookPage[], screenshots: string[], part: boolean): string[] {
+/** The pages judged by look: each render beside the screenshot it is held against and the approved picture it is judged by. */
+function lookLines(looks: PairedLook[], part: boolean): string[] {
   if (looks.length === 0) {
     return [];
   }
-  const pairs = looks.flatMap(({ page, renders, pictures }) =>
-    renders.map(({ width, height, scheme, path }) => {
-      const screenshot = screenshots.find((name) => name.endsWith(`/${page}-${width}x${height}-${scheme}.png`));
-      const against = pictures ? 'the approved picture' : 'the mockup render';
-      return `- ${page}, ${width}x${height}, ${scheme}: ${screenshot ?? 'no screenshot in the latest round'} against ${against} ${path}`;
-    }),
+  const pairs = looks.flatMap(({ page, renders }) =>
+    renders.map(
+      (render) =>
+        `- ${lookLabel(page, render)}: ${render.screenshot ?? NO_SCREENSHOT} against the approved picture ${render.path}`,
+    ),
   );
-  const pictured = looks.some((look) => look.pictures);
   return [
-    pictured
-      ? 'These pages have an approved look: a mockup that this change drew, or a picture the person gave. Open each pair.'
-      : 'These pages are built from a mockup that this change drew. Open each pair.',
+    'These pages have approved pictures: a picture of the person or one the plan drew. Open each pair.',
     ...pairs,
     'Judge these by look as your skill says; every visible difference is a return; list for each page and size what differs, region by region, or that nothing does.',
-    ...(pictured ? [pictureRule(part)] : []),
+    pictureRule(part),
   ];
 }
 
 /**
- * What the requirements reviewer is shown of the screens: the screenshots of the latest checks round, the run's
- * reference images (plan references and mockups, image attachments) and the design rules path. Null when the round
- * has no screenshots, so a run without screens gets no section. Pages judged by look come with their mockup render or approved picture; `part` tells whether the run is a part of an epic.
+ * What the requirements reviewer is shown of the screens: the screenshots of the latest checks round, the images
+ * attached to the task and the design rules path. Null when the round has no screenshots, so a run without screens
+ * gets no section. Pages judged by look come each with the screenshot it is held against and its approved picture;
+ * `part` tells whether the run is a part of an epic.
  */
 export async function reviewImages(
   config: AppConfig,
@@ -98,10 +95,7 @@ export async function reviewImages(
   if (screenshots.length === 0 || rules === null) {
     return null;
   }
-  const references = (await names(folder))
-    .filter((name) => REFERENCE_FILE.test(name))
-    .sort()
-    .map((name) => `${IMAGES_PATH}/${name}`);
+  const paired = await pairedLooks(config, key, looks);
   const attached = (await names(attachmentsDir(config, key)))
     .filter((name) => IMAGE_FILE.test(name))
     .sort()
@@ -113,9 +107,9 @@ export async function reviewImages(
     body: [
       'Open each image and judge every requirement that describes a screen against it.',
       ...list('Screenshots of this change (latest checks round):', screenshots),
-      ...list('Reference images of the run (plan references, mockups, attached images):', [...references, ...attached]),
+      ...list('Images attached to the task:', attached),
       `The design rules of the project are in ${rules}.`,
-      ...lookLines(looks, screenshots, part),
+      ...lookLines(paired, part),
     ].join('\n'),
   };
 }

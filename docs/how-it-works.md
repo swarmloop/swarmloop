@@ -119,8 +119,10 @@ See [Backlog](../architecture/backlog.md).
 ## Screens judged by looking
 
 A change to a screen is judged by looking at it. swarmloop ships one renderer, a browser in its own container, and every step that needs a picture draws it there ([`RENDERER_CDP_URL`](configuration.md)).
-A project names its `screens`, how to serve them and how to sign in, and its `design` in `.swarmloop.json`: its design rules (`DESIGN.md`), the folder of its mockups and who approves one.
-A plan can carry a mockup; the mockup is approved by a person (the default), by the planner or by an agent before the work builds on it; the reviewers then look at the drawn screens instead of reading code alone.
+A project names its `screens`, how to serve them and how to sign in, and its `design` in `.swarmloop.json`: its design rules (`DESIGN.md`) and who approves a picture.
+A page's look is an approved picture, a person's or one the plan drew.
+A picture the plan drew is approved by a person (the default), by the planner or by an agent before the work builds on it; the reviewers then look at the drawn screens instead of reading code alone.
+Every approved picture of a page, a piece, a state, a page the task adds or a 3D scene is held against a real screenshot, region by region.
 A project's browser checks run in the same renderer.
 See [Project environment](project-environment.md#screens-and-design).
 

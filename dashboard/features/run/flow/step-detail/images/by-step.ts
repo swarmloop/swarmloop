@@ -18,11 +18,11 @@ interface StepFiles {
 /** The first step of a run: the reference images and the attachments of the task show there. */
 const FIRST_STEP = 'research';
 const KIND_WORDS: Record<RunImageKind, string> = {
-  reference: 'Mockups on file',
-  mockup: 'Mockups drawn',
+  reference: 'Reference images',
+  drawing: 'Pictures drawn',
   screenshot: 'Screenshots',
 };
-const KIND_ORDER: RunImageKind[] = ['mockup', 'reference', 'screenshot'];
+const KIND_ORDER: RunImageKind[] = ['reference', 'drawing', 'screenshot'];
 
 /** `home-page` is `Home page`. */
 function screenWords(screen: string): string {
@@ -53,7 +53,7 @@ const byRoundThenKind = (a: RunImageView, b: RunImageView): number =>
 
 /**
  * The run's files as one step shows them: the first step has the reference images and the attachments, the plan its
- * mockups, and implement and checks their screenshots, each round apart. Any other step has none.
+ * drawings, and implement and checks their screenshots, each round apart. Any other step has none.
  */
 export function stepFiles(files: RunFilesView, step: string): StepFiles {
   if (step === FIRST_STEP) {

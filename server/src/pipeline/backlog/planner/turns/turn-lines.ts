@@ -1,6 +1,6 @@
 import type { AttachmentRef } from '../../../../contract/documents/attachments';
 import { settled } from '../../../../contract/steps/subtask';
-import type { TaskState, TurnState } from './turn-state';
+import type { PictureState, TaskState, TurnState } from './turn-state';
 
 export const NONE = 'none';
 
@@ -24,16 +24,25 @@ function list(values: string[]): string {
   return values.length > 0 ? values.join(', ') : NONE;
 }
 
-/** One task: its status and run, what it waits for, and its subtasks. A task that has not started also names the file of its brief. A settled task is its head line alone. */
+/** The drawn pictures of a task's run, each by the id a change attaches it with, and the page, state and scheme it is the look of. */
+function pictureList(pictures: PictureState[]): string {
+  return pictures
+    .map(({ id, page, state, scheme }) => `${id} (${state ? `${page}, ${state}` : page}, ${scheme})`)
+    .join('; ');
+}
+
+/** One task: its status and run, what it waits for, and its subtasks. A task that has not started also names the file of its brief. A settled task is its head line and its pictures alone. */
 export function taskText(task: TaskState): string {
   const head = `- ${task.slug} [${task.status}] revision ${task.revision}${task.runKey === null ? '' : ` run ${task.runKey}`}: ${task.title}`;
-  if (settled(task)) return head;
+  const pictures = task.pictures.length > 0 ? [`    pictures: ${pictureList(task.pictures)}`] : [];
+  if (settled(task)) return [head, ...pictures].join('\n');
   const lines = [
     head,
     `    repositories: ${list(task.repositories)}; covers: ${list(task.covers)}; depends: ${list(task.depends)}`,
     `    files: ${list(task.files)}`,
   ];
   if (task.attachments.length > 0) lines.push(`    attachments: ${fileList(task.attachments)}`);
+  lines.push(...pictures);
   if (task.fixesMain !== null) lines.push(`    fixes the main of ${task.fixesMain}`);
   if (task.fixesFlaky !== null) lines.push(`    fixes the flaky check ${task.fixesFlaky}`);
   if (task.wait) lines.push(`    waits: ${task.wait}`);

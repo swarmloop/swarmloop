@@ -96,13 +96,21 @@ describe('code-review skills', () => {
     );
   });
 
-  it('has the requirements skill judge a page built from its own mockup by look, region by region, and never return an approved look', () => {
+  it('has the requirements skill judge each approved picture by look, region by region, states and drawn pictures included', () => {
     const text = skill('requirements');
     expect(text).toContain('the size and weight of each text, which controls are large and which small');
-    expect(text).toContain('every visible difference is a return');
+    expect(text).toContain('Every visible difference is a return');
     expect(text).toContain('List for each page and size what differs, region by region, or that nothing does');
-    expect(text).toContain('The look of an approved mockup is never returned');
-    expect(text).toContain('a line that begins `Note for the planner:`');
-    expect(text).toContain('Every other run, the other parts of an epic included, is judged as above');
+    expect(text).toContain("the person's or ones the plan drew");
+    expect(text).toContain('every state, each picture against the screenshot it is paired with');
+    expect(text).toContain('A state picture is judged as strictly as a page');
+    expect(text).toContain("'no screenshot in the latest checks round' is a missing screenshot");
+  });
+
+  it('no longer carries the mockup this change drew, its carve-out or the planner note', () => {
+    const text = skill('requirements');
+    expect(text).not.toContain('mockup');
+    expect(text).not.toContain('Note for the planner:');
+    expect(text).not.toContain('Every other run');
   });
 });

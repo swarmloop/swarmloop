@@ -119,7 +119,8 @@ describe('backlog turn result', () => {
       depends: 'The tasks or requirements it waits for;',
       files: 'The files it changes',
       proof: "The tests or checks that prove it, each one something the task's own run can check",
-      attachments: 'The ids of the files that go on the task,',
+      attachments:
+        'The ids of the files that go on the task, as the chat message or the task shows them, or a picture of a run written `<run key>:<file>`;',
     };
     for (const [key, words] of Object.entries(lists)) {
       expect(text).toContain(`- actions[].${key} (array of string, optional): ${words}`);

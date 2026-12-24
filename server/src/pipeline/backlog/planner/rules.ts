@@ -79,7 +79,7 @@ export class PlannerRules {
   }
 
   /**
-   * A question of a mockup has its approver. The planner approves a `planner` question itself, so it never passes it
+   * A question of a picture has its approver. The planner approves a `planner` question itself, so it never passes it
    * on; a `person` question is not answered by the planner until the person's words come back after it was passed on.
    */
   private async approvalRefusal(action: RunAction): Promise<string | null> {
@@ -89,13 +89,13 @@ export class PlannerRules {
     if (action.action === 'passQuestion') {
       const named = held.filter((item) => action.question === undefined || item.id === action.question);
       return named.some((item) => item.parts?.approval === 'planner')
-        ? `${action.run} asks you to approve a mockup: approve it against the design rules and the existing screens, and answer it with answerRun`
+        ? `${action.run} asks you to approve a picture: approve it against the design rules and the existing screens, and answer it with answerRun`
         : null;
     }
     const ids = action.answers.map((answer) => answer.id);
     const answered = held.filter((item) => ids.includes(undefined) || ids.includes(item.id));
     return answered.some((item) => item.parts?.approval === 'person')
-      ? `${action.run} asks the person to approve a mockup: pass it on with passQuestion, and answer it with the person's own words from the chat`
+      ? `${action.run} asks the person to approve a picture: pass it on with passQuestion, and answer it with the person's own words from the chat`
       : null;
   }
 

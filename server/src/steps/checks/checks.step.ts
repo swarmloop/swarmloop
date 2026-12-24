@@ -25,12 +25,9 @@ import { issueOf } from '../shared/visits/handoff';
 import { originProject, type StoredOrigins } from '../pipeline/report/report';
 import { StepKernel } from '../step-kernel';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
-import { drawnMockups } from '../shared/screens/drawn-mockups';
+import { heldLooks } from '../shared/screens/approved-looks';
 import { captureScreens } from './screens-check';
-import { picturedPages } from '../shared/screens/approved-looks';
-import { checkMockupsFolder } from './mockups-check';
-import type { PlanMockup } from '../../agent-result/definitions/plan/plan';
-import type { RunEntity } from '../../history/entities';
+import { checkLooks } from './looks-check';
 
 const INPUTS = {
   repos: { artifact: ARTIFACTS.repos, need: 'start' },
@@ -75,6 +72,9 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     const { key } = opened.run;
     const mounts = mountsForStep(root(this.config), key, checkedRepoNames(input.repos ?? []), opened.run.targetPath);
     const samples: SampleDraft[] = [];
+    const looksDeps = { config: this.config, runs: this.kernel.runs, documents: this.kernel.documents };
+    const pages = (await ctx.reread(ARTIFACTS.checkPages)) ?? [];
+    const held = await heldLooks(looksDeps, opened.run, mounts);
     const place = {
       run: opened.run,
       key,
@@ -83,18 +83,9 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       runtime: agentFor(this.config.env, opened.run, 'implement').runtime,
       samples,
       attempt: await this.visits.nextAttempt(opened.run.id, this.name),
+      stateLooks: held.some((look) => look.state !== undefined),
     };
     try {
-      await checkMockupsFolder(
-        mounts,
-        opened.run.prompt,
-        await this.plannedMockups(opened.run),
-        await picturedPages(opened.run, {
-          config: this.config,
-          runs: this.kernel.runs,
-          documents: this.kernel.documents,
-        }),
-      );
       const named = await failedCommands(this.environments, await ctx.reread(ARTIFACTS.issues), place);
       const result = await ctx.activity('Server checks', () => this.environments.check(place, named), checksLine);
       const checks = checksLine(result);
@@ -111,7 +102,15 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       }
       if (this.screens) {
         const attempt = opened.run.attemptsChecks + 1;
-        await captureScreens(this.screens, { key, attempt }, mounts, (await ctx.reread(ARTIFACTS.checkPages)) ?? []);
+        const committed = await captureScreens(this.screens, { key, attempt }, mounts, pages);
+        await checkLooks(
+          looksDeps,
+          opened.run,
+          mounts,
+          committed,
+          { checkFiles: place.attempt, screens: attempt },
+          held,
+        );
       }
       return {
         route: { to: 'next' },
@@ -129,13 +128,6 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       }
       throw error;
     }
-  }
-
-  /** The mockups the plans of the run and of its parts drew: the only writes the mockups folder may have. */
-  private async plannedMockups(run: RunEntity): Promise<PlanMockup[]> {
-    const { documents, runs } = this.kernel;
-    const runIds = [run.id, ...(await runs.childLines(run)).map((child) => child.id)];
-    return (await Promise.all(runIds.map((id) => drawnMockups(documents, id)))).flat();
   }
 
   /** The failed commands go back to implement as one issue; the `return` notes are stored with the failures. */
