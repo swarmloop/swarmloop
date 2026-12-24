@@ -4,7 +4,6 @@ import { migratedDatabase } from '../../../testing/postgres-database.spec-helper
 import { bucketsOf } from '../../../api/stats/counting';
 import { personMessagesOf } from '../../../api/stats/person';
 import { repositoryDatabase } from '../../repository.spec-helpers';
-import { FactsRepository } from '../../stats/facts.repository';
 import { StatsRepository } from '../../stats/stats.repository';
 import { FigureReads } from '../../kept-figures/figure-reads';
 import { activeDurationMs, toDurationParts } from '../../runs/reads/active-duration';
@@ -142,24 +141,18 @@ describe('fillKeptFigures', () => {
     expect((await total('backlog:3')).personMessages).toBe(1);
   });
 
-  it('keeps the all-time figures as FactsRepository counts them', async () => {
-    const facts = db.app.get(FactsRepository);
-    const firstTry = await facts.firstTry();
-    const epics = await facts.epics();
+  it("keeps the all-time figures of the fixture's own runs", async () => {
     const all = await total('all');
 
-    expect(firstTry).toEqual({ merged: 3, firstTry: 1 });
-    expect({ merged: all.merged, firstTry: all.firstTry }).toEqual(firstTry);
-    expect(all.epicsMerged).toBe(epics.epicCount);
-    expect(all.epicUsd / all.epicsMerged).toBeCloseTo(epics.averageEpicUsd);
-    expect(all.mergedTaskUsd / all.merged).toBeCloseTo(epics.averageTaskUsd);
-    expect(all.epicTasks).toBe(epics.priciest?.tasks);
-    expect(all.epicReturns).toBe(epics.priciest?.returns);
-    expect({ key: all.priciestEpicKey, usd: all.priciestEpicUsd }).toEqual({
-      key: epics.priciest?.key,
-      usd: epics.priciest?.usd,
-    });
-    expect(epics.taskCount).toBe(3);
+    // The tasks merged (their spend 2.75, 3.125 with the ping, 0) are `merged`, `loose` and `bare`; `merged` and `loose` had returns, `bare` none.
+    expect({ merged: all.merged, firstTry: all.firstTry }).toEqual({ merged: 3, firstTry: 1 });
+    expect(all.mergedTaskUsd).toBeCloseTo(5.875);
+    // One epic merged: its own spend and its merged subtask's, its one task not skipped and the returns of its subtask.
+    expect(all.epicsMerged).toBe(1);
+    expect(all.epicUsd).toBeCloseTo(4.25);
+    expect(all.epicTasks).toBe(1);
+    expect(all.epicReturns).toBe(2);
+    expect({ key: all.priciestEpicKey, usd: all.priciestEpicUsd }).toEqual({ key: 'epic', usd: 4.25 });
   });
 
   it.each([0, -330, 60])(

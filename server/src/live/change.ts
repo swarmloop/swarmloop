@@ -36,8 +36,17 @@ export interface ItemsChange {
   ids: readonly string[];
 }
 
+/**
+ * A backlog was written: its name. A watch is handed one for each backlog change of a batch that it heeds; it never goes
+ * through the hub.
+ */
+export interface BacklogWatchChange {
+  kind: 'backlog';
+  backlog: string;
+}
+
 /** What a watched read can be told it changed. */
-export type WatchChange = LiveChange | StepEventChange | ItemsChange;
+export type WatchChange = LiveChange | StepEventChange | ItemsChange | BacklogWatchChange;
 
 /** The ids that the items changes of a batch name. */
 export function namedItems(changes: readonly WatchChange[]): Set<string> {

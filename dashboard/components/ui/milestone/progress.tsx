@@ -4,6 +4,7 @@ import type { BacklogView } from '@contract/backlog/backlog';
 import type { StateWord } from '@contract/states/state-words';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
+import { useCountedTime } from '../../../lib/format/counted-time';
 import { hoursMinutes, money } from '../../../lib/format/format';
 import { FigureCard } from '../cards/figure-card';
 import { Segments } from '../progress/segments';
@@ -48,7 +49,8 @@ function Figure({ children }: { children: ReactNode }): ReactElement {
   );
 }
 
-function TimeLeft({ time }: { time: OverviewBlock['time'] }): ReactElement {
+function TimeLeft({ time: sent }: { time: OverviewBlock['time'] }): ReactElement {
+  const time = useCountedTime(sent);
   if (time.leftMs === null) {
     return (
       <Typography variant="body2" color="text.secondary">

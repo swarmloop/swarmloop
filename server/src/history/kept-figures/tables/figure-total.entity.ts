@@ -75,4 +75,8 @@ export class FigureTotalEntity {
   /** The returns of the scope's runs by loop counter. */
   @Column({ type: 'jsonb', default: () => `'{}'` })
   returns!: Record<string, number>;
+
+  /** The returns of the scope's runs by kind: the loop counter, with the checks returns recorded under implement among `checks`. */
+  @Column({ type: 'jsonb', default: () => `'{}'` })
+  kinds!: Record<string, number>;
 }

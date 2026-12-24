@@ -4,7 +4,15 @@ import { localHour } from '../../api/stats/counting';
 import { RunEntity } from '../entities';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { FigureReads } from './figure-reads';
-import { addChatSpend, addToParent, addToQuarter, addToTotals, NO_SPLIT, quarterOf } from './figure-writes';
+import {
+  addChatSpend,
+  addToParent,
+  addToQuarter,
+  addToTotals,
+  NO_SPLIT,
+  PLANNER_STEP,
+  quarterOf,
+} from './figure-writes';
 
 /** Times on both sides of 18:30 UTC (the local midnight at +5:30) and of midnight UTC, on three days. */
 const TIMES = [
@@ -140,6 +148,77 @@ describe('FigureReads totals, chat spend and run rows', () => {
       });
       expect(since[1]).toMatchObject({ id: recent.id, spentUsd: 0 });
       await expect(reads.runRows(null)).resolves.toHaveLength(3);
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe('FigureReads run rows of a backlog', () => {
+  const base = { status: 'done', currentStep: 'done', runtime: 'claude', codeHost: '' };
+  const at = (day: string) => ({ createdAt: `${day}T00:00:00.000Z`, updatedAt: `${day}T00:00:00.000Z` });
+
+  async function seeded() {
+    const { db, data, reads } = await database();
+    const [epic] = await data.getRepository(RunEntity).save([
+      { ...base, key: 'epic', ...at('2026-10-01'), doneAt: '2026-11-05T00:00:00.000Z', backlogId: 1, milestoneId: 7 },
+      { ...base, key: 'early-sub', ...at('2026-10-02'), parentRunId: 1, backlogId: null, milestoneId: null },
+      { ...base, key: 'elsewhere', ...at('2026-11-05'), backlogId: 2, milestoneId: null },
+    ]);
+    await data.getRepository(RunEntity).save({ ...base, key: 'late-sub', ...at('2026-11-06'), parentRunId: epic.id });
+    return { db, data, reads, epic };
+  }
+
+  it('gives a subtask its epic backlog and milestone, and lists the subtasks of an epic done in the range', async () => {
+    const { db, reads, epic } = await seeded();
+    try {
+      const found = await reads.runRows('2026-11-01T00:00:00.000Z');
+
+      expect(found.map((row) => row.key)).toEqual(['epic', 'early-sub', 'elsewhere', 'late-sub']);
+      expect(found.find((row) => row.key === 'early-sub')).toMatchObject({
+        parentRunId: epic.id,
+        backlogId: 1,
+        milestoneId: 7,
+        status: 'done',
+        planned: 0,
+      });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('leaves the runs of other backlogs out and maps run keys to their backlogs', async () => {
+    const { db, reads } = await seeded();
+    try {
+      const found = await reads.runRows(null, { backlogIds: [2] });
+
+      expect(found.map((row) => row.key)).toEqual(['elsewhere']);
+      await expect(reads.runRows(null, { backlogIds: [] })).resolves.toEqual([]);
+      await expect(reads.backlogsOfRuns(['late-sub', 'epic', 'elsewhere', 'unknown'])).resolves.toEqual([1, 2]);
+      await expect(reads.backlogsOfRuns([])).resolves.toEqual([]);
+      await expect(reads.backlogsOfRuns(['unknown'])).resolves.toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives the first run and planner times and limits the quarter rows to the backlogs asked', async () => {
+    const { db, data, reads } = await seeded();
+    try {
+      await data.transaction(async (manager) => {
+        await addToQuarter(manager, '2026-11-07T10:00:00.000Z', { ...NO_SPLIT, backlogId: 1 }, { usd: 1 });
+        await addToQuarter(manager, '2026-11-07T10:00:00.000Z', { ...NO_SPLIT, backlogId: 2 }, { usd: 2 });
+      });
+      const range = { from: '2026-11-07', to: '2026-11-07', tzOffset: 0, unit: 'day' } as const;
+
+      await expect(reads.firstTimes()).resolves.toEqual({ firstRunAt: '2026-10-01T00:00:00.000Z', plannerAt: null });
+      await data.transaction((manager) =>
+        addToQuarter(manager, '2026-11-02T10:20:00.000Z', { ...NO_SPLIT, step: PLANNER_STEP }, { usd: 1 }),
+      );
+      await expect(reads.firstTimes()).resolves.toMatchObject({ plannerAt: '2026-11-02T10:15:00.000Z' });
+      expect((await reads.quarters({ ...range, backlogIds: [2] })).map((row) => row.usd)).toEqual([2]);
+      expect(await reads.quarters({ ...range, backlogIds: [] })).toEqual([]);
+      expect(await reads.quarters(range)).toHaveLength(2);
     } finally {
       await db.close();
     }

@@ -1,7 +1,6 @@
 import type { SubtaskStatus } from '../../../contract/steps/subtask';
-import { MICRO } from '../figures/family-figures';
 import { blockOf, sumBlocks } from './block';
-import { emptySum, type MilestoneSum } from './milestone-sums';
+import { emptySum, MICRO, type MilestoneSum } from './milestone-sums';
 import type { OverviewTime } from '../../../contract/api';
 
 const NOW = Date.parse('2026-11-10T08:00:00.000Z');

@@ -3,8 +3,7 @@ import { countStatuses } from '../../../contract/steps/status-counts';
 import type { SubtaskStatus } from '../../../contract/steps/subtask';
 import type { MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import { round } from '../../stats/groups';
-import { MICRO } from '../figures/family-figures';
-import type { MilestoneSum, UnitTotals } from './milestone-sums';
+import { MICRO, type MilestoneSum, type UnitTotals } from './milestone-sums';
 import { sumTimes } from './milestone-time';
 
 const percentOf = (merged: number, total: number): number => (total === 0 ? 0 : Math.round((merged / total) * 100));

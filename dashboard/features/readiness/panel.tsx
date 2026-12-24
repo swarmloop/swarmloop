@@ -1,7 +1,6 @@
 'use client';
 
 import type { ReactElement } from 'react';
-import { useEffect, useState } from 'react';
 import CheckCircle from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
 import WarningAmber from '@mui/icons-material/WarningAmber';
@@ -14,6 +13,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { ReadinessItem } from '@contract/views/readiness';
 import { usePhone } from '../../lib/appearance/use-phone';
+import { useNow } from '../../lib/format/use-now';
 import { useReadiness } from './use-readiness';
 
 export const STATUS = {
@@ -52,16 +52,6 @@ function ageWords(checkedAt: string, now: number): string {
     return `${seconds} s`;
   }
   return seconds < 3600 ? `${Math.floor(seconds / 60)} min` : `${Math.floor(seconds / 3600)} h`;
-}
-
-/** The current time, re-read every second so an age on screen keeps counting. */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }
 
 /** One tile per row below 900 px, as many 100 px columns as fit from it. */

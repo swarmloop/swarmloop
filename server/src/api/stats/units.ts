@@ -43,7 +43,9 @@ export function outcomeOf(status: string): RunOutcome {
  * the ids of its subtasks, whatever their state. A subtask whose parent is not in the rows is not counted. A planned run
  * (a backlog task that has not started) is in no count.
  */
-export function countedRunsOf(runs: StatsRunRow[]): { run: StatsRunRow; ids: number[] }[] {
+export function countedRunsOf<Run extends Pick<StatsRunRow, 'id' | 'parentRunId' | 'planned'>>(
+  runs: Run[],
+): { run: Run; ids: number[] }[] {
   const children = new Map<number, number[]>();
   for (const run of runs) {
     const parent = run.parentRunId ?? null;

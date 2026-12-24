@@ -15,7 +15,6 @@ import {
   mergeSamples,
   shownFromTail,
   viewPartOf,
-  viewRead,
   type ShownLog,
 } from './live-parts';
 
@@ -122,20 +121,6 @@ describe('appended parts', () => {
   it('makes a part of the items and null for none', () => {
     expect(appendPartOf([line('a')])).toEqual({ appended: [line('a')] });
     expect(appendPartOf([])).toBeNull();
-  });
-});
-
-describe('viewRead', () => {
-  it('gives the whole view first and then only the changed keys, or null when none changed', async () => {
-    let answer = { a: 1, b: 2 };
-    const read = viewRead<string, { a: number; b: number }>(() => Promise.resolve(answer));
-    const first = await read.first('q', null);
-    expect(first.part).toEqual({ view: { a: 1, b: 2 } });
-    expect(await read.next('q', null, first.state)).toBeNull();
-    answer = { a: 1, b: 3 };
-    const next = await read.next('q', null, first.state);
-    expect(next?.part).toEqual({ changed: { b: 3 }, removed: [] });
-    expect(next?.state).toEqual({ a: 1, b: 3 });
   });
 });
 

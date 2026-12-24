@@ -8,7 +8,7 @@ import { timeOf } from '../milestones/milestone-time';
 import { taskRow } from '../milestones/task-rows.spec-helpers';
 import type { BacklogFactsRead } from './backlog-facts';
 import { runRow, WAITS_FOR_YOU } from './run-rows.spec-helpers';
-import { scopesOf } from './scopes';
+import { allBacklogsOf, scopesOf } from './scopes';
 
 const NOW = Date.parse('2026-11-10T11:30:00.000Z');
 
@@ -47,6 +47,7 @@ const FACTS: BacklogFactsRead = {
     milestone(1, 13, 2, 'proposed'),
     milestone(2, 21, 1, 'queued'),
   ],
+  tasks: [],
   mainEvents: [{ backlogId: 1, repository: 'web', kind: 'main-red' }],
   lastMerges: [
     { backlogId: 1, doneAt: '2026-11-10T10:30:00.000Z' },
@@ -180,5 +181,37 @@ describe('scopesOf', () => {
       expect(shop.state).toEqual(scopes()[0].state);
       expect(shop.all).toEqual(scopes()[0].all);
     });
+  });
+});
+
+describe('allBacklogsOf', () => {
+  const [shop, blog] = scopes();
+  const sum = (scopeList = [shop, blog], loose = [runRow('c', { ...WAITS_FOR_YOU })], readiness = FACTS.readiness) =>
+    allBacklogsOf(scopeList, { runs: loose, readiness, now: NOW, sentBackOf: () => 0 });
+
+  it('gives the scope scopesOf gives last, when the backlog scopes and the runs of none are given', () => {
+    const built = scopesOf({
+      facts: FACTS,
+      view: { runs: [...RUNS, runRow('c', { ...WAITS_FOR_YOU })] },
+      blocks: BLOCKS,
+      rows: ROWS,
+      now: NOW,
+      sentBackOf: () => 0,
+    });
+    expect(built[2]).toEqual(sum());
+  });
+
+  it('sums the repositories, the blocks and the latest merge of the scopes it is given', () => {
+    const all = sum([shop]);
+    expect(all.main.repositories).toBe(2);
+    expect(all.all.tasks).toMatchObject({ merged: 3, total: 6, repositories: 2 });
+    expect(all.lastMergeAt).toBe(shop.lastMergeAt);
+    expect(sum([shop, blog]).main.repositories).toBe(3);
+  });
+
+  it('counts the runs of no backlog among the runs that wait, and a failing readiness item before them', () => {
+    expect(sum().state).toEqual({ kind: 'waits', count: 2 });
+    const failing = { id: 'docker', status: 'fail', short: 'docker is down' } as (typeof FACTS.readiness)[number];
+    expect(sum([shop, blog], [], [failing]).state).toEqual({ kind: 'blocked', why: 'docker is down' });
   });
 });

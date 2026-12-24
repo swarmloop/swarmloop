@@ -1,6 +1,5 @@
 import type { OverviewBucket, OverviewPeriod, OverviewRange } from '../../../contract/api';
-import type { StatsRows, StatsStepRow } from '../../../history/stats/stats.repository';
-import { shiftDay, totalOf, type bucketsOf, type CountedRows } from '../../stats/counting';
+import { shiftDay, totalOf, type keptBucketsOf } from '../../stats/counting';
 import { localDay, MINUTE_MS } from '../../done-lately/local-day';
 
 /** How many local days back each range reaches, today included; 0 is every day since the first run. */
@@ -17,26 +16,20 @@ export interface CountWindow {
   unit: 'hour' | 'day';
 }
 
-/** What the period reads: the first run's time, to bound the days, and the rows the counting rule counts. */
-export type PeriodRows = Pick<StatsRows, 'firstRunAt'> &
-  CountedRows & { steps: Pick<StatsStepRow, 'step' | 'usd' | 'finishedAt'>[] };
+/** What bounds the days of a range: when the first run was created and the first quarter that holds a backlog planner turn. */
+export interface FirstTimes {
+  firstRunAt: string | null;
+  plannerAt: string | null;
+}
 
 /**
  * The days a range counts. The days start no earlier than the first run or the earliest planner turn, as GET /stats
  * starts them, so no spend is left out; `day` is always today's 24 hours.
  */
-export function windowOf(
-  rows: Pick<PeriodRows, 'firstRunAt' | 'turns'>,
-  range: OverviewRange,
-  now: number,
-  tzOffset: number,
-): CountWindow {
+export function windowOf(rows: FirstTimes, range: OverviewRange, now: number, tzOffset: number): CountWindow {
   const to = localDay(now, tzOffset);
   if (range === 'day') return { from: to, to, tzOffset, unit: 'hour' };
-  const instants = [
-    ...(rows.firstRunAt === null ? [] : [rows.firstRunAt]),
-    ...rows.turns.map((turn) => turn.finishedAt),
-  ];
+  const instants = [rows.firstRunAt, rows.plannerAt].flatMap((at) => (at === null ? [] : [at]));
   const firstDay = [to, ...instants.map((at) => localDay(at, tzOffset))].sort()[0];
   const days = RANGE_DAYS[range];
   const from = days > 0 ? [shiftDay(to, 1 - days), firstDay].sort()[1] : firstDay;
@@ -59,7 +52,7 @@ function labelOf(key: string): string {
 }
 
 /** The period in one sentence and its chart, counted by the one rule: its totals are the sum of its buckets. */
-export function periodOf(counted: ReturnType<typeof bucketsOf>, window: CountWindow, now: number): OverviewPeriod {
+export function periodOf(counted: ReturnType<typeof keptBucketsOf>, window: CountWindow, now: number): OverviewPeriod {
   const buckets: OverviewBucket[] = counted.map(({ key, usd, merged }) => {
     const start = startOf(key, window.tzOffset);
     return { start: new Date(start).toISOString(), label: labelOf(key), usd, merged, future: start > now };

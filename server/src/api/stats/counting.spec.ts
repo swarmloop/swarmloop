@@ -1,5 +1,7 @@
 import { isReturn, NON_RETURN_COUNTERS } from '../../history/visits/loop-detail';
-import { bucketsOf, localHour, spendGroupOf, totalOf, type CountedRows } from './counting';
+import { localDay } from '../done-lately/local-day';
+import { quarterOf, returnFigures } from '../../history/kept-figures/figure-writes';
+import { bucketsOf, keptBucketsOf, localHour, spendGroupOf, totalOf, type CountedRows } from './counting';
 
 const NO_ROWS: CountedRows = { steps: [], turns: [], doneRuns: [], loops: [] };
 const WARSAW = -60;
@@ -48,6 +50,58 @@ describe('counting', () => {
     ]);
     expect(totalOf(hours)).toEqual(totalOf(days));
     expect(totalOf(days)).toEqual({ usd: 7, returns: 1, merged: 1 });
+  });
+
+  it.each([0, -330, -345, -60])(
+    'gives from kept quarter rows at an offset of %i minutes the buckets the rows they were written from give',
+    (tzOffset) => {
+      const data = rows({
+        steps: [
+          { usd: 1, finishedAt: '2026-11-09T18:20:00.000Z' },
+          { usd: 2, finishedAt: '2026-11-09T18:40:00.000Z' },
+        ],
+        turns: [{ usd: 4, finishedAt: '2026-11-10T08:50:00.000Z' }],
+        doneRuns: [{ id: 1, state: 'done', mergeOutcome: MERGED, doneAt: '2026-11-10T08:20:00.000Z' }],
+        loops: [
+          { counter: 'review', createdAt: '2026-11-10T08:30:00.000Z' },
+          { counter: 'merge-watch', createdAt: '2026-11-10T08:31:00.000Z' },
+          { counter: 'checks', createdAt: '2026-11-09T18:45:00.000Z' },
+        ],
+      });
+      // The writers' rows: a spend, a merge and a return each add to the quarter of their own time.
+      const written = [
+        ...[...data.steps, ...data.turns].map(({ usd, finishedAt }) => ({
+          at: finishedAt,
+          usd,
+          merged: 0,
+          returns: {},
+        })),
+        { at: '2026-11-10T08:20:00.000Z', usd: 0, merged: 1, returns: {} },
+        ...data.loops.filter(isReturn).map(({ counter, createdAt }) => ({
+          at: createdAt,
+          usd: 0,
+          merged: 0,
+          returns: returnFigures({ counter, reason: 'r' }).returns ?? {},
+        })),
+      ];
+      for (const unit of ['hour', 'day'] as const) {
+        const window = { from: '2026-11-09', to: '2026-11-10', tzOffset, unit };
+        const keyOf = unit === 'day' ? localDay : localHour;
+        const quarters = written.map((row) => ({ ...row, key: keyOf(quarterOf(row.at), tzOffset) }));
+
+        expect(keptBucketsOf(quarters, window)).toEqual(bucketsOf(data, window));
+      }
+    },
+  );
+
+  it('leaves out of the kept buckets a row of a day outside them', () => {
+    const buckets = keptBucketsOf([{ key: '2026-11-01', usd: 5, merged: 1, returns: { review: 1 } }], {
+      from: '2026-11-09',
+      to: '2026-11-10',
+      unit: 'day',
+    });
+
+    expect(totalOf(buckets)).toEqual({ usd: 0, returns: 0, merged: 0 });
   });
 
   it('counts a merge only for a run done with a merged outcome, at its done time', () => {
