@@ -168,7 +168,7 @@ export class PlannerRules {
       const refusal =
         this.scopeRefusal(backlog, task.repositories ?? []) ??
         this.fixRefusal(tasks, planned, task) ??
-        this.flakyRefusal(tasks, planned, task);
+        this.tuneRefusal(tasks, planned, task);
       if (refusal) return refuse(refusal);
       const cause = this.fixCause(task);
       const fixesWithoutMilestone = cause !== null && task.milestone === undefined;
@@ -180,10 +180,10 @@ export class PlannerRules {
     return { action: { ...action, tasks: planned } };
   }
 
-  /** What a fix task fixes, in the words of its refusal: a red main when it carries that mark, else its flaky check; null for a task that fixes neither. */
+  /** What a fix task fixes or tunes, in the words of its refusal: a red main when it carries that mark, else the checks and CI of its repository; null for a task that does neither. */
   private fixCause(task: AddTaskBody): string | null {
     if (task.fixesMain) return 'a red main';
-    return task.fixesFlaky ? `the flaky check ${task.fixesFlaky}` : null;
+    return task.tunesChecks ? `the checks and CI of ${task.tunesChecks}` : null;
   }
 
   private changed(
@@ -249,15 +249,15 @@ export class PlannerRules {
     return open > 0 ? `a task already fixes the red main of ${repository}: ${task.id} waits for it` : null;
   }
 
-  /** One open task fixes a flaky check; a second is refused while it is open or planned in the same answer. */
-  private flakyRefusal(tasks: BacklogTaskRecord[], planned: AddTaskBody[], task: AddTaskBody): string | null {
-    const check = task.fixesFlaky;
-    if (!check) return null;
+  /** One open task tunes the checks of a repository; a second is refused while it is open or planned in the same answer. */
+  private tuneRefusal(tasks: BacklogTaskRecord[], planned: AddTaskBody[], task: AddTaskBody): string | null {
+    const repository = task.tunesChecks;
+    if (!repository) return null;
     const holder =
-      tasks.find((other) => other.fixesFlaky === check && !settled(other))?.slug ??
-      planned.find((p) => p.fixesFlaky === check)?.id;
+      tasks.find((other) => other.tunesChecks === repository && !settled(other))?.slug ??
+      planned.find((p) => p.tunesChecks === repository)?.id;
     return holder === undefined
       ? null
-      : `a task already fixes the flaky check ${check}: ${task.id} waits for ${holder}`;
+      : `a task already tunes the checks of ${repository}: ${task.id} waits for ${holder}`;
   }
 }

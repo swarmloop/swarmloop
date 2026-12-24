@@ -37,7 +37,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The commit step's re-run writes the attempts it started into `pipeline_ref`, and the pipeline step's first look waits for them the same way.
   A red job that failed in a step of the project has its cleaned trace saved, and the run returns to implement with it.
   A job that only CI fails, on the same content the checks passed, is marked CI-only.
-  A job that failed and then passes on the same code is flaky: the one flaky recorder stores it, shows it on the run and in its merge request, and never stops the run; a run of a backlog also sends one `flaky-check` event to the backlog's planner.
+  A job that failed and then passes on the same code is flaky: the one flaky recorder stores it, shows it on the run and in its merge request, and never stops the run.
+  The finding reaches a backlog's planner only in the checks report of its repository, and no event of its own is sent.
   The same rule covers a browser check of the checks step that fails and then passes on the same tree, recorded by the same recorder (never run again, never a return).
   When CI never starts, the step looks again on a timer and then triggers it.
   A run is done only when its merge requests are ready for review.

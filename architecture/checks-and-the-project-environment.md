@@ -82,7 +82,7 @@ It needs no browser of its own and no network but its own:
 - a failing browser check returns to implement like any check, with its log followed by the list of its kept files, at the paths where implement finds them; a failed build, serve or sign-in is a failed check with its log;
 - the implement step does not run it again after a fix: the checks step, which alone gives it the renderer and the app, judges it;
 - is never a failure when the renderer cannot be reached, or goes away while the command runs: that is the renderer wait above, ended after every check has ended, and the checks step goes on waiting with its next try.
-  A browser check that fails and then passes on the same tree under the same server revision is recorded as flaky by the one flaky recorder, never stops the run and goes to the backlog planner (see [backlog](backlog.md)); it is never run again to pass.
+  A browser check that fails and then passes on the same tree under the same server revision is recorded as flaky by the one flaky recorder, never stops the run and reaches the backlog planner in the checks report (see [backlog](backlog.md)); it is never run again to pass.
   A failure on an older server and a pass after the server changed are no flaky pair, and are not one repeated failure either: the checks fingerprint holds the server's revision.
 
 A change to the environment files (`.swarmloop.json`, `.swarmloop/`, the devcontainer) is proven by building its image from the head and running the setup in it, before it can merge:

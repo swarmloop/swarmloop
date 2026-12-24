@@ -259,10 +259,6 @@ export class RunEntity {
   @Column({ name: 'fixes_main', type: 'text', nullable: true })
   fixesMain!: string | null;
 
-  /** The flaky check the task fixes, as its flaky-check event names it. */
-  @Column({ name: 'fixes_flaky', type: 'text', nullable: true })
-  fixesFlaky!: string | null;
-
   /** The repository whose checks the task tunes; null for any other task. */
   @Column({ name: 'tunes_checks', type: 'text', nullable: true })
   tunesChecks!: string | null;

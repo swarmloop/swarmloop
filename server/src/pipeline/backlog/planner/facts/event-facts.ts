@@ -3,7 +3,6 @@ import { Injectable } from '@nestjs/common';
 import { AttachmentStore } from '../../../../history/files/attachment-store';
 import { BacklogRepository } from '../../../../history/backlog/backlog.repository';
 import type { BacklogEventRecord, Facts } from '../../../../history/backlog/writers';
-import { FlakyTestRepository } from '../../../../history/stats/flaky-test.repository';
 import { DocumentRepository } from '../../../../history/documents/document.repository';
 import { ARTIFACTS } from '../../../../steps/contract/artifacts';
 import { latestReview } from '../../../../agent-result/stored-review';
@@ -46,7 +45,6 @@ export class EventFacts {
     private readonly host: RepositoryHost,
     private readonly runFacts: RunFacts,
     private readonly files: AttachmentStore,
-    private readonly flaky: FlakyTestRepository,
   ) {
     this.marks = new MergeMarks(documents);
   }
@@ -72,7 +70,6 @@ export class EventFacts {
       if (event.kind === 'environment-broken') {
         return { ...event.facts, ...(await this.buildOutput(turnKey, event.facts.runKey)) };
       }
-      if (event.kind === 'flaky-check') return { ...event.facts, ...(await this.flakyLogs(turnKey, event.facts)) };
       return event.facts;
     } catch (error) {
       return { ...event.facts, note: `its facts could not be read: ${reasonOf(error)}` };
@@ -160,16 +157,6 @@ export class EventFacts {
     if (!runKey || !body) return {};
     const { output } = JSON.parse(body) as EnvironmentBuildFailure;
     return { output: await this.cut(turnKey, `${runKey}-environment-build.txt`, output) };
-  }
-
-  /** The failed and the passing log of a flaky check, read from its record, each cut by `tail` with its whole text in the turn's folder. */
-  private async flakyLogs(turnKey: string, facts: Facts): Promise<Facts> {
-    const logs = await this.flaky.logsOf(facts.runKey, facts.project, facts.check);
-    if (!logs) return { note: 'the record of the check holds no logs' };
-    return {
-      failedLog: await this.cut(turnKey, `${facts.runKey}-flaky-failed.txt`, logs.failedLog),
-      passedLog: await this.cut(turnKey, `${facts.runKey}-flaky-passed.txt`, logs.passedLog),
-    };
   }
 
   /** The end of the failed step of main's failed job, with how many lines are left out; the whole log goes into the turn's folder and, for the fix task's run, into its own files. */

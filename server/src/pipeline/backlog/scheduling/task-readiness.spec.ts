@@ -32,7 +32,7 @@ function record(slug: string, overrides: Partial<BacklogTaskRecord> = {}): Backl
     attachments: [],
     manual: false,
     fixesMain: null,
-    fixesFlaky: null,
+    tunesChecks: null,
     status: 'waiting',
     runKey: null,
     runState: null,
@@ -142,6 +142,12 @@ describe('mainWait', () => {
     expect(mainWait(list[0], list)).toBeNull();
     expect(mainWait(list[1], list)).toBe('waits for fix, which fixes the main of web');
     expect(mainWait(list[2], list)).toBeNull();
+  });
+
+  it('no task waits for a task that tunes the checks of its repository', () => {
+    const list = tasksOf([record('tune', { tunesChecks: 'web' }), record('later')]);
+    expect(mainWait(list[1], list)).toBeNull();
+    expect(startWait(list[1], list)).toBeNull();
   });
 
   it('stops holding for a fixes_main task once it is merged or skipped', () => {

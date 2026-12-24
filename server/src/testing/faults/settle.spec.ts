@@ -24,7 +24,7 @@ function task(backlogId: number, runKey: string): BacklogTaskRecord {
     attachments: [],
     manual: false,
     fixesMain: null,
-    fixesFlaky: null,
+    tunesChecks: null,
     status: 'running',
     runKey,
     runState: 'working',
