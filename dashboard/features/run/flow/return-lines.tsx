@@ -7,7 +7,7 @@ import Tooltip from '@mui/material/Tooltip';
 import { useTheme } from '@mui/material/styles';
 import type { FlowView } from '@contract/api';
 import type { ReturnRoute } from './return-route';
-import { returnLine, returnTag } from './return-words';
+import { returnKey, returnLine, returnTag } from './return-words';
 
 type ReturnEdge = FlowView['returns'][number];
 
@@ -25,7 +25,7 @@ function ReturnTag({
   route: ReturnRoute | undefined;
   phone: boolean;
   active: string | null;
-  onActive: (counter: string | null) => void;
+  onActive: (key: string | null) => void;
 }): ReactElement {
   const { step, times } = returnTag(edge);
   const line = returnLine(edge);
@@ -35,8 +35,8 @@ function ReturnTag({
       describeChild
       title={line}
       enterTouchDelay={0}
-      open={active === edge.counter}
-      onOpen={() => onActive(edge.counter)}
+      open={active === returnKey(edge)}
+      onOpen={() => onActive(returnKey(edge))}
       onClose={() => onActive(null)}
     >
       <Box
@@ -83,18 +83,18 @@ export function ReturnLines({
   const loud = (theme.vars ?? theme).palette.text.primary;
   const marker = useId().replace(/[^\w-]/g, '');
   const [active, setActive] = useState<string | null>(null);
-  const opacityOf = (counter: string): number => (active === counter ? 1 : active === null ? 0.8 : QUIET);
-  const routeOf = (counter: string): ReturnRoute | undefined => routes.find((route) => route.counter === counter);
-  const inRow = returns.filter((edge) => phone || !routeOf(edge.counter)?.tag);
+  const opacityOf = (key: string): number => (active === key ? 1 : active === null ? 0.8 : QUIET);
+  const routeOf = (edge: ReturnEdge): ReturnRoute | undefined => routes.find((route) => route.key === returnKey(edge));
+  const inRow = returns.filter((edge) => phone || !routeOf(edge)?.tag);
   return (
     <>
       {inRow.length > 0 ? (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 2.5 }}>
           {inRow.map((edge) => (
             <ReturnTag
-              key={edge.counter}
+              key={returnKey(edge)}
               edge={edge}
-              route={routeOf(edge.counter)}
+              route={routeOf(edge)}
               phone={phone}
               active={active}
               onActive={setActive}
@@ -139,9 +139,9 @@ export function ReturnLines({
             </marker>
           </defs>
           {routes.map((route) => {
-            const on = active === route.counter;
+            const on = active === route.key;
             return (
-              <g key={route.counter}>
+              <g key={route.key}>
                 <path
                   d={route.path}
                   data-return={route.counter}
@@ -150,7 +150,7 @@ export function ReturnLines({
                   strokeWidth={on ? 1.75 : 1.25}
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  opacity={opacityOf(route.counter)}
+                  opacity={opacityOf(route.key)}
                   markerEnd={`url(#${marker})`}
                 />
                 <circle
@@ -158,7 +158,7 @@ export function ReturnLines({
                   cy={route.start.y}
                   r="2"
                   fill={on ? loud : quiet}
-                  opacity={opacityOf(route.counter)}
+                  opacity={opacityOf(route.key)}
                 />
                 <path
                   d={route.path}
@@ -167,7 +167,7 @@ export function ReturnLines({
                   stroke="transparent"
                   strokeWidth="12"
                   style={{ pointerEvents: 'stroke' }}
-                  onMouseEnter={() => setActive(route.counter)}
+                  onMouseEnter={() => setActive(route.key)}
                   onMouseLeave={() => setActive(null)}
                 />
               </g>
@@ -179,9 +179,9 @@ export function ReturnLines({
         .filter((edge) => !inRow.includes(edge))
         .map((edge) => (
           <ReturnTag
-            key={edge.counter}
+            key={returnKey(edge)}
             edge={edge}
-            route={routeOf(edge.counter)}
+            route={routeOf(edge)}
             phone={phone}
             active={active}
             onActive={setActive}

@@ -139,6 +139,8 @@ import { EtaSummary } from './eta-summary';
 import { RunEtaKeeper } from './run-eta-keeper';
 import { AuthModule } from '../auth/auth.module';
 import { RunRebase, RunRebaseEnvironment } from '../steps/run-rebase';
+import { TargetMerge } from '../steps/shared/base-moves/target-merge';
+import { BeforeChecksMove } from '../steps/shared/base-moves/before-checks';
 import { PlanConversation } from '../steps/shared/planning/plan-conversation';
 import { MergeRequestDrafts } from '../steps/merge-request/draft';
 
@@ -276,6 +278,8 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     RunSettler,
     AttemptStream,
     RunRebase,
+    TargetMerge,
+    BeforeChecksMove,
     MergeRequestDrafts,
     RunReopen,
     { provide: RunRebaseEnvironment, useExisting: EnvironmentService },

@@ -69,12 +69,30 @@ describe('feedTimeline', () => {
       ],
     });
     const rows = feedTimeline(flow, conversation(), [entry('between', '12:30')]);
-    expect(rows.map((row) => row.key)).toEqual(['return:review', 'between', 'return:checks']);
+    expect(rows.map((row) => row.key)).toEqual([
+      'return:review:code-review:implement',
+      'between',
+      'return:checks:checks:implement',
+    ]);
     expect(rows.map((row) => (row.type === 'info' ? row.sentence : null))).toEqual([
       'Code review sent it back: quality',
       null,
       'Checks sent it back: lint',
     ]);
+  });
+
+  it('gives two rebase lines each its own row', () => {
+    const rebase = (to: string, time: string) => ({
+      counter: 'rebase',
+      count: 1,
+      from: 'pipeline',
+      to,
+      at: at(time),
+      words: `The target branch moved and the run was rebased; it went on to ${to}`,
+    });
+    const flow = flowView({ returns: [rebase('implement', '12:20'), rebase('checks', '12:40')] });
+    const rows = feedTimeline(flow, conversation(), []);
+    expect(rows.map((row) => row.key)).toEqual(['return:rebase:pipeline:implement', 'return:rebase:pipeline:checks']);
   });
 
   it('adds one relaunch line at its time next to the return lines, and no return', () => {
@@ -100,7 +118,7 @@ describe('feedTimeline', () => {
       ],
     });
     const rows = feedTimeline(flow, conversation(), []);
-    expect(rows.map((row) => row.key)).toEqual(['return:checks', `relaunch:${at('12:40')}`]);
+    expect(rows.map((row) => row.key)).toEqual(['return:checks:checks:implement', `relaunch:${at('12:40')}`]);
     expect(rows.map((row) => (row.type === 'info' ? row.sentence : null))).toEqual([
       'Checks sent it back: lint',
       'Rebased onto the epic after input merged: checks and CI run again',
