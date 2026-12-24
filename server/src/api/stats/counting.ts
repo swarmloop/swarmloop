@@ -1,3 +1,4 @@
+import type { QuarterRow } from '../../history/kept-figures/figure-reads';
 import type { StatsDoneRow, StatsLoopRow, StatsStepRow } from '../../history/stats/stats.repository';
 import type { StatsTurnRow } from '../../history/stats/turns';
 import { isReturn } from '../../history/visits/loop-detail';
@@ -89,6 +90,28 @@ export function bucketsOf(
     if (endedBy(run) === 'merged') add(run.doneAt as string, { merged: 1 });
   }
   for (const loop of rows.loops.filter(isReturn)) add(loop.createdAt, { returns: 1 });
+  return [...buckets.values()];
+}
+
+/**
+ * The buckets of the local days `from` to `to`, by hour or by day, from kept quarter rows: each bucket adds the spend, the
+ * merges and the returns of the rows whose local key it is. A row outside the days is left out, as a record is by `bucketsOf`.
+ */
+export function keptBucketsOf(
+  quarters: Pick<QuarterRow, 'key' | 'usd' | 'merged' | 'returns'>[],
+  range: { from: string; to: string; unit: BucketUnit },
+): CountBucket[] {
+  const buckets = new Map<string, CountBucket>(
+    bucketKeys(range.from, range.to, range.unit).map((key) => [key, { key, usd: 0, returns: 0, merged: 0 }]),
+  );
+  for (const row of quarters) {
+    const bucket = buckets.get(row.key);
+    if (bucket) {
+      bucket.usd += row.usd;
+      bucket.merged += row.merged;
+      bucket.returns += Object.values(row.returns).reduce((sum, count) => sum + count, 0);
+    }
+  }
   return [...buckets.values()];
 }
 

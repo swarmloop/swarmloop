@@ -1,34 +1,18 @@
 import type { OverviewMoney } from '../../../contract/api';
-import type { StatsStepRow } from '../../../history/stats/stats.repository';
-import type { StatsTurnRow } from '../../../history/stats/turns';
-import { bucketsOf, spendGroupOf, totalOf } from '../../stats/counting';
-import type { CountWindow } from './period';
-
-type MoneyStep = Pick<StatsStepRow, 'step' | 'usd' | 'finishedAt'>;
-
-type MoneyTurn = Pick<StatsTurnRow, 'usd' | 'finishedAt'>;
-
-/** The spend of the given steps and turns inside the window, by the one counting rule. */
-export function spendOf(steps: MoneyStep[], turns: MoneyTurn[], window: CountWindow): number {
-  return totalOf(bucketsOf({ steps, turns, doneRuns: [], loops: [] }, window)).usd;
-}
+import type { QuarterRow } from '../../../history/kept-figures/figure-reads';
+import { PLANNER_STEP } from '../../../history/kept-figures/figure-writes';
+import { spendGroupOf } from '../../stats/counting';
 
 /**
- * The range's spend in its four groups. Each group is counted by the one rule over the same window as the period, so a
- * record outside the window (`StatsRows.steps` also holds every step of the runs listed) is left out and the groups add
- * up to the period's spend.
+ * The range's spend in its four groups, from the quarter rows of its window: the backlog planner's turns are the rows of
+ * its own step, every other row goes to the group of its step. The rows are those of the window, so the groups add up to
+ * the period's spend.
  */
-export function moneyOf(rows: { steps: MoneyStep[]; turns: MoneyTurn[] }, window: CountWindow): OverviewMoney {
-  const group = (name: 'reviewers' | 'planning' | 'code'): number =>
-    spendOf(
-      rows.steps.filter(({ step }) => spendGroupOf(step) === name),
-      [],
-      window,
-    );
-  return {
-    reviewers: group('reviewers'),
-    code: group('code'),
-    planning: group('planning'),
-    backlogPlanner: spendOf([], rows.turns, window),
-  };
+export function moneyOf(quarters: Pick<QuarterRow, 'step' | 'usd'>[]): OverviewMoney {
+  const money: OverviewMoney = { reviewers: 0, code: 0, planning: 0, backlogPlanner: 0 };
+  for (const { step, usd } of quarters) {
+    if (usd === 0) continue;
+    money[step === PLANNER_STEP ? 'backlogPlanner' : spendGroupOf(step)] += usd;
+  }
+  return money;
 }

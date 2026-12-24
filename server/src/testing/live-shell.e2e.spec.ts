@@ -14,6 +14,7 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { StepStatEntity } from '../history/entities';
+import { keepVisitFigures } from '../history/kept-figures/visit-sums';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
 import { LiveHub } from '../live/live.hub';
@@ -332,23 +333,22 @@ describe('the shell follows the server', () => {
       expect(day.held()?.milestones[0]).toMatchObject({ merged: 0, running: 1, total: 1 });
       expect(week.held()?.range).toBe('week');
 
-      // The run spends: the step row and the call of the log hold it.
+      // The run spends: the step row and the call of the log hold it, and the visit writer keeps its figures.
       const run = (await runs().findRun(KEY))!;
-      const stat = await app.app
-        .get(DataSource)
-        .getRepository(StepStatEntity)
-        .save({
-          runId: run.id,
-          step: 'implement',
-          attempt: 1,
-          model: 'm',
-          startedAt: app.clock.iso(),
-          finishedAt: app.clock.iso(),
-          durationMs: 1000,
-          status: 'done',
-          usd: 2,
-        } as Partial<StepStatEntity>);
+      const data = app.app.get(DataSource);
+      const stat = await data.getRepository(StepStatEntity).save({
+        runId: run.id,
+        step: 'implement',
+        attempt: 1,
+        model: 'm',
+        startedAt: app.clock.iso(),
+        finishedAt: app.clock.iso(),
+        durationMs: 1000,
+        status: 'done',
+        usd: 2,
+      } as Partial<StepStatEntity>);
       await seedCall(app.app.get(AgentCallRepository), { runKey: KEY, statId: stat.id, usd: 2 });
+      await data.transaction((manager) => keepVisitFigures(manager, stat));
       await moveTo('running', 'checks');
       expect(day.held()?.running.runs[0].usd).toBe(2);
       expect(day.held()?.period.buckets[0].usd).toBe(2);

@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OverviewBlock } from '@contract/api';
 import { overviewScopes } from '../../../test/fixtures/overview-scopes';
 import { MilestoneProgress } from './progress';
@@ -18,6 +18,12 @@ const finished: OverviewBlock = { ...active, time: { ...active.time, finished: t
 const notStarted: OverviewBlock = { ...active, time: { ...active.time, startedAt: null } };
 
 describe('MilestoneProgress', () => {
+  beforeEach(() => {
+    // The open fixture milestone started 5 days before this instant and ends in 5 days.
+    vi.useFakeTimers({ now: Date.parse('2026-01-07T08:00:00.000Z'), toFake: ['Date', 'setInterval', 'clearInterval'] });
+  });
+  afterEach(() => vi.useRealTimers());
+
   it('says In progress with its working icon, and holds the actions it is given', () => {
     progress();
     expect(screen.getByRole('heading', { name: 'In progress' })).toBeInTheDocument();
@@ -57,6 +63,15 @@ describe('MilestoneProgress', () => {
     expect(screen.getByText('4').parentElement).toHaveTextContent('4 running');
     expect(screen.getByText(/^\$84\.\d\d/).parentElement).toHaveTextContent(/so far$/);
     expect(screen.getByText('120 h 0 min').parentElement).toHaveTextContent('about 120 h 0 min left');
+  });
+
+  it('counts the time left down with the page clock from the sent end time, with no new props', () => {
+    progress();
+    expect(screen.getByText('120 h 0 min')).toBeInTheDocument();
+
+    act(() => void vi.advanceTimersByTime(10 * 60_000));
+
+    expect(screen.getByText('119 h 50 min').parentElement).toHaveTextContent('about 119 h 50 min left');
   });
 
   it('says the no-estimate words when no time is left to tell', () => {

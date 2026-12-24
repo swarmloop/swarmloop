@@ -1,4 +1,14 @@
-import type { OverviewBlock, OverviewMilestonePick, OverviewScope, RunsView, RunSummary } from '../../../contract/api';
+import type {
+  OverviewBlock,
+  OverviewMilestonePick,
+  OverviewScope,
+  OverviewState,
+  OverviewWorking,
+  RunsView,
+  RunSummary,
+} from '../../../contract/api';
+import { needsPerson } from '../../../contract/states/state-words';
+import type { ReadinessItem } from '../../../contract/views/readiness';
 import type { BacklogRecord } from '../../../history/backlog/writers';
 import type { StatsTaskRow } from '../../../history/stats/milestone-tasks';
 import { countStatuses, type StatusCounts } from '../../../contract/steps/status-counts';
@@ -8,6 +18,14 @@ import { sumBlocks } from '../milestones/block';
 import type { BacklogFactsRead } from './backlog-facts';
 import { mainOf, stateOf, type BacklogRepositoryName } from './scope-state';
 import { workingNowOf } from './working-now';
+
+/** What All backlogs adds to the backlog scopes: the runs that belong to none, the readiness report and the time. */
+interface AllBacklogsInput {
+  runs: RunSummary[];
+  readiness: ReadinessItem[];
+  now: number;
+  sentBackOf: (runKey: string) => number;
+}
 
 /** What a scope is assembled from: the backlog facts, the run list, the milestones' blocks and the tasks' rows. */
 interface ScopeInput {
@@ -78,12 +96,70 @@ function repositoriesOf(backlog: BacklogRecord): BacklogRepositoryName[] {
   return backlog.repositories.map((name) => ({ backlogId: backlog.id as number, name }));
 }
 
+const newest = (a: OverviewWorking, b: OverviewWorking): number =>
+  a.startedAt === b.startedAt ? a.key.localeCompare(b.key) : a.startedAt < b.startedAt ? 1 : -1;
+
+/** The state of All backlogs: a failing readiness item, else the first blocked backlog, else the runs that wait for a person. */
+function allStateOf(scopes: OverviewScope[], { runs, readiness }: AllBacklogsInput): OverviewState {
+  const failing = readiness.find(({ status }) => status === 'fail');
+  if (failing) return { kind: 'blocked', why: failing.short };
+  const blocked = scopes.find(({ state }) => state.kind === 'blocked');
+  if (blocked) return blocked.state;
+  const waiting = scopes.reduce((sum, { state }) => sum + (state.kind === 'waits' ? state.count : 0), 0);
+  const count = waiting + runs.filter(({ state, stateReason }) => needsPerson(state, stateReason)).length;
+  return count > 0 ? { kind: 'waits', count } : { kind: 'moving' };
+}
+
+/**
+ * The All backlogs scope: the backlog scopes summed. Its latest merge is the latest of theirs, its repositories, running
+ * work and task counts the sum of theirs, its blocks the sum of their milestones' blocks. `runs` are the runs of no
+ * backlog scope: they too are working now and wait for a person.
+ */
+export function allBacklogsOf(scopes: OverviewScope[], input: AllBacklogsInput): OverviewScope {
+  const { now, sentBackOf } = input;
+  const merges = scopes.flatMap(({ lastMergeAt }) => (lastMergeAt === null ? [] : [lastMergeAt]));
+  const lastMergeAt = merges.length === 0 ? null : merges.reduce((last, at) => (at > last ? at : last));
+  const repositories = scopes.reduce((sum, { main }) => sum + main.repositories, 0);
+  const working = [...scopes.flatMap((scope) => scope.working.runs), ...workingNowOf(input.runs, sentBackOf).runs];
+  const items = scopes.flatMap((scope) => (scope.items === null ? [] : [scope.items]));
+  return {
+    backlog: null,
+    activePercent: null,
+    activeMilestone: null,
+    state: allStateOf(scopes, input),
+    lastMergeAt,
+    sinceMergeMs: lastMergeAt === null ? null : Math.max(0, now - Date.parse(lastMergeAt)),
+    main: {
+      repositories,
+      red: scopes.flatMap(({ main }) => main.red),
+      green: scopes.reduce((sum, { main }) => sum + main.green, 0),
+      unchecked: scopes.reduce((sum, { main }) => sum + main.unchecked, 0),
+    },
+    working: { runs: working.sort(newest), count: working.length },
+    milestones: [],
+    all: sumBlocks(
+      scopes.flatMap(({ milestones }) => milestones.map(({ block }) => block)),
+      repositories,
+      now,
+    ),
+    items:
+      items.length === 0
+        ? null
+        : {
+            merged: items.reduce((sum, one) => sum + one.merged, 0),
+            running: items.reduce((sum, one) => sum + one.running, 0),
+            waiting: items.reduce((sum, one) => sum + one.waiting, 0),
+            total: items.reduce((sum, one) => sum + one.total, 0),
+          },
+  };
+}
+
 /**
  * One scope per backlog in id order, then All backlogs. A backlog's scope is its own runs, task rows, repositories and
- * milestones; All backlogs sums every one of them.
+ * milestones; All backlogs is `allBacklogsOf` them.
  */
 export function scopesOf(input: ScopeInput): OverviewScope[] {
-  const { facts, view, rows } = input;
+  const { facts, view, rows, now, sentBackOf } = input;
   const picks = picksOf(input);
   const scopes = facts.backlogs.map((backlog) => {
     const own = picks.get(backlog.id as number) ?? [];
@@ -101,13 +177,6 @@ export function scopesOf(input: ScopeInput): OverviewScope[] {
       own.find(({ status }) => status === 'active'),
     );
   });
-  const everyone: ScopeParts = {
-    backlog: null,
-    backlogIds: facts.backlogs.map(({ id }) => id as number),
-    picks: [...picks.values()].flat(),
-    repositories: facts.backlogs.flatMap(repositoriesOf),
-    rows,
-    runs: view.runs,
-  };
-  return [...scopes, scopeOf(everyone, input, undefined)];
+  const loose = view.runs.filter((run) => !scopes.some(({ backlog }) => backlog === run.backlog?.name));
+  return [...scopes, allBacklogsOf(scopes, { runs: loose, readiness: facts.readiness, now, sentBackOf })];
 }

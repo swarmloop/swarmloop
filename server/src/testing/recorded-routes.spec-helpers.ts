@@ -1,11 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import { DataSource } from 'typeorm';
 import type { StepEventDraft } from '../contract/steps/step-events';
 import { REASON } from '../contract/states/run-state';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedTurnCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import type { BacklogTaskInput } from '../history/backlog/task-rows';
+import { addToQuarter, PLANNER_STEP } from '../history/kept-figures/figure-writes';
 import { CommandRepository } from '../history/commands/command.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { EventRepository } from '../history/documents/event.repository';
@@ -329,9 +331,13 @@ async function mergedRequirements(app: TestApp): Promise<void> {
   );
 }
 
-/** A planner turn stored with the epic's milestone, which spent money and tokens. */
+/**
+ * A planner turn stored with the epic's milestone, which spent money and tokens. It is stored ended, so its quarter row is
+ * kept as the writer of an ended turn keeps it: its spend at the time it ended, under its agent.
+ */
 async function plannerTurn(app: TestApp, scenario: Scenario): Promise<void> {
   const epic = (await app.app.get(RunRepository).findRun(EPIC))!;
+  const finishedAt = '2026-11-30T18:45:00.000Z';
   await app.app.get(BacklogRepository).saveTurn({
     backlogId: scenario.backlogId,
     turnKey: 'turn-figures',
@@ -342,9 +348,20 @@ async function plannerTurn(app: TestApp, scenario: Scenario): Promise<void> {
     runtime: 'claude',
     model: 'claude-opus-5-5',
     milestoneId: epic.milestoneId,
-    finishedAt: '2026-11-30T18:45:00.000Z',
+    finishedAt,
   });
   await seedTurnCall(app.app.get(AgentCallRepository), { turnKey: 'turn-figures', usd: 0.25, input: 900, output: 200 });
+  const split = {
+    backlogId: scenario.backlogId,
+    milestoneId: epic.milestoneId,
+    step: PLANNER_STEP,
+    runtime: 'claude',
+    model: 'claude-opus-5-5',
+    effort: '',
+  };
+  await app.app
+    .get(DataSource)
+    .transaction((manager) => addToQuarter(manager, finishedAt, split, { usd: 0.25, tokensIn: 900, tokensOut: 200 }));
 }
 
 function looseTask(backlogId: number, slug: string, key: string, status: BacklogTaskInput['status']): BacklogTaskInput {

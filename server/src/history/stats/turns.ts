@@ -1,5 +1,4 @@
 import type { Repository } from 'typeorm';
-import type { TurnStatus } from '../../contract/backlog/chat';
 import type { BacklogTurnEntity } from '../backlog/planner.entities';
 import { rows } from '../database/raw-query';
 
@@ -19,73 +18,16 @@ type StoredTurn = Omit<StatsTurnRow, 'open'> & { open: number };
 
 const asTurn = ({ open, ...turn }: StoredTurn): StatsTurnRow => ({ ...turn, open: Boolean(open) });
 
-/**
- * The turns that ended at `since` or later (every turn when null) and the turns of the milestones with these ids,
- * in one statement, oldest first.
- */
-export async function statsTurns(
-  turns: Repository<BacklogTurnEntity>,
-  since: string | null,
-  milestoneIds: number[],
-): Promise<StatsTurnRow[]> {
+/** The turns that ended at `since` or later (every turn when null), in one statement, oldest first. */
+export async function statsTurns(turns: Repository<BacklogTurnEntity>, since: string | null): Promise<StatsTurnRow[]> {
   const ended = 'COALESCE(finished_at, created_at)';
-  const wanted = [
-    ...(since === null ? ['TRUE'] : [`${ended} >= :since`]),
-    ...(milestoneIds.length === 0 ? [] : ['milestone_id IN (:...milestoneIds)']),
-  ];
   const stored = await rows<StoredTurn>(
     turns.manager,
     `SELECT id, backlog_id AS "backlogId", milestone_id AS "milestoneId", runtime, model, effort,
        tokens_in AS "tokensIn", tokens_out AS "tokensOut", usd, ${ended} AS "finishedAt",
        CASE WHEN finished_at IS NULL THEN 1 ELSE 0 END AS open
-     FROM backlog_turns WHERE ${wanted.join(' OR ')} ORDER BY id`,
-    { since, milestoneIds },
+     FROM backlog_turns WHERE ${since === null ? 'TRUE' : `${ended} >= :since`} ORDER BY id`,
+    { since },
   );
   return stored.map(asTurn);
-}
-
-/** The turns with an id after `afterId` and the turns with the ids listed, in one statement, oldest first. */
-export async function changedTurns(
-  turns: Repository<BacklogTurnEntity>,
-  afterId: number,
-  openIds: number[],
-): Promise<StatsTurnRow[]> {
-  const wanted = ['id > :afterId', ...(openIds.length === 0 ? [] : ['id IN (:...openIds)'])];
-  const stored = await rows<StoredTurn>(
-    turns.manager,
-    `SELECT id, backlog_id AS "backlogId", milestone_id AS "milestoneId", runtime, model, effort,
-       tokens_in AS "tokensIn", tokens_out AS "tokensOut", usd, COALESCE(finished_at, created_at) AS "finishedAt",
-       CASE WHEN finished_at IS NULL THEN 1 ELSE 0 END AS open
-     FROM backlog_turns WHERE ${wanted.join(' OR ')} ORDER BY id`,
-    { afterId, openIds },
-  );
-  return stored.map(asTurn);
-}
-
-/** Where the kept figures start following the turns: the highest turn id (0 with none) and the ids of the turns still running. */
-export interface TurnFloor {
-  lastId: number;
-  openIds: number[];
-}
-
-/** The statuses of a turn that can still launch or be recorded; a turn saved before `finished_at` existed has none in a later status. */
-const RUNNING_STATUSES: TurnStatus[] = ['running', 'waiting'];
-
-/**
- * The floor `changedTurns` starts from for figures counted just now, in one statement: the highest turn id, and every
- * turn that can still change however long ago it began: it has no `finished_at` and is running or waiting. A finished or
- * failed turn is not followed, whether or not its `finished_at` was ever written.
- */
-export async function turnFloor(turns: Repository<BacklogTurnEntity>): Promise<TurnFloor> {
-  const running = 'finished_at IS NULL AND status IN (:...statuses)';
-  const stored = await rows<{ id: number; open: number }>(
-    turns.manager,
-    `SELECT id, CASE WHEN ${running} THEN 1 ELSE 0 END AS open FROM backlog_turns
-     WHERE (${running}) OR id = (SELECT MAX(id) FROM backlog_turns) ORDER BY id`,
-    { statuses: RUNNING_STATUSES },
-  );
-  return {
-    lastId: stored.reduce((last, { id }) => Math.max(last, id), 0),
-    openIds: stored.filter(({ open }) => Boolean(open)).map(({ id }) => id),
-  };
 }

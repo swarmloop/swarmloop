@@ -189,6 +189,58 @@ describe('LiveWatches', () => {
     expect(given).toEqual([[runChange('run-1'), runChange('run-1')]]);
   });
 
+  it('hands next each backlog change of the batch it heeds, named by its backlog', async () => {
+    const { watches, join } = setup();
+    const given: WatchChange[][] = [];
+    watches.define('figures', {
+      first: () => Promise.resolve({ part: 'whole', state: 0 }),
+      next: (_query, _login, _state, changes) => {
+        given.push([...changes]);
+        return Promise.resolve(null);
+      },
+      heeds: (_changes, backlogChanges) => backlogChanges.some(({ backlog }) => backlog !== 'beta'),
+    });
+    join('a', null);
+    await watches.watch('a', 'figures', {});
+    await watches.onBatch([], [emptyChange('alpha'), emptyChange('beta')]);
+    await watches.onBatch([], [emptyChange('beta')]);
+    expect(given).toEqual([[{ kind: 'backlog', backlog: 'alpha' }]]);
+  });
+
+  it('calls no read for a batch of only a backlog change unless its definition heeds backlog changes', async () => {
+    const { watches, sent, join } = setup();
+    const asked: string[] = [];
+    const read = (name: string, heeds?: WatchDefinition['heeds']): WatchDefinition => ({
+      first: () => Promise.resolve({ part: 'whole', state: 0 }),
+      next: () => {
+        asked.push(name);
+        return Promise.resolve({ part: 'changed', state: 1 });
+      },
+      ...(heeds ? { heeds } : {}),
+    });
+    watches.define(
+      'step',
+      read('step', (changes) => changes.some((change) => change.key === 'run-1')),
+    );
+    watches.define(
+      'runs',
+      read('runs', (changes) => changes.length > 0),
+    );
+    watches.define('readiness', read('readiness'));
+    watches.define(
+      'figures',
+      read('figures', (_changes, backlogChanges) => backlogChanges.length > 0),
+    );
+    join('a', null);
+    for (const name of ['step', 'runs', 'readiness', 'figures']) await watches.watch('a', name, { key: 'run-1' });
+    sent.length = 0;
+
+    await watches.onBatch([], [emptyChange('alpha')]);
+
+    expect(asked).toEqual(['figures']);
+    expect(sent.map(({ event }) => event)).toEqual(['figures']);
+  });
+
   it('hands next the changes of every batch that joined its queued call', async () => {
     const { watches, join } = setup();
     const given: WatchChange[][] = [];
