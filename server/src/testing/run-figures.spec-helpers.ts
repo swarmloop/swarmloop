@@ -1,7 +1,7 @@
 import type { FlowView, StepView, VisitView } from '../contract/api';
 import { StatsReport } from '../api/stats/report';
 import { Clock } from '../core/clock';
-import { RunRepository } from '../history/runs/run.repository';
+import { FigureReads } from '../history/kept-figures/figure-reads';
 import { StatsRepository } from '../history/stats/stats.repository';
 import type { TestApp } from './test-app';
 
@@ -45,7 +45,7 @@ async function collect(app: TestApp, key: string): Promise<Record<string, unknow
   }
   return {
     overview: await read(app, '/overview'),
-    stats: await new StatsReport(app.app.get(StatsRepository), app.app.get(RunRepository), app.app.get(Clock)).report({
+    stats: await new StatsReport(app.app.get(FigureReads), app.app.get(StatsRepository), app.app.get(Clock)).report({
       days: 30,
       tz: 0,
     }),

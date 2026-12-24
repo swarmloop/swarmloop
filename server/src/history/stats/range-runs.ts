@@ -1,42 +1,24 @@
-import type { RunEntity } from '../entities';
+import type { RunFiguresRow } from '../kept-figures/figure-reads';
 
-export type StatsRunRow = Pick<RunEntity, 'id' | 'key' | 'prompt' | 'status' | 'runtime' | 'createdAt'> &
-  Partial<
-    Pick<
-      RunEntity,
-      'title' | 'parentRunId' | 'state' | 'mergeOutcome' | 'doneAt' | 'startedBy' | 'spentUsd' | 'activeMs'
-    >
-  > & {
-    /** 1 for a planned run: a backlog task that has not started. */
-    planned?: number;
-    /** The milestone the run holds a task of, or null for a run with none. */
-    milestoneId: number | null;
-  };
+/** What the run names and titles need of a run besides its figures: its prompt and the agent it was started on. */
+export interface RunNameRow {
+  id: number;
+  /** The prompt a name and a title need: its first lines, not the whole text. */
+  prompt: string | null;
+  runtime: string;
+}
 
-/** A top-level run done in the range, with what a merge counts at its done time. A planned run is never one. */
-export type StatsDoneRow = Pick<StatsRunRow, 'id'> & Pick<StatsRunRow, 'state' | 'mergeOutcome' | 'doneAt'>;
-
-/** A row of the runs statement: the first run's time and a run; the run is null when the range holds none. */
-export type FoundRun = { firstRunAt: string | null } & Omit<StatsRunRow, 'id'> & { id: number | null };
+/** A run of the range: its kept figures, and the prompt and agent its name and title need. */
+export type StatsRunRow = RunFiguresRow & Omit<RunNameRow, 'id'>;
 
 /**
- * Splits the rows of the runs statement. The runs of the range are those created at `since` or later and those done
- * since; the top-level runs done since that were created before it are only listed in `doneRuns`.
+ * Joins the runs' kept figures with the names of the runs created at the range's start or later. The runs of the range
+ * are those with a name: a run done in the range but created before it is no run of the range.
  */
-export function rangeRunsOf(
-  found: FoundRun[],
-  since: string | null,
-): { firstRunAt: string | null; runs: StatsRunRow[]; doneRuns: StatsDoneRow[] } {
-  const rows = found.flatMap(({ firstRunAt: _firstRunAt, id, ...run }) => (id === null ? [] : [{ ...run, id }]));
-  const topDone = (run: { parentRunId?: number | null; doneAt?: string | null }): boolean =>
-    (run.parentRunId ?? null) === null &&
-    (run.doneAt ?? null) !== null &&
-    (since === null || (run.doneAt as string) >= since);
-  return {
-    firstRunAt: found[0]?.firstRunAt ?? null,
-    runs: rows.filter((run) => since === null || run.createdAt >= since),
-    doneRuns: rows
-      .filter((run) => topDone(run) && !run.planned)
-      .map(({ id, state, mergeOutcome, doneAt }) => ({ id, state, mergeOutcome, doneAt })),
-  };
+export function rangeRunsOf(figures: RunFiguresRow[], names: RunNameRow[]): StatsRunRow[] {
+  const named = new Map(names.map(({ id, ...name }) => [id, name]));
+  return figures.flatMap((run) => {
+    const name = named.get(run.id);
+    return name ? [{ ...run, ...name }] : [];
+  });
 }

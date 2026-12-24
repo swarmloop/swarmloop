@@ -53,7 +53,7 @@ describe('BacklogChatRepository', () => {
       const rows = await reads.quarters({ from, to: '2999-01-01', tzOffset: 0, unit: 'day' });
       return rows
         .filter(({ step }) => step === 'Backlog planner')
-        .map(({ at, model, usd, tokensIn, tokensOut }) => ({ at, model, usd, tokensIn, tokensOut }));
+        .map(({ at, model, usd, tokensIn, tokensOut, visits }) => ({ at, model, usd, tokensIn, tokensOut, visits }));
     };
 
     it('adds the spend of a turn whose first finish is written to its quarter under its agent', () =>
@@ -71,7 +71,7 @@ describe('BacklogChatRepository', () => {
 
         expect(saved).toMatchObject({ status: 'done', finishedAt: db.clock.iso(), usd: 1.5 });
         expect(await planner(db)).toEqual([
-          { at: expect.any(String), model: 'm1', usd: 1.5, tokensIn: 100, tokensOut: 20 },
+          { at: expect.any(String), model: 'm1', usd: 1.5, tokensIn: 100, tokensOut: 20, visits: 1 },
         ]);
       }));
 
@@ -89,6 +89,34 @@ describe('BacklogChatRepository', () => {
         expect(rows.find(({ model }) => model === 'm1')).toMatchObject({ usd: 0, tokensIn: 0, tokensOut: 0 });
         expect(rows.find(({ model }) => model === 'm2')).toMatchObject({ usd: 2, tokensIn: 100, tokensOut: 20 });
         expect(rows.reduce((sum, row) => sum + row.usd, 0)).toBe(2);
+        expect(rows.find(({ model }) => model === 'm1')?.visits).toBe(0);
+        expect(rows.find(({ model }) => model === 'm2')?.visits).toBe(1);
+      }));
+
+    it('keeps one visit for a turn finished twice, in the quarter of its last finish', () =>
+      withPlanner(async (db) => {
+        const id = await db.addBacklog();
+        await db.chat.saveTurn({ ...turn(id, 'a', 'running'), usd: 1.5, tokensIn: 100, tokensOut: 20 });
+        const first = await db.chat.finishLaunch((await db.chat.findTurn('a'))!, { runtime: 'claude', model: 'm1' });
+        db.clock.advance(3_600_000);
+
+        await db.chat.finishLaunch(first, { runtime: 'claude', model: 'm1' });
+
+        const rows = await planner(db);
+        expect(rows.reduce((sum, row) => sum + row.visits, 0)).toBe(1);
+        expect(rows.filter((row) => row.visits === 1).map((row) => row.at)).toEqual([
+          rows.map((row) => row.at).sort()[rows.length - 1],
+        ]);
+      }));
+
+    it('adds no visit for a turn that named no model and spent nothing', () =>
+      withPlanner(async (db) => {
+        const id = await db.addBacklog();
+        await db.chat.saveTurn(turn(id, 'a', 'running'));
+
+        await db.chat.finishLaunch((await db.chat.findTurn('a'))!, { status: 'failed' });
+
+        expect((await planner(db)).reduce((sum, row) => sum + row.visits, 0)).toBe(0);
       }));
 
     it('takes out what the last finish put in, not the spend a turn that runs again has grown to since', () =>

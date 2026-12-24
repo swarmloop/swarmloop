@@ -6,6 +6,9 @@ import {
   RunEntity,
   StepStatEntity,
 } from '../../history/entities';
+import { recountRuns } from '../../history/kept-figures/run-recount';
+import { fillKeptFigures } from '../../history/migrations/postgres/kept-figures-fill';
+import { ShareCounts1801500000000 } from '../../history/migrations/postgres/1801500000000-share-counts';
 import { ServerStallEntity } from '../../history/waits/server-stall.entities';
 
 export const FIXTURE_RUNS = 500;
@@ -97,7 +100,8 @@ function stepRow(runId: number, index: number, created: number): Partial<StepSta
 /**
  * A database of 500 runs with 13 KB prompts, 15 000 step rows, 1 000 code-review exchanges and 1 500 requirements
  * documents of 17 KB, spread over the 60 days before `now`. Inserted in chunks through the query builder.
- * `runCount` defaults to 500; a smaller count builds the same rows for its first runs.
+ * `runCount` defaults to 500; a smaller count builds the same rows for its first runs. The kept figures the report reads
+ * are filled once from those rows, as the migrations fill them for a database that held rows before they were kept.
  */
 export async function seedStatsFixture(data: DataSource, now: number, runCount: number = FIXTURE_RUNS): Promise<void> {
   await insertAll(
@@ -190,4 +194,23 @@ export async function seedStatsFixture(data: DataSource, now: number, runCount: 
     })),
     10,
   );
+  await keepFigures(data);
+}
+
+/** Fills the kept figures once from the stored rows, as the migrations do: each run's own figures, then those above a run. */
+export async function keepFigures(data: DataSource): Promise<void> {
+  await data.query(
+    `UPDATE agent_exchanges SET run_key = (SELECT run.key FROM step_stats step JOIN runs run ON run.id = step.run_id
+       WHERE step.id = agent_exchanges.step_stat_id) WHERE run_key IS NULL`,
+  );
+  await data.transaction(async (manager) => {
+    await recountRuns(manager, 'all');
+    await fillKeptFigures(manager);
+  });
+  const runner = data.createQueryRunner();
+  try {
+    await new ShareCounts1801500000000().up(runner);
+  } finally {
+    await runner.release();
+  }
 }

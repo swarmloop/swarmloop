@@ -40,6 +40,8 @@ export const QUARTER_NUMBERS = [
   'agentMs',
   'activeMs',
   'visits',
+  'agentVisits',
+  'agentMsOfAgents',
   'merged',
   'closed',
   'failed',
@@ -276,6 +278,19 @@ export async function runScope(manager: EntityManager, runId: number): Promise<R
     { runId },
   );
   return scopeOfRun(top?.backlogId ?? null, top?.milestoneId ?? null);
+}
+
+/**
+ * The agent work of a visit: one agent visit and its time when it ran an agent (it named a model, or took input tokens
+ * or spent), none for a step that ran only commands. A quarter row adds the visits of every kind and their whole time, so
+ * this is decided per visit, by the one rule the visit writer, the fill and the statistics share.
+ */
+export function agentWorkOf(stat: { model: string | null; tokensIn: number; usd: number; durationMs: number }): {
+  agentVisits: number;
+  agentMsOfAgents: number;
+} {
+  const ran = stat.model !== null || stat.tokensIn > 0 || stat.usd > 0;
+  return ran ? { agentVisits: 1, agentMsOfAgents: stat.durationMs } : { agentVisits: 0, agentMsOfAgents: 0 };
 }
 
 /** The key of a visit's end in a quarter's `limits`: its status and kill reason. */

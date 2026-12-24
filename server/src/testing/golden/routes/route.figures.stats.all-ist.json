@@ -8947,6 +8947,14 @@
     ],
     "reviewReturns": 1,
     "runs": 5,
+    "stalls": {
+      "byKind": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "count": 0,
+      "stalledMs": 0
+    },
     "tokensIn": 18500,
     "tokensOut": 3940,
     "usd": 2.43

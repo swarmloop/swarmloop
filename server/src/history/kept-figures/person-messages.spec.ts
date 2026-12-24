@@ -2,11 +2,9 @@ import { DataSource } from 'typeorm';
 import { PLAN_CHAT_KIND, type PlanChatEntry } from '../../contract/backlog/plan-chat';
 import { LEGACY_MACHINE } from '../../contract/people/people';
 import { REASON } from '../../contract/states/run-state';
-import { personMessagesOf } from '../../api/stats/person';
 import { BacklogMessageEntity } from '../backlog/planner.entities';
 import { CommandEntity, DocumentEntity, RunEntity } from '../entities';
 import { repositoryDatabase } from '../repository.spec-helpers';
-import { StatsRepository } from '../stats/stats.repository';
 import { FigureReads } from './figure-reads';
 import {
   isPersonAnswer,
@@ -79,7 +77,7 @@ describe('personChatEntries', () => {
 });
 
 describe('personMoments', () => {
-  it('counts as personMessagesOf does, with no range start and with one', async () => {
+  it('counts the prompts, answers, plan chat entries and backlog messages of a person, with no range start and with one', async () => {
     const db = await repositoryDatabase();
     try {
       const data = db.app.get(DataSource);
@@ -160,14 +158,10 @@ describe('personMoments', () => {
         ]);
 
       const moments = await data.transaction((manager) => personMoments(manager, 'all'));
-      const stats = db.app.get(StatsRepository);
 
-      for (const since of [null, SINCE]) {
-        const counted = moments.filter(({ at }) => since === null || at >= since).length;
-        expect(counted).toBe(personMessagesOf(await stats.read(since), since));
-      }
-      // 3 prompts, 2 answers, 3 plan chat entries and 2 backlog messages.
+      // 3 prompts, 2 answers, 3 plan chat entries and 2 backlog messages; 2, 1, 2 and 1 of them since SINCE.
       expect(moments).toHaveLength(10);
+      expect(moments.filter(({ at }) => at >= SINCE)).toHaveLength(6);
     } finally {
       await db.close();
     }

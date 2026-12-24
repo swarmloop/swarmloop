@@ -16,10 +16,10 @@ import {
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
-/** A local range: days `from` to `to` (`YYYY-MM-DD`) of a viewer whose offset is `tzOffset` minutes, the sign of `localHour` (IST is -330). */
+/** A local range: days `from` to `to` (`YYYY-MM-DD`; no start or no end for none) of a viewer whose offset is `tzOffset` minutes, the sign of `localHour` (IST is -330). */
 interface QuarterRange {
-  from: string;
-  to: string;
+  from?: string;
+  to?: string;
   tzOffset: number;
   unit: 'hour' | 'day';
   /** Only the rows of these backlogs; every row for none. */
@@ -61,6 +61,8 @@ export interface RunFiguresRow {
   returns: number;
   activeMs: number;
   shellEdits: number;
+  /** The agents the run's visits ran on, kept by the visit writer; the run's own agent is among them only when a visit ran on it. */
+  runtimes: string[];
   requirementsMet: number | null;
   requirementsTotal: number | null;
   subtasksUsd: number;
@@ -92,18 +94,23 @@ export class FigureReads {
   quarters(range: QuarterRange): Promise<QuarterRow[]> {
     if (range.backlogIds?.length === 0) return Promise.resolve([]);
     const format = range.unit === 'day' ? 'YYYY-MM-DD' : `YYYY-MM-DD"T"HH24`;
+    const bounds = [
+      ...(range.from === undefined ? [] : ['at >= :start']),
+      ...(range.to === undefined ? [] : ['at < :end']),
+      ...(range.backlogIds ? ['backlog_id IN (:...backlogIds)'] : []),
+    ];
+    if (bounds.length === 0) bounds.push('TRUE');
     return rows<QuarterRow>(
       this.dataSource,
       `SELECT to_char((at::timestamptz AT TIME ZONE 'UTC') - CAST(:tzOffset AS integer) * interval '1 minute', '${format}') AS key,
          at, backlog_id AS "backlogId", milestone_id AS "milestoneId", step, runtime, model, effort,
          ${columns(QUARTER_NUMBERS)}, ${columns(QUARTER_COUNTS)}
-       FROM figure_quarters WHERE at >= :start AND at < :end
-         ${range.backlogIds ? 'AND backlog_id IN (:...backlogIds)' : ''} ORDER BY at, id`,
+       FROM figure_quarters WHERE ${bounds.join(' AND ')} ORDER BY at, id`,
       {
         backlogIds: range.backlogIds ?? [],
         tzOffset: range.tzOffset,
-        start: utcStartOf(range.from, range.tzOffset),
-        end: utcStartOf(range.to, range.tzOffset, 1),
+        start: range.from === undefined ? null : utcStartOf(range.from, range.tzOffset),
+        end: range.to === undefined ? null : utcStartOf(range.to, range.tzOffset, 1),
       },
     );
   }
@@ -160,7 +167,7 @@ export class FigureReads {
          run.done_at AS "doneAt", run.status AS status, run.state AS state, run.merge_outcome AS "mergeOutcome",
          ${plannedColumn('run')}, run.title AS title, top.backlog_id AS "backlogId", top.milestone_id AS "milestoneId",
          run.spent_usd AS "spentUsd", run.tokens AS tokens, run.returns AS returns, run.active_ms AS "activeMs",
-         run.shell_edits AS "shellEdits", run.requirements_met AS "requirementsMet",
+         run.shell_edits AS "shellEdits", run.runtimes AS runtimes, run.requirements_met AS "requirementsMet",
          run.requirements_total AS "requirementsTotal", run.subtasks_usd AS "subtasksUsd",
          run.subtasks_tokens AS "subtasksTokens", run.subtasks_returns AS "subtasksReturns",
          run.subtasks_active_ms AS "subtasksActiveMs"

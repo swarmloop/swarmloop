@@ -56,6 +56,14 @@ export class FigureQuarterEntity {
   @Column({ name: 'active_ms', type: 'integer', default: 0 })
   activeMs!: number;
 
+  /** The visits that ran an agent and finished in the quarter, and the backlog planner's turns that named a model or spent. */
+  @Column({ name: 'agent_visits', type: 'integer', default: 0 })
+  agentVisits!: number;
+
+  /** The duration of the visits that ran an agent and finished in the quarter. */
+  @Column({ name: 'agent_ms_of_agents', type: 'integer', default: 0 })
+  agentMsOfAgents!: number;
+
   /** The visits that finished in the quarter. */
   @Column({ type: 'integer', default: 0 })
   visits!: number;

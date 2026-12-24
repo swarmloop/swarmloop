@@ -148,6 +148,8 @@ describe('FigureReads totals, chat spend and run rows', () => {
       });
       expect(since[1]).toMatchObject({ id: recent.id, spentUsd: 0 });
       await expect(reads.runRows(null)).resolves.toHaveLength(3);
+      await data.query(`UPDATE runs SET runtimes = '["claude","codex"]' WHERE id = $1`, [parent.id]);
+      expect((await reads.runRows(null)).map((row) => row.runtimes)).toEqual([['claude', 'codex'], [], []]);
     } finally {
       await db.close();
     }
@@ -187,6 +189,27 @@ describe('FigureReads run rows of a backlog', () => {
     }
   });
 
+  it('marks a planned run: waiting with the reason NOT_STARTED, and no other run', async () => {
+    const { db, data, reads } = await seeded();
+    try {
+      const reason = JSON.stringify({ code: 'NOT_STARTED', message: 'Waits for f95', on: 'backlog' });
+      await data.getRepository(RunEntity).save([
+        { ...base, key: 'planned', ...at('2026-11-05'), status: 'waiting', state: 'waiting', stateReason: reason },
+        { ...base, key: 'waiting', ...at('2026-11-05'), status: 'waiting', state: 'waiting', stateReason: null },
+      ]);
+
+      const found = await reads.runRows(null, { keys: ['planned', 'waiting', 'elsewhere'] });
+
+      expect(found.map((row) => [row.key, row.planned])).toEqual([
+        ['elsewhere', 0],
+        ['planned', 1],
+        ['waiting', 0],
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('leaves the runs of other backlogs out and maps run keys to their backlogs', async () => {
     const { db, reads } = await seeded();
     try {
@@ -197,6 +220,31 @@ describe('FigureReads run rows of a backlog', () => {
       await expect(reads.backlogsOfRuns(['late-sub', 'epic', 'elsewhere', 'unknown'])).resolves.toEqual([1, 2]);
       await expect(reads.backlogsOfRuns([])).resolves.toEqual([]);
       await expect(reads.backlogsOfRuns(['unknown'])).resolves.toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads every quarter row from the first day on when no last day is given, and all of them when no first day is', async () => {
+    const { db, data, reads } = await seeded();
+    try {
+      await data.transaction(async (manager) => {
+        await addToQuarter(manager, '2026-11-07T10:00:00.000Z', NO_SPLIT, { usd: 1 });
+        await addToQuarter(manager, '2027-03-01T10:00:00.000Z', NO_SPLIT, { usd: 2 });
+      });
+
+      const bounded = await reads.quarters({ from: '2026-11-07', to: '2026-11-07', tzOffset: 0, unit: 'day' });
+      const open = await reads.quarters({ from: '2026-11-07', tzOffset: 0, unit: 'day' });
+
+      const everything = await reads.quarters({ tzOffset: 0, unit: 'day' });
+
+      expect(bounded.map((row) => row.usd)).toEqual([1]);
+      expect(everything.length).toBeGreaterThan(open.length);
+      expect(everything.slice(-2).map((row) => row.usd)).toEqual([1, 2]);
+      expect(open.map((row) => [row.key, row.usd])).toEqual([
+        ['2026-11-07', 1],
+        ['2027-03-01', 2],
+      ]);
     } finally {
       await db.close();
     }

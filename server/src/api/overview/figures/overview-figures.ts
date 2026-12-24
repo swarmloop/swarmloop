@@ -4,7 +4,7 @@ import { activeMilestonesOf, type StatsTaskRow } from '../../../history/stats/mi
 import type { MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import { localDay } from '../../done-lately/local-day';
 import { keptBucketsOf } from '../../stats/counting';
-import { keptReasonsOf } from '../../stats/returns';
+import { addedCounts, keptReasonsOf } from '../../stats/returns';
 import { rangeStart } from '../../stats/stats';
 import { kindsOfQuarters, MICRO, MilestoneSums, type ReturnKinds } from '../milestones/milestone-sums';
 import { whereWeAre } from '../progress/where-we-are';
@@ -31,15 +31,6 @@ export interface FiguresReading {
 }
 
 const micro = (usd: number): number => Math.round(usd * MICRO) / MICRO;
-
-/** The counts of the quarter rows added key by key. */
-function addedCounts(rows: Pick<QuarterRow, 'reasons'>[]): Record<string, number> {
-  const added: Record<string, number> = {};
-  for (const { reasons } of rows) {
-    for (const [key, count] of Object.entries(reasons)) added[key] = (added[key] ?? 0) + count;
-  }
-  return added;
-}
 
 /**
  * The Overview's figures for one query, worked out from one reading of kept numbers: the quarter rows of the window, the
@@ -137,7 +128,7 @@ export class OverviewFigures {
       milestones: this.milestonesOf(view, facts),
       period: periodOf(counted, this.window, now),
       units: unitsOfValues(this.units),
-      returns: sourcesOf(keptReasonsOf(addedCounts(this.windowRows))),
+      returns: sourcesOf(keptReasonsOf(addedCounts(this.windowRows, 'reasons'))),
       money: {
         reviewers: micro(money.reviewers),
         code: micro(money.code),

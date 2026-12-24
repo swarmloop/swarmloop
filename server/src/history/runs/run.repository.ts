@@ -28,13 +28,12 @@ import { SubtaskOrders } from './subtasks/subtask-orders';
 import { listDoneEpicsWithOpenSubtasks } from './subtasks/open-epics';
 import { listedRuns, type ListedRun } from './reads/listed-runs';
 import { listByKeys, listRuns } from './reads/run-lists';
-import { durationByRun, type DurationRows } from './reads/run-durations';
 import { LiveHub } from '../../live/live.hub';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { isUniqueViolation, isWriteConflict, uniqueConstraintOf } from '../database/driver-errors';
 import { runBusy } from '../commands/run-busy';
 import { BacklogEntity } from '../backlog/backlog.entities';
-import { RunEntity, StepStatEntity } from '../entities';
+import { RunEntity } from '../entities';
 import type { LastPassFailure } from '../../contract/views/run-summary';
 
 /** The unique constraint of `runs.key`: a start that breaks it lost the race for the key. */
@@ -61,7 +60,6 @@ export class RunRepository {
     private readonly config: AppConfig,
     private readonly clock: Clock,
     @InjectRepository(RunEntity) private readonly runs: Repository<RunEntity>,
-    @InjectRepository(StepStatEntity) private readonly stepStats: Repository<StepStatEntity>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly openItems: RunOpenItems,
     private readonly subtaskOrders: SubtaskOrders,
@@ -422,10 +420,5 @@ export class RunRepository {
       run.status === 'running' &&
       (pidAlive(run.ownerPid) || (run.ownerInstance === SERVER_INSTANCE && run.activeAttempt !== null))
     );
-  }
-
-  /** The active time of every run, or only of the runs with these ids. Given the step `rows`, it reads none. */
-  async durationByRun(runIds?: number[], rows?: DurationRows): Promise<Map<number, number>> {
-    return durationByRun(this.stepStats, runIds, rows);
   }
 }

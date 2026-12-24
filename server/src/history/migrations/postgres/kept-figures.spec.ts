@@ -1,10 +1,7 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { migratedDatabase } from '../../../testing/postgres-database.spec-helpers';
-import { bucketsOf } from '../../../api/stats/counting';
-import { personMessagesOf } from '../../../api/stats/person';
 import { repositoryDatabase } from '../../repository.spec-helpers';
-import { StatsRepository } from '../../stats/stats.repository';
 import { FigureReads } from '../../kept-figures/figure-reads';
 import { activeDurationMs, toDurationParts } from '../../runs/reads/active-duration';
 import { RunEntity } from '../../entities';
@@ -155,15 +152,56 @@ describe('fillKeptFigures', () => {
     expect({ key: all.priciestEpicKey, usd: all.priciestEpicUsd }).toEqual({ key: 'epic', usd: 4.25 });
   });
 
-  it.each([0, -330, 60])(
-    'keeps quarter rows whose %i-minute day and hour buckets are what the counting gives',
-    async (tzOffset) => {
-      const read = await db.app.get(StatsRepository).counted(null);
-      // A turn still open is counted at its creation today; its quarter row is added when it ends.
-      const open = await data.query<{ id: number }[]>(
-        `SELECT id FROM backlog_turns WHERE finished_at IS NULL AND status IN ('running', 'waiting')`,
-      );
-      const counted = { ...read, turns: read.turns.filter((turn) => !open.some(({ id }) => id === turn.id)) };
+  const figures = (usd: number, returns: number, merged: number) => ({ usd, returns, merged });
+
+  it.each([
+    {
+      tzOffset: 0,
+      day: {
+        '2026-11-05': figures(8.5, 4, 3),
+        '2026-11-06': figures(1, 1, 0),
+        '2026-11-26': figures(0.125, 0, 0),
+      },
+      hour: {
+        '2026-11-05T12': figures(0.75, 0, 0),
+        '2026-11-05T18': figures(6.75, 3, 2),
+        '2026-11-05T19': figures(0, 1, 0),
+        '2026-11-05T23': figures(1, 0, 1),
+        '2026-11-06T00': figures(1, 1, 0),
+        '2026-11-26T10': figures(0.125, 0, 0),
+      },
+    },
+    {
+      tzOffset: -330,
+      day: {
+        '2026-11-05': figures(2.75, 1, 0),
+        '2026-11-06': figures(6.75, 4, 3),
+        '2026-11-26': figures(0.125, 0, 0),
+      },
+      hour: {
+        '2026-11-05T17': figures(0.75, 0, 0),
+        '2026-11-05T23': figures(2, 1, 0),
+        '2026-11-06T00': figures(4.75, 3, 2),
+        '2026-11-06T05': figures(2, 0, 1),
+        '2026-11-06T06': figures(0, 1, 0),
+        '2026-11-26T15': figures(0.125, 0, 0),
+      },
+    },
+    {
+      tzOffset: 60,
+      day: { '2026-11-05': figures(9.5, 5, 3), '2026-11-26': figures(0.125, 0, 0) },
+      hour: {
+        '2026-11-05T11': figures(0.75, 0, 0),
+        '2026-11-05T17': figures(6.75, 3, 2),
+        '2026-11-05T18': figures(0, 1, 0),
+        '2026-11-05T22': figures(1, 0, 1),
+        '2026-11-05T23': figures(1, 1, 0),
+        '2026-11-26T09': figures(0.125, 0, 0),
+      },
+    },
+  ])(
+    'keeps quarter rows whose $tzOffset-minute day and hour buckets are the ones the stored rows give',
+    async ({ tzOffset, ...expected }) => {
       for (const unit of ['day', 'hour'] as const) {
         const kept = new Map<string, { usd: number; returns: number; merged: number }>();
         for (const row of await db.app.get(FigureReads).quarters({ ...RANGE, tzOffset, unit })) {
@@ -173,24 +211,19 @@ describe('fillKeptFigures', () => {
           bucket.merged += row.merged;
           kept.set(row.key, bucket);
         }
-        const counting = bucketsOf(counted, { ...RANGE, tzOffset, unit }).filter(
-          (bucket) => bucket.usd + bucket.returns + bucket.merged > 0,
-        );
+        const filled = [...kept].filter(([, bucket]) => bucket.usd + bucket.returns + bucket.merged > 0);
 
-        expect(counting.length).toBeGreaterThan(1);
-        const keptBuckets = [...kept].filter(([, bucket]) => bucket.usd + bucket.returns + bucket.merged > 0);
-        expect(keptBuckets.map(([key]) => key).sort()).toEqual(counting.map((bucket) => bucket.key).sort());
-        for (const bucket of counting) {
-          expect(kept.get(bucket.key)?.usd).toBeCloseTo(bucket.usd);
-          expect(kept.get(bucket.key)).toMatchObject({ returns: bucket.returns, merged: bucket.merged });
+        expect(filled.map(([key]) => key).sort()).toEqual(Object.keys(expected[unit]).sort());
+        for (const [key, bucket] of filled) {
+          const want = (expected[unit] as Record<string, ReturnType<typeof figures>>)[key];
+          expect(bucket.usd).toBeCloseTo(want.usd);
+          expect(bucket).toMatchObject({ returns: want.returns, merged: want.merged });
         }
       }
     },
   );
 
   it('keeps the tokens, agent time, visits and people of the quarters as the rows hold them', async () => {
-    const stats = db.app.get(StatsRepository);
-    const counted = await stats.counted(null);
     const quarters = await db.app.get(FigureReads).quarters({ ...RANGE, tzOffset: 0, unit: 'day' });
     const sum = (rows: typeof quarters, pick: (row: (typeof quarters)[number]) => number) =>
       rows.reduce((total, row) => total + pick(row), 0);
@@ -199,11 +232,11 @@ describe('fillKeptFigures', () => {
       'SELECT SUM(duration_ms) AS duration, COUNT(*) AS visits FROM step_stats',
     );
 
-    expect(sum(ofRuns, (row) => row.tokensIn)).toBe(counted.steps.reduce((total, row) => total + row.tokensIn, 0));
-    expect(sum(ofRuns, (row) => row.tokensOut)).toBe(counted.steps.reduce((total, row) => total + row.tokensOut, 0));
+    expect(sum(ofRuns, (row) => row.tokensIn)).toBe(815);
+    expect(sum(ofRuns, (row) => row.tokensOut)).toBe(81);
     expect(sum(quarters, (row) => row.agentMs)).toBe(steps.duration);
     expect(sum(quarters, (row) => row.visits)).toBe(steps.visits);
-    expect(sum(quarters, (row) => row.personMessages)).toBe(personMessagesOf(await stats.read(null), null));
+    expect(sum(quarters, (row) => row.personMessages)).toBe(9);
     expect(
       quarters
         .filter((row) => row.step === 'Backlog planner')

@@ -1,10 +1,10 @@
-import type { EntityManager, Repository } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 import { rows as rawRows } from '../../database/raw-query';
 import { activeDurationMs, toDurationParts } from './active-duration';
 import type { StepStatEntity } from '../../entities';
 
 /** The step rows the durations are summed from, in id order, and the code-review report time of each visit. */
-export interface DurationRows {
+interface DurationRows {
   stats: Pick<StepStatEntity, 'id' | 'runId' | 'step' | 'durationMs' | 'stepStartedAt' | 'startedAt' | 'finishedAt'>[];
   reportMs: ReadonlyMap<number, number>;
 }
@@ -24,22 +24,10 @@ function durationsOf({ stats, reportMs }: DurationRows): Map<number, number> {
   return totals;
 }
 
-/** The active time of every run, or only of the runs with these ids. Reads nothing when given the step `rows`. */
-export async function durationByRun(
-  stepStats: Repository<StepStatEntity>,
-  runIds?: number[],
-  rows?: DurationRows,
-): Promise<Map<number, number>> {
-  if (rows) {
-    return durationsOf(rows);
-  }
-  return activeMsOfRuns(stepStats.manager, runIds);
-}
-
 /**
  * The active time of every run, or only of the runs with these ids, counted from their step rows by raw SQL through
  * `manager`; the report time is read from each step row. The visit writer does not call it: it adds each visit's part.
- * Its users are the start recount of runs from older builds and `durationByRun`.
+ * Its one user is the start recount of runs from older builds (run-recount.ts).
  */
 export async function activeMsOfRuns(manager: EntityManager, runIds?: number[]): Promise<Map<number, number>> {
   const scope = runIds ? 'WHERE run_id IN (:...runIds)' : '';

@@ -39,6 +39,7 @@ function run(id: number, key: string, createdAt: string, extra: Partial<RunFigur
     returns: 0,
     activeMs: 0,
     shellEdits: 0,
+    runtimes: [],
     requirementsMet: null,
     requirementsTotal: null,
     subtasksUsd: 0,

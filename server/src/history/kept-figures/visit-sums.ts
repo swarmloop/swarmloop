@@ -3,7 +3,7 @@ import { rows, write } from '../database/raw-query';
 import { addActiveVisit, EMPTY_ACTIVE_PARTS, toDurationParts } from '../runs/reads/active-duration';
 import type { ActiveParts } from '../runs/reads/active-duration';
 import type { StepStatEntity } from '../entities';
-import { addToParent, addToQuarter, addToTotals, limitKey, runScope } from './figure-writes';
+import { addToParent, addToQuarter, addToTotals, agentWorkOf, limitKey, runScope } from './figure-writes';
 
 /** The step rows a function works on: these ids, or every row. */
 type VisitScope = number[] | 'all';
@@ -52,7 +52,7 @@ export async function writeVisitSums(manager: EntityManager, scope: VisitScope):
 
 /**
  * Adds what a stored visit adds to the kept figures, in the visit's transaction and without reading the run's other
- * step rows: its time to the run's active time by the incremental rule, its shell edits to the run, its active time to
+ * step rows: its time to the run's active time by the incremental rule, its shell edits and its agent to the run, its active time to
  * the epic and to the scope totals, and its money, tokens, agent time and limit to the quarter row of its finish.
  * Money and tokens reach the scope totals only through the call writer. The row holds the sums of its calls.
  */
@@ -62,14 +62,22 @@ export async function keepVisitFigures(manager: EntityManager, stat: StepStatEnt
     `SELECT active_parts AS "activeParts", parent_run_id AS "parentRunId", runtime FROM runs WHERE id = :runId`,
     { runId: stat.runId },
   );
+  const runtime = stat.runtime || run.runtime;
   const [part] = toDurationParts([stat], new Map([[stat.id, stat.reportMs]]));
   const { addedMs, parts } = addActiveVisit(run.activeParts ?? EMPTY_ACTIVE_PARTS, part);
   await write(
     manager,
     `UPDATE runs SET active_ms = active_ms + :addedMs, active_parts = CAST(:parts AS jsonb),
-       shell_edits = shell_edits + :shellEdits
+       shell_edits = shell_edits + :shellEdits,
+       runtimes = CASE WHEN runtimes @> CAST(:ran AS jsonb) THEN runtimes ELSE runtimes || CAST(:ran AS jsonb) END
      WHERE id = :runId`,
-    { addedMs, parts: JSON.stringify(parts), shellEdits: stat.shellEdits, runId: stat.runId },
+    {
+      addedMs,
+      parts: JSON.stringify(parts),
+      shellEdits: stat.shellEdits,
+      ran: JSON.stringify([runtime]),
+      runId: stat.runId,
+    },
   );
   if (run.parentRunId !== null) {
     await addToParent(manager, run.parentRunId, { usd: 0, tokens: 0, returns: 0, activeMs: addedMs });
@@ -83,7 +91,7 @@ export async function keepVisitFigures(manager: EntityManager, stat: StepStatEnt
       backlogId: scope.backlogId,
       milestoneId: scope.milestoneId,
       step: stat.step,
-      runtime: stat.runtime || run.runtime,
+      runtime,
       model: stat.model ?? '',
       effort: stat.effort ?? '',
     },
@@ -92,6 +100,7 @@ export async function keepVisitFigures(manager: EntityManager, stat: StepStatEnt
       tokensIn: stat.tokensIn,
       tokensOut: stat.tokensOut,
       agentMs: stat.durationMs,
+      ...agentWorkOf(stat),
       visits: 1,
       activeMs: addedMs,
       limits: { [limitKey(stat.status, stat.killReason)]: 1 },

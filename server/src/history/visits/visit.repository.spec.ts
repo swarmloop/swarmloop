@@ -200,7 +200,7 @@ describe('VisitRepository', () => {
         expect.objectContaining({ stepStatId: stat.id, chatId: 'chat-1' }),
       ]);
       expect(stat.reportMs).toBe(1000);
-      expect(await runs.durationByRun()).toEqual(new Map([[run.id, 1000]]));
+      expect((await runs.findRun(run.key))?.activeMs).toBe(1000);
       expect(await db.app.get(DocumentRepository).latestBody(run.key, 'review_report')).toBe('first report');
       stat.tokensOut = 8;
       await visits.saveStat(stat);
@@ -352,7 +352,7 @@ describe('VisitRepository', () => {
       });
       const stat = await visits.finishVisit(run, { ...repositoryVisit(), callIds: [call, helper] });
       expect(stat.reportMs).toBe(1000);
-      expect(await db.app.get(RunRepository).durationByRun([run.id])).toEqual(new Map([[run.id, 1000]]));
+      expect((await db.app.get(RunRepository).findRun(run.key))?.activeMs).toBe(1000);
     } finally {
       await db.close();
     }

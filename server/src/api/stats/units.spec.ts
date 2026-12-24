@@ -1,12 +1,11 @@
-import type { StatsRows, StatsRunRow } from '../../history/stats/stats.repository';
 import { buildStats } from './stats';
+import { inputsFor, type FixtureRun, type FixtureStep } from './stats.spec-helpers';
 import { average, epicMs, medianMs, taskMs } from './units';
 
 const NOW = Date.parse('2026-11-10T12:00:00.000Z');
 const START = '2026-11-10T08:00:00.000Z';
-const NO_PERSON: StatsRows['person'] = { answers: [], planChats: [], backlogMessages: [] };
 
-function run(id: number, extra: Partial<StatsRunRow> = {}): StatsRunRow {
+function run(id: number, extra: Partial<FixtureRun> = {}): FixtureRun {
   return {
     id,
     key: `run-${id}`,
@@ -14,12 +13,11 @@ function run(id: number, extra: Partial<StatsRunRow> = {}): StatsRunRow {
     status: 'done',
     runtime: 'claude',
     createdAt: START,
-    milestoneId: null,
     ...extra,
   };
 }
 
-function spend(runId: number, usd: number): StatsRows['steps'][number] {
+function spend(runId: number, usd: number): FixtureStep {
   return {
     runId,
     step: 'implement',
@@ -37,20 +35,16 @@ function spend(runId: number, usd: number): StatsRows['steps'][number] {
   };
 }
 
-function view(runs: StatsRunRow[], costs: [number, number][], times: [number, number][] = []) {
-  const rows: StatsRows = {
+function view(runs: FixtureRun[], costs: [number, number][], times: [number, number][] = []) {
+  const fixture = {
     firstRunAt: START,
     runs,
-    doneRuns: runs
-      .filter((row) => (row.parentRunId ?? null) === null && row.doneAt)
-      .map(({ id, state, mergeOutcome, doneAt }) => ({ id, state, mergeOutcome, doneAt })),
     steps: costs.map(([id, usd]) => spend(id, usd)),
     turns: [],
     loops: [],
     stalls: [],
-    person: NO_PERSON,
   };
-  return buildStats(rows, new Map(times), NOW, { days: 7, tzOffset: 0 });
+  return buildStats(inputsFor(fixture, new Map(times), 0), NOW, { days: 7, tzOffset: 0 });
 }
 
 describe('epics and tasks', () => {

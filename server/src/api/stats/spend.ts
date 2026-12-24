@@ -1,98 +1,89 @@
 import type { StatsShare } from '../../contract/api';
-import type { StatsStepRow } from '../../history/stats/stats.repository';
-import type { StatsTurnRow } from '../../history/stats/turns';
-import { agentStep, limited, RUNTIME_DEFAULT, share, sortedShares } from './groups';
+import type { QuarterRow } from '../../history/kept-figures/figure-reads';
+import { agentStep, limited, round, RUNTIME_DEFAULT, share, sortedShares } from './groups';
 
-/** The name of the backlog planner's share in the split by step. */
-const BACKLOG_PLANNER_STEP = 'Backlog planner';
+/** What the agent split needs of a run: the agent it was started on and the agents its visits ran on. */
+interface AgentRun {
+  runtime: string;
+  runtimes: string[];
+}
+
+type SpendRow = Pick<
+  QuarterRow,
+  | 'step'
+  | 'runtime'
+  | 'model'
+  | 'effort'
+  | 'usd'
+  | 'tokensIn'
+  | 'tokensOut'
+  | 'agentMsOfAgents'
+  | 'agentVisits'
+  | 'limits'
+>;
 
 interface Spend {
-  totals: { usd: number; tokensIn: number; tokensOut: number; agentMs: number };
-  byRun: Map<number, { usd: number; tokens: number }>;
-  shellEdits: Map<number, number>;
-  byAgent: Map<number, Map<string, { usd: number; tokens: number }>>;
-  /** What the backlog planner's turns spent, by the runtime of each. Of no run. */
-  turnAgents: Map<string, { usd: number; tokens: number }>;
+  totals: { tokensIn: number; tokensOut: number; agentMs: number };
+  /** The launches that ended on a provider limit. */
+  limits: number;
   steps: StatsShare[];
   models: StatsShare[];
   efforts: StatsShare[];
-}
-
-/** What a turn is added to: the totals and each split of the spend. */
-interface TurnSums {
-  totals: Spend['totals'];
-  bySteps: Map<string, StatsShare>;
-  byModels: Map<string, StatsShare>;
-  byEfforts: Map<string, StatsShare>;
-  turnAgents: Spend['turnAgents'];
-}
-
-/** A turn counts once in the totals and once in each split it has a name for. */
-function addTurn(turn: StatsTurnRow, sums: TurnSums): void {
-  const tokens = turn.tokensIn + turn.tokensOut;
-  sums.totals.usd += turn.usd;
-  sums.totals.tokensIn += turn.tokensIn;
-  sums.totals.tokensOut += turn.tokensOut;
-  if (turn.model !== '' || tokens > 0 || turn.usd > 0) {
-    share(sums.bySteps, BACKLOG_PLANNER_STEP, turn.usd, tokens);
-    share(sums.byEfforts, turn.effort ?? RUNTIME_DEFAULT, turn.usd, tokens);
-  }
-  if (turn.model !== '') {
-    share(sums.byModels, turn.model, turn.usd, tokens);
-  }
-  if (turn.runtime !== '') {
-    const agent = sums.turnAgents.get(turn.runtime) ?? { usd: 0, tokens: 0 };
-    sums.turnAgents.set(turn.runtime, { usd: agent.usd + turn.usd, tokens: agent.tokens + tokens });
-  }
+  agents: StatsShare[];
 }
 
 /**
- * Spend and tokens: in all, by run, by step, by model and by agent. A step's runtime is its own or its run's, as the
- * step rows carry it. A backlog planner turn counts once in the totals and each split, under `Backlog planner` by step; it is of no run.
+ * The agent split: the spend and tokens of each agent from the quarter rows that name one, and the runs counted under
+ * every agent their visits ran on besides the one they were started on. A run counts once under each; an agent with
+ * spend and no run in `runs` shows with a count of 0.
  */
-export function spendOf(steps: StatsStepRow[], turns: StatsTurnRow[]): Spend {
-  const totals = { usd: 0, tokensIn: 0, tokensOut: 0, agentMs: 0 };
-  const byRun = new Map<number, { usd: number; tokens: number }>();
-  const shellEdits = new Map<number, number>();
-  const byAgent = new Map<number, Map<string, { usd: number; tokens: number }>>();
+function agentsOf(quarters: SpendRow[], runs: AgentRun[]): StatsShare[] {
+  const agents = new Map<string, StatsShare>();
+  for (const row of quarters) {
+    if (row.runtime !== '' && (row.usd > 0 || row.tokensIn + row.tokensOut > 0)) {
+      share(agents, row.runtime, row.usd, row.tokensIn + row.tokensOut, 0);
+    }
+  }
+  for (const run of runs) {
+    for (const runtime of new Set([run.runtime, ...run.runtimes])) share(agents, runtime, 0, 0);
+  }
+  return [...agents.values()]
+    .map((entry) => ({ ...entry, usd: round(entry.usd) }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/**
+ * Spend and tokens: in all, by step, by model, by effort and by agent, from the kept quarter rows of the range. A
+ * step's agent is its own or its run's, as the visit writer keeps it. A backlog planner turn is a visit of the step
+ * `Backlog planner`. A limited launch adds its spend to the shares but is no visit of its step.
+ */
+export function spendOf(quarters: SpendRow[], runs: AgentRun[]): Spend {
+  const totals = { tokensIn: 0, tokensOut: 0, agentMs: 0 };
   const bySteps = new Map<string, StatsShare>();
   const byModels = new Map<string, StatsShare>();
   const byEfforts = new Map<string, StatsShare>();
-  const turnAgents = new Map<string, { usd: number; tokens: number }>();
-  for (const step of steps) {
-    const tokens = step.tokensIn + step.tokensOut;
-    totals.usd += step.usd;
-    totals.tokensIn += step.tokensIn;
-    totals.tokensOut += step.tokensOut;
-    shellEdits.set(step.runId, (shellEdits.get(step.runId) ?? 0) + step.shellEdits);
-    const run = byRun.get(step.runId) ?? { usd: 0, tokens: 0 };
-    byRun.set(step.runId, { usd: run.usd + step.usd, tokens: run.tokens + tokens });
-    const agents = byAgent.get(step.runId) ?? new Map<string, { usd: number; tokens: number }>();
-    const agent = agents.get(step.runtime) ?? { usd: 0, tokens: 0 };
-    agents.set(step.runtime, { usd: agent.usd + step.usd, tokens: agent.tokens + tokens });
-    byAgent.set(step.runId, agents);
-    // A limited launch and a ping add their spend to the shares but are no visit of the step.
-    const visits = limited(step) || step.ping ? 0 : 1;
-    if (agentStep(step)) {
-      totals.agentMs += step.ping ? 0 : step.durationMs;
-      share(bySteps, step.step, step.usd, tokens, visits);
-      share(byEfforts, step.effort ?? RUNTIME_DEFAULT, step.usd, tokens, visits);
+  let limits = 0;
+  for (const row of quarters) {
+    const tokens = row.tokensIn + row.tokensOut;
+    const visits = row.agentVisits - limited(row);
+    totals.tokensIn += row.tokensIn;
+    totals.tokensOut += row.tokensOut;
+    limits += limited(row);
+    totals.agentMs += row.agentMsOfAgents;
+    if (agentStep(row)) {
+      share(bySteps, row.step, row.usd, tokens, visits);
+      share(byEfforts, row.effort === '' ? RUNTIME_DEFAULT : row.effort, row.usd, tokens, visits);
     }
-    if (step.model) {
-      share(byModels, step.model, step.usd, tokens, visits);
+    if (row.model !== '') {
+      share(byModels, row.model, row.usd, tokens, visits);
     }
-  }
-  for (const turn of turns) {
-    addTurn(turn, { totals, bySteps, byModels, byEfforts, turnAgents });
   }
   return {
     totals,
-    byRun,
-    shellEdits,
-    byAgent,
-    turnAgents,
+    limits,
     steps: sortedShares(bySteps),
     models: sortedShares(byModels),
     efforts: sortedShares(byEfforts),
+    agents: agentsOf(quarters, runs),
   };
 }
