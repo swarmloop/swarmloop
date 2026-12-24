@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { FlowItem } from '@contract/api';
+import { AttachedFiles } from '../../../components/images/attached-files';
 import { FoldedText } from '../../../components/ui/folded-text';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
 import { when } from '../../../lib/format/format';
@@ -33,6 +34,7 @@ export function QuestionCard({ item }: { item: Pick<FlowItem, 'label' | 'parts'>
           ))}
         </Box>
       </FoldedText>
+      <AttachedFiles files={parts.attachments ?? []} />
       {parts.full ? (
         <Box component="details">
           <Box component="summary" sx={{ cursor: 'pointer', fontSize: 14 }}>
