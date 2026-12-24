@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, stat
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { egressEnv } from './proxy/egress-env';
 import {
   CDP_DOOR_PORT,
   EGRESS_CONTAINER,
@@ -11,7 +12,6 @@ import {
   RENDER_NETWORK,
   RENDER_PROXY_IP,
   Egress,
-  egressEnv,
   egressMode,
   isLeaseIp,
 } from './egress';

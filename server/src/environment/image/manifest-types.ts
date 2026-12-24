@@ -42,6 +42,8 @@ export interface EnvironmentConfig {
   screens?: ScreensConfig;
   /** The design rules and the approval of pictures, with defaults filled. */
   design?: DesignConfig;
+  /** The project's own containers (a database, a cache, a legacy) that run beside its checks and its agent. */
+  services?: ServiceConfig[];
 }
 
 export interface ScreenSize {
@@ -68,6 +70,25 @@ export interface ScreensConfig {
   hosts?: string[];
   /** The colour schemes every page and drawing is drawn in. Absent: `light` only. */
   schemes?: ColorScheme[];
+}
+
+/** One container of the project, from an image or built from a commit of a repository of the backlog. */
+export interface ServiceConfig {
+  name: string;
+  image?: string;
+  build?: { repository: string; commit: string; dockerfile: string; context: string };
+  env?: Record<string, string>;
+  /** Appended after the image, so the image keeps its entrypoint. */
+  command?: string[];
+  port?: number;
+  after?: string[];
+  code?: string;
+  /** Absent means 'image'. */
+  codeFrom?: 'image' | 'commit';
+  /** Runs only with codeFrom 'commit'. */
+  install?: string;
+  /** The service takes the clock file. */
+  clock?: boolean;
 }
 
 export interface DesignConfig {

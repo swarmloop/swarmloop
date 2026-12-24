@@ -5,6 +5,8 @@ import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime
 import type { ProjectLaunch } from '../../sandbox/launch/launch';
 import type { EnvironmentConfig } from '../image/manifest-types';
 
+export type { ServiceConfig } from '../image/manifest-types';
+
 /** A project check command that failed: the repository it runs in, the command and the tail of its output. */
 export interface FailedCommand {
   repo: string;

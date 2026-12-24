@@ -1,6 +1,7 @@
 import type { SandboxLaunch } from './types';
 import { sandboxMount } from './checks';
-import { EGRESS_IP, EGRESS_NETWORK, egressEnv } from '../containers/egress';
+import { EGRESS_IP, EGRESS_NETWORK } from '../containers/egress';
+import { egressEnv } from '../containers/proxy/egress-env';
 
 export const CLI_ROOT = '/opt/swarmloop';
 const CLI_CERTS = `${CLI_ROOT}/certs/ca-certificates.crt`;
