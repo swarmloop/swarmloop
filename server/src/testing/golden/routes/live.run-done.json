@@ -2062,7 +2062,7 @@
                     },
                     {
                       "doing": "Implementing",
-                      "etaAt": "2026-01-01T00:45:42.857Z",
+                      "etaAt": null,
                       "key": "PROJ-810-a",
                       "takesLonger": false,
                       "title": "PROJ-810-a",

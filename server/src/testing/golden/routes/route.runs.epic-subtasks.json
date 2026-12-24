@@ -43,10 +43,6 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "currentStep": "implement",
       "durationMs": 300000,
-      "eta": {
-        "doneAt": "2026-01-01T00:45:42.857Z",
-        "leftMs": 0
-      },
       "key": "PROJ-810-a",
       "lastPassFailure": null,
       "name": "PROJ-810-a",
