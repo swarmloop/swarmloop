@@ -1,5 +1,6 @@
 import type { BrowserContext, Page, Response } from '@playwright/test';
-import { answerMs, timed, type WorkerReady } from './phase-lines.spec-helpers';
+import { answerWithin } from '@contract/settled/wait-budget';
+import { answerMs, timed, type Stall, type WorkerReady } from './phase-lines.spec-helpers';
 import type { WorkerTargets } from './worker-targets.spec-helpers';
 
 // Pages of one context open as tabs of one window, and only the tab in front is visible: a tab behind another is hidden, and
@@ -129,8 +130,44 @@ export async function gotoAtSize(page: Page, url: string, size: WindowSize): Pro
 // The share of the start's own timer that the app's load leaves free for closing the window and the rest of the start.
 const RESERVE_DIVISOR = 5;
 
+// How long before the start's own timer every stage of the start ends, so that the start's line is written and names the
+// stage that stalled before Playwright's timer closes the fixture.
+export const START_MARGIN_MS = 2_000;
+
+/**
+ * What a stage of the start has left of its timer (`timerMs`) less START_MARGIN_MS, after `elapsedMs` of it. A timer of 0
+ * is no timer at all (Playwright's `--timeout 0` and `--debug`), so a stage then has no limit.
+ */
+export function stageLimitMs(timerMs: number, elapsedMs = 0): number {
+  return timerMs === 0 ? Infinity : timerMs - START_MARGIN_MS - elapsedMs;
+}
+
 function isTimeout(error: unknown): boolean {
   return error instanceof Error && error.name === 'TimeoutError';
+}
+
+/** A result that came after its stage was given up on is closed, so that it does not stay open in the browser. */
+function closeLate(result: unknown): void {
+  const closable = result as { close?: () => Promise<void> } | null;
+  if (typeof closable?.close === 'function') {
+    void closable.close().catch(() => undefined);
+  }
+}
+
+/**
+ * Runs one stage of the start for at most `leftMs` (no limit when it is Infinity): gives its result with the milliseconds
+ * it took, or the stage's name and its limit when it did not finish in time. Its timer is cleared before it returns, and
+ * a result that arrives later is closed.
+ */
+export async function stageWithin<T>(
+  stage: string,
+  work: () => Promise<T>,
+  leftMs: number,
+): Promise<{ result: T; ms: number } | { stalled: Stall }> {
+  const started = performance.now();
+  const answer = await answerWithin(work, leftMs, closeLate);
+  if (!answer.answered) return { stalled: { stage, limitMs: answer.waitedMs } };
+  return { result: answer.value, ms: performance.now() - started };
 }
 
 /** The app's first document and first API answer, or undefined when the app did not answer within the time given. */
@@ -138,13 +175,18 @@ async function loadApp(
   page: Page,
   timeoutMs: number,
 ): Promise<{ document: Response | null; api: Response } | undefined> {
+  const began = performance.now();
   const apiAnswer = page.waitForResponse((response) => response.url().includes('/swarmloop-api/'), {
     timeout: timeoutMs,
   });
   try {
     const [document, api] = await Promise.all([page.goto('/', { timeout: timeoutMs }), apiAnswer]);
-    await api.finished();
-    return { document, api };
+    const finished = await stageWithin(
+      'first API answer',
+      () => api.finished(),
+      timeoutMs - (performance.now() - began),
+    );
+    return 'stalled' in finished ? undefined : { document, api };
   } catch (error) {
     if (isTimeout(error)) return undefined;
     throw error;
@@ -157,7 +199,9 @@ async function loadApp(
  * not its context, which stays with the worker's owner of contexts (the window leaves the app first, for a blank page). The load is a warm-up and not a part of what a test
  * proves: it has the time that is left of the start's own timer (`timerMs`, less a reserve for the rest of the start), and
  * an app that has not answered by then leaves its first load to the first test, so that a busy machine does not fail the
- * whole worker. An app that does not load, with an error of its own, rejects.
+ * whole worker. An app that does not load, with an error of its own, rejects. Every other stage (the context, the window,
+ * the closing blank page and the window's close) has what is left of `timerMs` less START_MARGIN_MS; a stage that does
+ * not finish in it ends the start, which gives the phases before it and the stage that stalled.
  */
 export async function startWorker(
   targets: Pick<WorkerTargets, 'newContext'>,
@@ -165,20 +209,26 @@ export async function startWorker(
   timerMs: number,
 ): Promise<WorkerReady> {
   const began = performance.now();
-  const { result: context, ms: contextMs } = await timed(() => targets.newContext({ baseURL }));
-  const { result: page, ms: windowMs } = await timed(() => openInWindowOfItsOwn(context));
+  const leftMs = (): number => stageLimitMs(timerMs, performance.now() - began);
+  const context = await stageWithin('context', () => targets.newContext({ baseURL }), leftMs());
+  if ('stalled' in context) return context;
+  const window = await stageWithin('page in its own window', () => openInWindowOfItsOwn(context.result), leftMs());
+  if ('stalled' in window) return { ...window, contextMs: context.ms };
+  const page = window.result;
   // A timeout of 0 would mean no timeout at all, so what is left is never less than one millisecond.
   const loadTimeoutMs = Math.max(timerMs - timerMs / RESERVE_DIVISOR - (performance.now() - began), 1);
   const { result: loaded, ms } = await timed(() => loadApp(page, loadTimeoutMs));
-  // The app stops working before its window closes: an answer of a load that is still going on must not reach a page that
-  // is gone, which fails the test that runs next with 'Object with guid ... was not bound in the connection'.
-  await page.goto('about:blank');
-  await page.close();
-  return {
-    contextMs,
-    windowMs,
+  const ready: WorkerReady = {
+    contextMs: context.ms,
+    windowMs: window.ms,
     loadMs: loaded ? ms : undefined,
     firstAnswerMs: loaded?.document ? answerMs(loaded.document.request()) : undefined,
     firstApiAnswerMs: loaded ? answerMs(loaded.api.request()) : undefined,
   };
+  // The app stops working before its window closes: an answer of a load that is still going on must not reach a page that
+  // is gone, which fails the test that runs next with 'Object with guid ... was not bound in the connection'.
+  const blank = await stageWithin('blank page before closing', () => page.goto('about:blank'), leftMs());
+  if ('stalled' in blank) return { ...ready, ...blank };
+  const closed = await stageWithin('window close', () => page.close(), leftMs());
+  return 'stalled' in closed ? { ...ready, ...closed } : ready;
 }

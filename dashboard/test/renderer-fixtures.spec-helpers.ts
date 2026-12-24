@@ -10,13 +10,16 @@ import type {
   Request,
 } from '@playwright/test';
 import { watchAnswers } from '@contract/settled/answers';
+import { handTestDeadline } from '@contract/settled/test-deadline';
 import { CdpTraffic } from './cdp-traffic.spec-helpers';
 import { openTracedTransport } from './cdp-transport.spec-helpers';
-import { answerMs, phaseLine, timed, workerLine, type Phases } from './phase-lines.spec-helpers';
+import { answerMs, phaseLine, timed, workerLine, type Phases, type WorkerReady } from './phase-lines.spec-helpers';
 import {
   openInWindowOfItsOwn,
   sizingAfterNavigation,
   sizingBeforeNavigation,
+  stageWithin,
+  stageLimitMs,
   startWorker,
 } from './worker-start.spec-helpers';
 import { WorkerTargets } from './worker-targets.spec-helpers';
@@ -33,7 +36,10 @@ import { WorkerTargets } from './worker-targets.spec-helpers';
 // worker's end. A page still closes at the end of its test: a page left open stays in every later test's trace and
 // failure screenshots of that worker, which then show blank pages in place of the failing one. A worker fixture runs on a
 // timer of its own that Playwright gives it (the project's test timeout), so the worker's start, which the `worker`
-// fixture makes before the first test's own fixtures go on, does not run on the first test's timer.
+// fixture makes before the first test's own fixtures go on, does not run on the first test's timer. Every stage of that
+// start ends a margin before the fixture's timer and the line of the start is written whether it finished or not, so a
+// stalled start names its stage. A test's own deadline reaches the settled rule through the `deadline` fixture, so the
+// waits of a test report before its timeout closes the page.
 
 const setupLoadedMs = performance.now();
 
@@ -54,6 +60,21 @@ interface WorkerState {
   targets: WorkerTargets;
   traffic: CdpTraffic;
   lastStepAt: number;
+}
+
+/**
+ * Writes the line of a worker's start, and fails with it when a stage of the start stalled, so that the failure names the
+ * stage before Playwright's timer closes the fixture.
+ */
+function reportWorkerStart(
+  attachMs: number | undefined,
+  ready: WorkerReady,
+  attach: Pick<Attach, 'processToAttachMs' | 'setupToAttachMs'>,
+): void {
+  const wholeMs = performance.now() - attach.processToAttachMs;
+  const line = workerLine(attachMs, ready, { ...attach, wholeMs });
+  process.stdout.write(`${line}\n`);
+  if (ready.stalled) throw new Error(line);
 }
 
 /** Takes the first answer of the page's own document and the first answer to a request of the app's code. */
@@ -91,6 +112,8 @@ function watchNavigation(page: Page, phases: Phases, since: number): void {
 }
 
 export interface RendererTestFixtures {
+  /** The `performance.now` time the test gives up at, read at each call so that a change of its timeout is followed. */
+  deadline: () => number;
   context: BrowserContext;
   page: Page;
   phases: Phases;
@@ -108,14 +131,22 @@ export const rendererFixtures: Fixtures<
   PlaywrightWorkerArgs & PlaywrightWorkerOptions
 > = {
   attach: [
-    async ({ playwright }, use) => {
+    async ({ playwright }, use, workerInfo) => {
       const processToAttachMs = performance.now();
       const traffic = new CdpTraffic();
-      const { result: browser, ms } = await timed(async () =>
-        playwright.chromium.connectOverCDP(await openTracedTransport(process.env.SWARMLOOP_CDP_URL ?? '', traffic)),
+      const connected = await stageWithin(
+        'attach through the CDP door and relay',
+        async () =>
+          playwright.chromium.connectOverCDP(await openTracedTransport(process.env.SWARMLOOP_CDP_URL ?? '', traffic)),
+        stageLimitMs(workerInfo.project.timeout),
       );
-      await use({ browser, traffic, ms, processToAttachMs, setupToAttachMs: processToAttachMs - setupLoadedMs });
-      await browser.close();
+      const times = { processToAttachMs, setupToAttachMs: processToAttachMs - setupLoadedMs };
+      if ('stalled' in connected) {
+        reportWorkerStart(undefined, connected, times);
+        return;
+      }
+      await use({ browser: connected.result, traffic, ms: connected.ms, ...times });
+      await connected.result.close();
     },
     { scope: 'worker' },
   ],
@@ -124,16 +155,20 @@ export const rendererFixtures: Fixtures<
       const targets = new WorkerTargets(attach.browser);
       try {
         const ready = await startWorker(targets, workerInfo.project.use.baseURL, workerInfo.project.timeout);
-        const wholeMs = performance.now() - attach.processToAttachMs;
-        process.stdout.write(
-          `${workerLine(attach.ms, ready, { processToAttachMs: attach.processToAttachMs, setupToAttachMs: attach.setupToAttachMs, wholeMs })}\n`,
-        );
+        reportWorkerStart(attach.ms, ready, attach);
         await use({ targets, traffic: attach.traffic, lastStepAt: performance.now() });
       } finally {
         await targets.closeAll();
       }
     },
     { scope: 'worker' },
+  ],
+  deadline: [
+    async ({ worker: _worker }, use, testInfo) => {
+      const startedAt = performance.now();
+      await use(() => startedAt + (testInfo.timeout || Infinity));
+    },
+    { scope: 'test', auto: true },
   ],
   phases: [
     async ({ worker }, use) => {
@@ -150,10 +185,11 @@ export const rendererFixtures: Fixtures<
     { scope: 'test' },
   ],
   page: [
-    async ({ context, phases, worker }, use, testInfo) => {
+    async ({ context, phases, worker, deadline }, use, testInfo) => {
       const { result: page, ms } = await timed(() => openInWindowOfItsOwn(context));
       phases.windowMs = ms;
       watchAnswers(page);
+      handTestDeadline(page, deadline);
       watchFirstAnswers(page, phases);
       const handedOutAt = performance.now();
       watchNavigation(page, phases, handedOutAt);

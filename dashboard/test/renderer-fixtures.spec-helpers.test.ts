@@ -1,9 +1,10 @@
 import type { Browser, BrowserContext, Page, Response } from '@playwright/test';
 import { answerFailures, type AnswerPage } from '@contract/settled/answers';
+import { testDeadlineOf } from '@contract/settled/test-deadline';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CdpTraffic } from './cdp-traffic.spec-helpers';
 import { rendererFixtures } from './renderer-fixtures.spec-helpers';
-import { gotoAtSize } from './worker-start.spec-helpers';
+import { gotoAtSize, START_MARGIN_MS } from './worker-start.spec-helpers';
 
 // The worker's attach opens the browser's endpoint itself; the fake browser has none, and the fake playwright takes no transport.
 vi.mock('./cdp-transport.spec-helpers', () => ({ openTracedTransport: () => Promise.resolve({}) }));
@@ -110,6 +111,7 @@ describe('rendererFixtures', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   async function startWorker(): Promise<{ finish: () => Promise<void>; worker: unknown; started: string[] }> {
@@ -122,11 +124,15 @@ describe('rendererFixtures', () => {
     let workerEnd!: () => void;
     const workerDone = new Promise<void>((resolve) => (workerEnd = resolve));
     let attached: unknown;
-    const attachTeardown = fixtureOf('attach').run({ playwright }, (value) => {
-      attached = value;
-      workerEnd();
-      return attachEnd;
-    });
+    const attachTeardown = fixtureOf('attach').run(
+      { playwright },
+      (value) => {
+        attached = value;
+        workerEnd();
+        return attachEnd;
+      },
+      workerInfo,
+    );
     await workerDone;
     let worker: unknown;
     let workerStarted!: () => void;
@@ -198,6 +204,90 @@ describe('rendererFixtures', () => {
     );
     await expect(started).rejects.toThrow('net::ERR_CONNECTION_REFUSED');
     expect(log.events).toEqual(['closed context 1']);
+  });
+
+  it('a worker whose start stalls writes its line naming the stage and fails with it before its timer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const browser = { newContext: () => new Promise<BrowserContext>(() => undefined) } as unknown as Browser;
+    const started = fixtureOf('worker').run(
+      { attach: { browser, ms: 1, processToAttachMs: 1, setupToAttachMs: 1 } },
+      () => Promise.resolve(),
+      { project: { use: { baseURL: 'http://app' }, timeout: 30_000 } },
+    );
+    const failed = expect(started).rejects.toThrow('worker start stalled: context did not finish within 28000 ms; ');
+    await vi.advanceTimersByTimeAsync(30_000 - START_MARGIN_MS);
+    await failed;
+    expect(written.join('')).toContain('worker start stalled: context did not finish within 28000 ms; attach');
+  });
+
+  it('an attach that never connects writes its stalled line and fails before its timer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const playwright = { chromium: { connectOverCDP: () => new Promise<Browser>(() => undefined) } };
+    const started = fixtureOf('attach').run({ playwright }, () => Promise.resolve(), {
+      project: { timeout: 30_000 },
+    });
+    const failed = expect(started).rejects.toThrow(
+      'worker start stalled: attach through the CDP door and relay did not finish within 28000 ms; ',
+    );
+    await vi.advanceTimersByTimeAsync(30_000 - START_MARGIN_MS);
+    await failed;
+    expect(written.join('')).toContain('attach through the CDP door and relay not seen, context not seen');
+  });
+
+  it('an attach with no timer, as with --timeout 0, waits for the browser however long it takes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const browser = fakeBrowser(log);
+    let connect!: (value: Browser) => void;
+    const playwright = { chromium: { connectOverCDP: () => new Promise<Browser>((resolve) => (connect = resolve)) } };
+    let attached = false;
+    const started = fixtureOf('attach').run(
+      { playwright },
+      () => {
+        attached = true;
+        return Promise.resolve();
+      },
+      { project: { timeout: 0 } },
+    );
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    connect(browser);
+    await started;
+    expect(attached).toBe(true);
+    expect(written.join('')).not.toContain('worker start stalled');
+  });
+
+  it("a test hands its page a deadline of its start plus the test's timeout, read at each call", async () => {
+    const run = await startWorker();
+    const testInfo = { title: 'shows tasks', annotations: [] as unknown[], timeout: 30_000 };
+    const before = performance.now();
+    let deadline: (() => number) | undefined;
+    await fixtureOf('deadline').run(
+      { worker: run.worker },
+      (value) => {
+        deadline = value as () => number;
+        return Promise.resolve();
+      },
+      testInfo,
+    );
+    const after = performance.now();
+    expect(deadline?.()).toBeGreaterThanOrEqual(before + 30_000);
+    expect(deadline?.()).toBeLessThanOrEqual(after + 30_000);
+    testInfo.timeout = 60_000;
+    expect(deadline?.()).toBeGreaterThanOrEqual(before + 60_000);
+    testInfo.timeout = 0;
+    expect(deadline?.()).toBe(Infinity);
+
+    const { context, phases } = await runTest(run.worker);
+    let handed: (() => number) | undefined;
+    await fixtureOf('page').run(
+      { context, phases, worker: run.worker, deadline },
+      (page) => {
+        handed = testDeadlineOf(page as Page);
+        return Promise.resolve();
+      },
+      testInfo,
+    );
+    expect(handed).toBe(deadline);
+    await run.finish();
   });
 
   it('a test closes its page at its end and no context', async () => {

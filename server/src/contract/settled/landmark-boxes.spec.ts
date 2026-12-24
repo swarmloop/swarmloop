@@ -65,6 +65,14 @@ describe('layoutFailure within a budget', () => {
     expect(page.timeouts).toEqual([3_000]);
     expect(performance.now() - started).toBe(3_000);
   });
+
+  it('names the limit the budget had, not the whole limit', async () => {
+    const page = waitingPage({ landmarksStill: Infinity });
+    expect(await layoutFailure(page, SIZE, startBudget(9_000))).toBe(
+      "the page's layout still moves after 9 s at 1440x900",
+    );
+    expect(page.timeouts).toEqual([9_000]);
+  });
 });
 
 describe('landmarksStill', () => {
