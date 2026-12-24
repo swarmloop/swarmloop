@@ -39,6 +39,9 @@ interface AcceptScopedInput {
   actor?: string | null;
 }
 
+/** The states of a command that is queued: asked of the run and not yet ended. */
+const QUEUED_STATES = ['accepted', 'executing'] as const satisfies readonly CommandState[];
+
 const ENDED_COMMAND_STATES = ['succeeded', 'failed', 'superseded'] as const satisfies readonly CommandState[];
 
 interface Accepted {
@@ -243,6 +246,20 @@ export class CommandRepository {
       .getMany();
   }
 
+  /** Every command of each of the runs in the order of `listForRun`, by run id, in one query. A run with none has an empty list. */
+  async listForRuns(runIds: readonly number[]): Promise<Map<number, CommandEntity[]>> {
+    const found =
+      runIds.length === 0
+        ? []
+        : await this.commands
+            .createQueryBuilder('command')
+            .where('command.runId IN (:...runIds)', { runIds })
+            .orderBy('command.createdAt', 'ASC')
+            .addOrderBy('command.seq', 'ASC')
+            .getMany();
+    return groupedByRun(runIds, found);
+  }
+
   /** The ids among `runIds` that have a command other than a stop that is accepted or executing. One query. */
   async queuedRunIds(runIds: number[]): Promise<Set<number>> {
     if (runIds.length === 0) return new Set();
@@ -255,8 +272,24 @@ export class CommandRepository {
 
   /** The commands of a run that are accepted or executing. */
   pending(runId: number): Promise<CommandEntity[]> {
-    return this.commands.find({ where: { runId, state: In(['accepted', 'executing']) } });
+    return this.commands.find({ where: { runId, state: In(QUEUED_STATES) } });
   }
+
+  /** The commands of each of the runs that are accepted or executing, by run id, in one query. A run with none has an empty list. */
+  async pendingOf(runIds: readonly number[]): Promise<Map<number, CommandEntity[]>> {
+    const found =
+      runIds.length === 0 ? [] : await this.commands.find({ where: { runId: In(runIds), state: In(QUEUED_STATES) } });
+    return groupedByRun(runIds, found);
+  }
+}
+
+/** The commands by the run they are asked of, with an entry for every run asked for. */
+function groupedByRun(runIds: readonly number[], commands: CommandEntity[]): Map<number, CommandEntity[]> {
+  const byRun = new Map<number, CommandEntity[]>(runIds.map((runId) => [runId, []]));
+  for (const command of commands) {
+    if (command.runId !== null) byRun.get(command.runId)?.push(command);
+  }
+  return byRun;
 }
 
 /** A 409 that names its cause and the current state. */

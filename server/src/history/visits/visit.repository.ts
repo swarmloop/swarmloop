@@ -213,6 +213,17 @@ export class VisitRepository {
     return this.stepStats.find({ where: { runId }, order: { id: 'ASC' } });
   }
 
+  /** The visit rows of each of the runs, oldest first, by run id, in one query. A run with none has an empty list. */
+  async statsOfRuns(runIds: readonly number[]): Promise<Map<number, StepStatEntity[]>> {
+    const byRun = new Map<number, StepStatEntity[]>(runIds.map((runId) => [runId, []]));
+    if (runIds.length === 0) {
+      return byRun;
+    }
+    const found = await this.stepStats.find({ where: { runId: In(runIds) }, order: { id: 'ASC' } });
+    for (const stat of found) byRun.get(stat.runId)?.push(stat);
+    return byRun;
+  }
+
   /** The visit rows of the run with these ids, oldest first. An id of another run is not read. */
   async statsByIds(runId: number, ids: number[]): Promise<StepStatEntity[]> {
     return ids.length === 0 ? [] : this.stepStats.find({ where: { runId, id: In(ids) }, order: { id: 'ASC' } });

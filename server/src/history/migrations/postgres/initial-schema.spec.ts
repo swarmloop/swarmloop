@@ -196,6 +196,12 @@ function withoutKeptTables(schema: Schema): Schema {
   };
 }
 
+/** The indexes later PostgreSQL migrations add, in the form `postgresIndex` writes: no SQLite index of them exists. */
+const LATER_INDEXES = [
+  'IDX_backlog_decisions_backlog_id backlog_decisions(backlog_id,id) unique=false where=',
+  'IDX_commands_run_state commands(run_id,state) unique=false where=',
+];
+
 describe('the PostgreSQL initial schema', () => {
   let directory: string;
   let database: PostgresDatabase;
@@ -258,7 +264,7 @@ describe('the PostgreSQL initial schema', () => {
 
   it('has the same primary keys and indexes', () => {
     expect([...postgres.primaryKeys].sort()).toEqual([...sqlite.primaryKeys].sort());
-    expect([...postgres.indexes].sort()).toEqual([...sqlite.indexes].sort());
+    expect([...postgres.indexes].sort()).toEqual([...sqlite.indexes, ...LATER_INDEXES].sort());
   });
 
   it('has the foreign keys of the SQLite schema as NOT VALID, with their ON DELETE', () => {
