@@ -19,6 +19,7 @@ import { ARTIFACTS } from '../contract/artifacts';
 import type { InputSpec, StepInput, StepResult } from '../contract/step-contract';
 import { failedCommands } from '../implement/returns/failed-commands';
 import { checkRepeatedBlock, checksLine, implementFacts } from '../implement/state/record';
+import { BeforeChecksMove } from '../shared/base-moves/before-checks';
 import { FlakyRecorder } from '../shared/reports/flaky-recorder';
 import { RunNames } from '../shared/reports/run-names';
 import { issueOf } from '../shared/visits/handoff';
@@ -65,6 +66,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
     private readonly registry: CodeHostRegistry,
     private readonly names: RunNames,
     private readonly checkouts: CheckoutRepository,
+    private readonly beforeChecks: BeforeChecksMove,
     @Optional() @Inject(SCREEN_CAPTURE) private readonly screens?: ScreenCapture,
   ) {
     super(kernel);
@@ -73,7 +75,12 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
   protected async work(input: StepInput<typeof INPUTS>, ctx: StepContext): Promise<StepResult> {
     const { opened } = ctx;
     const { key } = opened.run;
-    const mounts = mountsForStep(root(this.config), key, checkedRepoNames(input.repos ?? []), opened.run.targetPath);
+    const repos = checkedRepoNames(input.repos ?? []);
+    const moved = await this.beforeChecks.check(ctx, repos);
+    if (moved) {
+      return moved;
+    }
+    const mounts = mountsForStep(root(this.config), key, repos, opened.run.targetPath);
     const samples: SampleDraft[] = [];
     const place = {
       run: opened.run,
