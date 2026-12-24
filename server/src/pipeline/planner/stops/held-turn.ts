@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { PlanChatEntry } from '../../../contract/backlog/plan-chat';
+import type { PlanChatEntry, PlanChatLog } from '../../../contract/backlog/plan-chat';
 import { heldByPlanner } from '../../../contract/states/waits';
 import { Clock } from '../../../core/clock';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
@@ -27,12 +27,16 @@ const PLANNER_START = { by: 'planner', level: 0 } as const;
 const NO_USABLE_ACTION =
   'The planner was asked for an action on this run and gave no usable one, so the run is passed on to you.';
 
-/** The planner's stop entries of its chat that wait for it, oldest first. */
-export async function pendingStops(chat: PlanChatStore, key: string): Promise<PlanChatEntry[]> {
-  const { entries } = await chat.read(key);
-  return entries
+/** The planner's stop entries of a read chat that wait for it, oldest first. */
+export function pendingStopsOf(log: Pick<PlanChatLog, 'entries'>): PlanChatEntry[] {
+  return log.entries
     .filter((entry) => entry.role === 'planner' && entry.kind === 'stop' && entry.state === 'pending')
     .sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/** The planner's stop entries of its chat that wait for it, oldest first. */
+export async function pendingStops(chat: PlanChatStore, key: string): Promise<PlanChatEntry[]> {
+  return pendingStopsOf(await chat.read(key));
 }
 
 /** A reply that gives one action: a resume, a replay, a skip, a pass-on or tasks to add. */

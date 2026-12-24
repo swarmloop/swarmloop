@@ -16,41 +16,73 @@ function run(key: string, state: 'stopped' | 'done'): RunEntity {
   return entity;
 }
 
+/** The plan chat the pass reads: every run it is given holds the same entries, and the keys it was asked for are recorded. */
+function chatOf(entries: object[], read: string[]) {
+  return {
+    readMany: async (runs: { key: string }[]) => {
+      read.push(...runs.map((one) => one.key));
+      return new Map(runs.map((one) => [one.key, { entries, revisions: [] }]));
+    },
+  };
+}
+
+function resumesOf(
+  runs: object,
+  clock: FakeClock,
+  planChat: object,
+  takeMessages: (key: string, outage: string) => Promise<void>,
+  takeStop?: (key: string) => void,
+): ReconcilerResumes {
+  return new ReconcilerResumes(
+    runs as never,
+    {} as never,
+    {} as never,
+    clock,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    () => () => false,
+    async () => undefined,
+    undefined,
+    undefined,
+    planChat as never,
+    takeMessages,
+    takeStop,
+  );
+}
+
 describe('ReconcilerResumes.resumeMessageHostWait', () => {
   it('reads the plan chat of a run that can hold a wait only, and takes its message once its try has come', async () => {
     const clock = new FakeClock(Date.parse('2026-11-25T07:10:00.000Z'));
     const read: string[] = [];
     const taken: string[] = [];
-    const planChat = {
-      pending: async (key: string) => {
-        read.push(key);
-        return [{ key: 'm1', wait: WAIT }];
-      },
-    };
+    const message = { key: 'm1', role: 'person', state: 'pending', at: WAIT.since, text: '', wait: WAIT };
+    const planChat = chatOf([message], read);
     const runs = { listRuns: async () => [run('open', 'stopped'), run('ended', 'done')] };
-    const resumes = new ReconcilerResumes(
-      runs as never,
-      {} as never,
-      {} as never,
-      clock,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      () => () => false,
-      async () => undefined,
-      undefined,
-      undefined,
-      planChat as never,
-      async (key, outage) => void taken.push(`${key}:${outage}`),
-    );
+    const resumes = resumesOf(runs, clock, planChat, async (key, outage) => void taken.push(`${key}:${outage}`));
 
     await resumes.resumeWaits();
 
     expect(read).toEqual(['open']);
     expect(taken).toEqual([`open:host-m1-${WAIT.retryAt}`]);
+  });
+
+  it("does not take a run's pending message before its model host try, with nothing written since", async () => {
+    const taken: string[] = [];
+    const message = { key: 'm1', role: 'person', state: 'pending', at: WAIT.since, text: '', wait: WAIT };
+    const resumes = resumesOf(
+      { listRuns: async () => [run('open', 'stopped')] },
+      new FakeClock(Date.parse('2026-11-25T07:05:00.000Z')),
+      chatOf([message], []),
+      async (key, outage) => void taken.push(`${key}:${outage}`),
+    );
+
+    await resumes.resumeWaits();
+
+    expect(taken).toEqual([]);
   });
 
   it("takes a run's own pending stop again once its model host try has come, and not before", async () => {
@@ -63,25 +95,13 @@ describe('ReconcilerResumes.resumeMessageHostWait', () => {
       text: '',
       wait: WAIT,
     };
-    const planChat = { pending: async () => [], read: async () => ({ entries: [stop], revisions: [] }) };
+    const planChat = chatOf([stop], []);
     const stopped = (now: string) => {
       const started: string[] = [];
-      const resumes = new ReconcilerResumes(
-        { listRuns: async () => [run('open', 'stopped')] } as never,
-        {} as never,
-        {} as never,
+      const resumes = resumesOf(
+        { listRuns: async () => [run('open', 'stopped')] },
         new FakeClock(Date.parse(now)),
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        () => () => false,
-        async () => undefined,
-        undefined,
-        undefined,
-        planChat as never,
+        planChat,
         async () => undefined,
         (key) => void started.push(key),
       );
