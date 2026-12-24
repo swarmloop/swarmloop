@@ -223,7 +223,7 @@ export class AgentLaunch {
           }
           if (piece.chatId) {
             chatId = piece.chatId;
-            sessionWrites.queue({
+            sessionWrites.chatNamed({
               chatId,
               resumed,
               completed: false,
