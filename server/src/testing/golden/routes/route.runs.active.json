@@ -24,10 +24,6 @@
         "durationMs": 50400000,
         "usd": 0.42
       },
-      "eta": {
-        "doneAt": "2026-01-01T02:45:42.857Z",
-        "leftMs": 0
-      },
       "key": "PROJ-810",
       "lastPassFailure": null,
       "name": "Line 0 of epic: change the field and prove it.",
@@ -54,11 +50,6 @@
       "currentStep": "implement",
       "durationMs": 300000,
       "endedAt": "2026-01-01T00:00:00.000Z",
-      "eta": {
-        "doneAt": null,
-        "leftMs": null,
-        "why": "held"
-      },
       "key": "PROJ-803",
       "lastPassFailure": null,
       "name": "Line 0 of broken: change the field and prove it.",
@@ -86,10 +77,6 @@
       "createdAt": "2026-11-30T10:00:00Z",
       "currentStep": "implement",
       "durationMs": 300000,
-      "eta": {
-        "doneAt": "2026-01-01T00:45:42.857Z",
-        "leftMs": 0
-      },
       "key": "PROJ-802",
       "lastPassFailure": null,
       "name": "Line 0 of working: change the field and prove it.",

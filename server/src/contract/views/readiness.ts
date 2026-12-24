@@ -27,12 +27,12 @@ export interface ReadinessItem {
 
 export interface ReadinessView {
   items: ReadinessItem[];
-  /** When the report was built; null while the first one is still being built. */
-  checkedAt: string | null;
+  /** When the result last changed; null while the first report is still being built. */
+  changedAt: string | null;
 }
 
-/** What a readiness watcher is sent: the whole items or the items that changed, and when the report was built. */
+/** What a readiness watcher is sent: the whole items or the items that changed, and when the result last changed. */
 export interface ReadinessPart {
   items?: { items: ReadinessItem[] } | ListChanges<ReadinessItem>;
-  checkedAt: string | null;
+  changedAt: string | null;
 }

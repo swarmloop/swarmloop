@@ -43,7 +43,6 @@ import { LiveWatches } from '../../live/watch-registry';
 import { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import type { RunsPage, RunsQuery } from '../../contract/views/run-list';
 import { RunListRows } from './run-list/rows';
-import { EtaSummary } from '../../pipeline/eta-summary';
 import { storedLines, type StoredLine } from '../run-view/flow/task-runs';
 import { sectionOf, type TaskSection, type TaskSources } from './tasks';
 import { buildFlowPage, buildFlowParts, type BuiltFlowParts, type FlowSources } from './flow-page';
@@ -76,7 +75,6 @@ export class RunQueriesService {
     private readonly runReport: RunReport,
     private readonly backlogs: BacklogRepository,
     private readonly rows: RunListRows,
-    private readonly etaSummary: EtaSummary,
     private readonly holds: QuestionHolds,
     private readonly calls: AgentCallRepository,
     private readonly dependencies: RunDependencyRepository,
@@ -222,7 +220,6 @@ export class RunQueriesService {
       commands: this.commands,
       pipeline: this.pipeline,
       clock: this.clock,
-      etaSummary: this.etaSummary,
     };
   }
 

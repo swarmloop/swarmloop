@@ -83,10 +83,25 @@ const NO_TIME_WORDS: Readonly<Record<'person' | 'held' | 'longer', { text: strin
   },
 };
 
-/** The words of an estimate and its tooltip; an estimate with no time says why it has none. */
-export function etaWords(eta: RunEta, time: (iso: string) => string): { text: string; tip: string } {
-  if (eta.leftMs === null) {
-    return { ...NO_TIME_WORDS[eta.why] };
+/**
+ * The words of an estimate counted down to `now`, its tooltip and the time left to show (null when there is none).
+ * An estimate with no time says why it has none; a timed one at or past its `doneAt` says it takes longer than usual.
+ */
+export function etaWords(
+  eta: RunEta,
+  now: number,
+  time: (iso: string) => string,
+): { text: string; tip: string; leftMs: number | null } {
+  const counted = etaAt(eta, now);
+  if (counted.leftMs === null) {
+    return { ...NO_TIME_WORDS[counted.why], leftMs: null };
   }
-  return { text: `~${roundedLeft(eta.leftMs)} left`, tip: `done around ${time(eta.doneAt)} · rough estimate` };
+  if (counted.leftMs === 0) {
+    return { ...NO_TIME_WORDS.longer, leftMs: null };
+  }
+  return {
+    text: `~${roundedLeft(counted.leftMs)} left`,
+    tip: `done around ${time(counted.doneAt)} · rough estimate`,
+    leftMs: counted.leftMs,
+  };
 }

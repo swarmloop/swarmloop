@@ -11,11 +11,6 @@
   "currentStep": "implement",
   "delivery": [],
   "dependsOn": [],
-  "eta": {
-    "doneAt": null,
-    "leftMs": null,
-    "why": "held"
-  },
   "files": {
     "attachments": [],
     "checkFiles": [],

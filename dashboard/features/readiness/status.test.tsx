@@ -24,7 +24,7 @@ const item = (id: ReadinessItem['id'], status: ReadinessItem['status']): Readine
 });
 
 function renderStatus(items: ReadinessItem[]): void {
-  vi.mocked(getReadiness).mockResolvedValue({ items, checkedAt: '2026-01-01T00:00:00.000Z' });
+  vi.mocked(getReadiness).mockResolvedValue({ items, changedAt: '2026-01-01T00:00:00.000Z' });
   render(
     <LiveBridgeProvider>
       <ReadinessProvider>

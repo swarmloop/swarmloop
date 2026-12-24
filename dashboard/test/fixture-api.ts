@@ -9,10 +9,10 @@ import type { ReadinessView } from '@contract/views/readiness';
 
 const DEFAULT_PORT = 3922;
 const LOCALHOST = '127.0.0.1';
-const CHECKED_AT = '2026-01-01T00:00:00.000Z';
+const CHANGED_AT = '2026-01-01T00:00:00.000Z';
 
 const READINESS: ReadinessView = {
-  checkedAt: CHECKED_AT,
+  changedAt: CHANGED_AT,
   items: (
     ['docker', 'arch', 'images', 'disk', 'paths', 'ports', 'model-credential', 'code-host-token', 'stalls'] as const
   ).map((id) => ({ id, status: 'ok', line: `${id} is ready`, short: 'ok', action: 'Nothing to do.' })),

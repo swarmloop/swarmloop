@@ -1,6 +1,7 @@
 import { PLANNER_VIA } from '../contract/backlog/backlog';
 import type { BacklogTaskDetail } from '../contract/backlog/backlog';
 import type { BacklogChatView, BacklogItemsPart } from '../contract/backlog/chat';
+import { Clock } from '../core/clock';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../history/backlog/chat.repository';
 import type { BacklogTaskInput } from '../history/backlog/task-rows';
@@ -279,11 +280,20 @@ export async function plannerTurn(app: TestApp, scenario: Scenario): Promise<voi
   hub.backlog({ backlog: BACKLOG, turn: turnView((await chats.findTurn(turn.turnKey)) ?? turn) });
 }
 
-/** The subtask's run moves to another step; the epic's own record stays as it is. */
+/** The subtask's run enters another step, and its visit begins as the pipeline begins it; the epic's own record stays as it is. */
 export async function stepSubtask(app: TestApp, step: string): Promise<void> {
   const runs = app.app.get(RunRepository);
   const run = (await runs.findRun(SUBTASK))!;
   writeRunState(run, { status: 'running', currentStep: step });
+  run.stepStartedAt = app.app.get(Clock).iso();
+  await storeRun(runs, run);
+}
+
+/** The run begins the visit of its step now: a run with no visit yet has no estimate. */
+export async function beginStep(app: TestApp, key: string): Promise<void> {
+  const runs = app.app.get(RunRepository);
+  const run = (await runs.findRun(key))!;
+  run.stepStartedAt = app.app.get(Clock).iso();
   await storeRun(runs, run);
 }
 

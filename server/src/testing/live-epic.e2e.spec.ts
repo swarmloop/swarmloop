@@ -4,6 +4,7 @@ import { storeRun } from './store-run.spec-helpers';
 import type { Socket } from 'socket.io-client';
 import type { FlowView } from '../contract/api';
 import type { RunEntity } from '../history/entities';
+import { Clock } from '../core/clock';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
 import { DocumentRepository } from '../history/documents/document.repository';
@@ -42,6 +43,8 @@ describe('the epic page follows its subtasks', () => {
     const parent = await remember(runs(), documents(), PARENT, 'implement', 'running');
     // The plan of tasks makes the parent an epic: the approved plan marks it, as the flow does.
     markEpic(parent, '2026-01-01T00:00:00.000Z');
+    // Both runs work at their steps: a run with no visit yet has no estimate.
+    parent.stepStartedAt = app.app.get(Clock).iso();
     await storeRun(runs(), parent);
     await documents().putDocument(
       parent,
@@ -60,6 +63,7 @@ describe('the epic page follows its subtasks', () => {
     await documents().putDocument(parent, 'subtasks', JSON.stringify([task('a', []), task('b', ['a'])]));
     const first = await runs().openSubtask(A, parent.id, 'a');
     writeRunState(first, { status: 'running', currentStep: 'implement' });
+    first.stepStartedAt = app.app.get(Clock).iso();
     await storeRun(runs(), first);
     await runs().openSubtask(B, parent.id, 'b');
     const page = new HeldRunPage(app, PARENT);
