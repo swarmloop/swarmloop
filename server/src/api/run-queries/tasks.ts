@@ -7,7 +7,6 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { PipelineService } from '../../pipeline/pipeline.service';
 import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
-import type { EtaSummary } from '../../pipeline/eta-summary';
 import { mergeQueueOf, shownNote, taskView, withWaits, type TaskNotes } from '../run-view/visits/documents';
 import { latest } from '../run-view/flow/flow';
 import { storedEta } from '../../history/kept-figures/run-eta.store';
@@ -21,7 +20,6 @@ export interface TaskSources {
   commands: CommandRepository;
   pipeline: PipelineService;
   clock: Clock;
-  etaSummary: EtaSummary;
 }
 
 /** The part of a run page that a subtask's change moves. */
@@ -36,7 +34,6 @@ export async function tasksAndEta(
   documents: DocumentEntity[],
   children: RunEntity[],
 ): Promise<Pick<FlowView, 'tasks' | 'taskLine' | 'mergeQueue' | 'eta'>> {
-  const table = await sources.etaSummary.table();
   const runs = await taskRuns(sources.visits, children, documents, sources.pipeline, {
     documents: sources.documents,
     commands: sources.commands,
@@ -50,7 +47,7 @@ export async function tasksAndEta(
   }
   const eta = storedEta(run.eta, now);
   return {
-    ...taskView(documents, run.currentStep, runs, taskEtas(plan, runs, etas, table, now)),
+    ...taskView(documents, run.currentStep, runs, taskEtas(plan, runs, etas)),
     ...(eta ? { eta } : {}),
   };
 }

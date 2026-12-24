@@ -1,7 +1,7 @@
 import { HELD_BY_PLANNER, TAKES_LONGER, WAITS_FOR_YOU } from '../contract/views/eta';
 import { at, emptyTable, liveRun, MIN, NOW } from './eta.spec-helpers';
 import type { EtaTable } from './eta.types';
-import { leftAfter, recheckAt, runEta } from './run-eta';
+import { leftAfter, runEta } from './run-eta';
 import { STEPS } from '../contract/steps/steps';
 import { SEED_RUN_MS, seedFor } from './seed';
 
@@ -105,41 +105,5 @@ describe('runEta', () => {
     it('says it takes longer than usual when its time is used up', () => {
       expect(runEta({ ...run, stepStartedAt: at(-19) }, known, NOW)).toEqual(TAKES_LONGER);
     });
-  });
-});
-
-describe('recheckAt', () => {
-  const samples = [10 * MIN, 20 * MIN, 40 * MIN];
-
-  it('names the moment the time in the step passes the next longer sample', () => {
-    expect(recheckAt(liveRun({ stepEnteredAt: at(-12) }), tableOf(samples), NOW)).toBe(at(8));
-    expect(recheckAt(liveRun({ stepEnteredAt: NOW }), tableOf(samples), NOW)).toBe(at(10));
-  });
-
-  it('names nothing once the run is past the longest sample', () => {
-    expect(recheckAt(liveRun({ stepEnteredAt: at(-40) }), tableOf(samples), NOW)).toBeNull();
-  });
-
-  it('counts the waits out of the time spent', () => {
-    const waits = [{ from: at(-8), to: at(-4) }];
-    expect(recheckAt(liveRun({ stepEnteredAt: at(-12), waits }), tableOf(samples), NOW)).toBe(at(2));
-  });
-
-  it('names nothing for a run in a person or a timed wait', () => {
-    const person = liveRun({ state: 'waiting', reason: { code: 'NEEDS_ANSWERS', message: 'x' }, stepEnteredAt: NOW });
-    const limit = { runtime: 'agent', resumesAt: at(15) };
-    const timed = liveRun({
-      state: 'waiting',
-      reason: { code: 'RUNTIME_LIMIT', message: 'x', limit },
-      stepEnteredAt: NOW,
-    });
-    expect(recheckAt(person, tableOf(samples), NOW)).toBeNull();
-    expect(recheckAt(timed, tableOf(samples), NOW)).toBeNull();
-  });
-
-  it('names the moment the time of an open relaunch is used up', () => {
-    const known = { ...emptyTable(), plain: { steps: {}, visits: { checks: 6 * MIN, commit: 1 * MIN }, whole: null } };
-    const run = liveRun({ currentStep: 'checks', stepStartedAt: at(-2), relaunch: ['checks', 'commit'] });
-    expect(recheckAt(run, known, NOW)).toBe(at(5));
   });
 });

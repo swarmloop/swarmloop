@@ -22,8 +22,10 @@ import type { StatsView } from '../contract/views/stats';
 import type { OverviewView } from '../contract/views/overview/period';
 import { fakeBatchTimer, pass } from './live-clients.spec-helpers';
 import {
+  beginStep,
   buildScenario,
   editTask,
+  EPIC,
   finishLooseRun,
   finishRun,
   LOOSE_RUN,
@@ -151,6 +153,8 @@ describe('every page open at once follows what is written', () => {
   }
 
   it("sends a subtask's step change to the epic page and the lists in one event each, and reads no document for it", async () => {
+    // The epic works at its step: a run with no visit yet has no estimate, so its tasks' estimates would move nothing.
+    await beginStep(app, EPIC);
     await openPages();
     const meter = meterOf(app);
     log.clear();

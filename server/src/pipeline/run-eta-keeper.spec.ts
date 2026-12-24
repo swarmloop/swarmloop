@@ -17,6 +17,7 @@ import { RunRepository } from '../history/runs/run.repository';
 import type { EtaHistoryRepository, FinishedRun } from '../history/stats/eta-history.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { LiveHub } from '../live/live.hub';
+import { StepStatEntity } from '../history/stats/step-stat.entity';
 import { RunWaitEntity } from '../history/waits/run-wait.entity';
 import { EtaSummary } from './eta-summary';
 import { RunEtaKeeper } from './run-eta-keeper';
@@ -124,10 +125,9 @@ async function setup(samples: number[] = [10, 20, 30]) {
     await source.getRepository(RunEntity).update({ id: target.id }, { epicAt: db.clock.iso() });
     await db.app.get(DocumentRepository).putDocument(target, SUBTASKS_KIND, JSON.stringify(tasks));
   };
-  /** Time passes: the clock and the timers of the keeper move together. */
+  /** Time passes: the clock moves, and nothing in the keeper looks at it. */
   const pass = async (minutes: number) => {
     db.clock.advance(minutes * MIN);
-    await jest.advanceTimersByTimeAsync(minutes * MIN);
     await backgroundWork.settled();
   };
   const storedOf = async (target: Pick<RunEntity, 'id'>): Promise<RunEta | null> => {
@@ -247,19 +247,87 @@ describe('RunEtaKeeper', () => {
     }
   });
 
-  it('works the estimate out again when its time in the step passes a sample, and says it takes longer than usual past the last one', async () => {
-    const { db, keeper, working, pass, stored, at } = await setup();
+  it('arms no timer that works the estimate out again', async () => {
+    const { db, keeper, working, stored, notices } = await setup();
     try {
       await working();
+      const first = await stored();
+      notices.length = 0;
 
-      await pass(10);
-      expect(await stored()).toEqual({ leftMs: 15 * MIN, doneAt: at(15) });
+      db.clock.advance(30 * MIN);
+      await jest.advanceTimersByTimeAsync(30 * MIN);
+      await backgroundWork.settled();
 
-      await pass(10);
-      expect(await stored()).toEqual({ leftMs: 10 * MIN, doneAt: at(10) });
+      expect(await stored()).toEqual(first);
+      expect(notices).toEqual([]);
+      await keeper.onModuleDestroy();
+    } finally {
+      await db.close();
+    }
+  });
 
-      await pass(10);
-      expect(await stored()).toEqual(TAKES_LONGER);
+  it('writes nothing when the end moved by less than a minute', async () => {
+    const { db, keeper, working, move, pass, stored, notices } = await setup();
+    try {
+      await working();
+      const first = await stored();
+      notices.length = 0;
+
+      await pass(0.5);
+      await move({ stepStartedAt: db.clock.iso() });
+
+      expect(await stored()).toEqual(first);
+      expect(notices).toEqual([]);
+      await keeper.onModuleDestroy();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('stores none for a run with no visit, writes it once and does not follow it', async () => {
+    const { db, run, keeper, hearDone, heard, stored, notices } = await setup();
+    try {
+      await db.app.get(RunEtaStore).keep(run, estimate(db, 20 * MIN));
+      notices.length = 0;
+
+      await heard();
+      await heard();
+      await heard();
+      await hearDone(9, 40);
+
+      expect(await stored()).toBeNull();
+      expect(notices.filter((notice) => notice.key === 'run-1')).toHaveLength(1);
+      await keeper.onModuleDestroy();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('keeps waits for you for a run that waits after a finished visit', async () => {
+    const { db, source, run, keeper, working, move, stored } = await setup();
+    try {
+      await working();
+      await source.getRepository(StepStatEntity).insert({
+        runId: run.id,
+        step: 'implement',
+        attempt: 1,
+        startedAt: db.clock.iso(),
+        stepStartedAt: db.clock.iso(),
+        finishedAt: db.clock.iso(),
+        durationMs: 1,
+        status: 'done',
+      });
+      const waiting = stateColumns(run, { status: 'waiting', reason: { code: 'NEEDS_ANSWERS', message: 'x' } });
+      await source.getRepository(RunWaitEntity).insert({
+        runId: run.id,
+        kind: 'person',
+        code: 'NEEDS_ANSWERS',
+        startedAt: db.clock.iso(),
+      });
+
+      await move({ status: 'waiting', state: waiting.state, stateReason: waiting.stateReason, stepStartedAt: null });
+
+      expect(await stored()).toEqual(WAITS_FOR_YOU);
       await keeper.onModuleDestroy();
     } finally {
       await db.close();
@@ -267,14 +335,21 @@ describe('RunEtaKeeper', () => {
   });
 
   it('works the estimate of a followed run out again when a finished run enters a window', async () => {
-    const { db, keeper, working, hearDone, stored, at } = await setup();
+    const { db, keeper, working, hearDone, fire, notices, stored, storedOf, at } = await setup();
     try {
       await working();
       expect(await stored()).toMatchObject({ leftMs: 20 * MIN });
 
+      const second = await db.app.get(RunRepository).openWaiting('run-2', '/target');
+      await fire(second.id);
+      await backgroundWork.settled();
+      notices.length = 0;
+
       await hearDone(9, 40);
 
       expect(await stored()).toEqual({ leftMs: 25 * MIN, doneAt: at(25) });
+      expect(await storedOf(second)).toBeNull();
+      expect(notices.map((notice) => notice.key)).not.toContain('run-2');
       await keeper.onModuleDestroy();
     } finally {
       await db.close();
@@ -310,7 +385,7 @@ describe('RunEtaKeeper', () => {
     }
   });
 
-  it('clears the estimate of a run that ended and stops its timer', async () => {
+  it('clears the estimate of a run that ended', async () => {
     const { db, run, keeper, working, move, pass, stored, notices } = await setup();
     try {
       await working();
@@ -340,22 +415,6 @@ describe('RunEtaKeeper', () => {
       await heard();
       expect(await stored()).toMatchObject({ leftMs: 20 * MIN });
       await keeper.onModuleDestroy();
-    } finally {
-      await db.close();
-    }
-  });
-
-  it('stops its timers when it closes', async () => {
-    const { db, keeper, working, pass, stored, at } = await setup();
-    try {
-      await working();
-      const before = await stored();
-      expect(before).toEqual({ leftMs: 20 * MIN, doneAt: at(20) });
-
-      await keeper.onModuleDestroy();
-      await pass(10);
-
-      expect(await stored()).toEqual(before);
     } finally {
       await db.close();
     }
