@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FlowView } from '@contract/api';
 import { ReturnLines } from './return-lines';
 import type { ReturnRoute } from './return-route';
+import { returnKey } from './return-words';
 
 const returns: FlowView['returns'] = [
   { counter: 'checks', count: 1, from: 'checks', to: 'implement', words: 'Checks sent it back: dashboard tests' },
@@ -19,14 +20,15 @@ const returns: FlowView['returns'] = [
 const CHECKS_LINE = 'checks → implement · once · Checks sent it back: dashboard tests';
 const REVIEW_LINE = 'code review → implement · 2 times · Code review sent it back: requirements, quality';
 
-const route = (counter: string, x: number, lane: number): ReturnRoute => ({
-  counter,
+const route = (edge: FlowView['returns'][number], x: number, lane: number): ReturnRoute => ({
+  counter: edge.counter,
+  key: returnKey(edge),
   path: `M${x} 78V${lane}H300V77`,
   start: { x, y: 78 },
   end: { x: 300, y: 77 },
   tag: { y: lane },
 });
-const routes = [route('checks', 500, 68), route('review', 700, 52)];
+const routes = [route(returns[0], 500, 68), route(returns[1], 700, 52)];
 
 describe('ReturnLines', () => {
   it('draws one line per return in the theme secondary text color', () => {
@@ -97,5 +99,27 @@ describe('ReturnLines', () => {
     expect(screen.getByLabelText(CHECKS_LINE)).not.toHaveStyle({ position: 'absolute' });
     expect(screen.getByLabelText(REVIEW_LINE)).toBeInTheDocument();
     expect(container.querySelector('[data-testid="return-lines"]')).toBeNull();
+  });
+
+  it('gives two rebase lines each its own tag and bracket', async () => {
+    const user = userEvent.setup({ delay: null });
+    const rebase = (to: string): FlowView['returns'][number] => ({
+      counter: 'rebase',
+      count: 1,
+      from: 'pipeline',
+      to,
+      words: `The target branch moved and the run was rebased; it went on to ${to}`,
+    });
+    const rebases = [rebase('implement'), rebase('checks')];
+    const { container } = render(
+      <ReturnLines returns={rebases} routes={[route(rebases[0], 500, 68), route(rebases[1], 700, 52)]} phone={false} />,
+    );
+
+    expect(screen.getAllByText('rebased')).toHaveLength(2);
+    const hits = container.querySelectorAll('path[data-return-hit="rebase"]');
+    await user.hover(hits[0]);
+
+    const paths = container.querySelectorAll('path[data-return="rebase"]');
+    expect([...paths].map((path) => path.getAttribute('opacity'))).toEqual(['1', '0.25']);
   });
 });
