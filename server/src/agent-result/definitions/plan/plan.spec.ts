@@ -28,6 +28,15 @@ describe('plan result', () => {
     });
   });
 
+  it('reads a stored entry of outOfScope from before files existed, and refuses it when asked', () => {
+    const old = { ...PLAN, outOfScope: [{ what: 'the cache', needed: false }] };
+    expect(readResult(plan, block(old))).toMatchObject({
+      ok: true,
+      value: { outOfScope: [{ what: 'the cache', needed: false, files: [] }] },
+    });
+    expect(readResult(planFor({ split: false, subtask: true }), block(old)).ok).toBe(false);
+  });
+
   it('reads the mechanism of each plan item and of each task, and defaults both to []', () => {
     const named = readResult(plan, block({ ...PLAN, mechanism: ['backlog'] }));
     expect(named.ok && (named.value as PlanResult).mechanism).toEqual(['backlog']);

@@ -7,13 +7,13 @@ import { projectRules } from '../shared/git-work/project-rules';
 import { appendImpact, appendMechanisms } from '../shared/visits/handoff';
 import { skillPrompt } from '../shared/prompts/skill-prompt';
 import { appendAgents, plannerAgentsSection } from '../shared/planning/planner-agents';
-import { askedAgain, type AnsweredQuestion } from '../shared/questions/question-parts';
-import { CONTRACT_KIND } from '../../contract/steps/subtask';
+import { askedAgain, askerOf } from '../shared/questions/question-parts';
 import { requirementsSection } from '../shared/planning/coverage-correction';
 import type { Requirement } from '../../contract/documents/requirement-list';
 import { completePlan, type PlanDrawing, type PlanResult } from '../../agent-result/definitions/plan/plan';
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import { planErrors } from '../shared/planning/answer-checks/plan-errors';
+import type { ExchangeFacts } from '../shared/starters/exchange-facts';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { looksErrors, type LooksDeps } from './drawings/approved-image';
 import { drawingErrors, drawPictures, latestDrawings, type DrawingRender, type DrawnPicture } from './drawings/draw';
@@ -29,8 +29,7 @@ export interface PlanLaunchDeps extends DrawingDeps {
   env: SwarmloopEnv;
   clock: Clock;
   step: StepName;
-  parentDocument: (run: RunEntity, kind: string) => Promise<string | null>;
-  answeredQuestions: (run: RunEntity, answers: string) => Promise<AnsweredQuestion[]>;
+  exchangeFacts: (run: RunEntity) => Promise<ExchangeFacts>;
   looks: LooksDeps;
 }
 
@@ -99,9 +98,7 @@ export async function launchPlan(
   const { limits, subtask } = visit;
   const prompts = promptsOf(deps, requirements, ctx, reads, visit);
   const exchange = new StarterExchange(undefined, deps.clock);
-  const contract = subtask ? await deps.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
-  // A question the person answered before is not asked again: the agent is told the answer.
-  const record = await deps.answeredQuestions(ctx.opened.run, reads.answers);
+  const facts = await deps.exchangeFacts(ctx.opened.run);
   const render = drawingRender(deps, ctx, visit);
   // The pictures the last accepted check drew, and the latest picture of each page and state across the checks.
   let current: DrawnPicture[] = [];
@@ -110,8 +107,9 @@ export async function launchPlan(
     const read = completePlan(value as Partial<PlanResult>);
     const errors = [
       ...planErrors(read, limits, subtask, visit.mechanisms),
-      ...exchange.check(ctx.opened.run, read, contract),
-      ...(subtask ? [] : askedAgain(read.questions, record, deps.step)),
+      ...exchange.check(ctx.opened.run, read, facts, deps.step),
+      // A question the person answered before is not asked again: the agent is told the answer.
+      ...(subtask ? [] : askedAgain(read.questions, facts.record, askerOf(ctx.opened.run, deps.step))),
       ...(await looksErrors(read, ctx.opened.run, deps.looks, visit.environment?.screens)),
       ...drawingErrors(read, visit.drawing.pages),
     ];

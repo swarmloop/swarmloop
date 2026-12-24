@@ -106,7 +106,7 @@ describe('what a subtask hands back in its research result', () => {
   const handBack = {
     question: 'which field is optional?',
     decisions: [{ item: 'retry-policy', text: 'three tries' }],
-    outOfScope: [{ what: 'the cache', needed: false }],
+    outOfScope: [{ what: 'the cache', needed: false, files: ['server/cache.ts'] }],
   };
 
   it('asks question, decisions and outOfScope of a subtask, in place of questions', () => {
@@ -119,6 +119,15 @@ describe('what a subtask hands back in its research result', () => {
       ok: true,
       value: { ...asked, ...handBack, mechanisms: [] },
     });
+  });
+
+  it('reads a stored entry of outOfScope from before files existed, and refuses it when asked', () => {
+    const old = { ...asked, outOfScope: [{ what: 'the cache', needed: false }] };
+    expect(readResult(research, block({ ...old, questions: [] }))).toMatchObject({
+      ok: true,
+      value: { outOfScope: [{ what: 'the cache', needed: false, files: [] }] },
+    });
+    expect(readResult(researchFor(true, false), block(old)).ok).toBe(false);
   });
 
   it('does not tell a run that is not a subtask about them', () => {

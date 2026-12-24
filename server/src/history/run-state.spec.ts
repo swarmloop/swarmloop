@@ -564,6 +564,23 @@ describe('writeOpenItemState from the facts of a row', () => {
     });
   });
 
+  it('says waiting for the epic planner on a part whose open questions its epic planner holds', () => {
+    const part = { needsAnswers: false, asksPlanner: true, epicPlanner: true };
+    const { stateReason } = columnsOf({ status: 'waiting' }, part);
+    expect(JSON.parse(stateReason ?? '{}')).toMatchObject({
+      code: 'ASKS_PLANNER',
+      message: "waiting for the epic's planner",
+    });
+  });
+
+  it('says waiting for the backlog planner when the facts carry no part flag', () => {
+    const { stateReason } = columnsOf({ status: 'waiting' }, { ...facts, asksPlanner: true });
+    expect(JSON.parse(stateReason ?? '{}')).toMatchObject({
+      code: 'ASKS_PLANNER',
+      message: 'waiting for the backlog planner',
+    });
+  });
+
   it('says waiting for a person when one question is the planner’s and another is passed on', () => {
     expect(read(columnsOf({ status: 'waiting' }, { ...facts, asksPlanner: true, needsAnswers: true }))).toEqual({
       state: 'waiting',

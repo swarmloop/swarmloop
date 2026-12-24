@@ -1,5 +1,7 @@
 import type { QuestionParts } from '../../../contract/api';
 import type { ReviewResult } from '../../../agent-result/definitions/review';
+import { isSubtask } from '../../../contract/steps/subtask';
+import type { RunEntity } from '../../../history/entities';
 
 /** A question that waits for a person: the text answers are matched on, and the same question in parts. */
 export interface StoredQuestion {
@@ -90,6 +92,11 @@ export function askedParts(
   };
 }
 
+/** Who asks for a run: `subtask:<taskId>` for a subtask, whatever its step, else the step's name. */
+export function askerOf(run: Pick<RunEntity, 'key' | 'taskId' | 'parentRunId'>, step: string): string {
+  return isSubtask(run) ? `subtask:${run.taskId ?? run.key}` : step;
+}
+
 function collapsed(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
@@ -108,15 +115,13 @@ export function answeredBefore(record: AnsweredQuestion[], asker: string, decide
 }
 
 /**
- * One error line per question that the person already answered for this asker: it names the answer, so the agent goes
- * on with it and a step does not put the question again.
+ * One error line per asked line that this asker was answered before: it names the answer, so the agent goes on with
+ * it and leaves the line out, and a step does not put it again.
  */
-export function askedAgain(questions: string[], record: AnsweredQuestion[], asker: string): string[] {
-  return questions.flatMap((question) => {
-    const answer = answeredBefore(record, asker, question);
-    return answer === null
-      ? []
-      : [`questions: the person already answered "${question.trim()}" with "${answer}"; decide with that answer`];
+export function askedAgain(lines: string[], record: AnsweredQuestion[], asker: string): string[] {
+  return lines.flatMap((line) => {
+    const answer = answeredBefore(record, asker, line);
+    return answer === null ? [] : [`${line.trim()} was answered: ${answer}; go on with it and leave it out`];
   });
 }
 

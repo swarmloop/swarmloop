@@ -9,6 +9,7 @@ import type { QuestionHolds } from '../../steps/shared/questions/question-holds'
 import { REASON } from '../../contract/states/run-state';
 import { StartRefused } from '../../steps/shared/agent-start/start-refused';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
+import { answered } from '../../steps/shared/questions/answers';
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
 import { asksParentReason } from '../../steps/shared/starters/starter-exchange';
 import { closeSkippedQuestions } from './skipped-questions';
@@ -536,11 +537,14 @@ describe('PlannerTurns answering a step question', () => {
         kind: 'escalation',
         from: 'implement',
         state: 'pending',
-        text: "Keep the cursor or the page number?\n\nThe planner's earlier answer: Cursor, as in the brief.",
+        text: 'Keep the cursor or the page number?',
       });
       expect(stored.questions).toBe(
-        "- implement asks: Keep the cursor or the page number? The planner's earlier answer: Cursor, as in the brief. (asked 2026-01-01T00:01:00.000Z)\n",
+        '- implement asks: Keep the cursor or the page number? (asked 2026-01-01T00:01:00.000Z)\n',
       );
+      expect(JSON.parse(stored.question_parts)[0].parts.sides).toEqual([
+        { who: 'planner', text: 'Cursor, as in the brief.' },
+      ]);
       expect(released).toEqual([{ status: 'waiting', facts: { needsAnswers: true } }]);
       expect(await turns.next(implementing, new Set())).toBeNull();
     });
@@ -560,6 +564,22 @@ describe('PlannerTurns answering a step question', () => {
 
       expect(await first.turns.answer('run-1', new Set())).toBe(false);
       expect(first.held.find((entry) => entry.key === 'escalate-ask-1')?.state).toBe('pending');
+      expect(answered(stored[ARTIFACTS.answers.kind])).toEqual(
+        new Map([
+          [
+            'implement asks: Keep the cursor or the page number? (asked 2026-01-01T00:01:00.000Z)',
+            'Page, as the person said.',
+          ],
+        ]),
+      );
+      expect(JSON.parse(stored[ARTIFACTS.answeredQuestions.kind])).toEqual([
+        {
+          asker: 'implement',
+          decide: 'Keep the cursor or the page number?',
+          answer: 'Page, as the person said.',
+          at: '2026-01-01T00:01:00.000Z',
+        },
+      ]);
       expect(await first.turns.next(implementing, new Set())).toBe('answer');
 
       const second = asked([...first.held], { reply: 'Page, the person decided.' }, stored);

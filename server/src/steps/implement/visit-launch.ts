@@ -10,6 +10,7 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { ModelStepContext } from '../agent-step';
 import { withAddedRepos } from '../follow-up';
+import type { ExchangeFacts } from '../shared/starters/exchange-facts';
 import { StarterExchange } from '../shared/starters/starter-exchange';
 import { implementErrors } from './asking/asks';
 import { mayAsk, takeAnswer } from './asking/question';
@@ -29,8 +30,8 @@ interface VisitLaunchDeps {
   planChat: PlanChatStore | undefined;
   agentSteps: AgentStepRepository;
   step: StepName;
-  /** The contract of the parent run, for a subtask. */
-  contract: string | null;
+  /** What the starter exchange checks a result against, read once for the visit. */
+  facts: ExchangeFacts;
   capture: ScreenCapture | undefined;
 }
 
@@ -59,11 +60,11 @@ export async function launchFirst(
       steps: deps.agentSteps,
     }));
   const exchange = new StarterExchange(deps.planChat, deps.clock);
-  const { contract } = deps;
+  const { facts } = deps;
   // A visit that carries the planner's answer to its own question follows that answer, with or without a file change.
   const unchanged = unchangedSinceChecks(deps.documents, key, answer ? null : start.notes, mounts);
   const asked = async (value: unknown): Promise<string[]> =>
-    implementErrors(ctx.opened.run, value as ImplementationResult, mayQuestion, exchange, contract, await unchanged());
+    implementErrors(ctx.opened.run, value as ImplementationResult, mayQuestion, exchange, facts, await unchanged());
   const first = await ctx.launch({
     prompt: workplace.prompt,
     mounts,

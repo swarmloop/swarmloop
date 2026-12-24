@@ -137,7 +137,7 @@ const keys = {
 function schemaOf(hidden: string[], stored = false): Joi.ObjectSchema {
   // A field a run was not asked for is not described to it. An answer that sends one is told by the step's own check.
   const used = stored
-    ? { ...keys, contract: storedContractKey(), mockups: Joi.any().strip() }
+    ? { ...keys, ...starterKeys(true), contract: storedContractKey(), mockups: Joi.any().strip() }
     : { ...keys, change: CHANGE_KEY.required(), ...splitKeys(true) };
   return Joi.object(keysFor(used, hidden))
     .unknown(hidden.length > 0)

@@ -16,10 +16,16 @@ export interface OutOfScope {
   what: string;
   /** Whether the task needs that part done before it can go on. */
   needed: boolean;
+  /** The files the left-out work changes. */
+  files: string[];
 }
 
-/** The fields a run that was started by another run hands back, beside its own result: a question, decisions, a part it leaves out. */
-export function starterKeys(): Record<string, Joi.Schema> {
+/**
+ * The fields a run that was started by another run hands back, beside its own result: a question, decisions, a part it leaves out.
+ * A stored result may come from before `files` existed, so the stored definitions read it as optional.
+ */
+export function starterKeys(stored = false): Record<string, Joi.Schema> {
+  const files = Joi.array().items(Joi.string()).description('The files the left-out work changes');
   return {
     question: QUESTION,
     decisions: Joi.array()
@@ -37,10 +43,11 @@ export function starterKeys(): Record<string, Joi.Schema> {
             .required()
             .description('The part of the work that no step of this task and no other task will do'),
           needed: Joi.boolean().required().description('true when this task cannot go on without that part'),
+          files: stored ? files.default([]) : files.required(),
         }),
       )
       .description(
-        "Parts of the work that no step of this task and no other task will do: the work of this task's own later steps (plan, implement, review) is never out of scope, and a step that cannot write never lists the writing; leave out when none",
+        "Parts of the work that no step of this task and no other task will do: the work of this task's own later steps (plan, implement, review) is never out of scope, and a step that cannot write never lists the writing; an entry with a file that another task of the epic lists is refused, and any other entry is handed back to the planner; leave out when none",
       ),
   };
 }

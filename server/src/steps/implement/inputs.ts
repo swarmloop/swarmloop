@@ -12,6 +12,7 @@ export const INPUTS = {
   mechanisms: lateInput(ARTIFACTS.mechanisms),
   implementationResult: lateInput(ARTIFACTS.implementationResult),
   implementationImproveResult: lateInput(ARTIFACTS.implementationImproveResult),
+  answeredQuestions: lateInput(ARTIFACTS.answeredQuestions),
   returns: lateInput(ARTIFACTS.issues),
   checksTree: lateInput(ARTIFACTS.checksTree),
   checkPages: lateInput(ARTIFACTS.checkPages),

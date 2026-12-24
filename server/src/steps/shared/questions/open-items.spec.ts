@@ -32,6 +32,15 @@ describe('the open items of an epic at implement', () => {
     expect(items.map((item) => item.id)).toEqual([lines[0], lines[2]]);
   });
 
+  it("gives a part's question without stored parts the part's asker and a top run's the step", () => {
+    const body = [{ kind: 'questions', body: renderQuestions(['Which one?']) }] as DocumentEntity[];
+    const part = { currentStep: 'plan', key: 'epic-a2', taskId: 'a2', parentRunId: 1 } as RunEntity;
+    const top = { currentStep: 'plan', key: 'run-1' } as RunEntity;
+
+    expect(openItems(part, body, []).map((item) => item.parts?.asker)).toEqual(['subtask:a2']);
+    expect(openItems(top, body, []).map((item) => item.parts?.asker)).toEqual(['plan']);
+  });
+
   it('offers a pending url as a paste item and leaves a ticket url out', () => {
     const requirements = { currentStep: 'requirements' } as RunEntity;
     const pending = (url: string): DocumentEntity[] =>

@@ -102,7 +102,7 @@ describe('plan step', () => {
     }
   });
 
-  it('decides its own questions as assumptions when the run is a subtask, and still waits when it is not', async () => {
+  it('waits for the questions of a subtask as for those of a run that is not, a new one after an answer too', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-plan-subtask-asks-'));
     await writeEnv(root);
     mkdirSync(join(root, 'worktrees', 'PROJ-47-t1', 'billing-api'), { recursive: true });
@@ -128,14 +128,15 @@ describe('plan step', () => {
       expect(asking?.status).toBe('waiting');
       expect(await app.get(DocumentRepository).latestBody('PROJ-47-t1', 'questions')).toContain('which column type?');
 
-      // Answered, it asked once: a further question is its own choice.
+      // Answered, it asks a question that the record does not hold: nothing turns it into an assumption, so it waits.
       await app.get(DocumentRepository).putDocument(asking!, 'answers', 'question: which column type?\nanswer: int\n');
       await app.get(PipelineService).step('plan', 'PROJ-47-t1');
       const child = await runs.findRun('PROJ-47-t1');
-      expect(child?.currentStep).toBe('plan-improve');
-      expect(await app.get(DocumentRepository).latestBody('PROJ-47-t1', 'questions')).toBeFalsy();
-      expect(handoffText(await app.get(DocumentRepository).latestBody('PROJ-47-t1', 'handoff'))).toContain(
-        '- assumed: which column type?',
+      expect(child?.currentStep).toBe('plan');
+      expect(child?.status).toBe('waiting');
+      expect(await app.get(DocumentRepository).latestBody('PROJ-47-t1', 'questions')).toContain('which column type?');
+      expect(handoffText(await app.get(DocumentRepository).latestBody('PROJ-47-t1', 'handoff'))).not.toContain(
+        '- assumed:',
       );
 
       await app.get(PipelineService).step('plan', 'PROJ-48');
@@ -168,7 +169,9 @@ describe('plan step', () => {
       await app.get(PipelineService).step('plan', 'PROJ-49');
 
       expect(agent).toHaveBeenCalledTimes(2);
-      expect(String((agent.mock.calls[1]?.[0] as AgentRunInput).prompt)).toContain('the person already answered');
+      expect(String((agent.mock.calls[1]?.[0] as AgentRunInput).prompt)).toContain(
+        'which  column type? was answered: int; go on with it and leave it out',
+      );
       expect((await runs.findRun('PROJ-49'))?.currentStep).toBe('plan-improve');
       expect(await app.get(DocumentRepository).latestBody('PROJ-49', 'questions')).toBeFalsy();
     } finally {

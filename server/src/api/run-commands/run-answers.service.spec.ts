@@ -4,6 +4,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { RunEntity } from '../../history/entities';
 import { answered } from '../../steps/shared/questions/answers';
+import { readAnsweredQuestions } from '../../steps/shared/questions/question-parts';
 import { refusedAsBusy } from '../../history/commands/run-busy';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -99,6 +100,31 @@ describe('RunAnswersService heads an answer with who decided it', () => {
       const stored = answered((await documents.latestBody('proj-1', 'answers')) ?? '');
       expect(stored.get('which limit')).toBe('two');
       expect(stored.get('which name')).toBe('The planner decided: blue');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("writes a person's answer to the answers document and as one answered_questions entry, keeping an earlier answered line", async () => {
+    const { app, documents, answering } = await waiting(false);
+    try {
+      const run = (await app.get(RunRepository).findRun('proj-1')) as RunEntity;
+      await documents.putDocument(run, 'answers', 'question: which name\nanswer: blue\n');
+
+      await answering.answers('proj-1', ANSWERS, 'person');
+
+      expect([...answered((await documents.latestBody('proj-1', 'answers')) ?? '')]).toEqual([
+        ['which name', 'blue'],
+        ['which limit', 'The person answered: three'],
+      ]);
+      expect(readAnsweredQuestions((await documents.latestBody('proj-1', 'answered_questions')) ?? '')).toEqual([
+        {
+          asker: 'research',
+          decide: 'which limit',
+          answer: 'The person answered: three',
+          at: expect.any(String),
+        },
+      ]);
     } finally {
       await app.close();
     }

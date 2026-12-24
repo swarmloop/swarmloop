@@ -101,40 +101,84 @@ describe('QuestionHolds', () => {
   });
 });
 
+describe('QuestionHolds of a part', () => {
+  it('holds a question that has an answer with the epic planner, with no backlog', async () => {
+    const { db, runs, documents, holds, asking } = await setup();
+    try {
+      const epic = await runs.openWaiting('epic-1', '/target');
+      const part = await asking('sub-1', epic);
+      await documents.putDocument(part, 'answers', `question: ${QUESTION}\nanswer: sqlite\n`);
+      expect(await holds.ofBacklog(part)).toBe(false);
+      expect(await holds.facts(part)).toEqual({ needsAnswers: false, asksPlanner: true, epicPlanner: true });
+      expect((await holds.held(part)).map((item) => item.id)).toEqual([QUESTION]);
+    } finally {
+      await db.close();
+    }
+  });
+});
+
 describe('markHolders', () => {
   const open: FlowItem = { kind: 'question', id: QUESTION, label: QUESTION, answer: '' };
   const answered: FlowItem = { ...open, answer: 'sqlite' };
   const paste: FlowItem = { kind: 'paste', id: 'https://example.test/p', label: 'p', answer: '' };
 
   it('gives the planner the open question of a backlog run, and not an answered one or a paste', () => {
-    expect(markHolders([open, answered, paste], [], true)).toEqual([{ ...open, holder: 'planner' }, answered, paste]);
+    expect(markHolders([open, answered, paste], [], true, false)).toEqual([
+      { ...open, holder: 'planner' },
+      answered,
+      paste,
+    ]);
   });
 
   it('leaves every question with the person outside a backlog', () => {
-    expect(markHolders([open], [], false)).toEqual([open]);
+    expect(markHolders([open], [], false, false)).toEqual([open]);
   });
 
   it('marks a passed-on question with the planner line instead of a holder', () => {
     const passed = ARTIFACTS.passedOn.format([{ question: QUESTION, line: 'You choose.', at: 'now' }]);
     const documents = [{ kind: ARTIFACTS.passedOn.kind, body: passed }] as DocumentEntity[];
-    const [item] = markHolders([open], documents, true);
+    const [item] = markHolders([open], documents, true, false);
     expect(item.passedOn).toBe('You choose.');
     expect(item.holder).toBeUndefined();
     expect(item.parts?.sides).toEqual([{ who: 'backlog planner', text: 'You choose.' }]);
-    expect(holdFacts([item])).toEqual({ needsAnswers: true, asksPlanner: false });
+    expect(holdFacts([item], false)).toEqual({ needsAnswers: true, asksPlanner: false });
   });
 
   it('appends the planner line after the sides a question already has', () => {
     const passed = ARTIFACTS.passedOn.format([{ question: QUESTION, line: 'You choose.', at: 'now' }]);
     const documents = [{ kind: ARTIFACTS.passedOn.kind, body: passed }] as DocumentEntity[];
     const parts = { decide: 'd', sides: [{ who: 'run planner', text: 'no' }], full: '', askedAt: 't' };
-    const [item] = markHolders([{ ...open, parts }], documents, true);
+    const [item] = markHolders([{ ...open, parts }], documents, true, false);
     expect(item.parts?.sides.map((side) => side.who)).toEqual(['run planner', 'backlog planner']);
   });
 
+  it.each([true, false])('gives the planner every open question of a part, answered or not (backlog %s)', (backlog) => {
+    expect(markHolders([open, answered, paste], [], backlog, true)).toEqual([
+      { ...open, holder: 'planner' },
+      { ...answered, holder: 'planner' },
+      paste,
+    ]);
+  });
+
+  it('keeps a passed-on question of a part with the person', () => {
+    const passed = ARTIFACTS.passedOn.format([{ question: QUESTION, line: 'You choose.', at: 'now' }]);
+    const documents = [{ kind: ARTIFACTS.passedOn.kind, body: passed }] as DocumentEntity[];
+    const [item] = markHolders([open], documents, false, true);
+    expect(item.holder).toBeUndefined();
+    expect(holdFacts([item], true)).toEqual({ needsAnswers: true, asksPlanner: false, epicPlanner: true });
+  });
+
+  it('says a part with an answered held question asks its epic planner and never a person', () => {
+    const held = markHolders([answered], [], false, true);
+    expect(holdFacts(held, true)).toEqual({ needsAnswers: false, asksPlanner: true, epicPlanner: true });
+  });
+
   it('says what the marked items ask: the person for any item the planner does not hold', () => {
-    expect(holdFacts([{ ...open, holder: 'planner' }])).toEqual({ needsAnswers: false, asksPlanner: true });
-    expect(holdFacts([{ ...open, holder: 'planner' }, paste])).toEqual({ needsAnswers: true, asksPlanner: true });
-    expect(holdFacts([])).toEqual({ needsAnswers: false, asksPlanner: false });
+    expect(holdFacts([{ ...open, holder: 'planner' }], false)).toEqual({ needsAnswers: false, asksPlanner: true });
+    expect(holdFacts([{ ...open, holder: 'planner' }, paste], false)).toEqual({
+      needsAnswers: true,
+      asksPlanner: true,
+    });
+    expect(holdFacts([], false)).toEqual({ needsAnswers: false, asksPlanner: false });
   });
 });

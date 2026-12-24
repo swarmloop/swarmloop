@@ -3,6 +3,7 @@ import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { renderQuestions } from '../../steps/research/record';
+import { readAnsweredQuestions } from '../../steps/shared/questions/question-parts';
 import { SubtaskPlannerAnswer } from './planner-answer';
 
 describe('the parent finds what a subtask asks at plan and implement', () => {
@@ -29,10 +30,11 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
       markTaken: async (_key: string, keys: string[]) => void taken.push(...keys),
     };
     const resume = jest.fn().mockResolvedValue('accepted');
+    const written: Record<string, string> = {};
     const documents = {
-      latestBody: async (_key: string, kind: string) => stored[kind] ?? null,
+      latestBody: async (_key: string, kind: string) => written[kind] ?? stored[kind] ?? null,
       latestDocument: async (_key: string, kind: string) => (kind in stored ? { id: 7, body: stored[kind] } : null),
-      putDocument: async () => undefined,
+      putDocument: async (_run: RunEntity, kind: string, body: string) => void (written[kind] = body),
     };
     const submit = jest.fn().mockResolvedValue(undefined);
     const planner = new SubtaskPlannerAnswer(
@@ -41,7 +43,7 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
       { resume } as never,
       { chat, clock: new FakeClock() } as never,
     );
-    return { planner, appended, taken, resume, submit };
+    return { planner, appended, taken, resume, submit, written };
   }
 
   it("finds a plan's question in the questions of the run", async () => {
@@ -105,6 +107,29 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
     expect(appended).toMatchObject([{ kind: 'answer', from: 'implement', text: 'The planner decided: Use a cursor.' }]);
   });
 
+  it("records a planner's answer to a part's implement ask in the part's answers and answered questions", async () => {
+    const part = {
+      key: 'child',
+      status: 'waiting',
+      currentStep: 'implement',
+      taskId: 'a2',
+      parentRunId: 1,
+    } as RunEntity;
+    const { planner, written } = answerer({}, [escalation]);
+
+    await planner.deliver(part, 'The planner decided: Use a cursor.');
+
+    expect(written.answers).toBe('question: Which pagination?\nanswer: The planner decided: Use a cursor.\n');
+    expect(readAnsweredQuestions(written.answered_questions)).toEqual([
+      {
+        asker: 'subtask:a2',
+        decide: 'Which pagination?',
+        answer: 'The planner decided: Use a cursor.',
+        at: expect.any(String),
+      },
+    ]);
+  });
+
   it('keeps the answer recorded when the gate holds the start back for a stopped task', async () => {
     const run = { key: 'child', status: 'waiting', currentStep: 'implement' } as RunEntity;
     const { planner, appended, taken, resume } = answerer({}, [escalation]);
@@ -137,6 +162,51 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
     const run = { key: 'child', status: 'waiting', currentStep: 'implement' } as RunEntity;
     const question = { ...escalation, key: 'ask-1', kind: 'question' } as PlanChatEntry;
     expect(await answerer({}, [question]).planner.asking(run)).toBe(false);
+  });
+
+  describe("a part's refused escalation with its own planner's earlier answer", () => {
+    const run = { key: 'child', status: 'waiting', currentStep: 'implement' } as RunEntity;
+    const asked = (key: string, state: 'taken' | 'pending', at: string): PlanChatEntry => ({
+      key,
+      role: 'planner',
+      kind: 'question',
+      from: 'implement',
+      text: 'Which pagination?',
+      at,
+      state,
+    });
+    const earlier = [
+      asked('ask-0', 'taken', '2025-12-31T00:00:00.000Z'),
+      {
+        key: 'answer-ask-0',
+        role: 'planner',
+        kind: 'answer',
+        from: 'implement',
+        text: 'Cursor, as in the brief.',
+        at: '2025-12-31T00:00:10.000Z',
+        state: 'taken',
+      } as PlanChatEntry,
+      asked('ask-1', 'taken', '2025-12-31T23:59:00.000Z'),
+    ];
+
+    it("shows the epic's planner the earlier answer next to the question", async () => {
+      const { planner } = answerer({}, [...earlier, { ...escalation, at: '2026-01-01T00:00:00.000Z' }]);
+      const askAbout = jest.spyOn(planner, 'askAbout').mockResolvedValue({ decision: 'Use a cursor.' });
+
+      await planner.answer({} as never, run, { id: 'a' } as never, '');
+
+      const [, , questions] = askAbout.mock.calls[0];
+      expect(questions).toContain("Which pagination?\n\nThe planner's earlier answer: Cursor, as in the brief.");
+    });
+
+    it('keeps the questions the person is asked as the question alone', async () => {
+      const { planner, written } = answerer({}, [...earlier, escalation]);
+      jest.spyOn(planner, 'askAbout').mockResolvedValue({ escalate: 'Which one?' });
+
+      await planner.answer({} as never, run, { id: 'a' } as never, '');
+
+      expect(written[ARTIFACTS.questions.kind]).toBe(renderQuestions(['Which pagination?']));
+    });
   });
 
   describe('a part whose own planner answered', () => {

@@ -204,6 +204,22 @@ describe('PlannerChain', () => {
     }
   });
 
+  it("returns an answer recorded in the part's own record, matched on the question's own text", async () => {
+    const h = await setup();
+    try {
+      h.epicAnswers.push(null);
+      const record = [{ asker: 'subtask:a', decide: question.text, answer: 'Retry twice.', at: AT }];
+      await h.documents.putDocument(h.task, 'answered_questions', JSON.stringify(record));
+
+      const asked = await h.chain.askUp(h.task, question, 1);
+
+      expect(asked).toEqual({ asked: 'starter', level: 2, answer: 'Retry twice.' });
+      expect(h.sides).toHaveLength(0);
+    } finally {
+      await h.db.close();
+    }
+  });
+
   it('returns the answer the person gave before to a run of no parent, and puts no question', async () => {
     const h = await setup();
     try {

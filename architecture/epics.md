@@ -47,7 +47,16 @@ A part draws nothing for a page its epic has a picture of.
 
 **A part's failure.**
 A failure in a part of an epic is fixed or asked about, never left as a silent block.
-A part fixes its red check, also in the files of a sibling that is already merged into the epic, or asks through `needs`: an unfinished sibling it waits for, or a question that goes up to the epic's planner.
+A part fixes its red check, also in the files of a sibling that is already merged into the epic, or asks through `needs` for an unfinished sibling it waits for.
+A part's asks are its planner's: its question, a need that names no task, a hand-back and a pipeline failure that repeats on the same commit wait for the epic's planner, and reach a person only when that planner passes them on.
+Every open item of a part, answered or not, is held by the epic's planner (`markHolders`, `steps/shared/questions/question-holds.ts`), so a part reads "waiting for the epic's planner" and never `NEEDS_ANSWERS`.
+A failed job in a file that no task of the epic lists goes to the part.
+The part sends it up as a `question` that names the failed job and the file, and a CI failure that repeats on the same commit goes up the same way (`retryUnchangedPipeline`, `steps/implement/returns/pipeline-return.ts`).
+Its planner gives the part the file with a `changeTask` that only adds files, the one change a started task takes, and the file reaches the part as a revision of its plan.
+The part then fixes the cause of the failure in that file, never by loosening an assertion, raising a timeout or adding a retry.
+`outOfScope` names the files of the work a part leaves out, and never another task's work.
+An entry with a file that another task of the epic lists in the parent's `subtasks` is refused in the launch with "outOfScope: <file> is <task>'s; that work is <task>'s, leave it out", so it never becomes a wait.
+An entry whose files no task lists is a hand-back to the epic's planner.
 Only the escalations of a part's implement and implement-improve wait in the part's chat for the epic's planner.
 The chain closes the part's other escalations (plan, research, code review) as taken when it hands their questions up, so the epic's questions carry them and the part's own drive is not held by them.
 It never does an unfinished sibling's work, and the code reviewers hold the same line: they return a change to another task's file only when that task is not merged.
@@ -64,6 +73,7 @@ Its implement step is the **split pass**, which runs on every change and in this
 1. Commit the epic's own edits onto its branch.
    A conflict here goes to the epic's implement agent once every task is settled.
 2. Take the child runs' reports and questions, and answer them through the epic's planner (rule 8).
+   Each answer is kept in the part's one record of answers, and a later launch of the part that asks the same line is told that answer in the launch ([planners and the conversation](planners-and-the-conversation.md)).
    An answer may add, change or drop a task that has not started (defined above), or make a task wait for a sibling.
    An answer that tells a started part to wait (`waitFor`, in the epic planner's answer or in its answer through the planners' chain) stores the part's needs and starts no pass, also when it answers a need of the part that names no task; the part waits as in step 4.
 3. Turn the final review's partial or missing requirements into new tasks (gaps).

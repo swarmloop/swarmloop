@@ -12,13 +12,26 @@ import { replyEscalation } from '../../steps/shared/planning/reply-escalation';
 import { normalizedText } from '../../steps/shared/visits/visit-input';
 
 /**
- * The escalation of a question the door refused as the same input: the question, and the planner's answer to the same
- * question of the same step when it gave one before, so the person sees what was decided already.
+ * The escalation of a question the door refused as the same input: the asker's own question, and apart from it the
+ * planner's answer to the same question of the same step when it gave one before, so the person sees what was decided
+ * already. The question alone is what a person's answer is matched on.
  */
-export function refusedEscalation(entries: PlanChatEntry[], question: PlanChatEntry, at: string): PlanChatEntry {
-  const answer = earlierAnswer(entries, question);
-  const text = answer ? `${question.text}\n\nThe planner's earlier answer: ${answer}` : question.text;
-  return replyEscalation(text, question, at)!;
+export function refusedEscalation(
+  entries: PlanChatEntry[],
+  question: PlanChatEntry,
+  at: string,
+): { escalation: PlanChatEntry; earlierAnswer: string | null } {
+  return { escalation: replyEscalation(question.text, question, at)!, earlierAnswer: earlierAnswer(entries, question) };
+}
+
+/**
+ * What the next planner up reads of a part's escalation: its question, and the earlier answer of the part's planner to
+ * the same question when there is one. Only for reading: what is matched and stored stays the question alone.
+ */
+export function readWithEarlierAnswer(entries: PlanChatEntry[], escalation: PlanChatEntry): string {
+  const asked = entries.find((entry) => entry.key === escalation.key.slice('escalate-'.length));
+  const answer = asked ? earlierAnswer(entries, asked) : null;
+  return answer ? `${escalation.text}\n\nThe planner's earlier answer: ${answer}` : escalation.text;
 }
 
 /** The latest answer the planner gave to the same question of the same step, or null. */
@@ -58,21 +71,28 @@ export async function isAsked(
 /**
  * Puts the escalated question into the run's `questions` document with its parts, so the run waits for the person.
  * A question the person answered before is not put again: the stored answer is returned and nothing is written.
+ * The planner's `earlier` answer, when it has one, goes next to the question as the planner's side; it is not matched on.
  */
 export async function escalateToPerson(
   documents: DocumentRepository,
   run: RunEntity,
   escalation: PlanChatEntry,
   approval?: 'person' | 'planner',
+  earlier?: string | null,
 ): Promise<PersonAsk> {
   const ask = {
     question: escalationLine(escalation),
-    parts: askedParts(escalation.text, escalation.at, {
-      asker: escalation.from,
-      entry: escalation.key,
-      ...(escalation.attachments ? { attachments: escalation.attachments } : {}),
-      ...(approval ? { approval } : {}),
-    }),
+    parts: askedParts(
+      escalation.text,
+      escalation.at,
+      {
+        asker: escalation.from,
+        entry: escalation.key,
+        ...(escalation.attachments ? { attachments: escalation.attachments } : {}),
+        ...(approval ? { approval } : {}),
+      },
+      earlier ? [{ who: 'planner', text: earlier }] : [],
+    ),
   };
   const held = {
     lines: await openLines(documents, run),
@@ -89,14 +109,21 @@ export async function escalateToPerson(
 
 /**
  * Releases the run that waits for an escalated question. The run waits for the person, except that a question of a
- * backlog's run which the backlog's planner has not passed on keeps the run waiting for the planner.
+ * backlog's run which the backlog's planner has not passed on keeps the run waiting for the planner, and one of a part
+ * keeps it waiting for the epic's planner.
  */
 export async function releaseAsked(runs: RunRepository, holds: QuestionHolds | undefined, key: string): Promise<void> {
   const fresh = await runs.findRun(key);
   if (fresh?.status !== 'waiting') return;
   const found = holds ? await holds.facts(fresh) : null;
   const known = found && (found.needsAnswers || found.asksPlanner);
-  const facts = known ? { needsAnswers: found.needsAnswers, asksPlanner: found.asksPlanner } : { needsAnswers: true };
+  const facts = known
+    ? {
+        needsAnswers: found.needsAnswers,
+        asksPlanner: found.asksPlanner,
+        ...(found.epicPlanner ? { epicPlanner: true } : {}),
+      }
+    : { needsAnswers: true };
   await runs.release(fresh, { status: 'waiting', facts });
 }
 
