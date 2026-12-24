@@ -18,19 +18,21 @@ describe('environmentNote', () => {
     expect(note).toContain('run the setup again: `npm ci`');
   });
 
-  it('tells implement-improve that the checks already ran and the server gate comes after it', () => {
+  it('lists the checks as the checks step own work, left to it except a check that came back red', () => {
     const note = environmentNote(record);
-    expect(note).toContain('The checks step runs these after your turn:\n- `npm test`\n- `npm run lint`');
+    expect(note).toContain(
+      'The checks step runs these right after your turn, so leave them to it, except a check that came back red:\n- `npm test`\n- `npm run lint`',
+    );
   });
 
-  it('keeps the implement note except for the server sentence', () => {
+  it('says that the server runs every declared check after the implement-improve pass', () => {
     const note = environmentNote(record);
     expect(note).toContain(
       'The server runs every declared check after the implement-improve pass, before code review;',
     );
   });
 
-  it('asks the agent to find the checks when the repository names none', () => {
+  it('says that the checks step runs none when the repository names none', () => {
     expect(environmentNote({ ...record, config: { ...record.config, checks: [] } })).toContain(
       'The repository names no checks, so the checks step runs none; CI on the pushed branch is the first full check.',
     );
@@ -70,6 +72,39 @@ describe('environmentNote with the registries kept to the setup', () => {
     expect(note).toContain('package registries are not reachable');
     expect(note).not.toContain('run the setup again');
     expect(note).not.toContain('Package registries are reachable');
+  });
+});
+
+describe('environmentNote does not invite the agent to run checks', () => {
+  const capability = {
+    registries:
+      "The project's toolchain and its package manager are ready. Package registries are reachable, so you can add or update a dependency;",
+    setup:
+      "The project's toolchain is ready: the setup installed the dependencies; package registries are not reachable,",
+  };
+  const withChecks = (network: 'registries' | 'setup', checks: string[]): EnvironmentRecord => ({
+    ...record,
+    config: { ...record.config, network, checks },
+  });
+
+  it.each(['registries', 'setup'] as const)(
+    'says what the container can do, with %s, with checks and with none',
+    (network) => {
+      for (const checks of [['npm test', 'npm run lint'], []]) {
+        const note = environmentNote(withChecks(network, checks));
+        expect(note).toContain(capability[network]);
+        expect(note).toContain('In the summary, name the tests you ran and their result.');
+        for (const phrase of ['You may run any command', 'build, lint, type check', 'name the checks you ran']) {
+          expect(note).not.toContain(phrase);
+        }
+      }
+    },
+  );
+
+  it.each(['registries', 'setup'] as const)('leaves the checks to the checks step, with %s', (network) => {
+    const note = environmentNote(withChecks(network, ['npm test', 'npm run lint']));
+    expect(note).toContain('leave them to it, except a check that came back red:\n- `npm test`\n- `npm run lint`');
+    expect(environmentNote(withChecks(network, []))).toContain('so the checks step runs none');
   });
 });
 

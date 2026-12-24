@@ -82,6 +82,14 @@ describe('settings loading', () => {
     expect(settings.sources).toMatchObject({ MAX_RETURNS: '.env', MAX_LAUNCHES: 'environment', SPLIT: 'default' });
   });
 
+  it('ships 90 minutes for one implement launch and lets an own .env value win', async () => {
+    expect(readSettings(file, {}).values.IMPLEMENT_TIMEOUT_MS).toBe('5400000');
+    await writeFile(file, 'IMPLEMENT_TIMEOUT_MS=600000\n');
+    const settings = readSettings(file, {});
+    expect(settings.values.IMPLEMENT_TIMEOUT_MS).toBe('600000');
+    expect(settings.sources).toMatchObject({ IMPLEMENT_TIMEOUT_MS: '.env' });
+  });
+
   it('attributes a launch value equal to the file value to the file, as when Compose hands the file over', async () => {
     await writeFile(file, 'MAX_RETURNS=7\nMAX_LAUNCHES=8\nSPLIT=off\n');
     const settings = readSettings(file, { MAX_RETURNS: '7', MAX_LAUNCHES: '9', EPIC_EFFORT: 'high' });

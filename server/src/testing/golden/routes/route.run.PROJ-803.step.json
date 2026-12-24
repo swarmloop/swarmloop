@@ -9,7 +9,7 @@
       "runtime": "claude",
       "session": "resume",
       "tier": "main",
-      "timeLimitMs": 1800000,
+      "timeLimitMs": 5400000,
       "tools": "write"
     },
     "kind": "agent",

@@ -57,7 +57,7 @@ describe('implement-improve step', () => {
     expect(input.tools).toBe('write');
     expect(input.mode).toBe('agent');
     expect(input.model).toBe('grok-4.7');
-    expect(input.timeLimitMs).toBe(30 * 60 * 1000);
+    expect(input.timeLimitMs).toBe(90 * 60 * 1000);
     expect(input.mounts.map((mount) => mount.containerPath)).toEqual(['/work/billing-api']);
     expect(input.allowHosts).toContain('registry.npmjs.org');
     expect(input.prompt).toContain('"decision": "approve"');

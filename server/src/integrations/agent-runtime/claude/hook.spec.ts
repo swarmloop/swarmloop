@@ -53,4 +53,12 @@ describe('deny-background hook', () => {
     const settings = JSON.parse(files.find((file) => file.path === '.claude/settings.json')?.content ?? '{}');
     expect(settings.attribution).toEqual({ commit: '', pr: '' });
   });
+
+  it('gives the shell tool a 10 minute default timeout beside the hook and the attribution in the CLI home', () => {
+    const files = new ClaudeRuntime().homeFiles();
+    const settings = JSON.parse(files.find((file) => file.path === '.claude/settings.json')?.content ?? '{}');
+    expect(settings.env).toEqual({ BASH_DEFAULT_TIMEOUT_MS: '600000' });
+    expect(settings.hooks.PreToolUse).toHaveLength(1);
+    expect(settings.attribution).toEqual({ commit: '', pr: '' });
+  });
 });
