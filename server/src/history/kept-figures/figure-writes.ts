@@ -2,6 +2,7 @@ import type { EntityManager } from 'typeorm';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { rows, write } from '../database/raw-query';
 import { readLoopDetail } from '../visits/loop-detail';
+import { noteQuarter } from './quarter-commits';
 
 /** A count by raw key. */
 export type Counts = Record<string, number>;
@@ -190,6 +191,7 @@ export async function addToQuarter(
     numbers: picked<string, number>(figures, QUARTER_NUMBERS),
     counts: picked<string, Counts>(figures, QUARTER_COUNTS),
   });
+  noteQuarter(manager, quarterOf(at));
 }
 
 /** The update that keeps the larger of the kept priciest epic and the one an insert carries. */

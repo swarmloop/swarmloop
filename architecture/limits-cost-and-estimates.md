@@ -39,12 +39,16 @@ The backlog page, Done lately, the run list and the estimate read these figures 
 The estimate's table reads the newest finished runs of each kind once, at the first read, and then moves by each change of a done run the wait log sees: it takes the run into its kind's window, or out when it no longer counts, and never reads the database again.
 The step numbers are worked out again only when a run enters or leaves a window, and then the keeper works out the estimate of every run it follows again.
 The statistics read only kept numbers, through `FigureReads`: the quarter rows of their range, the runs' own rows (one row per run, for the runs, their medians and their lists) and the server stall rows.
+`FigureReads` holds each ended local day of a viewer's offset as its quarter rows summed by split: a copy of `figure_quarters` for each database connection.
+It reads the database only for today and the days it does not hold.
+The commit of any transaction that adds to a quarter drops every held day with that quarter in it, in every offset held, and not before.
+A restart reads the days again, and one day by the hour is read as before.
 The rule that cuts the quarter rows into local buckets is `server/src/api/stats/counting.ts`.
 A step's spend counts when the step finishes; a turn's when its last launch ended (`backlog_turns.finished_at`, set where the turn's row is saved, and the turn's creation time for a turn saved before it); a merge when the run is done with a merged outcome; a return when it is recorded, whichever run it is of (a loop row of a step: the watches, the stall and the history line of an automatic rebase, which relaunches the run through no fault of its own work, are none; a rebase wrote its history line under the counter of a pipeline return until f131 (#821), and the rows of that kind stored before then, told apart by their reason `merge conflict: automatic rebase`, were given the rebase counter by a migration).
 A task's time is the time its agents worked (its run's active time) and an epic's runs from its start to its done time, each defined once in `server/src/api/stats/units.ts`; every time, median and hour of a task or an epic on the Overview and in Stats is taken from there, and a median counts only times above 0.
 Every bucket is a local hour or day of the viewer, and a range's totals are the sum of its buckets.
 A turn is in every spend total and in each split of it (under `Backlog planner` by step, with its own model, effort and agent), and in no task's or epic's cost, median or average.
-The Overview's answer reads only kept numbers: the quarter rows of its range for the viewer's offset, `figure_totals` and one row per run, and nothing is kept in memory.
+The Overview's answer reads only kept numbers: the quarter rows of its range for the viewer's offset, `figure_totals` and one row per run, and keeps only the held days of `FigureReads` in memory.
 The backlogs, their milestones, the latest main events and the latest merge of each backlog (a task of no milestone included) are read in one statement each.
 The tasks of the backlogs, in a milestone or not, are read in one statement, the tasks of the active milestones in one more with the stored estimates of their runs, from which the one milestone estimate is worked out, and the cached readiness report is taken.
 Its all-time figures (the first-try share of all time, what an epic costs in tasks, the priciest epic) come from the totals of `all` and the runs' own rows when asked, and the medians from the runs' rows.
