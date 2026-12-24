@@ -182,8 +182,8 @@ async function readPostgres(dataSource: DataSource): Promise<Schema> {
   };
 }
 
-/** The tables the kept-figures migration adds: no SQLite table of them exists. */
-const KEPT_TABLES = ['chat_spend', 'figure_quarters', 'figure_totals'];
+/** The tables the kept-figures and checks-report migrations add: no SQLite table of them exists. */
+const KEPT_TABLES = ['chat_spend', 'figure_quarters', 'figure_totals', 'ci_jobs', 'checks_reports', 'checks_baselines'];
 
 function withoutKeptTables(schema: Schema): Schema {
   const own = (name: string): boolean =>
@@ -226,8 +226,13 @@ describe('the PostgreSQL initial schema', () => {
       'backlog_turns.placed_usd',
       'backlogs.changed_at',
       'backlogs.last_message_at',
+      'check_commands.browser_cores',
+      'check_commands.cores',
+      'check_commands.queued_at',
       'commands.seq',
       'runs.active_parts',
+      'runs.checks_ms',
+      'runs.ci_ms',
       'runs.eta',
       'runs.requirements_met',
       'runs.requirements_total',
@@ -237,6 +242,7 @@ describe('the PostgreSQL initial schema', () => {
       'runs.subtasks_returns',
       'runs.subtasks_tokens',
       'runs.subtasks_usd',
+      'runs.tunes_checks',
     ]);
     expect(missing).toEqual([]);
   });
