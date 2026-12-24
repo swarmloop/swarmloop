@@ -1,4 +1,4 @@
-import { BUSY_LIMIT_MS, waitWithinLimit, type WaitingPage } from './busy-marks';
+import { limitSeconds, waitWithinLimit, type WaitingPage } from './busy-marks';
 import { atSize, type PageSize } from './page-size';
 import type { WaitBudget } from './wait-budget';
 
@@ -28,7 +28,7 @@ export function layoutFailure(page: WaitingPage, size?: PageSize, budget?: WaitB
   return waitWithinLimit(
     page,
     landmarksStill,
-    `the page's layout still moves after ${BUSY_LIMIT_MS / 1000} s${atSize(size)}`,
+    `the page's layout still moves after ${limitSeconds(budget)}${atSize(size)}`,
     budget,
   );
 }

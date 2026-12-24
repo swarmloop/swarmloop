@@ -1,7 +1,15 @@
 import type { BrowserContext, Page, Response } from '@playwright/test';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkerReady } from './phase-lines.spec-helpers';
-import { gotoAtSize, sizingAfterNavigation, sizingBeforeNavigation, startWorker } from './worker-start.spec-helpers';
+import {
+  gotoAtSize,
+  sizingAfterNavigation,
+  sizingBeforeNavigation,
+  stageLimitMs,
+  stageWithin,
+  START_MARGIN_MS,
+  startWorker,
+} from './worker-start.spec-helpers';
 import type { WorkerTargets } from './worker-targets.spec-helpers';
 
 interface Deferred<T> {
@@ -20,16 +28,19 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve, reject };
 }
 
-function answerOf(responseEnd: number): Response {
+function answerOf(responseEnd: number, finishes = true): Response {
   return {
     url: () => 'http://x/swarmloop-api/overview',
     request: () => ({ timing: () => ({ responseEnd }) }),
-    finished: () => Promise.resolve(null),
+    finished: () => (finishes ? Promise.resolve(null) : new Promise<null>(() => undefined)),
   } as unknown as Response;
 }
 
-/** Targets whose one context opens a popup window; the app's first document and first API answer are driven by the test. */
-function fakeTargets(): {
+/**
+ * Targets whose one context opens a popup window; the app's first document and first API answer are driven by the test.
+ * With `windowCloses: false` the window's close never answers.
+ */
+function fakeTargets({ windowCloses = true }: { windowCloses?: boolean } = {}): {
   targets: Pick<WorkerTargets, 'newContext'>;
   options: unknown[];
   closed: string[];
@@ -63,7 +74,7 @@ function fakeTargets(): {
     },
     close: () => {
       closed.push('window');
-      return Promise.resolve();
+      return windowCloses ? Promise.resolve() : new Promise<void>(() => undefined);
     },
   } as unknown as Page;
   const opener = {
@@ -161,6 +172,130 @@ describe('startWorker', () => {
     expect(ready.firstAnswerMs).toBeUndefined();
     expect(ready.firstApiAnswerMs).toBeUndefined();
     expect(fake.closed).toEqual(['opener', 'window to a blank page', 'window']);
+  });
+});
+
+describe('startWorker within its timer', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('names the window close when it never answers, with the stages before it, before the timer', async () => {
+    const fake = fakeTargets({ windowCloses: false });
+    fake.document.resolve(answerOf(1));
+    fake.api.resolve(answerOf(2));
+    const started = startWorker(fake.targets, undefined, TIMER_MS);
+    await vi.advanceTimersByTimeAsync(TIMER_MS - START_MARGIN_MS);
+    const ready = await started;
+    expect(ready.stalled).toEqual({ stage: 'window close', limitMs: TIMER_MS - START_MARGIN_MS });
+    expect(ready.contextMs).toBeDefined();
+    expect(ready.windowMs).toBeDefined();
+    expect(ready.firstApiAnswerMs).toBe(2);
+    expect(performance.now()).toBeLessThan(TIMER_MS);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('names the context when it never opens, and goes no further', async () => {
+    const fake = fakeTargets();
+    const targets = { newContext: () => new Promise<BrowserContext>(() => undefined) };
+    const started = startWorker(targets, undefined, TIMER_MS);
+    await vi.advanceTimersByTimeAsync(TIMER_MS - START_MARGIN_MS);
+    expect(await started).toEqual({ stalled: { stage: 'context', limitMs: TIMER_MS - START_MARGIN_MS } });
+    expect(fake.closed).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('counts the stages after the first against what the earlier ones left', async () => {
+    const fake = fakeTargets({ windowCloses: false });
+    fake.document.resolve(answerOf(1));
+    fake.api.resolve(answerOf(2));
+    const opens = deferred<void>();
+    const targets = {
+      newContext: async (options: unknown) => {
+        await opens.promise;
+        return fake.targets.newContext(options as never);
+      },
+    };
+    const started = startWorker(targets, undefined, TIMER_MS);
+    await vi.advanceTimersByTimeAsync(10_000);
+    opens.resolve();
+    await vi.advanceTimersByTimeAsync(TIMER_MS - START_MARGIN_MS - 10_000);
+    expect((await started).stalled).toEqual({ stage: 'window close', limitMs: TIMER_MS - START_MARGIN_MS - 10_000 });
+  });
+
+  it('puts no limit on a stage when the start has no timer, as with --timeout 0', async () => {
+    const fake = fakeTargets();
+    fake.document.resolve(answerOf(1));
+    fake.api.resolve(answerOf(2));
+    const opens = deferred<void>();
+    const targets = {
+      newContext: async (options: unknown) => {
+        await opens.promise;
+        return fake.targets.newContext(options as never);
+      },
+    };
+    const started = startWorker(targets, undefined, 0);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    opens.resolve();
+    const ready = await started;
+    expect(ready.stalled).toBeUndefined();
+    expect(ready.contextMs).toBeGreaterThanOrEqual(10 * 60_000);
+    expect(stageLimitMs(0, 5_000)).toBe(Infinity);
+    expect(stageLimitMs(TIMER_MS, 5_000)).toBe(TIMER_MS - START_MARGIN_MS - 5_000);
+  });
+
+  it('counts an API answer that never finishes as a load that gave up, and still finishes the start', async () => {
+    const fake = fakeTargets();
+    fake.document.resolve(answerOf(1));
+    fake.api.resolve(answerOf(2, false));
+    const started = startWorker(fake.targets, undefined, TIMER_MS);
+    await vi.advanceTimersByTimeAsync(TIMER_MS - TIMER_MS / 5);
+    const ready = await started;
+    expect(ready.stalled).toBeUndefined();
+    expect(ready.loadMs).toBeUndefined();
+    expect(ready.firstApiAnswerMs).toBeUndefined();
+    expect(fake.closed).toEqual(['opener', 'window to a blank page', 'window']);
+  });
+});
+
+describe('stageWithin', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('gives the result of a stage that finishes, and leaves no timer behind', async () => {
+    const outcome = await stageWithin('stage', () => Promise.resolve('done'), 1_000);
+    expect(outcome).toEqual({ result: 'done', ms: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('closes a result that arrives after its stage was given up on', async () => {
+    const late = deferred<{ close: () => Promise<void> }>();
+    let closed = false;
+    const staged = stageWithin('window', () => late.promise, 100);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await staged).toEqual({ stalled: { stage: 'window', limitMs: 100 } });
+    late.resolve({
+      close: () => {
+        closed = true;
+        return Promise.resolve();
+      },
+    });
+    await settle();
+    expect(closed).toBe(true);
+  });
+
+  it('gives the error of a stage that fails, not a stall', async () => {
+    await expect(stageWithin('stage', () => Promise.reject(new Error('boom')), 1_000)).rejects.toThrow('boom');
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
