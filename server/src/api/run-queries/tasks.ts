@@ -1,7 +1,7 @@
 import type { Clock } from '../../core/clock';
 import type { FlowView, RunSummary, TaskEntry } from '../../contract/api';
 import type { LiveChange } from '../../live/change';
-import type { DocumentEntity, RunEntity } from '../../history/entities';
+import type { DocumentEntity } from '../../history/entities';
 import type { RunRow } from '../../history/runs/reads/listed-runs';
 import type { CommandRepository } from '../../history/commands/command.repository';
 import type { DocumentRepository } from '../../history/documents/document.repository';
@@ -33,7 +33,7 @@ export async function tasksAndEta(
   sources: TaskSources,
   run: RunRow,
   documents: DocumentEntity[],
-  children: RunEntity[],
+  children: RunRow[],
 ): Promise<Pick<FlowView, 'tasks' | 'taskLine' | 'mergeQueue' | 'eta'>> {
   const runs = await taskRuns(sources.visits, children, documents, sources.pipeline, {
     documents: sources.documents,

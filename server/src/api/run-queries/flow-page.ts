@@ -12,7 +12,7 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { EventRepository } from '../../history/documents/event.repository';
 import type { FlowRepository } from '../../history/documents/flow.repository';
 import type { StepEventLog } from '../../history/documents/step-event.log';
-import type { DocumentEntity, FlowEntity, LoopEventEntity, RunEntity, StepStatEntity } from '../../history/entities';
+import type { DocumentEntity, FlowEntity, LoopEventEntity, StepStatEntity } from '../../history/entities';
 import type { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { ListedRun, RunRow } from '../../history/runs/reads/listed-runs';
@@ -129,8 +129,8 @@ export class PageReads {
     return this.once('loops', () => this.sources.events.listLoops(this.run.id));
   }
 
-  children(): Promise<RunEntity[]> {
-    return this.once('children', () => this.sources.runs.childRuns(this.run));
+  children(): Promise<ListedRun[]> {
+    return this.once('children', () => this.sources.runs.listedChildRuns(this.run));
   }
 
   checkCommands(): Promise<CheckCommandView[]> {

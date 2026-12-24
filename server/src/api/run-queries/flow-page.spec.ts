@@ -84,6 +84,26 @@ describe('the run page files', () => {
     }
   });
 
+  it('reads the subtasks of an epic page without their briefs, and still totals the epic over them', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-flow-page-parts-'));
+    const app = await seededBoot(root);
+    try {
+      const runs = app.get(RunRepository);
+      const epic = await runs.openWaiting('proj-epic', '/target');
+      const part = await runs.openSubtask('proj-epic-a', epic.id, 'a');
+      const prompt = `Part brief\n${'More about the part. '.repeat(100)}\nTAIL-MARKER`;
+      await app.get(DataSource).query(`UPDATE runs SET prompt = $1 WHERE id = $2`, [prompt, part.id]);
+
+      const read = await meterDatabase(app.get(DataSource)).measure(() => app.get(RunQueriesService).flow('proj-epic'));
+
+      expect(read.result.epic).toBeDefined();
+      expect(read.strings.filter((text) => text.includes('TAIL-MARKER'))).toEqual([]);
+    } finally {
+      await app.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('names and titles a run as its whole prompt would, without reading the prompt past its brief head', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-flow-page-name-'));
     const app = await seededBoot(root);
