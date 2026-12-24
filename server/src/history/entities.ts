@@ -268,7 +268,7 @@ export class CheckCommandEntity {
   @Column({ type: 'integer', nullable: true })
   cores!: number | null;
 
-  /** The cores held for the command's browser; null for a command that runs none and on rows from before. */
+  /** The cores held for the command's browser: 0 for a command that runs none, null on rows from before the figure. */
   @Column({ name: 'browser_cores', type: 'integer', nullable: true })
   browserCores!: number | null;
 }

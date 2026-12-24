@@ -29,19 +29,34 @@ export class RendererCores {
     const cores = held.size > 0 ? [...held] : Array.from({ length: cpus ?? 0 }, (_, core) => core);
     if (!this.host || cores.length === 0) return;
     try {
-      const id = await this.rendererId(this.host);
+      const id = (await this.renderer(this.host))?.id;
       if (id) await this.docker()(['update', '--cpuset-cpus', coreListText({ cores }), id]);
     } catch (error) {
       this.logger.warn(`the renderer's cores were not set: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
-  private async rendererId(host: string): Promise<string | undefined> {
+  /**
+   * The name of the renderer container, the one `docker stats` lists, or undefined when no host is set or the server runs
+   * outside compose. Never rejects.
+   */
+  async container(): Promise<string | undefined> {
+    if (!this.host) return undefined;
+    try {
+      return (await this.renderer(this.host))?.name;
+    } catch (error) {
+      this.logger.warn(`the renderer was not found: ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    }
+  }
+
+  private async renderer(host: string): Promise<{ id: string; name: string | undefined } | undefined> {
     // A server outside compose has no render network: there is no renderer to set.
     const containers = await networkContainers(this.docker(), RENDER_NETWORK);
     if (!containers) return undefined;
-    return Object.entries(containers).find(
+    const found = Object.entries(containers).find(
       ([, item]) => item.IPv4Address?.startsWith(`${host}/`) || item.Name === host,
-    )?.[0];
+    );
+    return found ? { id: found[0], name: found[1].Name } : undefined;
   }
 }
