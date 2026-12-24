@@ -9,6 +9,7 @@ import {
   limitKey,
   negated,
   returnFigures,
+  returnKindOf,
   runScope,
   type Counts,
   type QuarterFigures,
@@ -28,13 +29,13 @@ export async function takeBackRun(manager: EntityManager, runId: number): Promis
   const { backlogId, milestoneId, scopes } = await runScope(manager, runId);
   const split: QuarterSplit = { backlogId, milestoneId, step: '', runtime: '', model: '', effort: '' };
   const activeMs = await takeBackVisits(manager, run, split);
-  const returns = await takeBackReturns(manager, run, split);
+  const { returns, kinds } = await takeBackReturns(manager, run, split);
   const people = await personMoments(manager, [runId]);
   for (const { at } of people) await takeBackQuarter(manager, at, split, { personMessages: 1 });
   await addToTotals(
     manager,
     scopes,
-    negated({ taskUsd: run.spentUsd, tokens: run.tokens, activeMs, personMessages: people.length, returns }),
+    negated({ taskUsd: run.spentUsd, tokens: run.tokens, activeMs, personMessages: people.length, returns, kinds }),
   );
   await takeBackChildOutcome(manager, run);
   if (run.parentRunId !== null) {
@@ -94,13 +95,20 @@ async function takeBackVisits(manager: EntityManager, run: RunEntity, split: Qua
   return total;
 }
 
-/** Takes each return off the quarter row of its record; gives the returns of the run by counter. */
-async function takeBackReturns(manager: EntityManager, run: RunEntity, split: QuarterSplit): Promise<Counts> {
+/** Takes each return off the quarter row of its record; gives the returns of the run by counter and by kind. */
+async function takeBackReturns(
+  manager: EntityManager,
+  run: RunEntity,
+  split: QuarterSplit,
+): Promise<{ returns: Counts; kinds: Counts }> {
   const loops = await manager.getRepository(LoopEventEntity).find({ where: { runId: run.id }, order: { id: 'ASC' } });
-  const counts: Counts = {};
+  const returns: Counts = {};
+  const kinds: Counts = {};
   for (const loop of loops.filter(isReturn)) {
-    counts[loop.counter] = (counts[loop.counter] ?? 0) + 1;
+    returns[loop.counter] = (returns[loop.counter] ?? 0) + 1;
+    const kind = returnKindOf(loop);
+    kinds[kind] = (kinds[kind] ?? 0) + 1;
     await takeBackQuarter(manager, loop.createdAt, split, returnFigures(loop));
   }
-  return counts;
+  return { returns, kinds };
 }
