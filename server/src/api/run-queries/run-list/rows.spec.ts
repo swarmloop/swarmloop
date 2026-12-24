@@ -20,6 +20,10 @@ import { LiveWatches } from '../../../live/watch-registry';
 import type { LiveChange } from '../../../live/change';
 import { CommandService } from '../../../pipeline/commands/command.service';
 import { REASON } from '../../../contract/states/run-state';
+import type { RunSummary } from '../../../contract/api';
+import { SUBTASKS_KIND } from '../../../contract/steps/subtask';
+import { etaAfter } from '../../../eta/run-eta';
+import { RunEtaStore } from '../../../history/kept-figures/run-eta.store';
 import { writeRunState } from '../../../history/run-state';
 import { visit } from '../../../testing/runs.spec-helpers';
 import { pageOf } from './page';
@@ -113,6 +117,84 @@ describe('RunListRows', () => {
       expect(row?.name).toBe('Ship the long brief');
       expect(row?.title).toBe('Ship the long brief');
     }));
+
+  describe('read', () => {
+    const rowOf = (view: { runs: RunSummary[] }, key: string) => view.runs.find((row) => row.key === key);
+    const taskNotes = (note: string) =>
+      JSON.stringify([
+        { id: 'a', title: 'A', description: '', depends: [], files: [], proof: [], note },
+        { id: 'b', title: 'B', description: '', depends: [], files: [], proof: [] },
+      ]);
+
+    it('gives the same rows again when nothing changed, and keeps the row of an ended run as it was', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        const first = (await rows.read()).view;
+        const second = (await rows.read()).view;
+        expect(second).toEqual(first);
+        expect(second).toEqual(await freshView(app));
+        expect(rowOf(second, SEEDED.done)).toBe(rowOf(first, SEEDED.done));
+      }));
+
+    it('moves the estimate and the epic sum of open runs with the clock, as a fresh build does', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const open = await runOf(app, SEEDED.open);
+        writeRunState(open, { status: 'running', currentStep: 'implement' });
+        await storeRun(app.get(RunRepository), open);
+        const plain = await runOf(app, SEEDED.plain);
+        writeRunState(plain, { status: 'running', currentStep: 'implement' });
+        await storeRun(app.get(RunRepository), plain);
+        // After the runs were created, so that an epic's wall clock is not cut to zero.
+        const start = Date.parse('2027-01-01T00:00:00Z');
+        jest.spyOn(Date, 'now').mockReturnValue(start);
+        await app.get(RunEtaStore).keep(plain, etaAfter(20 * 60_000, new Date(start).toISOString()));
+        const rows = app.get(RunListRows);
+        const before = (await rows.read()).view;
+
+        jest.spyOn(Date, 'now').mockReturnValue(start + 5 * 60_000);
+        const after = (await rows.read()).view;
+
+        expect(rowOf(after, SEEDED.plain)?.eta?.leftMs).not.toBe(rowOf(before, SEEDED.plain)?.eta?.leftMs);
+        expect(rowOf(after, SEEDED.parent)?.epic?.durationMs).not.toBe(rowOf(before, SEEDED.parent)?.epic?.durationMs);
+        expect(after).toEqual(await freshView(app));
+        expect(rowOf(after, SEEDED.done)).toBe(rowOf(before, SEEDED.done));
+      }));
+
+    it('builds an ended subtask again when the plan of its parent changes', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        const before = (await rows.read()).view;
+        const parent = await runOf(app, SEEDED.parent);
+        await app.get(DocumentRepository).putDocument(parent, SUBTASKS_KIND, taskNotes('waits for the review'));
+        const after = (await rows.read()).view;
+        expect(rowOf(before, SEEDED.done)?.mergeWait).toBe('waits for b');
+        expect(rowOf(after, SEEDED.done)?.mergeWait).toBe('waits for the review');
+        expect(after).toEqual(await freshView(app));
+      }));
+
+    it('gives a run the pipeline now holds the row of a fresh build', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        const before = (await rows.read()).view;
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => (release = resolve));
+        const commands = app.get(CommandService);
+        commands.register('answer', () => held.then(() => null));
+        await commands.accept('answer', SEEDED.plain, {});
+        try {
+          const claimed = (await rows.read()).view;
+          expect(rowOf(claimed, SEEDED.plain)).toEqual(rowOf(await freshView(app), SEEDED.plain));
+          expect(rowOf(claimed, SEEDED.plain)).not.toEqual(rowOf(before, SEEDED.plain));
+        } finally {
+          release();
+        }
+        await backgroundWork.settled();
+      }));
+  });
 
   describe('update', () => {
     /** One changed subtask of a list of `total` runs: what its update reads and returns, and the statements it runs. */
