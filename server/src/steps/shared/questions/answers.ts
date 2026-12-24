@@ -1,6 +1,7 @@
 import type { AnswerSource } from '../../../contract/api';
 import { legacyQuestions } from '../../../agent-result/legacy/research';
 import { renderQuestions } from '../../research/record';
+import type { AnsweredQuestion } from './question-parts';
 
 /** A stored result that may have asked: the questions it rendered into the `questions` document. */
 interface Asked {
@@ -54,6 +55,11 @@ export function readAnswerHead(stored: string): { source: AnswerSource; body: st
     if (stored.startsWith(ANSWER_HEADS[source])) return { source, body: stored.slice(ANSWER_HEADS[source].length) };
   }
   return null;
+}
+
+/** The answers of the record that a planner did not give: a person is asked again for a question that only a planner answered. */
+export function answersOfPeople(record: AnsweredQuestion[]): AnsweredQuestion[] {
+  return record.filter((item) => readAnswerHead(item.answer)?.source !== 'planner');
 }
 
 /** The `answers` document body for these `[question, answer]` pairs, one block per pair. */
