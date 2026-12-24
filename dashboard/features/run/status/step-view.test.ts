@@ -249,15 +249,44 @@ describe('withLog', () => {
     });
     const view = { step: 'implement', checks: [], ...recorded, visits: [current] };
 
-    assert.equal(withLog(view, 'still going', [{ at: 't', cpu: 2, memory: 10, source: 'agent' }]), view);
+    const next = withLog(view, 'still going', [{ at: 't', cpu: 2, memory: 10, source: 'agent' }]);
+
+    assert.equal(next.visits.length, 1);
+    assert.equal(next.visits[0]?.status, 'done');
+    assert.deepEqual(next.visits[0]?.documents, current.documents);
   });
+
+  /** A reviewer's log ends in the stream shape of its runtime; the status is what the server sent for the stored visit. */
+  const SHAPES = [
+    [
+      'Claude Code',
+      'claude-opus-5-5',
+      '{"type":"result","subtype":"success","result":"decision: return"}\nprocess exited 0',
+    ],
+    ['Codex', 'gpt-5.5-codex', '{"type":"turn.completed","usage":{"input_tokens":1}}\nprocess exited 0'],
+    ['Cursor', 'composer-2', '{"type":"result","subtype":"error","result":"failed"}\nprocess killed: timeout'],
+  ] as const;
+
+  it.each(SHAPES.flatMap((shape) => ['done', 'returned', 'failed'].map((status) => [...shape, status] as const)))(
+    'leaves the status of a %s reviewer (%s) as the server sent it: %j then %s',
+    (_runtime, model, log, status) => {
+      const view = (own: string) => ({
+        step: 'code-review-code',
+        checks: [],
+        ...recorded,
+        visits: [visit({ status: own, model, decision: status === 'failed' ? null : `decision: ${status}` })],
+      });
+      assert.equal(withLog(view(status), log, []).visits[0]?.status, status);
+      assert.equal(withLog(view('running'), log, []).visits[0]?.status, 'running');
+    },
+  );
 
   it('keeps one visit when the status of the running visit changes', () => {
     const view = { step: 'implement', checks: [], ...recorded, visits: [visit({ status: 'running', attempt: 2 })] };
     const finished = withLog(view, doneLog, []);
 
     assert.equal(finished.visits.length, 1);
-    assert.equal(finished.visits[0]?.status, 'done');
+    assert.equal(finished.visits[0]?.status, 'running');
     assert.equal(withLog(finished, 'late output', []).visits.length, 1);
   });
 
@@ -298,13 +327,13 @@ describe('withLog', () => {
       waitingLog,
       [],
     );
-    assert.equal(passed.visits[0]?.status, 'done');
+    assert.equal(passed.visits[0]?.status, 'running');
     const failed = withLog(
       { step: 'code-review', checks: [], ...recorded, visits: [visit({ status: 'running' })] },
       failedLog,
       [],
     );
-    assert.equal(failed.visits[0]?.status, 'failed');
+    assert.equal(failed.visits[0]?.status, 'running');
     const counted = withLog(
       { step: 'implement', checks: [], ...recorded, visits: [visit({ status: 'running' })] },
       'plain',

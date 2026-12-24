@@ -1,14 +1,20 @@
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
-import { checkedSections, resultAnswer } from '../../../testing/result-answer';
+import { checkedSections } from '../../../testing/result-answer';
 import type { RunEntity, StepStatEntity } from '../../../history/entities';
 import { StoredReviews, type StoredReviewer } from '../flow/review-reads.spec-helpers';
 import { ReviewerSteps } from './reviewer-steps';
 
 const NAME = 'code-review-code';
 
-const decision = (value: 'ok' | 'return'): string =>
-  resultAnswer('notes', { decision: value, review: 'notes', summary: ['notes'], ...checkedSections('code') });
+/** The stored result of a reviewer's visit 7. */
+const stored = (value: 'ok' | 'return') => ({
+  stepStatId: 7,
+  kind: 'review_code_result',
+  body: JSON.stringify({ decision: value, review: 'notes', summary: ['notes'], ...checkedSections('code') }),
+  attempt: 1,
+  createdAt: '2026-01-01',
+});
 
 /** The reviewer step of a run in code review, whose stored events and call rows are `reads`; no file exists anywhere. */
 function stepOf(reads: StoredReviews, over: { running: boolean; stats?: StepStatEntity[]; documents?: object[] }) {
@@ -39,9 +45,34 @@ describe('ReviewerSteps from stored events', () => {
     expect(view.visits.map((visit) => visit.status)).toEqual(['running']);
   });
 
-  it('shows the verdict of a reviewer that ended, from what its agent said', async () => {
-    const view = await stepOf(only({ launched: true, ended: true, said: [decision('return')] }), { running: true });
-    expect(view.visits.map((visit) => visit.status)).toEqual(['returned']);
+  const RUNTIMES: [string, string, string[]][] = [
+    ['Claude Code', 'claude-opus-5-5', ['{"type":"result","subtype":"success","result":"decision: return"}']],
+    ['Codex', 'gpt-5.5-codex', ['{"type":"item.completed","item":{"type":"agent_message","text":"decision: return"}}']],
+    ['Cursor', 'composer-2', []],
+  ];
+  const OUTCOMES: ['ok' | 'return' | null, string, string | null][] = [
+    ['ok', 'done', 'decision: ok'],
+    ['return', 'returned', 'decision: return'],
+    [null, 'failed', null],
+  ];
+
+  it.each(
+    RUNTIMES.flatMap(([runtime, model, said]) =>
+      OUTCOMES.map(([result, status, line]) => [runtime, model, said, result, status, line] as const),
+    ),
+  )(
+    'shows the verdict of a reviewer that ended, from its stored review: %s (%s) %j then %s',
+    async (_runtime, model, said, result, status, line) => {
+      const stats = [{ id: 7, step: NAME, attempt: 1, model, status: result ? 'done' : 'failed' }] as StepStatEntity[];
+      const reads = new StoredReviews().store(NAME, 'two', { launched: true, ended: true, said });
+      const view = await stepOf(reads, { running: true, stats, documents: result ? [stored(result)] : [] });
+      expect(view.visits).toMatchObject([{ status, decision: line }]);
+    },
+  );
+
+  it('shows a reviewer whose launch ended and whose visit is not stored yet as running', async () => {
+    const view = await stepOf(only({ launched: true, ended: true }), { running: true });
+    expect(view.visits.map((visit) => visit.status)).toEqual(['running']);
   });
 
   it('shows no visit while nothing has launched', async () => {

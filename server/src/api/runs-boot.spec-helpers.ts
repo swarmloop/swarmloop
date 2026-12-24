@@ -1,4 +1,8 @@
-import { boot } from '../testing/runs.spec-helpers';
+import { boot, visit } from '../testing/runs.spec-helpers';
+import { checkedSections } from '../testing/result-answer';
+import { RunRepository } from '../history/runs/run.repository';
+import { VisitRepository } from '../history/visits/visit.repository';
+import type { VisitDraft } from '../history/visits/visit';
 import { seedMigratedDatabase } from '../testing/migrated-database.spec-helpers';
 import { AgentStepRepository } from '../history/visits/agent-step.repository';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
@@ -77,4 +81,30 @@ export async function storeLaunch(
   if (stored.called) {
     await seedCall(app.get(AgentCallRepository), { runKey: run.key, attemptId, step });
   }
+}
+
+/**
+ * The visit a reviewer stores when it ends, in the run's open round: its review result for a decision, else a failed
+ * visit with none. The chips and the step view read the reviewer's status from it.
+ */
+export async function storeReviewerVisit(
+  app: Awaited<ReturnType<typeof seededBoot>>,
+  key: string,
+  name: string,
+  decision: 'ok' | 'return' | null,
+  samples: VisitDraft['samples'] = [],
+): Promise<void> {
+  const run = await app.get(RunRepository).findRun(key);
+  const angle = name.slice('code-review-'.length);
+  const result = { decision, review: 'notes', summary: ['notes'], ...checkedSections(angle) };
+  await app.get(VisitRepository).finishVisit(run!, {
+    ...visit(name, decision === 'return' ? 'waiting' : decision ? 'done' : 'failed'),
+    samples,
+    documents: decision
+      ? [
+          { kind: `review_${angle}`, fileName: '', body: `notes\ndecision: ${decision}\n` },
+          { kind: `review_${angle}_result`, fileName: '', body: `${JSON.stringify(result)}\n` },
+        ]
+      : [],
+  });
 }

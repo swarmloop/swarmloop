@@ -12,4 +12,5 @@ Each vendor is one adapter behind the interface of its kind:
 - **requirements source.**
 
 Adapters are found by folder.
+A review's status on the run page comes from its stored result and never from a reviewer's log, so no core or dashboard code reads a runtime's stream shape.
 A fake of each kind serves the tests.
