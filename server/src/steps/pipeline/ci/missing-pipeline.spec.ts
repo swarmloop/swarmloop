@@ -11,7 +11,7 @@ import type { StepContext } from '../../step-core';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import type { RunRebase } from '../../run-rebase';
 import type { StepResult } from '../../contract/step-contract';
-import { REBASE_COUNTER, NON_RETURN_COUNTERS } from '../../../history/visits/loop-detail';
+import { REBASE_COUNTER, NON_RETURN_COUNTERS, readLoopDetail } from '../../../history/visits/loop-detail';
 import { missingPipeline, missingRuns } from './missing-pipeline';
 import type { Seen } from '../report/report';
 
@@ -28,8 +28,8 @@ interface World {
   run: { key: string; attemptsPipeline: number; currentStep: string; status: string };
   ref: PipelineRef;
   conflicts: (string | null)[];
-  /** The counters of the loop rows the step recorded. */
-  loops: string[];
+  /** The loop rows the step recorded. */
+  loops: { counter: string; attempt: number; detail: object | undefined }[];
   stored: Record<string, unknown>;
   /** Whether the epic's parts are all settled. */
   idle: boolean;
@@ -82,10 +82,10 @@ function look(
   };
   return missingPipeline({
     ctx,
-    runs: {} as RunRepository,
+    runs: { findRun: () => Promise.resolve(w.run) } as unknown as RunRepository,
     events: {
-      recordLoop: (_run: unknown, counter: string) => {
-        w.loops.push(counter);
+      recordLoop: (_run: unknown, counter: string, attempt: number, _reason: string, detail?: object) => {
+        w.loops.push({ counter, attempt, detail });
         return Promise.resolve();
       },
     } as unknown as EventRepository,
@@ -122,10 +122,14 @@ describe('missingPipeline', () => {
 
     expect(result.route).toMatchObject({ to: 'wait', reason: 'automatic rebase' });
     expect(w.run.attemptsPipeline).toBe(1);
-    // The rebase is written under a counter that is no return, never under CI's.
-    expect(w.loops).toEqual([REBASE_COUNTER]);
-    expect(NON_RETURN_COUNTERS).toContain(REBASE_COUNTER);
+    // The row is written once the move ends, so it can name the step the run went to.
+    expect(w.loops).toEqual([]);
     const ended = await result.afterClose?.({ exitCode: 0, message: '' });
+    // The rebase is written under a counter that is no return, never under CI's.
+    expect(w.loops).toHaveLength(1);
+    expect(w.loops[0]).toMatchObject({ counter: REBASE_COUNTER, attempt: 1 });
+    expect(readLoopDetail(JSON.stringify(w.loops[0].detail))).toEqual({ from: 'pipeline', to: 'implement' });
+    expect(NON_RETURN_COUNTERS).toContain(REBASE_COUNTER);
     expect(w.conflicts).toEqual([HOST_TEXT]);
     expect(ended?.resume).toBe(false);
     expect(w.run.currentStep).toBe('implement');
