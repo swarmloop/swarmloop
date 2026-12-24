@@ -13,11 +13,14 @@ import type { ResearchResult } from '../../agent-result/definitions/plan/researc
 import { ARTIFACTS } from '../contract/artifacts';
 import { answer, boot, seed, writeEnv } from './research.step.spec-helpers';
 
-it('goes on past its questions as assumptions when the run is a subtask, and reads the parent contract', async () => {
+it('tells a subtask the answer its epic gave to a question it asks again, and reads the parent contract', async () => {
   const root = await mkdtemp(join(tmpdir(), 'swarmloop-research-subtask-'));
   await writeEnv(root);
   mkdirSync(join(root, 'worktrees', 'PROJ-23-t1', 'billing-api'), { recursive: true });
-  const agent = jest.fn().mockResolvedValue(answer({ questions: [], question: 'which field is optional?' }));
+  const agent = jest
+    .fn()
+    .mockResolvedValueOnce(answer({ questions: [], question: 'which field is optional?' }))
+    .mockResolvedValueOnce(answer({ questions: [] }));
   const app = await boot(root, agent);
   const runs = app.get(RunRepository);
   const documents = app.get(DocumentRepository);
@@ -30,8 +33,9 @@ it('goes on past its questions as assumptions when the run is a subtask, and rea
   child.taskId = 't1';
   await storeRun(runs, child);
   await documents.putDocument(child, 'requirements', '{"prompt":"ship the field"}\n');
-  // It asked once and was answered: a further question is its own choice.
-  await documents.putDocument(child, 'answers', 'question: which field is optional?\nanswer: none\n');
+  // The epic's planner answered the question before.
+  const record = [{ asker: 'subtask:t1', decide: 'which field is optional?', answer: 'none', at: 't' }];
+  await documents.putDocument(parent, 'answered_questions', JSON.stringify(record));
   try {
     const done = await app.get(PipelineService).step('research', 'PROJ-23-t1');
     expect(done.exitCode).toBe(0);
@@ -39,10 +43,11 @@ it('goes on past its questions as assumptions when the run is a subtask, and rea
     const run = await runs.findRun('PROJ-23-t1');
     expect(run?.currentStep).toBe('plan');
     expect(run?.status).toBe('waiting');
-    expect(await documents.latestBody('PROJ-23-t1', 'questions')).toBe('');
-    expect(handoffText(await documents.latestBody('PROJ-23-t1', 'handoff'))).toContain(
-      '- assumed: which field is optional?',
+    expect((agent.mock.calls[1]?.[0] as AgentRunInput).prompt).toContain(
+      'which field is optional? was answered: none; go on with it and leave it out',
     );
+    expect(await documents.latestBody('PROJ-23-t1', 'questions')).toBe('');
+    expect(handoffText(await documents.latestBody('PROJ-23-t1', 'handoff'))).not.toContain('- assumed:');
   } finally {
     await app.close();
   }
@@ -149,15 +154,13 @@ describe('a subtask whose parent is split', () => {
     }
   });
 
-  it('records its questions as assumptions and goes on when it already has answers', async () => {
+  it('waits for a question it asks after an answer, as no flag turns it into an assumption', async () => {
     const { app, runs, documents } = await splitSubtask('question: which field is optional?\nanswer: none\n');
     try {
       await app.get(PipelineService).step('research', 'PROJ-25-t1');
-      expect((await runs.findRun('PROJ-25-t1'))?.currentStep).toBe('plan');
-      expect(await documents.latestBody('PROJ-25-t1', 'questions')).toBe('');
-      expect(handoffText(await documents.latestBody('PROJ-25-t1', 'handoff'))).toContain(
-        '- assumed: which field is optional?',
-      );
+      expect((await runs.findRun('PROJ-25-t1'))?.currentStep).toBe('research');
+      expect(await documents.latestBody('PROJ-25-t1', 'questions')).toContain('which field is optional?');
+      expect(handoffText(await documents.latestBody('PROJ-25-t1', 'handoff'))).not.toContain('- assumed:');
     } finally {
       await app.close();
     }

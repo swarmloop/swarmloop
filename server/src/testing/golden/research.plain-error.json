@@ -38,7 +38,14 @@
   "flows": [],
   "loopEvents": [],
   "reads": {
-    "research": ["requirements", "answers", "handoff", "requirement_list", "instructions:research"]
+    "research": [
+      "requirements",
+      "answers",
+      "handoff",
+      "requirement_list",
+      "answered_questions",
+      "instructions:research"
+    ]
   },
   "run": {
     "agentCalls": 0,

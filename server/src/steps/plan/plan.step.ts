@@ -7,7 +7,7 @@ import { StepKernel } from '../step-kernel';
 import { SwarmloopEnv } from '../../config/env/env';
 import { root } from '../../history/files/run-paths';
 import { resumableChat } from '../../agent/run/session';
-import { CONTRACT_KIND, isSubtask } from '../../contract/steps/subtask';
+import { isSubtask } from '../../contract/steps/subtask';
 import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
@@ -225,7 +225,6 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
     const outcome = await exchange.act(ctx, result, {
       step: this.name,
       route: 'document',
-      answered: Boolean(reads.answers.trim() && reads.planned?.question?.trim()),
       mayAsk: true,
       outputs: [{ artifact: ARTIFACTS.planResult, value: result }],
     });
@@ -243,8 +242,7 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       step: this.name,
       capture: this.capture,
       config: this.config,
-      parentDocument: (run, kind) => this.parentDocument(run, kind),
-      answeredQuestions: (run, answers) => this.answeredQuestions(run, answers),
+      exchangeFacts: (run) => this.exchangeFacts(run),
       looks: this.looksDeps(),
     };
   }
@@ -324,8 +322,8 @@ export class PlanStep extends AgentStep<typeof INPUTS> {
       runtimeOf: (run) => this.profile(this.config.env, run).runtime,
       exchange: new StarterExchange(planChat, this.clock),
       parentOf: async (run) => {
-        const parent = typeof run.parentRunId === 'number' ? await this.runs.findById(run.parentRunId) : null;
-        return parent ? { run: parent, contract: await this.parentDocument(run, CONTRACT_KIND) } : null;
+        const parent = await this.parentRun(run);
+        return parent ? { run: parent, facts: await this.exchangeFacts(run) } : null;
       },
     };
   }

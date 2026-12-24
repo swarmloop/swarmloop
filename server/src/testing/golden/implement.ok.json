@@ -191,6 +191,7 @@
       "rebase_conflict",
       "check_pages",
       "added_repos",
+      "answered_questions",
       "instructions:implement"
     ]
   },

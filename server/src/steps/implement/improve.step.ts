@@ -6,7 +6,7 @@ import { StepKernel } from '../step-kernel';
 import { SwarmloopEnv } from '../../config/env/env';
 import { root } from '../../history/files/run-paths';
 import { resumableChat } from '../../agent/run/session';
-import { CONTRACT_KIND, isSubtask } from '../../contract/steps/subtask';
+import { isSubtask } from '../../contract/steps/subtask';
 import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -129,7 +129,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
       withAddedRepos(continued?.chatId ? followUp : full, added),
     );
     const exchange = new StarterExchange(this.planChat, this.clock);
-    const contract = subtask ? await this.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
+    const facts = await this.exchangeFacts(ctx.opened.run);
     const agentResult = await ctx.launch({
       prompt,
       mounts,
@@ -140,7 +140,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
       briefFor: (other) => withEnvironment(withAddedRepos(fullFor(other), added), executionRules),
       result: ask.definition,
       briefing: { continued: continued !== null },
-      check: (value) => exchange.check(ctx.opened.run, value as ImplementationImproveResult, contract),
+      check: (value) => exchange.check(ctx.opened.run, value as ImplementationImproveResult, facts, this.name),
       freshPrompt: continued?.chatId ? withEnvironment(withAddedRepos(full, added), executionRules) : undefined,
     });
     await assertUncommitted(mounts, branch, heads);
@@ -163,7 +163,6 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
       step: this.name,
       route: 'chat',
       outputs: [],
-      answered: Boolean(answer),
       mayAsk:
         !answer &&
         (await mayAsk(ctx.opened.run, this.planChat, {

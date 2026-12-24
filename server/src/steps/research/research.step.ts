@@ -1,5 +1,5 @@
 import { agentFor } from '../../config/agents/agents';
-import { askedAgain } from '../shared/questions/question-parts';
+import { askedAgain, askerOf } from '../shared/questions/question-parts';
 import type { RunEntity } from '../../history/entities';
 import { Injectable } from '@nestjs/common';
 import type {
@@ -21,7 +21,7 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { renderProjects, storedProjects } from '../../config/agents/checkout-path';
 import { AgentStep, instructionsInput, lateInput, ModelStepContext, REQUIREMENTS_INPUT } from '../agent-step';
 import { AgentDoor } from '../shared/agent-start/agent-door';
-import { CONTRACT_KIND, isSubtask, parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
+import { isSubtask, parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
 import { assumptions, withHandoff } from '../shared/visits/handoff';
 import { skillPrompt } from '../shared/prompts/skill-prompt';
 import { resumableChat } from '../../agent/run/session';
@@ -114,7 +114,6 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
       ? await exchange.act(ctx, result, {
           step: this.name,
           route: 'document',
-          answered: Boolean(answers.trim()),
           mayAsk: true,
           outputs: results,
           needsOutputs: [
@@ -162,8 +161,7 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
     const chat = await resumableChat(this.door.agentSteps, root(this.config), ctx.opened.run.key, 'research', runtime);
     const received = chat?.chatId ? (chat.resultName ?? null) : null;
     const exchange = new StarterExchange(undefined, this.clock);
-    const record = await this.answeredQuestions(ctx.opened.run, answers);
-    const contract = subtask ? await this.parentDocument(ctx.opened.run, CONTRACT_KIND) : null;
+    const facts = await this.exchangeFacts(ctx.opened.run);
     const epic = subtask ? await this.parentMechanisms(ctx.opened.run) : [];
     const parentPages = subtask ? await this.parentPages(ctx.opened.run) : null;
     const agentResult = await ctx.launch({
@@ -175,15 +173,13 @@ export class ResearchStep extends AgentStep<typeof INPUTS> {
       result: asked,
       check: (raw) => [
         ...checkPageErrors((raw as ResearchResult).checkPages, pages, parentPages),
+        ...exchange.check(ctx.opened.run, raw as ResearchResult, facts, this.name),
         ...(subtask
-          ? [
-              ...exchange.check(ctx.opened.run, raw as ResearchResult, contract),
-              ...partMechanismErrors(epic, (raw as ResearchResult).mechanisms ?? []),
-            ]
+          ? partMechanismErrors(epic, (raw as ResearchResult).mechanisms ?? [])
           : [
               ...requirementErrors(storedList, (raw as ResearchResult).requirements),
               // A question the person answered before is not asked again: the agent is told the answer.
-              ...askedAgain((raw as ResearchResult).questions, record, this.name),
+              ...askedAgain((raw as ResearchResult).questions, facts.record, askerOf(ctx.opened.run, this.name)),
             ]),
       ],
     });
