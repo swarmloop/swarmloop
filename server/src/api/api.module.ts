@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { ConnectionCatalogModule } from '../auth/connection-catalog.module';
 import { SwarmloopConfigModule } from '../config/config.module';
@@ -17,6 +17,7 @@ import { CommandsController } from './run-commands/commands.controller';
 import { CommandHandlers } from './run-commands/command-handlers';
 import { PlanChatController } from './backlogs/plan-chat.controller';
 import { UploadsController } from './uploads.controller';
+import { RequestOperation } from './request/operation';
 import { FilesController } from './files/files.controller';
 import { RunFiles } from './files/run-files';
 import { PlanChatService } from './backlogs/plan-chat.service';
@@ -124,4 +125,9 @@ import { RequestTiming } from './request/timing';
     RequestTiming,
   ],
 })
-export class ApiModule {}
+export class ApiModule implements NestModule {
+  /** Every route runs inside an operation, so the server and every test app that boots this module count its queries. */
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestOperation).forRoutes('{*path}');
+  }
+}

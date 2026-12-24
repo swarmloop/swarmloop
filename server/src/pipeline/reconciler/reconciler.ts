@@ -13,6 +13,7 @@ import { failedAttemptLaunches, loopMark } from '../../core/errors/pipeline-resu
 import { AwakeTime } from '../../core/runtime/awake-time';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { backgroundWork } from '../../core/runtime/background-work';
+import { passRegister, type RegisteredPass } from '../../core/runtime/pass-register';
 import type { RunEntity, StepStatEntity } from '../../history/entities';
 import { CommandRepository } from '../../history/commands/command.repository';
 import { DocumentRepository } from '../../history/documents/document.repository';
@@ -47,6 +48,7 @@ export class Reconciler implements OnModuleDestroy {
   private claimed: (key: string) => boolean = () => false;
   private readonly work = backgroundWork.owner('Reconciler');
   private timer: NodeJS.Timeout | null = null;
+  private readonly registered: RegisteredPass;
   /** The pass a tick started, until it ends. A tick that finds it set does not queue another. */
   private tick: Promise<void> | null = null;
   private awake: AwakeTime | null = null;
@@ -78,6 +80,7 @@ export class Reconciler implements OnModuleDestroy {
     @Optional() modules?: ModuleRef,
     @Optional() renderer?: RendererClient,
   ) {
+    this.registered = passRegister.register({ name: 'reconciler pass', run: () => this.tickOnce() });
     this.cleanup = new StoppedCleanup(runs, documents, sandbox, config);
     this.leftovers = new EpicLeftovers(runs, documents, subtasks);
     this.resumes = new ReconcilerResumes(
@@ -118,12 +121,19 @@ export class Reconciler implements OnModuleDestroy {
   schedule(): void {
     this.stop();
     this.awake = new AwakeTime(this.clock, this.config.env.RECONCILE_MS);
-    this.timer = markedInterval('reconciler pass', () => this.tickOnce(), this.config.env.RECONCILE_MS);
+    this.timer = markedInterval(
+      'reconciler pass',
+      () => {
+        void this.registered.run();
+      },
+      this.config.env.RECONCILE_MS,
+    );
   }
 
   /** Stops the timer and waits for the pass that runs, so nothing reads the database after it closes. */
   async onModuleDestroy(): Promise<void> {
     this.stop();
+    this.registered.forget();
     await this.work.close();
   }
 
@@ -133,11 +143,11 @@ export class Reconciler implements OnModuleDestroy {
   }
 
   /** A tick while an earlier tick's pass runs or waits is skipped. A failed tick is logged and the next one runs. */
-  private tickOnce(): void {
+  private tickOnce(): Promise<void> {
     const gap = this.awake?.observe() ?? 0;
     if (gap > 0) this.slept.push({ at: this.clock.now(), ms: gap });
-    if (this.tick) return;
-    this.tick = this.work.track(
+    if (this.tick) return Promise.resolve();
+    const tick = this.work.track(
       this.reconcileAll()
         .catch((error: unknown) => {
           this.logger.warn(`reconcile failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -146,6 +156,8 @@ export class Reconciler implements OnModuleDestroy {
           this.tick = null;
         }),
     );
+    this.tick = tick;
+    return tick;
   }
 
   /** Runs `work` after the pass in flight has settled, whether it succeeded or failed. The caller sees its own result. */

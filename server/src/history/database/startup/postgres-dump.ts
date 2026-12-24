@@ -2,8 +2,8 @@ import { execFile } from 'child_process';
 import { access, rm } from 'fs/promises';
 import { promisify } from 'util';
 import type { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions';
-import { rawEnv } from '../../config/env/process-env';
-import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { rawEnv } from '../../../config/env/process-env';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 
 const run = promisify(execFile);
 

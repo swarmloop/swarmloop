@@ -5,9 +5,9 @@ import { createGzip } from 'zlib';
 import { Logger } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
 import type { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions';
-import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { SwarmloopError } from '../../../core/errors/swarmloop-error';
+import { rows } from '../raw-query';
 import { backupFailed, dumpDatabase, type Dump } from './postgres-dump';
-import { rows } from './raw-query';
 
 const BACKUPS = 'backups';
 const KEPT_BACKUPS = 3;

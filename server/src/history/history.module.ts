@@ -6,7 +6,7 @@ import type { DataSourceOptions } from 'typeorm';
 import type { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions';
 import { AppConfig, type SwarmloopEnv } from '../config/env/env';
 import { resolveRepoRoot } from '../config/env/repo-root';
-import { assertDataMoved } from './database/data-move-guard';
+import { assertDataMoved } from './database/startup/data-move-guard';
 import { GuardedDataSource } from './database/guarded-data-source';
 import { installPostgresTypes } from './database/postgres-types';
 import { TextSubscriber } from './database/text-subscriber';
