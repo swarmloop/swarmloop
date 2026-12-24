@@ -164,6 +164,51 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
     expect(await answerer({}, [question]).planner.asking(run)).toBe(false);
   });
 
+  describe("a part's refused escalation with its own planner's earlier answer", () => {
+    const run = { key: 'child', status: 'waiting', currentStep: 'implement' } as RunEntity;
+    const asked = (key: string, state: 'taken' | 'pending', at: string): PlanChatEntry => ({
+      key,
+      role: 'planner',
+      kind: 'question',
+      from: 'implement',
+      text: 'Which pagination?',
+      at,
+      state,
+    });
+    const earlier = [
+      asked('ask-0', 'taken', '2025-12-31T00:00:00.000Z'),
+      {
+        key: 'answer-ask-0',
+        role: 'planner',
+        kind: 'answer',
+        from: 'implement',
+        text: 'Cursor, as in the brief.',
+        at: '2025-12-31T00:00:10.000Z',
+        state: 'taken',
+      } as PlanChatEntry,
+      asked('ask-1', 'taken', '2025-12-31T23:59:00.000Z'),
+    ];
+
+    it("shows the epic's planner the earlier answer next to the question", async () => {
+      const { planner } = answerer({}, [...earlier, { ...escalation, at: '2026-01-01T00:00:00.000Z' }]);
+      const askAbout = jest.spyOn(planner, 'askAbout').mockResolvedValue({ decision: 'Use a cursor.' });
+
+      await planner.answer({} as never, run, { id: 'a' } as never, '');
+
+      const [, , questions] = askAbout.mock.calls[0];
+      expect(questions).toContain("Which pagination?\n\nThe planner's earlier answer: Cursor, as in the brief.");
+    });
+
+    it('keeps the questions the person is asked as the question alone', async () => {
+      const { planner, written } = answerer({}, [...earlier, escalation]);
+      jest.spyOn(planner, 'askAbout').mockResolvedValue({ escalate: 'Which one?' });
+
+      await planner.answer({} as never, run, { id: 'a' } as never, '');
+
+      expect(written[ARTIFACTS.questions.kind]).toBe(renderQuestions(['Which pagination?']));
+    });
+  });
+
   describe('a part whose own planner answered', () => {
     const run = { key: 'child', status: 'waiting', currentStep: 'implement' } as RunEntity;
     const pendingAnswer = {
