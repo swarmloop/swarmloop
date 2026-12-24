@@ -2,7 +2,7 @@ import { DocumentRepository } from '../../../history/documents/document.reposito
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { askRecord, recordAnswers, type GivenAnswer } from './answer-record';
+import { askRecord, closeQuestions, recordAnswers, type GivenAnswer } from './answer-record';
 import { answered } from './answers';
 import { readAnsweredQuestions, type AnsweredQuestion } from './question-parts';
 
@@ -79,6 +79,41 @@ describe('recordAnswers', () => {
 
       expect(await documents.latestBody('RUN-1', 'answers')).toBeNull();
       expect(await documents.latestBody('RUN-1', 'answered_questions')).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe('closeQuestions', () => {
+  it('sets the closed lines to the reason, keeps earlier answers and writes no answered_questions', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await db.app.get(RunRepository).openWaiting('RUN-1', '/target');
+      const documents = db.app.get(DocumentRepository);
+      await documents.putDocument(run, 'answers', 'question: Which font?\nanswer: Plex\n');
+
+      await closeQuestions(documents, run, ['Which color?'], 'The run was skipped');
+
+      expect([...answered((await documents.latestBody('RUN-1', 'answers')) ?? '')]).toEqual([
+        ['Which font?', 'Plex'],
+        ['Which color?', 'The run was skipped'],
+      ]);
+      expect(await documents.latestBody('RUN-1', 'answered_questions')).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('writes nothing for no line', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await db.app.get(RunRepository).openWaiting('RUN-1', '/target');
+      const documents = db.app.get(DocumentRepository);
+
+      await closeQuestions(documents, run, [], 'The run was skipped');
+
+      expect(await documents.latestBody('RUN-1', 'answers')).toBeNull();
     } finally {
       await db.close();
     }

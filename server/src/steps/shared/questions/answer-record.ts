@@ -23,6 +23,36 @@ function sameEntry(one: AnsweredQuestion, other: AnsweredQuestion): boolean {
   return one.asker === other.asker && one.decide === other.decide && (one.images ?? '') === (other.images ?? '');
 }
 
+/** Keeps the answers already in the run's `answers` document and sets each pair's line to its answer. */
+async function mergeAnswers(
+  documents: DocumentRepository,
+  run: RunEntity,
+  pairs: readonly (readonly [line: string, answer: string])[],
+): Promise<void> {
+  const lines = answered((await documents.latestBody(run.key, ARTIFACTS.answers.kind)) ?? '');
+  for (const [line, answer] of pairs) lines.set(line, answer);
+  await documents.putDocument(run, ARTIFACTS.answers.kind, renderAnswers([...lines.entries()]));
+}
+
+/**
+ * Closes the `lines` with the `reason` as their answer in the run's `answers` document, keeping the answers already given.
+ * A close is not an answer: it writes no `answered_questions` entry, so a replayed run asks its questions again.
+ * It writes nothing for no line.
+ */
+export async function closeQuestions(
+  documents: DocumentRepository,
+  run: RunEntity,
+  lines: readonly string[],
+  reason: string,
+): Promise<void> {
+  if (lines.length === 0) return;
+  await mergeAnswers(
+    documents,
+    run,
+    lines.map((line) => [line, reason]),
+  );
+}
+
 /**
  * The one writer of a run's `answers` document and `answered_questions` record: it keeps the answers already given,
  * sets each given line and replaces the record's entry of the same asker, decision and images. It writes nothing for no answer.
@@ -33,9 +63,11 @@ export async function recordAnswers(
   given: readonly GivenAnswer[],
 ): Promise<void> {
   if (given.length === 0) return;
-  const lines = answered((await documents.latestBody(run.key, ARTIFACTS.answers.kind)) ?? '');
-  for (const one of given) lines.set(one.line, one.answer);
-  await documents.putDocument(run, ARTIFACTS.answers.kind, renderAnswers([...lines.entries()]));
+  await mergeAnswers(
+    documents,
+    run,
+    given.map((one) => [one.line, one.answer]),
+  );
 
   const entries: AnsweredQuestion[] = given.map(({ asker, decide, answer, at, images }) => ({
     asker,

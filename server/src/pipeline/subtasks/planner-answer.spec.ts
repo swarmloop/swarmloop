@@ -3,6 +3,7 @@ import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { RunEntity } from '../../history/entities';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { renderQuestions } from '../../steps/research/record';
+import { readAnsweredQuestions } from '../../steps/shared/questions/question-parts';
 import { SubtaskPlannerAnswer } from './planner-answer';
 
 describe('the parent finds what a subtask asks at plan and implement', () => {
@@ -29,10 +30,11 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
       markTaken: async (_key: string, keys: string[]) => void taken.push(...keys),
     };
     const resume = jest.fn().mockResolvedValue('accepted');
+    const written: Record<string, string> = {};
     const documents = {
-      latestBody: async (_key: string, kind: string) => stored[kind] ?? null,
+      latestBody: async (_key: string, kind: string) => written[kind] ?? stored[kind] ?? null,
       latestDocument: async (_key: string, kind: string) => (kind in stored ? { id: 7, body: stored[kind] } : null),
-      putDocument: async () => undefined,
+      putDocument: async (_run: RunEntity, kind: string, body: string) => void (written[kind] = body),
     };
     const submit = jest.fn().mockResolvedValue(undefined);
     const planner = new SubtaskPlannerAnswer(
@@ -41,7 +43,7 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
       { resume } as never,
       { chat, clock: new FakeClock() } as never,
     );
-    return { planner, appended, taken, resume, submit };
+    return { planner, appended, taken, resume, submit, written };
   }
 
   it("finds a plan's question in the questions of the run", async () => {
@@ -103,6 +105,29 @@ describe('the parent finds what a subtask asks at plan and implement', () => {
     await planner.deliver(run, 'The planner decided: Use a cursor.');
 
     expect(appended).toMatchObject([{ kind: 'answer', from: 'implement', text: 'The planner decided: Use a cursor.' }]);
+  });
+
+  it("records a planner's answer to a part's implement ask in the part's answers and answered questions", async () => {
+    const part = {
+      key: 'child',
+      status: 'waiting',
+      currentStep: 'implement',
+      taskId: 'a2',
+      parentRunId: 1,
+    } as RunEntity;
+    const { planner, written } = answerer({}, [escalation]);
+
+    await planner.deliver(part, 'The planner decided: Use a cursor.');
+
+    expect(written.answers).toBe('question: Which pagination?\nanswer: The planner decided: Use a cursor.\n');
+    expect(readAnsweredQuestions(written.answered_questions)).toEqual([
+      {
+        asker: 'subtask:a2',
+        decide: 'Which pagination?',
+        answer: 'The planner decided: Use a cursor.',
+        at: expect.any(String),
+      },
+    ]);
   });
 
   it('keeps the answer recorded when the gate holds the start back for a stopped task', async () => {
