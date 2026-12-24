@@ -39,9 +39,10 @@ export function noUsage(): RunUsageReader {
   return { entries: jest.fn().mockResolvedValue([]) } as unknown as RunUsageReader;
 }
 
-/** A reader that gives the same entries for every key. */
-export function usageOf(entries: LiveRunUsage[]): RunUsageReader {
-  return { entries: jest.fn().mockResolvedValue(entries) } as unknown as RunUsageReader;
+/** A reader that gives the same entries for every key; an entry that leaves out its worked time has none. */
+export function usageOf(entries: Array<Omit<LiveRunUsage, 'workedMs'> & { workedMs?: number }>): RunUsageReader {
+  const full = entries.map((entry): LiveRunUsage => ({ workedMs: 0, ...entry }));
+  return { entries: jest.fn().mockResolvedValue(full) } as unknown as RunUsageReader;
 }
 
 /** A Done lately service that gives no items, for specs that are not about Done lately. */

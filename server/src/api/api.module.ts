@@ -36,7 +36,6 @@ import { SettingsService } from './system/settings.service';
 import { StatsController } from './stats/stats.controller';
 import { StatsPush } from './stats/push';
 import { StatsReport } from './stats/report';
-import { AgentCallsController } from './agent-calls.controller';
 import { DoneLatelyController } from './done-lately/done-lately.controller';
 import { DoneFigures } from './done-lately/done-figures';
 import { DoneLatelyService } from './done-lately/done-lately.service';
@@ -46,7 +45,6 @@ import { OverviewController } from './overview/overview.controller';
 import { KeptOverview } from './overview/figures/kept-overview';
 import { OverviewService } from './overview/overview.service';
 import { BacklogFacts } from './overview/scopes/backlog-facts';
-import { AgentCallQueries } from '../history/agent-calls/agent-call-queries';
 import { SubtaskClose } from './run-commands/subtask-close';
 import { BacklogBriefs } from './backlogs/backlog-briefs';
 import { BacklogLive } from './backlogs/backlog-live';
@@ -88,7 +86,6 @@ import { RequestTiming } from './request/timing';
     CheckoutsController,
     RepositoriesController,
     StatsController,
-    AgentCallsController,
     DoneLatelyController,
     OverviewController,
     BacklogFiguresController,
@@ -96,7 +93,6 @@ import { RequestTiming } from './request/timing';
   ],
   providers: [
     StoredModels,
-    AgentCallQueries,
     DoneLatelyService,
     DoneFigures,
     AllTimeFactsService,

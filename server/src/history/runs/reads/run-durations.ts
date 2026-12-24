@@ -36,7 +36,11 @@ export async function durationByRun(
   return activeMsOfRuns(stepStats.manager, runIds);
 }
 
-/** The active time of every run, or only of the runs with these ids, by raw SQL through `manager`; the report time is read from each step row. */
+/**
+ * The active time of every run, or only of the runs with these ids, counted from their step rows by raw SQL through
+ * `manager`; the report time is read from each step row. The visit writer does not call it: it adds each visit's part.
+ * Its users are the start recount of runs from older builds and `durationByRun`.
+ */
 export async function activeMsOfRuns(manager: EntityManager, runIds?: number[]): Promise<Map<number, number>> {
   const scope = runIds ? 'WHERE run_id IN (:...runIds)' : '';
   const rows = await rawRows<DurationRows['stats'][number] & { report_ms: number }>(

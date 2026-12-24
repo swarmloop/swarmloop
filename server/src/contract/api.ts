@@ -146,8 +146,8 @@ export interface FlowView {
   ownerSince?: string;
   /** The tasks of a split plan after plan-improve, in plan order. Missing when the run does not split. */
   tasks?: TaskEntry[];
-  /** Set on a run with subtask runs only: its own cost plus its subtasks', and the wall clock from its start to its end. */
-  epic?: { usd: number; durationMs: number };
+  /** Set on a run with subtask runs only: its own cost plus its subtasks', the wall clock from its start to its end, and the time its tasks' agents worked. */
+  epic?: { usd: number; durationMs: number; workedMs: number };
   /** `Split: 7 tasks · 5 merged · 2 running`, once the run is at implement or past it. Missing when the run does not split. */
   taskLine?: string;
   /** The tasks that are done with green CI and wait for their merge, in plan order. */

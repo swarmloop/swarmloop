@@ -1,48 +1,47 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import type { BacklogView } from '@contract/backlog/backlog';
-import type { BacklogChatView } from '@contract/backlog/chat';
-import { getBacklog, getBacklogChat } from '../../../lib/endpoints/backlog-endpoints';
-import { applyToPage, type BacklogPage } from './apply-backlog-part';
+import { applyChat, applyItems } from '@contract/backlog/apply-part';
+import type { BacklogShown, BacklogView } from '@contract/backlog/backlog';
+import type { BacklogChatView, BacklogItemsPart } from '@contract/backlog/chat';
+import { getBacklog } from '../../../lib/endpoints/backlog-endpoints';
 import { useSession } from '../../shell';
 import { useAppliedQuery } from '../use-applied-query';
 
 interface BacklogState {
   view: BacklogView | null;
-  chat: BacklogChatView | null;
   login: string | null;
   error: string | null;
-  /** Keeps the view an action answered with, until the next load. */
-  onView: (view: BacklogView) => void;
-  /** Keeps the chat an action answered with, until the next load. */
-  onChat: (chat: BacklogChatView) => void;
+  /** Applies the parts a write answered with to every view and chat of the backlog the page holds, as a live part. */
+  onItems: (items: BacklogItemsPart) => void;
 }
 
-/** One backlog with its chat and the signed-in login; the view and chat load once, take each event of the backlog, and load again after a reconnect. */
-export function useBacklog(name: string): BacklogState {
+/**
+ * One backlog with the signed-in login. The view holds the tasks of the milestone word it is read with, takes each
+ * event of the backlog, and loads again after a reconnect; a null word reads no task rows.
+ */
+export function useBacklog(name: string, shown: BacklogShown | null): BacklogState {
   const client = useQueryClient();
-  const key = ['backlog', name];
-  const query = useAppliedQuery<BacklogPage>({
-    key,
-    load: async () => {
-      const [view, chat] = await Promise.all([getBacklog(name), getBacklogChat(name)]);
-      return { view, chat };
-    },
-    apply: applyToPage,
+  const query = useAppliedQuery<BacklogView>({
+    key: ['backlog', name, shown],
+    load: () => getBacklog(name, shown),
+    apply: (view, entry) => (entry.items ? applyItems(view, entry.items) : view),
     heeds: (entry) => entry.backlog === name,
+    keepPrevious: true,
   });
   // The signed-in person does not change with the backlog, so it is read once.
   const session = useSession();
-  const keep = (change: Partial<BacklogPage>): void => {
-    client.setQueryData<BacklogPage>(key, (current) => (current ? { ...current, ...change } : current));
-  };
   return {
-    view: query.data?.view ?? null,
-    chat: query.data?.chat ?? null,
+    // The view of the last milestone stays while the next loads, never the view of another backlog.
+    view: query.data?.name === name ? query.data : null,
     login: session.data?.user ?? null,
     error: query.error ? query.error.message : null,
-    onView: (view) => keep({ view }),
-    onChat: (chat) => keep({ chat }),
+    onItems: (items) => {
+      client.setQueriesData<BacklogView>({ queryKey: ['backlog', name] }, (held) => held && applyItems(held, items));
+      client.setQueriesData<BacklogChatView>(
+        { queryKey: ['backlog-chat', name] },
+        (held) => held && applyChat(held, { items }),
+      );
+    },
   };
 }

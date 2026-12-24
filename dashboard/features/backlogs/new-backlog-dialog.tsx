@@ -49,10 +49,11 @@ export function NewBacklogDialog({ open, onClose }: { open: boolean; onClose: ()
   const create = (): void => {
     setBusy(true);
     setError(null);
-    createBacklog({ name: name.trim(), repositories: picked, mergeMode })
-      .then((view) => {
+    const sent = name.trim();
+    createBacklog({ name: sent, repositories: picked, mergeMode })
+      .then(() => {
         onClose();
-        router.push(backlogPath(view.name));
+        router.push(backlogPath(sent));
       })
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'backlog failed'))
       .finally(() => setBusy(false));

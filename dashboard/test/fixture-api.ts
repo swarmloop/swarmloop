@@ -91,15 +91,18 @@ function overviewAnswer(
   }
 }
 
-async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
+async function backlogAnswer(pathname: string, searchParams: URLSearchParams): Promise<Answer | undefined> {
   const [backlog, picture, { PICTURE_BACKLOG }] = await Promise.all([
     import('./fixtures/backlog-fixtures'),
     import('./fixtures/backlog-picture'),
     import('./fixtures/overview-picture'),
   ]);
-  const pictured = new RegExp(`^/backlogs/(swarmloop|${PICTURE_BACKLOG})(/messages)?$`).exec(pathname);
+  const word = searchParams.get('milestone');
+  const pictured = new RegExp(`^/backlogs/(swarmloop|${PICTURE_BACKLOG})(/messages|/task-names)?$`).exec(pathname);
   if (pictured !== null) {
-    return ok(pictured[2] === undefined ? picture.pictureBacklog(pictured[1]) : backlog.backlogChatView());
+    const view = picture.pictureBacklog(pictured[1]);
+    if (pictured[2] === '/messages') return ok(backlog.chatOf(view));
+    return ok(pictured[2] === undefined ? backlog.shownBacklog(view, word) : backlog.taskNamesOf(view));
   }
   switch (pathname) {
     case '/backlogs':
@@ -108,7 +111,7 @@ async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
           picture.pictureBacklog(PICTURE_BACKLOG),
           backlog.boardBacklog(),
           ...backlog.LISTED_BACKLOG_NAMES.map((name) => backlog.listedBacklog(name)),
-        ].map((view) => ({ ...backlog.summaryOf(view), lastMessageAt: newestMessageAt(backlog.backlogChatView()) })),
+        ].map((view) => ({ ...backlog.summaryOf(view), lastMessageAt: newestMessageAt(backlog.chatOf(view)) })),
       );
     case '/backlog-figures': {
       const view = (await import('./fixtures/backlog-figures-fixtures')).backlogFiguresFor([
@@ -127,13 +130,7 @@ async function backlogAnswer(pathname: string): Promise<Answer | undefined> {
           mergedEpicSlug: backlog.MERGED_EPIC_SLUG,
           pictureBacklog: PICTURE_BACKLOG,
         }) ??
-        listedBacklogAnswer(
-          pathname,
-          backlog.LISTED_BACKLOG_NAMES,
-          backlog.listedBacklog,
-          backlog.backlogChatView,
-          backlog.boardDecisions,
-        ) ??
+        listedBacklogAnswer(pathname, word, backlog) ??
         repositoryAnswer(pathname)
       );
   }
@@ -167,19 +164,32 @@ function newestMessageAt(chat: BacklogChatView): string | null {
   );
 }
 
-/** A listed backlog opens like the board's: its page, its chat and the decisions the board has. */
-function listedBacklogAnswer(
-  pathname: string,
-  names: string[],
-  page: (name: string) => BacklogView,
-  chat: () => BacklogChatView,
-  decisions: () => unknown,
-): Answer | undefined {
-  const match = /^\/backlogs\/([^/]+)(\/messages|\/decisions)?$/.exec(pathname);
-  const name = match === null ? undefined : names.find((one) => one === match[1]);
+/** The reads of a listed backlog: it opens like the board's. */
+interface ListedReads {
+  LISTED_BACKLOG_NAMES: string[];
+  listedBacklog: (name: string) => BacklogView;
+  shownBacklog: (view: BacklogView, word: string | null) => BacklogView;
+  taskNamesOf: (view: BacklogView) => unknown;
+  chatOf: (view: BacklogView) => BacklogChatView;
+  boardDecisions: () => unknown;
+}
+
+/** A listed backlog opens like the board's: its page, its chat, its task names and the decisions the board has. */
+function listedBacklogAnswer(pathname: string, word: string | null, reads: ListedReads): Answer | undefined {
+  const match = /^\/backlogs\/([^/]+)(\/messages|\/decisions|\/task-names)?$/.exec(pathname);
+  const name = match === null ? undefined : reads.LISTED_BACKLOG_NAMES.find((one) => one === match[1]);
   if (match === null || name === undefined) return undefined;
-  if (match[2] === undefined) return ok(page(name));
-  return ok(match[2] === '/messages' ? chat() : decisions());
+  const view = reads.listedBacklog(name);
+  switch (match[2]) {
+    case undefined:
+      return ok(reads.shownBacklog(view, word));
+    case '/messages':
+      return ok(reads.chatOf(view));
+    case '/task-names':
+      return ok(reads.taskNamesOf(view));
+    default:
+      return ok(reads.boardDecisions());
+  }
 }
 
 /** The default branch of a repository of the board, as the board header asks: green. */
@@ -236,11 +246,15 @@ async function settingsAnswer(pathname: string): Promise<Answer | undefined> {
  * What the dashboard's Overview, Backlogs, run and Settings pages call on load, answered from the dashboard test
  * fixtures; any other path is a 404.
  */
-export async function answer(url: string): Promise<Answer> {
+export async function answer(url: string, method = 'GET'): Promise<Answer> {
   const { pathname, searchParams } = new URL(url, 'http://fixture.test');
+  // A write to a backlog answers with the part it changed, as the server does; the fixtures change nothing.
+  if (method !== 'GET' && /^\/backlogs(\/|$)/.test(pathname)) {
+    return ok((await import('./fixtures/backlog-fixtures')).itemsPart());
+  }
   return (
     overviewAnswer(pathname, searchParams, await fixtures()) ??
-    (await backlogAnswer(pathname)) ??
+    (await backlogAnswer(pathname, searchParams)) ??
     (await runAnswer(pathname, searchParams)) ??
     (await settingsAnswer(pathname)) ??
     NOT_FOUND(pathname)
@@ -255,7 +269,7 @@ function contentTypeOf(body: unknown): string {
 /** Serves the answers and the live socket; returns the server so that its caller can close it. */
 export function start(port: number = DEFAULT_PORT, host: string = LOCALHOST): Server {
   const server = createServer((request, response) => {
-    answer(request.url ?? '/').then(
+    answer(request.url ?? '/', request.method).then(
       ({ status, body }) => {
         const type = contentTypeOf(body);
         response.writeHead(status, { 'Content-Type': type });

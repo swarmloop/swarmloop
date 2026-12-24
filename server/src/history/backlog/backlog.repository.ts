@@ -8,6 +8,7 @@ import type { BacklogEventKind, RunBacklog } from '../../contract/backlog/backlo
 import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { RunEntity } from '../entities';
 import { waitingRow } from '../runs/run-new-rows';
+import type { BacklogChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
 import * as reads from './record-reads';
 import type { LastMerge, LatestMainEvent, MilestoneOfBacklog } from './record-reads';
@@ -272,6 +273,13 @@ export class BacklogRepository implements BacklogWriters {
    * decision write, one after another.
    */
   async transaction<T>(work: (writers: BacklogWriters) => Promise<T>): Promise<T> {
+    return (await this.transactionChanges(work)).result;
+  }
+
+  /** The work of `transaction`, with the change of each backlog it wrote to, for the answer of a write. */
+  async transactionChanges<T>(
+    work: (writers: BacklogWriters) => Promise<T>,
+  ): Promise<{ result: T; changes: BacklogChange[] }> {
     const log = new TaskWriteLog();
     const result = await transaction(this.dataSource, (manager) =>
       work(touching(this.writersOn(manager), manager, log)),
@@ -279,6 +287,6 @@ export class BacklogRepository implements BacklogWriters {
     for (const key of log.touchedKeys) this.live?.changed({ kind: 'label', key });
     for (const change of log.changes) this.live?.backlogChanged(change);
     if (this.listener) await log.deliverTo(this.listener);
-    return result;
+    return { result, changes: log.changes };
   }
 }

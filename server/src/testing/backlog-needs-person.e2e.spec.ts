@@ -118,7 +118,7 @@ describe('a backlog whose run waits for a person', () => {
       ['planner', 'message', true],
     ]);
     expect(chat.messages[1].text).toContain('ended without answering');
-    const [shown] = (await flow.app.app.get(BacklogQueries).view(BACKLOG)).tasks;
+    const [shown] = (await flow.app.app.get(BacklogQueries).view(BACKLOG, 'all')).tasks;
     expect(shown.run).toMatchObject({ state: 'waiting', stateReason: { code: 'NEEDS_ANSWERS' } });
   });
 });

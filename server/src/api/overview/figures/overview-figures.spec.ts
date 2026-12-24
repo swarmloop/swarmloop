@@ -197,6 +197,8 @@ describe('OverviewFigures', () => {
     const READS = {
       milestones: [7, 8].map((id) => ({ id, status: 'active' as const, backlogName: 'main' })),
       etaOf: () => ({ leftMs: 3_600_000, doneAt: new Date(NOW + 3_600_000).toISOString() }),
+      costOf: (id: number) =>
+        id === 7 ? { usd: 2.425, tasksUsd: 2.125, plannerUsd: 0.3 } : { usd: 0, tasksUsd: 0, plannerUsd: 0 },
       repositoriesOf: () => 2,
     };
 
@@ -221,8 +223,7 @@ describe('OverviewFigures', () => {
       const block = blockOf(counted(inMilestone(), 'all'));
       expect(block?.tasks).toMatchObject({ merged: 1, running: 1, total: 2, percent: 50, epics: 1, subtasks: 1 });
       expect(block?.sentBack).toEqual({ review: 0, checks: 1, pipeline: 0, total: 1 });
-      expect(block?.money.total.tasksUsd).toBeCloseTo(2.125);
-      expect(block?.money.total.plannerUsd).toBeCloseTo(0.3);
+      expect(block?.money.total).toMatchObject({ usd: 2.425, tasksUsd: 2.125, plannerUsd: 0.3 });
       expect(block?.money.epic).toEqual({ usd: 2, ms: 88_200_000, finished: 1, subtasks: 1 });
       expect(block?.money.subtask).toEqual({ usd: 1.5, ms: 90_000, finished: 1 });
       expect(block?.time).toMatchObject({ finished: false, leftMs: 3_600_000 });
@@ -234,6 +235,24 @@ describe('OverviewFigures', () => {
       const figures = counted(reading, 'all');
       expect(blockOf(figures)?.sentBack.total).toBe(0);
       expect(answerOf(figures).units).toEqual(answerOf(counted(inMilestone(), 'all')).units);
+    });
+
+    it('gives a task with no milestone no block, no active milestone and no time', () => {
+      const reading = inMilestone();
+      const before = counted(inMilestone(), 'all');
+      reading.tasks.push(
+        taskRow(9, 'running', {
+          milestoneId: null,
+          milestoneNumber: null,
+          milestoneTitle: null,
+          milestoneStatus: null,
+        }),
+      );
+      const figures = counted(reading, 'all');
+
+      expect([...figures.blocksByMilestone(NOW, READS).keys()]).toEqual([7, 8]);
+      expect(figures.blocksByMilestone(NOW, READS)).toEqual(before.blocksByMilestone(NOW, READS));
+      expect(answerOf(figures).milestones).toEqual(answerOf(before).milestones);
     });
 
     it('gives a milestone with no task rows a zero block, and a run the returns kept for its family', () => {

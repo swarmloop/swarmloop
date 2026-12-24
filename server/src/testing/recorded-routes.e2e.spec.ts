@@ -13,7 +13,13 @@ import {
 } from './live-pages-scenario.spec-helpers';
 import { LivePages, type PageName } from './live-pages.spec-helpers';
 import { fakeHour } from './page-load.spec-helpers';
-import { addRecordedHistory, expectRecorded, readRecordedRoutes } from './recorded-routes.spec-helpers';
+import {
+  addFigureHistory,
+  addRecordedHistory,
+  expectRecorded,
+  readFigureRoutes,
+  readRecordedRoutes,
+} from './recorded-routes.spec-helpers';
 import { createTestApp, type TestApp } from './test-app';
 
 const DECEMBER = Date.UTC(2026, 11, 1);
@@ -44,7 +50,8 @@ async function received(
 /**
  * Records, on the code as it is, what people and the dashboard rely on: the answer of every route the pages read and the
  * live parts the socket sends for each change. A golden under golden/routes/ holds each; they are written by running this
- * spec with UPDATE_GOLDEN=1 and compared otherwise.
+ * spec with UPDATE_GOLDEN=1 and compared otherwise. The figures of the Overview, Stats, the panels, the run list and the
+ * backlog are recorded in their own test, on a second scenario that adds what they combine.
  */
 describe('the recorded routes and live updates', () => {
   let app: TestApp;
@@ -75,6 +82,16 @@ describe('the recorded routes and live updates', () => {
     const answers = await readRecordedRoutes(app, callsOf);
 
     expect(Object.keys(answers).length).toBeGreaterThan(20);
+    for (const [name, answer] of Object.entries(answers)) expectRecorded(`route.${name}`, answer);
+  });
+
+  it('answers every figure route as the golden files record it', async () => {
+    await addFigureHistory(app, scenario);
+    app.clock.advance(DECEMBER - app.clock.now());
+
+    const answers = await readFigureRoutes(app);
+
+    expect(Object.keys(answers)).toHaveLength(14);
     for (const [name, answer] of Object.entries(answers)) expectRecorded(`route.${name}`, answer);
   });
 

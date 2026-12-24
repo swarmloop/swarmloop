@@ -26,7 +26,7 @@ export class BacklogRequirementActions {
     const { texts } = body;
     const taken = (await reads.requirements(backlog.id as number)).map((requirement) => requirement.ref);
     const refs = nextRequirementRefs(number, taken, texts.length);
-    await this.support.write(context, async (writers) => {
+    const change = await this.support.change(context, name, async (writers) => {
       for (const [index, text] of texts.entries()) {
         await writers.saveRequirement({ milestoneId: milestone.id as number, ref: refs[index], text, status: 'open' });
       }
@@ -39,7 +39,7 @@ export class BacklogRequirementActions {
         context,
       );
     });
-    return outcome(this.queries, name, context);
+    return outcome(this.queries, change, context);
   }
 
   /** Closing is the owner's: an open requirement is closed by hand, with what shows it is met. */
@@ -57,7 +57,7 @@ export class BacklogRequirementActions {
     );
     if (requirement === undefined) throw new NotFoundException(`no requirement ${ref}`);
     if (requirement.status === 'closed') throw new ConflictException(`${ref} is already closed`);
-    await this.support.write(context, async (writers) => {
+    const change = await this.support.change(context, name, async (writers) => {
       await writers.saveRequirement({ ...requirement, status: 'closed' });
       await this.support.record(
         writers,
@@ -68,6 +68,6 @@ export class BacklogRequirementActions {
         context,
       );
     });
-    return outcome(this.queries, name, context);
+    return outcome(this.queries, change, context);
   }
 }

@@ -19,6 +19,7 @@ import { AgentExchangeEntity } from '../../../history/agent-calls/agent-exchange
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
+import { FigureReads } from '../../../history/kept-figures/figure-reads';
 import { VisitStartRepository } from '../../../history/visits/visit-start.repository';
 import { RuntimeCooldownRepository } from '../../../history/waits/runtime-cooldown.repository';
 import { StepEventLog } from '../../../history/documents/step-event.log';
@@ -51,6 +52,7 @@ import { RunReasons } from './facts/run-reason';
 import { BacklogTurnState } from './turns/turn-state';
 import { TurnTakes } from './turns/turn-takes';
 import { TurnTies } from './turns/turn-ties';
+import { backlogQueriesOn } from '../queries.spec-helpers';
 
 /** One answer of the scripted planner agent: a turn result, a usage limit, a model host that did not answer, or a launch that fails. */
 export type TurnAnswer = BacklogTurnResult | 'limit' | 'crash' | 'outage' | 'timeout';
@@ -210,6 +212,7 @@ export async function plannerTurnsHarness(
     calls,
     h.runs,
     chat,
+    db.app.get(FigureReads),
     new CallContexts(h.runs, h.backlogs, chat, db.app.get(VisitStartRepository)),
     db.clock,
   );
@@ -301,14 +304,24 @@ export async function plannerTurnsHarness(
     calls,
     new TurnTies(h.backlogs, chat, h.runs),
     takes,
-    db.clock,
     live,
   );
   const shown: LiveBacklog[] = [];
   live.onBacklog((entry) => shown.push(entry));
   const changed: BacklogChange[] = [];
   live.onBacklogChanged((change) => changed.push(change));
-  const planner = () => new BacklogPlanner(h.backlogs, chat, runner, turns, h.scheduler(), db.clock, takes, live);
+  const planner = () =>
+    new BacklogPlanner(
+      h.backlogs,
+      backlogQueriesOn(db.app, db.clock),
+      chat,
+      runner,
+      turns,
+      h.scheduler(),
+      db.clock,
+      takes,
+      live,
+    );
   const started = planner();
   await started.start();
   const harness = {

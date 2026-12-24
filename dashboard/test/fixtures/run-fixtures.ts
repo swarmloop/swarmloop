@@ -74,6 +74,7 @@ export function runFlow(key: string = RUN_KEY): FlowView {
   };
   return flowView({
     ...summary,
+    epic: summary.epic && { ...summary.epic, workedMs: 4 * 3_600_000 },
     eta: { leftMs: 5 * 3_600_000 + 45 * 60_000, doneAt: '2026-01-01T17:45:00.000Z' },
     files: runFiles(),
     sentence: `Title of ${key} is running.`,

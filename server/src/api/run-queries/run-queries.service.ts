@@ -17,7 +17,7 @@ import { EventRepository } from '../../history/documents/event.repository';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { StepEventLog } from '../../history/documents/step-event.log';
 import { reviewRunning, runningVisit, type StepVisitDeps } from './step-visits';
-import { readStepDetail } from './step-detail';
+import { readStepDetail, type StepDetailSources } from './step-detail';
 import { LiveHub } from '../../live/live.hub';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { PipelineService } from '../../pipeline/pipeline.service';
@@ -46,14 +46,8 @@ import { RunListRows } from './run-list/rows';
 import { EtaSummary } from '../../pipeline/eta-summary';
 import { storedLines, type StoredLine } from '../run-view/flow/task-runs';
 import { sectionOf, type TaskSection, type TaskSources } from './tasks';
-import {
-  buildBrief,
-  buildConversation,
-  buildFlowPage,
-  buildFlowParts,
-  type BuiltFlowParts,
-  type FlowSources,
-} from './flow-page';
+import { buildFlowPage, buildFlowParts, type BuiltFlowParts, type FlowSources } from './flow-page';
+import { buildBrief, buildConversation, pageViewReads } from './page-views';
 import type { FlowPartName } from './flow-parts';
 import { pageOf } from './run-list/page';
 import { runsWatch } from './run-list/runs-watch';
@@ -97,16 +91,10 @@ export class RunQueriesService {
   ) {
     watches?.define(
       'step',
-      stepWatch((key, step) => this.step(key, step)),
+      stepWatch(() => this.stepSources()),
     );
-    watches?.define(
-      'conversation',
-      conversationWatch((key) => this.conversation(key)),
-    );
-    watches?.define(
-      'brief',
-      briefWatch((key) => this.brief(key)),
-    );
+    watches?.define('conversation', conversationWatch(pageViewReads(this.flowSources())));
+    watches?.define('brief', briefWatch(pageViewReads(this.flowSources())));
     watches?.define(
       'runs',
       runsWatch(async () => this.rows.latest() ?? (await this.rows.read()).view.runs),
@@ -267,22 +255,23 @@ export class RunQueriesService {
   }
 
   async step(key: string, name: string): Promise<StepView> {
-    return readStepDetail(
-      {
-        runs: this.runs,
-        documents: this.documents,
-        visits: this.visits,
-        checkCommands: this.checkCommands,
-        runReport: this.runReport,
-        reviewers: this.reviewers,
-        visitDeps: this.visitDeps(),
-        config: this.config,
-        clock: this.clock,
-        meta: (run, step) => this.meta(run, step),
-      },
-      key,
-      name,
-    );
+    return readStepDetail(this.stepSources(), key, name);
+  }
+
+  /** What the page of a step reads from, for the route and for the watch. */
+  private stepSources(): StepDetailSources {
+    return {
+      runs: this.runs,
+      documents: this.documents,
+      visits: this.visits,
+      checkCommands: this.checkCommands,
+      runReport: this.runReport,
+      reviewers: this.reviewers,
+      visitDeps: this.visitDeps(),
+      config: this.config,
+      clock: this.clock,
+      meta: (run, step) => this.meta(run, step),
+    };
   }
 
   /** The prompt and answer of one launch of a run, read when a person opens it. */

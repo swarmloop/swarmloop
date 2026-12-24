@@ -45,19 +45,20 @@ const statuses = async (harness: Awaited<ReturnType<typeof actionsHarness>>) =>
 describe('BacklogActions', () => {
   it('makes a backlog owned by the actor and shows it in the view and the list', () =>
     withActions(async (harness) => {
-      const view = await harness.actions.createBacklog('ada', { ...NEW, repositories: ['web', 'server'] });
-      expect(view).toMatchObject({ name: 'shop', owner: 'ada', repositories: ['web', 'server'], paused: false });
+      const part = await harness.actions.createBacklog('ada', { ...NEW, repositories: ['web', 'server'] });
+      expect(part.own).toMatchObject({ repositories: ['web', 'server'], paused: false });
+      expect(await harness.queries.view('shop')).toMatchObject({ name: 'shop', owner: 'ada' });
       expect((await harness.queries.list()).map((backlog) => backlog.name)).toEqual(['shop']);
       await expect(harness.queries.view('none')).rejects.toThrow(NotFoundException);
     }));
 
   it('clones the picked repositories that are not folders yet, and stores their folders', () =>
     withActions(async (harness) => {
-      const view = await harness.actions.createBacklog('ada', {
+      const part = await harness.actions.createBacklog('ada', {
         ...NEW,
         repositories: ['web', 'acme/demo', 'acme/demo'],
       });
-      expect(view.repositories).toEqual(['web', 'demo']);
+      expect(part.own?.repositories).toEqual(['web', 'demo']);
     }));
 
   it('names a repository that cannot be cloned with the reason, and writes nothing', () =>
@@ -119,7 +120,8 @@ describe('BacklogActions', () => {
       await withMilestones(harness, 3);
       await harness.actions.runBacklog('ada', 'shop');
       await finishWork(harness, 1);
-      const view = await harness.actions.moveMilestone('ada', 'shop', 3, { after: null });
+      await harness.actions.moveMilestone('ada', 'shop', 3, { after: null });
+      const view = await harness.queries.view('shop');
       expect(view.milestones.map((milestone) => milestone.queuedAfter)).toEqual([null, 3, 1]);
 
       await harness.actions.acceptMilestone('ada', 'shop', 1);
@@ -251,13 +253,13 @@ describe('BacklogActions', () => {
     withActions(async (harness) => {
       await withMilestones(harness, 1);
       await harness.actions.addRequirements('bob', 'shop', 1, { texts: ['First', 'Second'] });
-      const view = await harness.actions.addRequirements('ada', 'shop', 1, { texts: ['Third'] });
-      expect(view.requirements.map((requirement) => [requirement.ref, requirement.status])).toEqual([
+      const part = await harness.actions.addRequirements('ada', 'shop', 1, { texts: ['Third'] });
+      expect(part.requirements?.map((requirement) => [requirement.ref, requirement.status])).toEqual([
         ['M1.R1', 'open'],
         ['M1.R2', 'open'],
         ['M1.R3', 'open'],
       ]);
-      expect((await harness.actions.addRepository('ada', 'shop', { repository: 'server' })).repositories).toEqual([
+      expect((await harness.actions.addRepository('ada', 'shop', { repository: 'server' })).own?.repositories).toEqual([
         'web',
         'server',
       ]);
@@ -267,11 +269,12 @@ describe('BacklogActions', () => {
     withActions(async (harness) => {
       await harness.actions.createBacklog('ada', NEW);
       const added = await harness.actions.addRepository('ada', 'shop', { repository: 'acme/demo' });
-      expect(added.repositories).toEqual(['web', 'demo']);
+      expect(added.own?.repositories).toEqual(['web', 'demo']);
       const again = await harness.actions.addRepository('ada', 'shop', { repository: 'acme/demo' });
-      expect(again.repositories).toEqual(['web', 'demo']);
+      expect(again.own).toBeUndefined();
       const folder = await harness.actions.addRepository('ada', 'shop', { repository: 'web' });
-      expect(folder.repositories).toEqual(['web', 'demo']);
+      expect(folder.own).toBeUndefined();
+      expect((await harness.queries.view('shop')).repositories).toEqual(['web', 'demo']);
       const adds = (await harness.actionEvents('shop')).filter((event) => event.facts.action === 'add repository');
       expect(adds.map((event) => event.facts.repository)).toEqual(['demo']);
     }));
@@ -297,10 +300,10 @@ describe('BacklogActions', () => {
   it('pauses and unpauses and records a decision with text, who and time', () =>
     withActions(async (harness) => {
       await harness.actions.createBacklog('ada', NEW);
-      expect((await harness.actions.pause('bob', 'shop')).paused).toBe(true);
-      expect((await harness.actions.unpause('bob', 'shop')).paused).toBe(false);
-      const view = await harness.actions.recordDecision('bob', 'shop', { text: ' Use SQLite ' });
-      expect(view.decisionCount).toBe(1);
+      expect((await harness.actions.pause('bob', 'shop')).own?.paused).toBe(true);
+      expect((await harness.actions.unpause('bob', 'shop')).own?.paused).toBe(false);
+      const part = await harness.actions.recordDecision('bob', 'shop', { text: ' Use SQLite ' });
+      expect(part.decisionCount).toBe(1);
       expect(await harness.backlogs.decisions(1)).toMatchObject([{ text: 'Use SQLite', who: 'bob' }]);
     }));
 
@@ -333,11 +336,10 @@ describe('BacklogActions', () => {
       for (const event of events) expect(event.facts.at).toBe(event.createdAt);
     }));
 
-  it('shows the events of a backlog in its view', () =>
+  it('shows the milestones of a backlog in its view', () =>
     withActions(async (harness) => {
       await withMilestones(harness, 1);
       const view = await harness.queries.view('shop');
-      expect(view.events.map((event) => event.kind)).toEqual(['action', 'action']);
       expect(view.milestones).toEqual([
         {
           number: 1,
@@ -355,8 +357,8 @@ describe('BacklogActions', () => {
     withActions(async (harness) => {
       await withMilestones(harness, 1);
       await harness.actions.addRequirements('ada', 'shop', 1, { texts: ['First', 'Second'] });
-      const view = await harness.actions.closeRequirement('ada', 'shop', 'M1.R1', { evidence: 'merged in a1b2' });
-      expect(view.requirements.map((requirement) => requirement.status)).toEqual(['closed', 'open']);
+      const part = await harness.actions.closeRequirement('ada', 'shop', 'M1.R1', { evidence: 'merged in a1b2' });
+      expect(part.requirements?.map((requirement) => requirement.status)).toEqual(['closed', 'open']);
       const events = await harness.actionEvents('shop');
       expect(events[events.length - 1].facts).toMatchObject({
         action: 'close requirement',

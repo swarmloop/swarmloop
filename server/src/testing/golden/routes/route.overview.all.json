@@ -2509,6 +2509,7 @@
         }
       },
       "backlog": "swarmloop",
+      "items": null,
       "lastMergeAt": "2026-11-30T10:00:00Z",
       "main": {
         "green": 0,
@@ -2699,6 +2700,7 @@
         }
       },
       "backlog": null,
+      "items": null,
       "lastMergeAt": "2026-11-30T10:00:00Z",
       "main": {
         "green": 0,

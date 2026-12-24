@@ -15,6 +15,7 @@ import { TaskMoves } from '../actions/task-moves';
 import type { RepositoryDocs } from '../../../steps/shared/subtasks/repository-docs';
 import { HostUnavailable, SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { testEnv } from '../../../config/env/env.spec-helpers';
+import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
@@ -559,6 +560,8 @@ export async function actionsHarness(projects: string[] = ['web', 'server']) {
     stops,
     runs: db.app.get(RunRepository),
     documents: db.app.get(DocumentRepository),
+    /** The call writer, which keeps what a paid call costs in the figures. */
+    calls: db.app.get(AgentCallRepository),
     /** A read of the history database, for what a spec checks in its tables. */
     query: (sql: string): Promise<Record<string, unknown>[]> => db.app.get(DataSource).query(sql),
     /** Counts the statements the history database runs while a spec's callback does. */

@@ -77,6 +77,7 @@ function setup() {
       backlogReads.current += 1;
       return NO_BACKLOGS;
     },
+    blockCostsOf: async () => NO_BACKLOGS.costs,
   } as unknown as BacklogFacts;
   const push = new LivePush(overview, keeper, allTime, new FakeClock(), backlogs);
   return { push, usd, counted, seeded, moved, dropped, kept, listeners, state, backlogReads };

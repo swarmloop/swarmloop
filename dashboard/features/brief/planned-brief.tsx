@@ -6,7 +6,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import type { RunBrief } from '@contract/views/run-brief';
-import { changeBacklogTask } from '../../lib/endpoints/backlog-endpoints';
+import { changeBacklogTask, getBacklogTask } from '../../lib/endpoints/backlog-endpoints';
 import { when } from '../../lib/format/format';
 import { MarkdownBody } from '../../components/ui/markdown-body';
 import { useBacklog } from '../backlogs';
@@ -31,7 +31,7 @@ export function PlannedBrief({
   reload: () => void;
 }): ReactElement {
   const { openPlanner } = useSidePanel();
-  const { view, onView, error } = useBacklog(task.backlog);
+  const { view, onItems, error } = useBacklog(task.backlog, null);
   const [editing, setEditing] = useState(false);
   const change = brief.plannerChange;
   const { kept, keep } = useKeptChange(runKey, change?.at ?? null);
@@ -40,7 +40,7 @@ export function PlannedBrief({
       <BriefEdit
         view={view}
         slug={task.slug}
-        onView={onView}
+        onItems={onItems}
         onDone={(saved) => {
           setEditing(false);
           if (saved) {
@@ -67,9 +67,8 @@ export function PlannedBrief({
           change={change}
           onKeep={keep}
           onUndo={async () => {
-            const current = view?.tasks.find((item) => item.slug === task.slug);
-            if (!current) return;
-            onView(
+            const current = await getBacklogTask(task.backlog, task.slug);
+            onItems(
               await changeBacklogTask(task.backlog, task.slug, {
                 description: change.before,
                 expectedRevision: current.revision,

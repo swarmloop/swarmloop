@@ -51,6 +51,18 @@ describe('StatsRepository: the tasks of the milestones', () => {
           ],
         },
       ]);
+      // A task with no milestone is read too, with no milestone fields, and is in no active milestone.
+      const loose = {
+        taskId: 'loose',
+        milestoneId: null,
+        milestoneNumber: null,
+        milestoneTitle: null,
+        milestoneStatus: null,
+      };
+      expect(tasks.filter((row) => row.milestoneId === null)).toEqual([expect.objectContaining(loose)]);
+      expect(tasks.find((row) => row.taskId === 'loose')?.taskState).toBeDefined();
+      const all = await db.app.get(StatsRepository).milestoneTasks();
+      expect(all.filter((row) => row.milestoneId === null).map((row) => row.taskId)).toEqual(['loose']);
     } finally {
       await db.close();
     }
@@ -99,11 +111,12 @@ describe('StatsRepository: the tasks of the milestones', () => {
         { key: 'past-1', milestoneId: accepted, milestoneStatus: 'accepted' },
         { key: 'now-1', milestoneId: active, milestoneStatus: 'active' },
         { key: 'next-1', milestoneId: queued, milestoneStatus: 'queued' },
+        { key: 'loose-1', milestoneId: null, milestoneStatus: null },
       ]);
       expect(tasks[1]).toMatchObject({ planned: 1, doneAt: null, taskNote: '', createdAt: expect.any(String) });
       expect(tasks[0]).toMatchObject({ doneAt: '2026-11-10T00:00:00.000Z', taskNote: 'merged by hand' });
       // Only a task of an active milestone names the tasks it depends on.
-      expect(tasks.map((row) => row.dependencySlugs)).toEqual([null, 'past', null]);
+      expect(tasks.map((row) => row.dependencySlugs)).toEqual([null, 'past', null, null]);
       expect(tasks).toEqual((await stats.counted(null, { milestones: true })).tasks);
       expect(activeMilestonesOf(tasks).map((entry) => entry.milestone.id)).toEqual([active]);
     } finally {

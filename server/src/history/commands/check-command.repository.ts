@@ -37,6 +37,11 @@ export class CheckCommandRepository {
     );
   }
 
+  /** The commands of one checks attempt of the run, oldest first. */
+  listOfAttempt(runId: number, attemptId: string): Promise<CheckCommandEntity[]> {
+    return this.rows.find({ where: { runId, attemptId }, order: { id: 'ASC' } });
+  }
+
   list(runId: number): Promise<CheckCommandEntity[]> {
     return this.rows.find({ where: { runId }, order: { id: 'ASC' } });
   }

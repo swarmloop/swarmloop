@@ -5,21 +5,35 @@ import type { AddressInfo } from 'net';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { PhaseTimes, SLOW_MS } from '../../core/output/phase-times';
 import type { BacklogActions } from '../../pipeline/backlog/actions/actions';
+import type { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
 import type { TaskFigures } from '../../pipeline/backlog/task-figures';
-import type { BacklogChatRepository } from '../../history/backlog/chat.repository';
+import type { FigureReads } from '../../history/kept-figures/figure-reads';
 import type { BacklogSummaries } from '../../pipeline/backlog/summaries';
 import { timed } from '../../core/output/phase-times';
 import { Clock } from '../../core/clock';
 import { BacklogActions as ActionsToken } from '../../pipeline/backlog/actions/actions';
+import type { BacklogItemsPart } from '../../contract/backlog/chat';
 import { BacklogsController } from './backlogs.controller';
 
 const VIEW = { name: 'shop' };
+/** What a task write changed of the page: one row, its milestone and the action's event, no other task. */
+const PART = {
+  tasks: { changed: [{ slug: 'one', title: 'One' }], removed: [], order: ['one'] },
+  milestones: { changed: [{ number: 1 }], removed: [], order: ['1'] },
+  subtasks: {},
+  decisions: [],
+  decisionCount: 0,
+  events: [{ kind: 'action', facts: { action: 'change task', task: 'one' } }],
+  descriptions: [],
+  briefs: {},
+} as unknown as BacklogItemsPart;
 const SUMMARY = { name: 'shop', repositories: [], mergeMode: 'green', paused: false, milestones: [] };
 
 function controller() {
-  const answer = jest.fn().mockResolvedValue(VIEW);
+  const answer = jest.fn().mockResolvedValue(PART);
+  const view = jest.fn().mockResolvedValue(VIEW);
   const actions = {
     createBacklog: answer,
     runBacklog: answer,
@@ -45,8 +59,14 @@ function controller() {
   };
   const queries = {
     list: jest.fn().mockResolvedValue([SUMMARY]),
-    view: answer,
-    taskDetail: async (name: string, slug: string) => ({ slug, revision: 1, description: `${name} ${slug}` }),
+    view,
+    taskDetail: async (name: string, slug: string) => ({
+      slug,
+      revision: 1,
+      description: `${name} ${slug}`,
+      files: [`${slug}.ts`],
+    }),
+    taskNames: async () => [{ slug: 'one', title: 'One', milestone: 1, status: 'waiting', runKey: null }],
     decisions: async () => [{ text: 'Use SQLite', who: 'bob', at: 'then' }],
     subtaskLines: async (_name: string, slug: string) => [{ runKey: `${slug}-a` }],
   };
@@ -90,21 +110,39 @@ describe('BacklogsController', () => {
     ];
     for (const [call, args] of calls) {
       answer.mockClear();
-      expect(await call()).toBe(VIEW);
+      expect(await call()).toBe(PART);
       expect(answer).toHaveBeenCalledWith(...args);
     }
+  });
+
+  it('a task write answers with a BacklogItemsPart of what it changed', async () => {
+    const { controller: routes } = controller();
+    const part: BacklogItemsPart = await routes.changeTask('ada', 'shop', 'one', { title: 'One' });
+    expect(part.tasks.changed.map((task) => task.slug)).toEqual(['one']);
+    expect(part.events).toHaveLength(1);
+    expect(part).not.toHaveProperty('name');
   });
 
   it('answers the reads from the queries', async () => {
     const { controller: routes, queries } = controller();
     expect(await routes.list()).toEqual([SUMMARY]);
+    expect(await routes.view('shop', 'all')).toBe(VIEW);
+    expect(queries.view).toHaveBeenCalledWith('shop', 'all', expect.any(PhaseTimes));
     expect(await routes.view('shop')).toBe(VIEW);
-    expect(queries.view).toHaveBeenCalledWith('shop', expect.any(PhaseTimes));
+    expect(queries.view).toHaveBeenLastCalledWith('shop', undefined, expect.any(PhaseTimes));
   });
 
   it('answers what opens on the page: a task detail, the decisions and the subtask lines of a task', async () => {
     const { controller: routes } = controller();
-    expect(await routes.taskDetail('shop', 'one')).toEqual({ slug: 'one', revision: 1, description: 'shop one' });
+    expect(await routes.taskDetail('shop', 'one')).toEqual({
+      slug: 'one',
+      revision: 1,
+      description: 'shop one',
+      files: ['one.ts'],
+    });
+    expect(await routes.taskNames('shop')).toEqual([
+      { slug: 'one', title: 'One', milestone: 1, status: 'waiting', runKey: null },
+    ]);
     expect(await routes.decisions('shop')).toEqual([{ text: 'Use SQLite', who: 'bob', at: 'then' }]);
     expect(await routes.subtaskLines('shop', 'one')).toEqual([{ runKey: 'one-a' }]);
   });
@@ -125,7 +163,7 @@ describe('BacklogsController', () => {
     /** A list that times one phase, as the real one times its own. */
     const queries = {
       list: (phases: PhaseTimes) => timed(phases, 'rows', () => Promise.resolve([])),
-      view: (_name: string, phases: PhaseTimes) => timed(phases, 'tasks', () => Promise.resolve({})),
+      view: (_name: string, _shown: unknown, phases: PhaseTimes) => timed(phases, 'tasks', () => Promise.resolve({})),
     } as unknown as BacklogQueries;
     const controllerOn = (clock: FakeClock) => new BacklogsController({} as unknown as BacklogActions, queries, clock);
     const listWith = (clock: FakeClock) => controllerOn(clock).list();
@@ -184,19 +222,22 @@ function queriesOver(
       const task = tasks.find((candidate) => candidate.slug === slug);
       return task ? { task, run: { id: 5 } } : null;
     },
+    taskSlugs: async () => tasks.map((candidate) => candidate.slug),
+    tasks: async () => tasks,
     decisions: async () => [{ text: 'Use SQLite', who: 'bob', createdAt: 'then' }],
     events: async () => [],
   };
-  const chat = { usdByMilestone: async () => new Map() };
+  const kept = { totals: async () => [] };
   const figures = {
     of: async () => ({ byRun: new Map(), milestoneEta: () => null }),
     linesOf: async () => [{ title: 'Part', state: 'working', step: 'checks', runKey: 'run-1-a', usd: 1, elapsedMs: 5 }],
   };
   return new BacklogQueries(
     repository as unknown as BacklogRepository,
-    chat as unknown as BacklogChatRepository,
+    kept as unknown as FigureReads,
     figures as unknown as TaskFigures,
     {} as unknown as BacklogSummaries,
+    { dependentsOf: async () => new Map() } as unknown as RunDependencyRepository,
   );
 }
 
@@ -225,13 +266,13 @@ describe('BacklogQueries view', () => {
       { id: 10, number: 3, title: 'T', goal: 'G', status: 'active', queuedAfterId: null },
       { id: 11, number: 4, title: 'U', goal: 'H', status: 'queued', queuedAfterId: 10 },
     ];
-    const view = await queriesOver('green', [], [], {}, milestones).view('shop');
+    const view = await queriesOver('green', [], [], {}, milestones).view('shop', 'all');
     expect(view.milestones.map((item) => item.queuedAfter)).toEqual([null, 3]);
   });
 
   it('carries the covers and depends of each task, and no description, decision or subtask line', async () => {
     const queries = queriesOver('green', [], [task('a', { covers: ['M3.R1'], depends: ['b'] })]);
-    const view = await queries.view('shop');
+    const view = await queries.view('shop', 'all');
     expect(view.tasks[0]).toMatchObject({ covers: ['M3.R1'], depends: ['b'], subtaskCounts: {} });
     expect(view.tasks[0]).not.toHaveProperty('description');
     expect(view.tasks[0]).not.toHaveProperty('subtasks');
@@ -241,7 +282,12 @@ describe('BacklogQueries view', () => {
 
   it('answers the detail of a task, the decisions and the subtask lines of a task with a run', async () => {
     const queries = queriesOver('green', [], [task('a', { revision: 2 }), task('b', { runKey: null })]);
-    expect(await queries.taskDetail('shop', 'a')).toEqual({ slug: 'a', revision: 2, description: 'about a' });
+    expect(await queries.taskDetail('shop', 'a')).toMatchObject({
+      slug: 'a',
+      revision: 2,
+      description: 'about a',
+      task: { slug: 'a', milestone: 3, waitsFor: null },
+    });
     expect(await queries.decisions('shop')).toEqual([{ text: 'Use SQLite', who: 'bob', at: 'then' }]);
     expect(await queries.subtaskLines('shop', 'a')).toMatchObject([{ runKey: 'run-1-a' }]);
     expect(await queries.subtaskLines('shop', 'b')).toEqual([]);
@@ -259,7 +305,7 @@ describe('BacklogQueries view', () => {
       [task('asks', { runKey: 'run-1' }), task('lost', { runKey: 'run-gone' }), task('none', { runKey: null })],
       { 'run-1': waiting },
     );
-    const runs = Object.fromEntries((await queries.view('shop')).tasks.map((item) => [item.slug, item.run]));
+    const runs = Object.fromEntries((await queries.view('shop', 'all')).tasks.map((item) => [item.slug, item.run]));
     expect(runs.asks).toMatchObject({ state: 'waiting', stateReason: { code: 'NEEDS_ANSWERS' } });
     expect(runs.lost).toBeNull();
     expect(runs.none).toBeNull();
@@ -275,13 +321,13 @@ describe('BacklogQueries view', () => {
     ];
     const waits = async (mode: 'green' | 'ok') =>
       Object.fromEntries(
-        (await queriesOver(mode, [], tasks).view('shop')).tasks.map((item) => [item.slug, item.waitsForOk]),
+        (await queriesOver(mode, [], tasks).view('shop', 'all')).tasks.map((item) => [item.slug, item.waitsForOk]),
       );
     expect(await waits('ok')).toEqual({ plain: true, manual: true, okd: false, 'no-run': false, red: false });
     expect(await waits('green')).toEqual({ plain: false, manual: true, okd: false, 'no-run': false, red: false });
   });
 
-  it('lists the merged covering tasks in task order for a closed requirement only', async () => {
+  it('lists the merged covering tasks in task order, with their titles, for a closed requirement only', async () => {
     const tasks = [
       task('first', { status: 'merged', covers: ['M3.R1', 'M3.R3'] }),
       task('running', { status: 'running', covers: ['M3.R1'] }),
@@ -289,7 +335,12 @@ describe('BacklogQueries view', () => {
     ];
     const requirements = [requirement('M3.R1', 'closed'), requirement('M3.R2', 'closed'), requirement('M3.R3', 'open')];
     const view = await queriesOver('green', requirements, tasks).view('shop');
-    expect(view.requirements.map((item) => item.closedBy)).toEqual([['first', 'second'], [], []]);
+    expect(view.requirements.map((item) => item.closedBy.map((closing) => closing.slug))).toEqual([
+      ['first', 'second'],
+      [],
+      [],
+    ]);
+    expect(view.requirements[0].closedBy[0]).toEqual({ slug: 'first', title: 'first' });
   });
 });
 

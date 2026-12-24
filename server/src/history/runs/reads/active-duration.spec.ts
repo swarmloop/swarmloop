@@ -1,5 +1,5 @@
 import type { DurationPart } from './active-duration';
-import { activeDurationMs } from './active-duration';
+import { activeDurationMs, addActiveVisit, EMPTY_ACTIVE_PARTS } from './active-duration';
 
 function part(step: string, durationMs: number, extra: Partial<DurationPart> = {}): DurationPart {
   return {
@@ -102,5 +102,104 @@ describe('activeDurationMs', () => {
     ]);
 
     expect(total).toBe(5_000 + 4_000 + 11_000 + 2_000);
+  });
+});
+
+/** A small seeded generator, so a failing sequence can be run again by its seed. */
+function mulberry32(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function iso(minutes: number, seconds: number): string {
+  return new Date(Date.UTC(2026, 9, 28, 10, minutes, seconds)).toISOString();
+}
+
+/** Plain steps, code-review rows and their reviewers over several waves, in any row order, timed or not. */
+function visitSequence(seed: number): DurationPart[] {
+  const next = mulberry32(seed);
+  const pick = (count: number) => Math.floor(next() * count);
+  const visits: DurationPart[] = [];
+  const waves = 1 + pick(3);
+  for (let wave = 0; wave < waves; wave++) {
+    const started = wave * 10;
+    const timed = next() < 0.5;
+    const stepStartedAt = (): string | null => (timed && next() < 0.8 ? iso(started, 0) : null);
+    visits.push(part('implement', 1_000 * (1 + pick(9)), { stepStartedAt: iso(started, 0) }));
+    const rows = [
+      part('code-review', 1_000 * (1 + pick(20)), {
+        stepStartedAt: stepStartedAt(),
+        startedAt: iso(started, 5),
+        finishedAt: iso(started, 65),
+        reportMs: 500 * pick(8),
+      }),
+    ];
+    for (let reviewer = pick(4); reviewer > 0; reviewer--) {
+      rows.push(
+        part(`code-review-${reviewer}`, 1_000 * (1 + pick(30)), {
+          stepStartedAt: stepStartedAt(),
+          startedAt: iso(started, 5 + pick(70)),
+          finishedAt: iso(started, 75),
+        }),
+      );
+    }
+    for (let left = rows.length; left > 0; left--) {
+      visits.push(...rows.splice(pick(left), 1));
+    }
+  }
+  return visits;
+}
+
+describe('addActiveVisit', () => {
+  it('adds a plain step, a reviewer that comes first and the row that claims it', () => {
+    let parts = EMPTY_ACTIVE_PARTS;
+    const added: number[] = [];
+    for (const visit of [
+      part('implement', 1_000),
+      part('code-review-quality', 8_000),
+      part('code-review', 1_000, { reportMs: 2_000 }),
+      part('code-review-security', 9_000),
+    ]) {
+      const step = addActiveVisit(parts, visit);
+      parts = step.parts;
+      added.push(step.addedMs);
+    }
+
+    expect(added).toEqual([1_000, 0, 10_000, 1_000]);
+  });
+
+  it('gives the sum of activeDurationMs at every prefix of a generated visit sequence', () => {
+    const differences: { seed: number; prefix: number; folded: number; whole: number }[] = [];
+    for (let seed = 1; seed <= 400; seed++) {
+      const visits = visitSequence(seed);
+      let parts = EMPTY_ACTIVE_PARTS;
+      let folded = 0;
+      visits.forEach((visit, at) => {
+        const step = addActiveVisit(parts, visit);
+        parts = step.parts;
+        folded += step.addedMs;
+        const whole = activeDurationMs(visits.slice(0, at + 1));
+        if (folded !== whole) differences.push({ seed, prefix: at + 1, folded, whole });
+      });
+    }
+
+    expect(differences).toEqual([]);
+  });
+
+  it('keeps parts that survive a JSON round trip', () => {
+    const visits = visitSequence(7);
+    let parts = EMPTY_ACTIVE_PARTS;
+    let kept = EMPTY_ACTIVE_PARTS;
+    for (const visit of visits) {
+      parts = addActiveVisit(parts, visit).parts;
+      kept = addActiveVisit(JSON.parse(JSON.stringify(kept)) as typeof kept, visit).parts;
+    }
+
+    expect(kept).toEqual(parts);
   });
 });

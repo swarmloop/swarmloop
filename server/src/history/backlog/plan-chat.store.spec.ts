@@ -1,4 +1,7 @@
+import { DataSource } from 'typeorm';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
+import { CommandEntity } from '../entities';
+import { FigureReads } from '../kept-figures/figure-reads';
 import { PlanChatStore } from './plan-chat.store';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunRepository } from '../runs/run.repository';
@@ -45,6 +48,54 @@ describe('PlanChatStore', () => {
       await store.appendEntry('run-1', entry('message-a', '2026-01-01T00:00:00.000Z'));
       await store.appendEntry('run-1', entry('message-a', '2026-01-01T00:00:00.000Z'));
       expect((await store.read('run-1')).entries).toHaveLength(1);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('keeps a person entry that is not an answer as one person message, once per key', async () => {
+    const db = await repositoryDatabase();
+    try {
+      await db.app.get(RunRepository).openWaiting('run-1', '/target');
+      const store = db.app.get(PlanChatStore);
+      const reads = db.app.get(FigureReads);
+      const kept = async () => ({
+        quarters: (await reads.quarters({ from: '2026-01-01', to: '2026-01-01', tzOffset: 0, unit: 'day' })).map(
+          ({ personMessages }) => personMessages,
+        ),
+        all: (await reads.totals(['all'])).map(({ personMessages }) => personMessages),
+      });
+
+      await store.appendEntry('run-1', entry('message-a', '2026-01-01T00:00:00.000Z'));
+      await store.appendEntry('run-1', entry('message-a', '2026-01-01T00:00:00.000Z'));
+      await store.appendEntry('run-1', { ...entry('reply-1', '2026-01-01T00:00:01.000Z'), role: 'planner' });
+      await store.appendEntry('run-1', { ...entry('q-1', '2026-01-01T00:00:02.000Z'), kind: 'question' });
+      await store.markTaken('run-1', ['message-a']);
+
+      expect(await kept()).toEqual({ quarters: [1], all: [1] });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('keeps no person message for the entry of a person answer, which counted when its command was accepted', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
+      await db.app.get(DataSource).getRepository(CommandEntity).insert({
+        id: 'cmd-1',
+        runId: run.id,
+        type: 'answer',
+        payload: '{}',
+        actor: 'ana',
+        state: 'accepted',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      });
+
+      await db.app.get(PlanChatStore).appendEntry('run-1', entry('message-cmd-1', '2026-01-01T00:00:00.000Z'));
+
+      expect(await db.app.get(FigureReads).totals(['all'])).toEqual([]);
     } finally {
       await db.close();
     }

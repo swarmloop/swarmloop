@@ -1,0 +1,106 @@
+import type { EntityManager } from 'typeorm';
+import { LoopEventEntity, RunEntity, StepStatEntity } from '../entities';
+import { addActiveVisit, EMPTY_ACTIVE_PARTS, toDurationParts } from '../runs/reads/active-duration';
+import { isReturn } from '../visits/loop-detail';
+import {
+  addToParent,
+  addToQuarter,
+  addToTotals,
+  limitKey,
+  negated,
+  returnFigures,
+  runScope,
+  type Counts,
+  type QuarterFigures,
+  type QuarterSplit,
+} from './figure-writes';
+import { personMoments } from './person-messages';
+import { refreshPriciestEpics, takeBackChildOutcome, takeBackOutcome } from './run-outcome';
+
+/**
+ * Takes back what a run added to the kept figures, in the caller's transaction and before its rows go: the writers
+ * add by what a row adds, and this subtracts the same, row by row, from the quarter rows, the totals of its scopes and
+ * the columns of its parent. What the figures read of the rows then is what they read had the run never been.
+ */
+export async function takeBackRun(manager: EntityManager, runId: number): Promise<void> {
+  const run = await manager.getRepository(RunEntity).findOneBy({ id: runId });
+  if (!run) return;
+  const { backlogId, milestoneId, scopes } = await runScope(manager, runId);
+  const split: QuarterSplit = { backlogId, milestoneId, step: '', runtime: '', model: '', effort: '' };
+  const activeMs = await takeBackVisits(manager, run, split);
+  const returns = await takeBackReturns(manager, run, split);
+  const people = await personMoments(manager, [runId]);
+  for (const { at } of people) await takeBackQuarter(manager, at, split, { personMessages: 1 });
+  await addToTotals(
+    manager,
+    scopes,
+    negated({ taskUsd: run.spentUsd, tokens: run.tokens, activeMs, personMessages: people.length, returns }),
+  );
+  await takeBackChildOutcome(manager, run);
+  if (run.parentRunId !== null) {
+    await addToParent(manager, run.parentRunId, {
+      usd: -run.spentUsd,
+      tokens: -run.tokens,
+      returns: -run.returns,
+      activeMs: -activeMs,
+    });
+  }
+  await takeBackOutcome(manager, runId);
+  await refreshPriciestEpics(manager, runId);
+}
+
+/** Takes figures off the quarter row of a time. A time that is no date has no quarter row: the writers kept it in the totals only. */
+async function takeBackQuarter(
+  manager: EntityManager,
+  at: string,
+  split: QuarterSplit,
+  figures: QuarterFigures,
+): Promise<void> {
+  if (!Number.isNaN(Date.parse(at))) await addToQuarter(manager, at, split, negated(figures));
+}
+
+/** Takes each visit off the quarter row of its finish, with the active time it added by the incremental rule; gives their sum. */
+async function takeBackVisits(manager: EntityManager, run: RunEntity, split: QuarterSplit): Promise<number> {
+  const stats = await manager.getRepository(StepStatEntity).find({ where: { runId: run.id }, order: { id: 'ASC' } });
+  const reportMs = new Map(stats.map((stat) => [stat.id, stat.reportMs]));
+  let parts = EMPTY_ACTIVE_PARTS;
+  let total = 0;
+  for (const [at, part] of toDurationParts(stats, reportMs).entries()) {
+    const stat = stats[at];
+    const added = addActiveVisit(parts, part);
+    parts = added.parts;
+    total += added.addedMs;
+    await takeBackQuarter(
+      manager,
+      stat.finishedAt,
+      {
+        ...split,
+        step: stat.step,
+        runtime: stat.runtime || run.runtime,
+        model: stat.model ?? '',
+        effort: stat.effort ?? '',
+      },
+      {
+        usd: stat.usd,
+        tokensIn: stat.tokensIn,
+        tokensOut: stat.tokensOut,
+        agentMs: stat.durationMs,
+        visits: 1,
+        activeMs: added.addedMs,
+        limits: { [limitKey(stat.status, stat.killReason)]: 1 },
+      },
+    );
+  }
+  return total;
+}
+
+/** Takes each return off the quarter row of its record; gives the returns of the run by counter. */
+async function takeBackReturns(manager: EntityManager, run: RunEntity, split: QuarterSplit): Promise<Counts> {
+  const loops = await manager.getRepository(LoopEventEntity).find({ where: { runId: run.id }, order: { id: 'ASC' } });
+  const counts: Counts = {};
+  for (const loop of loops.filter(isReturn)) {
+    counts[loop.counter] = (counts[loop.counter] ?? 0) + 1;
+    await takeBackQuarter(manager, loop.createdAt, split, returnFigures(loop));
+  }
+  return counts;
+}

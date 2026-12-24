@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { BacklogTaskDetail, BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import type { ChangeTaskBody } from '@contract/commands/backlog-actions';
 import { changeBacklogTask } from '../../../lib/endpoints/backlog-endpoints';
 
@@ -12,7 +13,7 @@ export function useTaskRevision(
   backlog: string,
   opened: BacklogView['tasks'][number] | undefined,
   detail: BacklogTaskDetail | undefined,
-  onView: (view: BacklogView) => void,
+  onItems: (items: BacklogItemsPart) => void,
 ): { writing: boolean; change: (body: Omit<ChangeTaskBody, 'expectedRevision'>) => Promise<void> } {
   // A ref, so that a write that starts right after another one sends the moved revision without waiting for a render.
   const current = useRef(detail?.revision ?? 0);
@@ -24,7 +25,7 @@ export function useTaskRevision(
       const view = await changeBacklogTask(backlog, opened?.slug ?? '', { ...body, expectedRevision: current.current });
       current.current += 1;
       // The page takes the new task before `writing` clears, so a save that waited on it reads the task as it is now.
-      onView(view);
+      onItems(view);
     } finally {
       setWriting(false);
     }

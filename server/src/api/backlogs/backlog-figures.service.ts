@@ -9,6 +9,7 @@ import { RunListRows } from '../run-queries/run-list/rows';
 import { AllTimeFactsService } from '../overview/all-time-facts';
 import { OverviewService } from '../overview/overview.service';
 import { BacklogFacts, type BacklogFactsRead } from '../overview/scopes/backlog-facts';
+import { milestoneCost } from '../../pipeline/backlog/milestone-cost';
 import { groupOf } from './backlog-groups';
 
 /** Each backlog's figures, counted on each read by the Overview's own computation, and kept current as a watched `figures` read. */
@@ -62,12 +63,13 @@ export class BacklogFiguresService {
   }
 }
 
-/** What `blocksByMilestone` reads for the proposed milestones: no estimate, the backlog's repository count. */
+/** What `blocksByMilestone` reads for the proposed milestones: no estimate, their kept cost, the backlog's repository count. */
 function proposedReads(facts: BacklogFactsRead) {
   const repositories = new Map(facts.backlogs.map(({ name, repositories: list }) => [name, list.length]));
   return {
     milestones: facts.milestones.filter(({ status }) => status === 'proposed'),
     etaOf: () => null,
+    costOf: (id: number) => facts.costs.get(id) ?? milestoneCost(undefined),
     repositoriesOf: (name: string) => repositories.get(name) ?? 0,
   };
 }

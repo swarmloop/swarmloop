@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useRef } from 'react';
-import { useQuery, useQueryClient, type QueryKey, type UseQueryResult } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient, type QueryKey, type UseQueryResult } from '@tanstack/react-query';
 import type { LiveBacklog } from '@contract/backlog/chat';
 import { useBacklogEvents, useOnReconnect } from '../shell';
 
@@ -17,8 +17,10 @@ export function useAppliedQuery<T>(options: {
   apply: (held: T, entry: LiveBacklog) => T;
   /** Whether an event is about what the query holds. */
   heeds: (entry: LiveBacklog) => boolean;
+  /** Whether the last value stays shown while the next key loads, as when the page changes the milestone it reads. */
+  keepPrevious?: boolean;
 }): UseQueryResult<T> {
-  const { key, load, apply, heeds } = options;
+  const { key, load, apply, heeds, keepPrevious = false } = options;
   const client = useQueryClient();
   const loading = useRef(false);
   const buffered = useRef<LiveBacklog[]>([]);
@@ -37,6 +39,7 @@ export function useAppliedQuery<T>(options: {
     },
     staleTime: Infinity,
     gcTime: 0,
+    ...(keepPrevious ? { placeholderData: keepPreviousData } : {}),
   });
   useBacklogEvents((entry) => {
     if (!heeds(entry)) return;

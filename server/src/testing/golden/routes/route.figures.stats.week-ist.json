@@ -1,0 +1,386 @@
+{
+  "agents": [
+    {
+      "count": 7,
+      "name": "claude",
+      "tokens": 22440,
+      "usd": 2.43
+    }
+  ],
+  "ciReturns": {
+    "jobs": [],
+    "only": 0,
+    "withChecks": 0
+  },
+  "days": [
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-25",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-26",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-27",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-28",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-11-29",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 0,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0
+    },
+    {
+      "active": 2,
+      "closed": 0,
+      "day": "2026-11-30",
+      "done": 1,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 1,
+      "medianToMergeMs": 0,
+      "merged": 1,
+      "returns": 1,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 2,
+        "done": 1,
+        "failed": 1
+      },
+      "usd": 2.08
+    },
+    {
+      "active": 0,
+      "closed": 0,
+      "day": "2026-12-01",
+      "done": 0,
+      "epics": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "failed": 0,
+      "medianToMergeMs": null,
+      "merged": 0,
+      "returns": 1,
+      "stalledMs": 0,
+      "stalls": {
+        "host-paused": 0,
+        "server-blocked": 0
+      },
+      "tasks": {
+        "active": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "usd": 0.35
+    }
+  ],
+  "efforts": [
+    {
+      "count": 8,
+      "name": "runtime default",
+      "tokens": 22440,
+      "usd": 2.43
+    }
+  ],
+  "epics": {
+    "active": 0,
+    "back": 0,
+    "failed": 0,
+    "finished": 0,
+    "medianMs": null,
+    "medianReturns": null,
+    "medianUsd": 0
+  },
+  "from": "2026-11-25",
+  "models": [
+    {
+      "count": 8,
+      "name": "claude-opus-5-5",
+      "tokens": 22440,
+      "usd": 2.43
+    }
+  ],
+  "reasons": [
+    {
+      "name": "checks",
+      "returns": 1
+    },
+    {
+      "name": "code",
+      "returns": 1
+    }
+  ],
+  "returnsPerRun": [
+    {
+      "returns": "0",
+      "runs": 4
+    },
+    {
+      "returns": "1",
+      "runs": 0
+    },
+    {
+      "returns": "2",
+      "runs": 0
+    },
+    {
+      "returns": "3",
+      "runs": 0
+    },
+    {
+      "returns": "4+",
+      "runs": 0
+    }
+  ],
+  "runs": [
+    {
+      "createdAt": "2026-11-30T10:00:00Z",
+      "durationMs": 600000,
+      "key": "PROJ-801",
+      "kind": "task",
+      "name": "Line 0 of shipped: change the field and prove it.",
+      "outcome": "done",
+      "returns": 0,
+      "shellEdits": 0,
+      "status": "done",
+      "title": "Task shipped",
+      "usd": 0.42
+    },
+    {
+      "createdAt": "2026-11-30T10:00:00Z",
+      "durationMs": 300000,
+      "key": "PROJ-802",
+      "kind": "task",
+      "name": "Line 0 of working: change the field and prove it.",
+      "outcome": "active",
+      "returns": 0,
+      "shellEdits": 0,
+      "status": "running",
+      "title": "Task working",
+      "usd": 0.42
+    },
+    {
+      "createdAt": "2026-11-30T10:00:00Z",
+      "durationMs": 300000,
+      "key": "PROJ-803",
+      "kind": "task",
+      "name": "Line 0 of broken: change the field and prove it.",
+      "outcome": "failed",
+      "returns": 0,
+      "shellEdits": 0,
+      "status": "failed",
+      "title": "Task broken",
+      "usd": 0.42
+    },
+    {
+      "createdAt": "2026-11-30T10:00:00Z",
+      "durationMs": 0,
+      "key": "PROJ-810",
+      "kind": "task",
+      "name": "Line 0 of epic: change the field and prove it.",
+      "outcome": "active",
+      "returns": 0,
+      "shellEdits": 0,
+      "status": "running",
+      "title": "Task epic",
+      "usd": 0
+    }
+  ],
+  "steps": [
+    {
+      "count": 3,
+      "name": "implement",
+      "tokens": 11640,
+      "usd": 1.26
+    },
+    {
+      "count": 2,
+      "name": "code-review",
+      "tokens": 5820,
+      "usd": 0.52
+    },
+    {
+      "count": 1,
+      "name": "Backlog planner",
+      "tokens": 1100,
+      "usd": 0.25
+    },
+    {
+      "count": 1,
+      "name": "code-review-code",
+      "tokens": 1940,
+      "usd": 0.2
+    },
+    {
+      "count": 1,
+      "name": "code-review-requirements",
+      "tokens": 1940,
+      "usd": 0.2
+    }
+  ],
+  "subtasks": [],
+  "tasks": {
+    "active": 2,
+    "back": 0,
+    "failed": 1,
+    "finished": 1,
+    "medianMs": 600000,
+    "medianReturns": 0,
+    "medianUsd": 0.42
+  },
+  "to": "2026-12-01",
+  "totals": {
+    "active": 2,
+    "agentMs": 4500000,
+    "caughtAndFixed": 0,
+    "closed": 0,
+    "done": 1,
+    "failed": 1,
+    "firstPass": 1,
+    "limits": 0,
+    "medianDoneMs": 600000,
+    "medianToMergeMs": 0,
+    "merged": 1,
+    "personMessages": 6,
+    "pipelineReturns": 0,
+    "requirementsMet": 1,
+    "requirementsTotal": 3,
+    "returnsByKind": [
+      {
+        "kind": "checks",
+        "returns": 1
+      },
+      {
+        "kind": "review",
+        "returns": 1
+      }
+    ],
+    "reviewReturns": 1,
+    "runs": 4,
+    "tokensIn": 18500,
+    "tokensOut": 3940,
+    "usd": 2.43
+  }
+}

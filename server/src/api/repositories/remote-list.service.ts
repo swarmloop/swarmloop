@@ -3,10 +3,32 @@ import type { CreateRepositoryBody, RemoteListView } from '../../contract/api';
 import type { CommandAccepted } from '../../contract/commands/command';
 import { CommandService } from '../../pipeline/commands/command.service';
 import { codeHostAdapters } from '../../integrations/code-host/adapters';
-import { RemoteRepositories } from '../../steps/prepare/remote-repositories.service';
-import { viewRead } from '../../contract/views/live-parts';
-import { LiveWatches } from '../../live/watch-registry';
+import { RemoteRepositories, type HostSlice } from '../../steps/prepare/remote-repositories.service';
+import { remoteEntryKey, remoteOwnerKey, type RemoteListPart, type RemoteListRest } from '../../contract/views/live';
+import { listPartOf, viewPartOf } from '../../contract/views/live-parts';
+import { namedItems, type WatchChange } from '../../live/change';
+import { LiveWatches, type WatchResult } from '../../live/watch-registry';
 import { acceptCommand } from '../run-commands/run-command-dispatch';
+
+/** What a call of the remote watch keeps: the slice of each configured host and the list they make. */
+interface Held {
+  slices: HostSlice[];
+  view: RemoteListView;
+}
+
+const restOf = (view: RemoteListView): RemoteListRest => ({
+  reason: view.reason,
+  allowedNames: view.allowedNames,
+  loading: view.loading,
+  error: view.error,
+});
+
+/** A list as a whole, the part a first answer and a socket that joins get. */
+const wholeOf = (view: RemoteListView): RemoteListPart => ({
+  repositories: { items: view.repositories },
+  owners: { items: view.owners },
+  rest: { view: restOf(view) },
+});
 
 /** The remote list from the table, and the commands of no run that refresh it and create a repository. */
 @Injectable()
@@ -16,10 +38,18 @@ export class RemoteListService {
     private readonly commands: CommandService,
     watches: LiveWatches,
   ) {
-    const watched = viewRead<unknown, RemoteListView>((_query, login) => this.remote.cachedList(login));
     watches.define('remote', {
-      first: (query, login) => watched.first(query, login),
-      next: (query, login, state) => watched.next(query, login, state as RemoteListView),
+      first: async (_query, login) => {
+        const slices: HostSlice[] = [];
+        for (const host of await this.remote.configuredHosts(login)) {
+          slices.push(await this.remote.hostSlice(login, host));
+        }
+        const view = this.remote.listOf(slices);
+        return { part: wholeOf(view), state: { slices, view } satisfies Held };
+      },
+      next: (_query, login, state, changes) => this.next(login, state as Held, changes),
+      whole: (state) => wholeOf((state as Held).view),
+      perLogin: true,
     });
   }
 
@@ -57,6 +87,30 @@ export class RemoteListService {
       public: body.public,
     };
     return acceptCommand(this.commands, 'create-repository', this.scope(actor), { ...checked }, idempotencyKey, actor);
+  }
+
+  /** Reads again only the hosts the changes name, keeps the slices of the others, and sends what differs from the held list. */
+  private async next(login: string | null, held: Held, changes: readonly WatchChange[]): Promise<WatchResult | null> {
+    const named = namedItems(changes);
+    const kept = new Map(held.slices.map((slice) => [slice.host, slice]));
+    const slices: HostSlice[] = [];
+    for (const host of await this.remote.configuredHosts(login)) {
+      const slice = kept.get(host);
+      slices.push(slice && !named.has(host) ? slice : await this.remote.hostSlice(login, host));
+    }
+    const view = this.remote.listOf(slices);
+    const repositories = listPartOf(held.view.repositories, view.repositories, remoteEntryKey);
+    const owners = listPartOf(held.view.owners, view.owners, remoteOwnerKey);
+    const rest = viewPartOf(restOf(held.view), restOf(view));
+    if (!repositories && !owners && !rest) {
+      return null;
+    }
+    const part: RemoteListPart = {
+      ...(repositories && { repositories }),
+      ...(owners && { owners }),
+      ...(rest && { rest }),
+    };
+    return { part, state: { slices, view } satisfies Held };
   }
 
   private scope(actor: string | null): string {

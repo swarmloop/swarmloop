@@ -3,25 +3,25 @@
 import type { ReactElement } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import type { BacklogView } from '@contract/backlog/backlog';
-import type { BacklogMessageView } from '@contract/backlog/chat';
+import type { BacklogTaskName, BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart, BacklogMessageView } from '@contract/backlog/chat';
 import { MarkdownBody } from '../../../components/ui/markdown-body';
 import { isLong, MessageBubble } from '../../run';
 import type { LiveOffer } from './rows';
 import { toEntry } from './message-entry';
 import { StartButtons } from './start-buttons';
 
-function proposalText(view: BacklogView, number: number): string {
+function proposalText(view: BacklogView, tasks: readonly BacklogTaskName[], number: number): string {
   const milestone = view.milestones.find((item) => item.number === number);
   const requirements = view.requirements.filter((item) => item.milestone === number);
-  const tasks = view.tasks.filter((item) => item.milestone === number);
+  const proposed = tasks.filter((item) => item.milestone === number);
   return [
     `**M${number} · ${milestone?.title ?? ''}**`,
     milestone?.goal ?? '',
     '**Requirements**',
     requirements.map((item) => `- ${item.text}`).join('\n'),
     '**Tasks**',
-    tasks.map((item) => `- ${item.title}`).join('\n'),
+    proposed.map((item) => `- ${item.title}`).join('\n'),
   ]
     .filter((part) => part !== '')
     .join('\n\n');
@@ -47,26 +47,29 @@ function Folded({ text }: { text: string }): ReactElement {
  */
 export function ProposalEntry({
   view,
+  tasks,
   message,
   number,
   offers,
   owner,
-  onView,
+  onItems,
 }: {
   view: BacklogView;
+  /** The tasks the chat names, which hold the proposed milestone's tasks. */
+  tasks: readonly BacklogTaskName[];
   message: BacklogMessageView;
   number: number;
   offers: LiveOffer[];
   owner: boolean;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
 }): ReactElement {
   return (
     <MessageBubble entry={toEntry(message)} title="Question for you">
-      <Folded text={proposalText(view, number)} />
+      <Folded text={proposalText(view, tasks, number)} />
       <Typography variant="body2" sx={{ mt: 1 }}>
         Do you want to run this milestone?
       </Typography>
-      {owner && offers.length > 0 ? <StartButtons view={view} offers={offers} onView={onView} /> : null}
+      {owner && offers.length > 0 ? <StartButtons view={view} offers={offers} onItems={onItems} /> : null}
     </MessageBubble>
   );
 }

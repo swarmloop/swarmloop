@@ -6,7 +6,6 @@ import { SUBTASKS_KIND } from '../../../contract/steps/subtask';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { CommandRepository } from '../../../history/commands/command.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
-import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import type { RunEntity } from '../../../history/entities';
 import { FinalFiguresStore } from '../../../history/figures/final-figures.store';
 import { RunRepository } from '../../../history/runs/run.repository';
@@ -24,7 +23,6 @@ export async function freshView(app: TestingModule) {
     app.get(BacklogRepository),
     app.get(PipelineService),
     app.get(Clock),
-    app.get(AgentCallRepository),
     app.get(FinalFiguresStore),
     app.get(LiveHub),
   );

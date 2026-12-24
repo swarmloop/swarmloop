@@ -581,10 +581,12 @@ describe('OverviewService', () => {
           expect(new Set(sources).size).toBe(sources.length);
         }
         // The runs, the steps with their log rows, the loop rows and the planner's turns: one statement each, and one more
-        // for the last turn id the kept figures start from (the second read of backlog_turns). The backlog facts add nine:
+        // for the last turn id the kept figures start from (the second read of backlog_turns). The backlog facts add ten:
         // the backlogs, the milestones, the latest main events and the latest merges, the active milestones' tasks with their dependencies
-        // (the one milestone estimate reads the stored estimates, no waits, and its step numbers are kept in memory, read once); none grows with the backlogs.
-        expect(before.statements).toBe(14);
+        // (the one milestone estimate reads the stored estimates, no waits, and its step numbers are kept in memory, read once),
+        // and one more reads the milestones' kept costs; the day's block costs add two, the runs' own figures and the
+        // planner's quarter rows of the range; none grows with the backlogs.
+        expect(before.statements).toBe(17);
         expect(after.statements).toBe(before.statements);
         expect(after.result.period.usd).toBe(before.result.period.usd);
       }));

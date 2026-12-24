@@ -4,10 +4,11 @@ import type { TestingModule } from '@nestjs/testing';
 import type { Clock } from '../../core/clock';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
-import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
+import { seedCall, seedTurnCall } from '../../history/agent-calls/agent-call.spec-helpers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogTurnEntity } from '../../history/backlog/planner.entities';
 import { LoopEventEntity, RunEntity, StepStatEntity } from '../../history/entities';
+import { FigureReads } from '../../history/kept-figures/figure-reads';
 import { FactsRepository } from '../../history/stats/facts.repository';
 import { StatsRepository } from '../../history/stats/stats.repository';
 import { taskFiguresOn } from '../../pipeline/backlog/queries.spec-helpers';
@@ -102,7 +103,7 @@ export async function sendBack(app: TestingModule, run: RunEntity, counter: stri
     .save({ runId: run.id, counter, attempt: 1, reason: 'why', createdAt: at } as LoopEventEntity);
 }
 
-/** A backlog planner turn that cost `usd` and ended at `finishedAt`, of a milestone. */
+/** A backlog planner turn of a milestone that ended at `finishedAt`; its `usd` is paid through the call writer, which keeps it in the figures. */
 export async function seedTurn(
   app: TestingModule,
   turn: { backlogId: number; milestoneId: number; usd: number; finishedAt: string },
@@ -117,10 +118,12 @@ export async function seedTurn(
       status: 'done',
       runtime: 'claude',
       model: 'm',
-      usd: turn.usd,
+      usd: 0,
       finishedAt: turn.finishedAt,
       createdAt: turn.finishedAt,
     });
+  if (turn.usd > 0)
+    await seedTurnCall(app.get(AgentCallRepository), { turnKey: `turn-${turn.finishedAt}`, usd: turn.usd });
 }
 
 /** A backlog with one active milestone, number 1. */
@@ -168,12 +171,19 @@ export const NO_BACKLOGS: BacklogFactsRead = {
   lastMerges: [],
   readiness: [],
   etas: new Map(),
+  costs: new Map(),
 };
 
 /** The backlog facts over the app's repositories; `readiness` is the report the readiness service gives, with no docker to ask. */
 export function backlogFactsOn(app: TestingModule, clock: Clock, readiness: ReadinessItem[] = []): BacklogFacts {
   const report = { report: async () => ({ items: readiness, checkedAt: null }) } as unknown as ReadinessService;
-  return new BacklogFacts(app.get(BacklogRepository), app.get(BacklogSummaryReads), taskFiguresOn(app, clock), report);
+  return new BacklogFacts(
+    app.get(BacklogRepository),
+    app.get(BacklogSummaryReads),
+    taskFiguresOn(app, clock),
+    report,
+    app.get(FigureReads),
+  );
 }
 
 /** The Overview service over the app's repositories, with a clock that stands at `NOW`; one app keeps one set of all-time figures. */
