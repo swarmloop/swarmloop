@@ -34,7 +34,7 @@ import { conversationWatch } from './watches/conversation-watch';
 import { briefWatch } from './watches/brief-watch';
 import type { TaskNotes } from '../run-view/visits/documents';
 import { ReviewerSteps } from '../run-view/visits/reviewer-steps';
-import { eventPaging, requireRun, stepMeta } from './run';
+import { eventPaging, requireListedRun, requireRun, stepMeta } from './run';
 import { readCheckLog, readStepLog } from './log';
 import { readRawLog } from './raw-log';
 import { transcriptWatch } from './watches/transcript-watch';
@@ -243,7 +243,7 @@ export class RunQueriesService implements OnModuleDestroy {
 
   /** The events of a run, oldest first. `after` is a `seq`; `limit` is at most 500. */
   async stepEventPage(key: string, query: { step?: string; after?: string; limit?: string }): Promise<StepEventPage> {
-    const run = await requireRun(this.runs, key);
+    const run = await requireListedRun(this.runs, key);
     return this.stepEventLog.page(run.id, eventPaging(query));
   }
 

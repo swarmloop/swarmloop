@@ -61,6 +61,11 @@ function toEvent(
 export class StepEventLog {
   /** The writes of one run's events go one after another, so two of them never read the same highest `seq`. */
   private readonly writes = new KeyedQueue<number>({ owner: 'StepEventLog' });
+  /** The key of each run this log has told of, by run id, until the run is removed. */
+  private readonly keys = new Map<number, string>();
+  /** How many runs were removed so far: a key read that a removal overtook is not held. */
+  private removals = 0;
+  private readonly stopLive: (() => void) | undefined;
 
   constructor(
     private readonly clock: Clock,
@@ -68,10 +73,17 @@ export class StepEventLog {
     @InjectRepository(StepEventEntity) private readonly events: Repository<StepEventEntity>,
     @InjectRepository(RunEntity) private readonly runs: Repository<RunEntity>,
     @Optional() private readonly live?: LiveHub,
-  ) {}
+  ) {
+    this.stopLive = this.live?.onChanged((change) => {
+      if (change.kind === 'removed') {
+        this.forget(change.key);
+      }
+    });
+  }
 
-  /** The queued writes end before the database closes, and a later write is refused. */
+  /** The hub's listener stops, the queued writes end before the database closes, and a later write is refused. */
   async onModuleDestroy(): Promise<void> {
+    this.stopLive?.();
     await this.writes.close();
   }
 
@@ -150,12 +162,36 @@ export class StepEventLog {
       return;
     }
     try {
-      const run = await this.runs.findOne({ where: { id: runId } });
-      if (run) {
-        this.live.appended({ key: run.key, events });
+      const key = await this.keyOf(runId);
+      if (key !== undefined) {
+        this.live.appended({ key, events });
       }
     } catch {
       // The events are stored; a failed lookup only skips the push.
+    }
+  }
+
+  /** The key of a run: the one held, else the one read from the row's key column and held. A run without a row has none and is not held. */
+  private async keyOf(runId: number): Promise<string | undefined> {
+    const held = this.keys.get(runId);
+    if (held !== undefined) {
+      return held;
+    }
+    const removals = this.removals;
+    const run = await this.runs.findOne({ select: { id: true, key: true }, where: { id: runId } });
+    if (run && removals === this.removals) {
+      this.keys.set(runId, run.key);
+    }
+    return run?.key;
+  }
+
+  /** Drops the held id of a removed run. */
+  private forget(key: string): void {
+    this.removals += 1;
+    for (const [runId, held] of this.keys) {
+      if (held === key) {
+        this.keys.delete(runId);
+      }
     }
   }
 

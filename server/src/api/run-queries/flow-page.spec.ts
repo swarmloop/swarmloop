@@ -8,6 +8,8 @@ import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { save, visit } from '../../testing/runs.spec-helpers';
 import { RunFiles } from '../files/run-files';
+import { runName } from '../run-view/flow/flow';
+import { viewTitle } from '../run-view/run-title';
 import { meterDatabase } from '../database-meter.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { RunQueriesService } from './run-queries.service';
@@ -76,6 +78,27 @@ describe('the run page files', () => {
       const many = await meterDatabase(data).measure(() => queries.flow('proj-many'));
 
       expect(many.sources.length).toBe(few.sources.length);
+    } finally {
+      await app.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('names and titles a run as its whole prompt would, without reading the prompt past its brief head', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-flow-page-name-'));
+    const app = await seededBoot(root);
+    try {
+      await save(app.get(RunRepository), 'proj-long', 'implement', 'running');
+      const prompt = `Rename the export button\n${'More about the change. '.repeat(100)}\nTAIL-MARKER`;
+      await app.get(DataSource).query(`UPDATE runs SET prompt = $1 WHERE key = 'proj-long'`, [prompt]);
+      const queries = app.get(RunQueriesService);
+
+      const read = await meterDatabase(app.get(DataSource)).measure(() => queries.flow('proj-long'));
+
+      expect(read.result.name).toBe(runName('proj-long', prompt));
+      expect(read.result.title).toBe(viewTitle({ key: 'proj-long', briefHead: prompt }, null));
+      expect(read.result.name).toBe('Rename the export button');
+      expect(read.strings.filter((text) => text.includes('TAIL-MARKER'))).toEqual([]);
     } finally {
       await app.close();
       await rm(root, { recursive: true, force: true });

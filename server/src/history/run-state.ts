@@ -387,7 +387,7 @@ export function releasedColumns(): Pick<StateColumns, 'ownerPid' | 'activeAttemp
 }
 
 /** When the run started to wait for the container of a dead owner. Null when it does not wait. */
-export function recoveringSince(run: RunEntity): number | null {
+export function recoveringSince(run: Pick<RunEntity, 'state' | 'stateReason'>): number | null {
   const reason = run.state === 'working' && run.stateReason ? readReason(run.stateReason) : null;
   if (reason?.code !== REASON.recovering) return null;
   const since = Date.parse(reason.message);

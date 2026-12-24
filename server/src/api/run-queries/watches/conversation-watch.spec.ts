@@ -1,5 +1,5 @@
 import type { PlanChatLog } from '../../../contract/backlog/plan-chat';
-import type { RunEntity } from '../../../history/entities';
+import type { ListedRun } from '../../../history/runs/reads/listed-runs';
 import type { LiveChange } from '../../../live/change';
 import { LiveWatches } from '../../../live/watch-registry';
 import type { ConversationSources } from '../page-views';
@@ -23,7 +23,7 @@ const chat = (...texts: string[]) =>
 function setup() {
   const asked: string[] = [];
   const stored = [storedDocument(1, 'plan_chat', chat('first'))];
-  const run = { id: 7, key: 'run-1', currentStep: 'plan', workspace: 'present' } as RunEntity;
+  const run = { id: 7, key: 'run-1', currentStep: 'plan', workspace: 'present' } as ListedRun;
   const now = { items: [] as unknown[], parentKey: undefined as string | undefined, replying: false };
   const stateOf = async () => {
     asked.push('state');
@@ -41,7 +41,7 @@ function setup() {
         return { run, documents: [...stored], state: await stateOf(), parentKey: now.parentKey };
       },
       documents: recordedDocuments(stored, asked),
-      runRow: async () => {
+      listedRow: async () => {
         asked.push('run');
         return run;
       },

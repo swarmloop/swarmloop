@@ -1,4 +1,4 @@
-import type { RunEntity } from '../../../history/entities';
+import type { RunRow } from '../../../history/runs/reads/listed-runs';
 import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import type { LaunchState, StepEventLog } from '../../../history/documents/step-event.log';
 
@@ -19,7 +19,7 @@ interface ReviewLaunch {
 /** The launch of `step` in `attempt` (the run's active one by default), from its stored events. */
 export async function reviewLaunch(
   reads: ReviewReads,
-  run: RunEntity,
+  run: RunRow,
   step: string,
   attempt: string | null = run.activeAttempt,
 ): Promise<ReviewLaunch> {
@@ -30,7 +30,7 @@ export async function reviewLaunch(
 }
 
 /** True when a call row exists for the run's active attempt and `step`: the agent was admitted, and its launch may not be stored yet. */
-export async function reviewAdmitted(reads: ReviewReads, run: RunEntity, step: string): Promise<boolean> {
+export async function reviewAdmitted(reads: ReviewReads, run: RunRow, step: string): Promise<boolean> {
   if (run.activeAttempt === null) {
     return false;
   }
