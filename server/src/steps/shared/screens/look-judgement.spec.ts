@@ -42,7 +42,7 @@ const copy = repoTemplate(({ clone }) => {
 });
 
 const run = (key: string, extra: Partial<RunEntity> = {}): RunEntity =>
-  ({ id: 1, key, prompt: '', parentRunId: null, taskId: null, files: '[]', ...extra }) as RunEntity;
+  ({ id: 1, key, prompt: '', parentRunId: null, taskId: null, files: '["src/app.ts"]', ...extra }) as RunEntity;
 
 /** The documents of the runs by key: kind to body. */
 function documentsOf(stored: Record<string, Record<string, string>>): DocumentRepository {

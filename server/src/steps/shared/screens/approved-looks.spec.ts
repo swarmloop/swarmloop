@@ -7,7 +7,7 @@ import type { DocumentRepository } from '../../../history/documents/document.rep
 import type { RunEntity } from '../../../history/entities';
 import { attachmentsDir } from '../../../history/files/run-paths';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { approvedLooks, heldLooks, lookPicturePath, resolvePicture } from './approved-looks';
+import { approvedLooks, heldLooks, lookPicturePath, ownApprovedLooks, resolvePicture } from './approved-looks';
 
 const EPIC = { id: 1, key: 'EPIC-1', parentRunId: null } as RunEntity;
 const PART = { id: 2, key: 'EPIC-1-a', parentRunId: 1 } as RunEntity;
@@ -69,6 +69,19 @@ describe('approvedLooks', () => {
     expect((await approvedLooks(EPIC, deps)).map((look) => [look.name, look.scheme])).toEqual([
       ['look.png', 'dark'],
       ['panel.png', 'light'],
+    ]);
+  });
+
+  it("gives a run's own looks only, with no look of the epic above it", async () => {
+    const deps = setup(
+      { 'EPIC-1': ['look.png'], 'EPIC-1-a': ['own.png'] },
+      {
+        'EPIC-1': [{ page: 'backlogs', picture: '/work/brief/attachments/look.png' }],
+        'EPIC-1-a': [{ page: 'settings', picture: '/work/brief/attachments/own.png' }],
+      },
+    );
+    expect(await ownApprovedLooks(PART, deps)).toEqual([
+      { page: 'settings', scheme: 'light', owner: 'EPIC-1-a', name: 'own.png' },
     ]);
   });
 
