@@ -11,6 +11,8 @@ import {
   loopMark,
   nextStep,
   normalizePhases,
+  PART_ID_MAX_LENGTH,
+  RUN_KEY_MAX_LENGTH,
   settle,
   subtaskKey,
   visitStatus,
@@ -174,6 +176,8 @@ describe('assertKey', () => {
       'epic-conflict-implement-mwu2hcx3-implement-conflict',
       'epic-conflict-implement-mwu2hcx3-main-move-and-stored-block',
       `${slug39}-mwu2hcx3-${'b'.repeat(41)}`,
+      `${'a'.repeat(49)}-${'b'.repeat(PART_ID_MAX_LENGTH)}`,
+      'every-operation-has-a-query-budget-my1wbtzi-backlog-pass-snapshot',
       'ABC-12-main-move-and-stored-block',
       'ABC-12--2-part',
       'ABC-12',
@@ -188,6 +192,7 @@ describe('assertKey', () => {
   it('refuses a part id that is too long, upper case or has an underscore, and the keys it refused before', () => {
     for (const key of [
       `epic-conflict-implement-mwu2hcx3-${'a'.repeat(42)}`,
+      `${'a'.repeat(50)}-${'b'.repeat(41)}`,
       'epic-x-mwu2hcx3-Main-move',
       'epic-x-mwu2hcx3-main_move',
       'a',
@@ -197,6 +202,15 @@ describe('assertKey', () => {
     ]) {
       expect(() => assertKey(key)).toThrow('is not a run id');
     }
+  });
+});
+
+describe('RUN_KEY_MAX_LENGTH', () => {
+  it('is the length of the longest key assertKey accepts', () => {
+    const longest = `${'a'.repeat(49)}-${'b'.repeat(PART_ID_MAX_LENGTH)}`;
+    expect(RUN_KEY_MAX_LENGTH).toBe(91);
+    expect(longest).toHaveLength(RUN_KEY_MAX_LENGTH);
+    expect(() => assertKey(longest)).not.toThrow();
   });
 });
 

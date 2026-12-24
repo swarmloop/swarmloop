@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'path';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
-import { runStateFolder } from '../../core/files/run-folder';
+import { SAFE_KEY, runStateFolder } from '../../core/files/run-folder';
 import { assertLaunchAllowed, envArgs } from './guard';
 import { readDefaultSettings } from '../../config/env/load-env';
 import { rawEnv } from '../../config/env/process-env';
@@ -106,11 +106,9 @@ export function covers(destination: string, real: string): boolean {
   return destination !== '/' && (real === destination || real.startsWith(`${destination}/`));
 }
 
-const STATE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-
 /** A run key or a step name that is safe to use as one folder name. */
 export function isStateName(name: string): boolean {
-  return STATE_NAME.test(name);
+  return SAFE_KEY.test(name);
 }
 
 export function agentStateDir(root: string, key: string, step?: string): string {
