@@ -19,11 +19,12 @@ import {
   type ChainQuestion,
   type Escalated,
 } from '../../steps/shared/subtasks/subtask-ops';
+import { askRecord } from '../../steps/shared/questions/answer-record';
 import {
   answeredBefore,
+  askerOf,
   imagesOf,
   NO_PLANNER_WORDS,
-  readAnsweredQuestions,
   type PlannerLine,
 } from '../../steps/shared/questions/question-parts';
 import { normalizedText } from '../../steps/shared/visits/visit-input';
@@ -123,7 +124,8 @@ export class PlannerChain {
       const tried = level === 0 ? await this.own(run, question) : await this.epic(run, above, level, question);
       const reply = decidedByPlanner(question, tried);
       if (reply.kind === 'answered') {
-        if (question.approval === 'planner') await recordApproval(this.documents, run, question.text, reply.text);
+        if (question.approval === 'planner')
+          await recordApproval(this.documents, run, question, reply.text, this.clock.iso());
         await this.remember(run, levels, key, level);
         return { asked: level === 0 ? 'run-planner' : 'epic-planner', level, answer: reply.text };
       }
@@ -240,11 +242,8 @@ export class PlannerChain {
     parent: RunEntity | null,
     question: ChainQuestion,
   ): Promise<string | null> {
-    const asker = parent ? `subtask:${run.taskId ?? run.key}` : question.from;
-    const record = readAnsweredQuestions(
-      (await this.documents.latestBody((parent ?? run).key, ARTIFACTS.answeredQuestions.kind)) ?? '',
-    );
-    return answeredBefore(record, asker, question.text, imagesOf(question));
+    const record = await askRecord(this.documents, run, parent);
+    return answeredBefore(record, askerOf(run, question.from), question.text, imagesOf(question));
   }
 
   /**

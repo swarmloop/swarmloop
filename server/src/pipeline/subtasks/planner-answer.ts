@@ -12,6 +12,7 @@ import { headedAnswer, openQuestions, readAnswerHead, unanswered } from '../../s
 import { renderQuestions } from '../../steps/research/record';
 import { SUBTASK_ASKING_STEPS } from '../../steps/implement/asking/question';
 import { asksForStarter } from '../../steps/shared/starters/starter-asks';
+import { readWithEarlierAnswer } from '../planner/escalation';
 import { storedAsks } from '../lifecycle/stored-research';
 import { subtaskAsks } from '../../steps/plan/plan.prompts';
 import { starterAnswer, type StarterAnswerResult } from '../../agent-result/definitions/starter/answer';
@@ -24,7 +25,9 @@ import {
 import { handBackErrors } from '../../steps/shared/visits/hand-back';
 import { renderNeeds, type Need } from '../../steps/shared/subtasks/needs';
 import { askPerson, partsOfOpen } from '../../steps/shared/questions/person-questions';
+import { recordAnswers } from '../../steps/shared/questions/answer-record';
 import {
+  askerOf,
   readAnsweredQuestions,
   readStoredQuestions,
   type PlannerLine,
@@ -93,8 +96,8 @@ export class SubtaskPlannerAnswer {
     plan?: StarterPlan,
     start?: LookStart,
   ): Promise<StarterAnswerResult | Escalated | null> {
-    const questions = await this.askedBody(child);
-    const given = await this.askAbout(opened, task, questions, contract, plan, start);
+    const { stored: questions, read } = await this.askedBodies(child);
+    const given = await this.askAbout(opened, task, read, contract, plan, start);
     if (given === null || isEscalated(given)) {
       // The person who started the run is asked next, from the questions the subtask holds.
       if (SUBTASK_ASKING_STEPS.includes(child.currentStep) || (await this.handedUp(child))) {
@@ -180,7 +183,7 @@ export class SubtaskPlannerAnswer {
    * so the parent's needs path adds the dependencies and starts it again when they are merged.
    */
   private async waitOn(child: RunEntity, given: StarterAnswerResult): Promise<void> {
-    await this.close(child, given.decision.trim());
+    await this.close(child, headedAnswer('planner', given.decision.trim()));
     await this.writeNeeds(child, given.waitFor ?? []);
   }
 
@@ -249,9 +252,21 @@ export class SubtaskPlannerAnswer {
         at: this.clock.iso(),
         state: 'pending',
       });
+      const closed = asks.filter((item) => item.from === ask.from);
       await this.chat.markTaken(
         child.key,
-        asks.filter((item) => item.from === ask.from).map((item) => item.key),
+        closed.map((item) => item.key),
+      );
+      await recordAnswers(
+        this.documents,
+        child,
+        closed.map((item) => ({
+          line: item.text,
+          asker: askerOf(child, ask.from ?? child.currentStep),
+          decide: item.text,
+          answer: text,
+          at: this.clock.iso(),
+        })),
       );
     }
     if ((await this.documents.latestBody(child.key, ARTIFACTS.questions.kind))?.trim()) {
@@ -270,13 +285,28 @@ export class SubtaskPlannerAnswer {
     );
   }
 
-  /** The questions a child waits on: those of its research or plan, the one of its code review, or what its implement escalated. */
+  /** The questions a child waits on, as stored and matched: the question alone. */
   private async askedBody(run: RunEntity): Promise<string> {
+    return (await this.askedBodies(run)).stored;
+  }
+
+  /**
+   * The questions a child waits on: those of its research or plan, the one of its code review, or what its implement
+   * escalated. `stored` is what is stored and matched. `read` is what the planner above reads: an escalation also names
+   * the earlier answer of the child's planner. Both come from one read.
+   */
+  private async askedBodies(run: RunEntity): Promise<{ stored: string; read: string }> {
     if (SUBTASK_ASKING_STEPS.includes(run.currentStep) || (await this.handedUp(run))) {
-      return renderQuestions(asksForStarter(await this.chat.read(run.key)).map((ask) => ask.text));
+      const { entries } = await this.chat.read(run.key);
+      const asks = asksForStarter({ entries });
+      return {
+        stored: renderQuestions(asks.map((ask) => ask.text)),
+        read: renderQuestions(asks.map((ask) => readWithEarlierAnswer(entries, ask))),
+      };
     }
     const asked = run.currentStep === 'code-review' ? ARTIFACTS.reviewQuestions : ARTIFACTS.questions;
-    return (await this.documents.latestBody(run.key, asked.kind)) ?? '';
+    const stored = (await this.documents.latestBody(run.key, asked.kind)) ?? '';
+    return { stored, read: stored };
   }
 
   /**

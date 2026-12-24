@@ -8,5 +8,7 @@ export abstract class OpenItemRules {
   abstract facts(input: { run: RunEntity; documents: DocumentEntity[]; pasteUrls: string[]; ofBacklog: boolean }): {
     needsAnswers: boolean;
     asksPlanner: boolean;
+    /** Set for a part, whose held items are its epic planner's. */
+    epicPlanner?: boolean;
   };
 }

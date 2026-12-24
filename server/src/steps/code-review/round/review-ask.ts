@@ -7,7 +7,13 @@ import { withInstructions } from '../../plan/record';
 import { renderQuestions } from '../../research/record';
 import { answered, openQuestions, renderAnswers } from '../../shared/questions/answers';
 import { askPerson, type PersonHeld } from '../../shared/questions/person-questions';
-import { reviewParts, type AnsweredQuestion, type StoredQuestion } from '../../shared/questions/question-parts';
+import { recordAnswers, type GivenAnswer } from '../../shared/questions/answer-record';
+import {
+  imagesOf,
+  reviewParts,
+  type AnsweredQuestion,
+  type StoredQuestion,
+} from '../../shared/questions/question-parts';
 import { askedReviewer } from '../../shared/review-rounds/reviewer-labels';
 import { issueOf, returnNotes, textDocument } from '../../shared/visits/handoff';
 import type { Exchange } from './review-exchange';
@@ -73,16 +79,32 @@ export async function askReviewer(
   documents: DocumentRepository,
 ): Promise<PipelineResult> {
   let held: PersonHeld = { lines: [], parts: [], answered };
-  const known: [string, string][] = [];
+  const known: { ask: StoredQuestion; answer: string }[] = [];
   for (const ask of asks) {
     const result = askPerson(held, ask);
     if (result.kind === 'asked') held = { ...held, lines: result.lines, parts: result.parts };
-    else known.push([ask.question, result.answer]);
+    else known.push({ ask, answer: result.answer });
   }
   const body = renderQuestions(asks.map((ask) => ask.question));
   if (held.lines.length === 0) {
-    return settleAnswers(ctx, { body, id: 0 }, renderAnswers(known), documents, undefined, carried);
+    const pairs = known.map(({ ask, answer }): [string, string] => [ask.question, answer]);
+    return settleAnswers(ctx, { body, id: 0 }, renderAnswers(pairs), documents, undefined, carried);
   }
+  await recordAnswers(
+    documents,
+    ctx.opened.run,
+    known.map(({ ask, answer }): GivenAnswer => {
+      const images = imagesOf(ask.parts);
+      return {
+        line: ask.question,
+        asker: ask.parts.asker ?? '',
+        decide: ask.parts.decide,
+        answer,
+        at: ctx.clock.iso(),
+        ...(images ? { images } : {}),
+      };
+    }),
+  );
   return closeReview(
     ctx,
     { to: 'wait', reason: 'questions are open' },
@@ -91,7 +113,6 @@ export async function askReviewer(
       ...carried.documents,
       textDocument(ARTIFACTS.reviewQuestions.kind, body),
       textDocument(ARTIFACTS.questionParts.kind, ARTIFACTS.questionParts.format(asks)),
-      ...(known.length > 0 ? [textDocument(ARTIFACTS.answers.kind, renderAnswers(known))] : []),
     ],
     carried.call,
     carried.usage,

@@ -3,6 +3,7 @@ import { isSubtask } from '../../../contract/steps/subtask';
 import type { ImplementationResult } from '../../../agent-result/definitions/implementation/implementation';
 import type { ModelStepContext } from '../../model-step-context';
 import { ARTIFACTS } from '../../contract/artifacts';
+import type { ExchangeFacts } from '../../shared/starters/exchange-facts';
 import type { StarterExchange, StarterOutcome } from '../../shared/starters/starter-exchange';
 import { withAssumed } from './question';
 
@@ -17,10 +18,10 @@ export function implementErrors(
   value: ImplementationResult,
   mayQuestion: boolean,
   exchange: StarterExchange,
-  contract: string | null,
+  facts: ExchangeFacts,
   unchangedSinceChecks: boolean,
 ): string[] {
-  const errors = exchange.check(run, value, contract);
+  const errors = exchange.check(run, value, facts, 'implement');
   const asking = mayQuestion && Boolean(value.question?.trim() || value.outOfScope?.length || value.needs?.length);
   const waits = asking || (isSubtask(run) && Boolean(value.needs?.length));
   if (waits) return errors;
@@ -41,7 +42,7 @@ export function implementErrors(
 export function implementExchange(
   exchange: StarterExchange,
   ctx: ModelStepContext,
-  visit: { answered: boolean; mayAsk: boolean },
+  visit: { mayAsk: boolean },
   value: ImplementationResult,
 ): Promise<StarterOutcome> {
   const needsOutputs = [{ artifact: ARTIFACTS.implementationResult, value }];
