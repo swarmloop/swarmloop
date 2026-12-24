@@ -1,8 +1,8 @@
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import { isReviewStep, pipelineStepOf, requireReviewer } from '../../../contract/steps/steps';
-import { reviewLaunch, type ReviewLaunch, type ReviewReads } from './review-launch';
+import { reviewAdmitted, reviewLaunch, type ReviewReads } from './review-launch';
 import { storedReview, storedReviewers } from '../../../agent-result/stored-review';
-import { knownAttempts, LIMIT_VISIT } from '../../../history/visits/visit.repository';
+import { LIMIT_VISIT } from '../../../history/visits/visit.repository';
 import type { RelaunchView } from '../../../contract/commands/relaunch';
 import { stepStatus, latest } from '../status';
 import type { FlowView } from '../../../contract/api';
@@ -63,27 +63,12 @@ function storedReviewerChip(documents: DocumentEntity[], name: string, seen: Rev
   return decisionStatus(storedDecision(documents, requireReviewer(name)), seen.started ? 'failed' : 'idle');
 }
 
-/** What a reviewer's stored events say of its latest attempt: whether it launched. */
+/** What a reviewer's stored events say of the attempts the flow knows: whether it launched in one of them. */
 interface ReviewSeen {
   started: boolean;
 }
 
 const NOT_SEEN: ReviewSeen = { started: false };
-
-/** The newest attempt the flow knows in which the reviewer launched: the active one, else the newest stored one. */
-export async function reviewSeen(
-  reads: ReviewReads,
-  run: RunEntity,
-  name: string,
-  stats: readonly { attemptId: string | null }[],
-): Promise<ReviewSeen> {
-  for (const attempt of knownAttempts(run.activeAttempt, stats).reverse()) {
-    if ((await reviewLaunch(reads, run, name, attempt)).state !== 'none') {
-      return { started: true };
-    }
-  }
-  return NOT_SEEN;
-}
 
 /** True while code-review is open and none of its reviewers or its report has launched in this round: the step is still preparing. */
 export async function reviewPreparing(reads: ReviewReads, run: RunEntity): Promise<boolean> {
@@ -106,11 +91,10 @@ async function roundStanding(
   prior: number,
   preparing: boolean,
 ): Promise<{ attempts: number; status: string }> {
-  const launch: ReviewLaunch = await reviewLaunch(reads, run, name);
-  if (launch.state !== 'none') {
+  if ((await reviewLaunch(reads, run, name)).state !== 'none') {
     return { attempts: prior + 1, status: 'running' };
   }
-  return { attempts: prior, status: preparing || launch.admitted ? 'preparing' : 'running' };
+  return { attempts: prior, status: preparing || (await reviewAdmitted(reads, run, name)) ? 'preparing' : 'running' };
 }
 
 /** The report once its visit is stored under the attempt that runs now: its decision is the stored verdict of the angles. */

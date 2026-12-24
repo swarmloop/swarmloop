@@ -1,5 +1,6 @@
 import { getRepositoryToken } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { DataSource, type Repository } from 'typeorm';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import type { StepName } from '../../contract/steps/steps';
 import { LiveHub } from '../../live/live.hub';
 import type { StepEvent } from '../../contract/steps/step-events';
@@ -298,6 +299,42 @@ describe('StepEventLog', () => {
       expect(await state()).toBe('none');
       expect(await state('attempt-2')).toBe('ended');
       expect(await state('attempt-1', 'code-review-behavior')).toBe('launched');
+    });
+
+    describe('launched steps', () => {
+      const steps = ['code-review-code', 'code-review-behavior', 'code-review-tests'];
+      const launchedIn = (attempts: string[], asked = steps) => log.launchedSteps(1, asked, attempts);
+
+      it('gives the steps with a launch or a relaunch in the given attempts', async () => {
+        await log.append([
+          launched({ attemptId: 'attempt-2' }),
+          agent({ kind: 'agent.relaunched', reason: 'crash', chatId: 'c', step: 'code-review-behavior' }),
+        ]);
+        expect(await launchedIn(['attempt-1', 'attempt-2'])).toEqual(
+          new Set(['code-review-code', 'code-review-behavior']),
+        );
+      });
+
+      it('leaves out a launch of another attempt, a step not asked for and a step with no launch event', async () => {
+        await log.append([
+          launched({ attemptId: 'attempt-2' }),
+          launched({ step: 'code-review-behavior' }),
+          status({ step: 'code-review-tests' }),
+          agent({ kind: 'agent.message', text: 'hi', chars: 2, step: 'code-review-tests' }),
+        ]);
+        expect(await launchedIn(['attempt-1'], ['code-review-behavior', 'code-review-tests'])).toEqual(
+          new Set(['code-review-behavior']),
+        );
+        expect(await launchedIn(['attempt-1'], ['code-review-code', 'code-review-tests'])).toEqual(new Set());
+      });
+
+      it('reads nothing for an empty list of steps or of attempts', async () => {
+        await log.append([launched()]);
+        const meter = meterDatabase(database.app.get(DataSource));
+        const none = await meter.measure(async () => [await launchedIn(['attempt-1'], []), await launchedIn([])]);
+        expect(none.result).toEqual([new Set(), new Set()]);
+        expect(none.statements).toBe(0);
+      });
     });
   });
 
