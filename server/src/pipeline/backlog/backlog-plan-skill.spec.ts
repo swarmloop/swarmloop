@@ -265,7 +265,7 @@ describe('the backlog-plan skill', () => {
     expect(section).toContain(
       '- d. a merged task that missed what its brief or a requirement of the milestone asked (an unmet requirement, a `not built:` line, a mark that shows the brief not done): one task for what it missed;',
     );
-    expect(section).toContain('- e. a requirement of the milestone that no task covers.');
+    expect(section).toContain('- e. a requirement of the milestone that no task covers;');
     expect(section).toContain(
       'Nothing else becomes a task or a backlog item: not a flaky check whose run went on, not a slow test, not anything you notice in code the work did not touch.',
     );
@@ -284,12 +284,49 @@ describe('the backlog-plan skill', () => {
     expect(skill).not.toContain('task-merged event carries `notes`');
     expect(skill).not.toContain('which the reviewers repeat in `notes`');
     expect(skill).not.toContain('Keep one fix task per flaky check');
+    expect(questions).toContain('A flaky finding reaches you only in the report');
     expect(questions).toContain(
-      'It adds nothing: a flaky check whose run went on is no case of `When a task is added`.',
+      'A check that stops a run is still case c, and its fix task follows the fix rule of that section',
     );
+    expect(questions).toContain("the head of the report and the path of the whole report in the turn's files");
+    expect(questions).toContain('first in the active milestone, as it does for a red main, and you do not place it');
+    expect(questions).toContain('a second one for the same repository is refused while one is open');
     expect(questions).toContain(
-      'A check that stops a run is case c, and its fix task follows the fix rule of that section',
+      'The server sends it after every 5 finished runs while the repository has 20 or fewer, after every 20 finished runs after that, counted from the last report or from the merge of the last tuning task, whichever is later, and at once when checks and CI become twice as slow.',
     );
+  });
+
+  it('adds one tuning task for a checks-report event, or one line in the chat, and takes back a change that made the figures worse', () => {
+    const section = skill.split('## When a task is added')[1].split('\n## ')[0];
+    expect(section).toContain(
+      '- f. a checks-report event: one tuning task with `tunesChecks` for its repository, for the largest losses of the report',
+    );
+    expect(section).toContain('or one line in the chat that says why nothing is worth a change');
+    expect(section).toContain(
+      'when the figures after the last tuning task are worse than before it, the new task first takes that change back.',
+    );
+    expect(section).toContain(
+      'When a report covers fewer than 20 runs, read whether the last tuning task made things worse from the checks and CI jobs that task changed, not from the median of all.',
+    );
+  });
+
+  it("holds the rules of a tuning task's brief and no longer names the flaky event or its field", () => {
+    const section = skill.split('## The brief of a tuning task')[1].split('\n## ')[0];
+    expect(section).toContain("the report's figures for what it changes and the figure it expects");
+    expect(section).toContain('research name the cause of each loss first');
+    expect(section).toContain(
+      'the whole log of the CI job that ends last, a green one included, and of the check that costs most, as files of its brief',
+    );
+    expect(section).toContain("the slowest tests, the failures that come back, the set-up and the machine's load");
+    expect(section).toContain('how a CI job is split, by the measured time of its tests');
+    expect(section).toContain('no part is longer than the next longest job');
+    expect(section).toContain('the design of a slow or flaky test whose cause is the test');
+    expect(section).toContain('never takes a command from the checks that CI does not run');
+    expect(section).toContain(
+      'A server setting, such as `CHECKS_PARALLEL`, is named to the person in the chat and never changed.',
+    );
+    expect(skill).not.toContain('flaky-check');
+    expect(skill).not.toContain('fixesFlaky');
   });
 
   describe('Questions and decisions', () => {

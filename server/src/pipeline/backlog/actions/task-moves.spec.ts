@@ -74,12 +74,12 @@ describe('TaskMoves.place', () => {
 });
 
 describe('TaskMoves.fixesFirst', () => {
-  const none = { fixesMain: null, fixesFlaky: null };
+  const none = { fixesMain: null, tunesChecks: null };
   const planned = () => [record('a', 1, [], none), record('b', 2, [], none)];
 
   it('puts a task that fixes a flaky check before every planned task', () => {
     const existing = planned();
-    const added = [record('fix', 3, [], { ...none, fixesFlaky: 'api: flaky test' })];
+    const added = [record('fix', 3, [], { ...none, tunesChecks: 'api' })];
     moves.fixesFirst(added, existing);
     expect(added[0].position).toBeLessThan(Math.min(...existing.map(({ position }) => position)));
   });

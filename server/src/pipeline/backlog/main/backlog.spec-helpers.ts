@@ -17,6 +17,11 @@ import { HostUnavailable, SwarmloopError } from '../../../core/errors/swarmloop-
 import { testEnv } from '../../../config/env/env.spec-helpers';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
+import { ChecksBaselineRepository } from '../../../history/checks-figures/checks-baseline.repository';
+import { ChecksReportInputs } from '../../../history/checks-figures/report-inputs';
+import { ChecksReportRepository } from '../../../history/checks-figures/checks-report.repository';
+import { ChecksReportBuilder } from '../checks-report/report-builder';
+import { ChecksReportPass } from '../checks-report/report-pass';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
@@ -334,6 +339,14 @@ export async function backlogHarness(parallel = 3) {
       new OneActiveMilestone(backlogs),
       epicFiles,
       health,
+      new ChecksReportPass(
+        backlogs,
+        db.app.get(ChecksReportInputs),
+        db.app.get(ChecksReportRepository),
+        db.app.get(ChecksBaselineRepository),
+        new ChecksReportBuilder(db.app.get(ChecksReportInputs), db.app.get(ChecksReportRepository), db.clock),
+        db.clock,
+      ),
     );
   let current = make();
 
@@ -481,7 +494,7 @@ export async function backlogHarness(parallel = 3) {
         attachments: [],
         manual: false,
         fixesMain: null,
-        fixesFlaky: null,
+        tunesChecks: null,
         status: 'waiting',
         runKey: null,
         note: '',

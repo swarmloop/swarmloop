@@ -190,7 +190,10 @@ const action = requiredBy(
       Joi.object({
         id: taskField('id', "The task's slug: lowercase letters, digits and dashes"),
         fixesMain: taskField('fixesMain', 'The repository whose red main the task fixes'),
-        fixesFlaky: taskField('fixesFlaky', 'The flaky check the task fixes, as its flaky-check event gives it'),
+        tunesChecks: taskField(
+          'tunesChecks',
+          'The repository whose checks and CI the task tunes, as its checks-report event names it',
+        ),
         manual: taskField('manual', 'The task merges only on the owner OK'),
         title: taskField('title', 'The title; the server refuses a new task without it'),
         description: taskField('description', 'The brief of the task; the server refuses a new task without it'),

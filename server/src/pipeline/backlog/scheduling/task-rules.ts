@@ -8,7 +8,10 @@ import { findCycle, REQUIREMENT_REF } from './task-graph';
 const SLUG = /^[a-z][a-z0-9-]{0,38}$/;
 
 /** The fields of a task that these checks read. */
-export type CheckedTask = Pick<BacklogTaskRecord, 'slug' | 'repositories' | 'covers' | 'depends' | 'fixesMain'>;
+export type CheckedTask = Pick<
+  BacklogTaskRecord,
+  'slug' | 'repositories' | 'covers' | 'depends' | 'fixesMain' | 'tunesChecks'
+>;
 
 /** What a task is checked against: the scope, the requirement refs and the other tasks of the backlog. */
 export interface TaskScope {
@@ -112,7 +115,7 @@ export function checkFiles(task: Pick<BacklogTaskRecord, 'slug' | 'files'>): voi
   if (checkList(task.files, 'files').length === 0) throw new BadRequestException(noFileWords(task.slug));
 }
 
-/** Repositories in scope, covers and depends that exist, no cycle, and fixes_main among the task's repositories. */
+/** Repositories in scope, covers and depends that exist, no cycle, and fixes_main and tunes_checks among the task's repositories. */
 export function checkTasks(tasks: CheckedTask[], scope: TaskScope): void {
   const slugs = new Set([...scope.others.map((task) => task.slug), ...tasks.map((task) => task.slug)]);
   for (const task of tasks) {
@@ -133,6 +136,9 @@ export function checkTasks(tasks: CheckedTask[], scope: TaskScope): void {
     }
     if (task.fixesMain !== null && !task.repositories.includes(task.fixesMain)) {
       throw new BadRequestException(`${task.slug}: ${task.fixesMain} is not one of its repositories`);
+    }
+    if (task.tunesChecks !== null && !task.repositories.includes(task.tunesChecks)) {
+      throw new BadRequestException(`${task.slug}: ${task.tunesChecks} is not one of its repositories`);
     }
   }
   const batch = new Set(tasks.map((task) => task.slug));

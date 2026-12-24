@@ -2,6 +2,7 @@ import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { AppConfig } from '../../../config/env/env';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
+import { ChecksReportRepository } from '../../../history/checks-figures/checks-report.repository';
 import { CheckCommandRepository } from '../../../history/commands/check-command.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
@@ -16,7 +17,6 @@ import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import type { RunNames } from '../../../steps/shared/reports/run-names';
 import type { RepositoryOrigins } from '../../../steps/shared/git-work/repository-origins';
 import { FakeBacklogHost, pipelineOf } from '../../../testing/fakes/fake-backlog-host';
-import { FlakyTestRepository } from '../../../history/stats/flaky-test.repository';
 import { EventFacts } from './facts/event-facts';
 import { plannerDatabase } from './planner.spec-helpers';
 import { RunFacts } from './facts/run-facts';
@@ -38,7 +38,7 @@ export function eventFactsOf(app: { get<T>(token: new (...args: never[]) => T): 
     host,
     runFacts,
     app.get(AttachmentStore),
-    app.get(FlakyTestRepository),
+    app.get(ChecksReportRepository),
   );
 }
 
@@ -137,7 +137,7 @@ export async function plannerFacts() {
         attachments: [],
         manual: false,
         fixesMain: null,
-        fixesFlaky: null,
+        tunesChecks: null,
         status: 'waiting',
         runKey: null,
         note: '',

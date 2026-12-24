@@ -395,7 +395,7 @@ function looseTask(backlogId: number, slug: string, key: string, status: Backlog
     attachments: [],
     manual: false,
     fixesMain: null,
-    fixesFlaky: null,
+    tunesChecks: null,
     status,
     runKey: null,
     note: '',
