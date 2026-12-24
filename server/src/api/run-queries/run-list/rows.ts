@@ -16,14 +16,14 @@ import { backgroundWork } from '../../../core/runtime/background-work';
 import { PipelineService } from '../../../pipeline/pipeline.service';
 import { ALL_PARTS, CLAIM_PARTS, parentPartsOf, partsOf, touchesParent, type RowPart } from './change-parts';
 import { newestFirst } from './changes';
-import { RowAssembly } from './row-assembly';
+import { newestFirst as runsNewestFirst, RowAssembly } from './row-assembly';
 import type { KeptRun } from './row-parts';
 
 /**
  * The run list, kept in memory: one row of database facts per run, built on the first read. A change of a run
  * re-reads only that run's row and the parts of it the change feeds; a parent is put together again only when a
- * change of its subtask touches what its row shows. Each read puts the rows together with the parts that
- * cross runs or move with time, so the list reads as a fresh build would.
+ * change of its subtask touches what its row shows. A read builds again only the rows that can have moved, those of
+ * open runs and of runs a change named, and keeps the others as they are, so the list reads as a fresh build would.
  */
 @Injectable()
 export class RunListRows implements OnModuleDestroy {
@@ -40,6 +40,8 @@ export class RunListRows implements OnModuleDestroy {
   private readonly moved = new Set<string>();
   /** Runs any re-read forgot; only `update` reports and drains them, so a page read cannot swallow a removal. */
   private readonly gone = new Set<string>();
+  /** Runs a change, a claim move or a parent touch named since the last read; only `read` drains it. */
+  private readonly named = new Set<string>();
   /** The rows as the last read or update left them, by key. */
   private readonly current = new Map<string, RunSummary>();
   private built = false;
@@ -76,11 +78,45 @@ export class RunListRows implements OnModuleDestroy {
     return this.work.queue(async () => {
       const phases = new PhaseTimes(this.clock);
       await this.refresh(phases);
-      const runs = this.assembly.rowsOf([...this.assembly.kept.values()]);
+      const runs = this.rowsForRead();
       this.current.clear();
       for (const row of runs) this.current.set(row.key, row);
+      this.named.clear();
       return { view: { runs } };
     });
+  }
+
+  /** The rows of every kept run, newest first: the rows that can have moved put together again, the others as they were. */
+  private rowsForRead(): RunSummary[] {
+    const entries = [...this.assembly.kept.values()].sort((a, b) => runsNewestFirst(a.run, b.run));
+    const again = this.assembledAgain(entries);
+    const fresh = new Map(
+      this.assembly.rowsOf(entries.filter((entry) => again.has(entry.run.key))).map((row) => [row.key, row]),
+    );
+    return entries.flatMap((entry) => fresh.get(entry.run.key) ?? this.current.get(entry.run.key) ?? []);
+  }
+
+  /**
+   * The keys of the runs whose rows are put together again: (1) a run that is not over, has no row yet or was named
+   * since the last read; (2) the parent of a run that is not over, because an epic's sum moves with the clock while a
+   * child runs; (3) the parent and the children of a named run, because their rows read its plan and its state.
+   */
+  private assembledAgain(entries: KeptRun[]): Set<string> {
+    const again = new Set<string>();
+    const add = (entry: KeptRun | undefined): void => {
+      if (entry) again.add(entry.run.key);
+    };
+    for (const entry of entries) {
+      const { run } = entry;
+      const open = !runOver(run);
+      const named = this.named.has(run.key);
+      if (open || named || !this.current.has(run.key)) add(entry);
+      if (open || named) add(this.assembly.parentOf(run));
+      if (named) {
+        for (const child of this.assembly.childrenOf(run)) add(this.assembly.kept.get(child.key));
+      }
+    }
+    return again;
   }
 
   /** The rows as the last read or update left them, newest first, with no read; null before the list was built or while a change waits for a read. */
@@ -214,6 +250,7 @@ export class RunListRows implements OnModuleDestroy {
       for (const run of moving) this.touchParentOf(run);
       for (const run of runs) {
         this.moved.add(run.key);
+        this.named.add(run.key);
         this.gone.delete(run.key);
       }
     }
@@ -242,13 +279,16 @@ export class RunListRows implements OnModuleDestroy {
     for (const row of [...rows, ...[...fed.keys()].flatMap((key) => read.get(key) ?? [])]) {
       await this.assembly.refresh([row], fed.get(row.key) as Set<RowPart>, phases);
       this.moved.add(row.key);
+      this.named.add(row.key);
     }
   }
 
   /** The parent of a subtask run, when the list keeps it, is put together again by the next update. */
   private touchParentOf(run: ListedRun | undefined): void {
     const parent = run ? this.assembly.parentOf(run) : undefined;
-    if (parent) this.touched.add(parent.run.key);
+    if (!parent) return;
+    this.touched.add(parent.run.key);
+    this.named.add(parent.run.key);
   }
 
   /** The runs that are read for the same parts go through the assembly together. A run not kept yet takes every part. */
