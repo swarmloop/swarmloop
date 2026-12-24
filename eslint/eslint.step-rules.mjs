@@ -62,6 +62,7 @@ export const stepRuleBlocks = [
       'server/src/steps/shared/publishing/merge-marks.ts', // reads the stored review, handoff, merged files and plan of a merged task, for the planner that looks at it
       'server/src/steps/shared/starters/starter-briefing.ts', // reads the parent's tasks, contract and requirements, and its children's results, for a subtask's prompts
       'server/src/steps/shared/starters/briefing-record.ts', // keeps what each chat of a subtask was told as a document of the run, between its visits
+      'server/src/steps/shared/questions/answer-record.ts', // the one writer of a run's answers and answered_questions, and the one reader of the record its asks are checked against, outside any visit
       'server/src/steps/shared/subtasks/subtask-settled-at.ts', // reads the parent's task list, to say when a task was settled
       'server/src/steps/shared/subtasks/repository-docs.ts', // reads the run's repos, for the docs lists a rebase note leaves out, outside any visit
       'server/src/steps/shared/epics/epic-tasks-move.ts', // reads the parent's task list, to move each open task outside any visit: a Rebase or the end of a round has no visit to read through
