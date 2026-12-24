@@ -20,7 +20,7 @@ describe('review documents', () => {
         throw new Error('the legacy review is missing');
       }
       const restored = storedReview(name, reviewDocuments(opinionOf(kind, legacy)));
-      expect(restored).toEqual({ ...legacy, notes: [] });
+      expect(restored).toEqual(legacy);
       expect(restored?.summary).toEqual([entry]);
       expect(restored?.met).toEqual(name === 'requirements' ? ['src/parser.ts'] : undefined);
     },

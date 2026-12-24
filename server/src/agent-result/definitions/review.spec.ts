@@ -37,15 +37,12 @@ describe('review result', () => {
   });
 
   it('reads a valid block', () => {
-    expect(readResult(reviewDefinition('quality'), block(REVIEW))).toEqual({
-      ok: true,
-      value: { ...REVIEW, notes: [] },
-    });
+    expect(readResult(reviewDefinition('quality'), block(REVIEW))).toEqual({ ok: true, value: REVIEW });
   });
 
   it.each(CODE_REVIEWERS)('lets review_%s ask one question, and refuses one that is not a text', (name) => {
     const asked = { ...reviewOf(name), question: 'Keep the cursor or the page number?' };
-    expect(readResult(reviewDefinition(name), block(asked))).toEqual({ ok: true, value: { ...asked, notes: [] } });
+    expect(readResult(reviewDefinition(name), block(asked))).toEqual({ ok: true, value: asked });
     expect(readResult(reviewDefinition(name), block({ ...reviewOf(name), question: 3 })).ok).toBe(false);
     expect(resultPrompt(reviewDefinition(name))).toContain('- question (string, optional)');
   });
@@ -68,7 +65,7 @@ describe('review result', () => {
     const marks = [{ id: 'R1', status: 'partial', note: 'the empty case is missing' }];
     expect(readResult(reviewDefinition('requirements'), block(REVIEW)).ok).toBe(true);
     expect(readResult(reviewDefinition('requirements'), block({ ...REVIEW, requirements: marks })).ok).toBe(true);
-    const requirements = { ...REVIEW, requirements: marks, notes: ['the diff keeps the old split'] };
+    const requirements = { ...REVIEW, requirements: marks };
     expect(readResult(reviewDefinition('requirements'), block(requirements))).toEqual({
       ok: true,
       value: requirements,
@@ -128,9 +125,19 @@ describe('review result', () => {
     expect(readResult(reviewRecoveredDefinition('code'), block(value)).ok).toBe(true);
   });
 
-  it('defaults the notes to an empty list in the answer and in the stored result', () => {
-    expect(readResult(reviewDefinition('code'), block(reviewOf('code')))).toMatchObject({ value: { notes: [] } });
-    expect(readResult(reviewStoredDefinition('code'), block(reviewOf('code')))).toMatchObject({ value: { notes: [] } });
+  it('refuses notes in a new result, and reads a stored or recovered result with notes without them', () => {
+    const withNotes = { ...reviewOf('code'), notes: ['the diff keeps the old split'] };
+    const refused = readResult(reviewDefinition('code'), block(withNotes));
+    expect(refused.ok === false && refused.errors[0]).toContain('notes');
+    expect(readResult(reviewStoredDefinition('code'), block(withNotes))).toEqual({
+      ok: true,
+      value: reviewOf('code'),
+    });
+    expect(readResult(reviewRecoveredDefinition('code'), block(withNotes))).toEqual({
+      ok: true,
+      value: reviewOf('code'),
+    });
+    expect(resultPrompt(reviewDefinition('code'))).not.toContain('- notes');
   });
 
   it('reads a section as checked only when its text is checked', () => {
@@ -167,10 +174,7 @@ describe('review result', () => {
 
   it('lets only the requirements review say where a behavior already is', () => {
     const value = { ...REVIEW, met: ['src/readme.ts: the field'] };
-    expect(readResult(reviewDefinition('requirements'), block(value))).toEqual({
-      ok: true,
-      value: { ...value, notes: [] },
-    });
+    expect(readResult(reviewDefinition('requirements'), block(value))).toEqual({ ok: true, value });
     expect(resultPrompt(reviewDefinition('requirements'))).toContain('- met (array of string, optional)');
     const read = readResult(reviewDefinition('quality'), block(value));
     expect(read.ok === false && read.errors[0]).toContain('met');
