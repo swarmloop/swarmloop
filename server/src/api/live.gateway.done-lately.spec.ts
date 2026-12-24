@@ -12,6 +12,7 @@ import {
   doneOf,
   noPush,
   noBacklogLive,
+  noFacts,
   noWatches,
   noStats,
   noUsage,
@@ -50,6 +51,7 @@ describe('LiveGateway Done lately', () => {
       noStats(),
       noBacklogLive(),
       noWatches(),
+      noFacts(),
     );
     const server = serverOf(1, []);
     gateway.server = server;

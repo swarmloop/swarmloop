@@ -9,6 +9,7 @@ import { LiveGateway } from './live.gateway';
 import {
   noBacklogLive,
   noDone,
+  noFacts,
   noPush,
   noStats,
   noUsage,
@@ -43,6 +44,7 @@ function gatewayOf(
     stats,
     noBacklogLive(),
     watches,
+    noFacts(),
   );
   gateway.server = serverOf(1, []);
   return gateway;

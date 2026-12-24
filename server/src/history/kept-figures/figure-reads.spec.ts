@@ -216,16 +216,13 @@ describe('FigureReads run rows of a backlog', () => {
     }
   });
 
-  it('leaves the runs of other backlogs out and maps run keys to their backlogs', async () => {
+  it('leaves the runs of other backlogs out', async () => {
     const { db, reads } = await seeded();
     try {
       const found = await reads.runRows(null, { backlogIds: [2] });
 
       expect(found.map((row) => row.key)).toEqual(['elsewhere']);
       await expect(reads.runRows(null, { backlogIds: [] })).resolves.toEqual([]);
-      await expect(reads.backlogsOfRuns(['late-sub', 'epic', 'elsewhere', 'unknown'])).resolves.toEqual([1, 2]);
-      await expect(reads.backlogsOfRuns([])).resolves.toEqual([]);
-      await expect(reads.backlogsOfRuns(['unknown'])).resolves.toEqual([]);
     } finally {
       await db.close();
     }

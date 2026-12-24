@@ -1,13 +1,14 @@
 import type { RunState } from '../contract/states/run-state';
 import type { PhaseTimes } from '../core/output/phase-times';
 import type { LiveRunUsage } from './run-usage';
-import type { BacklogChange, LiveChange } from '../live/change';
+import type { BacklogChange, LiveChange, WatchChange } from '../live/change';
 import { LiveWatches } from '../live/watch-registry';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { BacklogLive } from './backlogs/backlog-live';
 import type { DoneLatelyService } from './done-lately/done-lately.service';
 import type { LiveGateway } from './live.gateway';
 import type { LivePush, OverviewQuery } from './overview/live-push';
+import type { BacklogFacts } from './overview/scopes/backlog-facts';
 import type { StatsPush, StatsQuery } from './stats/push';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import type { RunUsageReader } from './run-usage';
@@ -81,6 +82,7 @@ export function pushOf() {
       refreshedChanges.push(changes);
       refreshedBacklog.push(backlogChanges);
     },
+    watched: () => watched.length > 0,
     forget: (id: string) => void forgotten.push(id),
   } as unknown as LivePush;
   return { push, watched, refreshed, refreshedChanges, refreshedBacklog, forgotten };
@@ -89,6 +91,27 @@ export function pushOf() {
 /** A live push for specs that are not about the Overview. */
 export function noPush(): LivePush {
   return pushOf().push;
+}
+
+/**
+ * Backlog facts that record the batches laid over them, and give the readiness changes the spec sets. `onApply` runs
+ * as a batch is laid over them, and a throw of it fails that apply.
+ */
+export function factsOf(readiness: WatchChange[] = [], onApply: () => void = () => undefined) {
+  const applied: Array<{ changes: readonly WatchChange[]; backlogChanges: readonly BacklogChange[] }> = [];
+  const facts = {
+    apply: async (changes: readonly WatchChange[], backlogChanges: readonly BacklogChange[]) => {
+      onApply();
+      applied.push({ changes, backlogChanges });
+    },
+    readinessChanges: async () => readiness,
+  } as unknown as BacklogFacts;
+  return { facts, applied };
+}
+
+/** Backlog facts for specs that are not about the held facts. */
+export function noFacts(): BacklogFacts {
+  return factsOf().facts;
 }
 
 /** A backlog live service for specs that are not about backlogs: it has no event for any batch. */

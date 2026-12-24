@@ -1,16 +1,22 @@
+import { Logger } from '@nestjs/common';
 import { LiveFlowRooms } from '../api/live-flow-rooms';
 import { LivePublisher } from '../api/live-publisher';
 import {
+  factsOf,
   noBacklogLive,
   noDone,
+  noFacts,
   noPush,
+  noStats,
   noUsage,
+  pushOf,
   rowsOf,
   runChanged,
   runsOf,
   serverOf,
   backlogWritten,
 } from '../api/live.gateway.spec-helpers';
+import type { LivePush } from '../api/overview/live-push';
 import type { RunListRows } from '../api/run-queries/run-list/rows';
 import type { StatsPush } from '../api/stats/push';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
@@ -159,6 +165,7 @@ describe('LiveBatches', () => {
       new LiveFlowRooms(runsOf().service, () => server),
       noBacklogLive(),
       new LiveWatches(),
+      noFacts(),
       () => server,
     );
     const published: string[] = [];
@@ -179,5 +186,128 @@ describe('LiveBatches', () => {
     expect(published).toEqual(['run-1', 'run-2']);
     refreshes[1]();
     await backgroundWork.settled();
+  });
+
+  describe('the held backlog facts of a batch', () => {
+    /**
+     * A publisher whose facts, watches and Overview push each add their name to `order` when a batch reaches them.
+     * `watching` says what answers from the facts: the Overview, the `figures` watch, or nothing.
+     */
+    function publisherOf(
+      order: string[],
+      options: { onApply?: () => void; watching?: 'overview' | 'figures' | 'nothing'; rowsFail?: boolean } = {},
+    ) {
+      const { onApply = () => order.push('facts'), watching = 'overview', rowsFail = false } = options;
+      const server = serverOf(1, []);
+      const { facts, applied } = factsOf([{ kind: 'items', ids: [] }], onApply);
+      const watches = {
+        onBatch: async () => void order.push('watches'),
+        watching: (name: string) => watching === 'figures' && name === 'figures',
+      } as unknown as LiveWatches;
+      const base = pushOf();
+      const rows = rowsOf([{ key: 'run-1' }]);
+      if (rowsFail) rows.update.mockRejectedValue(new Error('pool timeout'));
+      const push = {
+        ...base.push,
+        watched: () => watching === 'overview',
+        refresh: async (...args: Parameters<LivePush['refresh']>) => {
+          order.push('overview');
+          await base.push.refresh(...args);
+        },
+      } as LivePush;
+      const publisher = new LivePublisher(
+        rows as unknown as RunListRows,
+        new FakeClock(),
+        noUsage(),
+        noDone(),
+        push,
+        noStats(),
+        new LiveFlowRooms(runsOf().service, () => server),
+        noBacklogLive(),
+        watches,
+        facts,
+        () => server,
+      );
+      publisher.setBaseline({ runs: [] });
+      publisher.setDoneBaseline([], []);
+      return { publisher, applied };
+    }
+
+    it('lays one batch over the facts once, with the readiness change, before the watches and the Overview', async () => {
+      const order: string[] = [];
+      const { publisher, applied } = publisherOf(order);
+      const change = runChanged('run-1');
+      const backlogChange = backlogWritten();
+
+      await publisher.publish({ changes: [change], spent: [], backlogChanges: [backlogChange] });
+
+      expect(order).toEqual(['facts', 'watches', 'overview']);
+      expect(applied).toEqual([{ changes: [change, { kind: 'items', ids: [] }], backlogChanges: [backlogChange] }]);
+    });
+
+    it('lays no spend over the facts', async () => {
+      const order: string[] = [];
+      const { publisher, applied } = publisherOf(order);
+
+      await publisher.publish({ changes: [], spent: ['run-1'], backlogChanges: [] });
+
+      expect(applied).toEqual([]);
+      expect(order).toEqual(['watches']);
+    });
+
+    it('logs a batch the facts could not take, and still gives it to the watches and the Overview', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        const order: string[] = [];
+        const { publisher } = publisherOf(order, {
+          onApply: () => {
+            throw new Error('database busy');
+          },
+        });
+
+        await publisher.publish({ changes: [runChanged('run-1')], spent: [], backlogChanges: [] });
+
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('run-1'));
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('database busy'));
+        expect(order).toEqual(['watches', 'overview']);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('lays the batch over the facts when the figures watch alone answers from them', async () => {
+      const order: string[] = [];
+      const { publisher, applied } = publisherOf(order, { watching: 'figures' });
+
+      await publisher.publish({ changes: [runChanged('run-1')], spent: [], backlogChanges: [] });
+
+      expect(applied).toHaveLength(1);
+    });
+
+    it('leaves the facts alone while nothing answers from them, and still gives the batch to the watches', async () => {
+      const order: string[] = [];
+      const { publisher, applied } = publisherOf(order, { watching: 'nothing' });
+
+      await publisher.publish({ changes: [runChanged('run-1')], spent: [], backlogChanges: [] });
+
+      expect(applied).toEqual([]);
+      expect(order).toEqual(['watches', 'overview']);
+    });
+
+    it('lays a batch over the facts even when the run rows of that batch cannot be read', async () => {
+      const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      try {
+        const order: string[] = [];
+        const { publisher, applied } = publisherOf(order, { rowsFail: true });
+        const change = runChanged('run-1');
+
+        await publisher.publish({ changes: [change], spent: [], backlogChanges: [] });
+
+        expect(error).toHaveBeenCalledWith('pool timeout');
+        expect(applied).toEqual([{ changes: [change, { kind: 'items', ids: [] }], backlogChanges: [] }]);
+      } finally {
+        error.mockRestore();
+      }
+    });
   });
 });
