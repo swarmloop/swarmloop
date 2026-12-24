@@ -18,6 +18,9 @@ Rule 8.
    A picture's OK is such a question.
 6. A question its planner may not be asked again (the door refuses the planner's turn on the same input) goes up as itself, as the planner's own escalation.
    Its answer comes back to the step that asked, never to `plan`.
+   The escalation of a run that is not a part carries the planner's earlier answer to the same question as the planner's line next to it, for the person to read.
+   A part's escalation shows that earlier answer to the epic's planner next to the question, which it reads before it answers or passes the question on.
+   It is matched on its question, not on the planner's answer added to it, so a person who answered that question is not asked again.
 
 A person is asked only for spending, a picture OK that the person approves, and what a planner passed on with its reason.
 A run that cannot go on is held by the nearest planner, and a person holds it only after a pass-on (rule 24 of ARCHITECTURE.md).
