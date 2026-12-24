@@ -1,7 +1,6 @@
 import type { RunSummary } from '../../../contract/api';
 import { REASON } from '../../../contract/states/run-state';
 import type { SubtaskStatus } from '../../../contract/states/run-state';
-import { milestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import type { ActiveMilestoneRows } from '../../../history/stats/milestone-tasks';
 import { whereWeAre } from './where-we-are';
 
@@ -68,25 +67,13 @@ describe('whereWeAre', () => {
     });
   });
 
-  it('costs the milestone through milestoneCost with epic totals, own spend, no run and the turns', () => {
-    const tasks = [task(1, 'merged'), task(2, 'running'), task(3, 'pending', { runKey: null })];
-    const runs = new Map([
-      ['k1', run('k1', { usd: 2, epic: { usd: 5, durationMs: 1 } })],
-      ['k2', run('k2', { usd: 1.5 })],
-    ]);
-    const turns = new Map([[7, 0.25]]);
-    const [result] = whereWeAre([milestone(tasks)], runs, turns);
-    expect(result.cost).toEqual(
-      milestoneCost(
-        7,
-        [
-          { milestoneId: 7, usd: 5 },
-          { milestoneId: 7, usd: 1.5 },
-        ],
-        turns,
-      ),
-    );
-    expect(result.cost).toEqual({ usd: 6.75, tasksUsd: 6.5, plannerUsd: 0.25 });
+  it("takes the milestone's cost from the costs map, and costs nothing without one", () => {
+    const tasks = [task(1, 'merged'), task(2, 'running')];
+    const runs = new Map([['k1', run('k1', { usd: 2, epic: { usd: 5, durationMs: 1 } })]]);
+    const costs = new Map([[7, { usd: 6.75, tasksUsd: 6.5, plannerUsd: 0.25 }]]);
+
+    expect(whereWeAre([milestone(tasks)], runs, costs)[0].cost).toEqual({ usd: 6.75, tasksUsd: 6.5, plannerUsd: 0.25 });
+    expect(whereWeAre([milestone(tasks)], runs, new Map())[0].cost).toEqual({ usd: 0, tasksUsd: 0, plannerUsd: 0 });
   });
 
   it('names the first three planned tasks whose depends are merged, by position', () => {

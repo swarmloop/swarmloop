@@ -2,9 +2,10 @@ import type { Type } from '@nestjs/common';
 import { AppConfig } from '../../config/env/env';
 import type { Clock } from '../../core/clock';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
-import { BacklogChatRepository } from '../../history/backlog/chat.repository';
+import { FigureReads } from '../../history/kept-figures/figure-reads';
 import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import { RunRepository } from '../../history/runs/run.repository';
 import { FinalFiguresStore } from '../../history/figures/final-figures.store';
 import { EtaHistoryRepository } from '../../history/stats/eta-history.repository';
@@ -34,8 +35,9 @@ export function backlogSummariesOn(app: { get<T>(token: Type<T>): T }): BacklogS
 export function backlogQueriesOn(app: { get<T>(token: Type<T>): T }, clock: Clock): BacklogQueries {
   return new BacklogQueries(
     app.get(BacklogRepository),
-    app.get(BacklogChatRepository),
+    app.get(FigureReads),
     taskFiguresOn(app, clock),
     backlogSummariesOn(app),
+    app.get(RunDependencyRepository),
   );
 }

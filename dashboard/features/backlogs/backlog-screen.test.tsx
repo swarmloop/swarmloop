@@ -153,6 +153,15 @@ describe('BacklogScreen', () => {
     expect(screen.getByLabelText('Panel')).toHaveTextContent('closed');
   });
 
+  it('keeps the Planner panel closed when the backlog has tasks but none in the shown milestone', async () => {
+    vi.mocked(getBacklog).mockResolvedValue(backlogView({ tasks: [], taskCount: 5, shown: 3 }));
+    render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
+    await screen.findByRole('heading', { name: 'One look' });
+    await act(async () => {});
+
+    expect(screen.getByLabelText('Panel')).toHaveTextContent('closed');
+  });
+
   it('opens the Planner panel on the backlog on the first visit when it has no tasks', async () => {
     vi.mocked(getBacklog).mockResolvedValue(backlogView({ tasks: [] }));
     const entries = window.history.length;
@@ -266,15 +275,29 @@ describe('BacklogScreen with Backlog items', () => {
       ],
     });
 
+  /** The figures of the backlogs, the CRM's scope holding the items block the server counted. */
+  const figuresWithItems = () => {
+    const figures = backlogFiguresView();
+    const items = { merged: 1, running: 1, waiting: 2, total: 4 };
+    return {
+      ...figures,
+      backlogs: figures.backlogs.map((entry) =>
+        entry.backlog === CRM ? { ...entry, scope: { ...entry.scope, items } } : entry,
+      ),
+    };
+  };
+
   it('picks Backlog items from its pill: the heading and its sections, with no progress card', async () => {
     vi.mocked(getBacklog).mockResolvedValue(itemsView());
+    vi.mocked(getBacklogFigures).mockResolvedValue(figuresWithItems());
     const user = userEvent.setup({ delay: null });
     render(<BacklogScreen name={CRM} />, { wrapper: Wrapper });
 
-    await user.click(await screen.findByRole('button', { name: 'Backlog items 1' }));
+    // The pill reads the running and waiting tasks of the scope's items block, not the tasks of the view.
+    await user.click(await screen.findByRole('button', { name: 'Backlog items 3' }));
 
     expect(window.location.search).toBe('?milestone=items');
-    expect(screen.getByRole('button', { name: 'Backlog items 1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Backlog items 3' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'All milestones' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('heading', { name: 'Backlog items' })).toBeInTheDocument();
     expect(
@@ -282,7 +305,8 @@ describe('BacklogScreen with Backlog items', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Milestone progress' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Accept M/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Tasks 2' })).toBeInTheDocument();
+    // The heading's count is the scope's total, whatever the view's task list holds.
+    expect(screen.getByRole('tab', { name: 'Tasks 4' })).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'UP NEXT' })).getByText('Open item')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'MERGED' })).getByText('Merged item')).toBeInTheDocument();
     expect(screen.queryByText('Milestone one task')).not.toBeInTheDocument();
@@ -290,6 +314,7 @@ describe('BacklogScreen with Backlog items', () => {
 
   it('has no Backlog items pill for a backlog with no task without a milestone, and the word items falls back', async () => {
     window.history.pushState(null, '', `/backlogs/${CRM}?milestone=items`);
+    vi.mocked(getBacklog).mockResolvedValue(crmView());
     render(<BacklogScreen name={CRM} />, { wrapper: Wrapper });
 
     expect(await screen.findByRole('heading', { name: 'Sales pipeline' })).toBeInTheDocument();
@@ -355,6 +380,8 @@ describe('BacklogScreen with live events', () => {
     let land: (view: ReturnType<typeof backlogView>) => void = () => undefined;
     vi.mocked(getBacklog).mockReturnValue(new Promise((resolve) => (land = resolve)));
     render(<BacklogScreen name="swarmloop" />, { wrapper: Wrapper });
+    // The board reads its tasks once the figures name the milestone it shows, so the event comes while that read runs.
+    await vi.waitFor(() => expect(getBacklog).toHaveBeenCalledTimes(1));
 
     act(() =>
       receive('backlog', {

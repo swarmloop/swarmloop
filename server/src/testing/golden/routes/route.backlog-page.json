@@ -1,5 +1,6 @@
 {
   "chat": {
+    "events": [],
     "lastTurn": {
       "durationMs": 0,
       "effort": null,
@@ -34,7 +35,8 @@
         "text": "I wrote the first milestone."
       }
     ],
-    "older": 0
+    "older": 0,
+    "tasks": []
   },
   "decisions": [
     {
@@ -79,7 +81,6 @@
   },
   "view": {
     "decisionCount": 2,
-    "events": [],
     "mergeMode": "ok",
     "milestones": [
       {
@@ -127,6 +128,8 @@
     "paused": false,
     "repositories": ["demo"],
     "requirements": [],
+    "shown": "all",
+    "taskCount": 5,
     "tasks": [
       {
         "attachments": [],
@@ -134,7 +137,6 @@
         "depends": [],
         "elapsedMs": 0,
         "etaMs": null,
-        "files": ["src/shipped.ts"],
         "key": "PROJ-801",
         "mergeRequests": [],
         "merged": {},
@@ -156,6 +158,7 @@
         "subtaskCounts": null,
         "title": "Task shipped",
         "usd": 0.42,
+        "waitsFor": null,
         "waitsForOk": false
       },
       {
@@ -164,7 +167,6 @@
         "depends": [],
         "elapsedMs": 50400000,
         "etaMs": 0,
-        "files": ["src/working.ts"],
         "key": "PROJ-802",
         "mergeRequests": [],
         "merged": {},
@@ -186,6 +188,7 @@
         "subtaskCounts": null,
         "title": "Task working",
         "usd": 0.42,
+        "waitsFor": null,
         "waitsForOk": false
       },
       {
@@ -194,7 +197,6 @@
         "depends": [],
         "elapsedMs": 0,
         "etaMs": null,
-        "files": ["src/idea.ts"],
         "key": "PROJ-804",
         "mergeRequests": [],
         "merged": {},
@@ -212,6 +214,7 @@
         "subtaskCounts": null,
         "title": "Task idea",
         "usd": 0,
+        "waitsFor": null,
         "waitsForOk": false
       },
       {
@@ -220,7 +223,6 @@
         "depends": [],
         "elapsedMs": 50400000,
         "etaMs": null,
-        "files": ["src/broken.ts"],
         "key": "PROJ-803",
         "mergeRequests": [],
         "merged": {},
@@ -242,6 +244,7 @@
         "subtaskCounts": null,
         "title": "Task broken",
         "usd": 0.42,
+        "waitsFor": null,
         "waitsForOk": false
       },
       {
@@ -250,7 +253,6 @@
         "depends": [],
         "elapsedMs": 50400000,
         "etaMs": 0,
-        "files": ["src/epic.ts"],
         "key": "PROJ-810",
         "mergeRequests": [],
         "merged": {},
@@ -277,6 +279,7 @@
         },
         "title": "Task epic",
         "usd": 0.42,
+        "waitsFor": null,
         "waitsForOk": false
       }
     ]

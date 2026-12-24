@@ -11,7 +11,10 @@ import { EventRepository } from '../../history/documents/event.repository';
 import { MERGE_WATCH_COUNTER } from '../../history/visits/loop-detail';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
+import { reviewKinds, storedReview } from '../../agent-result/stored-review';
+import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { MergeRequestLookup } from '../../steps/merge-request/lookup';
+import { requirementsFact } from '../../steps/shared/requirement-reads/requirements-fact';
 import { parseMergeRequests } from '../../steps/merge-request/record';
 import { deliveryOf, stillPublishing } from '../../steps/contract/delivery-list';
 import { storedDelivery } from './run-delivery';
@@ -24,6 +27,17 @@ const WAIT_DAYS = 30;
 function commitUrl(requestUrl: string, sha: string | null): string | null {
   const match = /^(.+?)(\/-)?\/(?:pull|merge_requests)\/\d+\/?$/.exec(requestUrl);
   return sha && match ? `${match[1]}${match[2] ?? ''}/commit/${sha}` : null;
+}
+
+/** The requirements the run's requirements review marks met and all of them, or null when the run has no marks. */
+export async function mergeRequirements(
+  documents: DocumentRepository,
+  runId: number,
+): Promise<{ met: number; total: number } | null> {
+  const kinds = [ARTIFACTS.requirementList.kind, ...reviewKinds('requirements')];
+  const stored = await documents.documentsOfKinds(runId, kinds);
+  const marks = storedReview('requirements', stored)?.requirements;
+  return marks && marks.length > 0 ? requirementsFact(stored, marks) : null;
 }
 
 /**
@@ -84,7 +98,12 @@ export class MergeWatch {
       return isHostOutage(error);
     }
     if (merge) {
-      await this.runs.release(run, { status: 'done', doneAt, merge });
+      await this.runs.release(run, {
+        status: 'done',
+        doneAt,
+        merge,
+        requirements: await this.requirementsOf(run, merge),
+      });
     } else if (run.doneAt !== doneAt || run.stateReason) {
       await this.runs.release(run, { status: 'done', doneAt });
     }
@@ -108,7 +127,8 @@ export class MergeWatch {
     }
     if (!merge) return false;
     const before = run.state;
-    const released = await this.runs.release(run, { status: 'done', doneAt: this.clock.iso(), merge });
+    const requirements = await this.requirementsOf(run, merge);
+    const released = await this.runs.release(run, { status: 'done', doneAt: this.clock.iso(), merge, requirements });
     if (released.status !== 'done') return false;
     const ended = 'merged' in merge ? 'merged' : 'closed';
     const host = this.lookup.label(run.codeHost);
@@ -119,6 +139,14 @@ export class MergeWatch {
       `The merge request was ${ended} on ${host} while the run was ${before}; the run is done.`,
     );
     return false;
+  }
+
+  /** The requirements the run met, to be stored in the write that makes it merged; none for a closed run. */
+  private async requirementsOf(
+    run: RunEntity,
+    merge: MergeOutcome,
+  ): Promise<{ met: number; total: number } | undefined> {
+    return 'merged' in merge ? ((await mergeRequirements(this.documents, run.id)) ?? undefined) : undefined;
   }
 
   /** A repository with work that has no request yet: the run delivers nothing complete, so no outcome can be settled. */

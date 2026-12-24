@@ -1,7 +1,7 @@
 import type { Clock } from '../../core/clock';
 import type { VisitView } from '../../contract/api';
 import type { LiveSample } from '../../contract/views/live';
-import type { RunEntity } from '../../history/entities';
+import type { RunEntity, StepStatEntity } from '../../history/entities';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import type { StepEventLog } from '../../history/documents/step-event.log';
 import type { LiveHub } from '../../live/live.hub';
@@ -17,7 +17,7 @@ export interface StepVisitDeps {
   clock: Clock;
   pipeline: Pick<PipelineService, 'claimed'>;
   /** The visits of a run: the one before a live visit ends where its wait begins. */
-  visits: Pick<VisitRepository, 'listStats'>;
+  visits: Pick<VisitRepository, 'lastStat'>;
   live?: Pick<LiveHub, 'samplesOf'>;
 }
 
@@ -33,7 +33,7 @@ export async function runningVisit(
   previousAttempt: number,
   samples?: LiveSample[],
 ): Promise<VisitView> {
-  const previous = (await visits.listStats(run.id)).at(-1);
+  const previous = await visits.lastStat(run.id);
   return liveVisit(
     events,
     run.id,
@@ -48,20 +48,38 @@ export async function runningVisit(
   );
 }
 
-/** The visits of a step: the stored ones, then the one running now when the step is the current one. */
-export async function stepVisits(
+/** What the stored visits of a step are built from. */
+export type StoredVisitSources = Parameters<typeof storedVisits>[0];
+
+/**
+ * The view of one stored visit of a step. Documents that belong to no visit go only to the last one, so a visit that
+ * is not the last gets none of them.
+ */
+export async function oneStoredVisit(
   deps: StepVisitDeps,
-  sources: Parameters<typeof storedVisits>[0],
-): Promise<VisitView[]> {
-  const { run, name, stats } = sources;
-  const visits = await Promise.all(
-    (await storedVisits(sources)).map(async (visit) => ({
-      ...visit,
-      ...(await slowestPrepared(deps.events, run.id, visit.attemptId, visit.preparedMs)),
-    })),
-  );
-  if (run.status === 'running' && run.currentStep === name) {
-    visits.push(await runningVisit(deps, run, name, stats.at(-1)?.attempt ?? 0, deps.live?.samplesOf(run.key, name)));
-  }
-  return visits;
+  sources: StoredVisitSources,
+  stat: StepStatEntity,
+  last: boolean,
+): Promise<VisitView> {
+  const documents = last ? sources.documents : sources.documents.filter((document) => document.stepStatId !== 0);
+  const [visit] = await storedVisits({ ...sources, stats: [stat], documents });
+  return { ...visit, ...(await slowestPrepared(deps.events, sources.run.id, visit.attemptId, visit.preparedMs)) };
+}
+
+/** The stored visits of a step, one per visit row. */
+export function storedStepVisits(deps: StepVisitDeps, sources: StoredVisitSources): Promise<VisitView[]> {
+  const { stats } = sources;
+  return Promise.all(stats.map((stat, index) => oneStoredVisit(deps, sources, stat, index === stats.length - 1)));
+}
+
+/** The visit that runs now, when the step is the current one of a running run; null otherwise. */
+export async function runningStepVisit(
+  deps: StepVisitDeps,
+  run: RunEntity,
+  name: string,
+  stats: StepStatEntity[],
+): Promise<VisitView | null> {
+  return run.status === 'running' && run.currentStep === name
+    ? runningVisit(deps, run, name, stats.at(-1)?.attempt ?? 0, deps.live?.samplesOf(run.key, name))
+    : null;
 }

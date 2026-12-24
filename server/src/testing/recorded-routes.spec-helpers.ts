@@ -3,12 +3,26 @@ import { join } from 'path';
 import type { StepEventDraft } from '../contract/steps/step-events';
 import { REASON } from '../contract/states/run-state';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
+import { seedTurnCall } from '../history/agent-calls/agent-call.spec-helpers';
+import { BacklogRepository } from '../history/backlog/backlog.repository';
+import type { BacklogTaskInput } from '../history/backlog/task-rows';
+import { CommandRepository } from '../history/commands/command.repository';
+import { DocumentRepository } from '../history/documents/document.repository';
+import { EventRepository } from '../history/documents/event.repository';
 import { StepEventLog } from '../history/documents/step-event.log';
 import { RunRepository } from '../history/runs/run.repository';
 import { writeRunState } from '../history/run-state';
 import type { VisitDraft } from '../history/visits/visit';
 import { VisitRepository } from '../history/visits/visit.repository';
-import { DONE_RUN, EPIC, FAILED_RUN, RUNNING_RUN, SUBTASK } from './live-pages-scenario.spec-helpers';
+import {
+  BACKLOG,
+  DONE_RUN,
+  EPIC,
+  FAILED_RUN,
+  RUNNING_RUN,
+  SUBTASK,
+  type Scenario,
+} from './live-pages-scenario.spec-helpers';
 import { RouteReads } from './route-reads.spec-helpers';
 import { shownBacklog } from './shown-backlog.spec-helpers';
 import { TZ } from './shown-views.spec-helpers';
@@ -75,22 +89,35 @@ export function expectRecorded(name: string, answer: unknown): void {
   expect(JSON.parse(actual)).toEqual(JSON.parse(readFileSync(file, 'utf8')));
 }
 
-function visit(step: string, status: string, callIds: number[], documents: VisitDraft['documents']): VisitDraft {
+/** When a visit ran; the recorded scenario's visits all ran at `AT`. */
+interface VisitTimes {
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+}
+
+const TODAY: VisitTimes = { startedAt: AT, finishedAt: END, durationMs: 300_000 };
+
+function visit(
+  step: string,
+  status: string,
+  callIds: number[],
+  documents: VisitDraft['documents'],
+  times: VisitTimes = TODAY,
+): VisitDraft {
   return {
     step,
     runtime: 'claude',
     model: 'claude-opus-5-5',
     mode: null,
-    startedAt: AT,
-    finishedAt: END,
-    durationMs: 300_000,
+    ...times,
     status,
     exitCode: status === 'done' ? 0 : 1,
     killReason: null,
     tokensIn: 1200,
     tokensOut: 340,
     usd: 0.42,
-    samples: [{ sampledAt: AT, cpuPercent: 12.5, rssBytes: 2048, source: 'agent' }],
+    samples: [{ sampledAt: times.startedAt, cpuPercent: 12.5, rssBytes: 2048, source: 'agent' }],
     callIds,
     document: null,
     documents,
@@ -98,12 +125,25 @@ function visit(step: string, status: string, callIds: number[], documents: Visit
   };
 }
 
+/** When a call ran; the recorded scenario's calls all ran at `AT`. */
+interface CallTimes {
+  at: string;
+  end: string;
+}
+
 /** One finished agent call with its texts: its request, its response and the usage of one model request. */
-async function call(app: TestApp, runKey: string, step: string, text: string, usd: number): Promise<number> {
+async function call(
+  app: TestApp,
+  runKey: string,
+  step: string,
+  text: string,
+  usd: number,
+  times: CallTimes = { at: AT, end: END },
+): Promise<number> {
   const calls = app.app.get(AgentCallRepository);
   const id = await calls.open({
     kind: 'call',
-    startedAt: AT,
+    startedAt: times.at,
     chatId: `chat-${runKey}-${step}`,
     resumed: false,
     runtime: 'claude',
@@ -121,7 +161,12 @@ async function call(app: TestApp, runKey: string, step: string, text: string, us
     usd,
     price: {},
   });
-  await calls.finish(id, { endKind: 'done', finishedAt: END, durationMs: 300_000, responseText: `Done: ${text}` });
+  await calls.finish(id, {
+    endKind: 'done',
+    finishedAt: times.end,
+    durationMs: Date.parse(times.end) - Date.parse(times.at),
+    responseText: `Done: ${text}`,
+  });
   return id;
 }
 
@@ -191,7 +236,7 @@ export async function readRecordedRoutes(
     await read(`overview.${range}`, `/overview?range=${range}&tz=${TZ}`);
   }
   await read('backlogs', '/backlogs');
-  await read('backlog', '/backlogs/swarmloop');
+  await read('backlog', '/backlogs/swarmloop?milestone=all');
   answers['backlog-page'] = await shownBacklog(reads, 'swarmloop');
   await read('runs.active', '/runs?part=active&q=');
   await read('runs.all', '/runs?part=all&q=');
@@ -212,5 +257,202 @@ export async function readRecordedRoutes(
   }
   await read('stats', `/stats?days=0&tz=${TZ}`);
   await read('done-lately', '/overview/done');
+  return answers;
+}
+
+/** The viewer's offset of the figure goldens, in minutes the viewer's clock is behind UTC (UTC-1), and the one at UTC+5:30. */
+const FIGURES_TZ = 60;
+const IST_TZ = -330;
+
+/** The epic's second subtask, which the figure scenario gives its reviewer wave and its returns. */
+const REVIEWED_SUBTASK = `${EPIC}-b`;
+
+/** Moves the fake clock forward to a moment, so the writers that take their time from it write that moment. */
+function moveTo(app: TestApp, iso: string): void {
+  app.clock.advance(Date.parse(iso) - app.clock.now());
+}
+
+/** Two parallel reviewers and the report on the epic's second subtask, which share the step's start. */
+async function reviewWave(app: TestApp): Promise<void> {
+  const runs = app.app.get(RunRepository);
+  const run = (await runs.findRun(REVIEWED_SUBTASK))!;
+  run.stepStartedAt = '2026-11-30T18:10:00.000Z';
+  await storeRun(runs, run);
+  const wave = (step: string, end: string, durationMs: number, text: string) =>
+    call(app, run.key, step, text, 0.2, { at: '2026-11-30T18:10:00.000Z', end }).then((id) =>
+      app.app.get(VisitRepository).finishVisit(
+        run,
+        visit(step, 'done', [id], [], {
+          startedAt: '2026-11-30T18:10:00.000Z',
+          finishedAt: end,
+          durationMs,
+        }),
+      ),
+    );
+  await wave('code-review-requirements', '2026-11-30T18:20:00.000Z', 600_000, 'review the requirements');
+  await wave('code-review-code', '2026-11-30T18:25:00.000Z', 900_000, 'review the code');
+  const report = await call(app, run.key, 'code-review', 'write the report', 0.1, {
+    at: '2026-11-30T18:25:00.000Z',
+    end: '2026-11-30T18:30:00.000Z',
+  });
+  await app.app.get(VisitRepository).finishVisit(
+    run,
+    visit(
+      'code-review',
+      'done',
+      [report],
+      [{ kind: 'review_report', fileName: 'report.md', body: 'Two reviewers agree.' }],
+      {
+        startedAt: '2026-11-30T18:10:00.000Z',
+        finishedAt: '2026-11-30T18:40:00.000Z',
+        durationMs: 1_800_000,
+      },
+    ),
+  );
+}
+
+/** What the merged run's requirements review marked: one requirement met, one met in part and one missing. */
+async function mergedRequirements(app: TestApp): Promise<void> {
+  const run = (await app.app.get(RunRepository).findRun(DONE_RUN))!;
+  const documents = app.app.get(DocumentRepository);
+  const requirements = ['R1', 'R2', 'R3'].map((id) => ({ id, text: `Requirement ${id}` }));
+  await documents.putDocument(run, 'requirement_list', JSON.stringify(requirements));
+  const marks = [
+    { id: 'R1', status: 'met', note: 'The field is there.' },
+    { id: 'R2', status: 'partial', note: 'Only half of it is there.' },
+    { id: 'R3', status: 'missing', note: 'Nothing was done.' },
+  ];
+  await documents.putDocument(
+    run,
+    'review_requirements_result',
+    JSON.stringify({ decision: 'ok', review: 'Two of three are met.', summary: [], requirements: marks }),
+  );
+}
+
+/** A planner turn stored with the epic's milestone, which spent money and tokens. */
+async function plannerTurn(app: TestApp, scenario: Scenario): Promise<void> {
+  const epic = (await app.app.get(RunRepository).findRun(EPIC))!;
+  await app.app.get(BacklogRepository).saveTurn({
+    backlogId: scenario.backlogId,
+    turnKey: 'turn-figures',
+    status: 'done',
+    reason: '',
+    nextTryAt: null,
+    createdAt: '2026-11-30T18:20:00.000Z',
+    runtime: 'claude',
+    model: 'claude-opus-5-5',
+    milestoneId: epic.milestoneId,
+    finishedAt: '2026-11-30T18:45:00.000Z',
+  });
+  await seedTurnCall(app.app.get(AgentCallRepository), { turnKey: 'turn-figures', usd: 0.25, input: 900, output: 200 });
+}
+
+function looseTask(backlogId: number, slug: string, key: string, status: BacklogTaskInput['status']): BacklogTaskInput {
+  return {
+    key,
+    backlogId,
+    milestoneId: null,
+    slug,
+    title: `Task ${slug}`,
+    description: `Do the ${slug} task.`,
+    repositories: ['demo'],
+    covers: [],
+    depends: [],
+    files: [],
+    proof: ['npm test'],
+    attachments: [],
+    manual: false,
+    fixesMain: null,
+    fixesFlaky: null,
+    status,
+    runKey: null,
+    note: '',
+    runNow: false,
+    mergeOk: false,
+    merged: {},
+    madeBy: 'person',
+    position: status === 'pending' ? 1 : 2,
+    createdAt: AT,
+  };
+}
+
+/** Two tasks that belong to no milestone: one waits to start, one is skipped. */
+async function looseTasks(app: TestApp, scenario: Scenario): Promise<void> {
+  const backlogs = app.app.get(BacklogRepository);
+  await backlogs.saveTask(looseTask(scenario.backlogId, 'loose', 'PROJ-830', 'pending'));
+  await backlogs.saveTask(looseTask(scenario.backlogId, 'dropped', 'PROJ-831', 'skipped'));
+}
+
+/** A person's plan chat message, a checks return and a review return of the second subtask, and a person's answer, in clock order. */
+async function personWrites(app: TestApp): Promise<void> {
+  const runs = app.app.get(RunRepository);
+  const epic = (await runs.findRun(EPIC))!;
+  const subtask = (await runs.findRun(REVIEWED_SUBTASK))!;
+  const at = '2026-11-30T18:15:00.000Z';
+  moveTo(app, at);
+  const entry = {
+    key: 'message-figures',
+    role: 'person',
+    author: 'test-admin',
+    text: 'Keep the epic small.',
+    at,
+    state: 'taken',
+  };
+  await app.app
+    .get(DocumentRepository)
+    .putDocument(epic, 'plan_chat', JSON.stringify({ entries: [entry], revisions: [] }));
+  const events = app.app.get(EventRepository);
+  moveTo(app, '2026-11-30T18:20:00.000Z');
+  await events.recordLoop(subtask, 'checks', 1, 'tests fail');
+  moveTo(app, '2026-11-30T18:40:00.000Z');
+  await events.recordLoop(subtask, 'review', 1, 'code');
+  moveTo(app, '2026-11-30T18:50:00.000Z');
+  const commands = app.app.get(CommandRepository);
+  const { command } = await commands.accept({
+    type: 'answer',
+    key: EPIC,
+    payload: { answers: [{ body: 'Ids are numbers.' }] },
+    actor: 'test-admin',
+    admit: () => undefined,
+  });
+  await commands.start(command.id);
+  await commands.finish(command.id, 'succeeded', null);
+}
+
+/**
+ * The second recorded scenario, run only by the figure test on top of the scenario's runs: what the figures combine and
+ * the first scenario lacks. The epic's second subtask gets a reviewer wave with a report, a checks return and a review
+ * return; the milestone gets a planner turn; the merged run gets a requirements review with a mark for each requirement;
+ * a person writes a plan chat message and an answer; and two tasks belong to no milestone, one of them skipped.
+ */
+export async function addFigureHistory(app: TestApp, scenario: Scenario): Promise<void> {
+  await reviewWave(app);
+  await mergedRequirements(app);
+  await plannerTurn(app, scenario);
+  await looseTasks(app, scenario);
+  await personWrites(app);
+  await app.settled();
+}
+
+/** The routes the figures come from, by golden name: each is the body its route answered. */
+export async function readFigureRoutes(app: TestApp): Promise<Record<string, unknown>> {
+  const reads = new RouteReads(app);
+  const answers: Record<string, unknown> = {};
+  const read = async (name: string, path: string) => {
+    answers[`figures.${name}`] = await reads.json(path);
+  };
+  for (const range of ['day', 'week', '30d', 'all']) {
+    await read(`overview.${range}`, `/overview?range=${range}&tz=${FIGURES_TZ}`);
+  }
+  await read('overview.week-ist', `/overview?range=week&tz=${IST_TZ}`);
+  await read('backlog-figures', `/backlog-figures?tz=${FIGURES_TZ}`);
+  await read('backlog-figures.ist', `/backlog-figures?tz=${IST_TZ}`);
+  await read('stats.all-ist', `/stats?days=0&tz=${IST_TZ}`);
+  await read('stats.week-ist', `/stats?days=7&tz=${IST_TZ}`);
+  await read('runs', '/runs?part=all&q=');
+  await read('run.epic', `/runs/${EPIC}`);
+  await read('run.subtask', `/runs/${REVIEWED_SUBTASK}`);
+  await read('backlog', `/backlogs/${BACKLOG}?milestone=all`);
+  answers['figures.backlog-page'] = await shownBacklog(reads, BACKLOG);
   return answers;
 }

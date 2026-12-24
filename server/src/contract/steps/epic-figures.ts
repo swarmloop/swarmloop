@@ -1,4 +1,4 @@
-/** What an epic's figures add up from. `workedMs` is the tasks' step time added up, null when no task started. */
+/** What an epic's figures add up from. `workedMs` is the time the tasks' agents worked, as the server sends it, and null when it is not shown. */
 interface EpicParts {
   epicUsd: number;
   ownUsd: number;

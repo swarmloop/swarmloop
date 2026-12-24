@@ -45,7 +45,7 @@ export interface PartSources {
 }
 
 /** The kinds the open items, the held questions and the parked conflict of a run are read from. */
-const STATE_KINDS: readonly string[] = [...OPEN_ITEM_KINDS, ...PARKED_CONFLICT_KINDS];
+export const STATE_KINDS: readonly string[] = [...OPEN_ITEM_KINDS, ...PARKED_CONFLICT_KINDS];
 
 /** The documents of a visit that a phase chip, a return note and the reason of a stopped step read, whichever visit owns them. */
 const VISIT_KINDS: readonly string[] = [

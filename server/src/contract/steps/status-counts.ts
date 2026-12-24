@@ -1,7 +1,7 @@
 import type { SubtaskStatus } from './subtask';
 
 /** Tasks counted by state: the one rule the Overview's blocks and the Backlog page's epics share. */
-interface StatusCounts {
+export interface StatusCounts {
   merged: number;
   running: number;
   waiting: number;

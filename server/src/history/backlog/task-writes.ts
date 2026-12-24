@@ -1,7 +1,9 @@
-import type { EntityManager } from 'typeorm';
+import { In, type EntityManager } from 'typeorm';
 import { emptyChange } from '../../live/change';
 import type { BacklogChange } from '../../live/change';
 import { RunEntity } from '../entities';
+import { RunDependencyEntity } from '../runs/dependencies/run-dependency.entity';
+import { RunDependencyRepository } from '../runs/dependencies/run-dependency.repository';
 import { BacklogEntity, MilestoneEntity } from './backlog.entities';
 import { toTasks, type BacklogTaskRecord, type BacklogWriters, type DecisionRecord } from './writers';
 
@@ -72,6 +74,15 @@ async function storedTask(manager: EntityManager, id: number | undefined): Promi
   return row ? (await toTasks(manager, [row]))[0] : null;
 }
 
+/** The slugs of the tasks that wait for this run now: the deletion of the run takes their dependency away. */
+async function dependentSlugs(manager: EntityManager, id: number): Promise<string[]> {
+  const repository = new RunDependencyRepository(manager.getRepository(RunDependencyEntity));
+  const ids = [...(await repository.dependentsOf([id])).values()].flat();
+  if (ids.length === 0) return [];
+  const rows = await manager.find(RunEntity, { where: { id: In(ids) } });
+  return rows.flatMap((row) => (row.taskId === null ? [] : [row.taskId]));
+}
+
 /** The name of the backlog with this id, as stored in the transaction. */
 async function nameOf(manager: EntityManager, backlogId: number): Promise<string> {
   const row = await manager.findOne(BacklogEntity, { where: { id: backlogId } });
@@ -135,11 +146,13 @@ export function touching(base: BacklogWriters, manager: EntityManager, log: Task
     },
     async deleteTask(id) {
       const before = await storedTask(manager, id);
+      const waiting = await dependentSlugs(manager, id);
       await base.deleteTask(id);
       if (!before) return;
       log.deleted(before);
       const change = await changeOf(manager, log, before.backlogId);
       change.removedTasks.push(before.slug);
+      change.tasks.push(...waiting);
       await noteMilestones(manager, change, [before.milestoneId]);
     },
     async addDecision(record) {

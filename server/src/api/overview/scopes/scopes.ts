@@ -1,6 +1,9 @@
 import type { OverviewBlock, OverviewMilestonePick, OverviewScope, RunsView, RunSummary } from '../../../contract/api';
 import type { BacklogRecord } from '../../../history/backlog/writers';
 import type { StatsTaskRow } from '../../../history/stats/milestone-tasks';
+import { countStatuses, type StatusCounts } from '../../../contract/steps/status-counts';
+import { statusOf } from '../../../history/backlog/task-rows';
+import { inMilestone } from '../../../history/stats/milestone-tasks';
 import { sumBlocks } from '../milestones/block';
 import type { BacklogFactsRead } from './backlog-facts';
 import { mainOf, stateOf, type BacklogRepositoryName } from './scope-state';
@@ -39,7 +42,7 @@ function scopeOf(parts: ScopeParts, input: ScopeInput, active: OverviewMilestone
     backlog: parts.backlog,
     activePercent: active?.block.tasks.percent ?? null,
     activeMilestone: active?.number ?? null,
-    state: stateOf({ rows: parts.rows, runs: parts.runs, readiness: facts.readiness }),
+    state: stateOf({ rows: parts.rows.filter(inMilestone), runs: parts.runs, readiness: facts.readiness }),
     lastMergeAt,
     sinceMergeMs: lastMergeAt === null ? null : Math.max(0, now - Date.parse(lastMergeAt)),
     main: mainOf(parts.repositories, facts.mainEvents),
@@ -50,7 +53,14 @@ function scopeOf(parts: ScopeParts, input: ScopeInput, active: OverviewMilestone
       parts.repositories.length,
       now,
     ),
+    items: itemsOf(parts.rows),
   };
+}
+
+/** The counts of the tasks with no milestone, as a milestone's tasks are counted; null with none. */
+function itemsOf(rows: StatsTaskRow[]): StatusCounts | null {
+  const loose = rows.filter((row) => !inMilestone(row));
+  return loose.length === 0 ? null : countStatuses(loose.map(({ taskState }) => statusOf(taskState)));
 }
 
 /** The picks of every backlog: each milestone but the proposed, with its block. */

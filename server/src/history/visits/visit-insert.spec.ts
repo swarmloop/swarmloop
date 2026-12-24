@@ -1,0 +1,194 @@
+import { DataSource } from 'typeorm';
+import { AgentCallRepository } from '../agent-calls/agent-call.repository';
+import { RunEntity, StepStatEntity } from '../entities';
+import { quarterOf } from '../kept-figures/figure-writes';
+import { repositoryDatabase, repositoryPaidCall, repositoryVisit } from '../repository.spec-helpers';
+import { activeDurationMs, toDurationParts } from '../runs/reads/active-duration';
+import type { VisitDraft } from './visit';
+import { insertVisit, tablesOf } from './visit-insert';
+
+const WAVE_START = '2026-01-01T00:00:00.000Z';
+
+function run(key: string, extra: Partial<RunEntity> = {}): Partial<RunEntity> {
+  return {
+    key,
+    status: 'running',
+    currentStep: 'implement',
+    runtime: 'claude',
+    codeHost: '',
+    createdAt: WAVE_START,
+    updatedAt: WAVE_START,
+    stepStartedAt: WAVE_START,
+    ...extra,
+  };
+}
+
+async function database() {
+  const db = await repositoryDatabase();
+  const data = db.app.get(DataSource);
+  const store = (saved: RunEntity, draft: Partial<VisitDraft>) =>
+    data.transaction((manager) =>
+      insertVisit(
+        tablesOf(manager),
+        db.app.get(AgentCallRepository),
+        saved,
+        { ...repositoryVisit(), document: null, ...draft },
+        null,
+      ),
+    );
+  return { db, data, store };
+}
+
+async function activeMsOf(data: DataSource, runId: number): Promise<number> {
+  const [found] = await data.query<{ active_ms: number }[]>('SELECT active_ms FROM runs WHERE id = $1', [runId]);
+  return found.active_ms;
+}
+
+describe('insertVisit kept figures', () => {
+  it('adds a reviewer wave and its code-review row to the active time as activeDurationMs totals them', async () => {
+    const { db, data, store } = await database();
+    try {
+      const saved = await data.getRepository(RunEntity).save(run('run-wave') as RunEntity);
+      await store(saved, { step: 'code-review-a', durationMs: 1000 });
+      await store(saved, { step: 'code-review-b', durationMs: 3000 });
+      await store(saved, { step: 'code-review', durationMs: 500 });
+      expect(await activeMsOf(data, saved.id)).toBe(3000);
+      await store(saved, { step: 'code-review-c', durationMs: 5000 });
+
+      const stats = await data.getRepository(StepStatEntity).find({ where: { runId: saved.id }, order: { id: 'ASC' } });
+      const counted = activeDurationMs(toDurationParts(stats, new Map(stats.map((stat) => [stat.id, stat.reportMs]))));
+      expect(counted).toBe(5000);
+      expect(await activeMsOf(data, saved.id)).toBe(counted);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('adds only its own part to the active time, without reading the run’s other step rows', async () => {
+    const { db, data, store } = await database();
+    try {
+      const saved = await data.getRepository(RunEntity).save(run('run-delta') as RunEntity);
+      await store(saved, { step: 'implement', durationMs: 1000 });
+      await data.query('UPDATE step_stats SET duration_ms = 999999 WHERE run_id = $1', [saved.id]);
+      await store(saved, { step: 'implement', durationMs: 2000 });
+      expect(await activeMsOf(data, saved.id)).toBe(3000);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('adds the visit’s money, tokens, agent time and limit to the quarter row of its finish and split', async () => {
+    const { db, data, store } = await database();
+    try {
+      const [epic] = await data
+        .getRepository(RunEntity)
+        .save([run('epic', { backlogId: 4, milestoneId: 9 }) as RunEntity]);
+      const subtask = await data
+        .getRepository(RunEntity)
+        .save(run('subtask', { parentRunId: epic.id, runtime: 'codex' }) as RunEntity);
+      const first = await repositoryPaidCall(db.app, { runKey: subtask.key }, 0.5);
+      const second = await repositoryPaidCall(db.app, { runKey: subtask.key }, 0.25);
+      const finishedAt = '2026-01-01T10:07:00.000Z';
+
+      await store(subtask, {
+        step: 'implement',
+        model: 'model-x',
+        effort: 'high',
+        durationMs: 700,
+        finishedAt,
+        status: 'failed',
+        killReason: 'idle',
+        callIds: [first, second],
+      });
+
+      const quarters = await data.query<Record<string, unknown>[]>('SELECT * FROM figure_quarters');
+      expect(quarters).toHaveLength(1);
+      expect(quarters[0]).toMatchObject({
+        at: quarterOf(finishedAt),
+        backlog_id: 4,
+        milestone_id: 9,
+        step: 'implement',
+        runtime: 'codex',
+        model: 'model-x',
+        effort: 'high',
+        usd: 0.75,
+        agent_ms: 700,
+        active_ms: 700,
+        visits: 1,
+        limits: { 'failed|idle': 1 },
+      });
+      expect(Number(quarters[0].tokens_in)).toBe(12);
+      expect(Number(quarters[0].tokens_out)).toBe(8);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('adds its active time to the epic and the scope totals, and its shell edits to the run', async () => {
+    const { db, data, store } = await database();
+    try {
+      const [epic] = await data
+        .getRepository(RunEntity)
+        .save([run('epic', { backlogId: 4, milestoneId: 9 }) as RunEntity]);
+      const subtask = await data.getRepository(RunEntity).save(run('subtask', { parentRunId: epic.id }) as RunEntity);
+
+      await store(subtask, { step: 'implement', durationMs: 1200, shellEdits: 3 });
+
+      const [parent] = await data.query<{ subtasks_active_ms: number }[]>(
+        'SELECT subtasks_active_ms FROM runs WHERE id = $1',
+        [epic.id],
+      );
+      expect(parent.subtasks_active_ms).toBe(1200);
+      const totals = await data.query<{ scope: string; active_ms: number }[]>(
+        'SELECT scope, active_ms FROM figure_totals ORDER BY scope',
+      );
+      expect(totals.map((total) => [total.scope, Number(total.active_ms)])).toEqual([
+        ['all', 1200],
+        ['backlog:4', 1200],
+        ['milestone:9', 1200],
+      ]);
+      const [stored] = await data.query<{ shell_edits: number }[]>('SELECT shell_edits FROM runs WHERE id = $1', [
+        subtask.id,
+      ]);
+      expect(stored.shell_edits).toBe(3);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('adds no money or tokens to the scope totals, which only the call writer adds to', async () => {
+    const { db, data, store } = await database();
+    try {
+      const [epic] = await data
+        .getRepository(RunEntity)
+        .save([run('epic', { backlogId: 4, milestoneId: 9 }) as RunEntity]);
+      const call = await repositoryPaidCall(db.app, { runKey: epic.key }, 0.5);
+      // A row the call writer has not made yet counts as zero, so this holds whether or not it keeps a call's money.
+      const totalsOf = async () => {
+        const found = await data.query<Record<string, string | number>[]>(
+          'SELECT scope, task_usd, planner_usd, tokens, active_ms FROM figure_totals',
+        );
+        return new Map(
+          found.map((total) => [
+            total.scope,
+            {
+              money: [Number(total.task_usd), Number(total.planner_usd), Number(total.tokens)],
+              activeMs: Number(total.active_ms),
+            },
+          ]),
+        );
+      };
+      const before = await totalsOf();
+
+      await store(epic, { step: 'implement', durationMs: 1000, callIds: [call] });
+
+      const after = await totalsOf();
+      for (const scope of ['all', 'backlog:4', 'milestone:9']) {
+        expect(after.get(scope)?.activeMs).toBe((before.get(scope)?.activeMs ?? 0) + 1000);
+        expect(after.get(scope)?.money).toEqual(before.get(scope)?.money ?? [0, 0, 0]);
+      }
+    } finally {
+      await db.close();
+    }
+  });
+});

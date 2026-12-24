@@ -2,7 +2,6 @@ import { credentialFor, runtimesInUse } from '../config/agents/agents';
 import { Injectable, Logger, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { AppConfig } from '../config/env/env';
 import type { ReadinessId, ReadinessItem, ReadinessView } from '../contract/views/readiness';
-import { viewRead } from '../contract/views/live-parts';
 import { Clock } from '../core/clock';
 import { FetchFailed } from '../core/errors/swarmloop-error';
 import { type RuntimeName } from '../integrations/agent-runtime/agent-runtime.registry';
@@ -12,7 +11,7 @@ import { codeHostAdapters } from '../integrations/code-host/adapters';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { ReadinessModelCredential } from './model-credential';
 import { ReadinessPaths } from './paths';
-import { RebuildTimer } from './rebuild-timer';
+import { ReadinessWatch } from './watch';
 import { probePort } from './port-probe';
 import { ReadinessStalls } from './stalls';
 import { ReadinessBacklogPass } from './backlog-pass';
@@ -42,11 +41,7 @@ export class ReadinessService implements OnModuleDestroy {
   private readonly logger = new Logger(ReadinessService.name);
   private cached: { report: ReadinessView; at: number } | null = null;
   private building: Promise<ReadinessView> | null = null;
-  private readonly timer = new RebuildTimer(
-    STALE_MS,
-    () => this.watches?.watching('readiness') === true,
-    () => this.refresh(),
-  );
+  private readonly watch: ReadinessWatch;
 
   constructor(
     private readonly config: AppConfig,
@@ -59,20 +54,18 @@ export class ReadinessService implements OnModuleDestroy {
     @Optional() private readonly person?: ReadinessModelCredential,
     @Optional() private readonly stalls?: ReadinessStalls,
     @Optional() private readonly backlogPass?: ReadinessBacklogPass,
-    @Optional() private readonly watches?: LiveWatches,
+    @Optional() watches?: LiveWatches,
   ) {
-    const watched = viewRead((_query: unknown, login: string | null) => this.report(login));
-    this.watches?.define('readiness', {
-      first: (query, login) => {
-        this.timer.start();
-        return watched.first(query, login);
-      },
-      next: (query, login, state) => watched.next(query, login, state as ReadinessView),
-    });
+    this.watch = new ReadinessWatch(
+      watches,
+      STALE_MS,
+      (login) => this.report(login),
+      () => this.refresh(),
+    );
   }
 
   onModuleDestroy(): void {
-    this.timer.stop();
+    this.watch.stop();
   }
 
   /** The last full report at once; one that is stale starts a refresh in the background. The first call waits at most 1 s. */
@@ -106,10 +99,9 @@ export class ReadinessService implements OnModuleDestroy {
   private refresh(): Promise<ReadinessView> {
     this.building ??= this.build()
       .then((report) => {
+        const before = this.cached?.report ?? null;
         this.cached = { report, at: this.clock.now() };
-        if (this.watches?.watching('readiness')) {
-          void this.watches.refresh('readiness');
-        }
+        this.watch.rebuilt(before, report);
         return report;
       })
       .finally(() => {

@@ -35,6 +35,8 @@ export class OverviewService {
    */
   async answer(view: RunsView, range: OverviewRange, tzOffset: number): Promise<OverviewView> {
     const figures = await this.figuresOf(range, tzOffset);
-    return figures.answer(view, await this.allTime.of(view), await this.backlogs.reread(), this.clock.now());
+    const facts = await this.backlogs.reread();
+    const blockCosts = await this.backlogs.blockCostsOf(figures, facts);
+    return figures.answer(view, await this.allTime.of(view), facts, this.clock.now(), blockCosts);
   }
 }

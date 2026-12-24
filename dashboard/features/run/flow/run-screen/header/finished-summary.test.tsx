@@ -57,9 +57,12 @@ describe('FinishedSummary', () => {
     const tasks = [
       { id: 'a', index: 0, title: 'Add the column', files: [], proof: 'a', depends: [], status: 'merged' as const },
     ];
-    render(<FinishedSummary flow={flowView({ status: 'done', tasks, epic: { usd: 9, durationMs: 1000 } })} />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <FinishedSummary flow={flowView({ status: 'done', tasks, epic: { usd: 9, durationMs: 1000, workedMs: 500 } })} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
 
     expect(await screen.findByText('Ready.')).toBeInTheDocument();
     expect(screen.getByText('Cost $9.00')).toBeInTheDocument();

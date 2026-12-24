@@ -2,17 +2,18 @@ import { useState, type ReactElement } from 'react';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import type { BacklogView } from '@contract/backlog/backlog';
+import type { BacklogItemsPart } from '@contract/backlog/chat';
 import { runBacklogTaskNow } from '../../../lib/endpoints/backlog-endpoints';
 
 /** Run now for the owner on a task that has not started; a refusal shows under it as one line. */
 export function RunNowButton({
   view,
   slug,
-  onView,
+  onItems,
 }: {
   view: BacklogView;
   slug: string;
-  onView: (view: BacklogView) => void;
+  onItems: (items: BacklogItemsPart) => void;
 }): ReactElement {
   const [starting, setStarting] = useState(false);
   const [refusal, setRefusal] = useState('');
@@ -20,7 +21,7 @@ export function RunNowButton({
     setStarting(true);
     setRefusal('');
     try {
-      onView(await runBacklogTaskNow(view.name, slug));
+      onItems(await runBacklogTaskNow(view.name, slug));
     } catch (error) {
       setRefusal(error instanceof Error ? error.message : 'The run was refused.');
     } finally {

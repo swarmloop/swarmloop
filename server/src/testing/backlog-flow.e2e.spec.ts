@@ -213,7 +213,7 @@ describe('a backlog with one milestone carries every task to the default branch'
     expect(started.attachmentsOwner).toBe(owner);
     expect(files.names(runKey)).toEqual(['mockup.png']);
     expect(files.names(owner)).toEqual(['mockup.png']);
-    const view = await flow.app.app.get(BacklogQueries).view(BACKLOG);
+    const view = await flow.app.app.get(BacklogQueries).view(BACKLOG, 'all');
     expect(view.tasks[0].attachments).toEqual([{ ...mockup, path: `/files/${owner}/attachments/mockup.png` }]);
 
     const state = join(flow.app.root, 'data', 'runs', runKey, 'agent-state', 'implement');

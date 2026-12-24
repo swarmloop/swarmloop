@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OverviewBlock, OverviewMilestonePick } from '@contract/api';
 import { acceptMilestone, pauseBacklog, runMilestone, unpauseBacklog } from '../../../lib/endpoints/backlog-endpoints';
-import { backlogView, milestone, task } from '../../../test/fixtures/backlog-fixtures';
+import { backlogView, itemsPart, milestone, task } from '../../../test/fixtures/backlog-fixtures';
 import { overviewScopes } from '../../../test/fixtures/overview-scopes';
 import { LiveBridgeProvider } from '../../shell';
 import { MilestoneActions } from './milestone-actions';
@@ -18,7 +18,6 @@ vi.mock('../../../lib/live', async () => (await import('../../../test/environmen
 
 const scope = overviewScopes()[0];
 const active = scope.milestones[1];
-const view = backlogView();
 
 function actions(
   over: {
@@ -38,7 +37,7 @@ function actions(
     tasks: done ? [task({ milestone: at, status: 'merged' })] : [task({ milestone: at })],
   });
   return render(
-    <MilestoneActions view={shown} block={block} pick={pick} login={login} owner={owner} onView={vi.fn()} />,
+    <MilestoneActions view={shown} block={block} pick={pick} login={login} owner={owner} onItems={vi.fn()} />,
     {
       wrapper: LiveBridgeProvider,
     },
@@ -48,10 +47,10 @@ function actions(
 const proposed: OverviewMilestonePick = { ...scope.milestones[2], status: 'proposed' };
 
 beforeEach(() => {
-  vi.mocked(pauseBacklog).mockResolvedValue(view);
-  vi.mocked(unpauseBacklog).mockResolvedValue(view);
-  vi.mocked(runMilestone).mockResolvedValue(view);
-  vi.mocked(acceptMilestone).mockResolvedValue(view);
+  vi.mocked(pauseBacklog).mockResolvedValue(itemsPart());
+  vi.mocked(unpauseBacklog).mockResolvedValue(itemsPart());
+  vi.mocked(runMilestone).mockResolvedValue(itemsPart());
+  vi.mocked(acceptMilestone).mockResolvedValue(itemsPart());
 });
 
 describe('MilestoneActions', () => {

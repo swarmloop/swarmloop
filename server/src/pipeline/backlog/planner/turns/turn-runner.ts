@@ -6,7 +6,6 @@ import { RunStop } from '../../../../agent/run/stop';
 import { StepStopped } from '../../../../agent/run/step-stopped';
 import { backlogPlanAgents, type Agent } from '../../../../config/agents/agents';
 import { AppConfig } from '../../../../config/env/env';
-import { Clock } from '../../../../core/clock';
 import type { StartBy } from '../../../../core/errors/pipeline-result';
 import { LiveHub } from '../../../../live/live.hub';
 import { SwarmloopError } from '../../../../core/errors/swarmloop-error';
@@ -116,7 +115,6 @@ export class BacklogTurnRunner {
     private readonly calls: AgentCallRepository,
     private readonly ties: TurnTies,
     private readonly takes: TurnTakes,
-    private readonly clock: Clock,
     @Optional() private readonly live?: LiveHub,
   ) {}
 
@@ -198,19 +196,6 @@ export class BacklogTurnRunner {
     if (names.size > 0) await this.attachments.copy(backlogMessageKey(backlogId), turnKey, [...names]);
   }
 
-  /**
-   * Saves the fields a launch gives the turn over its stored row, which the door and the planner write too, and when its
-   * last launch ended. The turn's cost and tokens are kept on its row by the call log, so a save does not write them.
-   */
-  private async withLogCost(row: BacklogTurnRecord, own: Partial<BacklogTurnRecord>): Promise<BacklogTurnRecord> {
-    const stored = (await this.chat.findTurn(row.turnKey)) ?? row;
-    return this.chat.saveTurn({
-      ...stored,
-      ...own,
-      finishedAt: this.clock.iso(),
-    });
-  }
-
   /** The turn's launches: each one is a call of the planner chat, on the agent given or the first of the role. */
   private async sender(
     backlog: BacklogRecord,
@@ -230,7 +215,7 @@ export class BacklogTurnRunner {
       activeAttempt: null,
       roleAgents: agents,
       recordLimit: async (visit) => {
-        row = await this.withLogCost(row, withDuration(row, visit));
+        row = await this.chat.finishLaunch(row, withDuration(row, visit));
       },
       // What the turn's start waits for shows in the chat while the turn runs; none clears it.
       recordStartWait: async (wait) => {
@@ -242,7 +227,7 @@ export class BacklogTurnRunner {
       },
     };
     const record = async (used: AgentRunResult, ran: Agent) => {
-      row = await this.withLogCost(row, {
+      row = await this.chat.finishLaunch(row, {
         ...withDuration(row, used),
         runtime: ran.runtime,
         model: ran.model,

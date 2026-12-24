@@ -1,6 +1,6 @@
 import { PLANNER_VIA } from '../contract/backlog/backlog';
-import type { BacklogTaskDetail, BacklogView } from '../contract/backlog/backlog';
-import type { BacklogChatView } from '../contract/backlog/chat';
+import type { BacklogTaskDetail } from '../contract/backlog/backlog';
+import type { BacklogChatView, BacklogItemsPart } from '../contract/backlog/chat';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../history/backlog/chat.repository';
 import type { BacklogTaskInput } from '../history/backlog/task-rows';
@@ -211,19 +211,19 @@ async function send<T>(app: TestApp, method: string, path: string, body?: unknow
 }
 
 /** A person edits the description of a task that has not started. */
-export async function editTask(app: TestApp): Promise<BacklogView> {
+export async function editTask(app: TestApp): Promise<BacklogItemsPart> {
   const detail = await send<BacklogTaskDetail>(app, 'GET', `/backlogs/${BACKLOG}/tasks/idea`);
-  return send<BacklogView>(app, 'PATCH', `/backlogs/${BACKLOG}/tasks/idea`, {
+  return send<BacklogItemsPart>(app, 'PATCH', `/backlogs/${BACKLOG}/tasks/idea`, {
     description: `${detail.description}\nOne more line, added by a person.`,
     expectedRevision: detail.revision,
   });
 }
 
-export const pauseBacklog = (app: TestApp): Promise<BacklogView> =>
-  send<BacklogView>(app, 'POST', `/backlogs/${BACKLOG}/pause`);
+export const pauseBacklog = (app: TestApp): Promise<BacklogItemsPart> =>
+  send<BacklogItemsPart>(app, 'POST', `/backlogs/${BACKLOG}/pause`);
 
-export const recordDecision = (app: TestApp): Promise<BacklogView> =>
-  send<BacklogView>(app, 'POST', `/backlogs/${BACKLOG}/decisions`, { text: 'Keep the field optional.' });
+export const recordDecision = (app: TestApp): Promise<BacklogItemsPart> =>
+  send<BacklogItemsPart>(app, 'POST', `/backlogs/${BACKLOG}/decisions`, { text: 'Keep the field optional.' });
 
 /** A person's chat message; the planner is not woken, so no agent turn starts. */
 export async function chatMessage(app: TestApp): Promise<BacklogChatView> {

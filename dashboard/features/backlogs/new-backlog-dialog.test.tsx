@@ -1,10 +1,11 @@
+import { remoteEntryKey } from '@contract/views/live';
 import { act, render as renderInto, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBacklog } from '../../lib/endpoints/backlog-endpoints';
 import { createRepository, listProjects, listRemote, refreshRemote } from '../../lib/endpoints/endpoints';
-import { backlogView } from '../../test/fixtures/backlog-fixtures';
+import { itemsPart } from '../../test/fixtures/backlog-fixtures';
 import { receive } from '../../test/environment/fake-socket';
 import { LiveBridgeProvider } from '../shell';
 import { NewBacklogDialog } from './new-backlog-dialog';
@@ -45,7 +46,7 @@ async function fill(): Promise<void> {
 
 describe('NewBacklogDialog', () => {
   it('creates the backlog with its name, repositories and merge mode, then opens it', async () => {
-    vi.mocked(createBacklog).mockResolvedValue(backlogView({ name: 'checkout' }));
+    vi.mocked(createBacklog).mockResolvedValue(itemsPart());
     render(<NewBacklogDialog open onClose={vi.fn()} />);
 
     await fill();
@@ -88,7 +89,7 @@ describe('NewBacklogDialog', () => {
       );
       return { commandId: 'c1' };
     });
-    vi.mocked(createBacklog).mockResolvedValue(backlogView({ name: 'checkout' }));
+    vi.mocked(createBacklog).mockResolvedValue(itemsPart());
     render(<NewBacklogDialog open onClose={vi.fn()} />);
 
     await fill();
@@ -151,7 +152,12 @@ describe('NewBacklogDialog', () => {
       visibility: 'private' as const,
       defaultBranch: 'main',
     };
-    act(() => receive('remote', { part: { changed: { repositories: [{ ...created, cloned: true }] }, removed: [] } }));
+    const entry = { ...created, cloned: true };
+    act(() =>
+      receive('remote', {
+        part: { repositories: { changed: [entry], removed: [], order: [remoteEntryKey(entry)] } },
+      }),
+    );
 
     expect(await screen.findByText('payments already exists')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();

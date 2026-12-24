@@ -128,10 +128,9 @@ export class RowAssembly {
     }
     const keys = this.keyOfId;
     const waits = mergeWaits(plans, runs, keys);
-    const usdOf = (run: Pick<ListedRun, 'key'>): number => this.kept.get(run.key)?.usd ?? 0;
     const states = listStates(runs, { keys, childrenOf, plans }, owns);
     return sorted.map((entry) => {
-      const { run, durationMs, requirements, label } = entry;
+      const { run, durationMs, requirements, label, usd } = entry;
       const children = childrenOf.get(run.id) ?? [];
       const eta = storedEta(run.eta, this.deps.clock.now());
       return {
@@ -144,7 +143,7 @@ export class RowAssembly {
         updatedAt: run.updatedAt,
         stepStartedAt: run.stepStartedAt,
         durationMs,
-        usd: usdOf(run),
+        usd,
         lastPassFailure: parsePassFailure(run.lastPassFailure),
         ...listExtras(run, keys),
         ...(label ? { backlog: label } : {}),
@@ -154,7 +153,7 @@ export class RowAssembly {
         ...(children.length === 0
           ? { steps: stepProgress({ status: run.status, currentStep: run.currentStep, state: states[run.key].state }) }
           : {}),
-        ...epicTotal(run, children, usdOf, this.deps.clock.now()),
+        ...epicTotal(run, children, this.deps.clock.now()),
         ...(eta ? { eta } : {}),
       };
     });

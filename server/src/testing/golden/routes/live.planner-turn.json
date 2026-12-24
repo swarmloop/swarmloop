@@ -151,7 +151,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/search.ts"],
                 "key": "PROJ-805",
                 "mergeRequests": [],
                 "merged": {},
@@ -169,6 +168,7 @@
                 "subtaskCounts": null,
                 "title": "Task search",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -368,7 +368,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/search.ts"],
                 "key": "PROJ-805",
                 "mergeRequests": [],
                 "merged": {},
@@ -386,6 +385,7 @@
                 "subtaskCounts": null,
                 "title": "Task search",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -540,7 +540,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/search.ts"],
                 "key": "PROJ-805",
                 "mergeRequests": [],
                 "merged": {},
@@ -558,6 +557,7 @@
                 "subtaskCounts": null,
                 "title": "Task search",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -712,7 +712,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/search.ts"],
                 "key": "PROJ-805",
                 "mergeRequests": [],
                 "merged": {},
@@ -730,6 +729,7 @@
                 "subtaskCounts": null,
                 "title": "Task search",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -929,7 +929,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/search.ts"],
                 "key": "PROJ-805",
                 "mergeRequests": [],
                 "merged": {},
@@ -947,6 +946,7 @@
                 "subtaskCounts": null,
                 "title": "Task search",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -1101,7 +1101,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/search.ts"],
                 "key": "PROJ-805",
                 "mergeRequests": [],
                 "merged": {},
@@ -1119,6 +1118,7 @@
                 "subtaskCounts": null,
                 "title": "Task search",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -1273,7 +1273,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/search.ts"],
                 "key": "PROJ-805",
                 "mergeRequests": [],
                 "merged": {},
@@ -1291,6 +1290,7 @@
                 "subtaskCounts": null,
                 "title": "Task search",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -1467,7 +1467,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/search.ts"],
                 "key": "PROJ-805",
                 "mergeRequests": [],
                 "merged": {},
@@ -1485,6 +1484,7 @@
                 "subtaskCounts": null,
                 "title": "Task search",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],

@@ -127,7 +127,7 @@ describe('a question of a backlog run goes to the person only when the backlog p
     expect((await stored(runKey)).reason?.code).toBe('ASKS_PLANNER');
     expect(await items(runKey)).toMatchObject([{ id: QUESTION, holder: 'planner' }]);
     expect((await items(runKey))[0].passedOn).toBeUndefined();
-    const [before] = (await get(BacklogQueries).view(BACKLOG)).tasks;
+    const [before] = (await get(BacklogQueries).view(BACKLOG, 'all')).tasks;
     expect(needsPerson(before.run!.state, before.run!.stateReason)).toBe(false);
 
     answer.block.actions.push({
@@ -214,7 +214,7 @@ describe('a question of a backlog run goes to the person only when the backlog p
     const [shown] = await items(runKey);
     expect(shown).toMatchObject({ id: QUESTION, passedOn: 'Only the owner knows the customers.' });
     expect(shown.holder).toBeUndefined();
-    const [task] = (await get(BacklogQueries).view(BACKLOG)).tasks;
+    const [task] = (await get(BacklogQueries).view(BACKLOG, 'all')).tasks;
     expect(needsPerson(task.run!.state, task.run!.stateReason)).toBe(true);
   });
 

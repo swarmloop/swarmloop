@@ -1,22 +1,18 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { Clock } from '../core/clock';
 import type { RunEntity } from '../history/entities';
 import { RunRepository } from '../history/runs/run.repository';
 import { LiveHub } from '../live/live.hub';
-import { PipelineService } from '../pipeline/pipeline.service';
-import { epicTotal } from '../steps/shared/epics/epic-total';
 import { usageFigures } from './run-view/flow/flow';
-import { shownRun } from './run-view/own-state';
 
-/** A run's spend, tokens and peaks as totals (stored plus open), read without building the run page. */
+/** A run's spend, tokens and peaks as totals (stored plus open), and the time its subtasks' agents worked, read without building the run page. */
 export interface LiveRunUsage {
   key: string;
   tokens: number;
   usd: number;
   cpuPeak: number;
   memPeak: number;
-  /** Set only on a run with subtask runs. */
-  epic?: { usd: number; durationMs: number };
+  /** The run's kept subtasks_active_ms: 0 on a run with no subtask runs. */
+  workedMs: number;
 }
 
 /** The spend, tokens and peaks of a run and of its parent, read without building the run page. */
@@ -24,8 +20,6 @@ export interface LiveRunUsage {
 export class RunUsageReader {
   constructor(
     private readonly runs: RunRepository,
-    private readonly pipeline: PipelineService,
-    private readonly clock: Clock,
     @Optional() private readonly live?: LiveHub,
   ) {}
 
@@ -35,18 +29,16 @@ export class RunUsageReader {
     if (!run) {
       return [];
     }
-    const entries = [await this.entryOf(run)];
+    const entries = [this.entryOf(run)];
     const parent = run.parentRunId === null ? null : await this.runs.findById(run.parentRunId);
     if (parent) {
-      entries.push(await this.entryOf(parent));
+      entries.push(this.entryOf(parent));
     }
     return entries;
   }
 
-  private async entryOf(run: RunEntity): Promise<LiveRunUsage> {
-    const shown = shownRun(run, (held) => this.pipeline.claimed(held));
+  private entryOf(run: RunEntity): LiveRunUsage {
     const figures = usageFigures(run, this.live?.peaksOf(run.key) ?? { cpuPeak: 0, memPeak: 0 });
-    const children = await this.runs.childLines(run);
-    return { key: run.key, ...figures, ...epicTotal(shown, children, (line) => line.spentUsd, this.clock.now()) };
+    return { key: run.key, ...figures, workedMs: run.subtasksActiveMs };
   }
 }

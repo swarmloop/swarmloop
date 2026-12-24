@@ -1,20 +1,43 @@
 import type { ConversationView } from '../../../contract/backlog/plan-chat';
-import { SUBTASKS_KIND } from '../../../contract/steps/subtask';
+import type { LiveChange } from '../../../live/change';
 import type { WatchDefinition } from '../../../live/watch-registry';
-import { ARTIFACTS } from '../../../steps/contract/artifacts';
-import { ASKING_KINDS, NO_SOURCES, type PartSources } from '../flow-parts';
-import { partWatch } from './part-watch';
+import { CONVERSATION_SOURCES, conversationFrom, type ConversationSources, type PageViewReads } from '../page-views';
+import { layDocuments, namedDocuments, partWatch, stateMoves } from './part-watch';
 
-/** What the conversation of a run is built from: the run's state, the plan chat, the subtasks and the questions asked. */
-export const CONVERSATION_SOURCES: PartSources = {
-  ...NO_SOURCES,
-  columns: ['status', 'currentStep', 'state', 'stateReason', 'mergeOutcome', 'workspace', 'parentRunId'],
-  latest: [SUBTASKS_KIND, ARTIFACTS.planChat.kind],
-  every: ASKING_KINDS,
-  state: true,
-};
+/** What the conversation watch reads: the whole sources first, then the part a change names. */
+type ConversationReads = Pick<
+  PageViewReads,
+  'conversation' | 'documents' | 'runRow' | 'stateOf' | 'parentKeyOf' | 'replying'
+>;
 
-/** The watched conversation of a run: moved by what the conversation is built from. */
-export function conversationWatch(read: (key: string) => Promise<ConversationView>): WatchDefinition {
-  return partWatch(read, CONVERSATION_SOURCES);
+/** The sources with what the changes name read and laid over them; a source no change names is not read. */
+async function apply(
+  reads: ConversationReads,
+  key: string,
+  kept: ConversationSources,
+  changes: readonly LiveChange[],
+): Promise<ConversationSources> {
+  const ranged = changes.some((change) => change.kind === 'run' || change.kind === 'removed');
+  const run = ranged ? await reads.runRow(key) : kept.run;
+  const documents = layDocuments(
+    kept.documents,
+    await namedDocuments(reads.documents, run.id, CONVERSATION_SOURCES, changes),
+    CONVERSATION_SOURCES,
+  );
+  return {
+    run,
+    documents,
+    state: stateMoves(changes) ? await reads.stateOf(run, documents) : kept.state,
+    parentKey: ranged ? await reads.parentKeyOf(run) : kept.parentKey,
+  };
+}
+
+/** The watched conversation of a run: moved by what the conversation is built from, each change reading only the part it names. */
+export function conversationWatch(reads: ConversationReads): WatchDefinition {
+  return partWatch<ConversationSources, ConversationView>({
+    sources: CONVERSATION_SOURCES,
+    first: (key) => reads.conversation(key),
+    apply: (key, kept, changes) => apply(reads, key, kept, changes),
+    view: (key, kept) => conversationFrom(kept, reads.replying(key)),
+  });
 }

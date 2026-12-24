@@ -69,7 +69,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/idea.ts"],
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
@@ -87,6 +86,7 @@
                 "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -204,7 +204,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/idea.ts"],
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
@@ -222,6 +221,7 @@
                 "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -339,7 +339,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/idea.ts"],
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
@@ -357,6 +356,7 @@
                 "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -474,7 +474,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/idea.ts"],
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
@@ -492,6 +491,7 @@
                 "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -609,7 +609,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/idea.ts"],
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
@@ -627,6 +626,7 @@
                 "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -744,7 +744,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/idea.ts"],
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
@@ -762,6 +761,7 @@
                 "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -879,7 +879,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/idea.ts"],
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
@@ -897,6 +896,7 @@
                 "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
@@ -1014,7 +1014,6 @@
                 "depends": [],
                 "elapsedMs": 0,
                 "etaMs": null,
-                "files": ["src/idea.ts"],
                 "key": "PROJ-804",
                 "mergeRequests": [],
                 "merged": {},
@@ -1032,6 +1031,7 @@
                 "subtaskCounts": null,
                 "title": "Task idea",
                 "usd": 0,
+                "waitsFor": null,
                 "waitsForOk": false
               }
             ],
