@@ -315,17 +315,4 @@ export class FigureReads {
       { since, backlogIds: scope.backlogIds ?? [], keys: scope.keys ?? [] },
     );
   }
-
-  /** The distinct backlogs of the top-level runs of the runs with these keys; none for a key no run has. */
-  async backlogsOfRuns(keys: readonly string[]): Promise<number[]> {
-    if (keys.length === 0) return [];
-    const found = await rows<{ backlogId: number }>(
-      this.dataSource,
-      `SELECT DISTINCT top.backlog_id AS "backlogId" FROM runs run
-         JOIN runs top ON top.id = COALESCE(run.parent_run_id, run.id)
-       WHERE run.key IN (:...keys) AND top.backlog_id IS NOT NULL ORDER BY 1`,
-      { keys },
-    );
-    return found.map(({ backlogId }) => backlogId);
-  }
 }

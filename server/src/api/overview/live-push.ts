@@ -33,8 +33,9 @@ interface Watching {
 
 /**
  * Each socket's Overview query and the answer last sent it, so a change sends an answer only to the sockets it changed for.
- * Every answer is read from kept numbers when a change asks for it (a figure, a merge, an estimate or a backlog); no timer
- * answers again, because the dashboard counts the times on from the times it was sent.
+ * Every answer is worked out from the held backlog facts and run rows and the kept quarter rows when a change asks for it
+ * (a figure, a merge, an estimate or a backlog); no timer answers again, because the dashboard counts the times on from
+ * the times it was sent.
  */
 @Injectable()
 export class LivePush implements OnModuleDestroy {
@@ -69,17 +70,20 @@ export class LivePush implements OnModuleDestroy {
 
   /**
    * Answers each distinct query once, to the sockets that watch it, with the parts that differ from what they last got,
-   * when a change names a run whose figures show, a merge, an estimate or a backlog. The backlog facts are read again for
-   * a backlog change or a merge; a change of figures alone answers with the kept facts and their costs and tasks read now.
+   * when a change names a run whose figures show, a merge, an estimate or a backlog. The answer comes from the held
+   * backlog facts, which the publisher brought up to date with the batch before this call.
    */
   async refresh(view: RunsView, changes: LiveChange[], backlogChanges: BacklogChange[]): Promise<void> {
     this.view = view;
-    const backlogChanged = backlogChanges.length > 0;
-    const merged = mergeChanged(changes);
-    if (figureKeysOf(changes).length === 0 && !merged && !backlogChanged) {
+    if (figureKeysOf(changes).length === 0 && !mergeChanged(changes) && backlogChanges.length === 0) {
       return;
     }
-    await this.answerAll(backlogChanged || merged);
+    await this.answerAll();
+  }
+
+  /** Whether a socket watches an Overview query, so a change is answered from the held backlog facts. */
+  watched(): boolean {
+    return this.watching.size > 0;
   }
 
   /** The socket left: it is no longer answered. */
@@ -88,14 +92,14 @@ export class LivePush implements OnModuleDestroy {
   }
 
   /** Answers the queries after the pass before, one at a time, so answers go out in the order they were worked out; a pass that fails is logged and the next one runs. */
-  private answerAll(reread: boolean): Promise<void> {
+  private answerAll(): Promise<void> {
     return this.work
-      .queue(() => this.answerEach(reread))
+      .queue(() => this.answerEach())
       .catch((error) => this.logger.warn(`the overview was not answered again: ${String(error)}`));
   }
 
-  /** Answers each distinct query of the sockets that watch; `reread` reads the backlog facts again, else the kept read answers. */
-  private async answerEach(reread: boolean): Promise<void> {
+  /** Answers each distinct query of the sockets that watch, from the held backlog facts. */
+  private async answerEach(): Promise<void> {
     const view = this.view;
     if (!view || this.watching.size === 0) {
       return;
@@ -105,7 +109,7 @@ export class LivePush implements OnModuleDestroy {
       const key = queryKey(watching.query);
       groups.set(key, [...(groups.get(key) ?? []), watching]);
     }
-    const facts = await (reread ? this.backlogs.reread() : this.backlogs.current());
+    const facts = await this.backlogs.held();
     const allTime = await this.allTime.of();
     for (const [first, ...rest] of groups.values()) {
       const figures = await this.overview.figuresOf(first.query.range, first.query.tz, facts);

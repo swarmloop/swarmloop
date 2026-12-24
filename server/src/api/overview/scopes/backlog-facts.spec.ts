@@ -7,11 +7,15 @@ import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { seedTurnCall } from '../../../history/agent-calls/agent-call.spec-helpers';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
-import { FigureReads } from '../../../history/kept-figures/figure-reads';
+import { BacklogSummaryReads } from '../../../history/backlog/summary-reads';
+import { FigureReads, type RunFiguresRow } from '../../../history/kept-figures/figure-reads';
 import { emptyChange } from '../../../live/change';
+import { taskFiguresOn } from '../../../pipeline/backlog/queries.spec-helpers';
+import type { ReadinessService } from '../../../readiness/readiness.service';
 import { seededBoot } from '../../runs-boot.spec-helpers';
 import { meterDatabase } from '../../database-meter.spec-helpers';
 import { NOW, backlogFactsOn, seedMilestone, seedRun, seedTurn, spend } from '../overview.spec-helpers';
+import { BacklogFacts } from './backlog-facts';
 
 type App = Awaited<ReturnType<typeof seededBoot>>;
 
@@ -24,29 +28,46 @@ async function withApp(body: (app: App) => Promise<void>): Promise<void> {
   }
 }
 
+/** Facts over the app whose readiness report is the one the spec holds: it moves when the spec sets `checkedAt`. */
+function factsOver(app: App, report: { checkedAt: string | null }): BacklogFacts {
+  const readiness = { report: async () => ({ items: [], checkedAt: report.checkedAt }) } as unknown as ReadinessService;
+  return new BacklogFacts(
+    app.get(BacklogRepository),
+    app.get(BacklogSummaryReads),
+    taskFiguresOn(app, new FakeClock(NOW)),
+    readiness,
+    app.get(FigureReads),
+  );
+}
+
 describe('BacklogFacts', () => {
-  it('keeps its read: the second current reads only the kept totals and the task rows and gives the kept facts', () =>
+  it('keeps its read: the second held gives the kept facts and reads no statement', () =>
     withApp(async (app) => {
       await seedMilestone(app);
       const meter = meterDatabase(app.get(DataSource));
       const facts = backlogFactsOn(app, new FakeClock(NOW));
 
-      const first = await meter.measure(() => facts.current());
-      const second = await meter.measure(() => facts.current());
+      const first = await meter.measure(() => facts.held());
+      const second = await meter.measure(() => facts.held());
 
       expect(first.statements).toBeGreaterThan(0);
-      expect(second.statements).toBe(2);
-      expect(second.result).toEqual(first.result);
-      expect(second.result.backlogs).toBe(first.result.backlogs);
+      expect(second.statements).toBe(0);
+      expect(second.result).toBe(first.result);
     }));
 
-  it("holds each milestone's kept cost, and current gives the cost a paid call has added since the read", () =>
+  it("holds each milestone's kept cost and the task rows of every backlog", () =>
     withApp(async (app) => {
       const { backlogId, milestoneId } = await seedMilestone(app);
+      const blog = await seedMilestone(app, { name: 'blog' });
       const run = await seedRun(app.get(DataSource), {
         key: 'run-1',
         createdAt: '2026-11-09T08:00:00.000Z',
         task: { backlogId, milestoneId, slug: 'one', position: 1 },
+      });
+      await seedRun(app.get(DataSource), {
+        key: 'run-2',
+        createdAt: '2026-11-09T08:00:00.000Z',
+        task: { ...blog, slug: 'two', position: 1 },
       });
       await spend(app, run, 1.5, '2026-11-10T08:00:00.000Z');
       await seedTurn(app, { backlogId, milestoneId, usd: 0, finishedAt: '2026-11-10T09:00:00.000Z' });
@@ -54,51 +75,22 @@ describe('BacklogFacts', () => {
       const facts = backlogFactsOn(app, new FakeClock(NOW));
 
       const read = await facts.reread();
-      await spend(app, run, 1, '2026-11-10T10:00:00.000Z');
-      const current = await facts.current();
 
       expect(read.costs.get(milestoneId)).toEqual({ usd: 1.75, tasksUsd: 1.5, plannerUsd: 0.25 });
-      expect(current.costs.get(milestoneId)).toEqual({ usd: 2.75, tasksUsd: 2.5, plannerUsd: 0.25 });
+      expect(read.tasks.map(({ key }) => key)).toEqual(['run-1', 'run-2']);
     }));
 
-  it('gives the task rows read again by current, and the task rows of some backlogs only by readOf, which keeps nothing', () =>
-    withApp(async (app) => {
-      const shop = await seedMilestone(app);
-      const blog = await seedMilestone(app, { name: 'blog' });
-      const task = (backlog: { backlogId: number; milestoneId: number }, slug: string) => ({
-        ...backlog,
-        slug,
-        position: 1,
-      });
-      await seedRun(app.get(DataSource), { key: 'a', createdAt: '2026-11-09T08:00:00.000Z', task: task(shop, 'a') });
-      await seedRun(app.get(DataSource), { key: 'b', createdAt: '2026-11-09T08:00:00.000Z', task: task(blog, 'b') });
-      const facts = backlogFactsOn(app, new FakeClock(NOW));
-      const read = await facts.reread();
-      await seedRun(app.get(DataSource), { key: 'c', createdAt: '2026-11-09T08:00:00.000Z', task: task(shop, 'c') });
-
-      const only = await facts.readOf([blog.backlogId]);
-      const current = await facts.current();
-
-      expect(read.tasks.map(({ key }) => key)).toEqual(['a', 'b']);
-      expect(only.tasks.map(({ key }) => key)).toEqual(['b']);
-      expect(only.backlogs.map(({ name }) => name)).toEqual(['blog']);
-      expect(only.milestones.map(({ backlogId }) => backlogId)).toEqual([blog.backlogId]);
-      // `readOf` kept nothing, and `current` reads the task rows again.
-      expect(current.tasks.map(({ key }) => key)).toEqual(['a', 'b', 'c']);
-      expect(current.backlogs).toBe(read.backlogs);
-    }));
-
-  it('reads again on reread, and current then gives the new read', () =>
+  it('reads again on reread, and held then gives the new read', () =>
     withApp(async (app) => {
       const facts = backlogFactsOn(app, new FakeClock(NOW));
-      expect((await facts.current()).backlogs).toHaveLength(0);
+      expect((await facts.held()).backlogs).toHaveLength(0);
       await seedMilestone(app);
-      expect((await facts.current()).backlogs).toHaveLength(0);
+      expect((await facts.held()).backlogs).toHaveLength(0);
 
       const reread = await facts.reread();
 
       expect(reread.backlogs).toHaveLength(1);
-      expect((await facts.current()).backlogs).toBe(reread.backlogs);
+      expect((await facts.held()).backlogs).toBe(reread.backlogs);
     }));
 
   it('reads again after a first read that failed', () =>
@@ -107,23 +99,23 @@ describe('BacklogFacts', () => {
       const facts = backlogFactsOn(app, new FakeClock(NOW));
       const list = backlogs.listBacklogs.bind(backlogs);
       backlogs.listBacklogs = () => Promise.reject(new Error('database busy'));
-      await expect(facts.current()).rejects.toThrow('database busy');
+      await expect(facts.held()).rejects.toThrow('database busy');
 
       backlogs.listBacklogs = list;
 
-      await expect(facts.current()).resolves.toMatchObject({ backlogs: [] });
+      await expect(facts.held()).resolves.toMatchObject({ backlogs: [] });
     }));
 
   it('keeps the earlier read when a reread fails', () =>
     withApp(async (app) => {
       const backlogs = app.get(BacklogRepository);
       const facts = backlogFactsOn(app, new FakeClock(NOW));
-      const earlier = await facts.current();
+      const earlier = await facts.held();
       backlogs.listBacklogs = () => Promise.reject(new Error('database busy'));
 
       await expect(facts.reread()).rejects.toThrow('database busy');
 
-      expect(await facts.current()).toEqual(earlier);
+      expect(await facts.held()).toBe(earlier);
     }));
 
   it("holds every run's figure row, the parts of a task's run included", () =>
@@ -151,18 +143,100 @@ describe('BacklogFacts', () => {
       const applied = await facts.apply([], []);
 
       expect(applied.backlogs).toHaveLength(1);
-      expect(await facts.current()).toEqual(applied);
+      expect(await facts.held()).toBe(applied);
     }));
 
-  it('keeps the earlier held facts when an apply fails', () =>
+  it('reads whole after an apply that failed, and holds what was written meanwhile', () =>
     withApp(async (app) => {
+      await seedMilestone(app);
       const backlogs = app.get(BacklogRepository);
       const facts = backlogFactsOn(app, new FakeClock(NOW));
-      const earlier = await facts.reread();
+      await facts.reread();
+      const find = backlogs.findBacklog.bind(backlogs);
       backlogs.findBacklog = () => Promise.reject(new Error('database busy'));
 
       await expect(facts.apply([], [{ ...emptyChange('shop'), own: true }])).rejects.toThrow('database busy');
 
-      expect(await facts.current()).toEqual(earlier);
+      backlogs.findBacklog = find;
+      await seedMilestone(app, { name: 'blog' });
+      expect((await facts.held()).backlogs.map(({ name }) => name)).toEqual(['shop', 'blog']);
     }));
+
+  describe('the readiness rebuild', () => {
+    it('is no change while nothing is held', () =>
+      withApp(async (app) => {
+        const report = { checkedAt: '2026-11-10T08:00:00.000Z' };
+        const facts = factsOver(app, report);
+
+        await expect(facts.readinessChanges()).resolves.toEqual([]);
+      }));
+
+    it('is no change while the report is the one the held read has', () =>
+      withApp(async (app) => {
+        const report = { checkedAt: '2026-11-10T08:00:00.000Z' };
+        const facts = factsOver(app, report);
+        await facts.reread();
+
+        await expect(facts.readinessChanges()).resolves.toEqual([]);
+      }));
+
+    it('names the items once after the report was built again', () =>
+      withApp(async (app) => {
+        const report = { checkedAt: '2026-11-10T08:00:00.000Z' };
+        const facts = factsOver(app, report);
+        await facts.reread();
+        report.checkedAt = '2026-11-10T08:05:00.000Z';
+
+        await expect(facts.readinessChanges()).resolves.toEqual([{ kind: 'items', ids: [] }]);
+        await expect(facts.readinessChanges()).resolves.toEqual([]);
+      }));
+  });
+});
+
+describe('BacklogFacts over one queue', () => {
+  /** What the database holds, as far as the facts read it: the keys of its runs. */
+  function factsOverRuns(database: { keys: string[] }, gate: Promise<void>): BacklogFacts {
+    const shop = { id: 1, name: 'shop', repositories: [], changedAt: '2026-11-10T08:00:00.000Z' };
+    const runOf = (key: string) => ({ id: 1, key, parentRunId: null }) as unknown as RunFiguresRow;
+    const backlogs = {
+      listBacklogs: async () => [shop],
+      allMilestones: async () => [],
+      latestMainEvents: async () => [],
+      lastMerges: async () => [],
+      // The change of a backlog's own record reads it here, where the spec holds an apply.
+      findBacklog: async () => {
+        await gate;
+        return shop;
+      },
+    } as unknown as BacklogRepository;
+    const reads = { taskRows: async () => [], activeTasks: async () => [] } as unknown as BacklogSummaryReads;
+    const figures = { timeLeftOf: () => new Map() } as unknown as ConstructorParameters<typeof BacklogFacts>[2];
+    const readiness = { report: async () => ({ items: [], checkedAt: null }) } as unknown as ReadinessService;
+    const figureReads = {
+      runRows: async (_since: string | null, scope: { keys?: string[] } = {}) =>
+        database.keys.filter((key) => scope.keys === undefined || scope.keys.includes(key)).map(runOf),
+    } as unknown as FigureReads;
+    return new BacklogFacts(backlogs, reads, figures, readiness, figureReads);
+  }
+
+  it('follows an apply that is running with a whole read that ends meanwhile, so the read is not overwritten', async () => {
+    jest.useFakeTimers();
+    try {
+      const database = { keys: ['early'] };
+      let release: () => void = () => undefined;
+      const facts = factsOverRuns(database, new Promise<void>((resolve) => (release = resolve)));
+      await facts.reread();
+      database.keys = ['early', 'late'];
+
+      const applied = facts.apply([], [{ ...emptyChange('shop'), own: true }]);
+      const reread = facts.reread();
+      await jest.advanceTimersByTimeAsync(0);
+      release();
+      await Promise.all([applied, reread]);
+
+      expect((await facts.held()).runs.map(({ key }) => key)).toEqual(['early', 'late']);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

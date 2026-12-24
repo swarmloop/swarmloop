@@ -1,16 +1,37 @@
+import 'reflect-metadata';
+import { mkdtemp } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { DataSource } from 'typeorm';
 import type { OverviewRange, OverviewView, RunsView } from '../../contract/api';
 import type { ViewPart } from '../../contract/views/live';
 import { applyViewPart } from '../../contract/views/live-parts';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { backgroundWork } from '../../core/runtime/background-work';
+import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
+import { FigureReads } from '../../history/kept-figures/figure-reads';
+import { taskFiguresOn } from '../../pipeline/backlog/queries.spec-helpers';
+import type { ReadinessService } from '../../readiness/readiness.service';
 import { backlogWritten, runChanged } from '../live.gateway.spec-helpers';
-import type { AllTimeFactsService } from './all-time-facts';
+import { RunListRows } from '../run-queries/run-list/rows';
+import { seededBoot } from '../runs-boot.spec-helpers';
+import { AllTimeFactsService } from './all-time-facts';
 import type { OverviewFigures } from './figures/overview-figures';
 import { LivePush, type OverviewSocket } from './live-push';
-import type { OverviewService } from './overview.service';
-import { NO_BACKLOGS } from './overview.spec-helpers';
+import { OverviewService } from './overview.service';
+import {
+  NO_BACKLOGS,
+  NOW,
+  WARSAW,
+  keepMerge,
+  overviewOn,
+  seedMilestone,
+  seedRun,
+  spend,
+} from './overview.spec-helpers';
 import type { AllTimeFacts } from './period/facts';
-import type { BacklogFacts } from './scopes/backlog-facts';
+import { BacklogFacts } from './scopes/backlog-facts';
 
 const VIEW = { runs: [] } as unknown as RunsView;
 const FACTS = {} as AllTimeFacts;
@@ -23,7 +44,7 @@ function setup() {
   const usd = { day: 1, week: 2, '30d': 3, all: 4 } as Record<OverviewRange, number>;
   const answered: string[] = [];
   const figured: string[] = [];
-  const backlogReads = { reread: 0, current: 0, failing: false };
+  const backlogReads = { reread: 0, held: 0, failing: false };
   const answerOf = (range: OverviewRange) => ({ range, money: { code: usd[range] } }) as unknown as OverviewView;
   const overview = {
     answer: async (_view: RunsView, range: OverviewRange, tz: number) => {
@@ -39,11 +60,11 @@ function setup() {
   const backlogs = {
     reread: async () => {
       backlogReads.reread += 1;
-      if (backlogReads.failing) throw new Error('the database is busy');
       return NO_BACKLOGS;
     },
-    current: async () => {
-      backlogReads.current += 1;
+    held: async () => {
+      backlogReads.held += 1;
+      if (backlogReads.failing) throw new Error('the database is busy');
       return NO_BACKLOGS;
     },
     blockCostsOf: async () => NO_BACKLOGS.costs,
@@ -119,19 +140,29 @@ describe('LivePush', () => {
     expect(entries).toHaveLength(1);
   });
 
-  it('reads the backlog facts again for a backlog change or a merge, and uses the kept ones for a figure change alone', async () => {
+  it('answers from the held backlog facts for each kind of change, and reads them again for none', async () => {
     const { push, backlogReads } = setup();
     await push.watch(socketOf('a').socket, { range: 'week', tz: 0 }, VIEW);
     const start = { ...backlogReads };
 
     await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['spentUsd'] }], []);
-    expect(backlogReads).toEqual({ ...start, current: start.current + 1 });
-
     await push.refresh(VIEW, [], [backlogWritten()]);
-    expect(backlogReads.reread).toBe(start.reread + 1);
-
     await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['mergeOutcome'] }], []);
-    expect(backlogReads.reread).toBe(start.reread + 2);
+
+    expect(backlogReads).toEqual({ ...start, held: start.held + 3 });
+  });
+
+  it('is watched from the first query until the last socket is forgotten', async () => {
+    const { push } = setup();
+    expect(push.watched()).toBe(false);
+
+    await push.watch(socketOf('a').socket, { range: 'week', tz: 0 }, VIEW);
+    await push.watch(socketOf('b').socket, { range: 'day', tz: 0 }, VIEW);
+    push.forget('a');
+    expect(push.watched()).toBe(true);
+
+    push.forget('b');
+    expect(push.watched()).toBe(false);
   });
 
   it('answers a merge or a new estimate with the part that changed', async () => {
@@ -162,7 +193,7 @@ describe('LivePush', () => {
       await backgroundWork.settled();
 
       expect(entries).toHaveLength(1);
-      expect([answered.length, figured.length, backlogReads.reread, backlogReads.current]).toEqual([1, 0, 0, 0]);
+      expect([answered.length, figured.length, backlogReads.reread, backlogReads.held]).toEqual([1, 0, 0, 0]);
     } finally {
       jest.useRealTimers();
     }
@@ -215,5 +246,77 @@ describe('LivePush', () => {
     backlogReads.failing = false;
     await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['mergeOutcome'] }], []);
     expect(sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 9 } }]);
+  });
+});
+
+describe('LivePush over the held facts of a real app', () => {
+  it('answers a run change as a fresh read does, and reads no backlog, milestone, main event, merge or readiness again', async () => {
+    const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-live-push-')));
+    const rows = app.get(RunListRows);
+    try {
+      const data = app.get(DataSource);
+      const { backlogId, milestoneId } = await seedMilestone(app);
+      const task = (slug: string, position: number) => ({ backlogId, milestoneId, slug, position });
+      const solo = await seedRun(data, {
+        key: 'solo',
+        createdAt: '2026-11-08T09:00:00.000Z',
+        mergedAt: '2026-11-10T08:15:00.000Z',
+        keepLater: true,
+        task: task('solo', 1),
+      });
+      await spend(app, solo, 2, '2026-11-10T08:00:00.000Z');
+      await keepMerge(data, solo);
+      const live = await seedRun(data, { key: 'live', createdAt: '2026-11-10T09:00:00.000Z', task: task('live', 2) });
+      const clock = new FakeClock(NOW);
+      const readiness = { fails: false };
+      const report = {
+        report: async () => {
+          if (readiness.fails) throw new Error('the readiness report was read');
+          return { items: [], checkedAt: null };
+        },
+      } as unknown as ReadinessService;
+      const facts = new BacklogFacts(
+        app.get(BacklogRepository),
+        app.get(BacklogSummaryReads),
+        taskFiguresOn(app, clock),
+        report,
+        app.get(FigureReads),
+      );
+      const overview = new OverviewService(
+        clock,
+        app.get(FigureReads),
+        new AllTimeFactsService(app.get(FigureReads)),
+        facts,
+      );
+      const push = new LivePush(overview, new AllTimeFactsService(app.get(FigureReads)), clock, facts);
+      const { view } = await rows.read();
+      const { socket, sent } = socketOf('a');
+      await push.watch(socket, { range: 'all', tz: WARSAW }, view);
+
+      await spend(app, live, 3, '2026-11-10T09:30:00.000Z');
+      const fresh = await overviewOn(app).answer(view, 'all', WARSAW);
+      const repository = app.get(BacklogRepository);
+      const backlogs = repository as unknown as Record<string, () => Promise<never>>;
+      for (const name of [
+        'listBacklogs',
+        'findBacklog',
+        'allMilestones',
+        'milestones',
+        'latestMainEvents',
+        'lastMerges',
+      ]) {
+        backlogs[name] = () => Promise.reject(new Error(`${name} was read`));
+      }
+      readiness.fails = true;
+      const change = { kind: 'run' as const, key: 'live', columns: ['spentUsd'] };
+      await facts.apply([change], []);
+      await push.refresh(view, [change], []);
+
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toEqual(fresh);
+    } finally {
+      await rows.onModuleDestroy();
+      await app.close();
+    }
   });
 });

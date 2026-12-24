@@ -8,7 +8,7 @@ import { LiveHub } from '../live/live.hub';
 import { LiveWatches } from '../live/watch-registry';
 import type { StepEvent } from '../contract/steps/step-events';
 import { ContainerGate } from '../sandbox/containers/container-gate';
-import { noBacklogLive, noDone, noPush, noStats, noUsage } from './live.gateway.spec-helpers';
+import { noBacklogLive, noDone, noFacts, noPush, noStats, noUsage } from './live.gateway.spec-helpers';
 
 const auth = {} as AuthService;
 
@@ -45,6 +45,7 @@ describe('LiveGateway events', () => {
       noStats(),
       noBacklogLive(),
       watches,
+      noFacts(),
     );
     const sent: Array<{ room: string; entry: unknown }> = [];
     gateway.server = {
