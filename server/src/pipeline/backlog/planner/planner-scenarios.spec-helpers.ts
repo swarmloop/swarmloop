@@ -67,7 +67,7 @@ export function plannerTurnActions({ app, backlogs, chat, runs, clock, config, c
     taskRun,
     clock,
     support,
-    new TaskAttachments(new AttachmentStore(config, clock), runs),
+    new TaskAttachments(new AttachmentStore(config, clock), runs, backlogs),
     moves,
   );
   const remote = {

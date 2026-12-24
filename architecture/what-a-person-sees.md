@@ -15,7 +15,7 @@ Its screens:
   A count that must read everything runs in its owner off the live update.
   Done lately is worked out again only when a run of the batch is listed done before or after it or a backlog changes; it takes the cost and returns of each finished item from the figures stored on its runs (see [limits, cost and estimates](limits-cost-and-estimates.md)), and reads the call and loop logs only for a run that is not done.
   A page or route read builds fresh, and a live update over a second logs one line with each phase's time;
-- **Runs:** the run column shows one list of the selected backlog's active runs, a run that needs you first (a planner passed it on with its reason, or it waits on spending or a person-approved mockup) and then the newest start first, with no group headings, and the status icon tells the state; its `+ New` opens New run, and the Planned and Done counts of that backlog open the Runs page.
+- **Runs:** the run column shows one list of the selected backlog's active runs, a run that needs you first (a planner passed it on with its reason, or it waits on spending or a picture OK that the person approves) and then the newest start first, with no group headings, and the status icon tells the state; its `+ New` opens New run, and the Planned and Done counts of that backlog open the Runs page.
   Its `+ New` is off, with the failing item's action as its hover text, while a readiness item fails, and on when the report cannot be read.
   It shows on every page but the Backlogs pages, the Runs page included, and is 360 px wide.
   Its active rows and counts come from the parts of its own watched view, the plain active part with no text, no filter and no cursor, which holds every active run of every backlog with its backlog; the view the Runs page holds never narrows it, and a panel that narrows it to one backlog does so over the rows it holds, with no read.
@@ -24,7 +24,7 @@ Its screens:
   A failed or held run is not a run that needs you; its status reads as held by its planner, "with its planner".
 - **Runs page:** `/runs` holds every run, and `Runs` in the top bar opens it and is marked there and on a run's page; the logo opens the Overview.
   Its title is followed by the parts as pills with the server's counts (`Active`, `Needs you`, `Planned`, `Done`, `All`), a search over title, key and task, and three filters: `Backlog`, `Outcome` and `Ended`.
-  A run is in `Needs you` only after a planner passed it on with its reason, or when it waits on spending or a person-approved mockup.
+  A run is in `Needs you` only after a planner passed it on with its reason, or when it waits on spending or a picture OK that the person approves.
   A failed or held run reads "with its planner" and is not in `Needs you`.
   The runs of the part are a table grouped by the day each ended, with the state, title and key, backlog and milestone, outcome (the step while a run is active), time, cost and when it ended; an epic opens to its subtasks; below 900 px the table is the run column's rows. `Newer` and `Older` follow the cursors the server gives, with the part's count in words.
   Every word of the view is in the URL (`show`, `filter`, `backlog`, `outcome`, `ended`, `from`, and `in` for the selected backlog), each change is a history entry, and a word the page cannot read is ignored.
@@ -35,7 +35,7 @@ Its screens:
   an epic has a first tab, Subtasks, which shows the page's own tasks and reads nothing more;
   the page read carries no conversation and, of the brief, only whether the run is planned: the Planner tab reads the conversation and the Brief & plan tab reads the brief, the plan and, for an epic, the decisions;
   there is no history of visits, documents and logs: each part of it is in the step it belongs to;
-  the reference images, the plan's mockups and each round's screenshots as thumbnails next to the step that made them, and the run's attachments, each opening full size;
+  the reference images, the pictures the plan drew and each round's screenshots as thumbnails next to the step that made them, and the run's attachments, each opening full size;
 - **Live messages of every page:** one rule holds for every page.
   A page reads over HTTP only when it opens, when a person opens a folded part (that part's own read), and after a reconnect.
   The socket keeps what a read gave current only with parts of that read's own answer: a `ViewPart` or `ListPart` of the same type, made by `live-parts.ts`.

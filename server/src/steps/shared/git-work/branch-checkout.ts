@@ -1,8 +1,6 @@
 import { isEpic } from '../../../contract/steps/subtask';
 import { Injectable } from '@nestjs/common';
 import { existsSync, statSync } from 'fs';
-import { rm } from 'fs/promises';
-import { join } from 'path';
 import { root } from '../../../history/files/run-paths';
 import { SwarmloopError } from '../../../core/errors/swarmloop-error';
 import { porcelainPaths } from '../../../git/commit-paths';
@@ -12,8 +10,6 @@ import { withWorktree } from '../../../git/worktree-lock';
 import type { RunEntity } from '../../../history/runs/run.entity';
 import { StepKernel } from '../../step-kernel';
 import { RunNames } from '../reports/run-names';
-import { repositoryScreens } from '../../../environment/screens/repository-screens';
-import { foreignPaths, ownWrites, picturedDrawings, type PlanWrites } from './own-writes';
 
 /** Puts a run's worktree on the branch of its requirements, leaving another run's commits under a ref. */
 @Injectable()
@@ -31,30 +27,24 @@ export class BranchCheckout {
   /** Puts a repository added to the run on its branch, storing the name first when it has none. */
   async ensure(run: RunEntity, repo: string, committed: boolean): Promise<void> {
     const lines = await this.names.store(run, [repo], isEpic(run));
-    await this.checkout(run.key, repo, lines.get(repo) ?? '', committed, { mockups: [], pictured: [] });
+    await this.checkout(run.key, repo, lines.get(repo) ?? '', committed);
   }
 
-  /** Puts the worktree on the branch. `writes` are the plan's own writes, which the switch carries onto it; the pictured pages are among them. */
-  async checkout(key: string, repo: string, branch: string, committed: boolean, writes: PlanWrites): Promise<void> {
+  /** Puts the worktree on the branch. A changed path the run did not write makes the switch refuse. */
+  async checkout(key: string, repo: string, branch: string, committed: boolean): Promise<void> {
     const worktree = worktreePath(root(this.kernel.config), key, repo);
     if (!existsSync(worktree) || !statSync(worktree).isDirectory()) {
       throw new SwarmloopError(`${repo} is not a worktree`);
     }
-    await withWorktree(worktree, () => this.switchTo(worktree, repo, branch, committed, writes));
+    await withWorktree(worktree, () => this.switchTo(worktree, repo, branch, committed));
   }
 
-  private async switchTo(
-    worktree: string,
-    repo: string,
-    branch: string,
-    committed: boolean,
-    writes: PlanWrites,
-  ): Promise<void> {
+  private async switchTo(worktree: string, repo: string, branch: string, committed: boolean): Promise<void> {
     const current = await git(['-C', worktree, 'branch', '--show-current']);
     if (current === branch) {
       return;
     }
-    const foreign = await this.foreignChanges(worktree, writes);
+    const foreign = await this.foreignChanges(worktree);
     if (foreign.length > 0) {
       throw new SwarmloopError(`${repo} worktree is dirty: ${foreign.join(', ')}`);
     }
@@ -82,34 +72,11 @@ export class BranchCheckout {
     }
   }
 
-  /**
-   * What the worktree holds that the run did not write itself: the plan's own writes are not counted, by the rule the
-   * mockups check reads them with. An earlier drawing of a page the plan now pictures is put back as HEAD holds it.
-   */
-  private async foreignChanges(worktree: string, writes: PlanWrites): Promise<string[]> {
+  /** Every changed path of the worktree: before its branch exists the run has written none, so each one is foreign. */
+  private async foreignChanges(worktree: string): Promise<string[]> {
     const status = await gitRaw(['-C', worktree, 'status', '--porcelain=v1', '-z', '-uall']);
-    const paths = porcelainPaths(status);
-    if (paths.length === 0) {
-      return paths;
-    }
-    const environment = (await repositoryScreens(worktree))?.environment;
-    const drawings = picturedDrawings(environment, writes);
-    const changed = paths.filter((path) => drawings.includes(path));
-    for (const path of changed) {
-      await putBack(worktree, path);
-    }
-    const left = paths.filter((path) => !changed.includes(path));
-    return foreignPaths(worktree, left, ownWrites(environment, writes.mockups, writes.pictured));
+    return porcelainPaths(status);
   }
-}
-
-/** The path as HEAD holds it: restored when HEAD has it, removed when it does not. */
-async function putBack(worktree: string, path: string): Promise<void> {
-  if ((await git(['-C', worktree, 'ls-tree', '--name-only', 'HEAD', '--', path])) === '') {
-    await rm(join(worktree, path), { force: true });
-    return;
-  }
-  await git(['-C', worktree, 'restore', '--source=HEAD', '--staged', '--worktree', '--', path]);
 }
 
 async function isAncestor(worktree: string, older: string, newer: string): Promise<boolean> {

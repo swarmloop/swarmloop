@@ -15,6 +15,7 @@ function task(slug: string, overrides: Partial<TaskState> = {}): TaskState {
     depends: [],
     files: [],
     attachments: [],
+    pictures: [],
     fixesMain: null,
     fixesFlaky: null,
     reason: null,
@@ -81,6 +82,24 @@ describe('turn changes', () => {
 
     expect(changes.changed.map((item) => item.key)).toEqual(['task:b']);
     expect(changes.changed[0].text).toContain('revision 3');
+  });
+
+  it('shows a task that gains a pictures line as changed, and no other task', () => {
+    const seen = decodeSeen(encodeSeen(stateOf([task('a'), task('b', { runKey: 'b-1' })])));
+
+    const changes = diffSeen(
+      seen!,
+      stateOf([
+        task('a'),
+        task('b', {
+          runKey: 'b-1',
+          pictures: [{ id: 'run-1:drawn-home-20x10-light.png', page: 'home', scheme: 'light' }],
+        }),
+      ]),
+    );
+
+    expect(changes.changed.map((item) => item.key)).toEqual(['task:b']);
+    expect(changes.changed[0].text).toContain('pictures: run-1:drawn-home-20x10-light.png (home, light)');
   });
 
   it('shows a task named like an Object property as new when the seen state does not hold it', () => {

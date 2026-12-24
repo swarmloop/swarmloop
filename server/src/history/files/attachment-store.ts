@@ -113,6 +113,15 @@ export class AttachmentStore {
     });
   }
 
+  /**
+   * Copies one file of one key's attachments folder into another key's folder as `name`, so the copy keeps its own name.
+   * An earlier copy is replaced and the source stays in place. It answers the copy's size in bytes, or null when the
+   * source is not a file there, or when `fromKey` is not a run key.
+   */
+  copyAs(fromKey: string, toKey: string, file: string, name: string): Promise<number | null> {
+    return this.queue.run(toKey, () => this.copyOne(fromKey, toKey, file, name));
+  }
+
   /** Removes the named files from one key's attachments folder; a file that is not there stays gone. */
   drop(key: string, names: readonly string[]): Promise<void> {
     return this.queue.run(key, async () => {
@@ -185,16 +194,38 @@ export class AttachmentStore {
     return names.map((name) => basename(name)).filter((file) => existsSync(join(source, file)));
   }
 
+  private async copyOne(fromKey: string, toKey: string, file: string, name: string): Promise<number | null> {
+    if ((await this.regularFile(fromKey, file)) === null) return null;
+    await this.prepareFolder(toKey);
+    await this.copyFileAs(fromKey, toKey, file, name);
+    return (await stat(join(attachmentsDir(this.config, toKey), basename(name)))).size;
+  }
+
+  /** The path of a regular file of one key's attachments folder; null for a key that is not a run key or a name that is no file. */
+  private async regularFile(key: string, file: string): Promise<string | null> {
+    try {
+      const path = join(attachmentsDir(this.config, key), basename(file));
+      return (await stat(path)).isFile() ? path : null;
+    } catch {
+      return null;
+    }
+  }
+
   private async copyAll(fromKey: string, toKey: string, names: readonly string[]): Promise<void> {
-    const source = attachmentsDir(this.config, fromKey);
-    const target = attachmentsDir(this.config, toKey);
+    await this.prepareFolder(toKey);
+    for (const name of names) await this.copyFileAs(fromKey, toKey, name, name);
+  }
+
+  private async prepareFolder(key: string): Promise<void> {
+    const target = attachmentsDir(this.config, key);
     await mkdir(target, { recursive: true, mode: 0o755 });
     await chmod(target, 0o755);
-    for (const name of names) {
-      const file = basename(name);
-      await copyFile(join(source, file), join(target, file));
-      await chmod(join(target, file), 0o644);
-    }
+  }
+
+  private async copyFileAs(fromKey: string, toKey: string, name: string, as: string): Promise<void> {
+    const target = join(attachmentsDir(this.config, toKey), basename(as));
+    await copyFile(join(attachmentsDir(this.config, fromKey), basename(name)), target);
+    await chmod(target, 0o644);
   }
 
   private async known(id: string, key: string, shared: string | undefined): Promise<StagedMeta> {

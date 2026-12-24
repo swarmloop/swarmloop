@@ -59,6 +59,29 @@ describe('AttachmentStore', () => {
     expect(store.names('run-1')).toEqual(['a.txt', 'b.txt']);
   });
 
+  it('copies one file under a new name with mode 0o644, keeps the source, replaces an earlier copy and answers its size', async () => {
+    const { store, config } = setup();
+    await store.write('run-1', 'drawn-home.png', 'pixels');
+    expect(await store.copyAs('run-1', 'task-1', 'drawn-home.png', 'run-1-drawn-home.png')).toBe(6);
+    const target = attachmentsDir(config, 'task-1');
+    expect(store.names('task-1')).toEqual(['run-1-drawn-home.png']);
+    expect(statSync(join(target, 'run-1-drawn-home.png')).mode & 0o777).toBe(0o644);
+    expect(readFileSync(join(target, 'run-1-drawn-home.png'), 'utf8')).toBe('pixels');
+    await store.write('run-1', 'drawn-home.png', 'newer!');
+    expect(await store.copyAs('run-1', 'task-1', 'drawn-home.png', 'run-1-drawn-home.png')).toBe(6);
+    expect(readFileSync(join(target, 'run-1-drawn-home.png'), 'utf8')).toBe('newer!');
+    expect(store.names('run-1')).toEqual(['drawn-home.png']);
+  });
+
+  it('answers null for a missing file, a missing run and an unsafe run key, and copies nothing', async () => {
+    const { store, config } = setup();
+    await store.write('run-1', 'drawn-home.png', 'pixels');
+    expect(await store.copyAs('run-1', 'task-1', 'gone.png', 'x.png')).toBeNull();
+    expect(await store.copyAs('run-2', 'task-1', 'drawn-home.png', 'x.png')).toBeNull();
+    expect(await store.copyAs('../x', 'task-1', 'drawn-home.png', 'x.png')).toBeNull();
+    expect(existsSync(attachmentsDir(config, 'task-1'))).toBe(false);
+  });
+
   it('copies a file that the shared key took, which stays there, and refuses one that another key took', async () => {
     const { store } = setup();
     const sent = await store.stage('a.txt', Buffer.from('one'));

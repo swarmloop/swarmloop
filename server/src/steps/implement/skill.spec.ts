@@ -36,17 +36,25 @@ describe('the implement skill', () => {
     expect(screens).toContain('never start a browser of your own');
   });
 
-  it('judges a page built from its own mockup by look, with the mockup data in the fixture, and never writes the mockups folder', () => {
+  it('judges a page built from approved pictures by look, gives its fixture the data the picture shows, and names the state screenshot', () => {
     const screens = raw.split(/^## Screens$/m)[1] ?? '';
     expect(screens).toContain('the size and weight of each text, which controls are large and which small');
     expect(screens).toContain(
       'what sits in a card or panel, spacing and alignment, colours, and the room each block takes',
     );
-    expect(screens).toContain("Give the page's fixture exactly the data of the mockup");
-    expect(screens).toContain('Never write the mockups folder, in any run: only a plan does');
-    expect(screens.indexOf('Never write the mockups folder')).toBeLessThan(
-      screens.indexOf('judged against its mockup'),
+    expect(screens).toContain(
+      "Give the page's fixture exactly the data the picture shows (texts, counts, list lengths)",
     );
+    expect(screens).toContain('looks/<page>/<state>-<width>x<height>-<scheme>.png');
+    expect(screens).toContain("in the check's artifacts folder");
+    expect(screens).toContain('A `looks` failure in a return names the missing files');
+  });
+
+  it('has no mockup left in the Screens section and no rule to never write the mockups folder', () => {
+    const screens = raw.split(/^## Screens$/m)[1] ?? '';
+    expect(screens).not.toContain('mockups folder');
+    expect(screens).not.toMatch(/mockup/i);
+    expect(raw).not.toContain('Never write the mockups folder');
   });
 
   it('lets a part change the files of a merged sibling and keeps an unfinished sibling waiting through needs', () => {

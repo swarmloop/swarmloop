@@ -8,7 +8,7 @@ Rule 10.
   - a child run;
   - a planner's answer;
   - its planner, which holds a run that cannot go on;
-  - a person, only for `SPEND_LIMIT`, a mockup OK that the person approves, and a pass-on with the planner's reason;
+  - a person, only for `SPEND_LIMIT`, a picture OK that the person approves, and a pass-on with the planner's reason;
   - its children: an epic that waits for a blocked part waits on its children, not on a person;
   - its merge;
   - a model provider's limit, until its reset;

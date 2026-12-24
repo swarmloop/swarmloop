@@ -2,7 +2,7 @@ import { baseBranch, baseRef } from '../../../git/base-ref';
 import { gitRaw } from '../../../git/git';
 
 /** The output of one git call in `cwd`, or null when git answers with an error: a missing path, ref or commit. */
-export async function gitOrNull(cwd: string, args: string[]): Promise<string | null> {
+async function gitOrNull(cwd: string, args: string[]): Promise<string | null> {
   try {
     return await gitRaw(['-C', cwd, ...args]);
   } catch {

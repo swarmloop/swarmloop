@@ -40,9 +40,9 @@ function setup(
     key: 'r1',
     step: 'checks',
   } as EnvironmentInput;
-  const rows = () =>
+  const rows = (stateLooks?: boolean) =>
     addCheckRows(deps, {
-      input,
+      input: { ...input, stateLooks },
       mount: { hostPath: repo, containerPath: '/work' },
       prepared,
       named,
@@ -66,6 +66,11 @@ describe('a browser check and its paths', () => {
   it('runs when the change touches its paths, and the others with paths wait', async () => {
     const { rows } = setup({ 'web/index.html': '<p>b</p>\n' });
     expect((await rows()).rows.map((row) => row.command)).toEqual(['npx e2e run']);
+  });
+
+  it('runs though the change does not touch its paths, while the run has state looks, so its files are kept in this attempt', async () => {
+    const { rows } = setup({ 'api/main.ts': 'b\n' });
+    expect((await rows(true)).rows.map((row) => row.command)).toEqual(['npx e2e run', 'npm test api']);
   });
 });
 
