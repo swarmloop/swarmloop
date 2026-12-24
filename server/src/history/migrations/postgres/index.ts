@@ -11,6 +11,7 @@ import { KeptFigures1801200000000 } from './1801200000000-kept-figures';
 import { TurnPlacedFigures1801300000000 } from './1801300000000-turn-placed-figures';
 import { ReturnKinds1801400000000 } from './1801400000000-return-kinds';
 import { ShareCounts1801500000000 } from './1801500000000-share-counts';
+import { CountedAgentVisits1801600000000 } from './1801600000000-counted-agent-visits';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -29,5 +30,6 @@ export function postgresMigrations(root: string): MigrationClass[] {
     TurnPlacedFigures1801300000000,
     ReturnKinds1801400000000,
     ShareCounts1801500000000,
+    CountedAgentVisits1801600000000,
   ];
 }
