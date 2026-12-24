@@ -3,6 +3,7 @@ import { CheckPool, ChecksStopped, outOfMemoryError, runOnceMore, waitingText } 
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { RendererUnavailable } from '../../sandbox/render/renderer-unavailable';
 import { addCheckRows, keepsStateFiles } from '../checks/check-rows';
+import { rendererSamples } from '../checks/browser/renderer-samples';
 import { recordPasses, visitStart, type VisitStart } from '../checks/check-passes';
 import { checkCores, checkRun } from './config';
 import { flakyPasses, type FlakyPass } from '../checks/browser-flaky';
@@ -59,6 +60,7 @@ export class ProjectEnvironments extends ProjectPreparation {
       checksParallel: () => deps.env().CHECKS_PARALLEL,
       readCores: () => deps.sandbox.machine(),
       holdCores: (cores) => deps.sandbox.holdCores(cores),
+      sampleRenderer: (samples, index) => rendererSamples({ sandbox: deps.sandbox, clock: deps.clock }, samples, index),
       clock: deps.clock,
       documents: deps.documents,
       commands: deps.commands,

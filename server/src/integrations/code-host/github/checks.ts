@@ -197,6 +197,8 @@ interface GithubStep {
   name?: string;
   number?: number;
   conclusion?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
 }
 
 /** The runner's own set-up step is the first step of every job. */
@@ -204,6 +206,15 @@ const SETUP_STEP_NUMBER = 1;
 
 /** A step that runs the checkout action: it needs the host, so it is not a step of the project. */
 const CHECKOUT_STEP = /\bactions\/checkout\b/;
+
+/** A step that runs an action (`Run owner/action@ref`): the action is not the project's own command. */
+const ACTION_STEP = /^Run [\w.-]+\/[\w./-]+@\S+/;
+
+/** The step that runs an action's post part. */
+const POST_RUN_STEP = /^Post Run /;
+
+/** The runner's last step of every job. */
+const COMPLETE_STEP = 'Complete job';
 
 /** Whether a failed job failed before a step of the project ran, from the steps the host lists; undefined when it lists none. */
 function failedBeforeSteps(steps: unknown): boolean | undefined {
@@ -215,6 +226,70 @@ function failedBeforeSteps(steps: unknown): boolean | undefined {
   }
   const first = (steps as GithubStep[]).find((step) => step.conclusion === 'failure');
   return first !== undefined && (first.number === SETUP_STEP_NUMBER || CHECKOUT_STEP.test(first.name ?? ''));
+}
+
+/** Whether a step is set-up the host or an action does, and not a command of the project. */
+function isSetUpStep(step: GithubStep): boolean {
+  const name = step.name ?? '';
+  return (
+    step.number === SETUP_STEP_NUMBER ||
+    CHECKOUT_STEP.test(name) ||
+    ACTION_STEP.test(name) ||
+    POST_RUN_STEP.test(name) ||
+    name === COMPLETE_STEP
+  );
+}
+
+/** The time from `start` to `end`, never below 0; undefined when either is missing or not a time. */
+function msBetween(start: string | null | undefined, end: string | null | undefined): number | undefined {
+  const from = Date.parse(start ?? '');
+  const to = Date.parse(end ?? '');
+  return Number.isNaN(from) || Number.isNaN(to) ? undefined : Math.max(0, to - from);
+}
+
+function stepsOf(steps: GithubStep[]): NonNullable<PipelineCheck['steps']> {
+  return steps.map((step) => ({
+    name: step.name ?? '',
+    ms: msBetween(step.started_at, step.completed_at) ?? 0,
+    setUp: isSetUpStep(step),
+    result: step.conclusion ?? '',
+  }));
+}
+
+/** The timing a job row gives its check: the fields of `PipelineCheck` that the host fills for a job. */
+export type JobTiming = Required<Pick<PipelineCheck, 'jobId'>> &
+  Pick<PipelineCheck, 'queuedMs' | 'startedAt' | 'endedAt' | 'steps'>;
+
+interface GithubJobRow {
+  id?: number;
+  created_at?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  steps?: unknown;
+}
+
+/** The timing of a job row, of any conclusion; null for a row with no id. */
+export function jobTiming(row: unknown): JobTiming | null {
+  const job = row as GithubJobRow | null;
+  if (!job?.id) {
+    return null;
+  }
+  const queuedMs = msBetween(job.created_at, job.started_at);
+  return {
+    jobId: job.id,
+    ...(queuedMs === undefined ? {} : { queuedMs }),
+    ...(job.started_at ? { startedAt: job.started_at } : {}),
+    ...(job.completed_at ? { endedAt: job.completed_at } : {}),
+    ...(Array.isArray(job.steps) ? { steps: stepsOf(job.steps as GithubStep[]) } : {}),
+  };
+}
+
+/** The checks with each job's timing put on the check of the job (a check run of a workflow has the id of its job). */
+export function withJobTiming(checks: PipelineCheck[], timings: JobTiming[]): PipelineCheck[] {
+  return checks.map((check) => {
+    const timing = check.workflow ? timings.find((candidate) => candidate.jobId === check.id) : undefined;
+    return timing ? { ...check, ...timing } : check;
+  });
 }
 
 export function asJob(row: unknown): PipelineJob | null {

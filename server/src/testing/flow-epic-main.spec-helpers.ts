@@ -185,7 +185,7 @@ export function epicMainKit(flow: () => Flow) {
       attachments: [],
       manual: false,
       fixesMain: null,
-      fixesFlaky: null,
+      tunesChecks: null,
       status: 'waiting',
       runKey: KEY,
       note: '',

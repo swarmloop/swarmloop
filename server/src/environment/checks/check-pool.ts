@@ -5,6 +5,7 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { CheckCommandRepository } from '../../history/commands/check-command.repository';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { CheckCommandEntity } from '../../history/entities';
+import type { SampleDraft } from '../../history/visits/visit';
 import type { LiveHub } from '../../live/live.hub';
 import type { CheckedRepo, CheckOutcome, CheckResult, EnvironmentInput } from '../project/types';
 import { CheckSlots } from './check-slots';
@@ -26,6 +27,8 @@ interface CheckPoolDeps {
   readCores?: () => Promise<{ cpus: number } | undefined>;
   /** Keeps cores from the agents and setup that start while a browser check's browser uses them, and runs the renderer on them. Gives them back once. */
   holdCores?: (cores: number[]) => Promise<() => Promise<void>>;
+  /** Samples the renderer into `samples` while a browser check holds cores for its browser. Returns the stop, which is called before the cores are given back. */
+  sampleRenderer?: (samples: SampleDraft[], commandIndex: number) => Promise<() => void>;
   clock: Clock;
   documents: Pick<DocumentRepository, 'putDocument'>;
   commands: Pick<CheckCommandRepository, 'save'>;
@@ -117,12 +120,13 @@ export class CheckPool {
   /**
    * Runs `fn` in a place of the line, with the cores its command takes as its own. A browser check's place also holds the
    * cores of its browser until `fn` ends, so no check takes them and no agent or setup that starts meanwhile gets them,
-   * and the renderer's browser runs on them: the hold is made before `fn` starts and given back before the place is.
+   * and the renderer's browser runs on them: the hold is made before `fn` starts and given back before the place is. The
+   * renderer is sampled from the hold to its end, when the check command is known by `need.commandIndex`.
    * Null when a Stop took the command out of the line.
    */
   async withPlace<T>(
     input: EnvironmentInput,
-    need: { command: number; browser: number },
+    need: { command: number; browser: number; commandIndex?: number },
     onAhead: (ahead: number) => void,
     fn: (place: number, cpuSlice?: CpuSlice | null) => Promise<T>,
     ready?: Promise<unknown>,
@@ -138,15 +142,23 @@ export class CheckPool {
       const own = taken.cores?.slice(0, need.command);
       const browserCores = taken.cores?.slice(need.command) ?? [];
       const releaseBrowser = browserCores.length > 0 ? await this.deps.holdCores?.(browserCores) : undefined;
+      let stopSamples: (() => void) | undefined;
       try {
+        if (releaseBrowser) stopSamples = await this.sampleRenderer(input, need.commandIndex);
         return await fn(taken.place, own ? { cores: own } : null);
       } finally {
+        stopSamples?.();
         if (releaseBrowser) await releaseBrowser();
         taken.release();
       }
     } finally {
       if (this.deps.readCores) this.capacity.leave();
     }
+  }
+
+  private async sampleRenderer(input: EnvironmentInput, commandIndex?: number): Promise<(() => void) | undefined> {
+    if (commandIndex === undefined || !input.samples) return undefined;
+    return this.deps.sampleRenderer?.(input.samples, commandIndex);
   }
 
   /**
@@ -200,12 +212,39 @@ export class CheckPool {
     row: CheckCommandEntity,
     othersEnded?: Promise<unknown>,
   ): Promise<CheckResult | null> {
+    const need = checkCores(entryOf(repo, row));
+    // The row is marked as it enters the line. The write does not hold its place in the line up, and the row's next write waits for it.
+    const queued = this.keep(row, {
+      queuedAt: this.deps.clock.iso(),
+      cores: need.command,
+      browserCores: need.browser,
+    });
+    void queued.catch(() => undefined);
+    try {
+      return await this.inLine(input, attemptId, repo, row, need, queued, othersEnded);
+    } finally {
+      await queued;
+    }
+  }
+
+  private async inLine(
+    input: EnvironmentInput,
+    attemptId: string,
+    repo: CheckedRepo,
+    row: CheckCommandEntity,
+    need: ReturnType<typeof checkCores>,
+    queued: Promise<void>,
+    othersEnded?: Promise<unknown>,
+  ): Promise<CheckResult | null> {
     const inPlace = (ready?: Promise<unknown>) =>
       this.withPlace(
         input,
-        checkCores(entryOf(repo, row)),
+        { ...need, commandIndex: row.commandIndex },
         (ahead) => this.waiting(input, row, ahead),
-        (place, cpuSlice) => this.runInPlace(input, attemptId, repo, row, place, cpuSlice),
+        async (place, cpuSlice) => {
+          await queued;
+          return this.runInPlace(input, attemptId, repo, row, place, cpuSlice);
+        },
         ready,
       );
     const entry = this.browserEntry(repo, row);
@@ -307,12 +346,17 @@ export class CheckPool {
     return browser && entry ? browser(input, repo, entry, once) : once();
   }
 
+  /** Writes a row's figures. The row changes at once, so the write may run while the row waits in the line. */
+  private async keep(row: CheckCommandEntity, patch: Partial<CheckCommandEntity>): Promise<void> {
+    await this.deps.commands.save(Object.assign(row, patch));
+  }
+
   private async mark(
     input: EnvironmentInput,
     row: CheckCommandEntity,
     patch: Partial<CheckCommandEntity>,
   ): Promise<void> {
-    await this.deps.commands.save(Object.assign(row, patch));
+    await this.keep(row, patch);
     this.deps.live?.changed({ kind: 'check', key: input.key, step: input.step, round: row.attemptId });
   }
 }

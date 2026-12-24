@@ -2,8 +2,11 @@ import 'reflect-metadata';
 import { mkdtempSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { MAIN_FAILED_JOB_FILE } from '../../core/files/brief-folders';
+import { CI_LAST_JOB_FILE, COSTLIEST_CHECK_FILE, MAIN_FAILED_JOB_FILE } from '../../core/files/brief-folders';
 import { attachmentsDir } from '../../history/files/run-paths';
+import type { ChecksReportRepository } from '../../history/checks-figures/checks-report.repository';
+import type { ChecksReport } from '../../pipeline/backlog/checks-report/report-figures';
+import { TuningLogs } from '../../pipeline/backlog/checks-report/tuning-logs';
 import type { RepositoryHost } from '../../steps/shared/git-work/repository-host';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
@@ -48,8 +51,17 @@ function doubles(row: Partial<RunEntity> = { title: null }) {
     }),
   };
   const backlogs = { noting: jest.fn(<T>(_key: string, change: () => Promise<T>) => change()) };
-  const host = { failedMainJob: jest.fn().mockResolvedValue(null) };
-  return { runs, commands, settings, files, clock, runRows, backlogs, stored, backlog, host, root };
+  const host = { failedMainJob: jest.fn().mockResolvedValue(null), readJobLog: jest.fn().mockResolvedValue('') };
+  const reports = { latestBefore: jest.fn().mockResolvedValue(null) };
+  const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: root }));
+  const tuning = new TuningLogs(
+    reports as unknown as ChecksReportRepository,
+    host as unknown as RepositoryHost,
+    files,
+    config,
+    clock,
+  );
+  return { runs, commands, settings, files, clock, runRows, backlogs, stored, backlog, host, reports, tuning, root };
 }
 
 /** The start of the doubles, registered on a port, as the API registers it. */
@@ -65,6 +77,7 @@ function started(test: ReturnType<typeof doubles>): BacklogStartPort {
     test.files,
     test.clock,
     test.host as unknown as RepositoryHost,
+    test.tuning,
   ).onModuleInit();
   return port;
 }
@@ -300,6 +313,76 @@ describe('BacklogStart files', () => {
       expect(test.files.names('task-1')).toEqual([]);
       expect(isPlannedRun(test.stored)).toBe(false);
     });
+  });
+});
+
+describe('BacklogStart of a run that tunes the checks', () => {
+  const report: ChecksReport = {
+    repository: 'web',
+    runs: 20,
+    checksMedianMs: 1,
+    ciMedianMs: 1,
+    checks: [],
+    jobs: [],
+    lastJob: { name: 'test', runKey: 'run-7', project: 'acme/web', jobId: 42 },
+    costliestCheck: null,
+    previous: null,
+    tuningBetween: null,
+  };
+  const log = Array.from({ length: 300 }, (_, index) => `line ${index}`).join('\n');
+  const tuning = () => doubles({ title: null, tunesChecks: 'web', backlogId: 4 });
+
+  it("writes the whole log of the CI job that ends last into the run's files before the start is submitted", async () => {
+    const test = tuning();
+    test.reports.latestBefore.mockResolvedValue({ report: JSON.stringify(report) });
+    test.host.readJobLog.mockResolvedValue(log);
+    let seen: string[] = [];
+    test.commands.submit.mockImplementation(() => {
+      seen = test.files.names('task-1');
+      return Promise.resolve({ value: { key: 'task-1', status: 'started' }, receipt: { commandId: 'c-1' } });
+    });
+
+    await started(test).start(request());
+
+    expect(seen).toEqual([CI_LAST_JOB_FILE]);
+    expect(
+      readFileSync(
+        join(attachmentsDir(new AppConfig(testEnv({ SWARMLOOP_ROOT: test.root })), 'task-1'), CI_LAST_JOB_FILE),
+        'utf8',
+      ),
+    ).toBe(log);
+    expect(test.reports.latestBefore).toHaveBeenCalledWith(4, 'web', test.clock.iso());
+  });
+
+  it('starts the run without the log when the code host cannot be read', async () => {
+    const test = tuning();
+    test.reports.latestBefore.mockResolvedValue({ report: JSON.stringify(report) });
+    test.host.readJobLog.mockRejectedValue(new Error('code host is down'));
+
+    await expect(started(test).start(request())).resolves.toBe('started');
+
+    expect(test.files.names('task-1')).toEqual([]);
+    expect(isPlannedRun(test.stored)).toBe(false);
+  });
+
+  it('writes no tuning file for a task that tunes nothing', async () => {
+    const test = doubles({ title: null, tunesChecks: null, backlogId: 4 });
+    test.reports.latestBefore.mockResolvedValue({ report: JSON.stringify(report) });
+    test.host.readJobLog.mockResolvedValue(log);
+
+    await started(test).start(request());
+
+    expect(test.files.names('task-1')).not.toContain(CI_LAST_JOB_FILE);
+    expect(test.files.names('task-1')).not.toContain(COSTLIEST_CHECK_FILE);
+  });
+
+  it('still gives a run that fixes main its main-failed-job.txt', async () => {
+    const test = doubles({ title: null, fixesMain: 'web', tunesChecks: null, backlogId: 4 });
+    test.host.failedMainJob.mockResolvedValue({ name: 'unit tests', trace: 'boom', url: '' });
+
+    await started(test).start(request());
+
+    expect(test.files.names('task-1')).toEqual([MAIN_FAILED_JOB_FILE]);
   });
 });
 

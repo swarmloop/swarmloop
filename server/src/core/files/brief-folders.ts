@@ -9,6 +9,12 @@ export const BRIEF_FOLDERS = ['attachments', 'images'] as const;
 /** The file in a run's attachments that holds the whole log of main's failed job, for the run of a task that fixes main. */
 export const MAIN_FAILED_JOB_FILE = 'main-failed-job.txt';
 
+/** The file in a run's attachments that holds the whole log of the CI job that ends last, for the run of a task that tunes the checks. */
+export const CI_LAST_JOB_FILE = 'ci-last-job.txt';
+
+/** The file in a run's attachments that holds the whole output of the check that costs most, for the run of a task that tunes the checks. */
+export const COSTLIEST_CHECK_FILE = 'costliest-check.txt';
+
 type BriefFolder = (typeof BRIEF_FOLDERS)[number];
 
 export function briefFolderPath(folder: BriefFolder): string {

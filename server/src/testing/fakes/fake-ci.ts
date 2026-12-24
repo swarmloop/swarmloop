@@ -1,4 +1,4 @@
-import type { PipelineJob, PipelineSnapshot } from '../../integrations/code-host/code-host';
+import type { PipelineCheck, PipelineJob, PipelineSnapshot } from '../../integrations/code-host/code-host';
 
 const URL = 'https://gitlab.example/group/demo/-/pipelines/9';
 
@@ -14,6 +14,7 @@ type Script =
 export class FakeCi {
   private readonly scripts = new Map<string, Script>();
   private readonly branchScripts = new Map<string, Script>();
+  private readonly scriptedChecks = new Map<string, PipelineCheck[]>();
   private until: { log: string; present: (sha: string) => boolean } | undefined;
   private runs: ((sha: string) => boolean) | undefined;
   private read: string | undefined;
@@ -49,6 +50,11 @@ export class FakeCi {
   failsUntilRerun(sha: string, jobLog: string): void {
     this.scripted = true;
     this.scripts.set(sha, { kind: 'fail-until-rerun', log: jobLog });
+  }
+
+  /** The checks the snapshot of the commit lists; a commit with none scripted lists none. */
+  scriptChecks(sha: string, checks: PipelineCheck[]): void {
+    this.scriptedChecks.set(sha, checks);
   }
 
   /** The host was asked to run the failed jobs of a run again: from now on a `failsUntilRerun` commit passes. Returns the attempt it started. */
@@ -135,15 +141,16 @@ export class FakeCi {
     if (!script || script.kind === 'silent') {
       return null;
     }
+    const checks = this.scriptedChecks.get(sha ?? '') ?? [];
     if (script.kind === 'queued') {
       const run = { id: 9, status: 'running', url: URL, jobs: [], total: 0, queued: true, attempt: this.attempt };
-      return { id: 9, status: 'running', url: URL, jobs: [], runs: [run], checks: [] };
+      return { id: 9, status: 'running', url: URL, jobs: [], runs: [run], checks };
     }
     const status = script.kind === 'pass' ? 'success' : script.kind === 'timed-out' ? 'timed_out' : 'failed';
     const jobs: PipelineJob[] = [{ id: 1, name: 'test', stage: 'test', status, allowFailure: false }];
     if (script.kind === 'timed-out') {
       const run = { id: 9, status: 'failed', url: URL, jobs, attempt: this.attempt };
-      return { id: 9, status: 'failed', url: URL, jobs, runs: [run], checks: [] };
+      return { id: 9, status: 'failed', url: URL, jobs, runs: [run], checks };
     }
     return {
       id: 9,
@@ -151,7 +158,7 @@ export class FakeCi {
       url: URL,
       jobs,
       runs: [{ id: 9, status, url: URL, jobs, attempt: this.attempt }],
-      checks: [],
+      checks,
     };
   }
 

@@ -12,6 +12,7 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { RunStop } from '../../agent/run/stop';
 import { DocumentRepository } from '../../history/documents/document.repository';
+import { CiJobRepository } from '../../history/checks-figures/ci-job.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { FlakyRecorder } from '../shared/reports/flaky-recorder';
 import { FlowRepository } from '../../history/documents/flow.repository';
@@ -65,6 +66,7 @@ describe('pipeline step golden traces', () => {
       app.get(EnvironmentService),
       app.get(FlakyRecorder),
       app.get(CheckoutRepository),
+      app.get(CiJobRepository),
     );
     const result = await step.execute(KEY);
     const trail = await traceRun(app.get(DataSource), KEY, { pipeline: documents.kinds });

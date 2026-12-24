@@ -4,6 +4,8 @@ import { DataSource } from 'typeorm';
 import type { StepEventDraft } from '../../contract/steps/step-events';
 import { BacklogRepository } from '../backlog/backlog.repository';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
+import { CiJobRepository } from '../checks-figures/ci-job.repository';
+import type { CiJobEntity } from '../checks-figures/ci-job.entity';
 import { VisitRepository } from '../visits/visit.repository';
 import { repositoryCall, repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
 import { StepEventLog } from '../documents/step-event.log';
@@ -32,6 +34,26 @@ async function counts(data: DataSource): Promise<Record<string, number>> {
     result[table] = rows[0].n;
   }
   return result;
+}
+
+function ciJob(runId: number, jobId: number): Omit<CiJobEntity, 'id'> {
+  return {
+    runId,
+    repository: 'web',
+    project: 'org/web',
+    sha: 'abc',
+    pipelineId: 7,
+    attempt: null,
+    jobId,
+    name: 'test',
+    result: 'success',
+    durationMs: 1000,
+    queuedMs: null,
+    startedAt: null,
+    endedAt: null,
+    steps: null,
+    createdAt: NOW,
+  };
 }
 
 /** One run with a finished visit: a call with its text, a sample, a document, and a tool event with its output. */
@@ -95,7 +117,7 @@ describe('RunRemoval', () => {
         attachments: [],
         manual: false,
         fixesMain: null,
-        fixesFlaky: null,
+        tunesChecks: null,
         status: 'running',
         runKey: 'run-1',
         note: '',
@@ -141,6 +163,20 @@ describe('RunRemoval', () => {
       expect(existsSync(flat)).toBe(true);
       expect(await counts(db.app.get(DataSource))).toEqual(Object.fromEntries(COUNTED.map((table) => [table, 0])));
       expect(await db.app.get(RunRepository).findRun('run-1')).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('remove deletes the ci_jobs rows of the run and leaves those of another run', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const removed = await seed(db, 'run-1');
+      const kept = await seed(db, 'run-2');
+      await db.app.get(CiJobRepository).keep([ciJob(removed.id, 1), ciJob(removed.id, 2), ciJob(kept.id, 1)]);
+      await db.app.get(RunRemoval).remove(removed);
+      const rows: Array<{ run_id: number }> = await db.app.get(DataSource).query('SELECT run_id FROM ci_jobs');
+      expect(rows.map((row) => Number(row.run_id))).toEqual([kept.id]);
     } finally {
       await db.close();
     }

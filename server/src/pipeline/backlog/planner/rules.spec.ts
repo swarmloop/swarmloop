@@ -211,25 +211,25 @@ describe('PlannerRules', () => {
   it('refuses a second fix task of the same flaky check while one is open or planned, and allows one after it merged or for another check', () =>
     withPlanner(async (harness) => {
       const { backlogId, milestoneId } = await harness.seed();
-      const fix = { action: 'addTasks', tasks: [{ ...task, id: 'again', fixesFlaky: 'web: e2e' }] } as const;
+      const fix = { action: 'addTasks', tasks: [{ ...task, id: 'again', tunesChecks: 'web' }] } as const;
       expect(await refusal(harness, fix)).toBeNull();
-      await harness.task(backlogId, milestoneId, 'flaky-one', { fixesFlaky: 'web: e2e' });
-      expect(await refusal(harness, fix)).toContain('a task already fixes the flaky check web: e2e');
+      await harness.task(backlogId, milestoneId, 'tune-one', { tunesChecks: 'web' });
+      expect(await refusal(harness, fix)).toContain('a task already tunes the checks of web');
       expect(
         await refusal(harness, {
           action: 'addTasks',
-          tasks: [{ ...task, id: 'other', fixesFlaky: 'web: unit' }],
+          tasks: [{ ...task, id: 'other', repositories: ['server'], tunesChecks: 'server' }],
         }),
       ).toBeNull();
       expect(
         await refusal(harness, {
           action: 'addTasks',
           tasks: [
-            { ...task, id: 'one', fixesFlaky: 'web: unit' },
-            { ...task, id: 'two', fixesFlaky: 'web: unit' },
+            { ...task, id: 'one', repositories: ['server'], tunesChecks: 'server' },
+            { ...task, id: 'two', repositories: ['server'], tunesChecks: 'server' },
           ],
         }),
-      ).toContain('a task already fixes the flaky check web: unit: two waits for one');
+      ).toContain('a task already tunes the checks of server: two waits for one');
 
       await harness.backlogs.saveTask({ ...(await harness.tasks(backlogId))[0], status: 'merged' });
       expect(await refusal(harness, fix)).toBeNull();
@@ -255,7 +255,7 @@ describe('PlannerRules', () => {
       const flaky = await harness.rules.judge(
         harness.backlogs,
         backlog,
-        { action: 'addTasks', tasks: [{ ...task, fixesFlaky: 'web: e2e' }] },
+        { action: 'addTasks', tasks: [{ ...task, tunesChecks: 'web' }] },
         'turn-1',
       );
       expect(flaky).toMatchObject({ action: { tasks: [{ id: 'fix', milestone: 1 }] } });
@@ -272,8 +272,8 @@ describe('PlannerRules', () => {
       expect(await refusal(harness, { action: 'addTasks', tasks: [{ ...task, fixesMain: 'web' }] })).toContain(
         'no milestone is active',
       );
-      expect(await refusal(harness, { action: 'addTasks', tasks: [{ ...task, fixesFlaky: 'web: e2e' }] })).toContain(
-        'the flaky check web: e2e, but no milestone is active',
+      expect(await refusal(harness, { action: 'addTasks', tasks: [{ ...task, tunesChecks: 'web' }] })).toContain(
+        'the checks and CI of web, but no milestone is active',
       );
       expect(await refusal(harness, { action: 'addTasks', tasks: [task] })).toBeNull();
     }));

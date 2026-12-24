@@ -47,7 +47,7 @@ const RECORDED = [
   '- actions[].tasks (array of object, optional): addTasks: the tasks to add',
   "- actions[].tasks[].id (string, required): The task's slug: lowercase letters, digits and dashes",
   '- actions[].tasks[].fixesMain (string, optional): The repository whose red main the task fixes',
-  '- actions[].tasks[].fixesFlaky (string, optional): The flaky check the task fixes, as its flaky-check event gives it',
+  '- actions[].tasks[].tunesChecks (string, optional): The repository whose checks and CI the task tunes, as its checks-report event names it',
   '- actions[].tasks[].manual (boolean, optional): The task merges only on the owner OK',
   '- actions[].tasks[].title (string, required): The title; the server refuses a new task without it',
   '- actions[].tasks[].description (string, required): The brief of the task; the server refuses a new task without it',

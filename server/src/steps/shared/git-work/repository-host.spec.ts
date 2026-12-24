@@ -164,6 +164,14 @@ describe('RepositoryHost', () => {
     });
   });
 
+  it('reads the whole log of a job of the repository', async () => {
+    const { fake, host } = setup();
+    const trace = Array.from({ length: 3000 }, (_, index) => `line ${index}`).join('\n');
+    fake.setTrace(trace);
+
+    await expect(host.readJobLog('web', 'ada', 'acme/web', 42)).resolves.toBe(trace);
+  });
+
   it('names the failing and pending checks of a gate', async () => {
     const { fake, host } = setup();
     fake.setGate('acme/web', 7, { mergeability: 'blocked', blockedBy: 'checks' });

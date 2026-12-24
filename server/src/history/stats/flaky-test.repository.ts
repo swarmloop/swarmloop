@@ -13,14 +13,4 @@ export class FlakyTestRepository {
   async record(draft: FlakyTestDraft): Promise<void> {
     await this.rows.insert(draft);
   }
-
-  /** The failed and the passing log of the latest record of a test on a run; null when the run has none. */
-  async logsOf(runId: string, project: string, test: string): Promise<{ failedLog: string; passedLog: string } | null> {
-    const row = await this.rows.findOne({
-      select: { failedLog: true, passedLog: true },
-      where: { runId, project, test },
-      order: { id: 'DESC' },
-    });
-    return row ? { failedLog: row.failedLog, passedLog: row.passedLog } : null;
-  }
 }

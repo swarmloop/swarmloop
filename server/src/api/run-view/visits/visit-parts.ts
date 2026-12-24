@@ -2,6 +2,7 @@ import { storedReview } from '../../../agent-result/stored-review';
 import { latest } from '../status';
 import { REVIEW_KINDS } from '../run-view.types';
 import type { CheckCommandView, StepView, VisitView } from '../../../contract/api';
+import { isRendererSample } from '../../../history/visits/visit';
 import { isEffort } from '../../../contract/steps/effort';
 import type { AgentCallView } from '../../../contract/steps/agent-call';
 import type { ExchangeLog } from '../../../history/agent-calls/agent-call';
@@ -77,10 +78,10 @@ export function effortOf(stat: StepStatEntity): Pick<VisitView, 'effort' | 'effo
   return { effort: stat.effort, ...(stat.effortNote ? { effortNote: stat.effortNote } : {}) };
 }
 
-/** The resource samples of one stored visit. */
+/** The resource samples of one stored visit, without the browser's renderer, whose samples are kept for the checks report. */
 export function samplesOf(samples: ResourceSampleEntity[], statId: number): VisitView['samples'] {
   return samples
-    .filter((sample) => sample.stepStatId === statId)
+    .filter((sample) => sample.stepStatId === statId && !isRendererSample(sample.source))
     .map((sample) => ({
       at: sample.sampledAt,
       cpu: sample.cpuPercent,

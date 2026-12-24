@@ -1,6 +1,6 @@
 import type { ExchangeLog } from '../../../history/agent-calls/agent-call';
-import type { AgentExchangeEntity } from '../../../history/entities';
-import { exchangesOf, launchesOf } from './visit-parts';
+import type { AgentExchangeEntity, ResourceSampleEntity } from '../../../history/entities';
+import { exchangesOf, launchesOf, samplesOf } from './visit-parts';
 
 let nextId = 0;
 
@@ -91,5 +91,29 @@ describe('launchesOf', () => {
     expect(launchesOf(log([first, followUp, last]), 1)).toEqual([
       { firstId: first.id, lastId: last.id, model: 'm', durationMs: 30 },
     ]);
+  });
+});
+
+describe('samplesOf', () => {
+  const sample = (stepStatId: number, source: string | null): ResourceSampleEntity =>
+    ({
+      stepStatId,
+      sampledAt: '2026-01-01T00:00:00.000Z',
+      cpuPercent: 5,
+      rssBytes: 10,
+      source,
+    }) as ResourceSampleEntity;
+
+  it('gives the samples of one visit, a sample with no source as the agent’s, and leaves the renderer’s out', () => {
+    const samples = [
+      sample(1, 'agent'),
+      sample(1, '0'),
+      sample(1, null),
+      sample(1, 'renderer:0'),
+      sample(2, 'renderer:1'),
+      sample(2, '3'),
+    ];
+    expect(samplesOf(samples, 1).map((item) => item.source)).toEqual(['agent', '0', 'agent']);
+    expect(samplesOf(samples, 2).map((item) => item.source)).toEqual(['3']);
   });
 });
