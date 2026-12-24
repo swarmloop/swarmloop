@@ -50,6 +50,26 @@ describe('recordAnswers', () => {
     }
   });
 
+  it("keeps a person's answer to a question when a planner decides the same question", async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await db.app.get(RunRepository).openWaiting('RUN-1', '/target');
+      const documents = db.app.get(DocumentRepository);
+      await recordAnswers(documents, run, [given('Which font?', 'The person answered: Plex')]);
+
+      await recordAnswers(documents, run, [given('Which font?', 'The planner decided: Plex, as the person said')]);
+
+      expect([...answered((await documents.latestBody('RUN-1', 'answers')) ?? '')]).toEqual([
+        ['Which font?', 'The planner decided: Plex, as the person said'],
+      ]);
+      expect(readAnsweredQuestions((await documents.latestBody('RUN-1', 'answered_questions')) ?? '')).toEqual([
+        { asker: 'plan', decide: 'Which font?', answer: 'The person answered: Plex', at: T1 },
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('keeps an entry of the same words over other images beside the new one', async () => {
     const db = await repositoryDatabase();
     try {

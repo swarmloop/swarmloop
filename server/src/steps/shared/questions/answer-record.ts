@@ -2,7 +2,7 @@ import { isSubtask } from '../../../contract/steps/subtask';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { answered, renderAnswers } from './answers';
+import { answered, readAnswerHead, renderAnswers } from './answers';
 import { askerOf, readAnsweredQuestions, type AnsweredQuestion } from './question-parts';
 
 /**
@@ -59,7 +59,8 @@ export async function closeQuestions(
 
 /**
  * The one writer of a run's `answers` document and `answered_questions` record: it keeps the answers already given,
- * sets each given line and replaces the record's entry of the same asker, decision and images. It writes nothing for no answer.
+ * sets each given line and replaces the record's entry of the same asker, decision and images, except a person's answer,
+ * which a planner's decision on the same question leaves in the record. It writes nothing for no answer.
  */
 export async function recordAnswers(
   documents: DocumentRepository,
@@ -81,11 +82,17 @@ export async function recordAnswers(
     ...(images ? { images } : {}),
   }));
   const before = readAnsweredQuestions((await documents.latestBody(run.key, ARTIFACTS.answeredQuestions.kind)) ?? '');
-  const kept = before.filter((item) => !entries.some((entry) => sameEntry(entry, item)));
+  // A planner's decision on a question never replaces the answer a person gave to it: the record keeps who answered.
+  const sourceOf = (item: AnsweredQuestion) => readAnswerHead(item.answer)?.source;
+  const added = entries.filter(
+    (entry) =>
+      !(sourceOf(entry) === 'planner' && before.some((item) => sameEntry(entry, item) && sourceOf(item) === 'person')),
+  );
+  const kept = before.filter((item) => !added.some((entry) => sameEntry(entry, item)));
   await documents.putDocument(
     run,
     ARTIFACTS.answeredQuestions.kind,
-    ARTIFACTS.answeredQuestions.format([...kept, ...entries]),
+    ARTIFACTS.answeredQuestions.format([...kept, ...added]),
   );
 }
 
