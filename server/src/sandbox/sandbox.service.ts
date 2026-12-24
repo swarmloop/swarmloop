@@ -86,7 +86,7 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /** Prepares writable volume subpaths once per Git index and user, shared by the server's containers. */
-  prepareMounts(mounts: SandboxMount[], uid: number): Promise<string[]> {
+  prepareMounts(mounts: SandboxMount[], uid: number): Promise<number> {
     return this.ownership.prepare(mounts, uid);
   }
 

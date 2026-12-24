@@ -31,13 +31,18 @@ describe('handToSandbox', () => {
     return root;
   }
 
-  it('gives the same entries through the thread as walkTree', async () => {
+  it('hands over the entries of the tree and not what its symlinks lead to', async () => {
     const root = tree();
-    const handed = await handToSandbox(root, own + 1, startFromSource);
     const walked = await walkTree(root, own + 1, async () => undefined);
-    expect(handed.sort()).toEqual(walked.sort());
-    expect(handed).toContain(join(root, 'link'));
-    expect(handed.some((path) => path.endsWith('secret'))).toBe(false);
+    expect(walked).toContain(join(root, 'link'));
+    expect(walked).toContain(join(root, 'sub', 'file.txt'));
+    expect(walked.some((path) => path.endsWith('secret'))).toBe(false);
+  });
+
+  it('tells how many entries the thread handed over, the same as walkTree', async () => {
+    const root = tree();
+    const walked = await walkTree(root, own + 1, async () => undefined);
+    expect(await handToSandbox(root, own + 1, startFromSource)).toBe(walked.length);
   });
 
   it('rejects with the error for a missing root', async () => {
@@ -54,15 +59,15 @@ describe('handToSandbox', () => {
     const owner = new SandboxOwnership((path, uid) => handToSandbox(path, uid, startFromSource));
     const mounts = [{ hostPath: root, containerPath: '/work', volume: 'worktrees', volumeSubpath: 'run/repo' }];
     const [first, second] = await Promise.all([owner.prepare(mounts, own + 1), owner.prepare(mounts, own + 1)]);
-    expect(first).toContain(join(root, 'sub', 'file.txt'));
-    expect(second).toEqual([]);
-    await expect(owner.prepare(mounts, own + 1)).resolves.toEqual([]);
+    expect(first).toBeGreaterThan(0);
+    expect(second).toBe(0);
+    await expect(owner.prepare(mounts, own + 1)).resolves.toBe(0);
 
     // Atomic replacement is how Git updates the index, including a reset to the same HEAD.
     writeFileSync(join(gitDir, 'new-index'), 'new');
     renameSync(join(gitDir, 'new-index'), join(gitDir, 'index'));
-    await expect(owner.prepare(mounts, own + 1)).resolves.toContain(join(root, 'sub', 'file.txt'));
-    await expect(owner.prepare(mounts, own + 2)).resolves.toContain(join(root, 'sub', 'file.txt'));
+    await expect(owner.prepare(mounts, own + 1)).resolves.toBeGreaterThan(0);
+    await expect(owner.prepare(mounts, own + 2)).resolves.toBeGreaterThan(0);
   });
 
   describe('a tree of 100,000 entries', () => {
@@ -91,7 +96,7 @@ describe('handToSandbox', () => {
       const delay = monitorEventLoopDelay({ resolution: 10 });
       delay.enable();
       const handed = await handToSandbox(bigRoot, own + 1, startFromSource).finally(() => delay.disable());
-      expect(handed).toHaveLength(entries);
+      expect(handed).toBe(entries);
       expect(delay.max / 1e6).toBeLessThan(100);
     });
   });
