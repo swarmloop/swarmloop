@@ -1,15 +1,10 @@
 import type { QuarterRow } from '../../history/kept-figures/figure-reads';
-import type { StatsDoneRow, StatsLoopRow, StatsStepRow } from '../../history/stats/stats.repository';
-import type { StatsTurnRow } from '../../history/stats/turns';
-import { isReturn } from '../../history/visits/loop-detail';
-import { localDay, MINUTE_MS } from '../done-lately/local-day';
-import { endedBy } from './units';
+import { MINUTE_MS } from '../done-lately/local-day';
 
 /**
- * The one counting rule of the statistics. Each record counts once, at one instant, in the viewer's local hour or day:
- * a step's spend when the step finished, a backlog planner turn's when its last launch ended (when it was created for a
- * turn saved before that was stored), a merge when the run is done with a merged outcome, a return when it was
- * recorded. A range's totals are the sum of its buckets.
+ * The one counting rule of the statistics. Each kept figure counts once, at one instant, in the viewer's local hour or
+ * day: a step's spend when the step finished, a backlog planner turn's when its last launch ended, a merge when the run
+ * is done with a merged outcome, a return when it was recorded. A range's totals are the sum of its buckets.
  */
 
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -40,14 +35,6 @@ interface CountBucket extends Counted {
   key: string;
 }
 
-/** What the rule counts: the step rows, the turns, the runs done and the loop rows of a range. */
-export interface CountedRows {
-  steps: Pick<StatsStepRow, 'usd' | 'finishedAt'>[];
-  turns: Pick<StatsTurnRow, 'usd' | 'finishedAt'>[];
-  doneRuns: StatsDoneRow[];
-  loops: Pick<StatsLoopRow, 'counter' | 'createdAt'>[];
-}
-
 export function shiftDay(day: string, by: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + by * DAY_MS).toISOString().slice(0, 10);
 }
@@ -68,34 +55,9 @@ function bucketKeys(from: string, to: string, unit: BucketUnit): string[] {
   return keys;
 }
 
-/** The buckets of the local days `from` to `to`, by hour or by day, with what the rule counts in each. */
-export function bucketsOf(
-  rows: CountedRows,
-  range: { from: string; to: string; tzOffset: number; unit: BucketUnit },
-): CountBucket[] {
-  const buckets = new Map<string, CountBucket>(
-    bucketKeys(range.from, range.to, range.unit).map((key) => [key, { key, usd: 0, returns: 0, merged: 0 }]),
-  );
-  const keyOf = range.unit === 'day' ? localDay : localHour;
-  const add = (at: string, part: Partial<Counted>): void => {
-    const bucket = buckets.get(keyOf(at, range.tzOffset));
-    if (bucket) {
-      bucket.usd += part.usd ?? 0;
-      bucket.returns += part.returns ?? 0;
-      bucket.merged += part.merged ?? 0;
-    }
-  };
-  for (const record of [...rows.steps, ...rows.turns]) add(record.finishedAt, { usd: record.usd });
-  for (const run of rows.doneRuns) {
-    if (endedBy(run) === 'merged') add(run.doneAt as string, { merged: 1 });
-  }
-  for (const loop of rows.loops.filter(isReturn)) add(loop.createdAt, { returns: 1 });
-  return [...buckets.values()];
-}
-
 /**
  * The buckets of the local days `from` to `to`, by hour or by day, from kept quarter rows: each bucket adds the spend, the
- * merges and the returns of the rows whose local key it is. A row outside the days is left out, as a record is by `bucketsOf`.
+ * merges and the returns of the rows whose local key it is. A row outside the days is left out.
  */
 export function keptBucketsOf(
   quarters: Pick<QuarterRow, 'key' | 'usd' | 'merged' | 'returns'>[],

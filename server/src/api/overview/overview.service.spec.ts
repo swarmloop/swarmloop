@@ -10,7 +10,6 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { FigureReads } from '../../history/kept-figures/figure-reads';
-import { RunRepository } from '../../history/runs/run.repository';
 import { StatsRepository } from '../../history/stats/stats.repository';
 import { backlogQueriesOn } from '../../pipeline/backlog/queries.spec-helpers';
 import { Clock } from '../../core/clock';
@@ -320,7 +319,7 @@ describe('OverviewService', () => {
       await seedFixture(app);
 
       const { period, money } = await overviewOf(app, 'day');
-      const stats = await new StatsReport(app.get(StatsRepository), app.get(RunRepository), {
+      const stats = await new StatsReport(app.get(FigureReads), app.get(StatsRepository), {
         now: () => NOW,
       } as Clock).report({ days: 7, tz: WARSAW });
 
@@ -409,7 +408,7 @@ describe('OverviewService', () => {
       const open = await seedRun(app.get(DataSource), { key: 'open', createdAt: '2026-11-09T09:00:00.000Z' });
       await sendBack(app, open, 'checks', '2026-11-10T07:00:00.000Z');
       const stats = (days: number) =>
-        new StatsReport(app.get(StatsRepository), app.get(RunRepository), { now: () => NOW } as Clock).report({
+        new StatsReport(app.get(FigureReads), app.get(StatsRepository), { now: () => NOW } as Clock).report({
           days,
           tz: WARSAW,
         });

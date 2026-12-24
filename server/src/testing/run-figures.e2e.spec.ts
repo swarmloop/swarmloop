@@ -32,6 +32,9 @@ class MeteredAgents extends BlockAgentRunner {
       ...result,
       usd: 0.5,
       durationMs: LAUNCH_MS,
+      // The reviewers' visits are stamped with the launch's own times, which the scripted runner leaves at the epoch.
+      startedAt: at,
+      finishedAt: at,
       samples: [
         { sampledAt: at, cpuPercent: 20, rssBytes: 100 * MB, source: 'agent' },
         { sampledAt: at, cpuPercent: 60, rssBytes: 300 * MB, source: 'agent' },

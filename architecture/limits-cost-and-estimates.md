@@ -16,6 +16,9 @@ Nothing sums those rows for a figure it shows or a limit it checks, and a start 
 A read only reads kept numbers and never counts call, step, loop, turn, event or document rows.
 The figures above one run are rows that the same writers add to: the quarter-hour rows (`figure_quarters`, one per UTC quarter hour and split of backlog, milestone, step, runtime, model and effort), the totals per scope (`figure_totals`: `all`, a backlog, a milestone, and a backlog's tasks with no milestone), an epic's totals on its row (the `subtasks_` columns) and a chat's spend (`chat_spend`).
 The quarter rows serve what is cut by the day: the Overview's period chart and its ranges.
+They serve Stats too: its totals, days, steps, models, efforts, agents, reasons, CI returns, limits, working time, requirements met and person messages.
+A run's row also keeps the agents its visits ran on (`runs.runtimes`), added by the visit writer in the visit's transaction, so the agent split counts a run under every agent it ran on without reading a step row.
+A finished backlog planner turn adds one visit to its quarter row, added by the turn writer when the turn's finish is written and taken back with its spend when the turn finishes again, so the split by step counts the turn once.
 The figures of the backlogs and of their milestones read the runs' rows and the totals of their scopes, never a quarter row.
 A scope's totals keep its returns by loop counter and by kind (`kinds`), because the kind `checks` of a return recorded under `implement` depends on its reason.
 A local hour or day of a viewer is the quarter rows whose UTC start falls in it, so a viewer at +5:30 or +5:45 still has days cut at their own midnight.
@@ -35,7 +38,8 @@ Runs done before are filled in at start, in small batches with a pause between t
 The backlog page, Done lately, the run list and the estimate read these figures and work out live figures only for runs that are not done.
 The estimate's table reads the newest finished runs of each kind once, at the first read, and then moves by each change of a done run the wait log sees: it takes the run into its kind's window, or out when it no longer counts, and never reads the database again.
 The step numbers are worked out again only when a run enters or leaves a window, and then the keeper works out the estimate of every run it follows again.
-The statistics read the same records: the step rows and the backlog planner's turns, each counted once by one rule in `server/src/api/stats/counting.ts`.
+The statistics read only kept numbers, through `FigureReads`: the quarter rows of their range, the runs' own rows (one row per run, for the runs, their medians and their lists) and the server stall rows.
+The rule that cuts the quarter rows into local buckets is `server/src/api/stats/counting.ts`.
 A step's spend counts when the step finishes; a turn's when its last launch ended (`backlog_turns.finished_at`, set where the turn's row is saved, and the turn's creation time for a turn saved before it); a merge when the run is done with a merged outcome; a return when it is recorded, whichever run it is of (a loop row of a step: the watches, the stall and the history line of an automatic rebase, which relaunches the run through no fault of its own work, are none; a rebase wrote its history line under the counter of a pipeline return until f131 (#821), and the rows of that kind stored before then, told apart by their reason `merge conflict: automatic rebase`, were given the rebase counter by a migration).
 A task's time is the time its agents worked (its run's active time) and an epic's runs from its start to its done time, each defined once in `server/src/api/stats/units.ts`; every time, median and hour of a task or an epic on the Overview and in Stats is taken from there, and a median counts only times above 0.
 Every bucket is a local hour or day of the viewer, and a range's totals are the sum of its buckets.

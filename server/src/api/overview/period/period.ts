@@ -1,5 +1,6 @@
 import type { OverviewBucket, OverviewPeriod, OverviewRange } from '../../../contract/api';
-import { shiftDay, totalOf, type keptBucketsOf } from '../../stats/counting';
+import { totalOf, type keptBucketsOf } from '../../stats/counting';
+import { rangeDays } from '../../stats/stats';
 import { localDay, MINUTE_MS } from '../../done-lately/local-day';
 
 /** How many local days back each range reaches, today included; 0 is every day since the first run. */
@@ -29,11 +30,7 @@ export interface FirstTimes {
 export function windowOf(rows: FirstTimes, range: OverviewRange, now: number, tzOffset: number): CountWindow {
   const to = localDay(now, tzOffset);
   if (range === 'day') return { from: to, to, tzOffset, unit: 'hour' };
-  const instants = [rows.firstRunAt, rows.plannerAt].flatMap((at) => (at === null ? [] : [at]));
-  const firstDay = [to, ...instants.map((at) => localDay(at, tzOffset))].sort()[0];
-  const days = RANGE_DAYS[range];
-  const from = days > 0 ? [shiftDay(to, 1 - days), firstDay].sort()[1] : firstDay;
-  return { from, to, tzOffset, unit: 'day' };
+  return { ...rangeDays(now, { days: RANGE_DAYS[range], tzOffset }, rows), tzOffset, unit: 'day' };
 }
 
 /** The instant a local hour (`YYYY-MM-DDTHH`) or day (`YYYY-MM-DD`) starts at. */

@@ -45,6 +45,11 @@ function spendOf(turn: Pick<BacklogTurnRecord, 'usd' | 'tokensIn' | 'tokensOut'>
   return { usd: turn.usd ?? 0, tokensIn: turn.tokensIn ?? 0, tokensOut: turn.tokensOut ?? 0 };
 }
 
+/** One visit for a turn that named a model or spent: a turn that did neither is no visit of the planner step. */
+function visitOf(turn: { model?: string | null }, spent: { usd: number; tokensIn: number; tokensOut: number }): number {
+  return (turn.model ?? '') !== '' || spent.tokensIn + spent.tokensOut > 0 || spent.usd > 0 ? 1 : 0;
+}
+
 /** A person's messages and events that no turn has taken, together. */
 interface WaitingItems {
   messages: BacklogMessageRecord[];
@@ -158,7 +163,9 @@ export class BacklogChatRepository {
         ...fields,
         finishedAt,
       });
-      await addToQuarter(manager, finishedAt, turnSplit(saved), spendOf(saved));
+      // A turn that named a model or spent is a visit, and one that ran an agent.
+      const visits = visitOf(saved, spendOf(saved));
+      await addToQuarter(manager, finishedAt, turnSplit(saved), { ...spendOf(saved), visits, agentVisits: visits });
       await write(
         manager,
         `UPDATE backlog_turns SET placed_usd = :usd, placed_tokens_in = :tokensIn, placed_tokens_out = :tokensOut
@@ -169,7 +176,7 @@ export class BacklogChatRepository {
     });
   }
 
-  /** Takes out of its quarter row what the turn's last finish put in, at the time and under the agent of that finish. */
+  /** Takes out of its quarter row what the turn's last finish put in, its visit included, at the time and under the agent of that finish. */
   private async takeOutPlaced(manager: EntityManager, turn: BacklogTurnRecord): Promise<void> {
     const [placed] = await readRows<Required<Pick<BacklogTurnRecord, 'usd' | 'tokensIn' | 'tokensOut'>>>(
       manager,
@@ -177,11 +184,15 @@ export class BacklogChatRepository {
        FROM backlog_turns WHERE id = :id`,
       { id: turn.id as number },
     );
-    if (!placed || (placed.usd === 0 && placed.tokensIn === 0 && placed.tokensOut === 0)) return;
+    // A turn that put in a visit put in something; one that put in nothing has nothing to take out.
+    const visits = placed ? visitOf(turn, placed) : 0;
+    if (!placed || visits === 0) return;
     await addToQuarter(manager, turn.finishedAt ?? turn.createdAt, turnSplit(turn), {
       usd: -placed.usd,
       tokensIn: -placed.tokensIn,
       tokensOut: -placed.tokensOut,
+      visits: -visits,
+      agentVisits: -visits,
     });
   }
 

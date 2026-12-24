@@ -77,6 +77,60 @@ describe('insertVisit kept figures', () => {
     }
   });
 
+  it('adds the agent of each visit to its run once: its own, else the run’s', async () => {
+    const { db, data, store } = await database();
+    try {
+      const saved = await data.getRepository(RunEntity).save(run('run-agents') as RunEntity);
+      const runtimesOf = async () =>
+        (await data.query<{ runtimes: string[] }[]>('SELECT runtimes FROM runs WHERE id = $1', [saved.id]))[0].runtimes;
+      await store(saved, { step: 'implement', durationMs: 10, runtime: 'codex' });
+      expect(await runtimesOf()).toEqual(['codex']);
+      await store(saved, { step: 'check', durationMs: 10, runtime: null });
+      expect(await runtimesOf()).toEqual(['codex', 'claude']);
+      await store(saved, { step: 'review', durationMs: 10, runtime: 'codex' });
+      await store(saved, { step: 'review', durationMs: 10, runtime: '' });
+      expect(await runtimesOf()).toEqual(['codex', 'claude']);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('adds a visit that ran no agent to the visits of its quarter row but not to its agent visits or agent time', async () => {
+    const { db, data, store } = await database();
+    try {
+      const saved = await data.getRepository(RunEntity).save(run('run-commands') as RunEntity);
+      const finishedAt = '2026-01-01T10:07:00.000Z';
+
+      await store(saved, {
+        step: 'checks',
+        model: null,
+        tokensIn: 0,
+        tokensOut: 0,
+        usd: 0,
+        durationMs: 900,
+        finishedAt,
+      });
+      await store(saved, {
+        step: 'checks',
+        model: null,
+        tokensIn: 0,
+        tokensOut: 0,
+        usd: 0,
+        durationMs: 100,
+        finishedAt,
+      });
+      const paid = await repositoryPaidCall(db.app, { runKey: saved.key }, 1);
+      await store(saved, { step: 'checks', model: null, durationMs: 300, finishedAt, callIds: [paid] });
+
+      const [quarter] = await data.query<Record<string, unknown>[]>(
+        `SELECT visits, agent_visits, agent_ms, agent_ms_of_agents FROM figure_quarters WHERE step = 'checks'`,
+      );
+      expect(quarter).toMatchObject({ visits: 3, agent_visits: 1, agent_ms: 1300, agent_ms_of_agents: 300 });
+    } finally {
+      await db.close();
+    }
+  });
+
   it('adds the visit’s money, tokens, agent time and limit to the quarter row of its finish and split', async () => {
     const { db, data, store } = await database();
     try {
@@ -113,8 +167,10 @@ describe('insertVisit kept figures', () => {
         effort: 'high',
         usd: 0.75,
         agent_ms: 700,
+        agent_ms_of_agents: 700,
         active_ms: 700,
         visits: 1,
+        agent_visits: 1,
         limits: { 'failed|idle': 1 },
       });
       expect(Number(quarters[0].tokens_in)).toBe(12);
