@@ -11,7 +11,17 @@ describe('run folder', () => {
     expect(runFolder('/srv', 'backlog-3-planner')).toBe('/srv/data/runs/backlog-3-planner');
   });
 
-  it.each(['', '.', '..', 'a/b', '../x', '/abs', 'a\\b'])('refuses the key %j', (key) => {
+  it('gives the longest key a run can have, and a part of a long epic, its folder', () => {
+    const longest = `${'a'.repeat(49)}-${'b'.repeat(41)}`;
+    const part = 'every-operation-has-a-query-budget-my1wbtzi-backlog-pass-snapshot';
+    for (const key of [longest, part]) {
+      expect(runFolder('/srv', key)).toBe(`/srv/data/runs/${key}`);
+      expect(runLogsFolder('/srv', key)).toBe(`/srv/data/runs/${key}/logs`);
+      expect(runStateFolder('/srv', key)).toBe(`/srv/data/runs/${key}/agent-state`);
+    }
+  });
+
+  it.each(['', '.', '..', 'a/b', '../x', '/abs', 'a\\b', 'a'.repeat(92)])('refuses the key %j', (key) => {
     expect(() => runFolder('/srv', key)).toThrow('run folder name is invalid');
     expect(() => runLogsFolder('/srv', key)).toThrow();
     expect(() => runStateFolder('/srv', key)).toThrow();

@@ -14,6 +14,18 @@ describe('run /tmp folder', () => {
     expect(() => runTmpDir('/app', 'PROJ-1', '../implement')).toThrow(SwarmloopError);
   });
 
+  it('takes the longest key a run can have and a part of a long epic, and refuses one past it', () => {
+    const longest = `${'a'.repeat(49)}-${'b'.repeat(41)}`;
+    const part = 'every-operation-has-a-query-budget-my1wbtzi-backlog-pass-snapshot';
+    for (const key of [longest, part]) {
+      expect(runTmpDir('/app', key)).toBe(`/app/worktrees/.tmp/${key}`);
+      expect(runTmpDir('/app', key, 'checks-demo-0')).toBe(`/app/worktrees/.tmp/${key}/checks-demo-0`);
+    }
+    for (const key of ['a'.repeat(92), '', '.', '..', 'a/b', 'a\\b']) {
+      expect(() => runTmpDir('/app', key)).toThrow(SwarmloopError);
+    }
+  });
+
   it('is a /tmp mount with mode 1777 owned by the given user', async () => {
     const path = join(mkdtempSync(join(tmpdir(), 'swarmloop-runtmp-')), 'a', 'b');
     const mount = await prepareRunTmp(path, own, false);
