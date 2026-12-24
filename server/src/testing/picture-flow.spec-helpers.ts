@@ -210,6 +210,11 @@ export async function bootPictureFlow(
       if (!existsSync(join(tree, '.git'))) await baseCommit(run, tree);
       await get(DocumentRepository).putDocument(run, 'requirement_list', '[{"id":"R1","text":"ship the page"}]\n');
       await get(DocumentRepository).putDocument(run, 'check_pages', JSON.stringify(checkPages));
+      await get(DocumentRepository).putDocument(
+        run,
+        ARTIFACTS.researchResult.kind,
+        ARTIFACTS.researchResult.format({ summary: [], questions: [], impact: [], checkPages }),
+      );
       await world.again(runKey);
     },
     async step(name: StepName, runKey: string): Promise<void> {

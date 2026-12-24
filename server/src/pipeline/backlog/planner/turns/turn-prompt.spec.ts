@@ -58,7 +58,7 @@ const PART_LINE =
 
 const mounts = [{ hostPath: '/tmp/turn/web', containerPath: '/work/web', readonly: true }];
 
-/** A stored plan result that approves the given looks and nothing else. */
+/** The stored plan result of a run that names these approved looks. */
 function planWith(approvedLooks: NonNullable<PlanResult['approvedLooks']>): string {
   return ARTIFACTS.planResult.format({
     summary: [],
@@ -71,10 +71,10 @@ function planWith(approvedLooks: NonNullable<PlanResult['approvedLooks']>): stri
   });
 }
 
-/** Puts files in a run's attachments folder, where the run keeps the pictures it takes. */
-function putFiles(config: AppConfig, key: string, names: string[]): void {
-  mkdirSync(attachmentsDir(config, key), { recursive: true });
-  for (const name of names) writeFileSync(join(attachmentsDir(config, key), name), 'png');
+/** Holds the named files in one run's attachments folder, where the approved looks of the run resolve. */
+function holdFiles(h: Harness, key: string, names: string[]): void {
+  mkdirSync(attachmentsDir(h.config, key), { recursive: true });
+  for (const name of names) writeFileSync(join(attachmentsDir(h.config, key), name), 'png');
 }
 
 describe('BacklogTurnPrompt', () => {
@@ -181,9 +181,9 @@ describe('BacklogTurnPrompt', () => {
         { page: 'home', picture: `${folder}/mock.png`, scheme: 'light' },
       ];
       await h.addRun('home-1', { [ARTIFACTS.planResult.kind]: planWith(looks) });
-      putFiles(h.config, 'home-1', ['drawn-home-390x844-light.png', 'drawn-cart-390x844-dark.png', 'mock.png']);
+      holdFiles(h, 'home-1', ['drawn-home-390x844-light.png', 'drawn-cart-390x844-dark.png', 'mock.png']);
       await h.addRun('done-1', { [ARTIFACTS.planResult.kind]: planWith(looks.slice(0, 1)) });
-      putFiles(h.config, 'done-1', ['drawn-home-390x844-light.png']);
+      holdFiles(h, 'done-1', ['drawn-home-390x844-light.png']);
       await h.addRun('plain-1');
       await h.addTask(id, 'home', { runKey: 'home-1' });
       await h.addTask(id, 'done', { runKey: 'done-1', status: 'merged' });
@@ -192,7 +192,7 @@ describe('BacklogTurnPrompt', () => {
       const text = (await prompt.build('alpha', 't1', mounts, ['web'], null)).fresh;
 
       expect(text).toContain(
-        '    pictures: home-1:drawn-home-390x844-light.png (home, light); home-1:drawn-cart-390x844-dark.png (cart, empty, dark)',
+        '    pictures: home-1:drawn-home-390x844-light.png (home, light), home-1:drawn-cart-390x844-dark.png (cart, empty, dark)',
       );
       expect(text).not.toContain('home-1:mock.png');
       expect(text).toContain(
@@ -217,6 +217,71 @@ describe('BacklogTurnPrompt', () => {
       expect(text).not.toContain('files: done.ts');
       expect(text).toContain('files: later.ts');
       expect(text).toContain('brief: 12 characters in /work/brief/tasks/later.md');
+    }));
+
+  it('lists the pictures a run drew and got approved in its task line, with a state and without, and no line for a person’s picture', () =>
+    withPrompt(async (h, prompt) => {
+      const id = await h.addBacklog();
+      await h.addTask(id, 'design', { runKey: 'design-1' });
+      await h.addTask(id, 'plain', { runKey: 'plain-1' });
+      await h.addRun('design-1', {
+        [ARTIFACTS.planResult.kind]: planWith([
+          {
+            page: 'home',
+            picture: '/work/brief/attachments/drawn-home-20x10-light.png',
+            scheme: 'light',
+            width: 20,
+            height: 10,
+          },
+          {
+            page: 'settings',
+            state: 'menu',
+            picture: '/work/brief/attachments/drawn-settings--menu-20x10-dark.png',
+            scheme: 'dark',
+            width: 20,
+            height: 10,
+          },
+          { page: 'about', picture: '/work/brief/attachments/own.png', scheme: 'light' },
+        ]),
+      });
+      holdFiles(h, 'design-1', ['drawn-home-20x10-light.png', 'drawn-settings--menu-20x10-dark.png', 'own.png']);
+      await h.addRun('plain-1', {
+        [ARTIFACTS.planResult.kind]: planWith([
+          { page: 'home', picture: '/work/brief/attachments/own.png', scheme: 'light' },
+        ]),
+      });
+      holdFiles(h, 'plain-1', ['own.png']);
+
+      const text = (await prompt.build('alpha', 't1', mounts, ['web'], null)).fresh;
+
+      expect(text).toContain(
+        '    pictures: design-1:drawn-home-20x10-light.png (home, light), design-1:drawn-settings--menu-20x10-dark.png (settings, menu, dark)',
+      );
+      expect(text.split('\n').filter((line) => line.startsWith('    pictures:'))).toHaveLength(1);
+    }));
+
+  it('shows the pictures line of a settled task right after its head line', () =>
+    withPrompt(async (h, prompt) => {
+      const id = await h.addBacklog();
+      await h.addTask(id, 'done', { status: 'merged', runKey: 'done-1' });
+      await h.addRun('done-1', {
+        [ARTIFACTS.planResult.kind]: planWith([
+          {
+            page: 'home',
+            picture: '/work/brief/attachments/drawn-home-20x10-light.png',
+            scheme: 'light',
+            width: 20,
+            height: 10,
+          },
+        ]),
+      });
+      holdFiles(h, 'done-1', ['drawn-home-20x10-light.png']);
+
+      const text = (await prompt.build('alpha', 't1', mounts, ['web'], null)).fresh;
+
+      expect(text).toContain(
+        '- done [merged] revision 0 run done-1: done\n    pictures: done-1:drawn-home-20x10-light.png (home, light)',
+      );
     }));
 
   it('shows the reason of a failed run in the brief, and in the changes of a chat that saw the task before it failed', () =>

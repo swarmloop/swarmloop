@@ -152,7 +152,7 @@ function actionParts(
     taskRun,
     db.clock,
     support,
-    new TaskAttachments(files, db.app.get(RunRepository)),
+    new TaskAttachments(files, db.app.get(RunRepository), backlogs),
     moves,
   );
   const requirementActions = new BacklogRequirementActions(queries, support);

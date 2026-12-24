@@ -63,8 +63,8 @@ describe('a person asks the backlog planner for pictures of two screens', () => 
     await world.get(BacklogChatService).post(OWNER, BACKLOG, 'Please draw pictures of home and settings.', 'ask');
     await world.plannerPass();
     const backlog = (await world.get(BacklogRepository).findBacklog(BACKLOG))!;
-    const [task] = await world.get(BacklogRepository).tasks(backlog.id as number);
-    expect(task).toMatchObject({ slug: 'design', files: ['DESIGN.md'] });
+    const tasks = await world.get(BacklogRepository).tasks(backlog.id as number);
+    expect(tasks.find((item) => item.slug === 'design')).toMatchObject({ slug: 'design', files: ['DESIGN.md'] });
     const { design } = await world.runs();
 
     await world.plan(design, ['home', 'settings']);
@@ -106,10 +106,15 @@ describe('a person asks the backlog planner for pictures of two screens', () => 
     });
     await world.say('Put the approved picture on the home build.');
     await world.plannerPass();
+    const attachTurn = world.blocks.prompts.filter((launch) => launch.step === 'backlog-plan').at(-1);
+    expect(attachTurn?.prompt).toContain(
+      `pictures: ${design}:drawn-home-20x10-light.png (home, light), ${design}:drawn-settings-20x10-light.png (settings, light)`,
+    );
     const built = (await world.get(BacklogRepository).tasks(backlog.id as number)).find(
       (task) => task.slug === 'home-build',
     );
     expect(built?.attachments.map((file) => file.name)).toEqual([`${design}-drawn-home-20x10-light.png`]);
+    expect(built?.attachments[0].size).toBeGreaterThan(0);
     expect(world.get(AttachmentStore).names(built?.attachmentsOwner as string)).toEqual([
       `${design}-drawn-home-20x10-light.png`,
     ]);

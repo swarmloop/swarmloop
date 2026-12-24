@@ -1,32 +1,45 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { basename } from 'path';
 import type { AttachmentRef } from '../../../contract/documents/attachments';
+import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { backlogMessageKey } from '../../../history/backlog/message-key';
 import type { BacklogTaskRecord } from '../../../history/backlog/writers';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { RunRepository } from '../../../history/runs/run.repository';
+import { isTaskRunOrBelow, taskRunKeys } from '../task-runs';
 
 /** The key that holds a task's files: its file owner, else its own key. */
 function ownerOf(task: Pick<BacklogTaskRecord, 'attachmentsOwner' | 'key'>): string {
   return task.attachmentsOwner ?? task.key;
 }
 
-/** A picture of a run, named `<run key>:<file>` by the planner: its run key and file, or null for an upload id. */
-function pictureOf(id: string): { run: string; file: string } | null {
-  const at = id.indexOf(':');
-  return at > 0 ? { run: id.slice(0, at), file: id.slice(at + 1) } : null;
-}
-
-/** A picture id the planner named, with the run key and file it names. */
-interface PictureId {
-  id: string;
-  run: string;
+/** A file of a run's own attachments: an id `<run key>:<file>`, split at its first colon. */
+interface Picture {
+  runKey: string;
   file: string;
 }
 
-/** The name a task holds an id under: a picture of a run is held as `<run key>-<file>`, any other id as it is. */
-function heldName(id: string): string {
+/**
+ * The picture an id names, or null for any other id (an upload id or a file of the chat). The file of a picture is one
+ * name of the run's folder: an id with a path in it is no picture, so it is refused as an unknown file.
+ */
+function pictureOf(id: string): Picture | null {
+  const at = id.indexOf(':');
+  if (at <= 0) return null;
+  const file = id.slice(at + 1);
+  const plain = file !== '' && file !== '.' && file !== '..' && basename(file) === file;
+  return plain ? { runKey: id.slice(0, at), file } : null;
+}
+
+/** The id a picture holds on its task: `<run key>-<file>`, which is also the name its copy keeps. */
+function pictureRef({ runKey, file }: Picture): string {
+  return `${runKey}-${file}`;
+}
+
+/** The id a given id holds on the task: a picture holds its own `<run key>-<file>`, any other id holds itself. */
+function refIdOf(id: string): string {
   const picture = pictureOf(id);
-  return picture ? `${picture.run}-${picture.file}` : id;
+  return picture ? pictureRef(picture) : id;
 }
 
 /** The files of a backlog task that has not started: they are kept under the task's file owner until its run takes them. */
@@ -35,60 +48,80 @@ export class TaskAttachments {
   constructor(
     private readonly store: AttachmentStore,
     private readonly runs: RunRepository,
+    private readonly backlogs: BacklogRepository,
   ) {}
 
   /**
    * The list a task holds once the given ids are on it, in their order. A file the task holds stays as it is, a picture
-   * of a run is copied under its held name, a file the chat of its backlog holds is copied, and any other id is claimed
-   * from the uploads.
+   * of a run is copied from that run's attachments, a file the chat of its backlog holds is copied, and any other id is
+   * claimed from the uploads.
    */
   async claim(task: BacklogTaskRecord, ids: readonly string[]): Promise<AttachmentRef[]> {
     if (!Array.isArray(ids)) throw new BadRequestException('attachments is a list of upload ids');
     const held = new Map(task.attachments.map((ref) => [ref.id, ref]));
-    // Two ids that name one file, a picture by its run key and by the name it is held under, are one file.
-    const wanted = [...new Map(ids.filter((id) => typeof id === 'string').map((id) => [heldName(id), id])).values()];
-    const fresh = wanted.filter((id) => !held.has(heldName(id)));
-    // Every id is checked before the first write, so a refused id leaves no file behind.
-    const pictures = await this.knownPictures(fresh);
-    const uploads = fresh.filter((id) => pictureOf(id) === null);
-    const claimed = await this.store.claim(ownerOf(task), uploads, backlogMessageKey(task.backlogId));
-    const copies = await this.copyPictures(task, pictures);
-    if (copies.size + claimed.length > 0) {
+    // One id per ref: `<run key>:<file>` and `<run key>-<file>` name the same file on the task, so it is listed once.
+    const byRef = new Map<string, string>();
+    for (const id of ids) if (typeof id === 'string' && !byRef.has(refIdOf(id))) byRef.set(refIdOf(id), id);
+    const wanted = [...byRef.values()];
+    const fresh = wanted.filter((id) => !held.has(refIdOf(id)));
+    const copied = await this.copyPictures(task, fresh);
+    const claimed = await this.claimUploads(task, fresh, copied);
+    if (copied.size > 0 || claimed.length > 0) {
       // The files of a run's own key are part of its view; the write is no run write, so it says so itself.
       this.runs.notify(task.key);
     }
-    const refs = new Map([...copies, ...claimed.map((ref) => [ref.id, ref] as const)]);
-    return wanted.map((id) => held.get(heldName(id)) ?? (refs.get(id) as AttachmentRef));
+    const refs = new Map<string, AttachmentRef>([...held, ...copied, ...claimed.map((ref) => [ref.id, ref] as const)]);
+    return wanted.map((id) => refs.get(refIdOf(id)) as AttachmentRef);
   }
 
-  /** The pictures among the ids, each with its run key and file; a run or file that is not there refuses the change. */
-  private async knownPictures(ids: string[]): Promise<PictureId[]> {
-    const pictures = ids.flatMap((id) => {
+  /**
+   * Copies the pictures among the ids into the task's folder, each under its `<run key>-<file>` name. A file that is not
+   * there, or whose run is not one of this backlog's, refuses the claim, and the copies this claim made before it are
+   * dropped again, so a refused claim leaves nothing. The backlog's task runs are read once for all the pictures.
+   */
+  private async copyPictures(task: BacklogTaskRecord, ids: readonly string[]): Promise<Map<string, AttachmentRef>> {
+    const pictured = ids.flatMap((id) => {
       const picture = pictureOf(id);
-      return picture ? [{ id, ...picture }] : [];
+      return picture ? [{ id, picture }] : [];
     });
-    for (const { id, run, file } of pictures) {
-      if (!(await this.pictureKnown(run, file))) {
+    const copied = new Map<string, AttachmentRef>();
+    if (pictured.length === 0) return copied;
+    const owner = ownerOf(task);
+    const taskRuns = taskRunKeys(await this.backlogs.tasks(task.backlogId));
+    for (const { id, picture } of pictured) {
+      const name = pictureRef(picture);
+      const size = (await isTaskRunOrBelow(this.runs, picture.runKey, taskRuns))
+        ? await this.store.copyAs(picture.runKey, owner, picture.file, name)
+        : null;
+      if (size === null) {
+        await this.store.drop(owner, [...copied.keys()]);
         throw new BadRequestException(`the file ${id} is not known. Send it again.`);
       }
+      copied.set(name, { id: name, name, size });
     }
-    return pictures;
+    return copied;
   }
 
-  /** Copies each picture into the task's folder under its held name, and returns the copies by the id that named them. */
-  private async copyPictures(task: BacklogTaskRecord, pictures: PictureId[]): Promise<Map<string, AttachmentRef>> {
-    const copies = new Map<string, AttachmentRef>();
-    for (const { id, run, file } of pictures) {
-      const name = heldName(id);
-      const size = await this.store.copyAs(run, file, ownerOf(task), name);
-      copies.set(id, { id: name, name, size });
+  /**
+   * Claims the upload ids from the uploads into the task's folder. A refused claim drops the picture copies this claim
+   * made, so a refused list leaves no copy.
+   */
+  private async claimUploads(
+    task: BacklogTaskRecord,
+    ids: readonly string[],
+    copied: ReadonlyMap<string, AttachmentRef>,
+  ): Promise<AttachmentRef[]> {
+    const owner = ownerOf(task);
+    try {
+      return await this.store.claim(
+        owner,
+        ids.filter((id) => pictureOf(id) === null),
+        backlogMessageKey(task.backlogId),
+      );
+    } catch (error) {
+      await this.store.drop(owner, [...copied.keys()]);
+      throw error;
     }
-    return copies;
-  }
-
-  /** Whether the run exists and holds the file in its own attachments: a name the store lists, never a path. */
-  private async pictureKnown(run: string, file: string): Promise<boolean> {
-    return (await this.runs.findRun(run)) !== null && this.store.names(run).includes(file);
   }
 
   /** Removes the files of the task's refs that the new list no longer holds. */

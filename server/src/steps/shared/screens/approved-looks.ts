@@ -43,6 +43,9 @@ interface ResolveDeps {
   runs: Pick<RunRepository, 'findById'>;
 }
 
+/** What reading a run's looks needs: its stored plan results and its attachments. */
+type LookDeps = Pick<ResolveDeps, 'config'> & { documents: DocumentRepository };
+
 /** What names a picture: the run that holds it and the file. */
 type Picture = Pick<ApprovedLook, 'owner' | 'name'>;
 
@@ -103,7 +106,20 @@ export async function approvedLooks(
   deps: ResolveDeps & { documents: DocumentRepository },
   own?: PlanResult['approvedLooks'],
 ): Promise<ApprovedLook[]> {
-  const chain = [run, ...(await epicsAbove(deps.runs, run))];
+  return looksOf(deps, [run, ...(await epicsAbove(deps.runs, run))], own);
+}
+
+/** The approved looks the run's own stored plan names, resolved against its own attachments: the epics above it are not read. */
+export function ownApprovedLooks(run: { key: string }, deps: LookDeps): Promise<ApprovedLook[]> {
+  return looksOf(deps, [run]);
+}
+
+/** The looks each run of the chain names, the first run's first, each resolved against the chain from that run up; `own` replaces the first run's stored plan result. */
+async function looksOf(
+  deps: LookDeps,
+  chain: { key: string }[],
+  own?: PlanResult['approvedLooks'],
+): Promise<ApprovedLook[]> {
   const looks = new Map<string, ApprovedLook>();
   for (const [index, namer] of chain.entries()) {
     for (const entry of await namedLooks(deps.documents, namer.key, index === 0 ? own : undefined)) {

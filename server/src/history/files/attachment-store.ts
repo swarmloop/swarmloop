@@ -88,18 +88,6 @@ export class AttachmentStore {
   }
 
   /**
-   * Copies one file of one key's attachments folder into another key's folder under the name `as`, and returns its
-   * size. An earlier file of that name is replaced and the source stays in place.
-   */
-  copyAs(fromKey: string, name: string, toKey: string, as: string): Promise<number> {
-    return this.queue.run(toKey, async () => {
-      await this.prepareFolder(toKey);
-      await this.copyFileAs(fromKey, toKey, name, as);
-      return (await stat(join(attachmentsDir(this.config, toKey), basename(as)))).size;
-    });
-  }
-
-  /**
    * Copies the named files of one key's attachments folder into another key's folder, with the same names, and leaves
    * out a file whose source is gone. The source stays in place, so a replayed copy changes nothing.
    */
@@ -123,6 +111,15 @@ export class AttachmentStore {
       await copyFile(source, join(target, basename(name)));
       await chmod(join(target, basename(name)), 0o644);
     });
+  }
+
+  /**
+   * Copies one file of one key's attachments folder into another key's folder as `name`, so the copy keeps its own name.
+   * An earlier copy is replaced and the source stays in place. It answers the copy's size in bytes, or null when the
+   * source is not a file there, or when `fromKey` is not a run key.
+   */
+  copyAs(fromKey: string, toKey: string, file: string, name: string): Promise<number | null> {
+    return this.queue.run(toKey, () => this.copyOne(fromKey, toKey, file, name));
   }
 
   /** Removes the named files from one key's attachments folder; a file that is not there stays gone. */
@@ -195,6 +192,23 @@ export class AttachmentStore {
   private present(key: string, names: readonly string[]): string[] {
     const source = attachmentsDir(this.config, key);
     return names.map((name) => basename(name)).filter((file) => existsSync(join(source, file)));
+  }
+
+  private async copyOne(fromKey: string, toKey: string, file: string, name: string): Promise<number | null> {
+    if ((await this.regularFile(fromKey, file)) === null) return null;
+    await this.prepareFolder(toKey);
+    await this.copyFileAs(fromKey, toKey, file, name);
+    return (await stat(join(attachmentsDir(this.config, toKey), basename(name)))).size;
+  }
+
+  /** The path of a regular file of one key's attachments folder; null for a key that is not a run key or a name that is no file. */
+  private async regularFile(key: string, file: string): Promise<string | null> {
+    try {
+      const path = join(attachmentsDir(this.config, key), basename(file));
+      return (await stat(path)).isFile() ? path : null;
+    } catch {
+      return null;
+    }
   }
 
   private async copyAll(fromKey: string, toKey: string, names: readonly string[]): Promise<void> {
