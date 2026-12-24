@@ -247,4 +247,26 @@ describe('BacklogSummaryReads.taskRows', () => {
       await db.close();
     }
   });
+  it('gives the rows of the runs with these keys only, each equal to its row in a full read', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const backlogs = db.app.get(BacklogRepository);
+      const shop = (await saveBacklog(backlogs, 'shop')).id as number;
+      const active = (await backlogs.saveMilestone(milestone(shop, 1, 'active'))).id as number;
+      await backlogs.saveTask(task(shop, 'first', { milestoneId: active, depends: [], position: 1 }));
+      await backlogs.saveTask(task(shop, 'second', { milestoneId: active, depends: ['first'], position: 2 }));
+      await backlogs.saveTask(task(shop, 'third', { depends: [], position: 3 }));
+      await openRun(db, 'free', null);
+      const reads = db.app.get(BacklogSummaryReads);
+      const all = await reads.taskRows();
+
+      const some = await reads.taskRows(undefined, ['third-1', 'first-1', 'free', 'no-such-run']);
+
+      expect(some.map(({ key }) => key)).toEqual(['first-1', 'third-1']);
+      expect(some).toEqual(all.filter(({ key }) => key !== 'second-1'));
+      expect(await reads.taskRows(undefined, [])).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
 });

@@ -582,8 +582,8 @@ describe('OverviewService', () => {
             expect(reads(sources, table)).toEqual([]);
           }
           expect(reads(sources, 'figure_quarters').length).toBeGreaterThan(0);
-          // The range's runs, the block costs' and the all-time facts': each one statement.
-          expect(runRows(sources)).toHaveLength(3);
+          // The range's runs, the block costs', the all-time facts' and the held backlog facts' (every run): each one statement.
+          expect(runRows(sources)).toHaveLength(4);
         }
         expect(after.statements).toBe(before.statements);
         expect(after.result.period.usd).toBe(before.result.period.usd);

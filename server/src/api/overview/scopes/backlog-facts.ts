@@ -1,36 +1,27 @@
 import { Injectable } from '@nestjs/common';
-import type { RunEta } from '../../../contract/views/eta';
-import type { ReadinessItem } from '../../../contract/views/readiness';
-import type { LastMerge, LatestMainEvent, MilestoneOfBacklog } from '../../../history/backlog/record-reads';
 import { costsInRange, type CostRange } from '../figures/range-costs';
 import { FigureReads } from '../../../history/kept-figures/figure-reads';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogSummaryReads } from '../../../history/backlog/summary-reads';
-import type { BacklogRecord } from '../../../history/backlog/writers';
-import type { StatsTaskRow } from '../../../history/stats/milestone-tasks';
-import { milestoneCosts, type MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
+import type { BacklogChange, WatchChange } from '../../../live/change';
+import type { MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import { TaskFigures } from '../../../pipeline/backlog/task-figures';
 import { ReadinessService } from '../../../readiness/readiness.service';
+import {
+  applyChanges,
+  estimatesOf,
+  milestoneCostsOf,
+  type BacklogFactsRead,
+  type FactSources,
+  type HeldBacklogFacts,
+} from './fact-changes';
 
-/** What the Overview's scopes read of the backlogs, once per answer. */
-export interface BacklogFactsRead {
-  backlogs: BacklogRecord[];
-  milestones: MilestoneOfBacklog[];
-  mainEvents: LatestMainEvent[];
-  /** When each backlog's latest task merged, whether or not it is in a milestone. */
-  lastMerges: LastMerge[];
-  readiness: ReadinessItem[];
-  /** The one milestone estimate of each active milestone, by milestone id; null when no task is open. */
-  etas: ReadonlyMap<number, RunEta | null>;
-  /** The kept cost of every milestone, the proposed ones included, by milestone id. */
-  costs: ReadonlyMap<number, MilestoneCost>;
-  /** The runs that hold a task of a backlog, in a milestone or not: the task counts, times and Where we are read them. */
-  tasks: StatsTaskRow[];
-}
+export type { BacklogFactsRead } from './fact-changes';
 
 /**
  * Reads the backlogs, their milestones, the latest main events, the latest merges, the readiness report and the task
- * rows: each one statement, never a backlog's view. The last read is kept: `current` gives it, `reread` reads again. The
+ * rows: each one statement, never a backlog's view. The last read is kept, with every run's figure row: `current` gives
+ * it, `reread` reads again, `apply` reads again only what a batch of changes names and lays it over the kept read. The
  * milestones' costs are kept figures that move with every paid call and the task rows with every run, so `current` reads
  * them again on each call. `readOf` reads some backlogs only, and keeps nothing.
  */
@@ -44,19 +35,40 @@ export class BacklogFacts {
     private readonly figureReads: FigureReads,
   ) {}
 
-  private kept: BacklogFactsRead | undefined;
+  private kept: HeldBacklogFacts | undefined;
+
+  private get sources(): FactSources {
+    return {
+      backlogs: this.backlogs,
+      reads: this.reads,
+      figures: this.figures,
+      readiness: this.readiness,
+      figureReads: this.figureReads,
+    };
+  }
 
   /** The kept read with the costs read now; a whole read when none is kept. */
   async current(): Promise<BacklogFactsRead> {
     const kept = this.kept;
     if (kept === undefined) return this.reread();
-    const [costs, tasks] = await Promise.all([this.costsOf(kept.milestones), this.reads.taskRows()]);
+    const [costs, tasks] = await Promise.all([milestoneCostsOf(this.sources, kept.milestones), this.reads.taskRows()]);
     return { ...kept, costs, tasks };
   }
 
   /** Reads again, keeps that read and gives it. A read that fails keeps the earlier one, if any, and throws. */
-  async reread(): Promise<BacklogFactsRead> {
-    this.kept = await this.readAll();
+  async reread(): Promise<HeldBacklogFacts> {
+    const [facts, runs] = await Promise.all([this.readAll(), this.figureReads.runRows(null)]);
+    this.kept = { ...facts, runs };
+    return this.kept;
+  }
+
+  /**
+   * Reads again only what the changes name and lays it over the kept read, which it keeps and gives; a whole read when
+   * none is kept. A read that fails keeps the earlier one and throws. One batch at a time.
+   */
+  async apply(changes: readonly WatchChange[], backlogChanges: readonly BacklogChange[]): Promise<HeldBacklogFacts> {
+    if (this.kept === undefined) return this.reread();
+    this.kept = await applyChanges(this.kept, changes, backlogChanges, this.sources);
     return this.kept;
   }
 
@@ -76,16 +88,14 @@ export class BacklogFacts {
     ]);
     const backlogs = allBacklogs.filter(({ id }) => backlogIds?.includes(id as number) ?? true);
     const milestones = allMilestones.filter(({ backlogId }) => backlogIds?.includes(backlogId) ?? true);
-    const active = milestones.filter(({ status }) => status === 'active');
-    const activeTasks = await this.reads.activeTasks(active.map(({ id }) => id));
     return {
       backlogs,
       milestones,
       mainEvents,
       lastMerges,
       readiness: report.items,
-      etas: await this.figures.timeLeftOf(active, activeTasks),
-      costs: await this.costsOf(milestones),
+      etas: await estimatesOf(this.sources, milestones),
+      costs: await milestoneCostsOf(this.sources, milestones),
       tasks,
     };
   }
@@ -99,12 +109,5 @@ export class BacklogFacts {
     facts: BacklogFactsRead,
   ): Promise<ReadonlyMap<number, MilestoneCost>> {
     return costsInRange(this.figureReads, figures.costRange, facts.milestones, facts.costs);
-  }
-
-  private costsOf(milestones: readonly MilestoneOfBacklog[]): Promise<Map<number, MilestoneCost>> {
-    return milestoneCosts(
-      this.figureReads,
-      milestones.map(({ id }) => id),
-    );
   }
 }
