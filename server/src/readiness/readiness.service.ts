@@ -41,6 +41,8 @@ export class ReadinessService implements OnModuleDestroy {
   private readonly logger = new Logger(ReadinessService.name);
   private cached: { report: ReadinessView; at: number } | null = null;
   private building: Promise<ReadinessView> | null = null;
+  /** What each person's own model credential last said, and when it last moved; the shared report keeps no time for it. */
+  private readonly ownResults = new Map<string, { result: string; changedAt: string | null }>();
   private readonly watch: ReadinessWatch;
 
   constructor(
@@ -61,7 +63,6 @@ export class ReadinessService implements OnModuleDestroy {
       STALE_MS,
       (login) => this.report(login),
       () => this.refresh(),
-      () => this.clock.iso(),
     );
   }
 
@@ -73,13 +74,22 @@ export class ReadinessService implements OnModuleDestroy {
   async report(login: string | null = null): Promise<ReadinessView> {
     const report = await this.envReport();
     const own = login ? await this.person?.outcome(login) : undefined;
-    if (!own || !report.items.some((item) => item.id === 'model-credential')) {
+    if (!login || !own || !report.items.some((item) => item.id === 'model-credential')) {
       return report;
     }
     return {
-      ...report,
+      changedAt: this.changedAtFor(login, own, report.changedAt),
       items: report.items.map((item) => (item.id === 'model-credential' ? { id: item.id, ...own } : item)),
     };
+  }
+
+  /** When this person's result last changed: the later of the report's time and the time their own model credential last moved. */
+  private changedAtFor(login: string, own: Outcome, shared: string | null): string | null {
+    const result = JSON.stringify(own);
+    const held = this.ownResults.get(login);
+    const at = held && held.result !== result ? this.clock.iso() : (held?.changedAt ?? null);
+    this.ownResults.set(login, { result, changedAt: at });
+    return at !== null && (shared === null || at > shared) ? at : shared;
   }
 
   private async envReport(): Promise<ReadinessView> {

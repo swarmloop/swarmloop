@@ -19,6 +19,8 @@ describe('ReadinessWatch', () => {
   let report: ReadinessView;
   /** What each login sees in place of the report's model-credential item. */
   let own: Record<string, ReadinessItem>;
+  /** When each login's own item last moved, as the report says it. */
+  let ownChangedAt: Record<string, string>;
   let rebuilds: number;
   let sent: Record<string, ReadinessPart[]>;
   let watches: LiveWatches;
@@ -28,6 +30,7 @@ describe('ReadinessWatch', () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
     report = built('t0', item('docker'), item('disk'), item('model-credential'));
     own = {};
+    ownChangedAt = {};
     rebuilds = 0;
     sent = {};
     watches = new LiveWatches();
@@ -46,14 +49,13 @@ describe('ReadinessWatch', () => {
       watches,
       PERIOD_MS,
       async (login) => ({
-        ...report,
+        changedAt: (login && ownChangedAt[login]) || report.changedAt,
         items: report.items.map((each) => (login && own[login] && each.id === 'model-credential' ? own[login] : each)),
       }),
       async () => {
         rebuilds += 1;
         rebuild(built(report.changedAt ?? 't0', ...report.items));
       },
-      () => 'own-change',
     );
   });
 
@@ -118,6 +120,7 @@ describe('ReadinessWatch', () => {
     expect(sent.b[0].items).toEqual({ items: [item('docker'), item('disk'), own.bob] });
 
     own = { ...own, bob: item('model-credential', 'fail', 'bob lost it') };
+    ownChangedAt = { bob: 'own-change' };
     await rebuiltWith(built('t0', ...report.items));
 
     expect(sent.a).toHaveLength(1);

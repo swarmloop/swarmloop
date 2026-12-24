@@ -22,7 +22,8 @@ export function changedIds(before: ReadinessView | null, after: ReadinessView): 
 
 /**
  * The watched readiness read of every login and the timer that rebuilds the report while somebody watches it.
- * A watcher gets the items its own rebuild named and its own model-credential item when that moved, with the time its result last changed.
+ * A watcher gets the items its own rebuild named and its own model-credential item when that moved, with the time its result last changed,
+ * the same time that a read of the report gives.
  * A login whose result did not change gets nothing.
  */
 export class ReadinessWatch {
@@ -33,7 +34,6 @@ export class ReadinessWatch {
     periodMs: number,
     private readonly report: (login: string | null) => Promise<ReadinessView>,
     refresh: () => Promise<unknown>,
-    private readonly now: () => string,
   ) {
     this.timer = new RebuildTimer(periodMs, () => this.watches?.watching('readiness') === true, refresh);
     this.watches?.define('readiness', {
@@ -81,8 +81,7 @@ export class ReadinessWatch {
     }
     const sent = new Set(changed.map((item) => item.id));
     const items = view.items.map((item) => (sent.has(item.id) ? item : (before.get(item.id) ?? item)));
-    const shared = [...sent, ...removed].some((id) => named.has(id));
-    const changedAt = shared ? view.changedAt : this.now();
+    const { changedAt } = view;
     const part: ReadinessPart = {
       items: { changed, removed, order: view.items.map((item) => item.id) },
       changedAt,
