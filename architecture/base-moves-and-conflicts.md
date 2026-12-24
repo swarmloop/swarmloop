@@ -4,7 +4,10 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 
 **Target.**
 Rule 6, one path:
-1. The base moved: the host reads the run's request as behind or conflicting or refuses its merge as a conflict, the run's base is rewritten under it (an epic takes `main`), or the run needs a sibling's merged work.
+1. The base moved: the host reads the run's request as behind or conflicting or refuses its merge as a conflict, the run's head no longer merges into its target when its checks start, the run's base is rewritten under it (an epic takes `main`), or the run needs a sibling's merged work.
+   A move happens before checks, when the run's head with its uncommitted work no longer merges into its target (git's merge check against the fetched target, with git's own merge base), and at the pipeline as soon as the host names a conflict.
+   A head that is only behind its target and still merges into it is not moved.
+   A target that cannot be fetched is named in the checks visit, and checks run as before.
    A sibling that lands only adds to the base: a green part that the host can merge is not moved.
 2. Fetch it and rebase the run's branch onto it, writing a journal first.
    A move carries only the run's own change: what lies between the base tip the run stands on and its head, as `git rebase --onto <new> <tip>` does, never what git's merge base adds once the base was rewritten.

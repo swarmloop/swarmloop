@@ -9,10 +9,13 @@ import { EnvironmentService } from '../../environment/environment.service';
 import { RequiredCheckFailed, RequiredCheckRepeated } from '../../environment/project/environments';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
-import { readLoopDetail } from '../../history/visits/loop-detail';
+import { readLoopDetail, REBASE_COUNTER } from '../../history/visits/loop-detail';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
+import { StepEventLog } from '../../history/documents/step-event.log';
+import { RunRebase } from '../run-rebase';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { issueOf } from '../shared/visits/handoff';
 import { boot, featureTree, reply, result, seed, writeEnv } from '../implement/implement.step.spec-helpers';
@@ -382,6 +385,145 @@ describe('checks step', () => {
         expect(run.currentStep).toBe('checks');
         expect(run.attemptsChecks).toBe(0);
         expect(JSON.parse(run.stateReason ?? '{}')).toMatchObject({ code: 'DOCKER_UNAVAILABLE' });
+      } finally {
+        await app.close();
+      }
+    });
+  });
+
+  describe('a run whose work no longer merges into its target', () => {
+    /** A booted run whose origin is stored, so the target is fetched, with the clone that moves it. */
+    async function targeted(key: string) {
+      const made = await booted(key);
+      const clone = join(made.root, 'billing-api');
+      git(clone, ['config', 'user.email', 'dev@example.com']);
+      git(clone, ['config', 'user.name', 'Dev']);
+      await made.app
+        .get(CheckoutRepository)
+        .saveCheckout('billing-api', '', git(clone, ['remote', 'get-url', 'origin']));
+      const check = jest
+        .spyOn(made.app.get(EnvironmentService), 'check')
+        .mockResolvedValue({ passed: 1, total: 1, flaky: [] });
+      const tree = join(made.root, 'worktrees', key, 'billing-api');
+      return { ...made, clone, tree, check };
+    }
+
+    /** Main of the origin gains a commit that writes `file`. */
+    function moveTarget(clone: string, file: string): void {
+      writeFileSync(join(clone, file), 'moved\n');
+      git(clone, ['add', file]);
+      git(clone, ['commit', '-m', `move ${file}`]);
+      git(clone, ['push', 'origin', 'main']);
+    }
+
+    async function activities(app: Awaited<ReturnType<typeof booted>>['app'], run: RunEntity): Promise<string[]> {
+      const { events } = await app.get(StepEventLog).page(run.id, { limit: 500 });
+      return events.flatMap((event) => (event.kind === 'activity.started' ? [event.title] : []));
+    }
+
+    it('moves a run whose uncommitted work does not merge into its moved target, runs no check, and sends the conflict to implement', async () => {
+      const { app, runs, clone, tree, check } = await targeted('PROJ-220');
+      try {
+        moveTarget(clone, 'README');
+        writeFileSync(join(tree, 'README'), 'edited here\n');
+        await app.get(PipelineService).step('checks', 'PROJ-220');
+        const run = (await runs.findRun('PROJ-220'))!;
+        expect(check).not.toHaveBeenCalled();
+        expect(run.attemptsPipeline).toBe(1);
+        expect(run.currentStep).toBe('implement');
+        const loops = (await app.get(EventRepository).listLoops(run.id)).filter(
+          (loop) => loop.counter === REBASE_COUNTER,
+        );
+        expect(loops.map((loop) => readLoopDetail(loop.detail))).toEqual([{ from: 'checks', to: 'implement' }]);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('runs the checks on a head that is only behind its target and merges into it', async () => {
+      const { app, runs, clone, tree, check } = await targeted('PROJ-221');
+      try {
+        moveTarget(clone, 'other.txt');
+        const head = git(tree, ['rev-parse', 'HEAD']);
+        await app.get(PipelineService).step('checks', 'PROJ-221');
+        const run = (await runs.findRun('PROJ-221'))!;
+        expect(check).toHaveBeenCalledTimes(1);
+        expect(run.attemptsPipeline).toBe(0);
+        expect(git(tree, ['rev-parse', 'HEAD'])).toBe(head);
+        expect(await app.get(EventRepository).listLoops(run.id)).toEqual([]);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('resumes checks after a clean move', async () => {
+      const { app, runs, clone, tree, check } = await targeted('PROJ-222');
+      try {
+        moveTarget(clone, 'README');
+        writeFileSync(join(tree, 'README'), 'edited here\n');
+        jest.spyOn(app.get(RunRebase), 'rebase').mockResolvedValue('resume');
+        const done = await app.get(PipelineService).step('checks', 'PROJ-222');
+        const run = (await runs.findRun('PROJ-222'))!;
+        expect(done.resume).toBe(true);
+        expect(check).not.toHaveBeenCalled();
+        const loops = (await app.get(EventRepository).listLoops(run.id)).filter(
+          (loop) => loop.counter === REBASE_COUNTER,
+        );
+        expect(loops.map((loop) => readLoopDetail(loop.detail))).toEqual([{ from: 'checks', to: 'checks' }]);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('checks as today a repository whose target branch cannot be fetched, and names the reason in the visit', async () => {
+      const { app, runs, check } = await targeted('PROJ-223');
+      try {
+        const stored = (await runs.findRun('PROJ-223'))!;
+        stored.prompt = `${stored.prompt ?? ''}\nbranch: no-such-branch\n`;
+        await storeRun(runs, stored);
+        await app.get(PipelineService).step('checks', 'PROJ-223');
+        const run = (await runs.findRun('PROJ-223'))!;
+        expect(check).toHaveBeenCalledTimes(1);
+        expect(await activities(app, run)).toContain(
+          'billing-api: target branch not checked (billing-api has no origin/no-such-branch); checks run on the current head',
+        );
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('names a repository without an origin in the visit and checks it', async () => {
+      const { app, runs } = await booted('PROJ-224');
+      try {
+        await app.get(CheckoutRepository).saveCheckout('billing-api', '', '');
+        const check = jest
+          .spyOn(app.get(EnvironmentService), 'check')
+          .mockResolvedValue({ passed: 1, total: 1, flaky: [] });
+        await app.get(PipelineService).step('checks', 'PROJ-224');
+        const run = (await runs.findRun('PROJ-224'))!;
+        expect(check).toHaveBeenCalledTimes(1);
+        expect(await activities(app, run)).toContain(
+          'billing-api: target branch not checked (it has no origin); checks run on the current head',
+        );
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('stops at the rebase limit before any check', async () => {
+      const { app, runs, clone, tree, check } = await targeted('PROJ-225');
+      try {
+        moveTarget(clone, 'README');
+        writeFileSync(join(tree, 'README'), 'edited here\n');
+        const limit = app.get(AppConfig).env.MAX_PIPELINE_RETURNS;
+        const stored = (await runs.findRun('PROJ-225'))!;
+        stored.attemptsPipeline = limit;
+        await storeRun(runs, stored);
+        await app.get(PipelineService).step('checks', 'PROJ-225');
+        const run = (await runs.findRun('PROJ-225'))!;
+        expect(check).not.toHaveBeenCalled();
+        expect(run.stateReason).toContain(`automatic rebase limit reached after ${limit} automatic rebases`);
+        expect(run.attemptsPipeline).toBe(limit);
       } finally {
         await app.close();
       }
