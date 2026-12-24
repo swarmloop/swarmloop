@@ -14,6 +14,7 @@ import { stateWord } from '@contract/states/state-words';
 import { stepState } from '@contract/states/step-state';
 import { StepStateIcon } from '../status/step-state-icon';
 import { toneColor } from '../../../components/ui/status/tone-color';
+import { newestFrom } from '@contract/reasons/newest-return';
 import { visitsLine } from './return-words';
 
 type Step = FlowView['phases'][number]['steps'][number];
@@ -144,7 +145,7 @@ function ChecksCard({ step, commands }: { step: Step; commands: CheckCommandView
 /** The words of the return a step sent: the code review's reviewers all send theirs from `code-review`. */
 function returnWords(returns: FlowView['returns'], step: string): string {
   const from = step.startsWith('code-review') ? 'code-review' : step;
-  return returns.find((edge) => edge.from === from)?.words ?? 'Sent work back';
+  return newestFrom(returns, from)?.words ?? 'Sent work back';
 }
 
 /** What the hover on a card says: why a step went back, or what the run waits for, then which returns made its visits. */

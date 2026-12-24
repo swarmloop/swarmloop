@@ -2,7 +2,7 @@ import { activeDurationMs, toDurationParts } from '../../../history/runs/reads/a
 import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import type { CheckCommandView, FlowView } from '../../../contract/api';
 import type { RelaunchView } from '../../../contract/commands/relaunch';
-import { returnWords } from './return-words';
+import { rebaseWords, returnWords } from './return-words';
 import {
   IMPROVE_SKIPPED_NOTE,
   isReviewStep,
@@ -15,6 +15,7 @@ import { storedReviewers } from '../../../agent-result/stored-review';
 import { readLoopDetail, REBASE_COUNTER } from '../../../history/visits/loop-detail';
 import type { LoopEventEntity } from '../../../history/entities';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
+import { newestFrom } from '../../../contract/reasons/newest-return';
 import { shortLine } from '../../../contract/reasons/short-text';
 import {
   chipStatus,
@@ -105,10 +106,13 @@ export async function phases(
   }
   const preparing = await reviewPreparing(reads, run);
   const edges = returns(run, loops, rows);
-  // How a step that went back is said: its own note, else its return edge in words.
-  const sentBack = (name: string) => (): string | undefined =>
-    returnNote(name, latestStats.get(pipelineStepOf(name)), documents, loops, rows).returnNote ??
-    edges.find((edge) => edge.from === pipelineStepOf(name))?.words;
+  // How a step that went back is said, with where it went: its own note, else its newest line in words.
+  const sentBack = (name: string) => (): string | undefined => {
+    const note = returnNote(name, latestStats.get(pipelineStepOf(name)), documents, loops, rows).returnNote;
+    if (note) return `${note} → implement`;
+    const edge = newestFrom(edges, pipelineStepOf(name));
+    return edge?.words ? `${edge.words}${edge.counter === REBASE_COUNTER ? '' : ' → implement'}` : undefined;
+  };
   return Promise.all(
     PHASES.map(async (phase) => {
       // A run shows the reviewers it was reviewed by: the retired five for an old run, the three for any other and for
@@ -164,9 +168,9 @@ type ReturnEdge = FlowView['returns'][number];
 const WHY_CHARS = 60;
 const CHECKS_COUNTER = 'checks';
 
-/** The latest loop event of a counter, or of any of the counters given. */
-function latestLoop(loops: LoopEventEntity[], ...counters: string[]): LoopEventEntity | undefined {
-  return [...loops].reverse().find((loop) => counters.includes(loop.counter));
+/** The latest loop event of a counter. */
+function latestLoop(loops: LoopEventEntity[], counter: string): LoopEventEntity | undefined {
+  return [...loops].reverse().find((loop) => loop.counter === counter);
 }
 
 /** The failed command a checks return names, when its loop event has one. */
@@ -174,17 +178,9 @@ function failedCommand(loop: LoopEventEntity | undefined): string | undefined {
   return readLoopDetail(loop?.detail).commands?.[0];
 }
 
-/**
- * What a counter's latest loop event says: why in short, when it happened and the return in words. `alsoFrom` names
- * the counters of other history lines that stand for the same edge.
- */
-function loopFacts(
-  counter: string,
-  loops: LoopEventEntity[],
-  rows: CheckCommandView[],
-  alsoFrom: string[] = [],
-): Partial<ReturnEdge> {
-  const loop = latestLoop(loops, counter, ...alsoFrom);
+/** What a counter's latest loop event says: why in short, when it happened and the return in words. */
+function loopFacts(counter: string, loops: LoopEventEntity[], rows: CheckCommandView[]): Partial<ReturnEdge> {
+  const loop = latestLoop(loops, counter);
   if (!loop) return {};
   const why = counter === CHECKS_COUNTER ? failedCommand(loop) : undefined;
   const text = why ?? shortLine(loop.reason.split('\n')[0] ?? '', WHY_CHARS);
@@ -219,6 +215,35 @@ function returnNote(
   return count === null ? {} : { returnNote: `${count} notes` };
 }
 
+/**
+ * One line for each (step the rebase started at, step the run went to) of the rebase rows, oldest first: how many
+ * times, and the latest one's why, time and words. A row with no detail reads as a rebase at the pipeline.
+ */
+function rebaseEdges(rebaseRows: LoopEventEntity[]): ReturnEdge[] {
+  const groups = new Map<string, { from: string; to: string; rows: LoopEventEntity[] }>();
+  for (const row of rebaseRows) {
+    const detail = readLoopDetail(row.detail);
+    const from = detail.from ?? 'pipeline';
+    const to = detail.to ?? from;
+    const group = groups.get(`${from}:${to}`) ?? { from, to, rows: [] };
+    group.rows.push(row);
+    groups.set(`${from}:${to}`, group);
+  }
+  return [...groups.values()].map(({ from, to, rows }) => {
+    const latest = rows[rows.length - 1];
+    const why = shortLine(latest.reason.split('\n')[0] ?? '', WHY_CHARS);
+    return {
+      counter: REBASE_COUNTER,
+      count: rows.length,
+      from,
+      to,
+      ...(why ? { why } : {}),
+      at: latest.createdAt,
+      words: rebaseWords(latest),
+    };
+  });
+}
+
 export function returns(
   run: RunEntity,
   loops: LoopEventEntity[] = [],
@@ -234,16 +259,19 @@ export function returns(
       ...loopFacts('review', loops, rows),
     });
   }
-  if (run.attemptsPipeline > 0) {
+  // Each automatic rebase raised attemptsPipeline too, so the CI line counts the rest.
+  const rebaseRows = loops.filter((loop) => loop.counter === REBASE_COUNTER);
+  const ciCount = run.attemptsPipeline - rebaseRows.length;
+  if (ciCount > 0) {
     edges.push({
       counter: 'pipeline',
-      count: run.attemptsPipeline,
+      count: ciCount,
       from: 'pipeline',
       to: 'implement',
-      // The automatic rebase is no return of CI, but the edge still says why its run went back.
-      ...loopFacts('pipeline', loops, rows, [REBASE_COUNTER]),
+      ...loopFacts('pipeline', loops, rows),
     });
   }
+  edges.push(...rebaseEdges(rebaseRows));
   if (run.attemptsChecks > 0) {
     edges.push({
       counter: CHECKS_COUNTER,
