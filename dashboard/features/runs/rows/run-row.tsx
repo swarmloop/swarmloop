@@ -9,7 +9,6 @@ import type { RunSummary } from '@contract/api';
 import { needsYou } from '@contract/views/run-list';
 import { openRunMs } from '../../../lib/format/elapsed';
 import type { epicFigures } from '@contract/steps/epic-figures';
-import { etaAt } from '@contract/views/eta';
 import type { RunEta } from '@contract/views/eta';
 import { etaText } from '../../../lib/format/eta-words';
 import { hoursMinutes, money, when } from '../../../lib/format/format';
@@ -75,11 +74,10 @@ function RowFigures({
   return <Joined parts={[...lead, ...extras, cost].filter((part) => part.text)} />;
 }
 
-/** The estimate at the right of a row: `~24 min` while it has a time, the words of etaText otherwise; the tooltip is etaText's. A run that waits for you has none: its line says so. */
+/** The estimate at the right of a row: `~24 min` while it has a time, the words of etaText otherwise (a run past its end says it takes longer than usual); the tooltip is etaText's. A run that waits for you has none: its line says so. */
 function etaOfRow(eta: RunEta, now: number): { text: string; tip: string } {
   const words = etaText(eta, now);
-  const { leftMs } = etaAt(eta, now);
-  return leftMs === null ? words : { text: `~${hoursMinutes(leftMs)}`, tip: words.tip };
+  return words.leftMs === null ? words : { text: `~${hoursMinutes(words.leftMs)}`, tip: words.tip };
 }
 
 /** One run as a row of the panel: its state icon, title and time left, then its state or step, time and cost, and its step bar. */

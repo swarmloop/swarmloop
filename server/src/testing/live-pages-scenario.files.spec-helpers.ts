@@ -172,6 +172,6 @@ export class WatchedPages {
     const items = part.items
       ? applyListPart<ReadinessItem>(held?.items ?? null, part.items, (item) => item.id)
       : (held?.items ?? null);
-    return items && { items, checkedAt: part.checkedAt };
+    return items && { items, changedAt: part.changedAt };
   }
 }

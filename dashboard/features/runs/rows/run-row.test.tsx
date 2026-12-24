@@ -65,6 +65,13 @@ describe('RunRow of a working run', () => {
     expect(screen.queryByText(/^~/)).not.toBeInTheDocument();
   });
 
+  it('says it takes longer than usual in place of a time once the run is past its estimated end', () => {
+    row({ ...WORKING, eta: { leftMs: 25 * MIN, doneAt: new Date(NOW - 5 * MIN).toISOString() } });
+
+    expect(screen.getByText('takes longer than usual')).toBeInTheDocument();
+    expect(screen.queryByText(/^~/)).not.toBeInTheDocument();
+  });
+
   it('links to the run with the selected backlog, names no backlog, and draws a thin step bar', () => {
     row(WORKING);
 

@@ -18,8 +18,8 @@ interface Readiness {
   loading: boolean;
   /** True when a report is held and the last refresh failed. */
   refreshFailed: boolean;
-  /** When the held report was built; null when none is held or it has no time yet. */
-  checkedAt: string | null;
+  /** When the held report's result last changed; null when none is held or it has no time yet. */
+  changedAt: string | null;
 }
 
 /** Without a provider nothing is known, so nothing blocks. */
@@ -29,7 +29,7 @@ const ReadinessContext = createContext<Readiness>({
   error: null,
   loading: false,
   refreshFailed: false,
-  checkedAt: null,
+  changedAt: null,
 });
 
 const KEY = ['readiness'];
@@ -40,13 +40,13 @@ const isWhole = (part: ReadinessPart): boolean => part.items !== undefined && 'i
 /** The report after a part: the items it names laid over the held ones by id, and the time it was built. */
 function applyReadinessPart(held: ReadinessView | null, part: ReadinessPart): ReadinessView | null {
   if (part.items && 'items' in part.items) {
-    return { items: part.items.items, checkedAt: part.checkedAt };
+    return { items: part.items.items, changedAt: part.changedAt };
   }
   if (!held) {
     return null;
   }
   const items = part.items ? applyListPart(held.items, part.items, (item) => item.id) : held.items;
-  return { items: items ?? held.items, checkedAt: part.checkedAt };
+  return { items: items ?? held.items, changedAt: part.changedAt };
 }
 
 /**
@@ -83,9 +83,9 @@ export function ReadinessProvider({ children }: { children: ReactNode }): ReactE
       items,
       blocker: items.find((item) => item.status === 'fail') ?? null,
       error: failed && !report ? message : null,
-      loading: !failed && (!report || (items.length === 0 && report.checkedAt === null)),
+      loading: !failed && (!report || (items.length === 0 && report.changedAt === null)),
       refreshFailed: failed && report !== undefined,
-      checkedAt: report?.checkedAt ?? null,
+      changedAt: report?.changedAt ?? null,
     };
   }, [query.data, query.error]);
   return <ReadinessContext.Provider value={value}>{children}</ReadinessContext.Provider>;

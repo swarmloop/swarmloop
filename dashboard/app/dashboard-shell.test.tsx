@@ -52,7 +52,7 @@ function renderShell(page: React.ReactNode = <p>page content</p>): void {
 }
 
 beforeEach(() => {
-  vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: '2026-01-01T00:00:00.000Z' });
+  vi.mocked(getReadiness).mockResolvedValue({ items: [], changedAt: '2026-01-01T00:00:00.000Z' });
   vi.mocked(getSession).mockResolvedValue({ user: null });
   vi.mocked(listBacklogs).mockResolvedValue([]);
   vi.mocked(getBacklogFigures).mockResolvedValue(backlogFiguresView());

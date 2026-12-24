@@ -19,6 +19,16 @@ function dependentsOf(task: TaskEntry, tasks: TaskEntry[]): string[] {
   return tasks.filter((other) => other.depends.includes(task.id)).map((other) => other.title);
 }
 
+/** When the epic should be done while it has time left; the words of etaText otherwise, so a run past its end says it takes longer than usual. */
+function EpicEta({ eta, now }: { eta: RunEta; now: number }): ReactElement {
+  const words = etaText(eta, now);
+  return (
+    <Typography variant="body2" color="text.secondary" sx={{ ml: 'auto' }}>
+      {words.leftMs === null || eta.doneAt === null ? words.text : `done about ${localTime(eta.doneAt)}`}
+    </Typography>
+  );
+}
+
 /** The tasks of a split plan: the tasks line, the bar, every task as a row in the shared task order, then the merge queue. `epic` is set once a task has started, with the parent's own cost in `ownUsd`. */
 export function TaskLayers({
   tasks: planned,
@@ -96,11 +106,7 @@ export function TaskLayers({
             </Typography>
           </Tooltip>
         ) : null}
-        {eta ? (
-          <Typography variant="body2" color="text.secondary" sx={{ ml: 'auto' }}>
-            {eta.doneAt === null ? etaText(eta, now).text : `done about ${localTime(eta.doneAt)}`}
-          </Typography>
-        ) : null}
+        {eta ? <EpicEta eta={eta} now={now} /> : null}
       </Box>
       <Segments
         shape="bar"

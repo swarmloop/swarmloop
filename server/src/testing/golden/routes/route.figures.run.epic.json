@@ -16,10 +16,6 @@
     "usd": 0.92,
     "workedMs": 2100000
   },
-  "eta": {
-    "doneAt": "2026-01-01T02:45:42.857Z",
-    "leftMs": 0
-  },
   "files": {
     "attachments": [],
     "checkFiles": [],
@@ -196,10 +192,6 @@
   "tasks": [
     {
       "depends": [],
-      "eta": {
-        "doneAt": "2026-01-01T00:45:42.857Z",
-        "leftMs": 0
-      },
       "files": [],
       "id": "a",
       "index": 0,

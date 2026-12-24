@@ -59,7 +59,7 @@ beforeEach(() => {
   // The open milestone of the fixture started 5 days before this instant and ends in 5 days; its last merge was 2 h 33 min before 12:00.
   vi.useFakeTimers({ now: Date.parse('2026-01-07T08:00:00.000Z'), toFake: ['Date'] });
   window.localStorage.clear();
-  vi.mocked(getReadiness).mockResolvedValue({ items: [], checkedAt: null });
+  vi.mocked(getReadiness).mockResolvedValue({ items: [], changedAt: null });
   vi.mocked(listRuns).mockImplementation(listRunsFrom([]));
   vi.mocked(getFlow).mockReset();
   vi.mocked(getDoneLately).mockResolvedValue([]);

@@ -1,17 +1,23 @@
 import type { ReactElement } from 'react';
 import type { OverviewRun } from '@contract/api';
-import { etaWords, TAKES_LONGER } from '@contract/views/eta';
+import { TAKES_LONGER } from '@contract/views/eta';
+import type { RunEta } from '@contract/views/eta';
 import type { Route } from 'next';
 import Link from 'next/link';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { usePhone } from '../../../../lib/appearance/use-phone';
+import { etaText } from '../../../../lib/format/eta-words';
 import { localTime, money, when } from '../../../../lib/format/format';
+import { useNow } from '../../../../lib/format/use-now';
 import { figureSx } from '../format';
 
-function doneAbout({ etaAt, takesLonger }: { etaAt: string | null; takesLonger: boolean }): string {
-  if (takesLonger) return etaWords(TAKES_LONGER, localTime).text;
-  return etaAt === null ? 'no estimate yet' : `done about ${localTime(etaAt)}`;
+/** `done about <time>` while the run's estimate has time left; the words of etaText once it takes longer than usual or is past its end. */
+function doneAbout({ etaAt, takesLonger }: { etaAt: string | null; takesLonger: boolean }, now: number): string {
+  if (etaAt === null && !takesLonger) return 'no estimate yet';
+  const eta: RunEta = takesLonger || etaAt === null ? TAKES_LONGER : { leftMs: Date.parse(etaAt) - now, doneAt: etaAt };
+  const words = etaText(eta, now);
+  return words.leftMs === null || etaAt === null ? words.text : `done about ${localTime(etaAt)}`;
 }
 
 function Money({ usd }: { usd: number }): ReactElement {
@@ -25,6 +31,7 @@ function Money({ usd }: { usd: number }): ReactElement {
 /** One top-level run that works now; an epic lists its tasks and its own spend. */
 export function RunCard({ run }: { run: OverviewRun }): ReactElement {
   const phone = usePhone();
+  const now = useNow();
   return (
     <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1, minWidth: 0 }}>
       <Box
@@ -38,7 +45,7 @@ export function RunCard({ run }: { run: OverviewRun }): ReactElement {
         {`${run.key} · ${run.kind === 'epic' ? `Epic · ${run.taskCount} tasks` : 'Task'}`}
       </Typography>
       <Typography variant="body2" sx={{ color: 'info.main' }}>
-        {`Started ${when(run.startedAt)} · ${doneAbout(run)}`}
+        {`Started ${when(run.startedAt)} · ${doneAbout(run, now)}`}
       </Typography>
       <Typography variant="body2">
         {'Spent so far '}
@@ -50,7 +57,7 @@ export function RunCard({ run }: { run: OverviewRun }): ReactElement {
             <Typography key={task.key} component="li" variant="body2" sx={{ overflowWrap: 'anywhere' }}>
               {`${task.title} · ${task.doing} · `}
               <Money usd={task.usd} />
-              {` · ${doneAbout(task)}`}
+              {` · ${doneAbout(task, now)}`}
             </Typography>
           ))}
           <Typography component="li" variant="body2" color="text.secondary">

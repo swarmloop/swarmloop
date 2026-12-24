@@ -393,18 +393,36 @@ describe('ReadinessService', () => {
     expect(infoCalls()).toBe(1);
 
     // The refresh ends with the time it stamps the report with, after its real file and socket checks: wait for that, not for a number of turns.
-    const stamped = new Promise<void>((done) => {
-      const iso = clock.iso.bind(clock);
-      jest.spyOn(clock, 'iso').mockImplementation(() => {
-        done();
-        return iso();
+    const iso = clock.iso.bind(clock);
+    const nextStamp = (): Promise<void> =>
+      new Promise<void>((done) => {
+        jest.spyOn(clock, 'iso').mockImplementation(() => {
+          done();
+          return iso();
+        });
       });
-    });
+    const stamped = nextStamp();
     release.splice(0).forEach((done) => done());
     await stamped;
     await new Promise((flushed) => setImmediate(flushed));
     expect(infoCalls()).toBe(1);
-    expect((await service.report()).checkedAt).toBe(clock.iso());
+    const unchanged = await service.report();
+    expect(unchanged).toBe(first);
+    expect(unchanged.changedAt).toBe(first.changedAt);
+    expect(unchanged.changedAt).not.toBe(clock.iso());
+
+    docker.mockReset();
+    docker.mockImplementation((args: string[]) =>
+      args[0] === 'info' ? Promise.reject(new Error('no docker')) : Promise.resolve(''),
+    );
+    clock.advance(61_000);
+    const changedStamp = nextStamp();
+    await service.report();
+    await changedStamp;
+    await new Promise((flushed) => setImmediate(flushed));
+    const changed = await service.report();
+    expect(changed.changedAt).toBe(clock.iso());
+    expect(changed.items.find((each) => each.id === 'docker')?.status).toBe('fail');
   });
 
   it('answers within a second with no items when a check hangs', async () => {
@@ -417,7 +435,7 @@ describe('ReadinessService', () => {
       );
       const answer = service.report();
       await jest.advanceTimersByTimeAsync(1000);
-      expect(await answer).toMatchObject({ items: [], checkedAt: null });
+      expect(await answer).toMatchObject({ items: [], changedAt: null });
       releases.forEach((release) => release());
     } finally {
       jest.useRealTimers();
@@ -495,7 +513,7 @@ describe('ReadinessService', () => {
     beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }));
     afterEach(() => jest.useRealTimers());
 
-    it('sends after a minute only the item that the rebuild changed, with the time it was built', async () => {
+    it('sends after a minute only the item that the rebuild changed, with the time the result changed', async () => {
       const watches = new LiveWatches();
       const sent: { part: ReadinessPart }[] = [];
       let wake: (() => void) | null = null;
@@ -527,7 +545,7 @@ describe('ReadinessService', () => {
           removed: [],
           order: (sent[0].part.items as { items: ReadinessItem[] }).items.map((each) => each.id),
         },
-        checkedAt: clock.iso(),
+        changedAt: clock.iso(),
       });
       service.onModuleDestroy();
     });
@@ -607,6 +625,23 @@ describe('ReadinessService', () => {
           expect(await credentialOf(service, 'alice')).toMatchObject({ status: 'ok' });
         }));
     });
+
+    it("moves a person's time when their own credential changes, for every later read, and no one else's", () =>
+      withPerson(CLAUDE, async (service, store) => {
+        const first = await service.report('alice');
+        await service.report('bob');
+        clock.advance(30_000);
+        const claude = fakeConnection({ id: 'claude', fields: ['ANTHROPIC_API_KEY'] });
+        await store.store(claude, 'alice', { ANTHROPIC_API_KEY: 'sk-ant-alice-1234' }, null);
+
+        const changed = await service.report('alice');
+        expect(changed.changedAt).toBe(clock.iso());
+        expect(changed.changedAt).not.toBe(first.changedAt);
+
+        clock.advance(10_000);
+        expect((await service.report('alice')).changedAt).toBe(changed.changedAt);
+        expect((await service.report('bob')).changedAt).toBe(first.changedAt);
+      }));
 
     it('tells a person with no connection which runtime is missing, and keeps env views env-only', () =>
       withPerson(CLAUDE, async (service, store) => {

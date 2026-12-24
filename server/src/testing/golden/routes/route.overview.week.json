@@ -129,7 +129,7 @@
     "more": 0,
     "runs": [
       {
-        "etaAt": "2026-01-01T00:45:42.857Z",
+        "etaAt": null,
         "key": "PROJ-802",
         "kind": "task",
         "ownUsd": 0,
@@ -141,7 +141,7 @@
         "usd": 0.42
       },
       {
-        "etaAt": "2026-01-01T02:45:42.857Z",
+        "etaAt": null,
         "key": "PROJ-810",
         "kind": "epic",
         "ownUsd": 0,
@@ -151,7 +151,7 @@
         "tasks": [
           {
             "doing": "Working",
-            "etaAt": "2026-01-01T01:20:00.000Z",
+            "etaAt": null,
             "key": "PROJ-810-b",
             "takesLonger": false,
             "title": "PROJ-810-b",
@@ -159,7 +159,7 @@
           },
           {
             "doing": "Implementing",
-            "etaAt": "2026-01-01T00:45:42.857Z",
+            "etaAt": null,
             "key": "PROJ-810-a",
             "takesLonger": false,
             "title": "PROJ-810-a",

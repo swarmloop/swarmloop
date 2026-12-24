@@ -11,7 +11,7 @@ import { codeHostAdapters } from '../integrations/code-host/adapters';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { ReadinessModelCredential } from './model-credential';
 import { ReadinessPaths } from './paths';
-import { ReadinessWatch } from './watch';
+import { changedIds, ReadinessWatch } from './watch';
 import { probePort } from './port-probe';
 import { ReadinessStalls } from './stalls';
 import { ReadinessBacklogPass } from './backlog-pass';
@@ -41,6 +41,8 @@ export class ReadinessService implements OnModuleDestroy {
   private readonly logger = new Logger(ReadinessService.name);
   private cached: { report: ReadinessView; at: number } | null = null;
   private building: Promise<ReadinessView> | null = null;
+  /** What each person's own model credential last said, and when it last moved; the shared report keeps no time for it. */
+  private readonly ownResults = new Map<string, { result: string; changedAt: string | null }>();
   private readonly watch: ReadinessWatch;
 
   constructor(
@@ -72,13 +74,22 @@ export class ReadinessService implements OnModuleDestroy {
   async report(login: string | null = null): Promise<ReadinessView> {
     const report = await this.envReport();
     const own = login ? await this.person?.outcome(login) : undefined;
-    if (!own || !report.items.some((item) => item.id === 'model-credential')) {
+    if (!login || !own || !report.items.some((item) => item.id === 'model-credential')) {
       return report;
     }
     return {
-      ...report,
+      changedAt: this.changedAtFor(login, own, report.changedAt),
       items: report.items.map((item) => (item.id === 'model-credential' ? { id: item.id, ...own } : item)),
     };
+  }
+
+  /** When this person's result last changed: the later of the report's time and the time their own model credential last moved. */
+  private changedAtFor(login: string, own: Outcome, shared: string | null): string | null {
+    const result = JSON.stringify(own);
+    const held = this.ownResults.get(login);
+    const at = held && held.result !== result ? this.clock.iso() : (held?.changedAt ?? null);
+    this.ownResults.set(login, { result, changedAt: at });
+    return at !== null && (shared === null || at > shared) ? at : shared;
   }
 
   private async envReport(): Promise<ReadinessView> {
@@ -91,15 +102,16 @@ export class ReadinessService implements OnModuleDestroy {
     try {
       return await withinWait(this.refresh(), FIRST_WAIT_MS);
     } catch {
-      return { items: [], checkedAt: null };
+      return { items: [], changedAt: null };
     }
   }
 
-  /** One build at a time, shared by every caller; it fills the cache when it ends. */
+  /** One build at a time, shared by every caller; it fills the cache when it ends. A build that finds nothing new keeps the report and its time. */
   private refresh(): Promise<ReadinessView> {
     this.building ??= this.build()
-      .then((report) => {
+      .then((built) => {
         const before = this.cached?.report ?? null;
+        const report = before && changedIds(before, built).length === 0 ? before : built;
         this.cached = { report, at: this.clock.now() };
         this.watch.rebuilt(before, report);
         return report;
@@ -139,7 +151,7 @@ export class ReadinessService implements OnModuleDestroy {
       }),
     );
     const stalls = await this.stallItem();
-    return { items: stalls ? [...items, stalls] : items, checkedAt: this.clock.iso() };
+    return { items: stalls ? [...items, stalls] : items, changedAt: this.clock.iso() };
   }
 
   private async stallItem(): Promise<ReadinessItem | null> {

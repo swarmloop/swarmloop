@@ -45,9 +45,9 @@ function linkText(link: string): string {
   return LINK_TEXTS.find(([prefix]) => link.startsWith(prefix))?.[1] ?? 'Open';
 }
 
-/** The age of a report in words: `30 s`, `4 min` or `2 h`. */
-function ageWords(checkedAt: string, now: number): string {
-  const seconds = Math.max(0, Math.round((now - Date.parse(checkedAt)) / 1000));
+/** The time since the result last changed, in words: `30 s`, `4 min` or `2 h`. */
+function ageWords(changedAt: string, now: number): string {
+  const seconds = Math.max(0, Math.round((now - Date.parse(changedAt)) / 1000));
   if (seconds < 60) {
     return `${seconds} s`;
   }
@@ -86,7 +86,7 @@ function PanelLoading(): ReactElement {
 
 /** What a run needs, at a glance: one tile per check. An item that is not ok also says what to do. */
 export function ReadinessPanel(): ReactElement {
-  const { items, error, loading, refreshFailed, checkedAt } = useReadiness();
+  const { items, error, loading, refreshFailed, changedAt } = useReadiness();
   const now = useNow();
   const phone = usePhone();
   if (error) {
@@ -119,13 +119,13 @@ export function ReadinessPanel(): ReactElement {
         <Typography variant="body2" color="text.secondary">
           {items.length - problems.length} of {items.length} checks pass
         </Typography>
-        {checkedAt ? (
+        {changedAt ? (
           <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>
-            checked {ageWords(checkedAt, now)} ago
+            unchanged for {ageWords(changedAt, now)}
           </Typography>
         ) : null}
         {refreshFailed ? (
-          <Typography variant="caption" color="text.secondary" sx={checkedAt ? undefined : { ml: 'auto' }}>
+          <Typography variant="caption" color="text.secondary" sx={changedAt ? undefined : { ml: 'auto' }}>
             could not refresh, retrying
           </Typography>
         ) : null}
