@@ -140,6 +140,31 @@ describe('StopHolder', () => {
       expect((await h.chats.read('epic-1')).entries).toEqual([]);
     }));
 
+  it('writes no stop for a run that went on between the read and the hold', () =>
+    withHarness(async (h) => {
+      await h.addRun('epic-1');
+      await partOf(h, 'part-1', 'epic-1');
+      await h.endRun('part-1', 'failed', 'review', 'stopped', refused);
+      const stale = await runOf(h, 'part-1');
+      await h.moveRun('part-1', { status: 'running', currentStep: 'review' });
+
+      await holderOf(h).hold(stale);
+
+      expect((await h.chats.read('epic-1')).entries).toEqual([]);
+    }));
+
+  it('writes no stop for a run that was deleted', () =>
+    withHarness(async (h) => {
+      await h.addRun('free-1');
+      await h.endRun('free-1', 'failed', 'implement', 'stopped', refused);
+      const { id } = await runOf(h, 'free-1');
+      await h.runs.remove(await runOf(h, 'free-1'));
+
+      await holderOf(h).hold({ id });
+
+      expect((await h.chats.read('free-1')).entries).toEqual([]);
+    }));
+
   it('writes the stop once per visit, and reads no facts for a visit already held', () =>
     withHarness(async (h) => {
       await h.addRun('epic-1');

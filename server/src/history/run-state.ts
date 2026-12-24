@@ -161,7 +161,7 @@ function deriveState(run: StateRow, facts: StateFacts = {}): DerivedState {
   return { state, reason, outcome: state === 'done' ? outcome : null };
 }
 
-type StoredRow = StateRow & Partial<Pick<RunEntity, 'state'>>;
+export type StoredRow = StateRow & Partial<Pick<RunEntity, 'state'>>;
 
 /** The view of the run as its row stores it. A row with no state waits on a person with no reason. */
 export function storedState(run: StoredRow): DerivedState {

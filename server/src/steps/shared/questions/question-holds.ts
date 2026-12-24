@@ -10,6 +10,9 @@ import { ARTIFACTS } from '../../contract/artifacts';
 import { OPEN_ITEM_KINDS, openItems } from './open-items';
 import type { PassedOn } from './question-parts';
 
+/** The columns of a run the questions it holds are read by. */
+type HeldRun = Pick<RunEntity, 'id' | 'key' | 'currentStep' | 'parentRunId' | 'epicAt'>;
+
 /** What the open items of a run say about its state. */
 type HoldFacts = { needsAnswers: boolean; asksPlanner: boolean };
 
@@ -27,15 +30,15 @@ export class QuestionHolds {
   ) {}
 
   /** True when the run, or a run above it, is the run of a task of a backlog. */
-  async ofBacklog(run: RunEntity): Promise<boolean> {
-    for (let at: RunEntity | null = run; at; at = await this.parentOf(at)) {
+  async ofBacklog(run: HeldRun): Promise<boolean> {
+    for (let at: HeldRun | null = run; at; at = await this.parentOf(at)) {
       if (await this.backlogs.findTaskByRunKey(at.key)) return true;
     }
     return false;
   }
 
   /** The items with the holder of each question: the planner's while it has not passed it on, else the planner's line. */
-  async mark(run: RunEntity, items: FlowItem[], documents: DocumentEntity[]): Promise<FlowItem[]> {
+  async mark(run: HeldRun, items: FlowItem[], documents: DocumentEntity[]): Promise<FlowItem[]> {
     const backlog = items.some((item) => item.kind === 'question') && (await this.ofBacklog(run));
     return markHolders(items, documents, backlog);
   }
@@ -54,13 +57,13 @@ export class QuestionHolds {
   }
 
   /** The open questions the backlog's planner holds on the run. */
-  async held(run: RunEntity): Promise<FlowItem[]> {
+  async held(run: HeldRun): Promise<FlowItem[]> {
     const documents = await this.documents.latestDocuments([run.id], [...OPEN_ITEM_KINDS]);
     const items = await this.mark(run, openItems(run, documents, []), documents);
     return items.filter((item) => item.holder === 'planner');
   }
 
-  private async parentOf(run: RunEntity): Promise<RunEntity | null> {
+  private async parentOf(run: Pick<RunEntity, 'parentRunId'>): Promise<RunEntity | null> {
     return typeof run.parentRunId === 'number' ? this.runs.findById(run.parentRunId) : null;
   }
 }

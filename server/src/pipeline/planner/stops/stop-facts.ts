@@ -4,7 +4,7 @@ import { AppConfig } from '../../../config/env/env';
 import type { RunEntity } from '../../../history/entities';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { root } from '../../../history/files/run-paths';
-import { storedState } from '../../../history/run-state';
+import { storedState, type StoredRow } from '../../../history/run-state';
 import { headsOf } from '../../../steps/shared/visits/visit-input';
 import { RunFacts } from '../../backlog/planner/facts/run-facts';
 import { LOG_LINES, tail } from '../../backlog/planner/facts/log-tail';
@@ -14,7 +14,7 @@ import { LOG_LINES, tail } from '../../backlog/planner/facts/log-tail';
  * end time of a failed run, and `none` when the run has none. Each wait, Stop and end is stamped once when the run enters
  * it, so a repeated write of the same event keeps the stamp.
  */
-export function stopEventOf(run: RunEntity): string {
+export function stopEventOf(run: StoredRow & Pick<RunEntity, 'endedAt'>): string {
   const { state, reason } = storedState(run);
   const since = state === 'waiting' || state === 'stopped' ? reason?.since : undefined;
   return since ?? run.endedAt ?? 'none';
@@ -37,6 +37,9 @@ export interface StopFactsOf {
   endHeads: string;
 }
 
+/** The columns of a run its stop facts read. */
+type StopFactsRun = StoredRow & Pick<RunEntity, 'key' | 'currentStep' | 'targetPath'>;
+
 @Injectable()
 export class StopFacts {
   constructor(
@@ -45,7 +48,7 @@ export class StopFacts {
     private readonly runFacts: RunFacts,
   ) {}
 
-  async of(run: RunEntity): Promise<StopFactsOf> {
+  async of(run: StopFactsRun): Promise<StopFactsOf> {
     const { reason } = storedState(run);
     const worktrees = join(root(this.config), 'worktrees', run.key);
     // A run with no work trees yet has no heads; that is an end with no tree, not a failure of the tick.
@@ -67,7 +70,7 @@ export class StopFacts {
   }
 
   /** The end of the run's failed step's log: its error, then each failed check command and each failed CI job, cut to its last lines. Empty when the step left no text. */
-  private async endLog(run: RunEntity): Promise<string> {
+  private async endLog(run: Pick<RunEntity, 'key' | 'currentStep'>): Promise<string> {
     const texts = await this.runFacts.of(run.key);
     if (!texts) return '';
     const blocks = [texts.error ?? '', ...[...texts.checks, ...texts.ci].map(({ label, text }) => `${label}\n${text}`)];
