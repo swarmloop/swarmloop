@@ -1,10 +1,25 @@
 import { mkdirSync, mkdtempSync, renameSync, symlinkSync, writeFileSync } from 'fs';
+import { mkdir, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { monitorEventLoopDelay } from 'perf_hooks';
+import { Worker } from 'worker_threads';
+import { threadScriptFromSource } from '../thread-source.spec-helpers';
+import type { HandOverRequest } from './hand-over-thread';
+import { walkTree } from './hand-over-walk';
 import { handToSandbox, SandboxOwnership } from './owner';
 
 describe('handToSandbox', () => {
   const own = process.getuid?.() ?? 0;
+
+  /** The hand-over thread from its source; the specs run as a user that cannot give a file away, so its lchown does nothing. */
+  function startFromSource(request: HandOverRequest): Worker {
+    const script = "require('fs/promises').lchown = async () => undefined;\n";
+    return new Worker(script + threadScriptFromSource(__dirname, 'hand-over-thread.ts'), {
+      eval: true,
+      workerData: request,
+    });
+  }
 
   function tree(): string {
     const root = mkdtempSync(join(tmpdir(), 'swarmloop-owner-'));
@@ -16,21 +31,18 @@ describe('handToSandbox', () => {
     return root;
   }
 
-  it('hands over every entry the uid does not own, and only those', async () => {
+  it('gives the same entries through the thread as walkTree', async () => {
     const root = tree();
-    const calls: [string, number, number][] = [];
-    const handed = await handToSandbox(root, own + 1, async (path, uid, gid) => {
-      calls.push([path, uid, gid]);
-    });
-    expect(handed.sort()).toEqual([root, join(root, 'link'), join(root, 'sub'), join(root, 'sub', 'file.txt')].sort());
-    expect(calls.every(([, uid, gid]) => uid === own + 1 && gid === own + 1)).toBe(true);
-    await expect(handToSandbox(root, own, async () => undefined)).resolves.toEqual([]);
+    const handed = await handToSandbox(root, own + 1, startFromSource);
+    const walked = await walkTree(root, own + 1, async () => undefined);
+    expect(handed.sort()).toEqual(walked.sort());
+    expect(handed).toContain(join(root, 'link'));
+    expect(handed.some((path) => path.endsWith('secret'))).toBe(false);
   });
 
-  it('does not follow a symlink into the folder it points to', async () => {
+  it('rejects with the error for a missing root', async () => {
     const root = tree();
-    const handed = await handToSandbox(root, own + 1, async () => undefined);
-    expect(handed.some((path) => path.endsWith('secret'))).toBe(false);
+    await expect(handToSandbox(join(root, 'missing'), own + 1, startFromSource)).rejects.toThrow('ENOENT');
   });
 
   it('reuses a hand-over across parallel launches until Git changes or the uid changes', async () => {
@@ -39,7 +51,7 @@ describe('handToSandbox', () => {
     mkdirSync(gitDir);
     writeFileSync(join(root, '.git'), `gitdir: ${gitDir}\n`);
     writeFileSync(join(gitDir, 'index'), 'old');
-    const owner = new SandboxOwnership((path, uid) => handToSandbox(path, uid, async () => undefined));
+    const owner = new SandboxOwnership((path, uid) => handToSandbox(path, uid, startFromSource));
     const mounts = [{ hostPath: root, containerPath: '/work', volume: 'worktrees', volumeSubpath: 'run/repo' }];
     const [first, second] = await Promise.all([owner.prepare(mounts, own + 1), owner.prepare(mounts, own + 1)]);
     expect(first).toContain(join(root, 'sub', 'file.txt'));
@@ -51,5 +63,36 @@ describe('handToSandbox', () => {
     renameSync(join(gitDir, 'new-index'), join(gitDir, 'index'));
     await expect(owner.prepare(mounts, own + 1)).resolves.toContain(join(root, 'sub', 'file.txt'));
     await expect(owner.prepare(mounts, own + 2)).resolves.toContain(join(root, 'sub', 'file.txt'));
+  });
+
+  describe('a tree of 100,000 entries', () => {
+    const entries = 100_000;
+    const folders = 399;
+    let bigRoot = '';
+
+    beforeAll(async () => {
+      // The thread's script is compiled here, so the timing below measures the hand-over and not the compile.
+      threadScriptFromSource(__dirname, 'hand-over-thread.ts');
+      bigRoot = mkdtempSync(join(tmpdir(), 'swarmloop-big-'));
+      const files = entries - 1 - folders;
+      for (let folder = 0; folder < folders; folder++) {
+        const dir = join(bigRoot, `folder-${folder}`);
+        await mkdir(dir);
+        const count = Math.floor(files / folders) + (folder < files % folders ? 1 : 0);
+        await Promise.all(Array.from({ length: count }, (_, file) => writeFile(join(dir, `file-${file}`), '')));
+      }
+    });
+
+    afterAll(async () => {
+      await rm(bigRoot, { recursive: true, force: true });
+    });
+
+    it('keeps the main loop on time while 100,000 entries are handed over', async () => {
+      const delay = monitorEventLoopDelay({ resolution: 10 });
+      delay.enable();
+      const handed = await handToSandbox(bigRoot, own + 1, startFromSource).finally(() => delay.disable());
+      expect(handed).toHaveLength(entries);
+      expect(delay.max / 1e6).toBeLessThan(100);
+    });
   });
 });
