@@ -3,7 +3,7 @@ import type { EventRepository } from '../../../history/documents/event.repositor
 import type { StepResult } from '../../contract/step-contract';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { stopRoute } from '../../contract/route';
-import type { CodeHost, PipelineRef } from '../../../integrations/code-host/code-host';
+import type { CodeHost, PipelineDiagnosis, PipelineRef } from '../../../integrations/code-host/code-host';
 import type { RunRebase } from '../../run-rebase';
 import type { StepContext } from '../../step-core';
 import { git } from '../../../git/git';
@@ -13,6 +13,21 @@ import { originProject, type Seen, type StoredOrigins } from '../report/report';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { moveOnConflict } from '../../shared/base-moves/conflict-move';
 import { waitForCi } from './not-started';
+
+/** Asks the host why for each record whose seen project shows no run, one after another. */
+export async function diagnoseMissing(
+  host: CodeHost,
+  records: PipelineRef[],
+  seen: Seen[],
+): Promise<{ ref: PipelineRef; diagnosis: PipelineDiagnosis }[]> {
+  const causes: { ref: PipelineRef; diagnosis: PipelineDiagnosis }[] = [];
+  for (const ref of records.filter((ref) =>
+    seen.some((item) => item.project === ref.project && item.runs.length === 0),
+  )) {
+    causes.push({ ref, diagnosis: await host.diagnoseMissingPipeline(ref) });
+  }
+  return causes;
+}
 
 /** Only the trigger is automatic. Rebase itself is the action used by the API button. */
 export async function missingPipeline(input: {
@@ -38,11 +53,8 @@ export async function missingPipeline(input: {
   const conflictReasons: string[] = [];
   const unexplained: PipelineRef[] = [];
   let closed = false;
-  for (const ref of records.filter((ref) =>
-    seen.some((item) => item.project === ref.project && item.runs.length === 0),
-  )) {
+  for (const { ref, diagnosis } of await diagnoseMissing(host, records, seen)) {
     notes.push(`project: ${ref.project}`, `ref: ${ref.ref}`, `sha: ${ref.sha ?? 'unknown'}`);
-    const diagnosis = await host.diagnoseMissingPipeline(ref);
     if (!diagnosis.code) unexplained.push(ref);
     if (diagnosis.reason) notes.push(diagnosis.reason);
     if (diagnosis.code === 'merge-conflict') {
@@ -51,10 +63,13 @@ export async function missingPipeline(input: {
     }
     if (diagnosis.code === 'closed') closed = true;
   }
-  const end = (outcome: 'failed' | 'waiting', detail?: string, code: string = ERROR_CODES.CI_NOT_RUN): StepResult => {
+  const end = (outcome: 'failed' | 'waiting', detail?: string): StepResult => {
     const line = `${ctx.opened.startedAt} ${[...notes, detail].filter(Boolean).join('\n')}`;
     return {
-      route: outcome === 'waiting' ? stopRoute(code, line) : { to: 'fail', error: { code: outcome, message: line } },
+      route:
+        outcome === 'waiting'
+          ? stopRoute(ERROR_CODES.CI_NOT_RUN, line)
+          : { to: 'fail', error: { code: outcome, message: line } },
       summary: line,
       outputs: [],
       visit: { status: outcome },
