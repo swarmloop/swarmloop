@@ -16,16 +16,9 @@ import type { LoopEventEntity } from '../../../history/entities';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
 import { newestFrom } from '../../../contract/reasons/newest-return';
 import { shortLine } from '../../../contract/reasons/short-text';
-import {
-  chipStatus,
-  chipAttempts,
-  reportChip,
-  reviewPreparing,
-  reviewSeen,
-  reviewerRound,
-  type LaunchCounts,
-} from './chips';
-import type { ReviewReads } from './review-launch';
+import { chipStatus, chipAttempts, reportChip, reviewPreparing, reviewerRound, type LaunchCounts } from './chips';
+import type { FlowReads } from './review-launch';
+import { knownAttempts } from '../../../history/visits/visit.repository';
 import type { OpenReviewRound } from '../../../steps/shared/review-rounds/open-review-rounds';
 import { awaitsRelaunch } from '../../../pipeline/relaunch';
 import { lastOutcome } from './last-outcome';
@@ -90,7 +83,7 @@ export async function phases(
   run: RunEntity,
   stats: StepStatEntity[],
   documents: DocumentEntity[],
-  reads: ReviewReads,
+  reads: FlowReads,
   loops: LoopEventEntity[] = [],
   open?: OpenReviewRound,
   rows: CheckCommandView[] = [],
@@ -111,14 +104,13 @@ export async function phases(
     const edge = newestFrom(edges, pipelineStepOf(name));
     return edge?.words ? `${edge.words}${edge.counter === REBASE_COUNTER ? '' : ' → implement'}` : undefined;
   };
+  // A run shows the reviewers it was reviewed by: the retired five for an old run, the three for any other and for
+  // an old run whose new round is open.
+  const reviewers = storedReviewers(documents, open?.reviewers).map((reviewer) => `code-review-${reviewer}`);
+  const launched = await reads.events.launchedSteps(run.id, reviewers, knownAttempts(run.activeAttempt, stats));
   return Promise.all(
     PHASES.map(async (phase) => {
-      // A run shows the reviewers it was reviewed by: the retired five for an old run, the three for any other and for
-      // an old run whose new round is open.
-      const names =
-        phase.phase === 'code-review'
-          ? storedReviewers(documents, open?.reviewers).map((reviewer) => `code-review-${reviewer}`)
-          : phase.steps;
+      const names = phase.phase === 'code-review' ? reviewers : phase.steps;
       const steps = await Promise.all(
         names.map(async (name) => {
           const parent = pipelineStepOf(name);
@@ -127,7 +119,7 @@ export async function phases(
           const round = isReviewStep(name)
             ? await reviewerRound(name, run, stats, documents, reads, preparing, open)
             : null;
-          const seen = isReviewStep(name) && !own && !round ? await reviewSeen(reads, run, name, stats) : undefined;
+          const seen = isReviewStep(name) && !own && !round ? { started: launched.has(name) } : undefined;
           const chip = chipStatus(name, run, stat, documents, round, seen, relaunch);
           const status = isReviewStep(name) ? reviewChip(chip, latestStats.get(parent), relaunch) : chip;
           const before = status === 'again' ? chipStatus(name, run, stat, documents, round, seen) : status;

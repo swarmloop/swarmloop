@@ -8,14 +8,15 @@ export interface ReviewReads {
   calls: Pick<AgentCallRepository, 'rowsOfAttemptStep'>;
 }
 
-/** Where a reviewer or the report stands in the attempt that runs now: its launch events, and whether a call row was admitted. */
-export interface ReviewLaunch {
+/** What the flow reads of every reviewer at once: the launch of one step, and which reviewers launched in any known attempt. */
+export type FlowReads = ReviewReads & { events: Pick<StepEventLog, 'launchState' | 'launchedSteps'> };
+
+/** Where a reviewer or the report stands in the attempt that runs now: its launch events. */
+interface ReviewLaunch {
   state: LaunchState;
-  /** A call row exists for the attempt, and no launch has been stored yet. */
-  admitted: boolean;
 }
 
-/** The launch of `step` in `attempt` (the run's active one by default), from stored events and call rows. */
+/** The launch of `step` in `attempt` (the run's active one by default), from its stored events. */
 export async function reviewLaunch(
   reads: ReviewReads,
   run: RunEntity,
@@ -23,8 +24,15 @@ export async function reviewLaunch(
   attempt: string | null = run.activeAttempt,
 ): Promise<ReviewLaunch> {
   if (attempt === null) {
-    return { state: 'none', admitted: false };
+    return { state: 'none' };
   }
-  const state = await reads.events.launchState(run.id, step, attempt);
-  return { state, admitted: state === 'none' && (await reads.calls.rowsOfAttemptStep(attempt, step)).length > 0 };
+  return { state: await reads.events.launchState(run.id, step, attempt) };
+}
+
+/** True when a call row exists for the run's active attempt and `step`: the agent was admitted, and its launch may not be stored yet. */
+export async function reviewAdmitted(reads: ReviewReads, run: RunEntity, step: string): Promise<boolean> {
+  if (run.activeAttempt === null) {
+    return false;
+  }
+  return (await reads.calls.rowsOfAttemptStep(run.activeAttempt, step)).length > 0;
 }
