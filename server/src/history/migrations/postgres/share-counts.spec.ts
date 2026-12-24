@@ -107,4 +107,53 @@ describe('ShareCounts1801500000000', () => {
       await db.close();
     }
   });
+
+  it('leaves out of the fill a turn and a visit whose time is no time, as the fill of the kept figures does', async () => {
+    const db = await plannerDatabase();
+    try {
+      const data = db.app.get(DataSource);
+      const saved = await data.getRepository(RunEntity).save({
+        key: 'odd',
+        status: 'running',
+        currentStep: 'implement',
+        runtime: 'claude',
+        codeHost: '',
+        createdAt: AT,
+        updatedAt: AT,
+      } as Partial<RunEntity> as RunEntity);
+      await data.transaction((manager) =>
+        insertVisit(
+          tablesOf(manager),
+          db.app.get(AgentCallRepository),
+          saved,
+          { ...repositoryVisit(), document: null, durationMs: 10 },
+          null,
+        ),
+      );
+      await data.query(`UPDATE step_stats SET finished_at = 'not a time'`);
+      const backlogId = await db.addBacklog();
+      await db.chat.saveTurn({
+        backlogId,
+        turnKey: 'odd',
+        status: 'done',
+        reason: '',
+        nextTryAt: null,
+        createdAt: 'not a time',
+        usd: 1,
+        model: 'm1',
+      });
+      await data.query(`UPDATE backlog_turns SET finished_at = NULL`);
+
+      const runner = data.createQueryRunner();
+      await new ShareCounts1801500000000().up(runner);
+      await runner.release();
+
+      const [{ n }] = await data.query<{ n: string }[]>(
+        `SELECT COUNT(*) AS n FROM figure_quarters WHERE agent_visits > 0 OR (step = 'Backlog planner' AND visits > 0)`,
+      );
+      expect(Number(n)).toBe(0);
+    } finally {
+      await db.close();
+    }
+  });
 });

@@ -46,6 +46,8 @@ async function plannerVisits(manager: EntityManager): Promise<Map<string, { spli
       { after, limit: PAGE },
     );
     for (const turn of turns) {
+      // A turn with no readable time has no quarter row, as the one-time fill of the kept figures leaves it out.
+      if (Number.isNaN(Date.parse(turn.at))) continue;
       const split = { ...turn, at: quarterOf(turn.at) };
       const key = JSON.stringify([
         split.at,
@@ -78,10 +80,14 @@ async function fillAgentWork(manager: EntityManager): Promise<void> {
               top.backlog_id AS backlog_id, top.milestone_id AS milestone_id, step.step AS step,
               COALESCE(NULLIF(step.runtime, ''), run.runtime) AS runtime, COALESCE(step.model, '') AS model,
               COALESCE(step.effort, '') AS effort, COUNT(*) AS visits, SUM(step.duration_ms) AS ms
-       FROM (SELECT stat.*, stat.finished_at::timestamptz AT TIME ZONE 'UTC' AS at FROM step_stats stat) step
+       FROM (
+         SELECT stat.*, CASE WHEN stat.finished_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}'
+                             THEN stat.finished_at::timestamptz AT TIME ZONE 'UTC' END AS at
+         FROM step_stats stat
+       ) step
          JOIN runs run ON run.id = step.run_id
          JOIN runs top ON top.id = COALESCE(run.parent_run_id, run.id)
-       WHERE step.model IS NOT NULL OR step.tokens_in > 0 OR step.usd > 0
+       WHERE step.at IS NOT NULL AND (step.model IS NOT NULL OR step.tokens_in > 0 OR step.usd > 0)
        GROUP BY 1, 2, 3, 4, 5, 6, 7
      ) work
      WHERE quarter.at = work.at AND quarter.backlog_id IS NOT DISTINCT FROM work.backlog_id
