@@ -1,6 +1,6 @@
 import type { Requirement } from '../../../contract/documents/requirement-list';
 import { hasStarted, type Subtask } from '../../../contract/steps/subtask';
-import type { StarterAnswerResult } from '../../../agent-result/definitions/starter/answer';
+import type { StarterAnswerResult, TaskChange } from '../../../agent-result/definitions/starter/answer';
 import { planItemsFromTasks, withAddedTasks, withDecisions } from '../../plan/tasks';
 import { withDecision } from '../../shared/visits/handoff';
 import type { Need } from '../../shared/subtasks/needs';
@@ -48,17 +48,32 @@ export function decisionErrors(answer: StarterAnswerResult, mayAct: boolean): st
   ];
 }
 
-/** The refusals of the changes and drops: a task that does not exist or has started, and a change with no reason. */
+/** True when a change gives the task a file and takes nothing from it: only its files, with every current file kept. */
+function addsFilesOnly(task: Subtask, change: TaskChange): boolean {
+  const kept = (change.files ?? []).map((file) => file.trim());
+  return (
+    Object.keys(change).every((field) => ['id', 'reason', 'files'].includes(field)) &&
+    task.files.every((file) => kept.includes(file.trim())) &&
+    kept.some((file) => !task.files.some((current) => current.trim() === file))
+  );
+}
+
+/**
+ * The refusals of the changes and drops: a task that does not exist, a task that has started (it may only gain
+ * files, with changeTask) and a change with no reason.
+ */
 function changeErrors(tasks: Subtask[], answer: StarterAnswerResult): string[] {
   const changes = [
-    ...(answer.changeTask ?? []).map(({ id, reason }) => ({ id, reason, verb: 'changeTask' })),
-    ...(answer.dropTask ?? []).map(({ id, reason }) => ({ id, reason, verb: 'dropTask' })),
+    ...(answer.changeTask ?? []).map((change) => ({ ...change, gain: change, verb: 'changeTask' })),
+    ...(answer.dropTask ?? []).map(({ id, reason }) => ({ gain: null, verb: 'dropTask', id, reason })),
   ];
-  return changes.flatMap(({ id, reason, verb }) => {
+  return changes.flatMap(({ gain, verb, id, reason }) => {
     const task = tasks.find((item) => item.id === id);
     if (!task) return [`${verb}: no task has the id ${id}`];
-    if (hasStarted(task)) {
-      return [`${id} has started: changeTask and dropTask only for tasks that have not started`];
+    if (hasStarted(task) && !(gain && addsFilesOnly(task, gain))) {
+      return [
+        `${id} has started: changeTask may only add files to it, and dropTask is only for tasks that have not started`,
+      ];
     }
     return reason.trim() ? [] : [`${verb} ${id}: say why`];
   });
@@ -84,7 +99,7 @@ function changedTasks(tasks: Subtask[], answer: StarterAnswerResult): { tasks: S
 
 /**
  * What an answer of the planner does to the parent: its decision goes into the contract with its time, tasks are
- * added at the end, tasks that have not started are changed or dropped, and `waitFor` names the tasks the asker waits
+ * added at the end, tasks that have not started are changed or dropped (a started task may only gain files), and `waitFor` names the tasks the asker waits
  * for. `source` says who asked for the tasks that are added. Every change is checked as the planner's own plan is. With any refusal nothing but the decision is applied.
  */
 export function applyStarterAnswer(

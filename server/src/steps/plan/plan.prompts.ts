@@ -97,8 +97,9 @@ export const STARTER_ACTIONS = [
   'Answer each question as a decision the subtask follows, in `decision`. You may also act on the task list, and every change needs its reason:',
   '- `waitFor`: the tasks the asking task must wait for, when it needs their code before it can go on.',
   '- `addTask`: a new task, added at the end of the list.',
-  '- `changeTask`: a change to a task that has not started. `dropTask`: a task that has not started is dropped, with the reason.',
-  'A started or merged task is never changed or dropped.',
+  '- `changeTask`: a change to a task that has not started, or to a started task that only gains files. `dropTask`: a task that has not started is dropped, with the reason.',
+  'A started or merged task is never dropped, and changed only to add files.',
+  "When a part's checks or CI fail in a file that no task of the epic lists, give that file to the part with `changeTask` `files` (its files with the new one): the part fixes the cause there, never by loosening an assertion, raising a timeout or adding a retry.",
   'When the subtask hands a part back, never drop it: assign the part to a sibling that has not started (`changeTask`) or add a task for it (`addTask`), and give `waitFor` when the asking task needs it (the line says so).',
 ].join('\n');
 
