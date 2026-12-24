@@ -293,6 +293,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
           ctx,
           events: this.kernel.stepEvents,
           step: this.name,
+          exchange: first.exchange,
           requirements: input.requirements,
           items: start.current?.items ?? [],
           plan: state.corrected,
