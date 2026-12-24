@@ -90,6 +90,18 @@ describe('fontFailure on fake time', () => {
     expect(performance.now() - started).toBe(5_000);
   });
 
+  it('names a read of the font faces that never answers, within what the budget leaves', async () => {
+    const budget = startBudget(15_000);
+    jest.advanceTimersByTime(10_000);
+    const page = waitingPage({}, ['declaredFaces']);
+    const started = performance.now();
+    const line = fontFailure(page, SIZE, budget);
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(await line).toBe('the page did not answer the read of its font faces within 5 s at 390x844');
+    expect(performance.now() - started).toBe(5_000);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
   it('goes on to the faces once the fonts settled', async () => {
     const page = pageWithFaces([{ family: 'IBM Plex Mono', status: 'error' }], { fontsSettled: 4_000 });
     expect(await fontFailure(page, SIZE)).toBe('font did not load: IBM Plex Mono (at 390x844)');

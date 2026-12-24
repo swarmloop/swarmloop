@@ -1,5 +1,7 @@
 import { watchAnswers, type AnswerResponse } from './answers';
 import { pageFailure, settledPage, type SettledPage } from './page';
+import { handTestDeadline } from './test-deadline';
+import { TEST_DEADLINE_MARGIN_MS } from './wait-budget';
 import { timeoutError, waitingPage } from './waiting-page.spec-helpers';
 
 const ORIGIN = 'http://localhost:3921';
@@ -188,6 +190,26 @@ describe('pageFailure on fake time', () => {
     const page = slowPage({ nothingBusy: 15_000, fontsSettled: Infinity });
     expect(await pageFailure(page, { size: SIZE })).toBe("the page's fonts are still loading after 15 s at 390x844");
     expect(page.checks).toEqual(['fontsSettled']);
+    expect(performance.now() - started).toBe(15_000);
+  });
+
+  it('reports two calls of one test inside its deadline, the second with the limit that is left', async () => {
+    const started = performance.now();
+    const holdsAfter: Record<string, number> = { nothingBusy: 14_000 };
+    const page = slowPage(holdsAfter);
+    handTestDeadline(page, () => started + 30_000);
+    await settledPage(page);
+    expect(performance.now() - started).toBe(14_000);
+    holdsAfter.landmarksStill = Infinity;
+    await expect(settledPage(page)).rejects.toThrow("the page's layout still moves after 14 s");
+    expect(performance.now() - started).toBeLessThanOrEqual(30_000 - TEST_DEADLINE_MARGIN_MS);
+  });
+
+  it('keeps the whole limit for a call whose test deadline is far, as the capture has no deadline', async () => {
+    const started = performance.now();
+    const page = slowPage({ nothingBusy: 5_000, fontsSettled: 4_999, landmarksStill: Infinity });
+    handTestDeadline(page, () => started + 120_000);
+    await expect(settledPage(page)).rejects.toThrow("the page's layout still moves after 15 s");
     expect(performance.now() - started).toBe(15_000);
   });
 

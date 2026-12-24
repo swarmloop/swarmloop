@@ -17,10 +17,20 @@ function formatMs(value: number | undefined): string {
   return value === undefined ? 'not seen' : `${Math.round(value)} ms`;
 }
 
-/** What a worker's start made ready, and where its time went; the phases are the ones a test's own line carries. */
+/** The stage of a worker's start that did not finish within the time it had (`limitMs`). */
+export interface Stall {
+  stage: string;
+  limitMs: number;
+}
+
+/**
+ * What a worker's start made ready, and where its time went; the phases are the ones a test's own line carries. A start
+ * that `stalled` carries the phases of the stages before the one that did.
+ */
 export interface WorkerReady {
-  contextMs: number;
-  windowMs: number;
+  stalled?: Stall;
+  contextMs?: number;
+  windowMs?: number;
   /** The wall time of the app's load, from the start of its navigation to the end of its first API answer; not seen when it gave up. */
   loadMs?: number;
   firstAnswerMs?: number;
@@ -37,10 +47,16 @@ interface WorkerStart {
   wholeMs: number;
 }
 
-/** The one line of a worker's start: the phases it waited in before its first test. */
-export function workerLine(attachMs: number, ready: WorkerReady, start: WorkerStart): string {
+/**
+ * The one line of a worker's start: the phases it waited in before its first test. A start that stalled begins with the
+ * stage that did not finish and the time it had; a phase not reached is not seen.
+ */
+export function workerLine(attachMs: number | undefined, ready: WorkerReady, start: WorkerStart): string {
+  const opening = ready.stalled
+    ? `worker start stalled: ${ready.stalled.stage} did not finish within ${Math.round(ready.stalled.limitMs)} ms; `
+    : 'worker ready: ';
   return (
-    `worker ready: attach through the CDP door and relay ${formatMs(attachMs)}, context ${formatMs(ready.contextMs)}, ` +
+    `${opening}attach through the CDP door and relay ${formatMs(attachMs)}, context ${formatMs(ready.contextMs)}, ` +
     `page in its own window ${formatMs(ready.windowMs)}, app's first answer ${formatMs(ready.firstAnswerMs)}, ` +
     `first API answer ${formatMs(ready.firstApiAnswerMs)}, worker process start to attach ${formatMs(start.processToAttachMs)}, ` +
     `app load up to its first API answer ${formatMs(ready.loadMs)}, test setup loaded to attach ${formatMs(start.setupToAttachMs)}, whole start ${formatMs(start.wholeMs)}`

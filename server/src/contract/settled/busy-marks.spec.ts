@@ -1,5 +1,5 @@
 import { loadingFailure, nothingBusy } from './busy-marks';
-import { startBudget } from './wait-budget';
+import { READ_FLOOR_MS, startBudget } from './wait-budget';
 import { waitingPage } from './waiting-page.spec-helpers';
 
 const SIZE = { width: 390, height: 844 };
@@ -108,6 +108,25 @@ describe('loadingFailure within a budget', () => {
     const page = waitingPage({ nothingBusy: Infinity });
     expect(await loadingFailure(page, SIZE, budget)).toBe(LINE);
     expect(page.timeouts).toEqual([]);
+  });
+
+  it('names a page that does not answer its single check on a spent budget, at the floor', async () => {
+    const budget = startBudget(15_000);
+    jest.advanceTimersByTime(16_000);
+    const page = waitingPage({}, ['nothingBusy']);
+    const started = performance.now();
+    const line = loadingFailure(page, SIZE, budget);
+    await jest.advanceTimersByTimeAsync(READ_FLOOR_MS);
+    expect(await line).toBe(`${LINE}, and the page did not answer its last check within 0.5 s`);
+    expect(performance.now() - started).toBe(READ_FLOOR_MS);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('names the limit the budget had, not the whole limit', async () => {
+    const page = waitingPage({ nothingBusy: Infinity });
+    expect(await loadingFailure(page, SIZE, startBudget(15_000, { endsAt: performance.now() + 11_000 }))).toBe(
+      LINE.replace('15 s', '9 s'),
+    );
   });
 });
 
