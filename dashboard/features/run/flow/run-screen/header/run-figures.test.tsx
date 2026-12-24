@@ -62,6 +62,15 @@ describe('RunFigures', () => {
     expect(screen.queryByText('Left')).not.toBeInTheDocument();
   });
 
+  it('says Left takes longer than usual, with no end time, once the run is past its estimated end', () => {
+    const now = Date.parse('2026-11-12T12:00:00.000Z');
+    const doneAt = new Date(now - 10 * 60_000).toISOString();
+    figures({ eta: { leftMs: 85 * 60_000, doneAt } }, 0, now);
+
+    expect(cell('Left')).toHaveTextContent('takes longer than usual');
+    expect(cell('Left')).not.toHaveTextContent('done about');
+  });
+
   it('says in words an estimate that has no time', () => {
     figures({ eta: { leftMs: null, doneAt: null, why: 'person' } });
 

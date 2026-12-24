@@ -53,41 +53,62 @@ describe('etaPhase', () => {
 
 describe('etaWords', () => {
   const time = (iso: string): string => iso.slice(11, 16);
+  const doneAt = '2026-11-19T19:40:00Z';
+  const before = (ms: number): number => Date.parse(doneAt) - ms;
 
   it('reads 25 minutes with the time it is done', () => {
-    expect(etaWords({ leftMs: 25 * MIN, doneAt: '2026-11-19T19:40:00Z' }, time)).toEqual({
+    expect(etaWords({ leftMs: 25 * MIN, doneAt }, before(25 * MIN), time)).toEqual({
       text: '~25m left',
       tip: 'done around 19:40 · rough estimate',
+      leftMs: 25 * MIN,
     });
   });
 
   it('rounds to 15 minutes from an hour', () => {
-    expect(etaWords({ leftMs: 130 * MIN, doneAt: '2026-11-19T19:40:00Z' }, time).text).toBe('~2h 15m left');
-    expect(etaWords({ leftMs: 120 * MIN, doneAt: '2026-11-19T19:40:00Z' }, time).text).toBe('~2h left');
+    expect(etaWords({ leftMs: 130 * MIN, doneAt }, before(130 * MIN), time)).toMatchObject({
+      text: '~2h 15m left',
+      leftMs: 130 * MIN,
+    });
+    expect(etaWords({ leftMs: 120 * MIN, doneAt }, before(120 * MIN), time).text).toBe('~2h left');
   });
 
   it('never shows seconds for a tiny remainder', () => {
-    const { text } = etaWords({ leftMs: 20_000, doneAt: '2026-11-19T19:40:00Z' }, time);
+    const { text, leftMs } = etaWords({ leftMs: 20_000, doneAt }, before(20_000), time);
     expect(text).toBe('~5m left');
+    expect(leftMs).toBe(20_000);
     expect(ETA_MIN_MS).toBe(MIN);
   });
 
   it.each<RunKind>(['plain', 'epic', 'subtask'])('reads a %s run the same way', () => {
-    expect(etaWords({ leftMs: 25 * MIN, doneAt: '2026-11-19T19:40:00Z' }, time).text).toBe('~25m left');
+    expect(etaWords({ leftMs: 25 * MIN, doneAt }, before(25 * MIN), time).text).toBe('~25m left');
+  });
+
+  it('counts a stored time down to now', () => {
+    expect(etaWords({ leftMs: 25 * MIN, doneAt }, before(10 * MIN), time)).toMatchObject({
+      text: '~10m left',
+      leftMs: 10 * MIN,
+    });
+  });
+
+  it('reads an estimate past its end as takes longer than usual, with no time', () => {
+    const { text, tip } = etaWords(TAKES_LONGER, 0, time);
+    expect(etaWords({ leftMs: 25 * MIN, doneAt }, before(-5 * MIN), time)).toEqual({ text, tip, leftMs: null });
+    expect(etaWords({ leftMs: 25 * MIN, doneAt }, before(0), time)).toEqual({ text, tip, leftMs: null });
   });
 
   it('reads a run that waits for a person as waits for you', () => {
-    expect(etaWords(WAITS_FOR_YOU, time)).toEqual({ text: 'waits for you', tip: '' });
+    expect(etaWords(WAITS_FOR_YOU, 0, time)).toEqual({ text: 'waits for you', tip: '', leftMs: null });
   });
 
   it('reads a run that its planner holds as with its planner', () => {
-    expect(etaWords(HELD_BY_PLANNER, time)).toEqual({ text: 'with its planner', tip: '' });
+    expect(etaWords(HELD_BY_PLANNER, 0, time)).toEqual({ text: 'with its planner', tip: '', leftMs: null });
   });
 
   it('reads a run that has run longer than every earlier run as takes longer than usual, with no time', () => {
-    expect(etaWords(TAKES_LONGER, time)).toEqual({
+    expect(etaWords(TAKES_LONGER, 0, time)).toEqual({
       text: 'takes longer than usual',
       tip: 'it has run longer than every earlier run in this step · rough estimate',
+      leftMs: null,
     });
   });
 });

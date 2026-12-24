@@ -7,7 +7,6 @@ import Typography from '@mui/material/Typography';
 import { etaText } from '../../../../../lib/format/eta-words';
 import { phaseLabel } from '../../../../../lib/format/phase-label';
 import { hoursMinutes, localTime, money, tokens, when } from '../../../../../lib/format/format';
-import { etaAt } from '@contract/views/eta';
 import { epicFigures } from '@contract/steps/epic-figures';
 import { personLabel } from '@contract/people/people';
 import type { FlowView } from '@contract/api';
@@ -112,9 +111,8 @@ function Cost({ flow }: { flow: FlowView }): ReactElement {
 }
 
 function Left({ eta, now }: { eta: NonNullable<FlowView['eta']>; now: number }): ReactElement {
-  const left = etaAt(eta, now);
-  if (left.leftMs === null) {
-    const words = etaText(left, now);
+  const words = etaText(eta, now);
+  if (words.leftMs === null || eta.doneAt === null) {
     return (
       <Figure caption="Left" figure={words.text} tip={words.tip}>
         rough estimate
@@ -124,10 +122,10 @@ function Left({ eta, now }: { eta: NonNullable<FlowView['eta']>; now: number }):
   return (
     <Figure
       caption="Left"
-      figure={left.leftMs < 60_000 ? hoursMinutes(left.leftMs) : `~${hoursMinutes(left.leftMs)}`}
+      figure={words.leftMs < 60_000 ? hoursMinutes(words.leftMs) : `~${hoursMinutes(words.leftMs)}`}
       tip="rough estimate"
     >
-      {`done about ${localTime(left.doneAt)}`}
+      {`done about ${localTime(eta.doneAt)}`}
     </Figure>
   );
 }
