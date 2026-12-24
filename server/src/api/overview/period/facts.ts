@@ -1,31 +1,42 @@
 import type { OverviewFacts } from '../../../contract/api';
-import type { EpicFactsRow, FirstTryRow } from '../../../history/stats/facts.repository';
-import type { StatsLoopRow } from '../../../history/stats/stats.repository';
-import { isReturn } from '../../../history/visits/loop-detail';
 import { round } from '../../stats/groups';
 import { epicMs } from '../../stats/units';
 
 const HOUR_DECIMALS = 10;
 const MS_PER_HOUR = 3_600_000;
 
-/** The all-time figures of FactsRepository. */
+/** The tasks merged, and how many merged with no return. */
+export interface FirstTryRow {
+  merged: number;
+  firstTry: number;
+}
+
+/** The priciest epic of all time. */
+interface PriciestEpicRow {
+  key: string;
+  title: string;
+  tasks: number;
+  createdAt: string;
+  doneAt: string | null;
+  returns: number;
+  usd: number;
+}
+
+/** The all-time figures of the epics and the tasks merged. */
+interface EpicFactsRow {
+  epicCount: number;
+  taskCount: number;
+  averageEpicUsd: number;
+  averageTaskUsd: number;
+  priciest: PriciestEpicRow | null;
+}
+
+/** The all-time figures: the kept totals of 'all', the priciest epic's run row and the two median times. */
 export interface AllTimeFacts {
   firstTry: FirstTryRow;
   epics: EpicFactsRow;
   /** The median time of a task and of an epic, by the definitions of the units module. */
   times: { taskMs: number | null; epicMs: number | null };
-}
-
-/**
- * The tasks merged in the range, and those among them with no return of their own. A relaunch after a rebase is no loop
- * row, and the watches and the stall are no return, so a task with only those merged on the first try.
- */
-export function firstTryOf(
-  taskIds: number[],
-  loops: Pick<StatsLoopRow, 'runId' | 'counter'>[],
-): { merged: number; firstTry: number } {
-  const returned = new Set(loops.filter(isReturn).map((loop) => loop.runId));
-  return { merged: taskIds.length, firstTry: taskIds.filter((id) => !returned.has(id)).length };
 }
 
 /** The three facts: the first-try share of the range against all time, what an epic costs in tasks, and the priciest epic. */

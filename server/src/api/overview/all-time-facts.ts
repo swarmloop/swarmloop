@@ -1,116 +1,47 @@
-import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import type { RunsView } from '../../contract/api';
-import { backgroundWork } from '../../core/runtime/background-work';
-import { FactsRepository } from '../../history/stats/facts.repository';
-import { epicMs, medianMs, taskMs } from '../stats/units';
+import { Injectable } from '@nestjs/common';
+import { FigureReads } from '../../history/kept-figures/figure-reads';
+import { endedBy, medianMs } from '../stats/units';
 import type { AllTimeFacts } from './period/facts';
-
-/** The keys of the runs of `view` that merged, in key order: the same set `FactsRepository.mergedKeys` reads. */
-function mergedKeysOf(view: RunsView): string[] {
-  return view.runs
-    .filter((run) => run.outcome === 'merged')
-    .map((run) => run.key)
-    .sort();
-}
+import { mergedRunsOf, unitValuesOf } from './period/units';
 
 /**
- * The all-time figures of the Overview, kept in memory: counted from the aggregate reads once when the server starts and
- * again whenever the runs that merged are not the runs they were counted for. A request reads none of them. The figures
- * only move when a run merges, because an open run is in none; so the set of merged runs in the run list, which the
- * list's own change feed keeps current, tells when to count again. A count that failed is tried again by the next
- * request. A count in flight ends before the module closes.
+ * The all-time figures of the Overview, read when asked from kept numbers only: the kept totals of 'all', and the runs'
+ * own rows for the priciest epic and the median times. Nothing is counted from rows or kept in memory, so a merge shows in
+ * the next answer.
  */
 @Injectable()
-export class AllTimeFactsService implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(AllTimeFactsService.name);
-  private readonly work = backgroundWork.owner('AllTimeFactsService');
-  private counted: { facts: AllTimeFacts; mergedKeys: string } | undefined;
-  private readonly listeners = new Set<() => void>();
+export class AllTimeFactsService {
+  constructor(private readonly reads: FigureReads) {}
 
-  constructor(private readonly facts: FactsRepository) {}
-
-  onModuleInit(): void {
-    void this.count().catch((error: unknown) => {
-      this.logger.warn(`the all-time figures could not be counted at start: ${String(error)}`);
-    });
-  }
-
-  /** Ends the count in flight. */
-  async onModuleDestroy(): Promise<void> {
-    await this.work.close();
-  }
-
-  /**
-   * The figures for the runs of `view`; counted again first when a run merged, or left, since they were counted. When
-   * that count fails the figures counted before are given, and the next request tries again.
-   */
-  async of(view: RunsView): Promise<AllTimeFacts> {
-    const wanted = mergedKeysOf(view).join('\n');
-    if (this.counted?.mergedKeys !== wanted) {
-      try {
-        await this.count(wanted);
-      } catch (error) {
-        if (this.counted === undefined) {
-          throw error;
-        }
-        this.logger.warn(`the all-time figures could not be counted again: ${String(error)}`);
-      }
-    }
-    return (this.counted as { facts: AllTimeFacts }).facts;
-  }
-
-  /**
-   * The figures counted so far, at once: never waits for a count. When the runs that merged moved, a count is queued on the
-   * owner and the figures counted before are given (none before the first). A failed count is logged, and the next call
-   * tries again.
-   */
-  current(view: RunsView): AllTimeFacts | undefined {
-    const wanted = mergedKeysOf(view).join('\n');
-    if (this.counted?.mergedKeys !== wanted) {
-      this.count(wanted).catch((error: unknown) => {
-        this.logger.warn(`the all-time figures could not be counted again: ${String(error)}`);
-      });
-    }
-    return this.counted?.facts;
-  }
-
-  /** Calls `listener` after each count; the function it returns stops that. */
-  onCounted(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  }
-
-  /** The median time of a task and of an epic merged: the units module's definitions over the runs' kept active time. */
-  private async timesOf(): Promise<AllTimeFacts['times']> {
-    const { tasks, epics } = await this.facts.timedUnits();
+  async of(): Promise<AllTimeFacts> {
+    const [[kept], runs] = await Promise.all([this.reads.totals(['all']), this.reads.runRows(null)]);
+    const units = unitValuesOf(mergedRunsOf(runs, null));
+    const epic = kept?.priciestEpicKey ? runs.find(({ key }) => key === kept.priciestEpicKey) : undefined;
+    const merged = kept?.merged ?? 0;
+    const epicCount = kept?.epicsMerged ?? 0;
     return {
-      taskMs: medianMs(tasks.map(({ id, activeMs }) => taskMs(id, () => activeMs))),
-      epicMs: medianMs(epics.map(epicMs)),
+      firstTry: { merged, firstTry: kept?.firstTry ?? 0 },
+      epics: {
+        epicCount,
+        taskCount: merged,
+        averageEpicUsd: epicCount === 0 ? 0 : (kept?.epicUsd ?? 0) / epicCount,
+        averageTaskUsd: merged === 0 ? 0 : (kept?.mergedTaskUsd ?? 0) / merged,
+        priciest: epic
+          ? {
+              key: epic.key,
+              title: epic.title || epic.key,
+              tasks: runs.filter((run) => run.parentRunId === epic.id && endedBy(run) !== 'skipped').length,
+              createdAt: epic.createdAt,
+              doneAt: epic.doneAt,
+              returns: epic.returns + epic.subtasksReturns,
+              usd: kept?.priciestEpicUsd ?? 0,
+            }
+          : null,
+      },
+      times: {
+        taskMs: medianMs(units.tasks.map(({ workMs }) => workMs)),
+        epicMs: medianMs(units.epics.map(({ epicMs }) => epicMs)),
+      },
     };
-  }
-
-  /** Counts from the aggregates, one count after another; none when the figures are already counted for `wanted` keys. */
-  private count(wanted?: string): Promise<void> {
-    return this.work.queue(async () => {
-      if (wanted !== undefined && this.counted?.mergedKeys === wanted) {
-        return;
-      }
-      const keys = (await this.facts.mergedKeys()).sort();
-      // A count asked for a run list is kept under that list's keys, the ones the list is asked again with. The keys
-      // the database holds can be ahead of the list; kept as they are, they never match it and each answer counts again.
-      this.counted = {
-        mergedKeys: wanted ?? keys.join('\n'),
-        facts: {
-          firstTry: await this.facts.firstTry(),
-          epics: await this.facts.epics(),
-          times: await this.timesOf(),
-        },
-      };
-      for (const listener of this.listeners) {
-        listener();
-      }
-    });
   }
 }

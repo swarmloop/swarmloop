@@ -153,7 +153,13 @@ export class LiveWatches {
       if (!heeds?.(changes, backlogChanges, reading.query)) {
         return [];
       }
-      return [{ reading, heeded: changes.filter((change) => heeds([change], [], reading.query)) }];
+      const heeded: WatchChange[] = [
+        ...changes.filter((change) => heeds([change], [], reading.query)),
+        ...backlogChanges
+          .filter((change) => heeds([], [change], reading.query))
+          .map(({ backlog }): WatchChange => ({ kind: 'backlog', backlog })),
+      ];
+      return [{ reading, heeded }];
     });
     await Promise.all(due.map(({ reading, heeded }) => this.step(reading, heeded)));
   }

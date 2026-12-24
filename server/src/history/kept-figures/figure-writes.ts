@@ -79,6 +79,8 @@ export const TOTAL_NUMBERS = [
 /** What a scope's totals add. `priciestEpic` replaces the kept one only when it costs more. */
 export type TotalFigures = Partial<Record<(typeof TOTAL_NUMBERS)[number], number>> & {
   returns?: Counts;
+  /** The returns by kind (`returnKindOf`): what a reader needs when a kind depends on the reason, not on the counter alone. */
+  kinds?: Counts;
   priciestEpic?: { key: string; usd: number };
 };
 
@@ -202,7 +204,7 @@ export async function addToTotals(manager: EntityManager, scopes: string[], figu
       key: { scope },
       conflict: '(scope)',
       numbers: picked<string, number>(figures, TOTAL_NUMBERS),
-      counts: picked<string, Counts>(figures, ['returns']),
+      counts: picked<string, Counts>(figures, ['returns', 'kinds']),
       set: priciestEpic ? { priciest_epic_usd: priciestEpic.usd, priciest_epic_key: priciestEpic.key } : undefined,
       update: priciestEpic ? [KEEP_PRICIEST('priciest_epic_usd'), KEEP_PRICIEST('priciest_epic_key')] : undefined,
     });
@@ -282,14 +284,21 @@ export function limitKey(status: string, killReason: string | null): string {
 }
 
 /**
+ * What sent the work back: the loop counter. Returns of the checks step before it had its own counter were recorded under
+ * implement with the reason `required checks failed`, and are of the kind `checks`.
+ */
+export function returnKindOf(loop: { counter: string; reason: string }): string {
+  return loop.counter === 'implement' && loop.reason === 'required checks failed' ? 'checks' : loop.counter;
+}
+
+/**
  * What a return adds to its quarter: one return of its loop counter, one of its reason, one of each failed command of
  * a checks return, and for a pipeline return whether the checks had passed and the jobs that failed. The keys are raw:
  * the readers group them as they group the rows today.
  */
 export function returnFigures(loop: { counter: string; reason: string; detail?: string | null }): QuarterFigures {
   const detail = readLoopDetail(loop.detail);
-  const checks =
-    loop.counter === 'checks' || (loop.counter === 'implement' && loop.reason === 'required checks failed');
+  const checks = returnKindOf(loop) === 'checks';
   const reasons: Counts = { [JSON.stringify([loop.counter, loop.reason])]: 1 };
   for (const command of checks ? (detail.commands ?? []) : []) {
     const key = JSON.stringify([loop.counter, loop.reason, command]);

@@ -6,8 +6,7 @@ import { CommandEntity, DocumentEntity, LoopEventEntity, RunEntity, StepStatEnti
 import { ServerStallEntity } from '../waits/server-stall.entities';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
-import { StatsRepository, type FamilyRows } from './stats.repository';
-import { seedActiveMilestone } from './stats.repository.spec-helpers';
+import { StatsRepository } from './stats.repository';
 
 function run(key: string, createdAt: string): Partial<RunEntity> {
   return {
@@ -377,10 +376,9 @@ describe('StatsRepository', () => {
     }
   });
 
-  it('reads the backlog turns that ended in the range, a turn with no end at its creation, and the turns of the active milestones', async () => {
+  it('reads the backlog turns that ended in the range and a turn with no end at its creation', async () => {
     const db = await repositoryDatabase();
     try {
-      const { milestoneId } = await seedActiveMilestone(db, ['first']);
       const turn = (
         key: string,
         createdAt: string,
@@ -405,24 +403,17 @@ describe('StatsRepository', () => {
           turn('ended-before', '2026-11-04T00:00:00.000Z', { finishedAt: '2026-10-05T00:00:00.000Z' }),
           turn('no-end-inside', '2026-11-06T00:00:00.000Z'),
           turn('no-end-before', '2026-10-06T00:00:00.000Z'),
-          turn('of-milestone', '2026-10-07T00:00:00.000Z', { milestoneId, effort: 'high' }),
+          turn('of-milestone', '2026-10-07T00:00:00.000Z', { effort: 'high' }),
         ]);
       const stats = db.app.get(StatsRepository);
       const since = '2026-11-01T00:00:00.000Z';
 
       const inRange = await stats.read(since);
-      const withMilestone = await stats.counted(since, { milestones: true });
 
       expect(inRange.turns.map((row) => row.finishedAt)).toEqual([
         '2026-11-05T00:00:00.000Z',
         '2026-11-06T00:00:00.000Z',
       ]);
-      expect(withMilestone.turns.map((row) => [row.finishedAt, row.milestoneId])).toEqual([
-        ['2026-11-05T00:00:00.000Z', null],
-        ['2026-11-06T00:00:00.000Z', null],
-        ['2026-10-07T00:00:00.000Z', milestoneId],
-      ]);
-      expect(withMilestone.turns[2]).toMatchObject({ runtime: 'claude', model: 'm', effort: 'high', usd: 2 });
       expect((await stats.read(null)).turns).toHaveLength(5);
     } finally {
       await db.close();
@@ -433,25 +424,21 @@ describe('StatsRepository', () => {
     const db = await repositoryDatabase();
     try {
       const data = db.app.get(DataSource);
-      const { milestoneId } = await seedActiveMilestone(db, ['task']);
       const meter = meterDatabase(data);
       const stats = db.app.get(StatsRepository);
 
-      const { sources } = await meter.measure(() =>
-        stats.counted('2026-11-01T00:00:00.000Z', { mergedRuns: true, milestones: true }),
-      );
+      const { sources } = await meter.measure(() => stats.counted('2026-11-01T00:00:00.000Z'));
 
       const reads = (table: string): number =>
         sources.filter((source) => new RegExp(`\\b(FROM|JOIN)\\s+["\`]?${table}["\`]?\\b`, 'i').test(source)).length;
       expect(
         ['step_stats', 'agent_exchanges', 'loop_events', 'backlog_turns', 'backlog_milestones', 'backlogs'].map(reads),
-      ).toEqual([1, 1, 1, 1, 1, 1]);
+      ).toEqual([1, 1, 1, 1, 0, 0]);
       // The runs' rows come from one statement; the step statement only joins the run for its runtime.
       expect(sources.filter((source) => /\bFROM\s+["`]?runs["`]?\b/i.test(source))).toHaveLength(1);
       expect(['documents', 'commands', 'backlog_messages', 'server_stalls', 'agent_exchange_texts'].map(reads)).toEqual(
         [0, 0, 0, 0, 0],
       );
-      expect(milestoneId).toBeGreaterThan(0);
     } finally {
       await db.close();
     }
@@ -488,178 +475,5 @@ describe('StatsRepository', () => {
     } finally {
       await db.close();
     }
-  });
-
-  describe('family reads', () => {
-    const at = '2026-11-05T00:00:00.000Z';
-
-    /** A family of a top-level run and a subtask, each with a visit, an exchange, a ping and a loop row, and a lone run. */
-    async function seedFamilies(db: Awaited<ReturnType<typeof repositoryDatabase>>, loners: number) {
-      const data = db.app.get(DataSource);
-      const calls = db.app.get(AgentCallRepository);
-      const [parent] = await data.getRepository(RunEntity).save([{ ...run('parent', at), state: 'done', doneAt: at }]);
-      const [child] = await data.getRepository(RunEntity).save([{ ...run('child', at), parentRunId: parent?.id }]);
-      const others = await data
-        .getRepository(RunEntity)
-        .save(Array.from({ length: loners }, (_, index) => run(`other-${index}`, at)));
-      for (const owner of [parent, child, ...others]) {
-        const visit = await data.getRepository(StepStatEntity).save({
-          runId: owner?.id,
-          step: 'implement',
-          attempt: 1,
-          model: 'm',
-          startedAt: at,
-          finishedAt: at,
-          durationMs: 1000,
-          status: 'done',
-        });
-        await seedCall(calls, { runKey: owner?.key, statId: visit.id, usd: 1 });
-        await seedPingCall(data, calls, { runKey: owner?.key, step: 'implement', usd: 0.5 });
-        await data.getRepository(LoopEventEntity).save({
-          runId: owner?.id,
-          counter: 'review',
-          attempt: 1,
-          reason: 'lint',
-          createdAt: at,
-        });
-      }
-      return { parent, child };
-    }
-
-    it('gives every run of a family from the key of its subtask, with the rows counted gives for those runs', async () => {
-      const db = await repositoryDatabase();
-      try {
-        await seedFamilies(db, 2);
-        const stats = db.app.get(StatsRepository);
-
-        const family: FamilyRows = await stats.families(['child']);
-        const all = await stats.counted(null);
-
-        expect(family.runs.map((row) => row.key)).toEqual(['parent', 'child']);
-        const ids = new Set(family.runs.map((row) => row.id));
-        expect(family.runs).toEqual(all.runs.filter((row) => ids.has(row.id)));
-        expect(family.doneRuns).toEqual(all.doneRuns.filter((row) => ids.has(row.id)));
-        expect(family.steps).toEqual(all.steps.filter((row) => ids.has(row.runId)));
-        expect(family.steps.filter((row) => row.ping)).toHaveLength(2);
-        expect(family.loops).toEqual(all.loops.filter((row) => ids.has(row.runId)));
-        expect(family).not.toHaveProperty('durationRows');
-      } finally {
-        await db.close();
-      }
-    });
-
-    it('runs the same statements however many runs lie outside the family, and none for no key or an unknown key', async () => {
-      const counts: number[] = [];
-      for (const loners of [1, 5]) {
-        const db = await repositoryDatabase();
-        try {
-          await seedFamilies(db, loners);
-          const meter = meterDatabase(db.app.get(DataSource));
-          const { statements, sources } = await meter.measure(() => db.app.get(StatsRepository).families(['parent']));
-          counts.push(statements);
-          expect(sources.every((source) => /\b(IN|run\.key|call\.run_key)\b/.test(source))).toBe(true);
-          expect(sources.some((source) => /created_at >=|finished_at >=/.test(source))).toBe(false);
-          const none = await meter.measure(() => db.app.get(StatsRepository).families([]));
-          expect(none.statements).toBe(0);
-          const unknown = await db.app.get(StatsRepository).families(['nobody']);
-          expect(unknown.runs).toEqual([]);
-          expect(unknown.steps).toEqual([]);
-        } finally {
-          await db.close();
-        }
-      }
-      expect(counts[0]).toBe(3);
-      expect(counts[1]).toBe(counts[0]);
-    });
-
-    it('gives only the turns after an id and the turns listed, oldest first', async () => {
-      const db = await repositoryDatabase();
-      try {
-        const turn = (usd: number): Partial<BacklogTurnEntity> => ({
-          backlogId: 1,
-          turnKey: `turn-${usd}`,
-          status: 'done',
-          milestoneId: null,
-          runtime: 'claude',
-          model: 'm',
-          usd,
-          createdAt: at,
-          finishedAt: at,
-        });
-        const saved = await db.app
-          .get(DataSource)
-          .getRepository(BacklogTurnEntity)
-          .save([turn(1), turn(2), turn(3), turn(4)]);
-        const ids = saved.map((row) => row.id);
-        const stats = db.app.get(StatsRepository);
-
-        expect((await stats.changedTurns(ids[2], [])).map((row) => row.usd)).toEqual([4]);
-        expect((await stats.changedTurns(ids[2], [ids[0]])).map((row) => row.usd)).toEqual([1, 4]);
-        expect(await stats.turnFloor()).toEqual({ lastId: ids[3], openIds: [] });
-      } finally {
-        await db.close();
-      }
-    });
-
-    it('flags a turn with no finished_at as open, as a boolean, and gives 0 as the last id of none', async () => {
-      const db = await repositoryDatabase();
-      try {
-        const stats = db.app.get(StatsRepository);
-        expect(await stats.turnFloor()).toEqual({ lastId: 0, openIds: [] });
-        const turn = (key: string, finishedAt: string | null, status = 'done'): Partial<BacklogTurnEntity> => ({
-          backlogId: 1,
-          turnKey: key,
-          status,
-          milestoneId: null,
-          runtime: 'claude',
-          model: 'm',
-          usd: 0,
-          createdAt: at,
-          finishedAt,
-        });
-        const [running, ended] = await db.app
-          .get(DataSource)
-          .getRepository(BacklogTurnEntity)
-          .save([turn('running', null, 'running'), turn('ended', at)]);
-        // The floor holds the last id and a turn still running that began before it.
-        expect(await stats.turnFloor()).toEqual({ lastId: ended.id, openIds: [running.id] });
-        expect((await stats.changedTurns(0, [])).map((row) => row.open)).toEqual([true, false]);
-        expect((await stats.counted(null)).turns.map((row) => row.open)).toEqual([true, false]);
-      } finally {
-        await db.close();
-      }
-    });
-
-    it('follows only a turn that is running or waiting: a done turn saved before finished_at and a failed turn that never launched are not followed', async () => {
-      const db = await repositoryDatabase();
-      try {
-        const stats = db.app.get(StatsRepository);
-        const turn = (key: string, status: string): Partial<BacklogTurnEntity> => ({
-          backlogId: 1,
-          turnKey: key,
-          status,
-          milestoneId: null,
-          runtime: 'claude',
-          model: 'm',
-          usd: 0,
-          createdAt: at,
-          finishedAt: null,
-        });
-        const [running, waiting] = await db.app
-          .get(DataSource)
-          .getRepository(BacklogTurnEntity)
-          .save([turn('running', 'running'), turn('waiting', 'waiting')]);
-        await db.app
-          .get(DataSource)
-          .getRepository(BacklogTurnEntity)
-          .save([turn('old-done', 'done'), turn('applied', 'applied'), turn('never-launched', 'failed')]);
-
-        const floor = await stats.turnFloor();
-
-        expect(floor.openIds).toEqual([running.id, waiting.id]);
-      } finally {
-        await db.close();
-      }
-    });
   });
 });

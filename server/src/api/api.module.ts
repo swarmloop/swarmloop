@@ -42,7 +42,6 @@ import { DoneLatelyService } from './done-lately/done-lately.service';
 import { AllTimeFactsService } from './overview/all-time-facts';
 import { LivePush } from './overview/live-push';
 import { OverviewController } from './overview/overview.controller';
-import { KeptOverview } from './overview/figures/kept-overview';
 import { OverviewService } from './overview/overview.service';
 import { BacklogFacts } from './overview/scopes/backlog-facts';
 import { SubtaskClose } from './run-commands/subtask-close';
@@ -99,7 +98,6 @@ import { RequestTiming } from './request/timing';
     OverviewService,
     BacklogFiguresService,
     BacklogFacts,
-    KeptOverview,
     LivePush,
     RunQueriesService,
     RunFiles,

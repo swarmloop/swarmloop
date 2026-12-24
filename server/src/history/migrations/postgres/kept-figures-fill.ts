@@ -81,7 +81,7 @@ async function storeRunColumns(manager: EntityManager, page: Page, folded: Folde
 }
 
 /**
- * The all-time sets of `FactsRepository` for one run: a task is a merged run with no subtasks or a merged subtask, and
+ * The all-time sets of the Overview for one run: a task is a merged run with no subtasks or a merged subtask, and
  * merged on the first try when it has no return of its own; an epic is a merged run with subtasks; a counted top-level
  * run that failed is a failure. A run of a planned backlog task is in none.
  */
@@ -138,7 +138,7 @@ interface PageTurn {
   tokensOut: number;
   usd: number;
   at: string;
-  /** Still running or waiting with no end time: the rule of `turnFloor`. */
+  /** Still running or waiting with no end time. */
   open: boolean;
 }
 

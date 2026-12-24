@@ -23,7 +23,7 @@ async function withApp(body: (app: App) => Promise<void>): Promise<void> {
 }
 
 describe('BacklogFacts', () => {
-  it('keeps its read: the second current reads only the kept totals and gives the kept facts', () =>
+  it('keeps its read: the second current reads only the kept totals and the task rows and gives the kept facts', () =>
     withApp(async (app) => {
       await seedMilestone(app);
       const meter = meterDatabase(app.get(DataSource));
@@ -33,7 +33,7 @@ describe('BacklogFacts', () => {
       const second = await meter.measure(() => facts.current());
 
       expect(first.statements).toBeGreaterThan(0);
-      expect(second.statements).toBe(1);
+      expect(second.statements).toBe(2);
       expect(second.result).toEqual(first.result);
       expect(second.result.backlogs).toBe(first.result.backlogs);
     }));
@@ -57,6 +57,33 @@ describe('BacklogFacts', () => {
 
       expect(read.costs.get(milestoneId)).toEqual({ usd: 1.75, tasksUsd: 1.5, plannerUsd: 0.25 });
       expect(current.costs.get(milestoneId)).toEqual({ usd: 2.75, tasksUsd: 2.5, plannerUsd: 0.25 });
+    }));
+
+  it('gives the task rows read again by current, and the task rows of some backlogs only by readOf, which keeps nothing', () =>
+    withApp(async (app) => {
+      const shop = await seedMilestone(app);
+      const blog = await seedMilestone(app, { name: 'blog' });
+      const task = (backlog: { backlogId: number; milestoneId: number }, slug: string) => ({
+        ...backlog,
+        slug,
+        position: 1,
+      });
+      await seedRun(app.get(DataSource), { key: 'a', createdAt: '2026-11-09T08:00:00.000Z', task: task(shop, 'a') });
+      await seedRun(app.get(DataSource), { key: 'b', createdAt: '2026-11-09T08:00:00.000Z', task: task(blog, 'b') });
+      const facts = backlogFactsOn(app, new FakeClock(NOW));
+      const read = await facts.reread();
+      await seedRun(app.get(DataSource), { key: 'c', createdAt: '2026-11-09T08:00:00.000Z', task: task(shop, 'c') });
+
+      const only = await facts.readOf([blog.backlogId]);
+      const current = await facts.current();
+
+      expect(read.tasks.map(({ key }) => key)).toEqual(['a', 'b']);
+      expect(only.tasks.map(({ key }) => key)).toEqual(['b']);
+      expect(only.backlogs.map(({ name }) => name)).toEqual(['blog']);
+      expect(only.milestones.map(({ backlogId }) => backlogId)).toEqual([blog.backlogId]);
+      // `readOf` kept nothing, and `current` reads the task rows again.
+      expect(current.tasks.map(({ key }) => key)).toEqual(['a', 'b', 'c']);
+      expect(current.backlogs).toBe(read.backlogs);
     }));
 
   it('reads again on reread, and current then gives the new read', () =>

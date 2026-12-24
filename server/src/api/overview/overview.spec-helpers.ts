@@ -6,11 +6,13 @@ import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { seedCall, seedTurnCall } from '../../history/agent-calls/agent-call.spec-helpers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
+import { EventRepository } from '../../history/documents/event.repository';
 import { BacklogTurnEntity } from '../../history/backlog/planner.entities';
 import { LoopEventEntity, RunEntity, StepStatEntity } from '../../history/entities';
 import { FigureReads } from '../../history/kept-figures/figure-reads';
-import { FactsRepository } from '../../history/stats/facts.repository';
-import { StatsRepository } from '../../history/stats/stats.repository';
+import { addToQuarter, NO_SPLIT, PLANNER_STEP } from '../../history/kept-figures/figure-writes';
+import { addOutcomeChange } from '../../history/kept-figures/run-outcome';
+import { keepVisitFigures } from '../../history/kept-figures/visit-sums';
 import { taskFiguresOn } from '../../pipeline/backlog/queries.spec-helpers';
 import type { ReadinessItem } from '../../contract/views/readiness';
 import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
@@ -32,14 +34,27 @@ interface Seed {
   /** The merge time: the run is done with a merged outcome. */
   mergedAt?: string;
   parent?: number;
+  /** The merge is kept later by `keepMerge`, once the run's subtasks are stored: an epic is a run with subtasks when it ends. */
+  keepLater?: boolean;
   state?: string;
   stateReason?: string;
   task?: { backlogId: number; milestoneId: number; slug: string; position: number; depends?: string[] };
 }
 
-/** Stores a run as the server leaves it: finished and merged, working, or planned. */
+/** What a run's outcome columns held before it ended: the figures its ending adds are added against it. */
+const OPEN_RUN = {
+  status: 'running',
+  state: 'working',
+  mergeOutcome: null,
+  doneAt: null,
+  endedAt: null,
+  requirementsMet: null,
+  requirementsTotal: null,
+};
+
+/** Stores a run as the server leaves it: finished and merged, working, or planned; a merge is kept as its writer keeps it. */
 export async function seedRun(data: DataSource, seed: Seed): Promise<RunEntity> {
-  return data.getRepository(RunEntity).save({
+  const run = await data.getRepository(RunEntity).save({
     key: seed.key,
     title: `Title of ${seed.key}`,
     status: seed.mergedAt ? 'done' : 'running',
@@ -61,6 +76,13 @@ export async function seedRun(data: DataSource, seed: Seed): Promise<RunEntity> 
       dependsRefs: JSON.stringify(seed.task.depends ?? []),
     }),
   } as Partial<RunEntity>);
+  if (seed.mergedAt && !seed.keepLater) await keepMerge(data, run);
+  return run;
+}
+
+/** Keeps what the merge of a stored run adds to the figures, as the writer of its ending keeps it. */
+export function keepMerge(data: DataSource, run: RunEntity): Promise<void> {
+  return data.transaction((manager) => addOutcomeChange(manager, run.id, OPEN_RUN));
 }
 
 /** A planned run: a backlog task that has not started. */
@@ -68,7 +90,7 @@ export function plannedSeed(seed: Pick<Seed, 'key' | 'createdAt' | 'task'>): See
   return { ...seed, state: 'waiting', stateReason: NOT_STARTED };
 }
 
-/** One finished step of a run that cost `usd`, with the call of the log that holds it. */
+/** One finished step of a run that cost `usd`, with the call of the log that holds it; the visit writer keeps its figures. */
 export async function spend(
   app: TestingModule,
   run: RunEntity,
@@ -76,34 +98,36 @@ export async function spend(
   finishedAt: string,
   step = 'implement',
 ): Promise<void> {
-  const stat = await app
-    .get(DataSource)
-    .getRepository(StepStatEntity)
-    .save({
-      runId: run.id,
-      step,
-      attempt: 1,
-      model: 'm',
-      startedAt: finishedAt,
-      finishedAt,
-      durationMs: 60_000,
-      status: 'done',
-      usd,
-    } as Partial<StepStatEntity>);
+  const data = app.get(DataSource);
+  const stat = await data.getRepository(StepStatEntity).save({
+    runId: run.id,
+    step,
+    attempt: 1,
+    model: 'm',
+    startedAt: finishedAt,
+    finishedAt,
+    durationMs: 60_000,
+    status: 'done',
+    usd,
+  } as Partial<StepStatEntity>);
   await seedCall(app.get(AgentCallRepository), { runKey: run.key, statId: stat.id, usd });
-  // The visit writer keeps the run's active time with the step row.
-  await app.get(DataSource).getRepository(RunEntity).increment({ id: run.id }, 'activeMs', 60_000);
+  await data.transaction((manager) => keepVisitFigures(manager, stat));
 }
 
-/** A return the run recorded at a time. */
-export async function sendBack(app: TestingModule, run: RunEntity, counter: string, at: string): Promise<void> {
-  await app
-    .get(DataSource)
-    .getRepository(LoopEventEntity)
-    .save({ runId: run.id, counter, attempt: 1, reason: 'why', createdAt: at } as LoopEventEntity);
+/** A return the run recorded at a time, written by the loop writer, which keeps its figures. */
+export async function sendBack(
+  app: TestingModule,
+  run: RunEntity,
+  counter: string,
+  at: string,
+  reason = 'why',
+): Promise<void> {
+  const data = app.get(DataSource);
+  const events = new EventRepository(new FakeClock(Date.parse(at)), data.getRepository(LoopEventEntity), data);
+  await events.recordLoop(run, counter, 1, reason);
 }
 
-/** A backlog planner turn of a milestone that ended at `finishedAt`; its `usd` is paid through the call writer, which keeps it in the figures. */
+/** A backlog planner turn of a milestone that ended at `finishedAt`; its `usd` is paid through the call writer, and kept in its quarter as the end of a launch keeps it. */
 export async function seedTurn(
   app: TestingModule,
   turn: { backlogId: number; milestoneId: number; usd: number; finishedAt: string },
@@ -124,6 +148,15 @@ export async function seedTurn(
     });
   if (turn.usd > 0)
     await seedTurnCall(app.get(AgentCallRepository), { turnKey: `turn-${turn.finishedAt}`, usd: turn.usd });
+  const split = {
+    ...NO_SPLIT,
+    backlogId: turn.backlogId,
+    milestoneId: turn.milestoneId,
+    step: PLANNER_STEP,
+    runtime: 'claude',
+    model: 'm',
+  };
+  await app.get(DataSource).transaction((manager) => addToQuarter(manager, turn.finishedAt, split, { usd: turn.usd }));
 }
 
 /** A backlog with one active milestone, number 1. */
@@ -161,8 +194,6 @@ export async function seedMilestoneOf(
   return milestone.id as number;
 }
 
-const ALL_TIME = new WeakMap<TestingModule, AllTimeFactsService>();
-
 /** The backlog facts of a server with no backlog. */
 export const NO_BACKLOGS: BacklogFactsRead = {
   backlogs: [],
@@ -172,6 +203,7 @@ export const NO_BACKLOGS: BacklogFactsRead = {
   readiness: [],
   etas: new Map(),
   costs: new Map(),
+  tasks: [],
 };
 
 /** The backlog facts over the app's repositories; `readiness` is the report the readiness service gives, with no docker to ask. */
@@ -186,11 +218,9 @@ export function backlogFactsOn(app: TestingModule, clock: Clock, readiness: Read
   );
 }
 
-/** The Overview service over the app's repositories, with a clock that stands at `NOW`; one app keeps one set of all-time figures. */
+/** The Overview service over the app's repositories, with a clock that stands at `NOW`. */
 export function overviewOn(app: TestingModule, readiness: ReadinessItem[] = []): OverviewService {
   const clock: Clock = new FakeClock(NOW);
-  const allTime = ALL_TIME.get(app) ?? new AllTimeFactsService(app.get(FactsRepository));
-  ALL_TIME.set(app, allTime);
   const facts = backlogFactsOn(app, clock, readiness);
-  return new OverviewService(clock, app.get(StatsRepository), allTime, facts);
+  return new OverviewService(clock, app.get(FigureReads), new AllTimeFactsService(app.get(FigureReads)), facts);
 }

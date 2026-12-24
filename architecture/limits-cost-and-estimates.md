@@ -15,6 +15,9 @@ Nothing sums those rows for a figure it shows or a limit it checks, and a start 
 **One rule for every figure:** a figure is kept when its data arrives, by the writer of that data, in the same transaction, by adding what the new row adds.
 A read only reads kept numbers and never counts call, step, loop, turn, event or document rows.
 The figures above one run are rows that the same writers add to: the quarter-hour rows (`figure_quarters`, one per UTC quarter hour and split of backlog, milestone, step, runtime, model and effort), the totals per scope (`figure_totals`: `all`, a backlog, a milestone, and a backlog's tasks with no milestone), an epic's totals on its row (the `subtasks_` columns) and a chat's spend (`chat_spend`).
+The quarter rows serve what is cut by the day: the Overview's period chart and its ranges.
+The figures of the backlogs and of their milestones read the runs' rows and the totals of their scopes, never a quarter row.
+A scope's totals keep its returns by loop counter and by kind (`kinds`), because the kind `checks` of a return recorded under `implement` depends on its reason.
 A local hour or day of a viewer is the quarter rows whose UTC start falls in it, so a viewer at +5:30 or +5:45 still has days cut at their own midnight.
 `FigureReads` (`server/src/history/kept-figures/figure-reads.ts`) is the one door for these reads.
 A migration filled these rows once from the rows stored before it.
@@ -37,7 +40,11 @@ A step's spend counts when the step finishes; a turn's when its last launch ende
 A task's time is the time its agents worked (its run's active time) and an epic's runs from its start to its done time, each defined once in `server/src/api/stats/units.ts`; every time, median and hour of a task or an epic on the Overview and in Stats is taken from there, and a median counts only times above 0.
 Every bucket is a local hour or day of the viewer, and a range's totals are the sum of its buckets.
 A turn is in every spend total and in each split of it (under `Backlog planner` by step, with its own model, effort and agent), and in no task's or epic's cost, median or average.
-The Overview's answer reads each of these tables in one statement, the backlogs, their milestones, the latest main events and the latest merge of each backlog (a task of no milestone included) in one statement each, the tasks of the active milestones in one more (with the stored estimates of their runs, from which the one milestone estimate is worked out, its step numbers being the ones kept in memory), the milestone task statement covers every milestone, and it takes the cached readiness report; it reads nothing else of the history; its all-time figures (the first-try share of all time, what an epic costs in tasks, the priciest epic) are kept in memory, counted when the server starts and again when a run merges, from the figures kept on the runs' rows, and no request counts them.
+The Overview's answer reads only kept numbers: the quarter rows of its range for the viewer's offset, `figure_totals` and one row per run, and nothing is kept in memory.
+The backlogs, their milestones, the latest main events and the latest merge of each backlog (a task of no milestone included) are read in one statement each.
+The tasks of the backlogs, in a milestone or not, are read in one statement, the tasks of the active milestones in one more with the stored estimates of their runs, from which the one milestone estimate is worked out, and the cached readiness report is taken.
+Its all-time figures (the first-try share of all time, what an epic costs in tasks, the priciest epic) come from the totals of `all` and the runs' own rows when asked, and the medians from the runs' rows.
+The elapsed time, the time left and the time since the last merge are worked out from kept times, and the page counts them on with its clock.
 
 **A milestone's cost.**
 A milestone's cost is its runs' spend, the subtasks of each run included, plus the backlog planner's turns stored with it.

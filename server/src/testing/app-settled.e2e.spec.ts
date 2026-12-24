@@ -1,8 +1,7 @@
 import 'reflect-metadata';
 import { DataSource, IsNull } from 'typeorm';
 import { RunListRows } from '../api/run-queries/run-list/rows';
-import { LivePush, type OverviewSocket } from '../api/overview/live-push';
-import type { OverviewQuery } from '../api/overview/figures/kept-overview';
+import { LivePush, type OverviewQuery, type OverviewSocket } from '../api/overview/live-push';
 import { REASON } from '../contract/states/run-state';
 import type { OverviewView, RunsView } from '../contract/api';
 import type { ViewPart } from '../contract/views/live';
@@ -94,7 +93,7 @@ describe('the app settles one state', () => {
       const beforeRefresh = heldView(overview.parts);
 
       // The refresh is not awaited here: settled() is the only wait, so a pass left off the register would show.
-      void app.app.get(LivePush).refresh(view, [], []);
+      void app.app.get(LivePush).refresh(view, [{ kind: 'run', key: KEY, columns: ['state', 'mergeOutcome'] }], []);
       await app.settled();
 
       expect(backgroundWork.left()).toEqual([]);

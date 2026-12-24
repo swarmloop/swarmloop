@@ -12,6 +12,7 @@ import {
   NO_SPLIT,
   quarterOf,
   returnFigures,
+  returnKindOf,
   runScope,
 } from '../kept-figures/figure-writes';
 import { isReturn } from '../visits/loop-detail';
@@ -35,7 +36,10 @@ export class EventRepository {
       if (!isReturn({ counter })) return;
       await write(manager, `UPDATE runs SET returns = returns + 1 WHERE id = :id`, { id: run.id });
       const scope = await runScope(manager, run.id);
-      await addToTotals(manager, scope.scopes, { returns: { [counter]: 1 } });
+      await addToTotals(manager, scope.scopes, {
+        returns: { [counter]: 1 },
+        kinds: { [returnKindOf({ counter, reason })]: 1 },
+      });
       const split = { ...NO_SPLIT, backlogId: scope.backlogId, milestoneId: scope.milestoneId };
       await addToQuarter(manager, quarterOf(createdAt), split, returnFigures({ counter, reason, detail: stored }));
       if (typeof run.parentRunId === 'number') {
