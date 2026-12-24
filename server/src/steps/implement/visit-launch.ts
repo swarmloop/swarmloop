@@ -52,11 +52,14 @@ export async function launchFirst(
     documents: deps.documents,
   });
   const { executionRules } = workplace;
-  const mayQuestion = await mayAsk(ctx.opened.run, deps.planChat, {
-    root: root(deps.config),
-    env: deps.config.env,
-    steps: deps.agentSteps,
-  });
+  // A visit that carries the planner's answer to its own question decides the rest itself: a new choice is an assumption.
+  const mayQuestion =
+    !answer &&
+    (await mayAsk(ctx.opened.run, deps.planChat, {
+      root: root(deps.config),
+      env: deps.config.env,
+      steps: deps.agentSteps,
+    }));
   const exchange = new StarterExchange(deps.planChat, deps.clock);
   const { facts } = deps;
   // A visit that carries the planner's answer to its own question follows that answer, with or without a file change.

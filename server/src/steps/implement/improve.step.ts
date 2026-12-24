@@ -147,7 +147,7 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     await assertUncommitted(mounts, branch, heads);
     await takeAnswer(this.planChat, key, answer);
     const value = agentResult.resultValue as ImplementationImproveResult;
-    const asks = await this.exchangeOf(ctx, exchange, value);
+    const asks = await this.exchangeOf(ctx, exchange, value, answer);
     if (asks.wait) {
       return asks.wait;
     }
@@ -158,16 +158,20 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     ctx: ModelStepContext,
     exchange: StarterExchange,
     value: ImplementationImproveResult,
+    answer: Awaited<ReturnType<typeof readAnswer>>,
   ): ReturnType<StarterExchange['act']> {
     return exchange.act(ctx, value, {
       step: this.name,
       route: 'chat',
       outputs: [],
-      mayAsk: await mayAsk(ctx.opened.run, this.planChat, {
-        root: root(this.config),
-        env: this.config.env,
-        steps: this.door.agentSteps,
-      }),
+      // A visit that carries the planner's answer to its own question decides the rest itself: a new choice is an assumption.
+      mayAsk:
+        !answer &&
+        (await mayAsk(ctx.opened.run, this.planChat, {
+          root: root(this.config),
+          env: this.config.env,
+          steps: this.door.agentSteps,
+        })),
     });
   }
 

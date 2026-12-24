@@ -20,7 +20,7 @@ import {
   type Escalated,
 } from '../../steps/shared/subtasks/subtask-ops';
 import { askRecord } from '../../steps/shared/questions/answer-record';
-import { readAnswerHead } from '../../steps/shared/questions/answers';
+import { answersOfPeople } from '../../steps/shared/questions/answers';
 import {
   answeredBefore,
   askerOf,
@@ -245,9 +245,7 @@ export class PlannerChain {
     question: ChainQuestion,
   ): Promise<string | null> {
     // A planner's answer is in the record too, but a question asked again after it is one that answer did not settle: it goes on to the person.
-    const record = (await askRecord(this.documents, run, parent)).filter(
-      (item) => readAnswerHead(item.answer)?.source !== 'planner',
-    );
+    const record = answersOfPeople(await askRecord(this.documents, run, parent));
     return answeredBefore(record, askerOf(run, question.from), question.text, imagesOf(question));
   }
 
