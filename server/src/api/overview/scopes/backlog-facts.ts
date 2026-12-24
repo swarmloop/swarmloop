@@ -1,41 +1,33 @@
-import { Injectable } from '@nestjs/common';
-import type { RunEta } from '../../../contract/views/eta';
-import type { ReadinessItem } from '../../../contract/views/readiness';
-import type { LastMerge, LatestMainEvent, MilestoneOfBacklog } from '../../../history/backlog/record-reads';
+import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { backgroundWork } from '../../../core/runtime/background-work';
 import { costsInRange, type CostRange } from '../figures/range-costs';
 import { FigureReads } from '../../../history/kept-figures/figure-reads';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogSummaryReads } from '../../../history/backlog/summary-reads';
-import type { BacklogRecord } from '../../../history/backlog/writers';
-import type { StatsTaskRow } from '../../../history/stats/milestone-tasks';
-import { milestoneCosts, type MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
+import type { BacklogChange, ItemsChange, WatchChange } from '../../../live/change';
+import type { MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import { TaskFigures } from '../../../pipeline/backlog/task-figures';
 import { ReadinessService } from '../../../readiness/readiness.service';
+import {
+  applyChanges,
+  estimatesOf,
+  milestoneCostsOf,
+  type BacklogFactsRead,
+  type FactSources,
+  type HeldBacklogFacts,
+} from './fact-changes';
 
-/** What the Overview's scopes read of the backlogs, once per answer. */
-export interface BacklogFactsRead {
-  backlogs: BacklogRecord[];
-  milestones: MilestoneOfBacklog[];
-  mainEvents: LatestMainEvent[];
-  /** When each backlog's latest task merged, whether or not it is in a milestone. */
-  lastMerges: LastMerge[];
-  readiness: ReadinessItem[];
-  /** The one milestone estimate of each active milestone, by milestone id; null when no task is open. */
-  etas: ReadonlyMap<number, RunEta | null>;
-  /** The kept cost of every milestone, the proposed ones included, by milestone id. */
-  costs: ReadonlyMap<number, MilestoneCost>;
-  /** The runs that hold a task of a backlog, in a milestone or not: the task counts, times and Where we are read them. */
-  tasks: StatsTaskRow[];
-}
+export type { BacklogFactsRead, HeldBacklogFacts } from './fact-changes';
 
 /**
  * Reads the backlogs, their milestones, the latest main events, the latest merges, the readiness report and the task
- * rows: each one statement, never a backlog's view. The last read is kept: `current` gives it, `reread` reads again. The
- * milestones' costs are kept figures that move with every paid call and the task rows with every run, so `current` reads
- * them again on each call. `readOf` reads some backlogs only, and keeps nothing.
+ * rows: each one statement, never a backlog's view. The last read is kept, with every run's figure row: `held` gives
+ * it, `reread` reads again, `apply` reads again only what a batch of changes names and lays it over the kept read.
+ * Reads, applies and `held` run one after another, so a whole read that ends during an apply is never overwritten by
+ * the older base. An apply that fails forgets the kept read, and the next one is a whole read.
  */
 @Injectable()
-export class BacklogFacts {
+export class BacklogFacts implements OnModuleDestroy {
   constructor(
     private readonly backlogs: BacklogRepository,
     private readonly reads: BacklogSummaryReads,
@@ -44,48 +36,93 @@ export class BacklogFacts {
     private readonly figureReads: FigureReads,
   ) {}
 
-  private kept: BacklogFactsRead | undefined;
+  private readonly work = backgroundWork.owner('BacklogFacts');
+  private kept: HeldBacklogFacts | undefined;
+  /** When the readiness report of the kept read was built. */
+  private checkedAt: string | null = null;
 
-  /** The kept read with the costs read now; a whole read when none is kept. */
-  async current(): Promise<BacklogFactsRead> {
-    const kept = this.kept;
-    if (kept === undefined) return this.reread();
-    const [costs, tasks] = await Promise.all([this.costsOf(kept.milestones), this.reads.taskRows()]);
-    return { ...kept, costs, tasks };
+  private get sources(): FactSources {
+    return {
+      backlogs: this.backlogs,
+      reads: this.reads,
+      figures: this.figures,
+      readiness: this.readiness,
+      figureReads: this.figureReads,
+    };
+  }
+
+  /** Waits for the read or the batch that is running. */
+  async onModuleDestroy(): Promise<void> {
+    await this.work.close();
+  }
+
+  /** The kept read as it is, with no statement; a whole read when none is kept. */
+  held(): Promise<HeldBacklogFacts> {
+    return this.work.queue(async () => this.kept ?? this.readWhole());
   }
 
   /** Reads again, keeps that read and gives it. A read that fails keeps the earlier one, if any, and throws. */
-  async reread(): Promise<BacklogFactsRead> {
-    this.kept = await this.readAll();
+  reread(): Promise<HeldBacklogFacts> {
+    return this.work.queue(() => this.readWhole());
+  }
+
+  /**
+   * Reads again only what the changes name and lays it over the kept read, which it keeps and gives; a whole read when
+   * none is kept. A read that fails forgets the kept read, so the next one is whole, and throws.
+   */
+  apply(changes: readonly WatchChange[], backlogChanges: readonly BacklogChange[]): Promise<HeldBacklogFacts> {
+    return this.work.queue(async () => {
+      const kept = this.kept;
+      if (kept === undefined) return this.readWhole();
+      try {
+        this.kept = await applyChanges(kept, changes, backlogChanges, this.sources);
+      } catch (error) {
+        this.kept = undefined;
+        throw error;
+      }
+      return this.kept;
+    });
+  }
+
+  /**
+   * The readiness change a rebuild of the report makes: an `items` change naming no item once the report was built
+   * again since the kept read, which `apply` lays over it, and none when nothing is kept (the first read takes the
+   * report whole) or the report did not move.
+   */
+  readinessChanges(): Promise<ItemsChange[]> {
+    return this.work.queue(async () => {
+      if (this.kept === undefined) return [];
+      const { checkedAt } = await this.readiness.report();
+      if (checkedAt === this.checkedAt) return [];
+      this.checkedAt = checkedAt;
+      return [{ kind: 'items', ids: [] }];
+    });
+  }
+
+  private async readWhole(): Promise<HeldBacklogFacts> {
+    const [facts, runs] = await Promise.all([this.readAll(), this.figureReads.runRows(null)]);
+    this.kept = { ...facts, runs };
     return this.kept;
   }
 
-  /** A read like `reread` of the backlogs with these ids only, their milestones, task rows and costs; it is not kept. */
-  readOf(backlogIds: readonly number[]): Promise<BacklogFactsRead> {
-    return this.readAll(backlogIds);
-  }
-
-  private async readAll(backlogIds?: readonly number[]): Promise<BacklogFactsRead> {
-    const [allBacklogs, allMilestones, mainEvents, lastMerges, report, tasks] = await Promise.all([
+  private async readAll(): Promise<BacklogFactsRead> {
+    const [backlogs, milestones, mainEvents, lastMerges, report, tasks] = await Promise.all([
       this.backlogs.listBacklogs(),
       this.backlogs.allMilestones(),
       this.backlogs.latestMainEvents(),
       this.backlogs.lastMerges(),
       this.readiness.report(),
-      this.reads.taskRows(backlogIds),
+      this.reads.taskRows(),
     ]);
-    const backlogs = allBacklogs.filter(({ id }) => backlogIds?.includes(id as number) ?? true);
-    const milestones = allMilestones.filter(({ backlogId }) => backlogIds?.includes(backlogId) ?? true);
-    const active = milestones.filter(({ status }) => status === 'active');
-    const activeTasks = await this.reads.activeTasks(active.map(({ id }) => id));
+    this.checkedAt = report.checkedAt;
     return {
       backlogs,
       milestones,
       mainEvents,
       lastMerges,
       readiness: report.items,
-      etas: await this.figures.timeLeftOf(active, activeTasks),
-      costs: await this.costsOf(milestones),
+      etas: await estimatesOf(this.sources, milestones),
+      costs: await milestoneCostsOf(this.sources, milestones),
       tasks,
     };
   }
@@ -99,12 +136,5 @@ export class BacklogFacts {
     facts: BacklogFactsRead,
   ): Promise<ReadonlyMap<number, MilestoneCost>> {
     return costsInRange(this.figureReads, figures.costRange, facts.milestones, facts.costs);
-  }
-
-  private costsOf(milestones: readonly MilestoneOfBacklog[]): Promise<Map<number, MilestoneCost>> {
-    return milestoneCosts(
-      this.figureReads,
-      milestones.map(({ id }) => id),
-    );
   }
 }

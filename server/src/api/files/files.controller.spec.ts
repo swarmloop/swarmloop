@@ -71,7 +71,7 @@ describe('the files routes', () => {
         { provide: Clock, useClass: SystemClock },
         {
           provide: RunRepository,
-          useValue: { findRun: (key: string) => Promise.resolve(key === 'proj-1' ? { key } : null) },
+          useValue: { listedRuns: ({ key }: { key: string }) => Promise.resolve(key === 'proj-1' ? [{ key }] : []) },
         },
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: SessionService, useValue: {} },

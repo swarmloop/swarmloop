@@ -327,4 +327,123 @@ describe('BacklogLive', () => {
         expect(write.event.items?.tasks.changed).toEqual((await harness.queries.view('shop', 'all')).tasks);
       }));
   });
+
+  describe('the task order', () => {
+    /** Counts the reads of the task order and tells the hub's listeners of nothing else. */
+    function slugReads(harness: Harness): { count: () => number } {
+      const read = harness.backlogs.taskSlugs.bind(harness.backlogs);
+      let reads = 0;
+      harness.backlogs.taskSlugs = (id) => {
+        reads += 1;
+        return read(id);
+      };
+      return { count: () => reads };
+    }
+
+    async function startedTwo(harness: Harness): Promise<string> {
+      await harness.actions.addTasks('ada', 'shop', [task('one'), task('two')]);
+      const [one, two] = await tasksOf(harness);
+      await startRun(harness, one.key);
+      await startRun(harness, two.key);
+      return one.key;
+    }
+
+    const stepChange = (harness: Harness, key: string) => () =>
+      harness.runs
+        .change(key, (run) => {
+          run.currentStep = run.currentStep === 'checks' ? 'implement' : 'checks';
+        })
+        .then(() => undefined);
+
+    /** Builds the next event of one live and gives its task order and how many times the order was read for it. */
+    async function orderOf(
+      harness: Harness,
+      live: BacklogLive,
+      reads: { count: () => number },
+      body: () => Promise<void>,
+    ) {
+      const batch = await heard(harness, body);
+      const before = reads.count();
+      const [event] = await live.parts(batch);
+      return { order: event.items?.tasks.order, read: reads.count() - before };
+    }
+
+    it('reads the order for the first event and keeps it for a run change of a task run', () =>
+      withActions(async (harness) => {
+        const key = await startedTwo(harness);
+        const live = liveOf(harness);
+        const reads = slugReads(harness);
+
+        const first = await orderOf(harness, live, reads, stepChange(harness, key));
+        const again = await orderOf(harness, live, reads, stepChange(harness, key));
+
+        expect(first).toEqual({ order: ['one', 'two'], read: 1 });
+        expect(again).toEqual({ order: ['one', 'two'], read: 0 });
+      }));
+
+    it("reads it again for a person's write that adds, moves or deletes a task", () =>
+      withActions(async (harness) => {
+        const key = await startedTwo(harness);
+        const live = liveOf(harness);
+        const reads = slugReads(harness);
+        await orderOf(harness, live, reads, stepChange(harness, key));
+
+        const backlogId = (await harness.backlogs.findBacklog('shop'))!.id as number;
+        const added = await orderOf(harness, live, reads, async () => {
+          await harness.actions.addTasks('ada', 'shop', [task('three')]);
+        });
+        const moved = await orderOf(harness, live, reads, async () => {
+          await harness.actions.changeTask('ada', 'shop', 'three', { position: 1 });
+        });
+        const afterMove = await harness.backlogs.taskSlugs(backlogId);
+        const deleted = await orderOf(harness, live, reads, async () => {
+          await harness.actions.deleteTask('ada', 'shop', 'three');
+        });
+
+        expect(added).toEqual({ order: ['one', 'two', 'three'], read: 1 });
+        expect(moved.read).toBe(1);
+        expect(moved.order).toEqual(afterMove);
+        expect(deleted).toEqual({ order: ['one', 'two'], read: 1 });
+      }));
+
+    it('reads it again for a milestone write', () =>
+      withActions(async (harness) => {
+        const key = await startedTwo(harness);
+        const live = liveOf(harness);
+        const reads = slugReads(harness);
+        await orderOf(harness, live, reads, stepChange(harness, key));
+
+        const written = await orderOf(harness, live, reads, async () => {
+          harness.hub.backlogChanged({ ...emptyChange('shop'), milestones: [1] });
+        });
+
+        expect(written.read).toBe(1);
+      }));
+
+    it('reads it again after a write that no event was asked for in between', () =>
+      withActions(async (harness) => {
+        const key = await startedTwo(harness);
+        const live = liveOf(harness);
+        const reads = slugReads(harness);
+        await orderOf(harness, live, reads, stepChange(harness, key));
+        await harness.actions.addTasks('ada', 'shop', [task('three')]);
+
+        const next = await orderOf(harness, live, reads, stepChange(harness, key));
+
+        expect(next).toEqual({ order: ['one', 'two', 'three'], read: 1 });
+      }));
+
+    it('reads it again after a run was removed', () =>
+      withActions(async (harness) => {
+        const key = await startedTwo(harness);
+        const live = liveOf(harness);
+        const reads = slugReads(harness);
+        await orderOf(harness, live, reads, stepChange(harness, key));
+        harness.hub.changed({ kind: 'removed', key: 'gone' });
+
+        const next = await orderOf(harness, live, reads, stepChange(harness, key));
+
+        expect(next.read).toBe(1);
+      }));
+  });
 });

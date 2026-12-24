@@ -18,8 +18,11 @@ import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { meterDatabase, type DatabaseMeter } from '../database-meter.spec-helpers';
 import { StatsReport } from '../stats/report';
+import { rangeStart } from '../stats/stats';
 import { AllTimeFactsService } from './all-time-facts';
 import { OverviewController } from './overview.controller';
+import { runsInRange } from './overview.service';
+import { RANGE_DAYS } from './period/period';
 import {
   NOW,
   WARSAW,
@@ -303,7 +306,7 @@ describe('OverviewService scopes', () => {
         const service = overviewOn(app);
         const facts = await backlogFactsOn(app, new FakeClock(NOW)).reread();
         const figures = await service.figuresOf('all', WARSAW, facts);
-        const allTime = await new AllTimeFactsService(app.get(FigureReads)).of();
+        const allTime = await new AllTimeFactsService(app.get(FigureReads)).of(facts.runs);
         const answer = figures.answer(view, allTime, facts, NOW);
         expect(answer.scopes).toHaveLength(3);
         expect(answer).toEqual(await service.answer(view, 'all', WARSAW));
@@ -535,11 +538,49 @@ describe('OverviewService', () => {
         const service = overviewOn(app);
         const facts = await backlogFactsOn(app, new FakeClock(NOW)).reread();
         const figures = await service.figuresOf('week', WARSAW, facts);
-        const answer = figures.answer(view, await new AllTimeFactsService(app.get(FigureReads)).of(), facts, NOW);
+        const answer = figures.answer(
+          view,
+          await new AllTimeFactsService(app.get(FigureReads)).of(facts.runs),
+          facts,
+          NOW,
+        );
         expect(answer).toEqual(await service.answer(view, 'week', WARSAW));
       } finally {
         rows.onModuleDestroy();
       }
+    }));
+
+  it('takes the runs of each range from the held rows as the run rows of that range read them', () =>
+    withApp(async (app) => {
+      await seedFixture(app);
+      const reads = app.get(FigureReads);
+      const { runs } = await backlogFactsOn(app, new FakeClock(NOW)).reread();
+
+      for (const range of ['day', 'week', '30d', 'all'] as const) {
+        const since = rangeStart(NOW, { days: RANGE_DAYS[range], tzOffset: WARSAW });
+        expect(runsInRange(runs, since)).toEqual(await reads.runRows(since));
+      }
+      // A subtask created and done before the day is in it, because its epic was done in it.
+      const since = rangeStart(NOW, { days: RANGE_DAYS.day, tzOffset: WARSAW });
+      const keys = runsInRange(runs, since).map(({ key }) => key);
+      expect(keys).toContain('epic-a');
+      expect(keys).not.toContain('slow');
+    }));
+
+  it('takes the runs of one backlog from the held rows as the run rows of that backlog read them', () =>
+    withApp(async (app) => {
+      await seedScopes(app);
+      const reads = app.get(FigureReads);
+      const { runs } = await backlogFactsOn(app, new FakeClock(NOW)).reread();
+      const backlogs = await app.get(BacklogRepository).listBacklogs();
+
+      for (const { id } of backlogs) {
+        expect(runsInRange(runs, null, [id as number])).toEqual(
+          await reads.runRows(null, { backlogIds: [id as number] }),
+        );
+      }
+      expect(runsInRange(runs, null, [])).toEqual([]);
+      expect(runsInRange(runs, null, [backlogs[0].id as number]).length).toBeLessThan(runs.length);
     }));
 
   describe('under the meter', () => {
@@ -573,6 +614,8 @@ describe('OverviewService', () => {
         }
         // More backlogs, each with a milestone and a repository: the backlog facts are read in the same statements.
         for (const name of ['blog', 'docs']) await seedMilestone(app, { name });
+        // A write before the earliest quarter makes the next read find the earliest again, once.
+        await overviewOf(app, 'day');
         const after = await measured(app, meter, 'day');
 
         for (const { sources } of [before, after]) {
@@ -580,8 +623,8 @@ describe('OverviewService', () => {
             expect(reads(sources, table)).toEqual([]);
           }
           expect(reads(sources, 'figure_quarters').length).toBeGreaterThan(0);
-          // The range's runs, the block costs' and the all-time facts': each one statement.
-          expect(runRows(sources)).toHaveLength(3);
+          // The block costs' and the held backlog facts' (every run): each one statement. The range's runs and the all-time facts' are taken from the held rows.
+          expect(runRows(sources)).toHaveLength(2);
         }
         expect(after.statements).toBe(before.statements);
         expect(after.result.period.usd).toBe(before.result.period.usd);

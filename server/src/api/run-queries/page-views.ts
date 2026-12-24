@@ -4,13 +4,14 @@ import { parseSubtasks, SUBTASKS_KIND } from '../../contract/steps/subtask';
 import type { RunBrief, RunBriefView } from '../../contract/views/run-brief';
 import type { BacklogEventRecord } from '../../history/backlog/writers';
 import type { DocumentEntity, RunEntity } from '../../history/entities';
+import type { ListedRun, RunRow } from '../../history/runs/reads/listed-runs';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { briefOf, briefViewOf, INSTRUCTIONS_PREFIX } from '../run-view/flow/brief';
 import { latest } from '../run-view/flow/flow';
 import { conversationView } from '../run-view/visits/conversation';
-import { documentsOf, PageReads, type FlowSources, type PageState } from './flow-page';
+import { documentsOf, pageState, type FlowSources, type PageReads, type PageState } from './flow-page';
 import { ASKING_KINDS, NO_SOURCES, type PartSources } from './flow-parts';
-import { requireRun } from './run';
+import { requireListedRun, requireRun } from './run';
 import type { DocumentReads } from './watches/part-watch';
 
 /** What the conversation of a run is built from: the run's state, the plan chat, the subtasks and the questions asked. */
@@ -47,7 +48,7 @@ type Label = Awaited<ReturnType<PageReads['label']>>;
 
 /** What the conversation of a run is built from, as its watch keeps it. */
 export interface ConversationSources {
-  run: RunEntity;
+  run: ListedRun;
   documents: DocumentEntity[];
   state: PageState;
   parentKey: string | undefined;
@@ -67,10 +68,11 @@ export interface BriefSources {
 export interface PageViewReads {
   documents: DocumentReads;
   runRow: (key: string) => Promise<RunEntity>;
-  stateOf: (run: RunEntity, documents: DocumentEntity[]) => Promise<PageState>;
-  parentKeyOf: (run: RunEntity) => Promise<string | undefined>;
-  labelOf: (run: RunEntity) => Promise<Label>;
-  descriptionChangeOf: (run: RunEntity, state: PageState) => Promise<BacklogEventRecord | null>;
+  listedRow: (key: string) => Promise<ListedRun>;
+  stateOf: (run: RunRow, documents: DocumentEntity[]) => Promise<PageState>;
+  parentKeyOf: (run: RunRow) => Promise<string | undefined>;
+  labelOf: (run: RunRow) => Promise<Label>;
+  descriptionChangeOf: (run: RunRow, state: PageState) => Promise<BacklogEventRecord | null>;
   replying: (key: string) => boolean;
   conversation: (key: string) => Promise<ConversationSources>;
   brief: (key: string) => Promise<BriefSources>;
@@ -81,9 +83,12 @@ export function pageViewReads(sources: FlowSources): PageViewReads {
   const reads: PageViewReads = {
     documents: sources.documents,
     runRow: (key) => requireRun(sources.runs, key),
-    stateOf: (run, documents) => new PageReads(sources, run, documents).state(),
+    listedRow: (key) => requireListedRun(sources.runs, key),
+    stateOf: (run, documents) => pageState(sources, run, documents),
     parentKeyOf: async (run) =>
-      typeof run.parentRunId === 'number' ? (await sources.runs.findById(run.parentRunId))?.key : undefined,
+      typeof run.parentRunId === 'number'
+        ? (await sources.runs.listedRuns({ id: run.parentRunId }))[0]?.key
+        : undefined,
     labelOf: async (run) => (await sources.backlogs.labelsFor([run.key])).get(run.key),
     descriptionChangeOf: async (run, { state }) =>
       isPlanned(state.state, state.stateReason) && run.backlogId !== null && run.taskId !== null
@@ -91,7 +96,7 @@ export function pageViewReads(sources: FlowSources): PageViewReads {
         : null,
     replying: (key) => sources.turns?.replying(key) ?? false,
     conversation: async (key) => {
-      const run = await requireRun(sources.runs, key);
+      const run = await reads.listedRow(key);
       const documents = await documentsOf(sources, run, [CONVERSATION_SOURCES]);
       return {
         run,

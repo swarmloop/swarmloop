@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { Clock } from '../../core/clock';
 import { rows } from '../database/raw-query';
 import { plannedColumn } from '../run-state';
 import {
@@ -12,6 +13,10 @@ import {
   type Counts,
   type QuarterSplit,
 } from './figure-writes';
+import { heldDaysOf, localDayOf, type HeldDays } from './held-days';
+
+type NumberName = (typeof QUARTER_NUMBERS)[number];
+type CountName = (typeof QUARTER_COUNTS)[number];
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -78,41 +83,175 @@ function utcStartOf(day: string, tzOffset: number, days = 0): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS + tzOffset * MINUTE_MS).toISOString();
 }
 
+/** The day `days` days after a local day. */
+function shiftDay(day: string, days: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** The days from `first` to `last`, both included; none when `last` is before `first`. */
+function daysBetween(first: string, last: string): string[] {
+  const days: string[] = [];
+  for (let day = first; day <= last; day = shiftDay(day, 1)) days.push(day);
+  return days;
+}
+
+/** The runs of consecutive days among days in order. */
+function dayRuns(days: readonly string[]): { first: string; last: string }[] {
+  const runs: { first: string; last: string }[] = [];
+  for (const day of days) {
+    const run = runs[runs.length - 1];
+    if (run && shiftDay(run.last, 1) === day) run.last = day;
+    else runs.push({ first: day, last: day });
+  }
+  return runs;
+}
+
+/** A statement over the quarter rows with the local key of their start in `format`. */
+const quarterSelect = (format: string, where: string): string =>
+  `SELECT to_char((at::timestamptz AT TIME ZONE 'UTC') - CAST(:tzOffset AS integer) * interval '1 minute', '${format}') AS key,
+     at, backlog_id AS "backlogId", milestone_id AS "milestoneId", step, runtime, model, effort,
+     ${columns(QUARTER_NUMBERS)}, ${columns(QUARTER_COUNTS)}
+   FROM figure_quarters WHERE ${where} ORDER BY at, id`;
+
+/** The rows of a local day summed by split: one row for each split, in the order each first appears. */
+function summedBySplit(rows: readonly QuarterRow[], day: string, tzOffset: number): QuarterRow[] {
+  const sums = new Map<string, QuarterRow>();
+  for (const row of rows) {
+    const { backlogId, milestoneId, step, runtime, model, effort } = row;
+    const split = JSON.stringify([backlogId, milestoneId, step, runtime, model, effort]);
+    const sum: QuarterRow = sums.get(split) ?? {
+      backlogId,
+      milestoneId,
+      step,
+      runtime,
+      model,
+      effort,
+      key: day,
+      at: utcStartOf(day, tzOffset),
+      ...(Object.fromEntries(QUARTER_NUMBERS.map((name) => [name, 0])) as Record<NumberName, number>),
+      ...(Object.fromEntries(QUARTER_COUNTS.map((name) => [name, {}])) as Record<CountName, Counts>),
+    };
+    for (const name of QUARTER_NUMBERS) sum[name] += row[name];
+    for (const name of QUARTER_COUNTS) {
+      for (const [key, count] of Object.entries(row[name])) sum[name][key] = (sum[name][key] ?? 0) + count;
+    }
+    sums.set(split, sum);
+  }
+  for (const sum of sums.values()) {
+    for (const name of QUARTER_COUNTS) {
+      sum[name] = Object.fromEntries(Object.entries(sum[name]).filter(([, count]) => count !== 0));
+    }
+  }
+  return [...sums.values()];
+}
+
 /**
  * The one door for the figures above a run: it reads only the kept tables and the runs' own rows, and never a call,
  * step, loop, turn, event or document row.
  */
 @Injectable()
 export class FigureReads {
-  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly clock: Clock,
+  ) {}
 
   /**
    * The quarter rows of the local days `from` to `to`, each with the local hour or day its start falls in. A local
    * midnight is the UTC instant `tzOffset` minutes after the same wall time in UTC, so a viewer at +5:30 or +5:45 gets
    * days cut at their own midnight.
+   *
+   * By the day, an ended local day comes as its rows summed by split, from a copy that a write to the day drops after
+   * its commit; today and the days after it come as the database's quarter rows.
    */
   quarters(range: QuarterRange): Promise<QuarterRow[]> {
     if (range.backlogIds?.length === 0) return Promise.resolve([]);
-    const format = range.unit === 'day' ? 'YYYY-MM-DD' : `YYYY-MM-DD"T"HH24`;
+    return range.unit === 'day' ? this.dayQuarters(range) : this.hourQuarters(range);
+  }
+
+  private hourQuarters(range: QuarterRange): Promise<QuarterRow[]> {
     const bounds = [
       ...(range.from === undefined ? [] : ['at >= :start']),
       ...(range.to === undefined ? [] : ['at < :end']),
       ...(range.backlogIds ? ['backlog_id IN (:...backlogIds)'] : []),
     ];
     if (bounds.length === 0) bounds.push('TRUE');
-    return rows<QuarterRow>(
-      this.dataSource,
-      `SELECT to_char((at::timestamptz AT TIME ZONE 'UTC') - CAST(:tzOffset AS integer) * interval '1 minute', '${format}') AS key,
-         at, backlog_id AS "backlogId", milestone_id AS "milestoneId", step, runtime, model, effort,
-         ${columns(QUARTER_NUMBERS)}, ${columns(QUARTER_COUNTS)}
-       FROM figure_quarters WHERE ${bounds.join(' AND ')} ORDER BY at, id`,
-      {
-        backlogIds: range.backlogIds ?? [],
-        tzOffset: range.tzOffset,
-        start: range.from === undefined ? null : utcStartOf(range.from, range.tzOffset),
-        end: range.to === undefined ? null : utcStartOf(range.to, range.tzOffset, 1),
-      },
+    return rows<QuarterRow>(this.dataSource, quarterSelect(`YYYY-MM-DD"T"HH24`, bounds.join(' AND ')), {
+      backlogIds: range.backlogIds ?? [],
+      tzOffset: range.tzOffset,
+      start: range.from === undefined ? null : utcStartOf(range.from, range.tzOffset),
+      end: range.to === undefined ? null : utcStartOf(range.to, range.tzOffset, 1),
+    });
+  }
+
+  private async dayQuarters(range: QuarterRange): Promise<QuarterRow[]> {
+    const { tzOffset } = range;
+    const held = heldDaysOf<QuarterRow>(this.dataSource);
+    const dropsAtStart = held.drops;
+    const today = localDayOf(this.clock.now(), tzOffset);
+    const ended = await this.endedDays(range, today, held, dropsAtStart);
+    const { rows: heldRows, missing } = held.held(tzOffset, ended);
+    const found = await this.readDays(range, today, missing);
+    const byDay = new Map(missing.map((day) => [day, [] as QuarterRow[]]));
+    for (const row of found) byDay.get(row.key)?.push(row);
+    const summed = new Map([...byDay].map(([day, dayRows]) => [day, summedBySplit(dayRows, day, tzOffset)]));
+    held.hold(tzOffset, summed, dropsAtStart);
+    const wanted = [...heldRows, ...[...summed.values()].flat()].filter(
+      (row) => !range.backlogIds || (row.backlogId !== null && range.backlogIds.includes(row.backlogId)),
     );
+    return [...wanted, ...found.filter((row) => row.key >= today)].sort((a, b) =>
+      a.key < b.key ? -1 : a.key > b.key ? 1 : 0,
+    );
+  }
+
+  /** The local days of the range before today, from the first day with a quarter on. */
+  private async endedDays(range: QuarterRange, today: string, held: HeldDays<QuarterRow>, dropsAtStart: number) {
+    if (range.from !== undefined && range.from >= today) return [];
+    const earliest = await this.earliestAt(held, dropsAtStart);
+    if (earliest === null) return [];
+    const first = localDayOf(Date.parse(earliest), range.tzOffset);
+    const yesterday = shiftDay(today, -1);
+    return daysBetween(
+      range.from !== undefined && range.from > first ? range.from : first,
+      range.to !== undefined && range.to < yesterday ? range.to : yesterday,
+    );
+  }
+
+  /** The instant of the first quarter, null with none; read once, until a write before it. */
+  private async earliestAt(held: HeldDays<QuarterRow>, dropsAtStart: number): Promise<string | null> {
+    const known = held.earliest();
+    if (known !== undefined) return known;
+    const [first] = await rows<{ at: string | null }>(this.dataSource, 'SELECT MIN(at) AS at FROM figure_quarters');
+    const at = first?.at ?? null;
+    held.holdEarliest(at, dropsAtStart);
+    return at;
+  }
+
+  /**
+   * One statement for the days not held, every backlog so each day is held whole, one range for each run of
+   * consecutive days, and for today and the days after it in the range, with the backlog filter.
+   */
+  private async readDays(range: QuarterRange, today: string, missing: readonly string[]): Promise<QuarterRow[]> {
+    const { tzOffset } = range;
+    const params: Record<string, unknown> = { tzOffset, backlogIds: range.backlogIds ?? [] };
+    const parts = dayRuns(missing).map((run, index) => {
+      params[`start_${index}`] = utcStartOf(run.first, tzOffset);
+      params[`end_${index}`] = utcStartOf(run.last, tzOffset, 1);
+      return `(at >= :start_${index} AND at < :end_${index})`;
+    });
+    const firstRaw = range.from !== undefined && range.from > today ? range.from : today;
+    if (range.to === undefined || range.to >= firstRaw) {
+      params.rawStart = utcStartOf(firstRaw, tzOffset);
+      params.rawEnd = range.to === undefined ? null : utcStartOf(range.to, tzOffset, 1);
+      const bounds = [
+        'at >= :rawStart',
+        ...(range.to === undefined ? [] : ['at < :rawEnd']),
+        ...(range.backlogIds ? ['backlog_id IN (:...backlogIds)'] : []),
+      ];
+      parts.push(`(${bounds.join(' AND ')})`);
+    }
+    if (parts.length === 0) return [];
+    return rows<QuarterRow>(this.dataSource, quarterSelect('YYYY-MM-DD', parts.join(' OR ')), params);
   }
 
   /** The totals of each scope that has any. */
@@ -175,18 +314,5 @@ export class FigureReads {
        ${wanted.length === 0 ? '' : `WHERE ${wanted.join(' AND ')}`} ORDER BY run.id`,
       { since, backlogIds: scope.backlogIds ?? [], keys: scope.keys ?? [] },
     );
-  }
-
-  /** The distinct backlogs of the top-level runs of the runs with these keys; none for a key no run has. */
-  async backlogsOfRuns(keys: readonly string[]): Promise<number[]> {
-    if (keys.length === 0) return [];
-    const found = await rows<{ backlogId: number }>(
-      this.dataSource,
-      `SELECT DISTINCT top.backlog_id AS "backlogId" FROM runs run
-         JOIN runs top ON top.id = COALESCE(run.parent_run_id, run.id)
-       WHERE run.key IN (:...keys) AND top.backlog_id IS NOT NULL ORDER BY 1`,
-      { keys },
-    );
-    return found.map(({ backlogId }) => backlogId);
   }
 }

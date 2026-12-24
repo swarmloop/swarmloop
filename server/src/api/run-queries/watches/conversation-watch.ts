@@ -7,7 +7,7 @@ import { layDocuments, namedDocuments, partWatch, stateMoves } from './part-watc
 /** What the conversation watch reads: the whole sources first, then the part a change names. */
 type ConversationReads = Pick<
   PageViewReads,
-  'conversation' | 'documents' | 'runRow' | 'stateOf' | 'parentKeyOf' | 'replying'
+  'conversation' | 'documents' | 'listedRow' | 'stateOf' | 'parentKeyOf' | 'replying'
 >;
 
 /** The sources with what the changes name read and laid over them; a source no change names is not read. */
@@ -18,7 +18,7 @@ async function apply(
   changes: readonly LiveChange[],
 ): Promise<ConversationSources> {
   const ranged = changes.some((change) => change.kind === 'run' || change.kind === 'removed');
-  const run = ranged ? await reads.runRow(key) : kept.run;
+  const run = ranged ? await reads.listedRow(key) : kept.run;
   const documents = layDocuments(
     kept.documents,
     await namedDocuments(reads.documents, run.id, CONVERSATION_SOURCES, changes),
