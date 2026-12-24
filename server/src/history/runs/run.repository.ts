@@ -2,7 +2,7 @@ import { agentFor } from '../../config/agents/agents';
 import type { StoredAgents } from '../../contract/api';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, FindOptionsWhere, Repository } from 'typeorm';
+import { DataSource, EntityManager, FindOptionsWhere, In, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../core/clock';
@@ -27,7 +27,7 @@ import { subtaskFingerprint } from './subtasks/fingerprint';
 import { SubtaskOrders } from './subtasks/subtask-orders';
 import { listDoneEpicsWithOpenSubtasks } from './subtasks/open-epics';
 import { listedRuns, type ListedRun } from './reads/listed-runs';
-import { listByKeys, listRuns } from './reads/run-lists';
+import { listByKeys, listRuns, taskStateRows, type TaskStateChipRow } from './reads/run-lists';
 import { LiveHub } from '../../live/live.hub';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { isUniqueViolation, isWriteConflict, uniqueConstraintOf } from '../database/driver-errors';
@@ -102,6 +102,21 @@ export class RunRepository {
     const lines = await this.childLines(epic);
     const rows = new Map((await this.listByKeys(lines.map((line) => line.key))).map((row) => [row.key, row]));
     return lines.flatMap((line) => rows.get(line.key) ?? []);
+  }
+
+  /** The rows of one epic's subtasks without their briefs, in the order of `childLines`. */
+  async listedChildRuns(epic: Pick<RunEntity, 'id'>): Promise<ListedRun[]> {
+    const lines = await this.childLines(epic);
+    if (lines.length === 0) {
+      return [];
+    }
+    const rows = new Map((await this.listedRuns({ key: In(lines.map((line) => line.key)) })).map((row) => [row.key, row]));
+    return lines.flatMap((line) => rows.get(line.key) ?? []);
+  }
+
+  /** The runs with these ids, in the order of `ids`, with only what a task chip shows, in one statement. */
+  async taskStateRows(ids: readonly number[]): Promise<TaskStateChipRow[]> {
+    return taskStateRows(this.runs, ids);
   }
 
   /** The key, revision and state of every subtask of a run: what a pass of the parent sees. */

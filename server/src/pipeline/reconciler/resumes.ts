@@ -10,8 +10,8 @@ import { waitOf } from '../../contract/states/waits';
 import { isListedDone } from '../../contract/views/run-list';
 import type { Clock } from '../../core/clock';
 import type { RunEntity } from '../../history/entities';
-import type { PlanChatWait } from '../../contract/backlog/plan-chat';
-import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { readPlanChat, type PlanChatLog, type PlanChatWait } from '../../contract/backlog/plan-chat';
+import { pendingMessages, type PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
 import type { RuntimeCooldownRepository } from '../../history/waits/runtime-cooldown.repository';
@@ -26,7 +26,7 @@ import { RENDERER_WAIT_LIMIT_MS, rendererGaveUp, type RendererProbe } from './re
 import type { StallWatch } from './stall-watch';
 import type { StartGate } from '../commands/start-gate';
 import type { SubtaskPort } from '../subtasks/port';
-import { pendingStops } from '../planner/stops/held-turn';
+import { pendingStopsOf } from '../planner/stops/held-turn';
 
 /**
  * The runs `resumeWaits` acts on: the waiting runs, which wake by their wait, and every run that is neither running nor
@@ -78,10 +78,12 @@ export class ReconcilerResumes {
    * MAX_RUN_USD, the planner's question or an open question. The ends place, children, merge, main and person have
    * other owners (the start gate, the subtask wakes, the merge watch, MainWaitWake and a person), and so do the
    * queued, stalled, returned and ready-to-merge rows: this pass does not wake them. A stopped run's message waiting for
-   * the model host is taken in the same pass.
+   * the model host is taken in the same pass, from the chats of the listed runs read once before the loop.
    */
   async resumeWaits(): Promise<void> {
-    for (const run of await this.runs.listRuns(WAKE_OR_MESSAGE)) {
+    const listed = await this.runs.listRuns(WAKE_OR_MESSAGE);
+    const chats = await this.chatsOf(listed);
+    for (const run of listed) {
       const wait = run.status === 'waiting' ? waitOf(storedState(run).reason?.code) : null;
       switch (wait?.end) {
         case 'cooldown':
@@ -118,7 +120,7 @@ export class ReconcilerResumes {
           // Another owner wakes these, or none does.
           break;
       }
-      await this.takeMessageAfterHostWait(run);
+      await this.takeMessageAfterHostWait(run, chats);
     }
   }
 
@@ -189,22 +191,42 @@ export class ReconcilerResumes {
     }
   }
 
+  /** Whether the run can take a message or stop after a model host wait: it is not running, not done and no step of this process holds it. */
+  private canTakeMessage(run: RunEntity): boolean {
+    const { state, reason } = storedState(run);
+    return run.status !== 'running' && !isListedDone(state, reason) && !this.claimed()(run.key);
+  }
+
+  /**
+   * The plan chats of the runs that can take a message after a model host wait, by run key, in one read. A failed read
+   * is logged and gives no chats, so the wakes of the pass still run.
+   */
+  private async chatsOf(runs: readonly RunEntity[]): Promise<Map<string, PlanChatLog>> {
+    if (!this.planChat || !this.takeMessages) return new Map();
+    try {
+      return await this.planChat.readMany(runs.filter((run) => this.canTakeMessage(run)));
+    } catch (error) {
+      this.logger.warn(`message turns of this pass failed: ${error instanceof Error ? error.message : String(error)}`);
+      return new Map();
+    }
+  }
+
   /**
    * A run no step of this process holds, and that is not running, takes its pending message again once the next try
    * of the model host wait the message carries has come, and takes its pending stop the same way. The key names the
-   * message and that try, so one outage is taken once.
+   * message and that try, so one outage is taken once. Both come from the chat the pass read once; a run the pass did
+   * not read, because a step held it then, has the empty chat and is looked at in the next pass.
    */
-  private async takeMessageAfterHostWait(run: RunEntity): Promise<void> {
-    if (!this.planChat || !this.takeMessages) return;
-    const { state, reason } = storedState(run);
-    if (run.status === 'running' || isListedDone(state, reason) || this.claimed()(run.key)) return;
+  private async takeMessageAfterHostWait(run: RunEntity, chats: ReadonlyMap<string, PlanChatLog>): Promise<void> {
+    if (!this.planChat || !this.takeMessages || !this.canTakeMessage(run)) return;
     try {
-      const [first] = await this.planChat.pending(run.key);
+      const chat = chats.get(run.key) ?? readPlanChat(null);
+      const [first] = pendingMessages(chat);
       if (first?.wait && this.hostTryDue(first.wait)) {
         await this.takeMessages(run.key, `host-${first.key}-${first.wait.retryAt}`);
         return;
       }
-      const [stop] = await pendingStops(this.planChat, run.key);
+      const [stop] = pendingStopsOf(chat);
       if (stop?.wait && this.hostTryDue(stop.wait)) this.takeStop?.(run.key);
     } catch (error) {
       this.logger.warn(`message turn of ${run.key} failed: ${error instanceof Error ? error.message : String(error)}`);

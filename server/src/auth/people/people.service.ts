@@ -19,6 +19,9 @@ function viewOf(person: PersonEntity): PersonView {
 /** The people of the server and their roles. The first person is an admin; one admin always stays. */
 @Injectable()
 export class PeopleService implements OnModuleInit {
+  /** The logins found or created since the start; nobody leaves the table, so the set cannot go stale. */
+  private readonly held = new Set<string>();
+
   constructor(
     private readonly clock: Clock,
     private readonly tokens: PersonalTokens,
@@ -48,14 +51,19 @@ export class PeopleService implements OnModuleInit {
 
   /**
    * Records a login: the first time as an admin when no admin exists, else a member. A photo is stored at every
-   * login; a call without one keeps the stored photo.
+   * login; a call without one keeps the stored photo. A login found or saved once is not looked up again unless a
+   * photo comes with the call.
    */
   async seen(login: string, avatarUrl?: string): Promise<void> {
+    if (!avatarUrl && this.held.has(login)) {
+      return;
+    }
     const known = await this.people.findOneBy({ login });
     if (known) {
       if (avatarUrl && known.avatarUrl !== avatarUrl) {
         await this.people.save({ ...known, avatarUrl });
       }
+      this.held.add(login);
       return;
     }
     const first = !(await this.people.existsBy({ role: 'admin' }));
@@ -66,6 +74,7 @@ export class PeopleService implements OnModuleInit {
       envTokenImportedAt: null,
       avatarUrl: avatarUrl ?? null,
     });
+    this.held.add(login);
     if (first) {
       await this.importEnvToken(person);
     }

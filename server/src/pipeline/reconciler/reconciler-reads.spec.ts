@@ -5,6 +5,7 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
 import { writeRunState } from '../../history/run-state';
+import { meterOf } from '../../testing/page-load.spec-helpers';
 import { createTestApp } from '../../testing/test-app';
 import type { TestApp } from '../../testing/test-app';
 import { watchRunReads } from '../../testing/run-reads.spec-helpers';
@@ -57,23 +58,6 @@ describe('the reconciler pass reads only the runs it acts on', () => {
       reason: { code: ERROR_CODES.HOST_UNAVAILABLE, message: 'host is down' },
     });
     await acted(runs, 'stopped', { status: 'stopped', currentStep: 'implement' });
-    // The message waits for the model host until a far time, so the pass looks at it and takes nothing.
-    const chat = app.app.get(PlanChatStore);
-    await chat.appendEntry('stopped', {
-      key: 'message-1',
-      role: 'person',
-      author: 'ana',
-      text: 'go on',
-      at: '2026-01-01T00:00:00.000Z',
-      state: 'pending',
-      wait: {
-        on: 'model-host',
-        since: '2026-01-01T00:00:00.000Z',
-        message: 'down',
-        retryAt: '2999-01-01T00:00:00.000Z',
-      },
-    });
-    const looked = jest.spyOn(chat, 'pending');
     await acted(
       runs,
       'epic-between',
@@ -91,10 +75,48 @@ describe('the reconciler pass reads only the runs it acts on', () => {
 
     await app.app.get(Reconciler).reconcileAll();
 
-    expect(looked.mock.calls.map(([key]) => key)).toContain('stopped');
     const read = new Set(await readKeys());
     expect(settledKeys.filter((key) => read.has(key))).toEqual([]);
     for (const key of ['idle', 'timed', 'stopped', 'epic-between', 'moved-on']) expect(read).toContain(key);
     expect((await documents.latestNonEmptyOfKind(STOP_CLEANUP)).map(({ runId }) => runId)).toEqual([]);
+  });
+
+  it('reads the plan chats of every waiting run in the same statements, and looks at each of them', async () => {
+    const runs = app.app.get(RunRepository);
+    const meter = meterOf(app);
+    const chat = app.app.get(PlanChatStore);
+    // Each message waits for the model host until a far time, so the pass looks at it and takes nothing.
+    const waitingRun = async (name: string) => {
+      await acted(runs, name, { status: 'stopped', currentStep: 'implement' });
+      await chat.appendEntry(name, {
+        key: `message-${name}`,
+        role: 'person',
+        author: 'ana',
+        text: `go on with ${name}`,
+        at: '2026-01-01T00:00:00.000Z',
+        state: 'pending',
+        wait: {
+          on: 'model-host',
+          since: '2026-01-01T00:00:00.000Z',
+          message: 'down',
+          retryAt: '2999-01-01T00:00:00.000Z',
+        },
+      });
+    };
+    const pass = () => meter.measure(() => app.app.get(Reconciler).resumeWaits());
+
+    await waitingRun('waiting-1');
+    await waitingRun('waiting-2');
+    await app.settled();
+    await pass();
+    const few = await pass();
+    for (const name of ['waiting-3', 'waiting-4', 'waiting-5']) await waitingRun(name);
+    await app.settled();
+    const many = await pass();
+
+    expect(many.statements).toBe(few.statements);
+    for (const name of ['waiting-1', 'waiting-2', 'waiting-3', 'waiting-4', 'waiting-5']) {
+      expect(many.strings.some((text) => text.includes(`go on with ${name}`))).toBe(true);
+    }
   });
 });

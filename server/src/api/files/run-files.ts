@@ -9,7 +9,7 @@ import { listRunCheckFiles } from '../../history/files/run-check-files';
 import { listRunImages } from '../../history/files/run-image-list';
 import { attachmentsDir } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
-import { requireRun } from '../run-queries/run';
+import { requireListedRun } from '../run-queries/run';
 import { fileKind } from './content-types';
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -44,7 +44,7 @@ export class RunFiles {
   ) {}
 
   async view(key: string): Promise<RunFilesView> {
-    await requireRun(this.runs, key);
+    await requireListedRun(this.runs, key);
     const refs = await this.attachmentRefs(key);
     const attached = withFilePaths(key, refs);
     const attachedPictures = await Promise.all(

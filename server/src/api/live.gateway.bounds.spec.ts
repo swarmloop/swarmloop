@@ -11,6 +11,7 @@ import {
   noPush,
   noBacklogLive,
   noUsage,
+  noFacts,
   noWatches,
   noStats,
   backlogWritten,
@@ -49,6 +50,7 @@ async function scenario(act: (hub: LiveHub) => void, options: { watched?: string
       noStats(),
       noBacklogLive(),
       noWatches(),
+      noFacts(),
     );
     const toRooms: Array<{ room: string; entry: unknown }> = [];
     const server = serverOf(1, options.watched ?? ['run:run-1'], toRooms);
@@ -125,6 +127,7 @@ describe('what the gateway sends to the room of an epic', () => {
         noStats(),
         noBacklogLive(),
         noWatches(),
+        noFacts(),
       );
       const toRooms: Array<{ room: string; entry: unknown }> = [];
       const server = serverOf(1, ['run:epic'], toRooms);
@@ -218,6 +221,7 @@ describe('the slow line of a live update', () => {
         noStats(),
         noBacklogLive(),
         noWatches(),
+        noFacts(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();
@@ -254,6 +258,7 @@ describe('the slow line of a live update', () => {
         noStats(),
         noBacklogLive(),
         noWatches(),
+        noFacts(),
       );
       gateway.server = serverOf(1, []);
       gateway.onModuleInit();

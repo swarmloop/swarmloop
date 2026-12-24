@@ -60,7 +60,11 @@ export const OPEN_ITEM_KINDS = [
   plan.kind,
 ];
 
-export function openItems(run: RunEntity, documents: DocumentEntity[], pasteUrls: string[]): FlowItem[] {
+export function openItems(
+  run: Pick<RunEntity, 'currentStep' | 'parentRunId' | 'epicAt'>,
+  documents: DocumentEntity[],
+  pasteUrls: string[],
+): FlowItem[] {
   const itemsOut: FlowItem[] = [];
   if (run.currentStep === 'research' || run.currentStep === 'plan') {
     itemsOut.push(

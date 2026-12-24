@@ -469,11 +469,16 @@ describe('BacklogRepository', () => {
       await main(shop, 'main-red', 'server', 'b1');
       await main(blog, 'main-green', 'web', 'c1');
       await main(shop, 'main-green', 'web', 'a2');
+      await main(blog, 'main-green', 'api', 'd1');
+      await main(blog, 'main-red', 'api', 'd2');
+      await main(shop, 'main-green', 'server', 'b2');
+      await backlogs.recordEvent(shop, 'main-red:legacy:z1', 'main-red', {});
 
       expect(await backlogs.latestMainEvents()).toEqual([
-        { backlogId: shop, repository: 'server', kind: 'main-red' },
         { backlogId: shop, repository: 'web', kind: 'main-green' },
+        { backlogId: shop, repository: 'server', kind: 'main-green' },
         { backlogId: blog, repository: 'web', kind: 'main-green' },
+        { backlogId: blog, repository: 'api', kind: 'main-red' },
       ]);
     }));
 

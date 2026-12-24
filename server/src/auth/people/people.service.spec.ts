@@ -1,5 +1,6 @@
 import { getRepositoryToken } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { DataSource, type Repository } from 'typeorm';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { PersonalTokenEntity, PersonEntity } from '../../history/accounts/people-entities';
@@ -58,6 +59,27 @@ describe('PeopleService', () => {
       await people.seen('bob');
       expect(await people.avatarOf('bob')).toBeNull();
       expect(await people.avatarOf('nobody')).toBeNull();
+    }));
+
+  it('reads a person it found once no more, still saves a new photo, and still makes the first person the admin', () =>
+    withPeople({}, async (people, _tokens, db) => {
+      const meter = meterDatabase(db.app.get(DataSource));
+      await people.seen('ann');
+      expect((await meter.measure(() => people.seen('ann'))).statements).toBe(0);
+      const photo = await meter.measure(() => people.seen('ann', 'https://avatars.test/ann-2.png'));
+      expect(photo.statements).toBeGreaterThan(0);
+      expect(await people.avatarOf('ann')).toBe('https://avatars.test/ann-2.png');
+      await people.seen('bob');
+      expect(await people.roleOf('ann')).toBe('admin');
+      expect(await people.roleOf('bob')).toBe('member');
+      await db.app.get<Repository<PersonEntity>>(getRepositoryToken(PersonEntity)).save({
+        login: 'cy',
+        role: 'member',
+        createdAt: db.clock.iso(),
+        envTokenImportedAt: null,
+      });
+      expect((await meter.measure(() => people.seen('cy'))).statements).toBeGreaterThan(0);
+      expect((await meter.measure(() => people.seen('cy'))).statements).toBe(0);
     }));
 
   it('lets an admin change roles and refuses a member, an unknown login and the last admin', () =>

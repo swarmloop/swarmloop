@@ -39,11 +39,13 @@ type StoredBacklog = NonNullable<Awaited<ReturnType<BacklogRepository['findBackl
 
 /**
  * The merge requests a caller already holds by run key, which `itemsPart` fills from every row it builds, and the
- * tasks (by slug, or all) whose merge-request documents it must read again.
+ * tasks (by slug, or all) whose merge-request documents it must read again. It holds the task order last sent too,
+ * handed in only when no write since can have moved it.
  */
 interface MergeRequestMemory {
   known: Map<string, string[]>;
   reread: ReadonlySet<string> | 'all';
+  order?: readonly string[];
 }
 
 /** What one backlog's reads gave, for the view that is assembled from them. */
@@ -130,7 +132,7 @@ export class BacklogQueries {
       tasks: {
         changed: rows.map((task) => taskViewOf(task, sources)),
         removed: change.removedTasks,
-        order: await this.backlogs.taskSlugs(id),
+        order: memory?.order ? [...memory.order] : await this.backlogs.taskSlugs(id),
       },
       milestones: {
         changed: wanted.map((item) => milestoneViewOf(item, sources, { tasks: kept?.tasks ?? [], figures, costs })),

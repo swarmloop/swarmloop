@@ -1,5 +1,6 @@
 import { getRepositoryToken } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { DataSource, type Repository } from 'typeorm';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import type { StepName } from '../../contract/steps/steps';
 import { LiveHub } from '../../live/live.hub';
 import type { StepEvent } from '../../contract/steps/step-events';
@@ -299,6 +300,42 @@ describe('StepEventLog', () => {
       expect(await state('attempt-2')).toBe('ended');
       expect(await state('attempt-1', 'code-review-behavior')).toBe('launched');
     });
+
+    describe('launched steps', () => {
+      const steps = ['code-review-code', 'code-review-behavior', 'code-review-tests'];
+      const launchedIn = (attempts: string[], asked = steps) => log.launchedSteps(1, asked, attempts);
+
+      it('gives the steps with a launch or a relaunch in the given attempts', async () => {
+        await log.append([
+          launched({ attemptId: 'attempt-2' }),
+          agent({ kind: 'agent.relaunched', reason: 'crash', chatId: 'c', step: 'code-review-behavior' }),
+        ]);
+        expect(await launchedIn(['attempt-1', 'attempt-2'])).toEqual(
+          new Set(['code-review-code', 'code-review-behavior']),
+        );
+      });
+
+      it('leaves out a launch of another attempt, a step not asked for and a step with no launch event', async () => {
+        await log.append([
+          launched({ attemptId: 'attempt-2' }),
+          launched({ step: 'code-review-behavior' }),
+          status({ step: 'code-review-tests' }),
+          agent({ kind: 'agent.message', text: 'hi', chars: 2, step: 'code-review-tests' }),
+        ]);
+        expect(await launchedIn(['attempt-1'], ['code-review-behavior', 'code-review-tests'])).toEqual(
+          new Set(['code-review-behavior']),
+        );
+        expect(await launchedIn(['attempt-1'], ['code-review-code', 'code-review-tests'])).toEqual(new Set());
+      });
+
+      it('reads nothing for an empty list of steps or of attempts', async () => {
+        await log.append([launched()]);
+        const meter = meterDatabase(database.app.get(DataSource));
+        const none = await meter.measure(async () => [await launchedIn(['attempt-1'], []), await launchedIn([])]);
+        expect(none.result).toEqual([new Set(), new Set()]);
+        expect(none.statements).toBe(0);
+      });
+    });
   });
 
   describe('commands', () => {
@@ -370,7 +407,7 @@ describe('StepEventLog', () => {
   });
 
   describe('live notification', () => {
-    function announcing(): { log: StepEventLog; seen: unknown[] } {
+    function announcing(): { log: StepEventLog; seen: unknown[]; hub: LiveHub } {
       const hub = new LiveHub();
       const seen: unknown[] = [];
       hub.onEvents((entry) => seen.push(entry));
@@ -381,7 +418,7 @@ describe('StepEventLog', () => {
         database.app.get(getRepositoryToken(RunEntity)),
         hub,
       );
-      return { log: announcer, seen };
+      return { log: announcer, seen, hub };
     }
 
     it('announces every stored event with its seq, mapped as page() maps rows', async () => {
@@ -402,6 +439,68 @@ describe('StepEventLog', () => {
       const { log: announcer, seen } = announcing();
       await announcer.replaceAgentEvents(run.id, 'implement', 'attempt-1', []);
       expect(seen).toEqual([]);
+    });
+
+    describe('the key of a run', () => {
+      /** The statements that read the runs table. */
+      const runReads = (sources: string[]) => sources.filter((source) => /FROM "runs"/i.test(source));
+
+      it('is read from its key column once, and a second append reads no run', async () => {
+        const run = await database.app.get(RunRepository).openWaiting('run-1', '/target');
+        const { log: announcer, seen } = announcing();
+        const meter = meterDatabase(database.app.get(DataSource));
+        const first = await meter.measure(() => announcer.append([event(1, { runId: run.id })]));
+        const second = await meter.measure(() => announcer.append([event(1, { runId: run.id })]));
+        expect(runReads(first.sources)).toHaveLength(1);
+        expect(runReads(first.sources)[0]).not.toContain('prompt');
+        expect(runReads(second.sources)).toEqual([]);
+        expect(seen.map((entry) => (entry as { key: string }).key)).toEqual(['run-1', 'run-1']);
+      });
+
+      it('is read again after the run was removed, and a removal of another run keeps it', async () => {
+        const run = await database.app.get(RunRepository).openWaiting('run-1', '/target');
+        const { log: announcer, hub } = announcing();
+        const meter = meterDatabase(database.app.get(DataSource));
+        await announcer.append([event(1, { runId: run.id })]);
+        hub.changed({ kind: 'removed', key: 'run-2' });
+        const kept = await meter.measure(() => announcer.append([event(1, { runId: run.id })]));
+        hub.changed({ kind: 'removed', key: 'run-1' });
+        const again = await meter.measure(() => announcer.append([event(1, { runId: run.id })]));
+        expect(runReads(kept.sources)).toEqual([]);
+        expect(runReads(again.sources)).toHaveLength(1);
+      });
+
+      it('is not held for a run without a row, which is read again at the next append', async () => {
+        const { log: announcer, seen } = announcing();
+        const meter = meterDatabase(database.app.get(DataSource));
+        await announcer.append([event(1, { runId: 99 })]);
+        const next = await meter.measure(() => announcer.append([event(1, { runId: 99 })]));
+        expect(runReads(next.sources)).toHaveLength(1);
+        expect(seen).toEqual([]);
+      });
+
+      it('is not held when the run was removed while its key was read', async () => {
+        const run = await database.app.get(RunRepository).openWaiting('run-1', '/target');
+        const hub = new LiveHub();
+        const real = database.app.get<Repository<RunEntity>>(getRepositoryToken(RunEntity));
+        const overtaken = Object.create(real) as Repository<RunEntity>;
+        overtaken.findOne = async (options) => {
+          const found = await real.findOne(options);
+          hub.changed({ kind: 'removed', key: 'run-1' });
+          return found;
+        };
+        const announcer = new StepEventLog(
+          database.clock,
+          database.config,
+          database.app.get(getRepositoryToken(StepEventEntity)),
+          overtaken,
+          hub,
+        );
+        const meter = meterDatabase(database.app.get(DataSource));
+        await announcer.append([event(1, { runId: run.id })]);
+        const next = await meter.measure(() => announcer.append([event(1, { runId: run.id })]));
+        expect(runReads(next.sources)).toHaveLength(1);
+      });
     });
 
     it('announces nothing for an empty batch or a run without a row', async () => {

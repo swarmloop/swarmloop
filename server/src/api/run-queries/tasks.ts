@@ -1,7 +1,8 @@
 import type { Clock } from '../../core/clock';
 import type { FlowView, RunSummary, TaskEntry } from '../../contract/api';
 import type { LiveChange } from '../../live/change';
-import type { DocumentEntity, RunEntity } from '../../history/entities';
+import type { DocumentEntity } from '../../history/entities';
+import type { RunRow } from '../../history/runs/reads/listed-runs';
 import type { CommandRepository } from '../../history/commands/command.repository';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { VisitRepository } from '../../history/visits/visit.repository';
@@ -30,9 +31,9 @@ export type TaskSection = Pick<FlowView, (typeof TASK_SECTION_KEYS)[number]>;
 /** The tasks of the run page and the ETA of the run, from the estimates stored on the runs, so the header and the Tasks section agree. */
 export async function tasksAndEta(
   sources: TaskSources,
-  run: RunEntity,
+  run: RunRow,
   documents: DocumentEntity[],
-  children: RunEntity[],
+  children: RunRow[],
 ): Promise<Pick<FlowView, 'tasks' | 'taskLine' | 'mergeQueue' | 'eta'>> {
   const runs = await taskRuns(sources.visits, children, documents, sources.pipeline, {
     documents: sources.documents,

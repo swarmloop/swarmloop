@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { In } from 'typeorm';
 import { SKIPPED_NOTE } from '../../../contract/states/run-state';
 import { BACKLOG_PLANNER_ACTOR } from '../../../contract/states/state-words';
 import { isPlanned } from '../../../contract/states/planned';
@@ -7,9 +8,15 @@ import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { PlanChatStore } from '../../../history/backlog/plan-chat.store';
 import { RunRepository } from '../../../history/runs/run.repository';
-import { storedState } from '../../../history/run-state';
+import { storedState, type StoredRow } from '../../../history/run-state';
 import { CommandService } from '../../commands/command.service';
 import { skipRun } from '../../commands/skip-run';
+
+/** A run that is done, or whose work is done and waits on its merge, has ended and is left as it is. */
+function ended(run: StoredRow): boolean {
+  const { state, reason } = storedState(run);
+  return state === 'done' || waitsOnMerge(state, reason);
+}
 
 /** Ends the run of a skipped backlog task as skipped, through the one path a skipped part takes. */
 @Injectable()
@@ -30,10 +37,8 @@ export class TaskRunSkip {
    */
   async end(runKey: string, by?: string): Promise<void> {
     const run = await this.runs.findRun(runKey);
-    if (!run) return;
-    // A run that is done, or whose work is done and waits on its merge, has ended and is left as it is.
+    if (!run || ended(run)) return;
     const { state, reason } = storedState(run);
-    if (state === 'done' || waitsOnMerge(state, reason)) return;
     // A planned run has no step, container or command to stop: skipping it only ends it.
     const planned = isPlanned(state, reason);
     await skipRun(
@@ -52,13 +57,17 @@ export class TaskRunSkip {
    */
   async endSkipped(): Promise<void> {
     for (const backlog of await this.backlogs.listBacklogs()) {
-      for (const task of await this.backlogs.tasks(backlog.id as number)) {
-        if (task.status !== 'skipped') continue;
+      const keys = (await this.backlogs.tasks(backlog.id as number))
+        .filter((task) => task.status === 'skipped')
+        .map((task) => task.key);
+      if (keys.length === 0) continue;
+      for (const row of await this.runs.listedRuns({ key: In(keys) })) {
+        if (ended(row)) continue;
         try {
-          await this.end(task.key, BACKLOG_PLANNER_ACTOR);
+          await this.end(row.key, BACKLOG_PLANNER_ACTOR);
         } catch (error) {
           this.logger.warn(
-            `ending ${task.key} of a skipped task failed: ${error instanceof Error ? error.message : String(error)}`,
+            `ending ${row.key} of a skipped task failed: ${error instanceof Error ? error.message : String(error)}`,
           );
         }
       }

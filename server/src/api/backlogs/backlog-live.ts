@@ -64,7 +64,11 @@ export class BacklogLive implements OnModuleDestroy {
   private readonly known = new Map<string, Map<string, string[]>>();
   /** The runs whose merge requests changed while a row was being built; what that build remembers of them is dropped. */
   private readonly changedWhileBuilding = new Set<string>();
-  private readonly stop: () => void;
+  /** The task order last sent for each backlog name; a write that can move it drops it. */
+  private readonly orders = new Map<string, string[]>();
+  /** Whether an order was dropped while a part was being built; what that build sent is then not kept. */
+  private orderDroppedWhileBuilding = false;
+  private readonly stops: (() => void)[];
 
   constructor(
     private readonly queries: BacklogQueries,
@@ -72,14 +76,22 @@ export class BacklogLive implements OnModuleDestroy {
     private readonly briefs: BacklogBriefs,
     hub: LiveHub,
   ) {
-    // The memory hears every merge-request change from the hub itself, whether or not a socket is connected.
-    this.stop = hub.onChanged((change) => {
-      if (change.kind === 'document' && change.document === MERGE_REQUEST) this.forget(change.key);
-    });
+    // The memory hears every change from the hub itself, whether or not a socket is connected.
+    this.stops = [
+      hub.onChanged((change) => {
+        if (change.kind === 'document' && change.document === MERGE_REQUEST) this.forget(change.key);
+        // A removed task run writes no backlog change, yet takes a task away.
+        if (change.kind === 'removed') this.dropOrders(null);
+      }),
+      hub.onBacklogChanged((change) => {
+        if (change.tasks.length > 0 || change.removedTasks.length > 0 || change.milestones.length > 0)
+          this.dropOrders(change.backlog);
+      }),
+    ];
   }
 
   onModuleDestroy(): void {
-    this.stop();
+    for (const stop of this.stops) stop();
   }
 
   /** One event per backlog the batch wrote to or whose task runs it changed; none for a batch that touched no backlog. */
@@ -107,11 +119,13 @@ export class BacklogLive implements OnModuleDestroy {
     const known = this.known.get(name) ?? new Map<string, string[]>();
     this.known.set(name, known);
     this.changedWhileBuilding.clear();
+    this.orderDroppedWhileBuilding = false;
     const [items, summaries] = await Promise.all([
-      this.queries.itemsPart(change, { known, reread }, runs?.subtasks),
+      this.queries.itemsPart(change, { known, reread, order: this.orders.get(name) }, runs?.subtasks),
       this.queries.summaryChange(name),
     ]);
     for (const key of this.changedWhileBuilding) known.delete(key);
+    if (!this.orderDroppedWhileBuilding) this.orders.set(name, items.tasks.order);
     if (summaries === null) return null;
     const briefKeys = new Set(runs?.briefKeys);
     for (const task of items.tasks.changed) if (change.descriptions.includes(task.slug)) briefKeys.add(task.key);
@@ -126,6 +140,13 @@ export class BacklogLive implements OnModuleDestroy {
   private forget(key: string): void {
     this.changedWhileBuilding.add(key);
     for (const known of this.known.values()) known.delete(key);
+  }
+
+  /** Drops the order last sent of one backlog, or of every backlog, so its next part reads the task order again. */
+  private dropOrders(backlog: string | null): void {
+    this.orderDroppedWhileBuilding = true;
+    if (backlog === null) this.orders.clear();
+    else this.orders.delete(backlog);
   }
 
   /** The tasks, by backlog name, whose run (or whose epic's subtask run) a change of the batch touched. */

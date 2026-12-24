@@ -5,8 +5,12 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { flowPartOf } from '../../contract/views/live-parts';
 import { RunRepository } from '../../history/runs/run.repository';
-import { save } from '../../testing/runs.spec-helpers';
+import { VisitRepository } from '../../history/visits/visit.repository';
+import { save, visit } from '../../testing/runs.spec-helpers';
 import { RunFiles } from '../files/run-files';
+import { runName } from '../run-view/flow/flow';
+import { viewTitle } from '../run-view/run-title';
+import { meterDatabase } from '../database-meter.spec-helpers';
 import { seededBoot } from '../runs-boot.spec-helpers';
 import { RunQueriesService } from './run-queries.service';
 
@@ -43,6 +47,78 @@ describe('the run page files', () => {
       const page = await app.get(RunQueriesService).flow('proj-2');
 
       expect(page.metrics.durationMs).toBe(123456);
+    } finally {
+      await app.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the same number of statements for a run with 20 attempts as for one with 2, when no reviewer has a visit', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-flow-page-attempts-'));
+    const app = await seededBoot(root);
+    try {
+      const data = app.get(DataSource);
+      const visits = app.get(VisitRepository);
+      /** A run in merge-request whose code-review visits each belong to an attempt of their own. */
+      const withAttempts = async (key: string, count: number): Promise<void> => {
+        const run = await save(app.get(RunRepository), key, 'merge-request', 'running');
+        for (let index = 1; index <= count; index += 1) {
+          const stat = await visits.finishVisit(run, visit('code-review', 'done'));
+          await data.query(`UPDATE step_stats SET attempt_id = $1 WHERE id = $2`, [`${key}-attempt-${index}`, stat.id]);
+        }
+      };
+      await withAttempts('proj-few', 2);
+      await withAttempts('proj-many', 20);
+      const queries = app.get(RunQueriesService);
+      // Read each page once first, so both are measured under the same conditions.
+      await queries.flow('proj-few');
+      await queries.flow('proj-many');
+
+      const few = await meterDatabase(data).measure(() => queries.flow('proj-few'));
+      const many = await meterDatabase(data).measure(() => queries.flow('proj-many'));
+
+      expect(many.sources.length).toBe(few.sources.length);
+    } finally {
+      await app.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the subtasks of an epic page without their briefs, and still totals the epic over them', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-flow-page-parts-'));
+    const app = await seededBoot(root);
+    try {
+      const runs = app.get(RunRepository);
+      const epic = await runs.openWaiting('proj-epic', '/target');
+      const part = await runs.openSubtask('proj-epic-a', epic.id, 'a');
+      const prompt = `Part brief\n${'More about the part. '.repeat(100)}\nTAIL-MARKER`;
+      await app.get(DataSource).query(`UPDATE runs SET prompt = $1 WHERE id = $2`, [prompt, part.id]);
+
+      const read = await meterDatabase(app.get(DataSource)).measure(() => app.get(RunQueriesService).flow('proj-epic'));
+
+      expect(read.result.epic).toBeDefined();
+      expect(read.strings.filter((text) => text.includes('TAIL-MARKER'))).toEqual([]);
+    } finally {
+      await app.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('names and titles a run as its whole prompt would, without reading the prompt past its brief head', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'swarmloop-flow-page-name-'));
+    const app = await seededBoot(root);
+    try {
+      await save(app.get(RunRepository), 'proj-long', 'implement', 'running');
+      const prompt = `Rename the export button\n${'More about the change. '.repeat(100)}\nTAIL-MARKER`;
+      await app.get(DataSource).query(`UPDATE runs SET prompt = $1 WHERE key = 'proj-long'`, [prompt]);
+      const queries = app.get(RunQueriesService);
+
+      const read = await meterDatabase(app.get(DataSource)).measure(() => queries.flow('proj-long'));
+
+      expect(read.result.name).toBe(runName('proj-long', prompt));
+      expect(read.result.title).toBe(viewTitle({ key: 'proj-long', briefHead: prompt }, null));
+      expect(read.result.name).toBe('Rename the export button');
+      expect(read.strings.filter((text) => text.includes('TAIL-MARKER'))).toEqual([]);
     } finally {
       await app.close();
       await rm(root, { recursive: true, force: true });
