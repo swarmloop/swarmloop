@@ -36,6 +36,24 @@ describe('the plan skill, Answer a person', () => {
   });
 });
 
+describe('the plan skill, events and the cost of a change', () => {
+  const sentences = [
+    'Work follows an event: a value is worked out and stored only when something happened, and a write repeats nothing already stored.',
+    'A change reads and writes only what it touches: its cost follows what changed, not how much is stored.',
+  ];
+
+  it('says that work follows an event and that a change touches only what changed', () => {
+    for (const sentence of sentences) expect(raw).toContain(sentence);
+  });
+
+  it('puts both lines into a first plan prompt, whole or split', () => {
+    for (const split of [false, true]) {
+      const prompt = skillPrompt('plan', '{}', ['api'], [], [], { split });
+      for (const sentence of sentences) expect(prompt).toContain(sentence);
+    }
+  });
+});
+
 describe('the plan skill and the planner core', () => {
   it('includes the core once, after Answer a person, and repeats none of its rules', () => {
     expect(raw.split('[planner core]')).toHaveLength(2);

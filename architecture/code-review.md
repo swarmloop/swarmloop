@@ -10,6 +10,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
    A result cannot be `ok` while a section holds a finding: the server refuses it and the agent answers again.
    The code reviewer searches the tree before it writes its `architecture` section for code that already does what each new function, module, route or piece of state of the diff does, by its name and by the calls it makes, and checks the diff against the Mechanisms section and the map.
    Its findings are a second path for one job, a second copy of shared state, a second read of data the flow already holds, state kept only in memory, or a mechanism change that leaves the map untrue, and each names the new code and the existing path.
+   A timer that works out stored data again, a write of a value that did not change, a write for each piece of a stream, a loop that sends one query for each item and a change that reads all stored data again are findings too.
    The behavior reviewer's `performance` section names second reads and recomputations as such findings.
    A reviewer judges only the change and the task, and writes nothing about code the change did not touch.
    A path of the task's own mechanism that its brief asks to change and the diff left unchanged is a return, because the task missed it.

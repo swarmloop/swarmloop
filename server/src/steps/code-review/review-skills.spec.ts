@@ -45,6 +45,20 @@ describe('code-review skills', () => {
     expect(sentence).not.toMatch(/\d/);
   });
 
+  it('has the code skill return work with no event and a change that costs more than what it touches', () => {
+    const text = skill('code');
+    const architecture = text.slice(text.indexOf('\n## Architecture\n'), text.indexOf('\n## The decision\n'));
+    expect(architecture).toContain(
+      'A timer that works out stored data again, a write of a value that did not change, and a write for each piece of a stream are findings too, because work follows an event and a write repeats nothing already stored.',
+    );
+    expect(architecture).toContain(
+      'A loop that sends one query for each item and a change that reads all stored data again are findings too, because the cost of a change follows what changed, not how much is stored.',
+    );
+    expect(architecture).toContain(
+      'Such a finding names the new code and the event or the change that the work should follow.',
+    );
+  });
+
   it('has each merged skill ask for one `sections` entry per section', () => {
     expect(skill('code')).toContain('one `sections` entry for each section, `quality`, `security` and `architecture`');
     expect(skill('behavior')).toContain('one `sections` entry for each section, `regressions` and `performance`');
