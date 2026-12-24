@@ -47,7 +47,7 @@ describe('environmentNote', () => {
         'run them again',
         'run the failing command',
         'already ran',
-        'Run the tests closest',
+        'Run only the spec files',
       ]) {
         expect(note).not.toContain(phrase);
       }
