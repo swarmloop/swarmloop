@@ -4,6 +4,7 @@ import { AppConfig } from '../../../config/env/env';
 import { markedInterval } from '../../../core/output/entered-marks';
 import { Clock } from '../../../core/clock';
 import { backgroundWork } from '../../../core/runtime/background-work';
+import { passRegister, type RegisteredPass } from '../../../core/runtime/pass-register';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import { taskRunState } from '../../../steps/shared/subtasks/task-run-state';
@@ -58,6 +59,7 @@ export class BacklogScheduler implements OnModuleDestroy {
   private readonly work = backgroundWork.owner('BacklogScheduler');
   /** The backlog that got the last place, so the next place goes to the backlog after it. */
   private lastServed: number | null = null;
+  private readonly registered: RegisteredPass;
   private readonly listeners = new Set<() => void | Promise<void>>();
 
   constructor(
@@ -76,7 +78,10 @@ export class BacklogScheduler implements OnModuleDestroy {
     private readonly oneActive: OneActiveMilestone,
     private readonly epicFiles: EpicFiles,
     private readonly health: BacklogPassHealth,
-  ) {}
+  ) {
+    // tick() recorded and logged a failure of the pass.
+    this.registered = passRegister.register({ name: 'backlog pass', run: () => this.tick().catch(() => undefined) });
+  }
 
   /** Calls `listener` at the end of each events pass, before tasks are chosen. Returns the way to stop. */
   afterEvents(listener: () => void | Promise<void>): () => void {
@@ -91,8 +96,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     this.timer = markedInterval(
       'backlog pass',
       () => {
-        // tick() recorded and logged the failure.
-        this.tick().catch(() => undefined);
+        void this.registered.run();
       },
       this.config.env.RECONCILE_MS,
     );
@@ -101,6 +105,7 @@ export class BacklogScheduler implements OnModuleDestroy {
   /** Stops the timer and waits for the pass that runs, so nothing reads the database after it closes. */
   async onModuleDestroy(): Promise<void> {
     this.stop();
+    this.registered.forget();
     await this.work.settled();
   }
 

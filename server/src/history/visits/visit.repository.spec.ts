@@ -8,6 +8,12 @@ import { LIMIT_VISIT, VisitRepository } from './visit.repository';
 import { DataSource } from 'typeorm';
 import type { LiveChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
+
+/** The statements that read the visit rows: other work of the database in the meantime is not the read under test. */
+function statReads(sources: string[]): string[] {
+  return sources.filter((sql) => sql.includes('"step_stats"'));
+}
 
 describe('VisitRepository', () => {
   it('tells the live hub each document it stored with its row id, and the visit with its own', async () => {
@@ -180,6 +186,32 @@ describe('VisitRepository', () => {
       expect(await visits.endRelaunch(held, cut!, { ...note, relaunched: false, cause: 'start' }, note.at)).toBe(true);
       expect(await runs.findRun('run-held')).toEqual(expect.objectContaining({ prompt: 'changed', generation: 1 }));
       expect(held.generation).toBe(1);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the visit rows of many runs in one statement, the same as one run at a time', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const visits = db.app.get(VisitRepository);
+      const runs = db.app.get(RunRepository);
+      const first = await runs.begin('run-first', 'code-review');
+      const second = await runs.begin('run-second', 'code-review');
+      const idle = await runs.openWaiting('run-idle', '/target');
+      await visits.finishVisit(first, repositoryVisit());
+      await visits.finishVisit(second, repositoryVisit());
+      await visits.finishVisit(first, repositoryVisit());
+
+      const ids = [first.id, second.id, idle.id];
+      const { result, sources } = await meterDatabase(db.app.get(DataSource)).measure(() => visits.statsOfRuns(ids));
+      expect(statReads(sources)).toHaveLength(1);
+      expect([...result.keys()]).toEqual(ids);
+      for (const id of ids) expect(result.get(id)).toEqual(await visits.listStats(id));
+      expect(result.get(first.id)).toHaveLength(2);
+      expect(result.get(idle.id)).toEqual([]);
+      const none = await meterDatabase(db.app.get(DataSource)).measure(() => visits.statsOfRuns([]));
+      expect([statReads(none.sources).length, none.result.size]).toEqual([0, 0]);
     } finally {
       await db.close();
     }

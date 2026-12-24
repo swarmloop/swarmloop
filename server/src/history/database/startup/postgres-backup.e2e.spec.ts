@@ -5,10 +5,10 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { promisify } from 'util';
 import { DataSource, type MigrationInterface, type QueryRunner } from 'typeorm';
-import { emptyDatabase, type PostgresDatabase } from '../../testing/postgres-database.spec-helpers';
-import { postgresSettings } from '../../testing/postgres-server.spec-helpers';
-import { postgresMigrations } from '../migrations/postgres';
-import { GuardedDataSource } from './guarded-data-source';
+import { emptyDatabase, type PostgresDatabase } from '../../../testing/postgres-database.spec-helpers';
+import { postgresSettings } from '../../../testing/postgres-server.spec-helpers';
+import { postgresMigrations } from '../../migrations/postgres';
+import { GuardedDataSource } from '../guarded-data-source';
 import { dumpDatabase, postgresTool, type Dump } from './postgres-dump';
 
 const run = promisify(execFile);

@@ -11,6 +11,11 @@ import { repositoryDatabase } from '../repository.spec-helpers';
 import { queryPlan } from '../database/query-plan.spec-helpers';
 import { RunRepository } from '../runs/run.repository';
 
+/** The statements that read the documents table: other work of the database in the meantime is not the read under test. */
+function documentReads(sources: string[]): string[] {
+  return sources.filter((sql) => sql.includes('"documents"'));
+}
+
 describe('DocumentRepository', () => {
   it('creates, reads and replaces the latest document without duplicate bodies', async () => {
     const db = await repositoryDatabase();
@@ -188,23 +193,72 @@ describe('DocumentRepository', () => {
     }
   });
 
-  it('reads only the id of the run when a read takes a key', async () => {
+  it('reads the document of a key in one statement that joins the run', async () => {
     const db = await repositoryDatabase();
     try {
       const documents = db.app.get(DocumentRepository);
+      const meter = meterDatabase(db.app.get(DataSource));
       const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
       await documents.putDocument(run, 'handoff', 'plan');
-      const { result: found, sources: sent } = await meterDatabase(db.app.get(DataSource)).measure(async () => [
-        await documents.latestBody('run-1', 'handoff'),
-        await documents.hasDocument('run-1', 'handoff'),
-        await documents.bodyBefore('run-1', 'handoff', 1e9),
-        (await documents.latestStamp('run-1', 'handoff')) === null,
-        (await documents.latestCreatedAt('run-1', 'handoff')) !== null,
+      await documents.putDocument(run, 'handoff', 'plan v2');
+      const latest = await documents.latestDocument('run-1', 'handoff');
+      const reads: [string, (key: string) => Promise<unknown>, unknown, unknown][] = [
+        ['latestBody', (key) => documents.latestBody(key, 'handoff'), 'plan v2', null],
+        ['latestDocument', (key) => documents.latestDocument(key, 'handoff'), latest, null],
+        ['hasDocument', (key) => documents.hasDocument(key, 'handoff'), true, false],
+        ['bodyBefore', (key) => documents.bodyBefore(key, 'handoff', latest?.id ?? 0), 'plan', null],
+        ['latestStamp', (key) => documents.latestStamp(key, 'handoff'), null, null],
+        ['latestCreatedAt', (key) => documents.latestCreatedAt(key, 'handoff'), latest?.createdAt, null],
+      ];
+      for (const [name, read, found, missing] of reads) {
+        const ofRun = await meter.measure(() => read('run-1'));
+        const sent = documentReads(ofRun.sources);
+        expect([name, ofRun.result, sent.length, /JOIN "runs"/.test(sent[0] ?? '')]).toEqual([name, found, 1, true]);
+        const ofNone = await meter.measure(() => read('no-such-run'));
+        expect([name, ofNone.result, documentReads(ofNone.sources).length]).toEqual([name, missing, 1]);
+      }
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the latest bodies of kinds and of runs in one statement each, the same as the single reads', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const runs = db.app.get(RunRepository);
+      const meter = meterDatabase(db.app.get(DataSource));
+      const first = await runs.openWaiting('run-1', '/target');
+      const second = await runs.openWaiting('run-2', '/target');
+      await runs.openWaiting('run-3', '/target');
+      await documents.putDocument(first, 'handoff', 'first, old');
+      await documents.putDocument(first, 'requirements', 'first, requirements');
+      await documents.putDocument(first, 'handoff', 'first, new');
+      await documents.putDocument(second, 'handoff', 'second');
+      await documents.putDocument(second, 'handoff', 'second, new');
+
+      const kinds = await meter.measure(() => documents.latestBodiesOf('run-1', ['handoff', 'requirements', 'error']));
+      expect(documentReads(kinds.sources)).toHaveLength(1);
+      expect(Object.fromEntries(kinds.result)).toEqual({
+        handoff: await documents.latestBody('run-1', 'handoff'),
+        requirements: await documents.latestBody('run-1', 'requirements'),
+      });
+      expect(kinds.result.get('handoff')).toBe('first, new');
+
+      const ofRuns = await meter.measure(() => documents.latestBodyOfRuns(['run-1', 'run-2', 'run-3'], 'handoff'));
+      expect(documentReads(ofRuns.sources)).toHaveLength(1);
+      expect(Object.fromEntries(ofRuns.result)).toEqual({
+        'run-1': await documents.latestBody('run-1', 'handoff'),
+        'run-2': await documents.latestBody('run-2', 'handoff'),
+      });
+      expect(ofRuns.result.get('run-2')).toBe('second, new');
+
+      const none = await meter.measure(async () => [
+        await documents.latestBodiesOf('run-1', []),
+        await documents.latestBodyOfRuns([], 'handoff'),
       ]);
-      expect(found).toEqual(['plan', true, 'plan', true, true]);
-      const runReads = sent.filter((sql) => /FROM "?runs"?/i.test(sql));
-      expect(runReads).toHaveLength(5);
-      for (const sql of runReads) expect(sql).toMatch(/^SELECT "\w+"\."id" AS "\w+_id" FROM "runs"/);
+      expect(documentReads(none.sources)).toHaveLength(0);
+      expect(none.result.map((found) => found.size)).toEqual([0, 0]);
     } finally {
       await db.close();
     }

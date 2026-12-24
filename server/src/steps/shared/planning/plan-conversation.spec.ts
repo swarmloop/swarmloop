@@ -48,7 +48,7 @@ function setup(options: { chat?: boolean; split?: boolean; epic?: boolean; env?:
   const steps = memoryAgentSteps(
     options.chat === false
       ? []
-      : [{ key: 'run-1', step: 'plan', chat: { runtime: 'claude', chatId: 'chat-1', usd: 0, resultName: 'plan' } }],
+      : [{ key: 'run-1', step: 'plan', chat: { runtime: 'claude', chatId: 'chat-1', resultName: 'plan' } }],
   );
   const run = {
     key: 'run-1',

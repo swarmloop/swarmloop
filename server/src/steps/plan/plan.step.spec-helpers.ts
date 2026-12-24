@@ -115,7 +115,7 @@ export async function writeChat(
   runtime = 'cursor',
 ): Promise<void> {
   mkdirSync(join(root, 'data', 'runs', key, 'agent-state', 'plan'), { recursive: true });
-  await seedSession(app.get(AgentStepRepository), key, 'plan', { runtime, chatId: 'chat-1', usd: 0 });
+  await seedSession(app.get(AgentStepRepository), key, 'plan', { runtime, chatId: 'chat-1' });
 }
 
 export const RULES = (chatRuntime: string) => ({ text: 'Keep it small.\n', chatRuntime });

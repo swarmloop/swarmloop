@@ -1,6 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, ILike, In, LessThan, Repository } from 'typeorm';
+import { DataSource, EntityManager, ILike, In, Repository } from 'typeorm';
 import { Clock } from '../../core/clock';
 import { LiveHub } from '../../live/live.hub';
 import { RunEntity, DocumentEntity } from '../entities';
@@ -14,7 +14,6 @@ import { transaction } from '../database/transaction';
 export class DocumentRepository {
   constructor(
     private readonly clock: Clock,
-    @InjectRepository(RunEntity) private readonly runs: Repository<RunEntity>,
     @InjectRepository(DocumentEntity) private readonly documents: Repository<DocumentEntity>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly openItems: RunOpenItems,
@@ -64,10 +63,21 @@ export class DocumentRepository {
     this.live?.changed({ kind: 'document', key: run.key, document: kind, id: row.id });
   }
 
-  /** The id of the run with this key, read without the run's row. Null when there is none. */
-  private async runIdOf(key: string): Promise<number | null> {
-    const found = await this.runs.findOne({ select: { id: true }, where: { key } });
-    return found?.id ?? null;
+  /** The documents of `kind` of the run with this key: one query that joins the run, so a key is not read for its id first. */
+  private ofKindOfKey(key: string, kind: string) {
+    return this.documents
+      .createQueryBuilder('document')
+      .innerJoin(RunEntity, 'run', 'run.id = document.runId')
+      .where('run.key = :key AND document.kind = :kind', { key, kind });
+  }
+
+  /** The latest document of `kind` of the run with this key, or of those before `beforeId`. Null when there is none. */
+  private async latestOf(key: string, kind: string, beforeId?: number): Promise<DocumentEntity | null> {
+    const query = this.ofKindOfKey(key, kind);
+    if (beforeId !== undefined) {
+      query.andWhere('document.id < :beforeId', { beforeId });
+    }
+    return query.orderBy('document.id', 'DESC').limit(1).getOne();
   }
 
   /** Stamps the latest document of `kind` as a gate for a generation and the files it judged. */
@@ -80,9 +90,7 @@ export class DocumentRepository {
 
   /** The stamp of the latest document of `kind`. Null when there is none or it has no stamp. */
   async latestStamp(key: string, kind: string): Promise<GateStamp | null> {
-    const runId = await this.runIdOf(key);
-    const latest =
-      runId === null ? null : await this.documents.findOne({ where: { runId, kind }, order: { id: 'DESC' } });
+    const latest = await this.latestOf(key, kind);
     return latest?.stamp ? (JSON.parse(latest.stamp) as GateStamp) : null;
   }
 
@@ -91,28 +99,49 @@ export class DocumentRepository {
   }
 
   async latestDocument(key: string, kind: string): Promise<{ id: number; body: string; createdAt: string } | null> {
-    const runId = await this.runIdOf(key);
-    if (runId === null) {
-      return null;
-    }
-    const found = await this.documents.findOne({
-      where: { runId, kind },
-      order: { id: 'DESC' },
-    });
+    const found = await this.latestOf(key, kind);
     return found ? { id: found.id, body: found.body, createdAt: found.createdAt } : null;
   }
 
   /** The body of the latest document of `kind` that was stored before the document `beforeId`. Null when there is none. */
   async bodyBefore(key: string, kind: string, beforeId: number): Promise<string | null> {
-    const runId = await this.runIdOf(key);
-    if (runId === null) {
-      return null;
+    return (await this.latestOf(key, kind, beforeId))?.body ?? null;
+  }
+
+  /** The body of the latest document of each of `kinds` of the run with this key, by kind, in one query. A kind with none has no entry. */
+  async latestBodiesOf(key: string, kinds: readonly string[]): Promise<Map<string, string>> {
+    if (kinds.length === 0) {
+      return new Map();
     }
-    const found = await this.documents.findOne({
-      where: { runId, kind, id: LessThan(beforeId) },
-      order: { id: 'DESC' },
-    });
-    return found?.body ?? null;
+    const found: { kind: string; body: string }[] = await this.documents
+      .createQueryBuilder('document')
+      .innerJoin(RunEntity, 'run', 'run.id = document.runId')
+      .distinctOn(['document.kind'])
+      .select('document.kind', 'kind')
+      .addSelect('document.body', 'body')
+      .where('run.key = :key AND document.kind IN (:...kinds)', { key, kinds })
+      .orderBy('document.kind')
+      .addOrderBy('document.id', 'DESC')
+      .getRawMany();
+    return new Map(found.map(({ kind, body }) => [kind, body]));
+  }
+
+  /** The body of the latest document of `kind` of each of the runs with these keys, by key, in one query. A run with none has no entry. */
+  async latestBodyOfRuns(keys: readonly string[], kind: string): Promise<Map<string, string>> {
+    if (keys.length === 0) {
+      return new Map();
+    }
+    const found: { key: string; body: string }[] = await this.documents
+      .createQueryBuilder('document')
+      .innerJoin(RunEntity, 'run', 'run.id = document.runId')
+      .distinctOn(['run.key'])
+      .select('run.key', 'key')
+      .addSelect('document.body', 'body')
+      .where('run.key IN (:...keys) AND document.kind = :kind', { keys, kind })
+      .orderBy('run.key')
+      .addOrderBy('document.id', 'DESC')
+      .getRawMany();
+    return new Map(found.map(({ key, body }) => [key, body]));
   }
 
   /** The id of the latest document of each kind that the run has. */
@@ -141,12 +170,7 @@ export class DocumentRepository {
   }
 
   async hasDocument(key: string, kind: string): Promise<boolean> {
-    const runId = await this.runIdOf(key);
-    if (runId === null) {
-      return false;
-    }
-    const found = await this.documents.findOne({ where: { runId, kind } });
-    return found !== null;
+    return this.ofKindOfKey(key, kind).getExists();
   }
 
   /** The bodies of every document of `kind` the run has, oldest first. */
@@ -174,9 +198,7 @@ export class DocumentRepository {
 
   /** The time the latest document of `kind` was written. Null when the run has none. */
   async latestCreatedAt(key: string, kind: string): Promise<string | null> {
-    const runId = await this.runIdOf(key);
-    const latest = runId !== null && (await this.documents.findOne({ where: { runId, kind }, order: { id: 'DESC' } }));
-    return latest ? latest.createdAt : null;
+    return (await this.latestOf(key, kind))?.createdAt ?? null;
   }
 
   /** The body and the time of every document of `kind` the run has, oldest first. */

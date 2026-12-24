@@ -11,7 +11,6 @@ const stored = (chat: Chat): StoredSession => ({
   resumed: true,
   completed: true,
   killReason: null,
-  usd: null,
   resultName: null,
   ...chat,
 });
