@@ -303,12 +303,20 @@ describe('BacklogRepository', () => {
     }));
 
   it('keeps one row for an event key written twice', () =>
-    withBacklogs(async (backlogs) => {
+    withBacklogs(async (backlogs, db) => {
       const backlog = await seedBacklog(backlogs);
       const id = backlog.id as number;
+      const meter = meterDatabase(db.app.get(DataSource));
 
-      expect(await backlogs.recordEvent(id, 'same', 'main-red', { repository: 'web' })).toBe(true);
-      expect(await backlogs.recordEvent(id, 'same', 'main-green', { repository: 'server' })).toBe(false);
+      const first = await meter.measure(() => backlogs.recordEvent(id, 'same', 'main-red', { repository: 'web' }));
+      const second = await meter.measure(() =>
+        backlogs.recordEvent(id, 'same', 'main-green', { repository: 'server' }),
+      );
+
+      expect(first.result).toBe(true);
+      expect(first.sources.filter((source) => /INSERT/i.test(source))).toHaveLength(1);
+      expect(second.result).toBe(false);
+      expect(second.sources.filter((source) => /INSERT|ROLLBACK/i.test(source))).toEqual([]);
 
       expect(await backlogs.events(id, 10)).toMatchObject([{ kind: 'main-red', facts: { repository: 'web' } }]);
     }));

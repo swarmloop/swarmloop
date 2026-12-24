@@ -108,8 +108,9 @@ export class BacklogEvents {
           reason: reason?.message ?? '',
           holds: heldBack(record.slug, tasks).join(', '),
         };
-        // The end is read only for a key not told yet, so a run that keeps waiting makes no git read on later ticks.
-        const end = (await this.backlogs.hasEvent(backlogId, key)) ? {} : await this.stops.of(run);
+        // A key already told is skipped, and the end is read only for a new one, so a run that keeps waiting makes no git read on later ticks.
+        if (await this.backlogs.hasEvent(backlogId, key)) continue;
+        const end = await this.stops.of(run);
         await this.backlogs.recordEvent(backlogId, key, 'run-needs-person', { ...facts, ...end });
       } else if (waitsOnMerge(state, reason) && !(await this.documents.latestBody(run.key, 'merge_request'))) {
         await this.backlogs.recordEvent(backlogId, `no-request:${run.key}`, 'run-done-without-request', {
