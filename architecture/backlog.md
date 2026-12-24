@@ -75,7 +75,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A finding comes from two places: a local check that failed and then passed on the same code, and a CI job that failed and then passed on its one re-run on the same commit.
   The flaky recorder sends one `flaky-check` event per finding to the backlog of a run that is a task or a part of one (the event key names the run, the project and the check), naming the project, the check and the run; the logs stay in the `flaky_tests` record of that run and are read from it when a turn needs them, each cut with how much is left out and where the whole is, so no log rides in the event rows the backlog view and the planner's windows load.
   The event is sent before anything that talks to the code host, so an outage cannot lose it.
-  The planner keeps one fix task per flaky check: the task's `fixesFlaky` names the check, a second task for a check whose fix task is not settled is refused, and the fix task holds no other task (unlike a red main).
+  A flaky check whose run went on adds no task.
+  A check that stops a run is a run that cannot go on, and its fix task may carry `fixesFlaky`: the task's `fixesFlaky` names the check, a second task for a check whose fix task is not settled is refused, and the fix task holds no other task (unlike a red main).
   A task added with `fixesFlaky` and no milestone goes first in the active milestone, as a `fixesMain` task does, so it starts by the scheduler's rules and not when its owner starts it.
   Every fix of a failing test carries one of the two marks, `fixesMain` or `fixesFlaky`; every other new task still starts only when its owner starts it.
   A run with no backlog only shows the finding.
@@ -92,7 +93,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The backlog planner adds the map task before any other task of that repository, as a task of its own.
   The map task writes `ARCHITECTURE.md` from the code as it stands, each mechanism with the files that own it, and names each place where the code already does one job two ways as a finding for the backlog planner.
 - **A merged task** closes the requirements it covers.
-  The task-merged facts carry the notes of the run's reviewers, what the diff did not change, and the planner places each note by its mechanism.
+  The task-merged facts carry the report, the requirement statuses, the marks and the commit note, and no reviewer notes.
+  The planner adds a task only by the cases of the backlog skill's `When a task is added`: a red main, an environment on main that does not build, a run that cannot go on for a cause no task fixes, a merged task that missed what its brief or a requirement asked, and a requirement no task covers.
   A milestone's work is done when every task is merged or skipped and every requirement is closed (`milestoneWorkDone`, one rule for the server and the dashboard); a milestone with no requirements is included, one with no work at all is not.
   The pass that sees the active milestone's work done raises `milestone-ready` for the planner in the same pass, before the planner wakes.
 - **One active milestone.**

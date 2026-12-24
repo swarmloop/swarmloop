@@ -11,7 +11,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
    The code reviewer searches the tree before it writes its `architecture` section for code that already does what each new function, module, route or piece of state of the diff does, by its name and by the calls it makes, and checks the diff against the Mechanisms section and the map.
    Its findings are a second path for one job, a second copy of shared state, a second read of data the flow already holds, state kept only in memory, or a mechanism change that leaves the map untrue, and each names the new code and the existing path.
    The behavior reviewer's `performance` section names second reads and recomputations as such findings.
-   What the diff did not change goes in `notes`, and a finding about code older than the change goes to `notes` for the backlog planner instead of into a section.
+   A reviewer judges only the change and the task, and writes nothing about code the change did not touch.
+   A path of the task's own mechanism that its brief asks to change and the diff left unchanged is a return, because the task missed it.
    The run's planner can still rule a finding out.
 3. Any `return` sends the run to implement with the findings.
 4. When all three say `ok`, the report visit writes the report for the merge request: what was decided, where to look, and what was refused and why.

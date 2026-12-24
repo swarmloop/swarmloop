@@ -55,6 +55,22 @@ describe('code-review skills', () => {
     expect(skill('code')).not.toMatch(/`Today`/);
   });
 
+  it("has the code and behavior skills judge only the change, return a missed path of the task's mechanism, and ask for no notes", () => {
+    for (const name of ['code', 'behavior']) {
+      const text = skill(name);
+      expect(text).toContain(
+        'You judge only the change and the task. Code the task does not touch is not reviewed and is no finding.',
+      );
+      expect(text).toContain(
+        "A path of the task's own mechanism that its brief asks to change and the diff left unchanged is a return, because the task missed it.",
+      );
+    }
+    for (const name of ['code', 'behavior', 'report']) {
+      expect(skill(name)).not.toContain('`notes`, one line per item');
+      expect(skill(name)).not.toContain('gives them to the backlog planner');
+    }
+  });
+
   it('has the requirements skill return what `Proving the work` names, and name it in its decision', () => {
     const text = skill('requirements');
     expect(text).toContain(
