@@ -11,12 +11,12 @@ export function environmentNote(record: EnvironmentRecord): string {
     'Preserve explicit restrictions from the original task and later user instructions. If they conflict with required checks, explain the conflict rather than silently overriding them.',
     `This container runs in ${record.image ?? config.image ?? 'the project image'} from ${config.source} of ${record.repo}, with the project's own toolchain.`,
     config.network === 'setup'
-      ? 'You may run any command in the working directory: build, lint, type check, and tests. The dependencies were installed by the setup; package registries are not reachable, so you cannot add or update a dependency. When the task needs a new one, say so in the summary. There is no Docker, no database or other service, and no other network.'
-      : `You may run any command in the working directory: build, lint, type check, tests, and the package manager. Package registries are reachable${extra.length > 0 ? `, and so are these hosts: ${extra.join(', ')}` : ''}, so you can add or update a dependency; the lockfile it writes is committed with your work. There is no Docker, no database or other service, and no other network.`,
+      ? "The project's toolchain is ready: the setup installed the dependencies; package registries are not reachable, so you cannot add or update a dependency. When the task needs a new one, say so in the summary. There is no Docker, no database or other service, and no other network."
+      : `The project's toolchain and its package manager are ready. Package registries are reachable${extra.length > 0 ? `, and so are these hosts: ${extra.join(', ')}` : ''}, so you can add or update a dependency; the lockfile it writes is committed with your work. There is no Docker, no database or other service, and no other network.`,
   ];
   if (config.checks.length > 0) {
     lines.push(
-      'The checks step runs these after your turn:',
+      'The checks step runs these right after your turn, so leave them to it, except a check that came back red:',
       ...config.checks.map((check) => `- \`${checkRun(check)}\``),
     );
   } else {
@@ -41,7 +41,7 @@ export function environmentNote(record: EnvironmentRecord): string {
       '```',
     );
   }
-  lines.push('In the summary, name the checks you ran and their result.');
+  lines.push('In the summary, name the tests you ran and their result.');
   lines.push(
     'The server runs every declared check after the implement-improve pass, before code review; a failed check stops the run there.',
   );
