@@ -132,12 +132,16 @@ describe('FinalFiguresStore', () => {
       heard.length = 0;
 
       await store.seen(run);
+      expect(heard).toEqual([['done-1', FIRST_REQUEST]]);
+
+      // The wait log hears the new document as a change of the run and tells the listeners itself; let it finish first.
       await putNewerMergeRequest(db, 'done-1');
+      await backgroundWork.settled();
+      heard.length = 0;
       await store.seen(run);
       await store.seen(open);
 
       expect(heard).toEqual([
-        ['done-1', FIRST_REQUEST],
         ['done-1', FIRST_REQUEST],
         ['open-1', null],
       ]);
