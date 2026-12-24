@@ -573,6 +573,8 @@ describe('OverviewService', () => {
         }
         // More backlogs, each with a milestone and a repository: the backlog facts are read in the same statements.
         for (const name of ['blog', 'docs']) await seedMilestone(app, { name });
+        // A write before the earliest quarter makes the next read find the earliest again, once.
+        await overviewOf(app, 'day');
         const after = await measured(app, meter, 'day');
 
         for (const { sources } of [before, after]) {

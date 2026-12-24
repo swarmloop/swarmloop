@@ -1,7 +1,13 @@
+import { Global, Module } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
+import { AppConfig } from '../../config/env/env';
+import { Clock } from '../../core/clock';
+import { LiveModule } from '../../live/live.module';
 import { localDay } from '../../api/done-lately/local-day';
 import { localHour } from '../../api/stats/counting';
 import { RunEntity } from '../entities';
+import { HistoryModule } from '../history.module';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { FigureReads } from './figure-reads';
 import {
@@ -267,6 +273,217 @@ describe('FigureReads run rows of a backlog', () => {
       expect((await reads.quarters({ ...range, backlogIds: [2] })).map((row) => row.usd)).toEqual([2]);
       expect(await reads.quarters({ ...range, backlogIds: [] })).toEqual([]);
       expect(await reads.quarters(range)).toHaveLength(2);
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe('FigureReads held days', () => {
+  const range = { from: '2026-11-04', to: '2026-11-06', tzOffset: 0, unit: 'day' } as const;
+  const usd = (found: { usd: number }[]) => found.reduce((sum, row) => sum + row.usd, 0);
+
+  /** A database whose clock is past its quarters, so every day of TIMES has ended. */
+  async function ended() {
+    const made = await database();
+    made.db.clock.advance(Date.UTC(2026, 11, 1) - Date.UTC(2026, 0, 1));
+    return made;
+  }
+
+  /** A raw change that bypasses the writer, so only a read of the table shows it. */
+  const bump = (data: DataSource) => data.query('UPDATE figure_quarters SET usd = usd + 5');
+
+  /** Runs `read` against an app started just now on the same database: a restart that holds nothing. */
+  async function afterRestart<T>(
+    db: Awaited<ReturnType<typeof repositoryDatabase>>,
+    read: (fresh: FigureReads) => Promise<T>,
+  ): Promise<T> {
+    @Global()
+    @Module({
+      providers: [
+        { provide: AppConfig, useValue: db.config },
+        { provide: Clock, useValue: db.clock },
+      ],
+      exports: [AppConfig, Clock],
+    })
+    class RestartConfigModule {}
+
+    const app = await Test.createTestingModule({ imports: [RestartConfigModule, LiveModule, HistoryModule] }).compile();
+    try {
+      return await read(app.get(FigureReads));
+    } finally {
+      await app.close();
+    }
+  }
+
+  it('sums an ended day by split, holds it, and reads it again after a restart', async () => {
+    const { db, data, reads } = await ended();
+    try {
+      const split = { ...NO_SPLIT, backlogId: 3, step: 'plan' };
+      await data.transaction(async (manager) => {
+        await addToQuarter(manager, '2026-11-05T10:00:00.000Z', split, { usd: 1, returns: { review: 1, ci: 2 } });
+        await addToQuarter(manager, '2026-11-05T10:15:00.000Z', split, { usd: 2, returns: { review: -1, ci: 1 } });
+      });
+
+      const first = await reads.quarters(range);
+      const restarted = await afterRestart(db, (fresh) => fresh.quarters(range));
+      await bump(data);
+
+      expect(first.filter((row) => row.step === 'plan')).toEqual([
+        expect.objectContaining({ key: '2026-11-05', at: '2026-11-05T00:00:00.000Z', usd: 3, returns: { ci: 3 } }),
+      ]);
+      expect(restarted).toEqual(first);
+      expect(await reads.quarters(range)).toEqual(first);
+      expect(usd(await afterRestart(db, (fresh) => fresh.quarters(range)))).toBe(usd(first) + 5 * (TIMES.length + 2));
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads today and the days it does not hold from the database', async () => {
+    const { db, data, reads } = await ended();
+    try {
+      db.clock.advance(Date.UTC(2026, 10, 5, 12) - db.clock.now());
+      const wanted = { tzOffset: 0, unit: 'day' } as const;
+      const before = await reads.quarters({ ...wanted, from: '2026-11-04', to: '2026-11-04' });
+      await bump(data);
+
+      const after = await reads.quarters({ ...wanted, from: '2026-11-04', to: '2026-11-06' });
+
+      expect(after.filter((row) => row.key === '2026-11-04').map((row) => row.usd)).toEqual(
+        before.map((row) => row.usd),
+      );
+      expect(after.filter((row) => row.key !== '2026-11-04').every((row) => row.usd > 5)).toBe(true);
+      expect(after.filter((row) => row.key === '2026-11-05').map((row) => row.at)).toEqual(
+        TIMES.map(quarterOf).filter((at) => at.startsWith('2026-11-05')),
+      );
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads one day by the hour from the database whatever is held', async () => {
+    const { db, data, reads } = await ended();
+    try {
+      await reads.quarters(range);
+      await bump(data);
+
+      const hours = await reads.quarters({ ...range, unit: 'hour' });
+
+      expect(hours).toHaveLength(TIMES.length);
+      for (const row of hours) expect(row).toMatchObject({ key: localHour(row.at, 0), usd: 6 });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it.each([-60, -345])(
+    'drops the days a write touches for a viewer at %i minutes and for the other',
+    async (touched) => {
+      const { db, data, reads } = await ended();
+      try {
+        const wide = { from: '2026-11-03', to: '2026-11-07', unit: 'day' } as const;
+        for (const tzOffset of [-60, -345]) await reads.quarters({ ...wide, tzOffset });
+
+        // 18:30 UTC is 19:30 on the 4th at +1:00 and 00:15 on the 5th at +5:45.
+        await data.transaction((manager) => addToQuarter(manager, '2026-11-04T18:30:00.000Z', NO_SPLIT, { usd: 10 }));
+
+        for (const tzOffset of [touched, touched === -60 ? -345 : -60]) {
+          const found = await reads.quarters({ ...wide, tzOffset });
+          expect(found).toEqual(await afterRestart(db, (fresh) => fresh.quarters({ ...wide, tzOffset })));
+          expect(usd(found)).toBe(TIMES.length + 10);
+        }
+      } finally {
+        await db.close();
+      }
+    },
+  );
+
+  it('holds no old sum when a read comes in the middle of a transaction that adds to a held day', async () => {
+    const { db, data, reads } = await ended();
+    try {
+      const before = usd(await reads.quarters(range));
+      let middle = 0;
+
+      await data.transaction(async (manager) => {
+        await addToQuarter(manager, '2026-11-05T10:00:00.000Z', NO_SPLIT, { usd: 10 });
+        middle = usd(await reads.quarters(range));
+      });
+
+      expect(middle).toBe(before);
+      expect(usd(await reads.quarters(range))).toBe(before + 10);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('keeps the held day when the transaction that wrote to it rolls back', async () => {
+    const { db, data, reads } = await ended();
+    try {
+      const first = await reads.quarters(range);
+
+      await data
+        .transaction(async (manager) => {
+          await addToQuarter(manager, '2026-11-05T10:00:00.000Z', NO_SPLIT, { usd: 10 });
+          throw new Error('rolled back');
+        })
+        .catch(() => undefined);
+      await bump(data);
+
+      expect(await reads.quarters(range)).toEqual(first);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives only the backlogs asked from days held for all, as a restart does', async () => {
+    const { db, data, reads } = await ended();
+    try {
+      await data.transaction(async (manager) => {
+        await addToQuarter(manager, '2026-11-05T10:00:00.000Z', { ...NO_SPLIT, backlogId: 1 }, { usd: 1 });
+        await addToQuarter(manager, '2026-11-05T10:00:00.000Z', { ...NO_SPLIT, backlogId: 2 }, { usd: 2 });
+      });
+      await reads.quarters(range);
+
+      const found = await reads.quarters({ ...range, backlogIds: [2] });
+
+      expect(found.map((row) => [row.key, row.backlogId, row.usd])).toEqual([['2026-11-05', 2, 2]]);
+      expect(found).toEqual(await afterRestart(db, (fresh) => fresh.quarters({ ...range, backlogIds: [2] })));
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('starts at the earliest quarter for no first day and for a first day long before it', async () => {
+    const { db, reads } = await ended();
+    try {
+      const open = await reads.quarters({ to: '2026-11-06', tzOffset: 0, unit: 'day' });
+      const early = await reads.quarters({ from: '1970-01-01', to: '2026-11-06', tzOffset: 0, unit: 'day' });
+
+      expect(open[0]?.key).toBe('2026-11-04');
+      expect(early).toEqual(open);
+      expect(early).toEqual(await reads.quarters(range));
+      expect(await afterRestart(db, (fresh) => fresh.quarters({ tzOffset: 0, unit: 'day' }))).toEqual(
+        await reads.quarters({ tzOffset: 0, unit: 'day' }),
+      );
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('sees the first quarter written after a read that found none', async () => {
+    const db = await repositoryDatabase();
+    try {
+      db.clock.advance(Date.UTC(2026, 11, 1) - Date.UTC(2026, 0, 1));
+      const reads = db.app.get(FigureReads);
+      const wanted = { tzOffset: 0, unit: 'day' } as const;
+      expect(await reads.quarters(wanted)).toEqual([]);
+
+      await db.app
+        .get(DataSource)
+        .transaction((manager) => addToQuarter(manager, '2026-11-04T10:00:00.000Z', NO_SPLIT, { usd: 4 }));
+
+      expect((await reads.quarters(wanted)).map((row) => [row.key, row.usd])).toEqual([['2026-11-04', 4]]);
     } finally {
       await db.close();
     }
