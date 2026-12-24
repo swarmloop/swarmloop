@@ -456,6 +456,44 @@ describe('RunRepository', () => {
     }
   });
 
+  it('reads the subtasks of an epic in its document order with no brief, and the task columns of runs by id in one statement', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      const parent = await runs.openWaiting('p-1', '/target');
+      await db.app
+        .get(DocumentRepository)
+        .putDocument(
+          parent,
+          'subtasks',
+          JSON.stringify(['b', 'a'].map((id) => ({ id, title: id, description: '', files: [], proof: '' }))),
+        );
+      const first = await runs.openSubtask('p-1-a', parent.id, 'a');
+      const second = await runs.openSubtask('p-1-b', parent.id, 'b');
+      await db.app
+        .get(DataSource)
+        .query(`UPDATE runs SET prompt = 'Brief of a part' || repeat('x', 1500) || 'TAIL-MARKER' WHERE id = $1`, [first.id]);
+      const meter = meterDatabase(db.app.get(DataSource));
+
+      const parts = await meter.measure(() => runs.listedChildRuns(parent));
+      const chips = await meter.measure(() => runs.taskStateRows([second.id, 0, first.id]));
+
+      expect(parts.result.map((part) => part.key)).toEqual(['p-1-b', 'p-1-a']);
+      expect(parts.result.every((part) => !('prompt' in part))).toBe(true);
+      expect(parts.strings.join('\n')).not.toContain('TAIL-MARKER');
+      expect(chips.result.map((row) => [row.key, row.taskId])).toEqual([
+        ['p-1-b', 'b'],
+        ['p-1-a', 'a'],
+      ]);
+      expect(chips.sources).toHaveLength(1);
+      expect(chips.strings.join('\n')).not.toContain('TAIL-MARKER');
+      expect(await runs.listedChildRuns((await runs.findRun('p-1-a'))!)).toEqual([]);
+      expect(await runs.taskStateRows([])).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('refuses to split a subtask and allows a run without a parent', async () => {
     const db = await repositoryDatabase();
     try {

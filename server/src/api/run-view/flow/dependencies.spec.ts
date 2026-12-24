@@ -19,7 +19,9 @@ function chipsFor(rows: RunEntity[], depends: Record<number, number[]>, needed: 
     dependenciesOf: async (ids: number[]) => new Map(ids.flatMap((id) => (depends[id] ? [[id, depends[id]]] : []))),
     dependentsOf: async (ids: number[]) => new Map(ids.flatMap((id) => (needed[id] ? [[id, needed[id]]] : []))),
   };
-  const runs = { findById: async (id: number) => rows.find((row) => row.id === id) ?? null };
+  const runs = {
+    taskStateRows: async (ids: number[]) => ids.flatMap((id) => rows.find((row) => row.id === id) ?? []),
+  };
   return (run: RunEntity) => dependencyChips(dependencies as never, runs as never, run);
 }
 

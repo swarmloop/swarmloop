@@ -56,9 +56,11 @@ A step's spend counts when the step finishes; a turn's when its last launch ende
 A task's time is the time its agents worked (its run's active time) and an epic's runs from its start to its done time, each defined once in `server/src/api/stats/units.ts`; every time, median and hour of a task or an epic on the Overview and in Stats is taken from there, and a median counts only times above 0.
 Every bucket is a local hour or day of the viewer, and a range's totals are the sum of its buckets.
 A turn is in every spend total and in each split of it (under `Backlog planner` by step, with its own model, effort and agent), and in no task's or epic's cost, median or average.
-The Overview's answer reads only kept numbers: the quarter rows of its range for the viewer's offset, `figure_totals` and one row per run, and keeps only the held days of `FigureReads` in memory.
-The backlogs, their milestones, the latest main events and the latest merge of each backlog (a task of no milestone included) are read in one statement each.
-The tasks of the backlogs, in a milestone or not, are read in one statement, the tasks of the active milestones in one more with the stored estimates of their runs, from which the one milestone estimate is worked out, and the cached readiness report is taken.
+The Overview's answer reads only kept numbers: the quarter rows of its range for the viewer's offset, `figure_totals` and one row per run.
+It keeps in memory the held days of `FigureReads` and the held backlog facts and run rows, described in [what a person sees](what-a-person-sees.md).
+A page read and the first answer of a watch read the backlog facts whole, and a live answer re-reads only the parts a change names.
+Read whole, the backlogs, their milestones, the latest main events and the latest merge of each backlog (a task of no milestone included) are read in one statement each.
+Read whole, the tasks of the backlogs, in a milestone or not, are read in one statement, the tasks of the active milestones in one more with the stored estimates of their runs, from which the one milestone estimate is worked out, and the cached readiness report is taken.
 Its all-time figures (the first-try share of all time, what an epic costs in tasks, the priciest epic) come from the totals of `all` and the runs' own rows when asked, and the medians from the runs' rows.
 The elapsed time, the time left and the time since the last merge are worked out from kept times, and the page counts them on with its clock.
 
