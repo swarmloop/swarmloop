@@ -1,7 +1,18 @@
 import { FetchFailed } from '../../../core/errors/swarmloop-error';
 import { snapshotOf } from '../calls/check-status';
 import { GithubMergeRequests, repoPath } from './merge-requests';
-import { asJob, checkStatus, listJobs, parentHasChecks, readChecks, runsOf, type GithubRun } from './checks';
+import {
+  asJob,
+  checkStatus,
+  jobTiming,
+  listJobs,
+  parentHasChecks,
+  readChecks,
+  runsOf,
+  withJobTiming,
+  type GithubRun,
+  type JobTiming,
+} from './checks';
 import type { PipelineJob, PipelineRef, PipelineRun, PipelineSnapshot } from '../code-host';
 
 /** The CI of a GitHub repository: its Actions runs, checks and statuses. */
@@ -54,11 +65,17 @@ export abstract class GithubCi extends GithubMergeRequests {
       );
       const runs = runsOf(body, ref.sha ?? '');
       const rows: PipelineRun[] = [];
+      const timings: JobTiming[] = [];
       for (const run of runs) {
         const status = checkStatus(run);
-        const { listed, total } = listJobs(status, jobs || run.status === 'queued')
+        const {
+          listed,
+          total,
+          timings: runTimings,
+        } = listJobs(status, jobs || run.status === 'queued')
           ? await this.failedJobs(api, headers, project, run.id as number)
-          : { listed: [], total: undefined };
+          : { listed: [], total: undefined, timings: [] };
+        timings.push(...runTimings);
         const named =
           runs.length > 1 ? listed.map((job) => ({ ...job, name: `${run.name ?? 'workflow'} / ${job.name}` })) : listed;
         rows.push({
@@ -72,7 +89,7 @@ export abstract class GithubCi extends GithubMergeRequests {
       }
       const read = (url: string): Promise<unknown> => this.readJson(url, headers, undefined, 'github pipeline failed');
       const checks = await readChecks(read, `${api}/repos/${project}`, ref.sha || runs[0]?.head_sha || ref.ref, runs);
-      return { snapshot: snapshotOf(rows, checks) };
+      return { snapshot: snapshotOf(rows, withJobTiming(checks, timings)) };
     } catch (error) {
       this.rethrow(error);
     }
@@ -134,7 +151,7 @@ export abstract class GithubCi extends GithubMergeRequests {
     headers: Record<string, string>,
     project: string,
     runId: number,
-  ): Promise<{ listed: PipelineJob[]; total: number }> {
+  ): Promise<{ listed: PipelineJob[]; total: number; timings: JobTiming[] }> {
     const response = await this.hostRequest(`${api}/repos/${project}/actions/runs/${runId}/jobs?per_page=100`, headers);
     this.assertStatus(response, 'github pipeline failed');
     let body: unknown;
@@ -150,6 +167,7 @@ export abstract class GithubCi extends GithubMergeRequests {
     return {
       listed: jobs.flatMap((row) => asJob(row) ?? []),
       total: jobs.length,
+      timings: jobs.flatMap((row) => jobTiming(row) ?? []),
     };
   }
 }

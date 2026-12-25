@@ -1,6 +1,6 @@
 import { DataSource } from 'typeorm';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
-import { RunEntity, StepStatEntity } from '../entities';
+import { ResourceSampleEntity, RunEntity, StepStatEntity } from '../entities';
 import { quarterOf } from '../kept-figures/figure-writes';
 import { repositoryDatabase, repositoryPaidCall, repositoryVisit } from '../repository.spec-helpers';
 import { activeDurationMs, toDurationParts } from '../runs/reads/active-duration';
@@ -299,6 +299,28 @@ describe('insertVisit kept figures', () => {
         expect(after.get(scope)?.activeMs).toBe((before.get(scope)?.activeMs ?? 0) + 1000);
         expect(after.get(scope)?.money).toEqual(before.get(scope)?.money ?? [0, 0, 0]);
       }
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('keeps the browser renderer’s samples out of the visit’s CPU and memory figures but stores them', async () => {
+    const { db, data, store } = await database();
+    try {
+      const saved = await data.getRepository(RunEntity).save(run('run-renderer') as RunEntity);
+      const at = WAVE_START;
+      await store(saved, {
+        step: 'checks',
+        samples: [
+          { sampledAt: at, cpuPercent: 10, rssBytes: 100, source: '0' },
+          { sampledAt: at, cpuPercent: 30, rssBytes: 300, source: '0' },
+          { sampledAt: at, cpuPercent: 400, rssBytes: 9000, source: 'renderer:0' },
+        ],
+      });
+      const [stat] = await data.getRepository(StepStatEntity).find({ where: { runId: saved.id } });
+      expect([stat.cpuAvg, stat.cpuPeak, stat.memAvg, stat.memPeak]).toEqual([20, 30, 200, 300]);
+      const stored = await data.getRepository(ResourceSampleEntity).find({ where: { stepStatId: stat.id } });
+      expect(stored.map((sample) => sample.source).sort()).toEqual(['0', '0', 'renderer:0']);
     } finally {
       await db.close();
     }

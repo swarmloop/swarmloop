@@ -100,6 +100,27 @@ describe('RendererCores', () => {
     ]);
   });
 
+  describe('container', () => {
+    it('names the renderer container for its address and for its name', async () => {
+      const { docker } = fakeDocker({ listing });
+      expect(await new RendererCores(docker, '198.19.0.3').container()).toBe('swarmloop-renderer-1');
+      expect(await new RendererCores(docker, 'swarmloop-renderer-1').container()).toBe('swarmloop-renderer-1');
+    });
+
+    it('is undefined without a render network, a matching container or a host', async () => {
+      const withoutNetwork = fakeDocker();
+      const withoutMatch = fakeDocker({ listing });
+      expect(await new RendererCores(withoutNetwork.docker, '198.19.0.3').container()).toBeUndefined();
+      expect(await new RendererCores(withoutMatch.docker, '198.19.0.9').container()).toBeUndefined();
+      expect(await new RendererCores(withoutMatch.docker, undefined).container()).toBeUndefined();
+    });
+
+    it('is undefined when the listing cannot be read, and never rejects', async () => {
+      const { docker } = fakeDocker({ listing: 'not json' });
+      await expect(new RendererCores(docker, '198.19.0.3').container()).resolves.toBeUndefined();
+    });
+  });
+
   it('resolves when docker fails to update, so a hold never fails a check', async () => {
     const { docker } = fakeDocker({ listing, failUpdate: true });
     await expect(new RendererCores(docker, '198.19.0.3').pin(new Set([1]), 8)).resolves.toBeUndefined();

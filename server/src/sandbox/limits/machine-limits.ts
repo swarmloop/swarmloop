@@ -74,6 +74,11 @@ export class MachineLimits {
     await this.rendererCores.pin(this.heldCores, this.knownMachine()?.cpus);
   }
 
+  /** The name of the renderer container, or undefined outside compose. Never rejects. */
+  rendererContainer(): Promise<string | undefined> {
+    return this.rendererCores.container();
+  }
+
   /**
    * Keeps cores from the containers that start after this call and runs the renderer's browser on them, until the
    * returned function gives them back. It gives them back once, and the renderer is back on all cores when it ends.

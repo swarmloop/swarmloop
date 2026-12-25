@@ -182,7 +182,7 @@ export async function plannerHarness() {
         attachments: [],
         manual: false,
         fixesMain: null,
-        fixesFlaky: null,
+        tunesChecks: null,
         status: 'waiting',
         runKey: null,
         note: '',

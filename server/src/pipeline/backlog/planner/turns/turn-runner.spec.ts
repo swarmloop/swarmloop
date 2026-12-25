@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
-import { FigureReads } from '../../../../history/kept-figures/figure-reads';
+import type { BacklogEventKind } from '../../../../contract/backlog/backlog';
 import { FlakyTestRepository } from '../../../../history/stats/flaky-test.repository';
+import { FigureReads } from '../../../../history/kept-figures/figure-reads';
 import { HostUnavailable } from '../../../../core/errors/swarmloop-error';
 import { backlogMessageKey } from '../../../../history/backlog/message-key';
 import { StartRefused } from '../../../../steps/shared/agent-start/start-refused';
@@ -421,11 +422,12 @@ describe('BacklogTurnRunner', () => {
       expect(h.agent.launches[1].prompt).toContain('repository: web');
     }));
 
-  it('sends a flaky check event with its check, its fix name and both logs, the long one cut with how much is left out', () =>
+  it('shows a stored old flaky-check event with its stored facts and no logs', () =>
     withTurn(async (h, id) => {
       h.agent.script = [turnResult('First.'), turnResult('Second.')];
       h.agent.started = async () => {
         if (h.agent.launches.length !== 1) return;
+        // The record of the finding still exists; the planner must not read its logs any more.
         await h.db.app.get(FlakyTestRepository).record({
           runId: 'a-1',
           project: 'web',
@@ -436,7 +438,7 @@ describe('BacklogTurnRunner', () => {
           passedLog: 'all green',
           createdAt: h.db.clock.iso(),
         });
-        await h.backlogs.recordEvent(id, 'flaky-check:a-1:web:e2e', 'flaky-check', {
+        await h.backlogs.recordEvent(id, 'flaky-check:a-1:web:e2e', 'flaky-check' as BacklogEventKind, {
           project: 'web',
           check: 'e2e',
           runKey: 'a-1',
@@ -448,9 +450,9 @@ describe('BacklogTurnRunner', () => {
 
       const { prompt } = h.agent.launches[1];
       expect(prompt).toContain('- flaky check at ');
-      expect(prompt).toContain('fixesFlaky: web: e2e');
-      expect(prompt).toContain('all green');
-      expect(prompt).toContain('40 earlier lines are left out; the whole text is in ');
+      expect(prompt).toContain('check: e2e');
+      expect(prompt).not.toContain('all green');
+      expect(prompt).not.toContain('earlier lines are left out');
     }));
 
   it('carries the helper of the turn on the follow-up too', () =>

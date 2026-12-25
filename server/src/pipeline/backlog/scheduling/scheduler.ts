@@ -10,6 +10,7 @@ import { taskRunState } from '../../../steps/shared/subtasks/task-run-state';
 import { settled, type TaskRunState } from '../../../contract/steps/subtask';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { BacklogEvents } from '../events';
+import { ChecksReportPass } from '../checks-report/report-pass';
 import { BacklogMerge } from '../main/merge';
 import { EpicMainMoves } from '../main/epic-main-moves';
 import { PersonBlockHold } from '../main/person-block-hold';
@@ -76,6 +77,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     private readonly oneActive: OneActiveMilestone,
     private readonly epicFiles: EpicFiles,
     private readonly health: BacklogPassHealth,
+    private readonly checksReports: ChecksReportPass,
   ) {}
 
   /** Calls `listener` at the end of each events pass, before tasks are chosen. Returns the way to stop. */
@@ -139,6 +141,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     const mains = new Map<string, MainReading>();
     await this.merge.run(backlogs, mains);
     await this.events.observe(backlogs, mains);
+    await this.checksReports.run(backlogs);
     await this.epicFiles.run(backlogs);
     await this.personBlocks.run(backlogs);
     await this.epicMoves.run(backlogs, mains);

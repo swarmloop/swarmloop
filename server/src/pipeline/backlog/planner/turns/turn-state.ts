@@ -77,7 +77,7 @@ export interface TaskState {
   /** The pictures the task's run drew and got approved, by the id a change names them with; empty for a task with no run. */
   pictures: TaskPictures;
   fixesMain: string | null;
-  fixesFlaky: string | null;
+  tunesChecks: string | null;
   /** Why the task's run failed or is blocked, or null when it is neither or gives no reason. */
   reason: string | null;
   /** The tasks of a run that split, read from the run's stored task list. */
@@ -247,7 +247,7 @@ export class BacklogTurnState {
         attachments: record.attachments,
         pictures: (record.runKey === null ? undefined : pictures.get(record.runKey)) ?? [],
         fixesMain: record.fixesMain,
-        fixesFlaky: record.fixesFlaky,
+        tunesChecks: record.tunesChecks,
         reason: (record.runKey && reasons.get(record.runKey)) || null,
         subtasks: await this.subtasksOf(record.runKey),
       };

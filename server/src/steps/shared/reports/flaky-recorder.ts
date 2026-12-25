@@ -1,6 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { BacklogRepository } from '../../../history/backlog/backlog.repository';
-import type { RunEntity } from '../../../history/entities';
 import { FlakyTestRepository } from '../../../history/stats/flaky-test.repository';
 import type { CodeHost } from '../../../integrations/code-host/code-host';
 import type { StepContext } from '../../step-core';
@@ -45,15 +43,12 @@ async function updateMergeRequests(ctx: StepContext, hostFor: () => Promise<Code
 }
 
 /**
- * The one flaky recorder: each new finding is stored, shown on the run and in the merge request, and, for a run of a
- * backlog, sent to the backlog as one event that names the finding; the logs stay in `flaky_tests`. A flaky finding never stops the run: the check passed.
+ * The one flaky recorder: each new finding is stored in `flaky_tests`, shown on the run and in the merge request, and
+ * reaches a backlog's planner only in the checks report. A flaky finding never stops the run: the check passed.
  */
 @Injectable()
 export class FlakyRecorder {
-  constructor(
-    private readonly flaky: FlakyTestRepository,
-    private readonly backlogs: BacklogRepository,
-  ) {}
+  constructor(private readonly flaky: FlakyTestRepository) {}
 
   async record(ctx: StepContext, found: FlakyFinding[], hostFor: () => Promise<CodeHost>): Promise<void> {
     const known = await knownFlaky(ctx);
@@ -70,26 +65,8 @@ export class FlakyRecorder {
     for (const finding of fresh) {
       await this.flaky.record({ runId: run.key, ...finding, createdAt: ctx.clock.iso() });
     }
-    // Sent before anything that talks to the host: a host outage then cannot lose the event, and the key ignores a second send.
-    await this.sendToBacklog(run, fresh);
     const tests = [...known, ...fresh.map((entry) => entry.test)];
     await ctx.write(ARTIFACTS.flaky, tests.map((test) => `flaky: ${test}`).join('\n'));
     await updateMergeRequests(ctx, hostFor, tests);
-  }
-
-  /** A run of a backlog (its own task or its epic's) tells the backlog's planner; a run with no backlog only shows the finding. */
-  private async sendToBacklog(run: RunEntity, fresh: FlakyFinding[]): Promise<void> {
-    const task = await this.backlogs.findTaskOfRun(run);
-    if (!task) {
-      return;
-    }
-    for (const { project, test } of fresh) {
-      await this.backlogs.recordEvent(task.backlogId, `flaky-check:${run.key}:${project}:${test}`, 'flaky-check', {
-        project,
-        check: test,
-        runKey: run.key,
-        fixesFlaky: `${project}: ${test}`,
-      });
-    }
   }
 }

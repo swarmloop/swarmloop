@@ -139,7 +139,7 @@ describe('assertInvariants', () => {
         attachments: [],
         manual: false,
         fixesMain: null,
-        fixesFlaky: null,
+        tunesChecks: null,
         status: 'waiting',
         runKey: null,
         note: 'waits for its files',

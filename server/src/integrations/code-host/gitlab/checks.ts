@@ -10,6 +10,9 @@ export interface GitlabJob {
   retried?: boolean;
   created_at?: string;
   duration?: number | null;
+  queued_duration?: number | null;
+  started_at?: string | null;
+  finished_at?: string | null;
   web_url?: string;
 }
 
@@ -93,6 +96,16 @@ function checkState(row: GitlabJob): PipelineCheck['status'] {
   return FINAL[row.status ?? ''] ?? 'running';
 }
 
+/** What a job row says of its own run: the job id, the wait for a runner and when it started and ended. GitLab lists no steps. */
+function jobTiming(row: GitlabJob): Partial<PipelineCheck> {
+  return {
+    ...(row.id ? { jobId: row.id } : {}),
+    ...(typeof row.queued_duration === 'number' ? { queuedMs: Math.round(row.queued_duration * 1000) } : {}),
+    ...(row.started_at ? { startedAt: row.started_at } : {}),
+    ...(row.finished_at ? { endedAt: row.finished_at } : {}),
+  };
+}
+
 export function jobCheck(row: GitlabJob): PipelineCheck {
   return {
     id: row.id ?? 0,
@@ -105,6 +118,7 @@ export function jobCheck(row: GitlabJob): PipelineCheck {
     annotations: [],
     workflow: true,
     counts: true,
+    ...jobTiming(row),
   };
 }
 

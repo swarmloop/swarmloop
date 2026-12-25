@@ -441,6 +441,27 @@ describe('VisitRepository', () => {
     }
   });
 
+  it("adds a checks visit's time to the run's checks time and a pipeline visit's to its CI time", async () => {
+    const db = await repositoryDatabase();
+    try {
+      const visits = db.app.get(VisitRepository);
+      const data = db.app.get(DataSource);
+      const run = await db.app.get(RunRepository).begin('run-checks-time', 'checks');
+      const times = async () =>
+        Object.values(
+          (await data.query(`SELECT checks_ms, ci_ms FROM runs WHERE id = $1`, [run.id]))[0] as Record<string, number>,
+        ).map(Number);
+      await visits.finishVisit(run, { ...repositoryVisit(), step: 'checks' });
+      expect(await times()).toEqual([1000, 0]);
+      await visits.finishVisit(run, { ...repositoryVisit(), step: 'pipeline' });
+      expect(await times()).toEqual([1000, 1000]);
+      await visits.finishVisit(run, { ...repositoryVisit(), step: 'implement' });
+      expect(await times()).toEqual([1000, 1000]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('writes the money and tokens of a visit as the sums of every call it holds, helpers included', async () => {
     const db = await repositoryDatabase();
     try {

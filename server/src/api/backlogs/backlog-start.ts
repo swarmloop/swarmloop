@@ -9,6 +9,7 @@ import { UserSettingRepository } from '../../history/accounts/user-setting.repos
 import { RunRepository } from '../../history/runs/run.repository';
 import { plannedReason } from '../../history/backlog/task-rows';
 import { ownerColumns, writeRunState } from '../../history/run-state';
+import { TuningLogs } from '../../pipeline/backlog/checks-report/tuning-logs';
 import { BacklogStartPort } from '../../pipeline/backlog/scheduling/start-port';
 import { RepositoryHost } from '../../steps/shared/git-work/repository-host';
 import { CommandService } from '../../pipeline/commands/command.service';
@@ -29,6 +30,7 @@ export class BacklogStart implements OnModuleInit {
     private readonly files: AttachmentStore,
     private readonly clock: Clock,
     private readonly host: RepositoryHost,
+    private readonly tuningLogs: TuningLogs,
   ) {}
 
   onModuleInit(): void {
@@ -59,6 +61,10 @@ export class BacklogStart implements OnModuleInit {
         if (from !== key) await this.files.copyPresent(from, key, files);
         // A run that fixes main reads the whole log of main's failed job as a file of its own, where the task's files are.
         if (claimed.fixesMain !== null) await this.writeMainFailedJob(key, claimed.fixesMain, owner);
+        // A run that tunes the checks reads the CI job that ends last and the check that costs most as files of its own.
+        if (claimed.tunesChecks !== null && claimed.backlogId !== null) {
+          await this.tuningLogs.write(key, claimed.backlogId, claimed.tunesChecks, owner);
+        }
         await this.commands.submit(
           'start',
           key,

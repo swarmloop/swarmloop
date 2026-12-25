@@ -108,7 +108,7 @@ describe('the planner of an epic escalates the question of a part', () => {
       attachments: [],
       manual: false,
       fixesMain: null,
-      fixesFlaky: null,
+      tunesChecks: null,
       status: 'waiting',
       runKey: KEY,
       note: '',

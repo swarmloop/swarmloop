@@ -17,7 +17,7 @@ function task(slug: string, overrides: Partial<TaskState> = {}): TaskState {
     attachments: [],
     pictures: [],
     fixesMain: null,
-    fixesFlaky: null,
+    tunesChecks: null,
     reason: null,
     subtasks: [],
     ...overrides,
@@ -82,6 +82,12 @@ describe('turn changes', () => {
 
     expect(changes.changed.map((item) => item.key)).toEqual(['task:b']);
     expect(changes.changed[0].text).toContain('revision 3');
+  });
+
+  it('shows a task that tunes the checks of a repository with that line', () => {
+    const lines = stateLinesOf(stateOf([task('tune', { tunesChecks: 'web' })]));
+
+    expect(lines['task:tune']).toContain('    tunes the checks and CI of web');
   });
 
   it('shows a task that gains a pictures line as changed, and no other task', () => {

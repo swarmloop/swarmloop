@@ -52,7 +52,8 @@ export async function writeVisitSums(manager: EntityManager, scope: VisitScope):
 
 /**
  * Adds what a stored visit adds to the kept figures, in the visit's transaction and without reading the run's other
- * step rows: its time to the run's active time by the incremental rule, its shell edits and its agent to the run, its active time to
+ * step rows: its time to the run's active time by the incremental rule, its time to the run's checks time for a checks
+ * visit and to its CI time for a pipeline visit, its shell edits and its agent to the run, its active time to
  * the epic and to the scope totals, and its money, tokens, agent time and limit to the quarter row of its finish.
  * A limited launch is a visit and a limit, but no agent visit, whatever it named or spent.
  * Money and tokens reach the scope totals only through the call writer. The row holds the sums of its calls.
@@ -69,12 +70,15 @@ export async function keepVisitFigures(manager: EntityManager, stat: StepStatEnt
   await write(
     manager,
     `UPDATE runs SET active_ms = active_ms + :addedMs, active_parts = CAST(:parts AS jsonb),
+       checks_ms = checks_ms + :checksMs, ci_ms = ci_ms + :ciMs,
        shell_edits = shell_edits + :shellEdits,
        runtimes = CASE WHEN runtimes @> CAST(:ran AS jsonb) THEN runtimes ELSE runtimes || CAST(:ran AS jsonb) END
      WHERE id = :runId`,
     {
       addedMs,
       parts: JSON.stringify(parts),
+      checksMs: stat.step === 'checks' ? stat.durationMs : 0,
+      ciMs: stat.step === 'pipeline' ? stat.durationMs : 0,
       shellEdits: stat.shellEdits,
       ran: JSON.stringify([runtime]),
       runId: stat.runId,

@@ -27,6 +27,11 @@ export function taskStateColumn(alias: string): string {
   ]);
 }
 
+/** The SQL condition of a raw read over the run table `alias` that holds for a run that is done, merged, closed or skipped. */
+export function doneRunSql(alias: string): string {
+  return `${alias}.state = 'done'`;
+}
+
 /** The SQL condition of a raw read over the run table `alias` that holds for a run done with a merged outcome (`readOutcome` reads the same). */
 export function mergedRunSql(alias: string): string {
   const merged = `CASE WHEN ${jsonText(`${alias}.merge_outcome`, 'merged')} IS NOT NULL THEN 1 ELSE 0 END`;

@@ -12,12 +12,16 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   - items (ideas outside milestones);
   - events.
 - **Each tick, the scheduler:**
-  1. merges the done tasks ([merge](merge.md));
+  1. merges the done tasks ([merge](merge.md)), then observes the events for the planner, then sends the checks reports (below);
   2. starts the ready ones: their dependencies have merged, their files are named, and a place is free under `BACKLOG_PARALLEL`.
      A task starts whatever the CI of the `main` of the repositories it touches reads (green, running, red or unreadable): the start never waits for main's CI.
      While a fixes-main task of a repository is not merged, every other task of that repository waits for it (a red main or a broken environment), and the fix task itself starts on its red main.
   When the fix task's run starts, the server writes the whole log of main's failed job into the run's files as `main-failed-job.txt`, beside the task's own files, so the run reads it under `/work/brief/attachments`; a main with no failed workflow job, or one whose read fails, gives no file, and the start never waits for that read.
   The check commands of a run that fixes main go first in the check line.
+  When the run of a task that tunes the checks starts, the server writes two more files of its own into the run's files, from the newest stored checks report of its repository.
+  `ci-last-job.txt` holds the whole log of the CI job that ends last, a green one included, read through the code host.
+  `costliest-check.txt` holds the whole output of the check that costs most, read from the run log of the run that owns it.
+  Both are written redacted, and a read that fails or finds nothing is logged, gives no file and never holds the start.
      A task the owner runs now starts once its dependencies have merged and a place is free, also with a fix task unmerged.
      The start still reads each main, to record its state on the run (`main_at_start`); the code host reports no CI for a project, or its CI never ran on its default branch, as a main with no CI, which a merge accepts as green (that reading is logged once per repository and state change, never an error of the call; a host that cannot say whether the project has CI is the outage wait that names the repository and the access the token lacks).
      A repository whose environment does not build on main is told once to the planner as an `environment-broken` event (per repository and content id, from a run that waits on it, with the file and the build's output); the planner adds the fixes-main task first, which starts as on a red main and works without the base's image, and every other task of the repository waits on the same main wait.
@@ -73,13 +77,43 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The table was kept for one release so that a rollback found it, and the migration `1801100000000-drop-backlog-tasks-and-run-split` now drops it.
 - **A flaky check** never stops a run.
   A finding comes from two places: a local check that failed and then passed on the same code, and a CI job that failed and then passed on its one re-run on the same commit.
-  The flaky recorder sends one `flaky-check` event per finding to the backlog of a run that is a task or a part of one (the event key names the run, the project and the check), naming the project, the check and the run; the logs stay in the `flaky_tests` record of that run and are read from it when a turn needs them, each cut with how much is left out and where the whole is, so no log rides in the event rows the backlog view and the planner's windows load.
-  The event is sent before anything that talks to the code host, so an outage cannot lose it.
+  The flaky recorder records each finding in the `flaky_tests` of the run, shows it on the run and in its merge request, and sends no event.
+  A finding reaches the planner only in the checks report of its repository.
   A flaky check whose run went on adds no task.
-  A check that stops a run is a run that cannot go on, and its fix task may carry `fixesFlaky`: the task's `fixesFlaky` names the check, a second task for a check whose fix task is not settled is refused, and the fix task holds no other task (unlike a red main).
-  A task added with `fixesFlaky` and no milestone goes first in the active milestone, as a `fixesMain` task does, so it starts by the scheduler's rules and not when its owner starts it.
-  Every fix of a failing test carries one of the two marks, `fixesMain` or `fixesFlaky`; every other new task still starts only when its owner starts it.
+  A check that stops a run is a run that cannot go on.
+  A task added with `tunesChecks` names one of its repositories and, with no milestone, goes first in the active milestone as a `fixesMain` task does, so it starts by the scheduler's rules and not when its owner starts it.
+  A task with `tunesChecks` holds no other task, since the main wait reads `fixesMain` alone.
+  A second task with `tunesChecks` for the same repository is refused while one is open.
+  Every other new task still starts only when its owner starts it.
   A run with no backlog only shows the finding.
+- **The checks report.**
+  Each repository of a backlog that has runs of its own gets one report over its last 20 finished runs, or over all of them while there are fewer, and the report says how many it covers.
+  A finished run of a repository is a done run of the backlog, a task's run or a part of it, that publishes the repository and has check or CI rows of it.
+  A report is computed once, for the key of the event that asks for it, stored with that event (`checks_reports`, one row per backlog and key), and never computed on a read.
+  Its figures are the median minutes a run spends in checks and in CI, then a line for each check command and for each CI job, ordered by the hours each cost (its own time, its wait and its returns).
+  A check line holds how often it ran, its median and longest minutes, the minutes it waited for a place, the cores it held and used (a browser check's browser too), the returns it caused and its passes after a failure on the same files.
+  A job line holds its median and longest minutes, how much of them its set-up steps took and how much its own commands, its wait for a runner, the returns it caused with the step that failed and its passes on a re-run of the same commit.
+  The report names the job that ends last, because that job alone sets how long CI takes, and the check that costs most.
+  It carries the same figures of the report before it and the tuning task merged between the two.
+  The scheduler's tick sends it as one `checks-report` event, after it observes the events (`ChecksReportPass`).
+  A run that finishes is added to the pass's list of runs it has not looked at (`checks_pending_runs`) in the same write that records its end.
+  Only a run of a backlog, its own or a part of one, is added, and removing a run removes its row.
+  The pass looks only at the pairs with a run on that list that publishes the repository, found by one query for all backlogs, and after its triggers and their events it saves the newest run it looked at in `checks_baselines`.
+  Whether a run publishes a repository is read from its delivery list with the one rule for it (`deliveryOf` and `toPublish`), and a run that only reads the repository is no finished run of it for the report.
+  Only after every looked-at pair is saved the pass takes the runs it handled off the list, so a pass that failed on a pair sees that pair again.
+  One look reads the repository's newest finished runs, its newest stored report and its last merged tuning task once each, and the report is computed from them.
+  The count triggers start from 5 finished runs: while a repository has 20 or fewer, a report comes after every 5 finished runs.
+  Once it has more than 20, a report comes after every 20 finished runs.
+  The runs are counted from the later of the last stored report and the merge of the last tuning task, so two runs that finish between two passes never skip a count and a merged tuning task starts the count again.
+  The event of a count report is recorded under the key `checks-report:<repository>:runs:<key of the newest finished run>`.
+  A pass sends at most one report for a repository, the slower one first.
+  When the newest stored report has no event, because the pass failed after it stored the report, the next pass records the event again under the same key.
+  The slower trigger starts from 20 finished runs: when the newest finished run is not the one the baseline took in, the median of checks and CI minutes over the last 20 is compared with the lowest median since the last tuning task of the repository merged (`checks_baselines`).
+  At twice that median or more, one event is recorded under the key `checks-report:<repository>:slower:<key of the newest finished run>`, and no second one is sent while the baseline keeps that key.
+  A merged tuning task resets the baseline, so the next slowdown is measured from its own figures.
+  The event is recorded before the baseline is saved, so a pass that fails tries again under the same key and repeats nothing.
+  No report is sent while a task with `tunesChecks` for the repository is open, for a repository with fewer than 5 finished runs, for a repository the backlog only reads (a run that does not publish it, and a run of another backlog, is no finished run of it for this backlog) or while the backlog is paused.
+  The planner gets the head of the report in the event's facts, with how many lines are left out, and the whole report as `<repository>-checks-report.md` in the turn's files.
 - **Files.**
   A task names every file it changes and the backlog chains it by them, except a doc file, which ties no tasks (rule 19): the chain reads the docs lists of the backlog's repositories at each run, so edges that doc files alone made go at the next run; every add, change and move of a task, every move of a milestone and every growth of an epic's files runs `chainBacklog` (`pipeline/backlog/scheduling/file-chain.ts`) over every task that is not settled, through the epic's `sharedFileEdges`.
   A task that fixes main gains no chain edge and counts as started in the chain, so it starts on its red main beside the started tasks it shares files with, which rebase onto it after it merges; a dependency a person or the planner wrote stays.
