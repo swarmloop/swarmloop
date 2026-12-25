@@ -50,6 +50,11 @@ function stateOf(stored: StoredSession): SessionState {
   };
 }
 
+/** The session of a stored row, when the runtime that opened it is the one asked for. */
+export function sessionOf(stored: StoredSession | null, runtime: string): SessionState | null {
+  return stored?.runtime === runtime ? stateOf(stored) : null;
+}
+
 /** The session a chat keeps in its step's row, when the runtime that opened it is the one asked for. */
 async function readSession(
   steps: AgentStepRepository,
@@ -57,8 +62,7 @@ async function readSession(
   home: string,
   runtime: string,
 ): Promise<SessionState | null> {
-  const stored = await steps.session(chatKey, home);
-  return stored?.runtime === runtime ? stateOf(stored) : null;
+  return sessionOf(await steps.session(chatKey, home), runtime);
 }
 
 /** The slot of a launch: the chat of `chatKey` in session home `home`, and the launch count of the run `runKey`. */

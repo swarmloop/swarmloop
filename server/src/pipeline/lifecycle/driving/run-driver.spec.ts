@@ -1,10 +1,10 @@
-import { storeRun } from '../../testing/store-run.spec-helpers';
-import { RunRepository } from '../../history/runs/run.repository';
-import { DocumentRepository } from '../../history/documents/document.repository';
-import { VisitRepository } from '../../history/visits/visit.repository';
-import { RunRebase } from '../../steps/run-rebase';
-import { REASON } from '../../contract/states/run-state';
-import { storedState, writeRunState } from '../../history/run-state';
+import { storeRun } from '../../../testing/store-run.spec-helpers';
+import { RunRepository } from '../../../history/runs/run.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
+import { VisitRepository } from '../../../history/visits/visit.repository';
+import { RunRebase } from '../../../steps/run-rebase';
+import { REASON } from '../../../contract/states/run-state';
+import { storedState, writeRunState } from '../../../history/run-state';
 import {
   child,
   KEY as PARENT,
@@ -13,11 +13,11 @@ import {
   settle,
   task,
   world,
-} from '../../steps/implement/split-implement.spec-helpers';
-import { drive, installScripts } from './run-driver.spec-helpers';
-import { ARTIFACTS } from '../../steps/contract/artifacts';
-import { HELD_ACTION } from '../../steps/contract/route';
-import { textDocument } from '../../steps/shared/visits/handoff';
+} from '../../../steps/implement/split-implement.spec-helpers';
+import { countOneStep, drive, installScripts } from './run-driver.spec-helpers';
+import { ARTIFACTS } from '../../../steps/contract/artifacts';
+import { HELD_ACTION } from '../../../steps/contract/route';
+import { textDocument } from '../../../steps/shared/visits/handoff';
 
 describe('run driver blocks', () => {
   it('blocks a review return loop at MAX_RETURNS with LOOP_LIMIT and offers Resume', async () => {
@@ -119,6 +119,15 @@ describe('run driver jumps to the step that just finished', () => {
     );
     expect(visits).toBe(1);
     expect(state).toBe('waiting');
+  });
+});
+
+describe('the queries of one step of a run', () => {
+  it('sends no repeated query and no query for each of its five inputs, and stays within the 15 of a step', async () => {
+    const { result, findings } = await countOneStep();
+
+    expect(result.message).toContain('requirements waiting');
+    expect(findings.filter((found) => found.operation === 'step requirements')).toEqual([]);
   });
 });
 

@@ -2,7 +2,7 @@ import { realpathSync } from 'fs';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { FlowRepository } from '../../../history/documents/flow.repository';
 import type { RunRepository } from '../../../history/runs/run.repository';
-import type { VisitRepository } from '../../../history/visits/visit.repository';
+import type { HeldInputs } from '../../contract/input-reader';
 import type { OpenedStep } from '../../step-run';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
@@ -38,22 +38,16 @@ export function pathMount(path: string): SandboxMount[] {
   return [{ hostPath: realpathSync(path), containerPath: '/work', readonly: true }];
 }
 
-export async function storedCheckout(
-  runs: RunRepository,
-  documents: DocumentRepository,
-  key: string,
-): Promise<boolean> {
-  const run = await runs.findRun(key);
-  return Boolean(run?.targetPath) && !(await documents.hasDocument(key, ARTIFACTS.implementation.kind));
+export function storedCheckout(held: HeldInputs): boolean {
+  return Boolean(held.run?.targetPath) && !held.has(ARTIFACTS.implementation.kind);
 }
 
 export async function foreignReview(flows: FlowRepository, runId: number): Promise<boolean> {
   return !(await flows.activePhases(runId)).includes('implementation');
 }
 
-export async function foreignReviewOf(runs: RunRepository, flows: FlowRepository, key: string): Promise<boolean> {
-  const run = await runs.findRun(key);
-  return run ? foreignReview(flows, run.id) : false;
+export async function foreignReviewOf(flows: FlowRepository, held: HeldInputs): Promise<boolean> {
+  return held.run ? foreignReview(flows, held.run.id) : false;
 }
 
 export async function detachForeign(
@@ -69,7 +63,7 @@ export async function detachForeign(
   await documents.putDocument(opened.run, ARTIFACTS.repos.kind, `${names.join('\n')}\n`);
 }
 
-export async function retrying(visits: VisitRepository, opened: OpenedStep): Promise<boolean> {
+export function retrying(opened: OpenedStep): boolean {
   if (opened.previousStep !== 'code-review') {
     return false;
   }
@@ -89,13 +83,13 @@ export async function retrying(visits: VisitRepository, opened: OpenedStep): Pro
   ) {
     return true;
   }
-  const last = [...(await visits.listStats(opened.run.id))].reverse().find((item) => item.step === 'code-review');
+  const last = [...opened.stats].reverse().find((item) => item.step === 'code-review');
   return last?.status === 'failed';
 }
 
 /** The attempt of the code-review visit that was interrupted: its reviewer files are the only ones a recovery may read. */
-export async function interruptedAttempt(visits: VisitRepository, opened: OpenedStep): Promise<string | null> {
-  const last = [...(await visits.listStats(opened.run.id))].reverse().find((item) => item.step === 'code-review');
+export function interruptedAttempt(opened: OpenedStep): string | null {
+  const last = [...opened.stats].reverse().find((item) => item.step === 'code-review');
   return last?.attemptId ?? null;
 }
 

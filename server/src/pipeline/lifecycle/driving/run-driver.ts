@@ -1,54 +1,39 @@
 import { existsSync, realpathSync, statSync } from 'fs';
-import type { AppConfig } from '../../config/env/env';
-import type { RunStop } from '../../agent/run/stop';
-import type { DocumentRepository } from '../../history/documents/document.repository';
-import type { RunEntity, StepStatEntity } from '../../history/entities';
-import type { RunRepository } from '../../history/runs/run.repository';
-import type { VisitRepository } from '../../history/visits/visit.repository';
-import type { Clock } from '../../core/clock';
-import type { ProjectAppendService } from '../../steps/prepare/project-append.service';
-import type { StepRegistry } from '../../steps/step.registry';
-import type { PipelineResult, StepOptions } from '../../core/errors/pipeline-result';
-import {
-  autoContinues,
-  busyResult,
-  countedVisits,
-  continues,
-  lastVisitStatus,
-  failedLaunches,
-  isStep,
-  loopMark,
-  isLoopStep,
-  settle,
-} from '../../core/errors/pipeline-result';
-import { REASON } from '../../contract/states/run-state';
-import { ERROR_CODES } from '../../contract/reasons/error-codes';
-import { stopEnd } from '../commands/stop-end';
-import { isSubtask } from '../../contract/steps/subtask';
-import type { StepName } from '../../contract/steps/steps';
-import { STEPS } from '../../contract/steps/steps';
-import { assertInsideWork, workRoots } from '../../sandbox/mounts/allowed-path';
-import { flagError } from '../commands/flag-error';
-import { storedState, writeRunState } from '../../history/run-state';
-import type { RunGuards } from './run-guards';
-import type { AgentDoor } from '../../steps/shared/agent-start/agent-door';
-import type { ChainRefusal } from '../../steps/shared/agent-start/start-refused';
+import type { AppConfig } from '../../../config/env/env';
+import type { RunStop } from '../../../agent/run/stop';
+import type { DocumentRepository } from '../../../history/documents/document.repository';
+import type { RunRepository } from '../../../history/runs/run.repository';
+import type { VisitRepository } from '../../../history/visits/visit.repository';
+import type { Clock } from '../../../core/clock';
+import type { ProjectAppendService } from '../../../steps/prepare/project-append.service';
+import type { StepRegistry } from '../../../steps/step.registry';
+import type { PipelineResult, StepOptions } from '../../../core/errors/pipeline-result';
+import { busyResult, isStep, isLoopStep, settle } from '../../../core/errors/pipeline-result';
+import { REASON } from '../../../contract/states/run-state';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
+import { stopEnd } from '../../commands/stop-end';
+import type { StepName } from '../../../contract/steps/steps';
+import { STEPS } from '../../../contract/steps/steps';
+import { assertInsideWork, workRoots } from '../../../sandbox/mounts/allowed-path';
+import { flagError } from '../../commands/flag-error';
+import { writeRunState } from '../../../history/run-state';
+import type { RunGuards } from '../run-guards';
+import type { AgentDoor } from '../../../steps/shared/agent-start/agent-door';
 import { HopGate } from './hop-gate';
-import { PlannerTurnPass } from '../planner/turn-pass';
-import type { StartGate } from '../commands/start-gate';
-import type { SubtaskPort } from '../subtasks/port';
-import type { LimitRelease } from '../../steps/shared/limits/limit-release';
-import { storedAnswerErrors } from '../../steps/shared/questions/stored-answer-errors';
-import type { ReportRefresh } from '../../steps/shared/reports/report-refresh';
-import type { PlannerTurns } from '../planner/turns';
+import { FOLLOWING, HopReads } from './hop-reads';
+import { HopRun } from './hop-run';
+import { PlannerTurnPass } from '../../planner/turn-pass';
+import type { StartGate } from '../../commands/start-gate';
+import type { SubtaskPort } from '../../subtasks/port';
+import type { LimitRelease } from '../../../steps/shared/limits/limit-release';
+import type { ReportRefresh } from '../../../steps/shared/reports/report-refresh';
+import type { PlannerTurns } from '../../planner/turns';
 
 const HOP_LIMIT = STEPS.length * 3;
 
-/** The options of every hop after the first: the driver itself asks for the start. */
-const FOLLOWING: StepOptions = { auto: true, startBy: 'machine' };
-
 export class RunDriver {
   private readonly hop: HopGate;
+  private readonly reads: HopReads;
   private readonly pass: PlannerTurnPass;
 
   constructor(
@@ -69,6 +54,7 @@ export class RunDriver {
     private readonly turns?: PlannerTurns,
   ) {
     this.hop = new HopGate(gate, guards, runs, door, subtasks);
+    this.reads = new HopReads(documents, visits, config, guards, this.hop, turns);
     this.pass = new PlannerTurnPass(runs, turns, door, this.hop, (key) => this.execute('plan', key, { auto: true }));
   }
 
@@ -99,19 +85,6 @@ export class RunDriver {
     }
   }
 
-  /** True while a question waits. A subtask goes on past what it handed up in a message; it stops only while it waits for the planner. */
-  private async waitsOnQuestion(key: string): Promise<boolean> {
-    if (!(await this.turns?.hasQuestion(key))) return false;
-    const run = await this.runs.findRun(key);
-    return !run || !isSubtask(run) || asksPlanner(run);
-  }
-
-  /** True while the step waits for the planner of its own run, which has a question of the step in its plan chat to take. */
-  private async waitsForPlanner(run: RunEntity | null, step: StepName, key: string): Promise<boolean> {
-    if (!run || run.currentStep !== step || !asksPlanner(run)) return false;
-    return !this.turns || (await this.turns.hasQuestion(key));
-  }
-
   private async driveSteps(name: StepName, key: string, options: StepOptions): Promise<PipelineResult> {
     let step = name;
     let stepOptions = options;
@@ -119,7 +92,8 @@ export class RunDriver {
     let result: PipelineResult = { exitCode: 0, message: `${key} started` };
     let ran = false;
     const declined = new Set<string>();
-    for (let hop = 0; hop < HOP_LIMIT; hop += 1) {
+    for (let hopNumber = 0; hopNumber < HOP_LIMIT; hopNumber += 1) {
+      const hop = new HopRun(this.runs, key);
       if (this.runStop.halted(key)) {
         return { exitCode: ran ? 0 : 1, message: `${key} stopped` };
       }
@@ -129,7 +103,7 @@ export class RunDriver {
         step = rebased;
         manual = true;
       }
-      const gate = await this.hop.passGate(key, step, stepOptions);
+      const gate = await this.hop.passGate(key, step, stepOptions, hop);
       if ('message' in gate) {
         return { exitCode: ran ? 0 : 1, message: gate.message };
       }
@@ -138,7 +112,7 @@ export class RunDriver {
         stepOptions = gate.again;
         continue;
       }
-      const taken = await this.pass.run(key, declined);
+      const taken = await this.pass.run(key, declined, hop);
       if (taken && 'message' in taken) {
         return { exitCode: ran ? 0 : 1, message: taken.message };
       }
@@ -150,25 +124,27 @@ export class RunDriver {
       if (taken) {
         step = taken.step;
         stepOptions = FOLLOWING;
-      } else if (await this.waitsOnQuestion(key)) {
+      } else if (await this.reads.waitsOnQuestion(key, hop)) {
         // The question waits for the planner, or for the person it was escalated to: nothing runs.
         return result;
       }
       this.door.takeRefusal(key);
-      result = await this.execute(step, key, {
-        ...stepOptions,
-        opened: this.hop.opening(key, step, gate.start, stepOptions),
-      });
+      result = await this.execute(
+        step,
+        key,
+        { ...stepOptions, opened: this.hop.opening(key, step, gate.start, stepOptions) },
+        hop,
+      );
       const refusal = this.door.takeRefusal(key);
       ran = true;
       if (manual) {
-        await this.markLoop(key);
+        await this.markLoop(hop);
         manual = false;
       }
       if (this.runStop.halted(key)) {
         return result;
       }
-      const after = await this.nextHop(step, key, result, stepOptions, refusal);
+      const after = await this.reads.nextHop(step, key, result, stepOptions, refusal, hop);
       if ('end' in after) return after.end;
       if ('again' in after) {
         stepOptions = after.again;
@@ -180,64 +156,8 @@ export class RunDriver {
     return result;
   }
 
-  /**
-   * What the drive does after a step ran: ask the chain when the door refused a start of the step for the same input,
-   * start the step again, go on to the next step, or end with the step's result.
-   */
-  private async nextHop(
-    step: StepName,
-    key: string,
-    result: PipelineResult,
-    stepOptions: StepOptions,
-    refusal: ChainRefusal | null,
-  ): Promise<{ end: PipelineResult } | { again: StepOptions } | { next: StepName }> {
-    const run = await this.runs.findRun(key);
-    if (refusal && run?.status === 'waiting' && storedState(run).reason?.code === REASON.sameInput) {
-      const asked = await this.hop.askChain(key, refusal);
-      return 'again' in asked ? asked : { end: { exitCode: 0, message: asked.message } };
-    }
-    const mark = loopMark(await this.documents.latestBody(key, 'loop_mark'));
-    const stats = run ? await this.visits.listStats(run.id) : [];
-    const env = this.config.env;
-    if (await this.waitsForPlanner(run, step, key)) {
-      // The next hop takes the question to the planner; the step goes on with its answer. A question only the backlog's planner holds is not in the run's plan chat: the drive ends.
-      return { again: FOLLOWING };
-    }
-    if (result.resume && run?.status === 'waiting' && run.currentStep === step) {
-      return { again: FOLLOWING };
-    }
-    if (
-      run?.status === 'failed' &&
-      run.currentStep === step &&
-      step !== 'done' &&
-      failedLaunches(stats, step, mark) < env.MAX_LAUNCHES
-    ) {
-      return { again: { ...stepOptions, ...FOLLOWING } };
-    }
-    return this.following(step, run, stats, mark, result);
-  }
-
-  /** The step after a finished one, or the end of the drive; a run that has gone round too often is blocked on it. */
-  private async following(
-    step: StepName,
-    run: RunEntity | null,
-    stats: StepStatEntity[],
-    mark: number,
-    result: PipelineResult,
-  ): Promise<{ end: PipelineResult } | { next: StepName }> {
-    const lastVisit = lastVisitStatus(stats, step);
-    const next = continues(step, run, lastVisit);
-    const visits = next ? countedVisits(stats, next, mark) : 0;
-    const following = autoContinues(step, run, visits, this.config.env.MAX_RETURNS, lastVisit);
-    if (following) return { next: following };
-    if (next && run) {
-      await this.guards.block(run, next, REASON.loopLimit, `${next} ran ${visits} times (MAX_RETURNS)`);
-    }
-    return { end: result };
-  }
-
-  async markLoop(key: string): Promise<void> {
-    const run = await this.runs.findRun(key);
+  private async markLoop(hop: HopRun): Promise<void> {
+    const run = await hop.row();
     if (!run) {
       return;
     }
@@ -246,20 +166,19 @@ export class RunDriver {
     await this.documents.putDocument(run, 'loop_mark', `${mark}\n`);
   }
 
-  /** The errors of the answer the step's latest visit failed on. A later visit that did not fail leaves none. */
-  private async answerErrorsOf(key: string, name: StepName): Promise<string[] | undefined> {
-    const run = await this.runs.findRun(key);
-    return run ? storedAnswerErrors({ documents: this.documents, visits: this.visits }, run.id, name) : undefined;
-  }
-
-  async execute(name: StepName, key: string, options: StepOptions): Promise<PipelineResult> {
+  async execute(
+    name: StepName,
+    key: string,
+    options: StepOptions,
+    hop = new HopRun(this.runs, key),
+  ): Promise<PipelineResult> {
     const pendingError = await this.applyPending(key);
     if (pendingError) {
       return { exitCode: 1, message: pendingError };
     }
     const step = this.registry.get(name);
     if (step) {
-      const answerErrors = options.answerErrors ?? (await this.answerErrorsOf(key, name));
+      const answerErrors = options.answerErrors ?? (await this.reads.answerErrorsOf(name, hop));
       return step.execute(key, answerErrors ? { ...options, answerErrors } : options, async (run) => {
         await this.reportRefresh?.refresh(run);
       });
@@ -328,11 +247,6 @@ export class RunDriver {
     if (unfit) return { exitCode: 1, message: unfit };
     return this.execute(name, key, options);
   }
-}
-
-/** The run waits with the reason that its step asked the planner. */
-function asksPlanner(run: RunEntity): boolean {
-  return run.status === 'waiting' && storedState(run).reason?.code === REASON.asksPlanner;
 }
 
 function targetError(path: string | undefined): string | null {

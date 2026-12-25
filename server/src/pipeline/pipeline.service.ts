@@ -20,7 +20,7 @@ import { RunGuards } from './lifecycle/run-guards';
 import { StartGate } from './commands/start-gate';
 import { AgentDoor } from '../steps/shared/agent-start/agent-door';
 import { SubtaskPort } from './subtasks/port';
-import { RunDriver } from './lifecycle/run-driver';
+import { RunDriver } from './lifecycle/driving/run-driver';
 import { RunInstructions } from './lifecycle/run-instructions';
 import { Reconciler } from './reconciler/reconciler';
 import { RunLifecycle } from './lifecycle/run-lifecycle';

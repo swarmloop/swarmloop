@@ -28,11 +28,11 @@ import {
   withHandoff,
   withSubtasks,
 } from '../shared/visits/handoff';
-import { currentPlan } from '../shared/planning/current-plan';
+import { currentPlan, holdsPlan, PLAN_KINDS } from '../shared/planning/current-plan';
+import type { HeldInputs } from '../contract/input-reader';
 import { requireApprovedPlan } from '../plan/record';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { EnvironmentService } from '../../environment/environment.service';
-import { storedPlan } from '../step';
 import { storedMechanisms } from '../shared/requirement-reads/research-reads';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 import { settleRebase } from './conflicts/rebase';
@@ -124,8 +124,12 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     return (await this.split.runner(await this.runs.findRun(key))) === 'agent';
   }
 
-  override missingInput(key: string): Promise<string | null> {
-    return storedPlan(this.documents, key);
+  protected override checkedKinds(): string[] {
+    return PLAN_KINDS;
+  }
+
+  protected override missingIn(held: HeldInputs): string | null {
+    return holdsPlan((kind) => held.body(kind)) ? null : 'plan';
   }
 
   protected profile(env: SwarmloopEnv, run?: RunEntity | null): AgentProfile {
@@ -199,7 +203,7 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     const split = isEpic(ctx.opened.run)
       ? withSubtasks(withContract([], await ctx.reread(ARTIFACTS.contract)), await ctx.reread(ARTIFACTS.subtasks))
       : [];
-    return [...split, ...planAmendment(await amendmentOf(this.documents, this.visits, ctx.opened.run))];
+    return [...split, ...planAmendment(await amendmentOf(this.documents, ctx.opened.stats, ctx.opened.run))];
   }
 
   /** Resolves a parked conflict of the run's own branch. Returns its result, or null when there is none. */

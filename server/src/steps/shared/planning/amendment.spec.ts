@@ -24,11 +24,12 @@ describe('amendmentOf', () => {
     const visits = db.app.get(VisitRepository);
     const implemented = (status: string, finishedAt: string) =>
       visits.finishVisit(run, { ...repositoryVisit(), step: 'implement', status, finishedAt });
-    return { db, run, documents: db.app.get(DocumentRepository), visits, implemented };
+    const stats = () => visits.listStats(run.id);
+    return { db, run, documents: db.app.get(DocumentRepository), stats, implemented };
   }
 
   it('gives the revisions written after the latest implement visit that finished ok', async () => {
-    const { db, run, documents, visits, implemented } = await setup();
+    const { db, run, documents, stats, implemented } = await setup();
     try {
       await implemented('done', '2026-01-02T00:00:00.000Z');
       await documents.putDocument(
@@ -36,21 +37,21 @@ describe('amendmentOf', () => {
         PLAN_CHAT_KIND,
         chat(revision(2, '2026-01-01T00:00:00.000Z'), revision(3, '2026-01-03T00:00:00.000Z')),
       );
-      expect((await amendmentOf(documents, visits, run)).map((item) => item.version)).toEqual([3]);
+      expect((await amendmentOf(documents, await stats(), run)).map((item) => item.version)).toEqual([3]);
       await implemented('failed', '2026-01-04T00:00:00.000Z');
-      expect((await amendmentOf(documents, visits, run)).map((item) => item.version)).toEqual([3]);
+      expect((await amendmentOf(documents, await stats(), run)).map((item) => item.version)).toEqual([3]);
       await implemented('done', '2026-01-05T00:00:00.000Z');
-      expect(await amendmentOf(documents, visits, run)).toEqual([]);
+      expect(await amendmentOf(documents, await stats(), run)).toEqual([]);
     } finally {
       await db.close();
     }
   });
 
   it('gives none for a run that did not implement', async () => {
-    const { db, run, documents, visits } = await setup();
+    const { db, run, documents, stats } = await setup();
     try {
       await documents.putDocument(run, PLAN_CHAT_KIND, chat(revision(2, '2026-01-03T00:00:00.000Z')));
-      expect(await amendmentOf(documents, visits, run)).toEqual([]);
+      expect(await amendmentOf(documents, await stats(), run)).toEqual([]);
     } finally {
       await db.close();
     }
