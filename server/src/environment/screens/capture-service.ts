@@ -25,6 +25,9 @@ import { fontFiles } from './font-files';
 import { leaseHosts } from './lease-hosts';
 import { serveOn, type Served } from './serve-container';
 import { signInOf } from './sign-in';
+import { checkServicesInput, serviceNames } from '../services/check-input';
+import { ServicesFailed } from '../services/failed';
+import { ProjectServices } from '../services/with-services';
 
 interface RenderTarget {
   key: string;
@@ -52,6 +55,7 @@ export class CaptureService implements ScreenCapture {
     private readonly environments: EnvironmentService,
     private readonly runs: RunRepository,
     private readonly haltedRuns: HaltedRuns,
+    private readonly services: ProjectServices,
   ) {}
 
   async capturePages(input: CapturePagesInput): Promise<CaptureResult> {
@@ -98,27 +102,50 @@ export class CaptureService implements ScreenCapture {
     }
     const lease = leaseHosts(screens.hosts, prepared.origins ?? []);
     const target = { ...input, screens, extra: lease.allowed, fonts: screens.fonts ?? [] };
-    const served = await this.networks.withNetwork(key, place.runtime, (network) =>
-      serveOn(
-        network,
-        {
-          root: root(this.config),
-          clock: this.clock,
-          sandbox: this.sandbox,
-          input: place,
-          launch: prepared.launch,
-          mount,
-          screens,
-          round: input.round,
-          halted: (runKey) => this.haltedRuns.halted(runKey),
-        },
-        (app) => this.renderPages(target, pages, app),
-      ),
-    );
-    if (!served.ok) {
-      return { ok: false, images: [], log: [...unknownLine, ...lease.refused, served.log].join('\n') };
+    try {
+      const served = await this.networks.withNetwork(key, place.runtime, (network) =>
+        this.services.withServices(
+          {
+            ...checkServicesInput({
+              key,
+              step: place.step,
+              attemptId: place.run?.activeAttempt ?? '',
+              prepared,
+              mount,
+              cpuSlice: null,
+            }),
+            network,
+          },
+          (scope) =>
+            serveOn(
+              network,
+              {
+                root: root(this.config),
+                clock: this.clock,
+                sandbox: this.sandbox,
+                input: place,
+                launch: prepared.launch,
+                mount,
+                screens,
+                round: input.round,
+                halted: (runKey) => this.haltedRuns.halted(runKey),
+                services: scope ? serviceNames(prepared) : undefined,
+              },
+              (app) =>
+                this.renderPages({ ...target, extra: [...(scope?.addresses ?? []), ...target.extra] }, pages, app),
+            ),
+        ),
+      );
+      if (!served.ok) {
+        return { ok: false, images: [], log: [...unknownLine, ...lease.refused, served.log].join('\n') };
+      }
+      return { ...served.value, log: [...unknownLine, ...lease.refused, served.value.log].join('\n') };
+    } catch (error) {
+      if (error instanceof ServicesFailed) {
+        return { ok: false, images: [], log: [...unknownLine, ...lease.refused, error.message].join('\n') };
+      }
+      throw error;
     }
-    return { ...served.value, log: [...unknownLine, ...lease.refused, served.value.log].join('\n') };
   }
 
   /** The mounts, the launch place and the check image of a capture: a run's own. */

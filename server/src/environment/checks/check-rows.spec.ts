@@ -1,11 +1,15 @@
 import type { CheckCommandEntity, RunEntity } from '../../history/entities';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { commitFiles, makeRepo, runGit, writeFiles } from '../../git/repo.spec-helpers';
 import type { CheckEntry } from '../image/manifest-types';
 import type { EnvironmentInput, FailedCommand, PreparedEnvironment } from '../project/types';
+import { checkRun } from '../project/config';
+import { visitStart, type CommandPass, type VisitStart } from './check-passes';
 import { addCheckRows } from './check-rows';
 
 const E2E: CheckEntry = { run: 'npx e2e run', name: 'e2e', paths: ['web/'], browser: true };
 const API: CheckEntry = { run: 'npm test api', paths: ['api/'] };
+const COMPOSE = 'services:\n  db:\n    image: postgres:16\n';
 
 function setup(
   files: Record<string, string>,
@@ -13,7 +17,12 @@ function setup(
   config: { checks?: CheckEntry[]; docs?: string[] } = {},
   named: FailedCommand[] = [],
 ) {
-  const repo = makeRepo({ 'README.md': 'x\n', 'web/index.html': '<p>a</p>\n', 'api/main.ts': 'a\n' });
+  const repo = makeRepo({
+    'README.md': 'x\n',
+    'web/index.html': '<p>a</p>\n',
+    'api/main.ts': 'a\n',
+    'compose.yaml': COMPOSE,
+  });
   const ref = runGit(repo, ['rev-parse', 'HEAD']).trim();
   let baseTips: Record<string, string> | undefined;
   if (moved) {
@@ -23,7 +32,10 @@ function setup(
   writeFiles(repo, files);
   const added: Partial<CheckCommandEntity>[] = [];
   const deps = {
-    documents: { putDocument: jest.fn(async () => undefined), latestBody: jest.fn(async () => null) },
+    documents: {
+      putDocument: jest.fn(async () => undefined),
+      latestBody: jest.fn(async (): Promise<string | null> => null),
+    },
     commands: {
       add: jest.fn(async (row: Partial<CheckCommandEntity>) => {
         added.push(row);
@@ -33,6 +45,7 @@ function setup(
     live: { log: jest.fn() },
   };
   const prepared = {
+    launch: { image: 'node:22' },
     record: { repo: 'web', ref, config: { checks: [E2E, API], ...config } },
   } as unknown as PreparedEnvironment;
   const input = {
@@ -40,17 +53,18 @@ function setup(
     key: 'r1',
     step: 'checks',
   } as EnvironmentInput;
-  const rows = (stateLooks?: boolean) =>
+  const mount: SandboxMount = { hostPath: repo, containerPath: '/work' };
+  const rows = (stateLooks?: boolean, start: VisitStart | null = null) =>
     addCheckRows(deps, {
       input: { ...input, stateLooks },
-      mount: { hostPath: repo, containerPath: '/work' },
+      mount,
       prepared,
       named,
       skipped: false,
       offset: 0,
-      start: null,
+      start,
     });
-  return { rows, added, deps };
+  return { rows, added, deps, repo, mount, prepared };
 }
 
 describe('a browser check and its paths', () => {
@@ -148,5 +162,76 @@ describe('a change under one command and outside every list', () => {
     const result = await rows();
     expect(result.rows.map((row) => row.command)).toEqual(['npx e2e run']);
     expect(result.byPaths).toBe(1);
+  });
+});
+
+describe('a command that passed earlier in the run, beside services', () => {
+  const services = (use: Record<string, { clock?: boolean }> = { db: {} }) => ({
+    config: { compose: 'compose.yaml', use },
+    commit: 'x',
+  });
+
+  async function earlierPass(withServices = true) {
+    const flow = setup({ 'api/main.ts': 'b\n' });
+    if (withServices) {
+      flow.prepared.services = services();
+    }
+    const startOf = () => visitStart(flow.mount, flow.prepared, async () => 'sha256:aaaa\n');
+    const first = (await startOf()) as VisitStart;
+    const pass: CommandPass = {
+      tree: first.tree,
+      generation: undefined,
+      imageId: first.imageId,
+      check: API,
+      setup: undefined,
+      hosts: undefined,
+      services: first.services,
+      at: '2026-12-25T10:00:00.000Z',
+    };
+    const store = (stored: Partial<CommandPass>) =>
+      flow.deps.documents.latestBody.mockResolvedValue(
+        JSON.stringify({ commands: { [checkRun(API)]: { ...pass, ...stored } } }),
+      );
+    store({});
+    const visit = async () => (await flow.rows(false, await startOf())).rows.map((row) => row.command);
+    return { ...flow, store, visit, first };
+  }
+
+  it('skips the command under the same services', async () => {
+    const { visit, deps } = await earlierPass();
+    expect(await visit()).toEqual([]);
+    expect(deps.live.log).toHaveBeenCalledWith(
+      expect.objectContaining({ body: 'npm test api: passed on these files at 2026-12-25T10:00:00.000Z\n' }),
+    );
+  });
+
+  it('runs the command when the compose file changed, though its paths are untouched', async () => {
+    const { visit, repo } = await earlierPass();
+    writeFiles(repo, { 'compose.yaml': `${COMPOSE}    environment:\n      A: b\n` });
+    expect(await visit()).toEqual(['npm test api']);
+  });
+
+  it('runs the command when a service now takes the clock', async () => {
+    const { visit, prepared } = await earlierPass();
+    prepared.services = services({ db: { clock: true } });
+    expect(await visit()).toEqual(['npm test api']);
+  });
+
+  it('runs the command whose pass was stored without services', async () => {
+    const { visit, store } = await earlierPass();
+    store({ services: undefined });
+    expect(await visit()).toEqual(['npm test api']);
+  });
+
+  it('skips the command of a repository that names no services, as before', async () => {
+    const { visit, first } = await earlierPass(false);
+    expect(first.services).toBeNull();
+    expect(await visit()).toEqual([]);
+  });
+
+  it('has no start, so nothing is skipped, when the compose file is not in the tree', async () => {
+    const { prepared, mount } = setup({ 'api/main.ts': 'b\n' });
+    prepared.services = { config: { compose: 'missing.yaml', use: { db: {} } }, commit: 'x' };
+    expect(await visitStart(mount, prepared, async () => 'sha256:aaaa\n')).toBeNull();
   });
 });

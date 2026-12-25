@@ -69,6 +69,8 @@ export class ProjectEnvironments extends ProjectPreparation {
       halted: deps.halted,
       shell: () => this.shellDeps(),
       browser: deps.browser,
+      services: deps.services,
+      networks: deps.networks,
     });
   }
 
@@ -210,13 +212,25 @@ export class ProjectEnvironments extends ProjectPreparation {
       const rerunnable = failed.filter(
         (item) => item.repo === repo && listed.some((entry) => checkRun(entry) === item.command),
       );
+      const attemptId = input.run.activeAttempt ?? '';
       for (const { command } of rerunnable) {
         const result = await this.pool.withPlace(
           input,
           checkCores(listed.find((entry) => checkRun(entry) === command)),
           (ahead) => this.live?.log({ key: input.key, step: input.step, body: `${waitingText(ahead)}\n` }),
           (place, cpuSlice) =>
-            runOnceMore(this.shellDeps(), input, prepared.launch, command, mount, undefined, place, cpuSlice),
+            this.pool.besideServices(input, attemptId, { prepared, mount, cpuSlice }, (on) =>
+              runOnceMore(
+                this.shellDeps(),
+                { ...input, ...(on ? { network: on.network } : {}) },
+                on ? { ...prepared.launch, services: on.services } : prepared.launch,
+                command,
+                mount,
+                undefined,
+                place,
+                cpuSlice,
+              ),
+            ),
         );
         if (!result) {
           throw new ChecksStopped();

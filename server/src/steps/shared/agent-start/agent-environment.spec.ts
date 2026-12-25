@@ -5,7 +5,7 @@ import { packageRegistries } from '../../../sandbox/launch/hosts';
 import { skillPrompt, LOCAL_RUN_RULE } from '../prompts/skill-prompt';
 import { NEAR_TESTS_RULE } from '../git-work/near-tests-rule';
 import { implementFollowUp, implementImproveFollowUp } from '../../implement/implement.prompts';
-import { agentWorkplace } from './agent-environment';
+import { agentWorkplace, withServicesOn } from './agent-environment';
 
 const input = { run: {} as RunEntity, key: 'k', step: 'implement', mounts: [], runtime: 'claude' as const };
 
@@ -141,5 +141,60 @@ describe('agentWorkplace', () => {
     const place = await agentWorkplace(environments(prepared('setup')), input, 'p');
     expect(place.allowHosts).toEqual([]);
     expect(place.project?.image).toBe('img');
+  });
+});
+
+describe('agentWorkplace services', () => {
+  const services = { compose: 'compose.yaml', use: { db: {} } };
+  const mount = (hostPath: string) => ({ hostPath, containerPath: `/work/${hostPath}` });
+  const withServices = (): PreparedEnvironment => {
+    const project = prepared();
+    project.record.config.services = services;
+    return project;
+  };
+
+  it('returns the services of the config and the worktree of the environment repository', async () => {
+    const mounts = [mount('/runs/k/api'), mount('/runs/k/shop')];
+    const place = await agentWorkplace(environments(withServices()), { ...input, mounts }, 'p');
+    expect(place.services).toEqual(services);
+    expect(place.servicesWorktree).toBe('/runs/k/shop');
+  });
+
+  it('returns no services without them in the config or without a project launch', async () => {
+    const mounts = [mount('/runs/k/shop')];
+    const without = await agentWorkplace(environments(prepared()), { ...input, mounts }, 'p');
+    expect(without).not.toHaveProperty('services');
+    expect(without).not.toHaveProperty('servicesWorktree');
+    const { launch: _launch, ...local } = withServices();
+    const noLaunch = await agentWorkplace(environments(local), { ...input, mounts }, 'p');
+    expect(noLaunch).not.toHaveProperty('services');
+  });
+});
+
+describe('withServicesOn', () => {
+  const scope = {
+    addresses: ['10.0.0.2'],
+    launch: {
+      network: 'swarmloop-services-k-implement-1',
+      hosts: ['db'],
+      env: [{ name: 'SWARMLOOP_SERVICES_URL', value: 'http://10.0.0.2:9223' }],
+      volumes: [],
+    },
+  };
+
+  it('puts the services on the project and on the launch another runtime is re-prepared with', async () => {
+    const project = prepared().launch;
+    const other = { ...project, image: 'other' };
+    const projectFor = jest.fn((runtime: string) => Promise.resolve(runtime === 'codex' ? other : undefined));
+    const on = withServicesOn({ project, projectFor }, scope);
+    expect(on.project).toEqual({ ...project, services: scope.launch });
+    expect(await on.projectFor?.('codex')).toEqual({ ...other, services: scope.launch });
+    expect(await on.projectFor?.('claude')).toBeUndefined();
+  });
+
+  it('adds nothing a launch does not have', () => {
+    const on = withServicesOn({}, scope);
+    expect(on.project).toBeUndefined();
+    expect(on.projectFor).toBeUndefined();
   });
 });

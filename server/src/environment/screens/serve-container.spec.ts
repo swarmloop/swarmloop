@@ -55,6 +55,34 @@ describe('serveOn', () => {
     expect(asked[0]?.at(-1)).toBe('http://10.9.0.7:3921/');
   });
 
+  describe('with a screens url that names a service', () => {
+    const named = { url: 'http://web:8080' };
+
+    it('asks the service for the app and hands over its address and base, with the serve command still run', async () => {
+      const { deps, network, calls, launches } = setup({ failures: 1 });
+      const outcome = await serveOn(
+        network,
+        { ...deps, screens: { ...deps.screens, ...named }, services: ['web'] },
+        (served) => Promise.resolve(`${served.address} ${served.base}`),
+      );
+      expect(outcome).toEqual({ ok: true, value: '10.9.0.8 http://10.9.0.8:8080/' });
+      const asked = calls.filter((call) => call.at(-2) === 'sh');
+      expect(asked.map((call) => call.at(-1))).toEqual(['http://10.9.0.8:8080/', 'http://10.9.0.8:8080/']);
+      expect(asked[0]).toContain(NAME);
+      expect(launches.map((launch) => launch.project?.shell)).toEqual(['npm run serve']);
+    });
+
+    it('serves from the container as before when the host is no service of the project', async () => {
+      const { deps, network } = setup();
+      const outcome = await serveOn(
+        network,
+        { ...deps, screens: { ...deps.screens, ...named }, services: ['db'] },
+        (served) => Promise.resolve(`${served.address} ${served.base}`),
+      );
+      expect(outcome).toEqual({ ok: true, value: '10.9.0.7 http://10.9.0.7:8080/' });
+    });
+  });
+
   it('fails with the output of a serve command that exits first, and does not hand the app over', async () => {
     const { deps, network, sandbox } = setup({ failures: Infinity, exits: { output: 'port in use', code: 3 } });
     const use = jest.fn();
