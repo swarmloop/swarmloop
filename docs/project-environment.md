@@ -199,7 +199,7 @@ The services are described in the repository's own compose file.
 ```
 
 The server reads the file with `docker-compose config` in a container with no network, and starts only the services named in `use`.
-`use` adds what compose has no word for: `code`, the path at which the service sees its throwaway copy, `clock`, which gives the service the clock file, and `repository` with `commit` for a system of another repository.
+`use` adds what compose has no word for: `code`, the path at which the service sees its throwaway copy, `clock`, which gives the service the clock file, and `repository` with `commit` for a system of another repository of the run, which the run's own repositories name and no other checkout of the server can be.
 
 When they start and end:
 

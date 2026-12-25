@@ -1,7 +1,15 @@
-import { existsSync, mkdtempSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { markedTail, RUN_LOGS_PATH, runLogContainerPath, runLogDir, runLogMount, runLogPath } from './run-logs';
+import {
+  keptTail,
+  markedTail,
+  RUN_LOGS_PATH,
+  runLogContainerPath,
+  runLogDir,
+  runLogMount,
+  runLogPath,
+} from './run-logs';
 
 const root = () => mkdtempSync(join(tmpdir(), 'swarmloop-run-logs-'));
 
@@ -56,6 +64,32 @@ describe('run logs', () => {
 
     it('adds no mark when nothing was cut', () => {
       expect(markedTail(lines.slice(0, 10), 10, 80, 6000, '/d/x-log.txt')).toBe(lines.slice(0, 10).join('\n'));
+    });
+  });
+
+  describe('keptTail', () => {
+    it('returns an output that fits as it is and writes no file', async () => {
+      const file = runLogPath(root(), 'PROJ-1', 'fits');
+      expect(await keptTail('one\ntwo', file)).toBe('one\ntwo');
+      expect(existsSync(file)).toBe(false);
+    });
+
+    it('marks the lines left out and writes the whole output to the file', async () => {
+      const file = runLogPath(root(), 'PROJ-1', 'long');
+      const whole = Array.from({ length: 100 }, (_, i) => `line ${i}`).join('\n');
+      const tail = await keptTail(whole, file);
+      expect(tail.split('\n')[0]).toBe(`… 40 earlier lines not shown; the whole output: ${runLogContainerPath(file)}`);
+      expect(tail.endsWith('line 99')).toBe(true);
+      expect(readFileSync(file, 'utf8')).toBe(whole);
+    });
+
+    it('says so when only part of a line is left out', async () => {
+      const file = runLogPath(root(), 'PROJ-1', 'wide');
+      const tail = await keptTail('x'.repeat(3000), file);
+      expect(tail).toBe(
+        `… part of a line not shown; the whole output: ${runLogContainerPath(file)}\n${'x'.repeat(2000)}`,
+      );
+      expect(readFileSync(file, 'utf8')).toHaveLength(3000);
     });
   });
 });

@@ -30,13 +30,7 @@
   "flows": [],
   "loopEvents": [],
   "reads": {
-    "plan": [
-      "requirements",
-      "questions",
-      "answers",
-      "research_result",
-      "plan_result"
-    ]
+    "plan": ["requirements", "questions", "answers", "research_result", "plan_result"]
   },
   "run": {
     "agentCalls": 0,

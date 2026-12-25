@@ -7,3 +7,14 @@ export class ServicesFailed extends SwarmloopError {
     this.name = 'ServicesFailed';
   }
 }
+
+/** Runs `work` of the service `name`: a failure that is not a ServicesFailed already is that service's, which did not start. */
+export async function failingAs<T>(name: string, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    throw error instanceof ServicesFailed
+      ? error
+      : new ServicesFailed(`service ${name} did not start:\n${error instanceof Error ? error.message : String(error)}`);
+  }
+}

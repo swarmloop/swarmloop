@@ -4,13 +4,13 @@ import { EGRESS_CONTAINER } from '../../sandbox/containers/egress';
 import { serviceCreateArgs, type ServicePlan, type ServiceRunContext } from '../../sandbox/launch/service-args';
 import { serviceContainer } from '../../sandbox/launch/service-names';
 import type { DockerRunner } from '../../sandbox/sandbox.service';
-import { ServicesFailed } from './failed';
+import { ServeLog } from '../screens/serve-log';
+import { failingAs, ServicesFailed } from './failed';
 
 /** The one limit every service has to be ready in, from its start. A slow start fits it, which the 90 s of a served app does not. */
 export const SERVICE_READY_WAIT_MS = 300_000;
 const PROBE_INTERVAL_MS = 3_000;
 const PROBE_TIMEOUT_MS = 15_000;
-const LOG_LINES = 200;
 const LOG_TIMEOUT_MS = 15_000;
 
 /** Opens a TCP connection to argv[1]:argv[2] and exits 0 on connect, 1 on an error or after 2 s. */
@@ -27,6 +27,8 @@ export interface ServiceStartDeps {
   pause: (ms: number) => Promise<void>;
   /** Copies the single files of a service into its created container, before it starts. */
   copyIn: (plan: ServicePlan, container: string) => Promise<void>;
+  /** The run log file that takes the whole log of a service that fails, which is removed with its container. */
+  logFile: (service: string) => string;
 }
 
 /** What `docker inspect` says of a container's state. */
@@ -65,24 +67,36 @@ function orderedByDependsOn(plans: ServicePlan[]): ServicePlan[] {
   return ordered;
 }
 
-/** The last lines of a container's log, both streams, as text. A `docker logs` that does not end in time is stopped and says so. */
-function logOf(deps: ServiceStartDeps, container: string): Promise<string> {
-  return new Promise((resolve) => {
-    let text = '';
-    const child = deps.spawnDocker(['logs', '--tail', String(LOG_LINES), container]);
+/**
+ * The end of a container's log, from the whole of it, which goes to a run log file, with a first line that says how
+ * many lines are left out and where the whole is. A `docker logs` that does not end in time is stopped and says so.
+ */
+async function logOf(deps: ServiceStartDeps, plan: ServicePlan, container: string): Promise<string> {
+  const log = new ServeLog(deps.logFile(plan.name));
+  await new Promise<void>((resolve) => {
+    let done = false;
+    const child = deps.spawnDocker(['logs', container]);
+    const end = (note: string) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (note !== '') log.add(note);
+      resolve();
+    };
     const timer = setTimeout(() => {
       child.kill();
-      resolve(`${text}(the log is cut: docker did not end within ${LOG_TIMEOUT_MS / 1000} s)`);
+      end(`(the log is cut: docker did not end within ${LOG_TIMEOUT_MS / 1000} s)`);
     }, LOG_TIMEOUT_MS);
-    const end = (rest: string) => {
-      clearTimeout(timer);
-      resolve(`${text}${rest}`);
+    const take = (chunk: Buffer) => {
+      if (!done) log.read(chunk);
     };
-    child.stdout?.on('data', (chunk: Buffer) => (text += chunk.toString()));
-    child.stderr?.on('data', (chunk: Buffer) => (text += chunk.toString()));
+    child.stdout?.on('data', take);
+    child.stderr?.on('data', take);
     child.once('error', (error: Error) => end(`(the log could not be read: ${error.message})`));
     child.once('close', () => end(''));
   });
+  await log.end();
+  return log.tail();
 }
 
 async function failure(
@@ -91,9 +105,9 @@ async function failure(
   container: string,
   what: string,
 ): Promise<ServicesFailed> {
-  const log = (await logOf(deps, container)).trim();
+  const log = (await logOf(deps, plan, container)).trim();
   return new ServicesFailed(
-    `service ${plan.name} ${what}\nthe last ${LOG_LINES} lines of its log:\n${log === '' ? '(its log is empty)' : log}`,
+    `service ${plan.name} ${what}\nthe end of its log:\n${log === '' ? '(its log is empty)' : log}`,
   );
 }
 
@@ -174,17 +188,11 @@ export async function startServices(
   for (const plan of orderedByDependsOn(plans)) {
     const context = contextOf(plan);
     const container = serviceContainer(context.network, plan.name);
-    try {
+    await failingAs(plan.name, async () => {
       await deps.docker(serviceCreateArgs(plan, context));
       await deps.copyIn(plan, container);
       await deps.docker(['start', container]);
       await untilReady(deps, plan, container, completed.has(plan.name));
-    } catch (error) {
-      throw error instanceof ServicesFailed
-        ? error
-        : new ServicesFailed(
-            `service ${plan.name} did not start:\n${error instanceof Error ? error.message : String(error)}`,
-          );
-    }
+    });
   }
 }

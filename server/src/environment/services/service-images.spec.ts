@@ -25,7 +25,15 @@ const pinned: ServicePlan = {
   source: { build: { context: '.', dockerfile: 'Dockerfile', repository: 'billing', commit: 'd'.repeat(40) } },
 };
 
-function setup(options: { local?: boolean; pullFails?: boolean; buildFails?: boolean; checkout?: string | null } = {}) {
+function setup(
+  options: {
+    local?: boolean;
+    pullFails?: boolean;
+    buildFails?: boolean;
+    checkout?: string | null;
+    repos?: string[];
+  } = {},
+) {
   const calls: string[][] = [];
   const docker = jest.fn((args: string[]) => {
     calls.push(args);
@@ -36,6 +44,7 @@ function setup(options: { local?: boolean; pullFails?: boolean; buildFails?: boo
   const pathOf = jest.fn((name: string) =>
     Promise.resolve(options.checkout === undefined ? `/work/checkouts/${name}` : options.checkout),
   );
+  const repositories = jest.fn(() => Promise.resolve(options.repos ?? ['legacy', 'billing']));
   jest.mocked(resolveProjectImage).mockReset();
   jest
     .mocked(resolveProjectImage)
@@ -44,7 +53,7 @@ function setup(options: { local?: boolean; pullFails?: boolean; buildFails?: boo
         ? Promise.reject(new Error('image build from Dockerfile failed: boom'))
         : Promise.resolve('built:1'),
     );
-  return { deps: { docker, pathOf }, calls };
+  return { deps: { docker, pathOf, repositories }, calls };
 }
 
 describe('serviceImage', () => {
@@ -85,8 +94,21 @@ describe('serviceImage', () => {
     );
   });
 
+  it('looks no checkout up for a repository that is not one of the run', async () => {
+    const { deps } = setup({ repos: ['legacy'] });
+    await serviceImage(deps, pinned, repo).catch(() => undefined);
+    expect(deps.pathOf).not.toHaveBeenCalled();
+    expect(resolveProjectImage).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['a missing checkout', pinned, { checkout: null }, 'the repository billing is not a checkout of this server'],
+    [
+      'a repository that is not one of the run',
+      pinned,
+      { repos: ['legacy'] },
+      'the repository billing is not one of the repositories of this run',
+    ],
     ['a failed pull', imageService, { local: false, pullFails: true }, 'pull access denied'],
     ['a failed build', buildService, { buildFails: true }, 'image build from Dockerfile failed: boom'],
   ])('fails with %s as did not build, with the output', async (_name, plan, options, output) => {

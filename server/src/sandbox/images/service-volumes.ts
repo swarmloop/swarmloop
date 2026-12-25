@@ -1,12 +1,11 @@
-import { Logger } from '@nestjs/common';
 import type { Readable } from 'node:stream';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import type { TailKeeper } from '../../core/output/run-logs';
 import { clockText, clockVolume, servicesLabel } from '../launch/service-names';
 import type { DockerRunner } from '../sandbox.service';
 import { feedTar, TarFeedTimeout, type TarChild } from './tar-feed';
 
 const FILL_TIMEOUT_MS = 5 * 60_000;
-const STDERR_TAIL_CHARS = 2000;
 
 function fillContainer(volume: string): string {
   return `${volume}-fill`;
@@ -17,6 +16,8 @@ interface ServiceVolumesDeps {
   spawn: (args: string[]) => TarChild;
   /** The service-tools image: it fills the clock volume and extracts a tar. */
   toolsImage: string;
+  /** Keeps the tail of the error output of a fill: the whole of a long one goes to a run log file. */
+  keep: TailKeeper;
 }
 
 /**
@@ -25,8 +26,6 @@ interface ServiceVolumesDeps {
  * root with workers of another user, and the sandbox user edits the copy.
  */
 export class ServiceVolumes {
-  private readonly logger = new Logger(ServiceVolumes.name);
-
   constructor(private readonly deps: ServiceVolumesDeps) {}
 
   /** A new, empty, labelled volume. */
@@ -79,20 +78,20 @@ export class ServiceVolumes {
     ]);
     const fed = await feedTar(child, tar, FILL_TIMEOUT_MS, () =>
       this.deps.docker(['rm', '-f', fillContainer(volume)]),
-    ).catch((error: unknown) => {
+    ).catch(async (error: unknown) => {
       if (error instanceof TarFeedTimeout) {
-        throw this.failure(
+        throw await this.failure(
           `volume ${volume}`,
           `the fill did not end within ${FILL_TIMEOUT_MS / 60_000} minutes and was stopped`,
         );
       }
-      throw this.failure(`volume ${volume}`, error instanceof Error ? error.message : String(error));
+      throw await this.failure(`volume ${volume}`, error instanceof Error ? error.message : String(error));
     });
     if (fed.code !== 0) {
-      throw this.failure(`volume ${volume}`, `the fill ended with exit code ${fed.code ?? 'none'}`, fed.stderr);
+      throw await this.failure(`volume ${volume}`, `the fill ended with exit code ${fed.code ?? 'none'}`, fed.stderr);
     }
     if (fed.pipeError) {
-      throw this.failure(`volume ${volume}`, `the tar stream failed: ${fed.pipeError.message}`);
+      throw await this.failure(`volume ${volume}`, `the tar stream failed: ${fed.pipeError.message}`);
     }
   }
 
@@ -151,20 +150,12 @@ export class ServiceVolumes {
     try {
       return await this.deps.docker(args, timeoutMs);
     } catch (error) {
-      throw this.failure(subject, error instanceof Error ? error.message : 'docker failed');
+      throw await this.failure(subject, error instanceof Error ? error.message : 'docker failed');
     }
   }
 
-  private failure(subject: string, reason: string, stderr = ''): SwarmloopError {
-    const text = stderr.trim();
-    const tail = text.slice(-STDERR_TAIL_CHARS);
-    const cut = text.length - tail.length;
-    if (cut > 0) {
-      this.logger.warn(`${subject}: stderr of the fill container, whole:\n${text}`);
-    }
-    const note = cut > 0 ? `\n[${cut} characters of stderr left out; the whole is in the server log]` : '';
-    return new SwarmloopError(`${subject}: ${reason}${tail ? `:\n${tail}` : ''}${note}`, {
-      category: 'environment',
-    });
+  private async failure(subject: string, reason: string, stderr = ''): Promise<SwarmloopError> {
+    const tail = await this.deps.keep(subject, stderr.trim());
+    return new SwarmloopError(`${subject}: ${reason}${tail ? `:\n${tail}` : ''}`, { category: 'environment' });
   }
 }

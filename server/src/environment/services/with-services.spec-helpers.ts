@@ -1,7 +1,12 @@
+import { mkdtempSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { Readable } from 'stream';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
+import type { TailKeeper } from '../../core/output/run-logs';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import type { CheckNetwork, CheckNetworks } from '../../sandbox/containers/check-network';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
@@ -64,6 +69,16 @@ export interface WorldOptions {
   /** The `docker rm -f` of a container fails. */
   removeFails?: boolean;
   parallel?: number;
+  /** The memory cap that the sandbox gives every container. */
+  memoryCap?: number;
+  /** The `repos` document of the run. */
+  repos?: string;
+  /** This volume call fails with this error. */
+  volumeFails?: { call: 'fillFromTar' | 'createNamed' | 'createCopy' | 'createClock'; error: Error };
+  /** The faketime volume cannot be made. */
+  faketimeFails?: Error;
+  /** The call handler cannot bind. */
+  handlerFails?: Error;
 }
 
 /**
@@ -130,45 +145,72 @@ export function world(options: WorldOptions = {}) {
         return child.finish(options.copyFails ? { stderr: options.copyFails, code: 1 } : { code: 0 });
       });
     } else {
-      void Promise.resolve().then(() => child.finish({ stdout: options.logs?.[args[3] ?? ''] ?? '', code: 0 }));
+      void Promise.resolve().then(() => child.finish({ stdout: options.logs?.[args[1] ?? ''] ?? '', code: 0 }));
     }
     return child;
   };
-  const sandbox = { run, spawnDocker, dockerAnswers: () => Promise.resolve(options.dockerDown !== true) };
+  const sandbox = {
+    run,
+    spawnDocker,
+    dockerAnswers: () => Promise.resolve(options.dockerDown !== true),
+    memoryCap: () => Promise.resolve(options.memoryCap),
+  };
+  const failing = (call: NonNullable<WorldOptions['volumeFails']>['call']): Promise<void> =>
+    options.volumeFails?.call === call ? Promise.reject(options.volumeFails.error) : Promise.resolve();
   const volumes = {
     fillFromTar: async (_network: string, volume: string, tar: Readable) => {
+      await failing('fillFromTar');
       let text = '';
       for await (const chunk of tar) {
         text += String(chunk);
       }
       events.push(`fill ${volume} ${text}`);
     },
-    createNamed: (_network: string, volume: string) => Promise.resolve(void events.push(`named ${volume}`)),
-    createCopy: (_network: string, volume: string, image: string, path: string) =>
-      Promise.resolve(void events.push(`copy ${volume} of ${image}:${path}`)),
-    createClock: (_network: string, now: string) => Promise.resolve(void events.push(`clock ${now}`)),
+    createNamed: async (_network: string, volume: string) => {
+      await failing('createNamed');
+      events.push(`named ${volume}`);
+    },
+    createCopy: async (_network: string, volume: string, image: string, path: string) => {
+      await failing('createCopy');
+      events.push(`copy ${volume} of ${image}:${path}`);
+    },
+    createClock: async (_network: string, now: string) => {
+      await failing('createClock');
+      events.push(`clock ${now}`);
+    },
     removeVolumes: () => {
       events.push('volumes removed');
       return Promise.resolve(options.leftVolumes ?? []);
     },
   };
-  jest.mocked(ServiceVolumes).mockImplementation(() => volumes as unknown as ServiceVolumes);
+  const volumeDeps: { keep: TailKeeper }[] = [];
+  jest.mocked(ServiceVolumes).mockImplementation((deps) => {
+    volumeDeps.push(deps);
+    return volumes as unknown as ServiceVolumes;
+  });
   jest.mocked(FaketimeVolume).mockImplementation(
     () =>
       ({
         ensure: () => {
+          if (options.faketimeFails) {
+            return Promise.reject(options.faketimeFails);
+          }
           events.push('faketime ensured');
           return Promise.resolve(FAKETIME);
         },
       }) as unknown as FaketimeVolume,
   );
   const composeRequests: unknown[] = [];
-  jest.mocked(readCompose).mockImplementation((_deps, request) => {
+  const composeDeps: { keep: TailKeeper }[] = [];
+  jest.mocked(readCompose).mockImplementation((deps, request) => {
+    composeDeps.push(deps);
     composeRequests.push(request);
     events.push('compose read');
     return Promise.resolve(options.project ?? PROJECT);
   });
-  jest.mocked(serviceImage).mockImplementation((_deps, plan) => {
+  const imageDeps: { repositories: () => Promise<string[]> }[] = [];
+  jest.mocked(serviceImage).mockImplementation((deps, plan) => {
+    imageDeps.push(deps);
     events.push(`image ${plan.name}`);
     return Promise.resolve(`${plan.name}:image`);
   });
@@ -180,6 +222,9 @@ export function world(options: WorldOptions = {}) {
     .mocked(withFileTar)
     .mockImplementation((_repo, path, baseName, use) => use(Readable.from([`file ${path} as ${baseName}`])));
   jest.mocked(openCallHandler).mockImplementation((handler) => {
+    if (options.handlerFails) {
+      return Promise.reject(options.handlerFails);
+    }
     events.push(
       `handler for ${[...handler.services.keys()].join(' ')} bound to ${handler.bind} for ${handler.allowFrom}`,
     );
@@ -196,12 +241,16 @@ export function world(options: WorldOptions = {}) {
       prefix = 'swarmloop-check-',
     ) => use(network(`${prefix}${key}-1`)),
   } as unknown as CheckNetworks;
-  const gate = new ContainerGate(new AppConfig(testEnv({ AGENTS_PARALLEL: options.parallel ?? 1 })));
+  const folder = mkdtempSync(join(tmpdir(), 'with-services-'));
+  const config = new AppConfig(testEnv({ AGENTS_PARALLEL: options.parallel ?? 1, SWARMLOOP_ROOT: folder }));
+  const gate = new ContainerGate(config);
   const services = new ProjectServices(
     sandbox as unknown as SandboxService,
     networks,
     gate,
     { pathOf: () => Promise.resolve(null) } as unknown as CheckoutRepository,
+    { latestBody: () => Promise.resolve(options.repos ?? 'legacy\n') } as unknown as DocumentRepository,
+    config,
     clock,
     (ms) => {
       clock.advance(ms);
@@ -226,5 +275,9 @@ export function world(options: WorldOptions = {}) {
     network: network('swarmloop-check-PROJ-1-1'),
     elapsed: () => clock.now() - begun,
     composeRequests,
+    composeDeps,
+    volumeDeps,
+    imageDeps,
+    folder,
   };
 }
