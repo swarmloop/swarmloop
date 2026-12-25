@@ -8,7 +8,7 @@ const request = { repoPath: '/srv/checkouts/app', file: 'docker/compose.yaml', n
 
 function harness(docker = fakeDocker()) {
   const spawned = fakeSpawn();
-  const logger = { warn: jest.fn() };
+  const keep = jest.fn((_what: string, text: string) => Promise.resolve(text));
   const deps: ComposeReadDeps = {
     sandbox: {
       spawnDocker: spawned.spawn as unknown as ComposeReadDeps['sandbox']['spawnDocker'],
@@ -17,9 +17,9 @@ function harness(docker = fakeDocker()) {
     },
     image: 'swarmloop-service-tools',
     userId: 1001,
-    logger,
+    keep,
   };
-  return { deps, spawned, docker, logger };
+  return { deps, spawned, docker, keep };
 }
 
 async function finishWith(
@@ -136,16 +136,15 @@ describe('readCompose', () => {
     );
   });
 
-  it('cuts a long error output to its tail, says how much is left out and logs the whole', async () => {
+  it("hands compose's error output to the keeper, which says what it left out and where the whole is", async () => {
     const setup = harness();
-    const whole = `${'x'.repeat(500)}\n${'y'.repeat(2000)}`;
+    setup.keep.mockResolvedValue('… 3 earlier lines not shown; the whole output: /work/logs/compose-log.txt\nboom');
     const read = readCompose(setup.deps, request);
-    await finishWith(setup, { stderr: whole, code: 1 });
-    const message = await read.catch((error: Error) => error.message);
-    expect(message).toContain('y'.repeat(2000));
-    expect(message).not.toContain('x');
-    expect(message).toContain("[501 characters of compose's error output left out; the whole is in the server log]");
-    expect(setup.logger.warn).toHaveBeenCalledWith(expect.stringContaining(whole));
+    await finishWith(setup, { stderr: 'a\nb\nc\nboom\n', code: 1 });
+    expect(await read.catch((error: Error) => error.message)).toBe(
+      'the compose file docker/compose.yaml could not be read:\n… 3 earlier lines not shown; the whole output: /work/logs/compose-log.txt\nboom',
+    );
+    expect(setup.keep).toHaveBeenCalledWith('compose', 'a\nb\nc\nboom');
   });
 
   describe('at its time limit', () => {

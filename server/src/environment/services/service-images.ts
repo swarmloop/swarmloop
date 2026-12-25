@@ -12,6 +12,8 @@ interface ServiceImageDeps {
   docker: DockerRunner;
   /** The folder of a checkout by name on this machine, or null when there is none. */
   pathOf: (name: string) => Promise<string | null>;
+  /** The names of the repositories of the run: a `use` entry builds in no other checkout of this server. */
+  repositories: () => Promise<string[]>;
 }
 
 function reason(error: unknown): string {
@@ -20,7 +22,7 @@ function reason(error: unknown): string {
 
 /**
  * The image of a service. An `image` is pulled when docker does not have it. A `build` is built once per content and
- * commit, in the repository under test at its commit, or in the repository and commit its `use` entry names; its tag
+ * commit, in the repository under test at its commit, or in the repository of the run and the commit its `use` entry names; its tag
  * carries the service's name, so it never evicts a tag of the project's own image.
  */
 export async function serviceImage(deps: ServiceImageDeps, plan: ServicePlan, repo: RepositoryAt): Promise<string> {
@@ -31,6 +33,9 @@ export async function serviceImage(deps: ServiceImageDeps, plan: ServicePlan, re
       return source.image;
     }
     const { repository, commit, dockerfile, context } = source.build;
+    if (repository !== undefined && !(await deps.repositories()).includes(repository)) {
+      throw new Error(`the repository ${repository} is not one of the repositories of this run`);
+    }
     const path = repository === undefined ? repo.path : await deps.pathOf(repository);
     if (path === null) {
       throw new Error(`the repository ${repository ?? ''} is not a checkout of this server`);

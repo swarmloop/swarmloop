@@ -1,4 +1,7 @@
+import { existsSync, readFileSync } from 'fs';
+import { join } from 'path';
 import { Logger } from '@nestjs/common';
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { RENDER_PROXY_IP } from '../../sandbox/containers/egress';
 import { RENDER_SERVER_ADDRESS } from '../../sandbox/render/relay/listener';
@@ -6,6 +9,7 @@ import { STEADY_NOW } from '../../sandbox/render/steady-page';
 import { pathKind } from './repository-paths';
 import { SERVICE_READY_WAIT_MS } from './service-start';
 import { REPO, world } from './with-services.spec-helpers';
+import { ServicesFailed } from './failed';
 import type { ServicesScope } from './with-services';
 import type { ComposeProject } from './compose-plan';
 
@@ -62,7 +66,7 @@ describe('ProjectServices.withServices', () => {
         .withServices({ ...input(), network }, () => Promise.resolve())
         .catch((caught: unknown) => caught);
       expect((error as Error).message).toBe(
-        'service db did not start within 300 s\nthe last 200 lines of its log:\ndatabase system is starting up',
+        'service db did not start within 300 s\nthe end of its log:\ndatabase system is starting up',
       );
       expect(elapsed()).toBeGreaterThanOrEqual(SERVICE_READY_WAIT_MS);
       expect(events.slice(-4)).toEqual([
@@ -188,6 +192,112 @@ describe('ProjectServices.withServices', () => {
         Promise.resolve(),
       );
       expect(events.some((event) => event.startsWith('clock') || event.startsWith('faketime'))).toBe(false);
+    });
+  });
+
+  describe('the memory cap', () => {
+    const memoryOf = (args: string[]) => args[args.indexOf('--memory') + 1];
+
+    it('gives every service the memory cap of the container it serves, when the work names none', async () => {
+      const { services, created, input, network } = world({ memoryCap: 8_000_000_000 });
+      await services.withServices({ ...input(), network }, () => Promise.resolve());
+      expect(created.map(memoryOf)).toEqual(['8000000000b', '8000000000b', '8000000000b']);
+    });
+
+    it('keeps the cap that the work names, as the agent does for its step', async () => {
+      const { services, created, input, network } = world({ memoryCap: 8_000_000_000 });
+      const served = { cpuSlice: null, cpuShares: 1024, memoryCapBytes: 2_000_000_000 };
+      await services.withServices({ ...input({ served }), network }, () => Promise.resolve());
+      expect(created.map(memoryOf)).toEqual(['2000000000b', '2000000000b', '2000000000b']);
+    });
+  });
+
+  describe('a failure of what a service needs', () => {
+    const cases: [string, Partial<Parameters<typeof world>[0]>, string][] = [
+      [
+        'its copy of the code',
+        { volumeFails: { call: 'createCopy', error: new SwarmloopError('cp: /var/www: No such file') } },
+        'service app did not start:\ncp: /var/www: No such file',
+      ],
+      [
+        'a folder of the repository',
+        { volumeFails: { call: 'fillFromTar', error: new SwarmloopError('tar: short read') } },
+        'service db did not start:\ntar: short read',
+      ],
+      [
+        'a named volume',
+        { volumeFails: { call: 'createNamed', error: new SwarmloopError('volume exists') } },
+        'service db did not start:\nvolume exists',
+      ],
+      [
+        'the clock file',
+        { volumeFails: { call: 'createClock', error: new SwarmloopError('no space left') } },
+        'service app did not start:\nno space left',
+      ],
+    ];
+
+    it.each(cases)(
+      'is the service that did not start when %s cannot be made, and removes what was made',
+      async (_what, options, message) => {
+        const { services, events, input, network } = world(options);
+        const error: unknown = await services
+          .withServices({ ...input(), network }, () => Promise.resolve())
+          .catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(ServicesFailed);
+        expect((error as Error).message).toBe(message);
+        expect(events).not.toContain(`create ${container('db')}`);
+        expect(events.at(-1)).toBe('volumes removed');
+      },
+    );
+
+    it('is the service that did not start when the libfaketime volume cannot be made, before any volume', async () => {
+      const { services, events, input, network } = world({ faketimeFails: new SwarmloopError('image not found') });
+      await expect(services.withServices({ ...input(), network }, () => Promise.resolve())).rejects.toThrow(
+        'service app did not start:\nimage not found',
+      );
+      expect(events.filter((event) => /^(named|copy|clock|create)/.test(event))).toEqual([]);
+    });
+
+    it('is a failure of the call when the handler cannot bind', async () => {
+      const { services, events, input, network } = world({ handlerFails: new Error('EADDRNOTAVAIL') });
+      const error: unknown = await services
+        .withServices({ ...input(), network }, () => Promise.resolve())
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ServicesFailed);
+      expect((error as Error).message).toBe('the call into the services could not be opened:\nEADDRNOTAVAIL');
+      expect(events.at(-1)).toBe('volumes removed');
+    });
+  });
+
+  describe('the repositories of a build', () => {
+    it('are the repositories of the run, read once from its `repos` document', async () => {
+      const { services, input, network, imageDeps } = world({ repos: 'billing\nlegacy\n' });
+      await services.withServices({ ...input(), network }, () => Promise.resolve());
+      await expect(imageDeps[0]?.repositories()).resolves.toEqual(['billing', 'legacy']);
+    });
+  });
+
+  describe('the whole of a long output', () => {
+    const whole = Array.from({ length: 100 }, (_, i) => `line ${i}`).join('\n');
+    const logOf = (folder: string, name: string) =>
+      join(folder, 'data', 'runs', 'PROJ-1', 'logs', `${NETWORK}-${name}-log.txt`);
+
+    it('that compose prints goes to a run log file of the run, and the tail says where it is', async () => {
+      const { services, input, network, composeDeps, folder } = world();
+      await services.withServices({ ...input(), network }, () => Promise.resolve());
+      const tail = await composeDeps[0]?.keep('compose', whole);
+      expect(tail).toContain('… 40 earlier lines not shown; the whole output: /work/logs/');
+      expect(readFileSync(logOf(folder, 'compose'), 'utf8')).toBe(whole);
+    });
+
+    it('that a fill prints goes to a run log file too, and a short one makes no file', async () => {
+      const { services, input, network, volumeDeps, folder } = world();
+      await services.withServices({ ...input(), network }, () => Promise.resolve());
+      const keep = volumeDeps[0]?.keep;
+      expect(await keep?.('volume a b', 'short')).toBe('short');
+      expect(existsSync(logOf(folder, 'volume-a-b'))).toBe(false);
+      expect(await keep?.('volume a b', whole)).toContain('earlier lines not shown');
+      expect(readFileSync(logOf(folder, 'volume-a-b'), 'utf8')).toBe(whole);
     });
   });
 

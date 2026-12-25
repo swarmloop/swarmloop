@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { EventEmitter } from 'node:events';
 import { PassThrough, Readable } from 'node:stream';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
@@ -78,16 +77,18 @@ function harness() {
   const started = new Promise<void>((resolve) => {
     spawnedSignal = resolve;
   });
+  const keep = jest.fn((_what: string, text: string) => Promise.resolve(text));
   const volumes = new ServiceVolumes({
     docker,
     toolsImage: TOOLS,
+    keep,
     spawn: (args) => {
       spawned.push(args);
       spawnedSignal();
       return child;
     },
   });
-  return { volumes, state, calls, child, spawned, started };
+  return { volumes, state, calls, child, spawned, started, keep };
 }
 
 const runs = (calls: string[][]) => calls.filter((call) => call[0] === 'run');
@@ -202,16 +203,19 @@ describe('ServiceVolumes.fillFromTar', () => {
     expect((error as SwarmloopError).message).toContain('tar: short read');
   });
 
-  it('says how much stderr it left out', async () => {
-    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    const { volumes, child, started } = harness();
+  it('hands the error output of a fill to the keeper and says what it keeps', async () => {
+    const { volumes, child, started, keep } = harness();
+    keep.mockResolvedValue('… 40 earlier lines not shown; the whole output: /work/logs/fill-log.txt\ntar: short read');
     const failed = volumes
       .fillFromTar('swarmloop-check-a-1', 'swarmloop-check-a-1-code-web', Readable.from([Buffer.from('x')]))
       .catch((caught: unknown) => caught);
     await started;
-    await new Promise<void>((resolve) => child.stderr.write(`${'e'.repeat(2500)}\n`, () => resolve()));
+    await new Promise<void>((resolve) => child.stderr.write('tar: short read\n', () => resolve()));
     child.exit(1);
-    expect(((await failed) as SwarmloopError).message).toContain('500 characters of stderr left out');
+    expect(((await failed) as SwarmloopError).message).toBe(
+      'volume swarmloop-check-a-1-code-web: the fill ended with exit code 1:\n… 40 earlier lines not shown; the whole output: /work/logs/fill-log.txt\ntar: short read',
+    );
+    expect(keep).toHaveBeenCalledWith('volume swarmloop-check-a-1-code-web', 'tar: short read');
   });
 
   it('kills a fill that never ends, removes its container and rejects', async () => {

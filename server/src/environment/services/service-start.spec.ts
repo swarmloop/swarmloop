@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { EGRESS_CONTAINER } from '../../sandbox/containers/egress';
 import type { ServicePlan, ServiceRunContext } from '../../sandbox/launch/service-args';
@@ -60,10 +63,12 @@ function setup(
   });
   const spawnDocker = (args: string[]): ReturnType<ServiceStartDeps['spawnDocker']> => {
     const child = new FakeExecChild();
-    void Promise.resolve().then(() => child.finish({ stdout: logs[args[3] ?? ''] ?? '', code: 0 }));
+    void Promise.resolve().then(() => child.finish({ stdout: logs[args[1] ?? ''] ?? '', code: 0 }));
     return child as unknown as ReturnType<ServiceStartDeps['spawnDocker']>;
   };
+  const folder = mkdtempSync(join(tmpdir(), 'service-start-'));
   const deps: ServiceStartDeps = {
+    logFile: (service) => join(folder, `${service}-log.txt`),
     docker,
     spawnDocker,
     addressOf: (name) => Promise.resolve(`10.0.0.${name.length}`),
@@ -77,7 +82,7 @@ function setup(
       return Promise.resolve();
     },
   };
-  return { deps, events, probes, elapsed: () => clock.now() - begun };
+  return { deps, events, probes, folder, elapsed: () => clock.now() - begun };
 }
 
 describe('startServices', () => {
@@ -158,7 +163,7 @@ describe('startServices', () => {
     );
     expect(error).toBeInstanceOf(ServicesFailed);
     expect((error as Error).message).toBe(
-      'service migrate did not start: it exited with code 1\nthe last 200 lines of its log:\nrelation "users" already exists',
+      'service migrate did not start: it exited with code 1\nthe end of its log:\nrelation "users" already exists',
     );
     expect(events).not.toContain(`create ${container('app')}`);
   });
@@ -169,7 +174,7 @@ describe('startServices', () => {
       { [container('app')]: 'killed' },
     );
     await expect(startServices(deps, [plan('app')], context)).rejects.toThrow(
-      'service app did not start: it exited with code 137\nthe last 200 lines of its log:\nkilled',
+      'service app did not start: it exited with code 137\nthe end of its log:\nkilled',
     );
     expect(elapsed()).toBe(0);
   });
@@ -180,7 +185,7 @@ describe('startServices', () => {
       { [container('db')]: 'FATAL: password authentication failed' },
     );
     await expect(startServices(deps, [plan('db', { ready: { kind: 'healthy' } })], context)).rejects.toThrow(
-      'service db did not start: it is unhealthy\nthe last 200 lines of its log:\nFATAL: password authentication failed',
+      'service db did not start: it is unhealthy\nthe end of its log:\nFATAL: password authentication failed',
     );
   });
 
@@ -200,6 +205,16 @@ describe('startServices', () => {
     }
   });
 
+  it('keeps the whole log of a failed service in a run log file and says how much of it is left out', async () => {
+    const whole = Array.from({ length: 300 }, (_, i) => `line ${i}`).join('\n');
+    const { deps, folder } = setup({ app: () => ({ Status: 'exited', ExitCode: 1 }) }, { [container('app')]: whole });
+    const message = ((await startServices(deps, [plan('app')], context).catch((caught: unknown) => caught)) as Error)
+      .message;
+    expect(message).toContain('… 240 earlier lines not shown; the whole output: /work/logs/app-log.txt\nline 240');
+    expect(message.endsWith('line 299')).toBe(true);
+    expect(readFileSync(join(folder, 'app-log.txt'), 'utf8')).toBe(`${whole}\n`);
+  });
+
   it('says so when a log is empty', async () => {
     const { deps } = setup({ app: () => ({ Status: 'exited', ExitCode: 1 }) });
     await expect(startServices(deps, [plan('app')], context)).rejects.toThrow('(its log is empty)');
@@ -213,7 +228,7 @@ describe('startServices', () => {
       context,
     ).catch((caught: unknown) => caught);
     expect((error as Error).message).toBe(
-      'service app did not answer on port 8080 within 300 s\nthe last 200 lines of its log:\nlistening on 9090',
+      'service app did not answer on port 8080 within 300 s\nthe end of its log:\nlistening on 9090',
     );
     expect(elapsed()).toBeGreaterThanOrEqual(SERVICE_READY_WAIT_MS);
   });

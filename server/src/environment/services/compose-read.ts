@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import type { Logger } from '@nestjs/common';
+import type { TailKeeper } from '../../core/output/run-logs';
 import { sandboxMount } from '../../sandbox/launch/checks';
 import { PROJECT_PIDS } from '../../sandbox/launch/launch';
 import type { SandboxService } from '../../sandbox/sandbox.service';
@@ -8,7 +8,6 @@ import type { ComposeProject } from './compose-plan';
 
 const READ_TIMEOUT_MS = 60_000;
 const READ_MEMORY = '512m';
-const STDERR_TAIL_CHARS = 2000;
 /** Compose prints the warning as a log line, which escapes the quotes: `msg="The \"A\" variable is not set."`. */
 const UNSET_VARIABLE = /The \\?"([^"\\]+)\\?" variable is not set/g;
 
@@ -18,7 +17,8 @@ export interface ComposeReadDeps {
   image: string;
   /** The sandbox user the container runs as. */
   userId: number;
-  logger: Pick<Logger, 'warn'>;
+  /** Keeps the tail of compose's error output: the whole of a long one goes to a run log file. */
+  keep: TailKeeper;
 }
 
 interface ComposeReadRequest {
@@ -92,13 +92,15 @@ export async function readCompose(deps: ComposeReadDeps, request: ComposeReadReq
     );
   }
   if (done.code !== 0) {
-    throw new ServicesFailed(`the compose file ${file} could not be read:\n${tail(deps, done.stderr)}`);
+    throw new ServicesFailed(
+      `the compose file ${file} could not be read:\n${await deps.keep('compose', done.stderr.trim())}`,
+    );
   }
   try {
     return JSON.parse(done.stdout) as ComposeProject;
   } catch {
     throw new ServicesFailed(
-      `the compose file ${file} could not be read:\ncompose did not print JSON\n${tail(deps, done.stderr)}`,
+      `the compose file ${file} could not be read:\ncompose did not print JSON\n${await deps.keep('compose', done.stderr.trim())}`,
     );
   }
 }
@@ -136,16 +138,4 @@ function run(deps: ComposeReadDeps, container: string, args: string[]): Promise<
       }
     });
   });
-}
-
-/** The last of compose's error output, with a note of what is left out and where the whole is. */
-function tail(deps: ComposeReadDeps, stderr: string): string {
-  const text = stderr.trim();
-  const kept = text.slice(-STDERR_TAIL_CHARS);
-  const cut = text.length - kept.length;
-  if (cut === 0) {
-    return kept;
-  }
-  deps.logger.warn(`compose's error output, whole:\n${text}`);
-  return `${kept}\n[${cut} characters of compose's error output left out; the whole is in the server log]`;
 }

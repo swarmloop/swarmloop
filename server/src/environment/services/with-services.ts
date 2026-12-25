@@ -1,10 +1,15 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { posix } from 'path';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
+import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { keptTail, runLogPath, type TailKeeper } from '../../core/output/run-logs';
 import { delay } from '../../core/runtime/delay';
+import { repoNames } from '../../git/repo-names';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
+import { DocumentRepository } from '../../history/documents/document.repository';
+import { root } from '../../history/files/run-paths';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import { CheckNetworks, type CheckNetwork } from '../../sandbox/containers/check-network';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
@@ -34,6 +39,7 @@ import { openCallHandler } from './call-handler';
 import { readCompose } from './compose-read';
 import { planServices } from './compose-plan';
 import { copyFilesIn, type FileMount } from './copy-in';
+import { failingAs, ServicesFailed } from './failed';
 import { pathKind, withFolderTar, type RepositoryAt } from './repository-paths';
 import { ServiceExec } from './service-exec';
 import { serviceImage } from './service-images';
@@ -105,7 +111,6 @@ class Teardown {
 export class ProjectServices {
   private readonly logger = new Logger(ProjectServices.name);
   private readonly toolsImage = imageName('service-tools');
-  private readonly volumes: ServiceVolumes;
   private readonly faketime: FaketimeVolume;
 
   constructor(
@@ -113,16 +118,12 @@ export class ProjectServices {
     private readonly networks: CheckNetworks,
     private readonly gate: ContainerGate,
     private readonly checkouts: CheckoutRepository,
+    private readonly documents: DocumentRepository,
+    private readonly config: AppConfig,
     private readonly clock: Clock,
     @Optional() private readonly pause: (ms: number) => Promise<void> = delay,
   ) {
-    const docker = (args: string[], timeoutMs?: number) => this.sandbox.run(args, timeoutMs);
-    this.volumes = new ServiceVolumes({
-      docker,
-      spawn: (args) => this.sandbox.spawnDocker(args),
-      toolsImage: this.toolsImage,
-    });
-    this.faketime = new FaketimeVolume(docker, this.toolsImage);
+    this.faketime = new FaketimeVolume((args, timeoutMs) => this.sandbox.run(args, timeoutMs), this.toolsImage);
   }
 
   /**
@@ -173,7 +174,10 @@ export class ProjectServices {
 
   private async start(input: CheckServicesInput, services: ServicesConfig, teardown: Teardown): Promise<ServicesScope> {
     const { repo, network } = input;
-    const read = { sandbox: this.sandbox, image: this.toolsImage, userId: sandboxUserId(), logger: this.logger };
+    const logAt = (what: string) =>
+      runLogPath(root(this.config), input.key, `${network.name}-${what.replace(/[^\w.-]+/g, '-')}`);
+    const keep: TailKeeper = (what, text) => keptTail(text, logAt(what));
+    const read = { sandbox: this.sandbox, image: this.toolsImage, userId: sandboxUserId(), keep };
     const project = await readCompose(read, {
       repoPath: repo.path,
       file: services.compose,
@@ -181,15 +185,24 @@ export class ProjectServices {
     });
     const planned = await this.mountsOf(repo, network.name, planServices(project, services.use));
     const plans = planned.map((one) => one.plan);
-    const images = await this.imagesOf(plans, repo);
-    const faketimeVolume = plans.some((plan) => plan.clock) ? await this.faketime.ensure() : '';
+    const images = await this.imagesOf(plans, input);
+    const clocked = plans.find((plan) => plan.clock);
+    const faketimeVolume = clocked ? await failingAs(clocked.name, () => this.faketime.ensure()) : '';
+    const volumes = new ServiceVolumes({
+      docker: (args, timeoutMs) => this.sandbox.run(args, timeoutMs),
+      spawn: (args) => this.sandbox.spawnDocker(args),
+      toolsImage: this.toolsImage,
+      keep,
+    });
+    // The services take the memory of what they serve, as every other container of the project does.
+    const served = { ...input.served, memoryCapBytes: input.served.memoryCapBytes ?? (await this.sandbox.memoryCap()) };
     teardown.add('removing the volumes of the services', async () => {
-      const left = await this.volumes.removeVolumes(network.name);
+      const left = await volumes.removeVolumes(network.name);
       if (left.length > 0) {
         this.logger.warn(`volumes left to the next sweep: ${left.join(', ')}`);
       }
     });
-    await this.createVolumes(input, planned, images);
+    await this.createVolumes(volumes, input, planned, images);
     teardown.add('removing the containers of the services', () => this.removeContainers(network.name, plans));
     const files = new Map(planned.map((one) => [one.plan.name, one.files]));
     const context = (plan: ServicePlan): ServiceRunContext => ({
@@ -199,7 +212,7 @@ export class ProjectServices {
       step: input.step,
       attemptId: input.attemptId,
       faketimeVolume,
-      served: input.served,
+      served,
     });
     await startServices(
       {
@@ -209,6 +222,7 @@ export class ProjectServices {
         clock: this.clock,
         pause: this.pause,
         copyIn: (plan, container) => copyFilesIn(this.sandbox, repo, plan.name, container, files.get(plan.name) ?? []),
+        logFile: logAt,
       },
       plans,
       context,
@@ -241,10 +255,13 @@ export class ProjectServices {
   }
 
   /** The image of each service, one build or pull each: before any volume, so a build that fails leaves nothing behind. */
-  private async imagesOf(plans: ServicePlan[], repo: RepositoryAt): Promise<Map<string, string>> {
+  private async imagesOf(plans: ServicePlan[], input: CheckServicesInput): Promise<Map<string, string>> {
+    const { repo, key } = input;
     const deps = {
       docker: (args: string[], timeoutMs?: number) => this.sandbox.run(args, timeoutMs),
       pathOf: (name: string) => this.checkouts.pathOf(name),
+      // The `repos` document of the run: the repositories a `use` entry may build in.
+      repositories: async () => repoNames((await this.documents.latestBody(key, 'repos')) ?? ''),
     };
     const images = new Map<string, string>();
     for (const plan of plans) {
@@ -253,30 +270,38 @@ export class ProjectServices {
     return images;
   }
 
-  /** The volumes of the services: the repository folders, the named volumes, the copies of code and the clock file. */
+  /**
+   * The volumes of the services: the repository folders, the named volumes, the copies of code and the clock file. A
+   * volume that cannot be made is a failure of the service it is for.
+   */
   private async createVolumes(
+    volumes: ServiceVolumes,
     input: CheckServicesInput,
     planned: PlannedMounts[],
     images: Map<string, string>,
   ): Promise<void> {
     const { repo, network } = input;
-    for (const { folders } of planned) {
+    for (const { plan, folders } of planned) {
       for (const { volume, path } of folders) {
-        await withFolderTar(repo, path, (tar) => this.volumes.fillFromTar(network.name, volume, tar));
+        await failingAs(plan.name, () =>
+          withFolderTar(repo, path, (tar) => volumes.fillFromTar(network.name, volume, tar)),
+        );
       }
     }
-    const named = new Set(planned.flatMap(({ plan }) => plan.namedVolumes.map((volume) => volume.name)));
-    for (const name of named) {
-      await this.volumes.createNamed(network.name, namedVolume(network.name, name));
+    const named = new Map(planned.flatMap(({ plan }) => plan.namedVolumes.map((volume) => [volume.name, plan.name])));
+    for (const [name, service] of named) {
+      await failingAs(service, () => volumes.createNamed(network.name, namedVolume(network.name, name)));
     }
     for (const { plan, folders } of planned) {
       const volume = codeVolume(network.name, plan.name);
       if (plan.code !== undefined && !folders.some((folder) => folder.volume === volume)) {
-        await this.volumes.createCopy(network.name, volume, images.get(plan.name) ?? '', plan.code);
+        const { code } = plan;
+        await failingAs(plan.name, () => volumes.createCopy(network.name, volume, images.get(plan.name) ?? '', code));
       }
     }
-    if (planned.some(({ plan }) => plan.clock)) {
-      await this.volumes.createClock(network.name, STEADY_NOW);
+    const clocked = planned.find(({ plan }) => plan.clock);
+    if (clocked) {
+      await failingAs(clocked.plan.name, () => volumes.createClock(network.name, STEADY_NOW));
     }
   }
 
@@ -291,6 +316,10 @@ export class ProjectServices {
         spawn: (args) => this.sandbox.spawnDocker(args),
         docker: (args, timeoutMs) => this.sandbox.run(args, timeoutMs),
       }),
+    }).catch((error: unknown) => {
+      throw new ServicesFailed(
+        `the call into the services could not be opened:\n${error instanceof Error ? error.message : String(error)}`,
+      );
     });
     teardown.add('closing the call handler', () => handler.close());
     const door = await network.egressAddress();

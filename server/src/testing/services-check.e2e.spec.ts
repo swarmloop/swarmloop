@@ -2,13 +2,21 @@ import 'reflect-metadata';
 import { EventEmitter } from 'events';
 import { writeFileSync } from 'fs';
 import { request } from 'http';
-import { join } from 'path';
+import { join, posix } from 'path';
 import { PassThrough } from 'stream';
 import type { openCallHandler as OpenCallHandler } from '../environment/services/call-handler';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
 import type { SandboxLaunch } from '../sandbox/launch/launch';
-import { namedVolume, serviceContainer } from '../sandbox/launch/service-names';
+import {
+  CLOCK_PATH,
+  FAKETIME_LIBRARY,
+  clockVolume,
+  codeVolume,
+  namedVolume,
+  projectCodePath,
+  serviceContainer,
+} from '../sandbox/launch/service-names';
 import { COMPOSE_CONFIG, checkDocker, EGRESS_ADDRESS } from './check-docker.spec-helpers';
 import { createFlowHarness } from './flow-harness';
 import { assertInvariants } from './flow-invariants';
@@ -32,30 +40,36 @@ const manifest = {
     version: 1,
     image: 'node:22-bookworm',
     checks: [CHECK],
-    services: { compose: 'compose.yaml', use: { db: {} } },
+    services: { compose: 'compose.yaml', use: { db: { code: '/var/www', clock: true } } },
   }),
   'compose.yaml': 'services:\n  db:\n    image: postgres:16\n    volumes:\n      - pgdata:/var/lib/postgresql/data\n',
 };
 
-/** What the command of the check does: posts one command for the service `db` to the call it was given, as the project's own harness does. */
-function callDb(target: string): Promise<{ stdout: string; exitCode: number }> {
+/** One call of the project's own harness: posts a JSON body to the call it was given and answers with the JSON it got back. */
+function post(target: string, path: string, body: object): Promise<Record<string, unknown>> {
   const [host, port] = target.split(':');
-  const body = JSON.stringify({ service: 'db', args: ['psql', '-c', 'select 1'] });
   return new Promise((resolve, reject) => {
-    const call = request({ host, port: Number(port), path: '/exec', method: 'POST' }, (response) => {
+    const call = request({ host, port: Number(port), path, method: 'POST' }, (response) => {
       let text = '';
       response.on('data', (chunk: Buffer) => (text += chunk.toString()));
       response.on('end', () => {
         try {
-          resolve(JSON.parse(text) as { stdout: string; exitCode: number });
+          resolve(JSON.parse(text) as Record<string, unknown>);
         } catch (error) {
           reject(error instanceof Error ? error : new Error(String(error)));
         }
       });
     });
     call.on('error', reject);
-    call.end(body);
+    call.end(JSON.stringify(body));
   });
+}
+
+/** What the command of the check does: runs one command in the service `db`, then restarts it, as a test of the project does. */
+async function useDb(target: string): Promise<{ stdout: string; exitCode: number }> {
+  const ran = await post(target, '/exec', { service: 'db', args: ['psql', '-c', 'select 1'] });
+  const restarted = await post(target, '/restart', { service: 'db' });
+  return { stdout: `${String(ran.stdout)}restarted=${String(restarted.restarted)}\n`, exitCode: Number(ran.exitCode) };
 }
 
 describe('a check of a project with services runs beside them, calls one, and leaves nothing behind', () => {
@@ -68,7 +82,7 @@ describe('a check of a project with services runs beside them, calls one, and le
     await flow.close();
   });
 
-  it('passes with the output of the service, and removes the service, its volume, the network and the door', async () => {
+  it('passes with the output of the service after a restart, and removes the service, its volumes, the network and the door', async () => {
     const blocks = new BlockAgentRunner();
     const docker = checkDocker(() => 0, { compose: COMPOSE_CONFIG, exec: 'one row\n' });
     const egress = {
@@ -101,7 +115,7 @@ describe('a check of a project with services runs beside them, calls one, and le
             containerName: 'swarmloop-services-check',
           });
           // The agent of implement had its own services and door before the check; the check's is the one opened last.
-          callDb(doors.at(-1)?.target ?? '').then(
+          useDb(doors.at(-1)?.target ?? '').then(
             (answer) => {
               child.stdout.write(answer.stdout);
               setImmediate(() => child.emit('close', answer.exitCode));
@@ -132,12 +146,17 @@ describe('a check of a project with services runs beside them, calls one, and le
     };
     expect(checks).toMatchObject({ command: CHECK, exitCode: 0 });
     expect(checks.tail).toContain('one row');
+    expect(checks.tail).toContain('restarted=true');
     expect(run?.currentStep).toBe('done');
     expect(launches).toHaveLength(1);
     const network = launches[0]?.network ?? '';
     expect(network).toMatch(new RegExp(`^swarmloop-check-${KEY}-\\d+$`));
     expect(launches[0]?.project?.services?.env).toEqual([
       { name: 'SWARMLOOP_SERVICES_URL', value: `http://${EGRESS_ADDRESS}:9223` },
+    ]);
+    expect(launches[0]?.project?.services?.volumes).toEqual([
+      { volume: codeVolume(network, 'db'), containerPath: projectCodePath('db') },
+      { volume: clockVolume(network), containerPath: posix.dirname(CLOCK_PATH) },
     ]);
     expect(doors.at(-1)).toEqual({
       door: EGRESS_ADDRESS,
@@ -151,10 +170,25 @@ describe('a check of a project with services runs beside them, calls one, and le
       '-c',
       'select 1',
     ]);
+    const created =
+      docker.ran.find((args) => args[0] === 'create' && args.includes(serviceContainer(network, 'db'))) ?? [];
+    expect(created).toEqual(
+      expect.arrayContaining([
+        '--env',
+        `FAKETIME_TIMESTAMP_FILE=${CLOCK_PATH}`,
+        `LD_PRELOAD=${FAKETIME_LIBRARY}`,
+        `type=volume,src=${codeVolume(network, 'db')},dst=/var/www,readonly=false`,
+        `type=volume,src=${clockVolume(network)},dst=${posix.dirname(CLOCK_PATH)},readonly=true`,
+      ]),
+    );
+    expect(created.some((arg) => arg.endsWith(`dst=${posix.dirname(FAKETIME_LIBRARY)},readonly=true`))).toBe(true);
+    expect(docker.ran).toContainEqual(['restart', serviceContainer(network, 'db')]);
     expect(docker.ran).toContainEqual(['rm', '-f', serviceContainer(network, 'db')]);
+    expect(docker.ran).toContainEqual(['volume', 'rm', codeVolume(network, 'db')]);
+    expect(docker.ran).toContainEqual(['volume', 'rm', clockVolume(network)]);
     expect(docker.ran).toContainEqual(['volume', 'rm', namedVolume(network, 'pgdata')]);
     expect(docker.ran).toContainEqual(['network', 'rm', network]);
-    expect(docker.volumes.size).toBe(0);
+    expect([...docker.volumes].filter((volume) => volume.startsWith(network))).toEqual([]);
     expect(released).toBe(doors.length);
     await assertInvariants(flow.app);
   });
