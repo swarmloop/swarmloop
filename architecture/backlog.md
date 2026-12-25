@@ -80,6 +80,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The other reads of a pass (the plan chats, the requirements, the latest visits, the newest main events and which event keys are stored) are one statement for each kind for all backlogs.
   What a pass reads costs what changed, never what is stored: it sends the same statements whatever the number of open or settled tasks.
   A merge and an epic's main move name the repository they change with `noteChanged`, so the budget of the pass counts it.
+  The checks report pass notes each repository it looks at and each report it sends in the same way, so the budget of the pass counts them.
 - **A paused backlog starts nothing and changes nothing.**
   A pass skips a backlog it read as paused.
   A backlog it read as open can be paused while the pass works, so every acting sub-pass (a task's merge, an epic's main move, a wake of a main wait, a hold of a person's block) reads the flag again right before its first change to that backlog and stops that backlog's work when it is paused.
@@ -122,7 +123,13 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The pass looks only at the pairs with a run on that list that publishes the repository, found by one query for all backlogs, and after its triggers and their events it saves the newest run it looked at in `checks_baselines`.
   Whether a run publishes a repository is read from its delivery list with the one rule for it (`deliveryOf` and `toPublish`), and a run that only reads the repository is no finished run of it for the report.
   Only after every looked-at pair is saved the pass takes the runs it handled off the list, so a pass that failed on a pair sees that pair again.
-  One look reads the repository's newest finished runs, its newest stored report and its last merged tuning task once each, and the report is computed from them.
+  One look reads the pair's newest 100 finished runs in one query, and the delivery lists of those the pass does not hold yet in one more, whatever the number of older finished runs.
+  The one rule picks the runs among them that publish the repository, and the newest 40 of those are the ones the report is computed from, so a look never reads further back.
+  When fewer than 40 of the newest 100 publish the repository, the report covers the runs found and says how many it covers.
+  The pair's newest stored report and its last merged tuning task are read once each.
+  A look reads its kinds of facts once each: the delivery lists, the baseline, the open tuning task and the finished runs.
+  A report also reads the last report, the last tuning merge and six kinds of rows.
+  That is more than the 2 a change adds, so the budget of the backlog pass adds 8 for each repository looked at and 30 for each report sent.
   The count triggers start from 5 finished runs: while a repository has 20 or fewer, a report comes after every 5 finished runs.
   Once it has more than 20, a report comes after every 20 finished runs.
   The runs are counted from the later of the last stored report and the merge of the last tuning task, so two runs that finish between two passes never skip a count and a merged tuning task starts the count again.

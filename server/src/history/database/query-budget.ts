@@ -1,4 +1,13 @@
-import type { OperationReport, StatementRecord } from '../../core/runtime/operation';
+import type { OperationKind, OperationReport, StatementRecord } from '../../core/runtime/operation';
+
+/**
+ * A number here is a signal that an operation grew, not a requirement.
+ * A change that needs more queries while every strict rule holds raises the number in the same change, with a reason
+ * that names what the added queries read and why a query already sent does not hold it.
+ * The new number is the count measured, with no spare room.
+ * The strict rules never move: no query twice with the same values, none once for each item, the same count and rows on
+ * the small and the large database, no full read of a growing table, and no read or live change over every run.
+ */
 
 /** The most queries a read request sends, and the most a live answer of an ordinary watch sends. */
 const READ_BUDGET = 8;
@@ -12,9 +21,13 @@ const PASS_PER_CHANGE = 2;
 /**
  * The most the backlog pass sends before it changes anything. It reads each kind of fact once, and with every case
  * active (a green main, waiting runs with held questions, epics on a main move, runs woken from the main wait) that
- * is more kinds than the 15 of another pass.
+ * is more kinds than the 15 of another pass. Its own entry in OWN_BUDGETS adds the checks report allowances.
  */
 const BACKLOG_PASS_BUDGET = 25;
+/** What the backlog pass may send more for each repository the checks report pass looks at. */
+const CHECKS_LOOK_BUDGET = 8;
+/** What the backlog pass may send more for each checks report it sends. */
+const CHECKS_REPORT_BUDGET = 30;
 /** The most a backlog planner turn sends, which runs in an operation of its own and is not counted to the pass or request that woke it. */
 const PLANNER_TURN_BUDGET = 60;
 /** The most a step sends of its own, besides the status changes and visit ends inside it. */
@@ -54,13 +67,32 @@ export type BudgetFinding =
   | { rule: 'same query twice'; text: string; count: number }
   | { rule: 'one query per item'; text: string; count: number };
 
-/** The most statements a pass sends before it changes anything: the backlog pass has a number of its own. */
-function passBudgetOf(name: string): number {
-  return name === 'backlog pass' ? BACKLOG_PASS_BUDGET : PASS_BUDGET;
-}
+type Counted = Pick<OperationReport, 'kind' | 'name' | 'changed' | 'looked' | 'reported'>;
+
+/** One operation that has a number of its own, with the reason the number of its kind does not hold it. The others keep theirs. */
+export const OWN_BUDGETS: readonly {
+  kind: OperationKind;
+  name: string;
+  reason: string;
+  limit(report: Counted): number;
+}[] = [
+  {
+    kind: 'pass',
+    name: 'backlog pass',
+    reason:
+      'The pass reads each kind of fact once, and with every case active that is more kinds than 15. A checks report look reads the delivery lists, the baseline, the open tuning task and the finished runs, and a report also reads the last report, the last tuning merge and six kinds of rows, which is more than 2 per change.',
+    limit: (report) =>
+      BACKLOG_PASS_BUDGET +
+      PASS_PER_CHANGE * report.changed.length +
+      CHECKS_LOOK_BUDGET * report.looked.length +
+      CHECKS_REPORT_BUDGET * report.reported.length,
+  },
+];
 
 /** The most queries an operation may send, or null for one with no number: a request that changes something. */
-export function budgetOf(report: Pick<OperationReport, 'kind' | 'name' | 'changed'>): number | null {
+export function budgetOf(report: Counted): number | null {
+  const own = OWN_BUDGETS.find((entry) => entry.kind === report.kind && entry.name === report.name);
+  if (own) return own.limit(report);
   switch (report.kind) {
     case 'request':
       if (!report.name.startsWith('GET ')) return null;
@@ -73,7 +105,7 @@ export function budgetOf(report: Pick<OperationReport, 'kind' | 'name' | 'change
     case 'planner turn':
       return PLANNER_TURN_BUDGET;
     case 'pass':
-      return passBudgetOf(report.name) + PASS_PER_CHANGE * report.changed.length;
+      return PASS_BUDGET + PASS_PER_CHANGE * report.changed.length;
     case 'step':
       return STEP_BUDGET;
   }

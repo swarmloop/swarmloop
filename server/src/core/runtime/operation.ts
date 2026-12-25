@@ -19,7 +19,14 @@ export interface OperationReport {
   statements: StatementRecord[];
   /** The runs or repositories the operation really changed, each once. */
   changed: string[];
+  /** The repositories a checks report look took, each once. */
+  looked: string[];
+  /** The checks reports the operation sent, by their key, each once. */
+  reported: string[];
 }
+
+/** What an operation can note about its own work: each kind has its own list in the report. */
+type NoteKind = 'changed' | 'looked' | 'reported';
 
 interface Operation {
   /** Names the operation again, for one that learns its name after it started (a request, once routing has resolved). */
@@ -36,7 +43,7 @@ interface StatementInput {
 class OpenOperation implements Operation {
   ended = false;
   statements: StatementRecord[] = [];
-  changed: string[] = [];
+  notes: Record<NoteKind, string[]> = { changed: [], looked: [], reported: [] };
 
   constructor(
     readonly kind: OperationKind,
@@ -72,12 +79,12 @@ export async function inOperation<T>(
     return await storage.run([...(storage.getStore() ?? []), operation], () => fn(operation));
   } finally {
     operation.ended = true;
-    const { kind, name, statements, changed } = operation;
+    const { kind, name, statements, notes } = operation;
     // A timer started inside keeps this operation in its context; it must not keep what the operation recorded.
     operation.statements = [];
-    operation.changed = [];
+    operation.notes = { changed: [], looked: [], reported: [] };
     for (const listener of listeners) {
-      listener({ kind, name, statements, changed });
+      listener({ kind, name, statements, ...notes });
     }
   }
 }
@@ -116,13 +123,18 @@ export function recordStatement(capture: OperationCapture, statement: StatementI
   });
 }
 
-/** Notes that the current pass really changes the run or repository `id`. Outside an operation it does nothing. */
-export function noteChanged(id: string): void {
+/** Adds `id` once to the list of `kind` of every open operation that has not ended. Outside an operation it does nothing. */
+export function note(kind: NoteKind, id: string): void {
   for (const operation of storage.getStore() ?? []) {
-    if (!operation.ended && !operation.changed.includes(id)) {
-      operation.changed.push(id);
+    if (!operation.ended && !operation.notes[kind].includes(id)) {
+      operation.notes[kind].push(id);
     }
   }
+}
+
+/** Notes that the current pass really changes the run or repository `id`. Outside an operation it does nothing. */
+export function noteChanged(id: string): void {
+  note('changed', id);
 }
 
 /** Calls `listener` with the report of every operation that ends. Returns the function that stops it. */
