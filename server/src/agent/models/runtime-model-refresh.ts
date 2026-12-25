@@ -10,9 +10,10 @@ import { RUNTIME_NAMES, runtimeFor, type RuntimeName } from '../../integrations/
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { sandboxModelLister } from './model-list';
 import { envCredential } from './runtime-model-lists';
+import { fetchContextTable } from './context-windows';
 import { fetchPriceTable } from './prices';
 
-/** The one place prices and model lists are fetched: each runtime whose last try is a day old is read and stored. */
+/** The one place prices, context windows and model lists are fetched: each runtime whose last try is a day old is read and stored. */
 @Injectable()
 export class RuntimeModelRefresh {
   constructor(
@@ -40,9 +41,17 @@ export class RuntimeModelRefresh {
   /** Stores the pieces it read and the first failure; a piece that failed keeps its old value. */
   private async refresh(name: RuntimeName): Promise<void> {
     const failures: string[] = [];
-    const found: { prices?: string; modelList?: string } = {};
+    const found: { prices?: string; contexts?: string; modelList?: string } = {};
     try {
       found.prices = JSON.stringify(await fetchPriceTable(name));
+    } catch (error) {
+      failures.push(messageOf(error));
+    }
+    try {
+      const contexts = await fetchContextTable(name);
+      if (contexts !== null) {
+        found.contexts = JSON.stringify(contexts);
+      }
     } catch (error) {
       failures.push(messageOf(error));
     }

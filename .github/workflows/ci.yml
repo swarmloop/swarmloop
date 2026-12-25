@@ -52,7 +52,7 @@ jobs:
           fi
           {
             flag dashboard dashboard/ server/src/contract docker/renderer/ scripts/ci-tools.sh package.json package-lock.json .github/workflows/ci.yml
-            flag docker docker/ compose.yml defaults.env scripts/smoke-stack.sh ':(glob)**/package.json' ':(glob)**/package-lock.json' .github/workflows/ci.yml
+            flag docker docker/ compose.yml defaults.env scripts/smoke-stack.sh scripts/check-cli-launches.mjs ':(glob)**/package.json' ':(glob)**/package-lock.json' .github/workflows/ci.yml
             echo "server=$server"
             echo "related<<EOF_RELATED"
             echo "$related"
@@ -131,7 +131,7 @@ jobs:
       - run: npx eslint .
       - run: bash scripts/lint-changed.sh origin/${{ github.event.repository.default_branch }}
       - run: npx eslint --config eslint/eslint.strict.config.mjs .
-      - run: node --test scripts/ci-tools.test.mjs scripts/check-installed.test.mjs scripts/lint-run-state.test.mjs scripts/lint-run-write.test.mjs scripts/lint-browser-settled.test.mjs scripts/lint-a11y-disable.test.mjs scripts/lint-door-rules.test.mjs scripts/lint-host-door.test.mjs scripts/lint-state-door.test.mjs scripts/lint-git-process.test.mjs scripts/lint-sync-directory.test.mjs scripts/lint-repeating-timer.test.mjs scripts/lint-test-imports.test.mjs scripts/lint-spec-rules.test.mjs scripts/check-worktree.test.mjs scripts/check-paths.test.mjs scripts/complexity-baseline.test.mjs scripts/changed-files.test.mjs scripts/autofix.test.mjs scripts/measure-step-open.test.mjs scripts/slowest-files.test.mjs scripts/move-to-volumes.test.mjs scripts/update-command.test.mjs docker/egress/proxy.test.mjs docker/server/build-version.test.mjs
+      - run: node --test scripts/ci-tools.test.mjs scripts/check-installed.test.mjs scripts/lint-run-state.test.mjs scripts/lint-run-write.test.mjs scripts/lint-browser-settled.test.mjs scripts/lint-a11y-disable.test.mjs scripts/lint-door-rules.test.mjs scripts/lint-host-door.test.mjs scripts/lint-state-door.test.mjs scripts/lint-git-process.test.mjs scripts/lint-sync-directory.test.mjs scripts/lint-repeating-timer.test.mjs scripts/lint-test-imports.test.mjs scripts/lint-spec-rules.test.mjs scripts/check-worktree.test.mjs scripts/check-paths.test.mjs scripts/complexity-baseline.test.mjs scripts/changed-files.test.mjs scripts/autofix.test.mjs scripts/measure-step-open.test.mjs scripts/slowest-files.test.mjs scripts/move-to-volumes.test.mjs scripts/update-command.test.mjs scripts/check-cli-launches.test.mjs docker/egress/proxy.test.mjs docker/server/build-version.test.mjs
 
   knip:
     runs-on: ubuntu-latest
@@ -394,9 +394,15 @@ jobs:
           key: docker-layers-renderer-${{ runner.os }}-${{ github.sha }}
           restore-keys: docker-layers-renderer-${{ runner.os }}-
       - name: Build all images from the PR
+        env:
+          CLAUDE_VERSION: ${{ vars.CLAUDE_VERSION }}
+          CODEX_VERSION: ${{ vars.CODEX_VERSION }}
+          CURSOR_VERSION: ${{ vars.CURSOR_VERSION }}
         run: |
           set -eu
+          # An empty CLI version means the newest; a repository variable holds that CLI at a version.
           args="--build-arg REVISION=${{ github.sha }} --build-arg VERSION=ci --build-arg SOURCE_URL=${{ github.server_url }}/${{ github.repository }}"
+          args="$args --build-arg CLAUDE_VERSION=$CLAUDE_VERSION --build-arg CODEX_VERSION=$CODEX_VERSION --build-arg CURSOR_VERSION=$CURSOR_VERSION"
           # build <image> <docker args...>: a missing cache folder only means a full build. The saved cache is
           # replaced only after the build succeeded.
           build() {
@@ -416,6 +422,8 @@ jobs:
           done
           build egress docker/egress
           build renderer docker/renderer
+      - name: Run every agent launch in its image
+        run: node scripts/check-cli-launches.mjs local ci
       - name: Start compose.yml in an empty directory
         env:
           SWARMLOOP_REGISTRY: local

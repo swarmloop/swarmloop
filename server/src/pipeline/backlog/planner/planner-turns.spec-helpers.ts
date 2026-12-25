@@ -28,6 +28,7 @@ import { AgentCallTextRepository } from '../../../history/agent-calls/agent-call
 import type { Clock } from '../../../core/clock';
 import type { BacklogChange } from '../../../live/change';
 import { LiveHub } from '../../../live/live.hub';
+import { memoryStoredModels, seedContexts } from '../../../agent/models/stored-models.spec-helpers';
 import { AgentCallRecorder } from '../../../steps/shared/agent-start/agent-call-recorder';
 import { AgentDoor } from '../../../steps/shared/agent-start/agent-door';
 import { AgentLauncher } from '../../../steps/shared/agent-start/agent-launcher';
@@ -289,6 +290,8 @@ export async function plannerTurnsHarness(
   const takes = new TurnTakes(chat);
   const attachments = new AttachmentStore(config, db.clock);
   const live = new LiveHub();
+  const models = memoryStoredModels(db.clock);
+  seedContexts(models.rows, 'claude', { 'claude-opus-5-5': 1_000_000, 'claude-sonnet-5-5': 1_000_000 });
   const runner = new BacklogTurnRunner(
     h.backlogs,
     chat,
@@ -304,6 +307,7 @@ export async function plannerTurnsHarness(
     calls,
     new TurnTies(h.backlogs, chat, h.runs),
     takes,
+    models.stored,
     live,
   );
   const shown: LiveBacklog[] = [];

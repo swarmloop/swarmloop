@@ -1,4 +1,5 @@
 import { resumableChat } from '../../../agent/run/session';
+import type { StoredModels } from '../../../agent/models/stored-models';
 import type { Agent } from '../../../config/agents/agents';
 import type { AgentStepRepository } from '../../../history/visits/agent-step.repository';
 import type { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
@@ -11,6 +12,8 @@ interface PlannerChatPlace {
   steps: AgentStepRepository;
   /** The share of the model's context past which a chat is renewed. */
   share: number;
+  /** The context windows the daily refresh stored. */
+  models: Pick<StoredModels, 'contextTokens'>;
   calls: Pick<AgentCallRepository, 'lastCallOfChat'>;
 }
 
@@ -36,7 +39,7 @@ export async function plannerChatFor(place: PlannerChatPlace, backlogId: number,
   ) {
     return renewed('agent changed');
   }
-  const context = modelContextTokens(agent.runtime, agent.model);
+  const context = await modelContextTokens(place.models, agent.runtime, agent.model);
   if (context === null || (last.lastPromptTokens ?? 0) >= place.share * context) {
     return renewed('chat past its size limit');
   }

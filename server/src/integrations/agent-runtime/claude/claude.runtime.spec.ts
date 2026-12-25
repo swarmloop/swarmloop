@@ -142,26 +142,9 @@ describe('ClaudeRuntime', () => {
     ]);
   });
 
-  describe('prompt cache', () => {
-    it('knows the 1-hour cache prices of Opus 5.5, Sonnet 5.5 and Haiku 5.5', () => {
-      const opus = runtime.promptCache('claude-opus-5-5');
-      expect(opus).toEqual({ ttlMinutes: 60, cacheReadPerMillion: 0.2, cacheWritePerMillion: 8 });
-      expect(opus!.cacheWritePerMillion / opus!.cacheReadPerMillion).toBe(40);
-      const sonnet = runtime.promptCache('claude-sonnet-5-5');
-      expect(sonnet).toEqual({ ttlMinutes: 60, cacheReadPerMillion: 0.1, cacheWritePerMillion: 4 });
-      expect(sonnet!.cacheWritePerMillion / sonnet!.cacheReadPerMillion).toBe(40);
-      expect(runtime.promptCache('claude-haiku-5-5')).toEqual({
-        ttlMinutes: 60,
-        cacheReadPerMillion: 0.01,
-        cacheWritePerMillion: 0.2,
-      });
-    });
-
-    it('gives null for an unknown model', () => {
-      expect(runtime.promptCache('claude-unknown')).toBeNull();
-      expect(runtime.promptCache('constructor')).toBeNull();
-      expect(runtime.promptCache('__proto__')).toBeNull();
-    });
+  it('writes the 1-hour cache and names the page of its context windows', () => {
+    expect(runtime.cacheMinutes).toBe(60);
+    expect(runtime.contextSource).toBe('https://platform.claude.com/docs/en/models/overview.md');
   });
 
   describe('model id', () => {
@@ -172,16 +155,6 @@ describe('ClaudeRuntime', () => {
 
     it('keeps an id that is already the CLI one', () => {
       expect(runtime.modelId('claude-sonnet-5-5')).toBe('claude-sonnet-5-5');
-    });
-  });
-
-  describe('context window', () => {
-    it.each(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'])('knows the %s window', (model) => {
-      expect(runtime.contextTokens(model)).toBe(1_000_000);
-    });
-
-    it('gives null for an unknown model', () => {
-      expect(runtime.contextTokens('claude-unknown')).toBeNull();
     });
   });
 

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Clock } from '../../core/clock';
 import { RuntimeModelsRepository } from '../../history/catalogs/runtime-models.repository';
 import { runtimeFor, type RuntimeName } from '../../integrations/agent-runtime/agent-runtime.registry';
-import type { ModelPrice } from '../limits/limits';
+import { findModelEntry, type ModelPrice } from '../limits/limits';
 import { withDeclaredCacheRates } from './declared-cache-rates';
 
 /** The prices and model lists the server stored. It reads the table only and never the network. */
@@ -17,6 +17,13 @@ export class StoredModels {
     const row = await this.rows.find(runtime);
     const stored = row ? (JSON.parse(row.prices) as Record<string, ModelPrice>) : {};
     return withDeclaredCacheRates(stored, runtime);
+  }
+
+  /** The context window in tokens of a model, matched as its price is, or null when the stored map does not name it. */
+  async contextTokens(runtime: RuntimeName, model: string): Promise<number | null> {
+    const row = await this.rows.find(runtime);
+    const stored = row ? (JSON.parse(row.contexts) as Record<string, number>) : {};
+    return findModelEntry(model, stored);
   }
 
   /** The raw output of the runtime's model list, or an empty text when none is stored. */
