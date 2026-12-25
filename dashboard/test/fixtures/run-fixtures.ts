@@ -6,6 +6,7 @@ import type { RunFilesView } from '@contract/documents/run-files';
 import { PHASE_STEPS, PHASES, STEPS } from '@contract/steps/steps';
 import { flowView, runFilesView } from './fixtures';
 import { mergedRun, workingRun } from './overview-fixtures';
+import { reportFiles, reportView } from './report-fixture';
 
 /** The key of the run the fixture API answers. */
 export const RUN_KEY = 'run-working';
@@ -126,6 +127,9 @@ export function runFiles(): RunFilesView {
       .filter((image) => image.step !== 'implement')
       .map((image) => ({ ...image, path: own(image.path) ?? image.path })),
     attachments: view.attachments.map((file) => ({ ...file, path: own(file.path) })),
+    // The browser check of the fourth checks attempt kept a report beside its screenshots.
+    checkFiles: reportFiles(RUN_KEY),
+    reports: [reportView(RUN_KEY)],
   };
 }
 

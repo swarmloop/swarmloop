@@ -1,6 +1,7 @@
 export { markOf } from './conversation/entries/revision-marks';
 export { TabBody, TabSkeleton } from './flow/run-screen/panel/tab-body';
 export { RunScreen } from './flow/run-screen';
+export { ReportPage } from './report/screen';
 export { PassFailureNote } from './status/pass-failure-note';
 export { StepStateIcon } from './status/step-state-icon';
 export { runWord } from './status/word';

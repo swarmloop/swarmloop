@@ -92,7 +92,7 @@ export function flowView(overrides: Partial<FlowView> = {}): FlowView {
     launches: [],
     projects: [],
     workspace: null,
-    files: { images: [], attachments: [], checkFiles: [] },
+    files: { images: [], attachments: [], checkFiles: [], reports: [] },
     ...overrides,
   };
 }
@@ -181,6 +181,7 @@ export function runFilesView(overrides: Partial<RunFilesView> = {}): RunFilesVie
       { id: 'brief.pdf', name: 'brief.pdf', size: 10, path: '/files/run-1/attachments/brief.pdf' },
     ],
     checkFiles: [],
+    reports: [],
     ...overrides,
   };
 }

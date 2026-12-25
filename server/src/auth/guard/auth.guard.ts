@@ -4,7 +4,7 @@ import { AppConfig } from '../../config/env/env';
 import { AuthService, type Credentials, type Via } from '../sessions/auth.service';
 import { setSessionCookie, type CookieResponse } from '../sessions/cookies';
 import { SessionService } from '../sessions/session.service';
-import { PUBLIC_KEY } from './public.decorator';
+import { OWN_CREDENTIALS_KEY, PUBLIC_KEY } from './public.decorator';
 
 export interface ActorRequest {
   headers: Credentials;
@@ -12,7 +12,7 @@ export interface ActorRequest {
   via?: Via | null;
 }
 
-/** Every route needs a session or a personal token, except those marked `@Public()`. A request that comes in by its session renews it. */
+/** Every route needs a session or a personal token, except those marked `@Public()`, and a route marked `@ChecksOwnCredentials()` checks them itself. A request that comes in by its session renews it. */
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
@@ -23,7 +23,11 @@ export class AuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    if (this.reflector.getAllAndOverride<boolean>(PUBLIC_KEY, [context.getHandler(), context.getClass()])) {
+    const targets = [context.getHandler(), context.getClass()];
+    if (this.reflector.getAllAndOverride<boolean>(PUBLIC_KEY, targets)) {
+      return true;
+    }
+    if (this.reflector.get<boolean>(OWN_CREDENTIALS_KEY, context.getHandler())) {
       return true;
     }
     const request = context.switchToHttp().getRequest<ActorRequest>();

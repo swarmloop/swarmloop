@@ -9,7 +9,7 @@ import { AuthController } from './auth.controller';
 import { AuthGuard } from '../guard/auth.guard';
 import { ConnectionsController } from '../connections/connections.controller';
 import { AuthModule } from '../auth.module';
-import { PUBLIC_KEY } from '../guard/public.decorator';
+import { OWN_CREDENTIALS_KEY, PUBLIC_KEY } from '../guard/public.decorator';
 
 type Controller = { name: string; prototype: object };
 
@@ -74,6 +74,21 @@ describe('the route table', () => {
     }
     expect(controllers.filter((controller) => !open(controller)).flatMap(routes)).not.toContain('health');
     expect(controllers).toContain(AuthController);
+  });
+
+  it('lets only the file route check its own credentials', () => {
+    const own = controllers.flatMap((controller) =>
+      Object.getOwnPropertyNames(controller.prototype)
+        .filter((key) => key !== 'constructor')
+        .filter((name) =>
+          Reflect.hasMetadata(OWN_CREDENTIALS_KEY, (controller.prototype as Record<string, object>)[name]),
+        )
+        .map((name) => `${controller.name}.${name}`),
+    );
+    expect(own).toEqual(['FilesController.serve']);
+    expect(controllers.filter((controller) => Reflect.getMetadata(OWN_CREDENTIALS_KEY, controller) === true)).toEqual(
+      [],
+    );
   });
 
   it('lists the setup routes with their siblings: first-run routes open, Replace app guarded', () => {
