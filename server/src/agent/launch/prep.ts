@@ -9,8 +9,9 @@ import { agentStateDir, prepareStateDir, writeHomeFiles, sandboxUserId } from '.
 import type { AgentRunInput as BaseAgentRunInput } from '../run/input';
 import { attachmentsDir, imagesDir } from '../../history/files/run-paths';
 import { sessionHome } from '../../history/accounts/session-group';
-import { RUN_LOGS_PATH, runLogMount } from '../../core/output/run-logs';
+import { runLogMount } from '../../core/output/run-logs';
 import { attachmentsMount, briefMounts, epicBriefMounts, imagesMount, spillPrompt } from './args';
+import { cliArgs } from './cli-args';
 import { copySkillBriefs, SKILLS_DIR } from './skill-briefs';
 
 /** What one launch needs before it is spawned. */
@@ -61,15 +62,11 @@ export class AgentLaunchPrep {
     if (briefs.length > 0) {
       copySkillBriefs(SKILLS_DIR, join(statePath, 'briefs'));
     }
-    let args = [
-      ...(briefs.length > 0 ? runtime.briefArgs() : []),
-      ...runtime.readDirArgs(RUN_LOGS_PATH),
-      ...runtime.printArgs({ ...input, prompt: delivered.text }),
-    ];
-    let unsetEnv: string[] = [];
-    if (input.effort) {
-      ({ args, unsetEnv } = runtime.withEffort({ model: input.model, args, unsetEnv }, input.effort));
-    }
+    const { args, unsetEnv } = cliArgs(
+      runtime,
+      { ...input, prompt: delivered.text },
+      { briefs: briefs.length > 0, effort: input.effort },
+    );
     if (!resumed) {
       this.live?.log({
         key: input.runKey,
