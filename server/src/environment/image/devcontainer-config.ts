@@ -1,5 +1,6 @@
 import { posix } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { shellQuote } from '../../core/input/shell-quote';
 import { isCachePath } from './cache-path';
 import type { AgentNetwork, EnvironmentConfig, ProjectHosts } from './manifest-types';
 import { NETWORKS, hostsSchema, projectHosts } from '../project/hosts';
@@ -119,10 +120,6 @@ export function lifecycleCommand(value: unknown): string {
       .join(' && ');
   }
   return '';
-}
-
-function shellQuote(text: string): string {
-  return /^[A-Za-z0-9_./:=@+-]+$/.test(text) ? text : `'${text.replace(/'/g, `'\\''`)}'`;
 }
 
 /** devcontainer.json is JSON with comments and trailing commas. */

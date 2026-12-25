@@ -91,25 +91,18 @@ describe('fromSwarmloop', () => {
 
   it('reads services as given, and has no key without them', () => {
     const base = { version: 1, image: 'a', checks: ['npm test'] };
-    const services = [
-      { name: 'db', image: 'postgres:16', port: 5432, env: { POSTGRES_PASSWORD: 'x' } },
-      {
-        name: 'legacy',
-        build: { repository: 'legacy', commit: 'a'.repeat(40), dockerfile: 'Dockerfile', context: '.' },
-        after: ['db'],
-      },
-    ];
+    const services = {
+      compose: 'compose.yaml',
+      use: { db: {}, legacy: { code: '/var/www', clock: true, repository: 'legacy', commit: 'a'.repeat(40) } },
+    };
     expect(fromSwarmloop(JSON.stringify({ ...base, services })).services).toEqual(services);
     expect(fromSwarmloop(JSON.stringify(base))).not.toHaveProperty('services');
   });
 
-  it('refuses services that share a name', () => {
-    const services = [
-      { name: 'db', image: 'postgres:16' },
-      { name: 'db', image: 'mysql:8' },
-    ];
+  it('refuses services with an empty use', () => {
+    const services = { compose: 'compose.yaml', use: {} };
     expect(() => fromSwarmloop(JSON.stringify({ version: 1, image: 'a', services }))).toThrow(
-      /^\.swarmloop\.json: .*db/,
+      /^\.swarmloop\.json: .*use/,
     );
   });
 

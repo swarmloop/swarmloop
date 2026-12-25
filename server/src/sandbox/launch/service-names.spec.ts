@@ -13,7 +13,9 @@ import {
   codeVolume,
   isServicesNetworkOf,
   isServicesVolume,
+  namedVolume,
   projectCodePath,
+  repoVolume,
   serviceContainer,
   servicesLabel,
   servicesNetworkName,
@@ -33,6 +35,8 @@ describe('service names', () => {
     expect(serviceContainer(network, 'db')).toBe('swarmloop-check-ab12-3-db');
     expect(codeVolume(network, 'legacy')).toBe('swarmloop-check-ab12-3-code-legacy');
     expect(clockVolume(network)).toBe('swarmloop-check-ab12-3-clock');
+    expect(repoVolume(network, 'legacy', 2)).toBe('swarmloop-check-ab12-3-repo-legacy-2');
+    expect(namedVolume(network, 'pgdata')).toBe('swarmloop-check-ab12-3-volume-pgdata');
     expect(SERVICES_LABEL).toBe('swarmloop.services');
     expect(servicesLabel(network)).toBe('swarmloop.services=swarmloop-check-ab12-3');
   });
@@ -80,7 +84,17 @@ describe('service names', () => {
       expect(isServicesVolume('swarmloop-services-ab-implement-2-clock')).toBe(true);
     });
 
+    it('accepts a repository-path and a named volume of both kinds of network', () => {
+      for (const network of ['swarmloop-check-ab12-3', 'swarmloop-services-ab-implement-2']) {
+        expect(isServicesVolume(repoVolume(network, 'legacy', 0))).toBe(true);
+        expect(isServicesVolume(namedVolume(network, 'pg_data.1'))).toBe(true);
+      }
+    });
+
     it('refuses a network, a container and an unrelated volume', () => {
+      expect(isServicesVolume('swarmloop-check-ab12-3-repo-db')).toBe(false);
+      expect(isServicesVolume('swarmloop-check-ab12-3-volume-')).toBe(false);
+      expect(isServicesVolume('swarmloop-check-ab12-3-repo-DB-0')).toBe(false);
       expect(isServicesVolume('swarmloop-check-ab12-3')).toBe(false);
       expect(isServicesVolume('swarmloop-services-ab-implement-2')).toBe(false);
       expect(isServicesVolume('swarmloop-check-ab12-3-db')).toBe(false);

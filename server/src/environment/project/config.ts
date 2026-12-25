@@ -18,7 +18,7 @@ import { BROWSER_CORES, CHECK_CORES } from '../../sandbox/limits/core-slices';
 import { NETWORKS, hostsSchema, projectHosts } from './hosts';
 import { designSchema, repoPath, resolvedDesign, screensSchema } from './screens-schema';
 import { servicesSchema } from './services-schema';
-import type { ServiceConfig } from './types';
+import type { ServicesConfig } from './types';
 
 export const SWARMLOOP_FILE = '.swarmloop.json';
 const SWARMLOOP_DIR = '.swarmloop';
@@ -205,7 +205,7 @@ export function fromSwarmloop(text: string): EnvironmentConfig {
     git?: GitSection;
     screens?: ScreensConfig;
     design?: Partial<DesignConfig>;
-    services?: ServiceConfig[];
+    services?: ServicesConfig;
   };
   const hosts = projectHosts(value.hosts, value.network, (message) => {
     throw new SwarmloopError(`${SWARMLOOP_FILE}: ${message}`);
