@@ -45,7 +45,8 @@ async function untouchedPaths(
 
 /**
  * Why a command does not run: it passed earlier in this run on files that are the same. Every part of that must hold:
- * the same generation, image, command, setup and hosts, not named by the last return, and then, for a command with
+ * the same generation, image, command, setup, hosts and services (their config and the compose file's object), not named
+ * by the last return (a pass stored without `services` never counts, so its command runs), and then, for a command with
  * `paths`, no difference between the tree it passed on and the tree this visit starts on under its `paths`; for a
  * command without `paths`, which covers the whole tree, the very same tree. Null when it runs, also when any part
  * cannot be read.
@@ -68,7 +69,9 @@ async function passedOnSameFiles(args: {
     pass.imageId === start.imageId &&
     JSON.stringify(pass.check) === JSON.stringify(entry) &&
     pass.setup === record.setup?.command &&
-    JSON.stringify(pass.hosts) === JSON.stringify(record.config.hosts);
+    JSON.stringify(pass.hosts) === JSON.stringify(record.config.hosts) &&
+    pass.services !== undefined &&
+    JSON.stringify(pass.services) === JSON.stringify(start.services);
   if (!same) {
     return null;
   }

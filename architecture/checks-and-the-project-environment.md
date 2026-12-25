@@ -22,7 +22,8 @@ A check runs:
 - a command without `paths` covers the whole tree and runs on every change of it, `docs` included;
 - a browser check that keeps state files runs on every visit while the run has a state look, whatever its `paths` and the skips below say;
 - only once per tree: the checks of a repository that already passed on the same tree, image and server revision (`SWARMLOOP_BUILD_REVISION`) are not run again as a whole; a server update ends that whole skip.
-  Within a run, a command that passed earlier on the same files (a command with `paths`: the same files under its `paths`; a command without `paths`: the very same tree this visit starts on), under the same generation, image, command, setup and hosts, and that the last return did not name, is skipped with the reason `passed on these files at <time>`; a command whose start or pass cannot be read runs.
+  Within a run, a command that passed earlier on the same files (a command with `paths`: the same files under its `paths`; a command without `paths`: the very same tree this visit starts on), under the same generation, image, command, setup, hosts and services (the services config and the compose file at the visit's tree), and that the last return did not name, is skipped with the reason `passed on these files at <time>`; a command whose start or pass cannot be read runs.
+  A pass stored without its services does not count, so its command runs.
 
 A capture of the pages in `screens`:
 - runs after the other checks are green, and only for the pages the run's brief explicitly asks to check, by their names in `screens.pages`, as research recorded them; none means no capture, no renders and no design rules for that reason;

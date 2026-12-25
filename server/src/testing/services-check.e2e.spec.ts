@@ -45,7 +45,13 @@ function callDb(target: string): Promise<{ stdout: string; exitCode: number }> {
     const call = request({ host, port: Number(port), path: '/exec', method: 'POST' }, (response) => {
       let text = '';
       response.on('data', (chunk: Buffer) => (text += chunk.toString()));
-      response.on('end', () => resolve(JSON.parse(text) as { stdout: string; exitCode: number }));
+      response.on('end', () => {
+        try {
+          resolve(JSON.parse(text) as { stdout: string; exitCode: number });
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      });
     });
     call.on('error', reject);
     call.end(body);
@@ -93,10 +99,16 @@ describe('a check of a project with services runs beside them, calls one, and le
             stderr: new PassThrough(),
             containerName: 'swarmloop-services-check',
           });
-          void callDb(doors[0]?.target ?? '').then((answer) => {
-            child.stdout.write(answer.stdout);
-            setImmediate(() => child.emit('close', answer.exitCode));
-          });
+          callDb(doors[0]?.target ?? '').then(
+            (answer) => {
+              child.stdout.write(answer.stdout);
+              setImmediate(() => child.emit('close', answer.exitCode));
+            },
+            (error: unknown) => {
+              child.stderr.write(`call to db failed: ${String(error)}\n`);
+              setImmediate(() => child.emit('close', 1));
+            },
+          );
           return Promise.resolve(child);
         },
       } as unknown as Record<string, (...args: never[]) => Promise<unknown>>,
@@ -112,12 +124,6 @@ describe('a check of a project with services runs beside them, calls one, and le
 
     const network = `swarmloop-check-${KEY}-1`;
     const run = await flow.app.app.get(RunRepository).findRun(KEY);
-    expect(run?.currentStep).toBe('done');
-    expect(launches).toHaveLength(1);
-    expect(launches[0]?.network).toBe(network);
-    expect(launches[0]?.project?.services?.env).toEqual([
-      { name: 'SWARMLOOP_SERVICES_URL', value: `http://${EGRESS_ADDRESS}:9223` },
-    ]);
     const checks = JSON.parse((await flow.app.app.get(DocumentRepository).latestBody(KEY, 'checks')) ?? '{}') as {
       command: string;
       exitCode: number;
@@ -125,6 +131,12 @@ describe('a check of a project with services runs beside them, calls one, and le
     };
     expect(checks).toMatchObject({ command: CHECK, exitCode: 0 });
     expect(checks.tail).toContain('one row');
+    expect(run?.currentStep).toBe('done');
+    expect(launches).toHaveLength(1);
+    expect(launches[0]?.network).toBe(network);
+    expect(launches[0]?.project?.services?.env).toEqual([
+      { name: 'SWARMLOOP_SERVICES_URL', value: `http://${EGRESS_ADDRESS}:9223` },
+    ]);
     expect(doors).toEqual([{ door: EGRESS_ADDRESS, target: expect.stringMatching(/^127\.0\.0\.1:\d+$/) as string }]);
     expect(docker.children.find((args) => args[0] === 'exec')).toEqual([
       'exec',
