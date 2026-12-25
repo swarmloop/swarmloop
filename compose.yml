@@ -35,6 +35,10 @@ services:
     entrypoint: ['node']
     command: ['--version']
 
+  service-tools:
+    <<: *image
+    image: ${SWARMLOOP_REGISTRY:-ghcr.io/swarmloop}/swarmloop-service-tools:${SWARMLOOP_VERSION:-latest}
+
   # One long-lived Chromium that every picture is drawn in. It sits on the internal network swarmloop-render with the
   # server (198.19.0.4, CDP on 9222) and the egress proxy, which the server connects there at 198.19.0.2. It has no credentials,
   # no other network and no settings but its proxy.
@@ -232,6 +236,8 @@ services:
       agent-codex:
         condition: service_completed_successfully
       egress:
+        condition: service_completed_successfully
+      service-tools:
         condition: service_completed_successfully
     healthcheck:
       test:

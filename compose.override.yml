@@ -30,6 +30,11 @@ services:
     build:
       context: ./docker/renderer
 
+  service-tools:
+    image: swarmloop-service-tools
+    build:
+      context: ./docker/service-tools
+
   server:
     image: swarmloop-server
     pull_policy: build

@@ -6,6 +6,7 @@ describe('imageName', () => {
   it('names the local image without a registry', () => {
     expect(imageName('agent-claude', {})).toBe('swarmloop-agent-claude');
     expect(imageName('egress', { SWARMLOOP_REGISTRY: '', SWARMLOOP_VERSION: '1.0.0' })).toBe('swarmloop-egress');
+    expect(imageName('service-tools', {})).toBe('swarmloop-service-tools');
   });
 
   it('names the release image compose pulls, latest unless a version is set', () => {
@@ -14,6 +15,9 @@ describe('imageName', () => {
     );
     expect(imageName('egress', { SWARMLOOP_REGISTRY: 'ghcr.io/swarmloop', SWARMLOOP_VERSION: '0.2.0' })).toBe(
       'ghcr.io/swarmloop/swarmloop-egress:0.2.0',
+    );
+    expect(imageName('service-tools', { SWARMLOOP_REGISTRY: 'ghcr.io/swarmloop', SWARMLOOP_VERSION: '0.2.0' })).toBe(
+      'ghcr.io/swarmloop/swarmloop-service-tools:0.2.0',
     );
   });
 
