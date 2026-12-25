@@ -34,7 +34,7 @@ export function task(backlogId: number, slug: string, overrides: Partial<Backlog
     attachments: [],
     manual: true,
     fixesMain: 'web',
-    fixesFlaky: null,
+    tunesChecks: null,
     status: 'pending',
     runKey: null,
     runState: null,

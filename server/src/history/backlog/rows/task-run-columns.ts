@@ -22,7 +22,7 @@ export const TASK_RUN_COLUMNS: FindOptionsSelect<RunEntity> = {
   proof: true,
   manual: true,
   fixesMain: true,
-  fixesFlaky: true,
+  tunesChecks: true,
   madeBy: true,
   mergeOk: true,
   runNow: true,

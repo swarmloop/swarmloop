@@ -27,7 +27,7 @@ const taskFields = {
   attachments: strings,
   manual: Joi.boolean(),
   fixesMain: Joi.string().allow(null),
-  fixesFlaky: Joi.string().allow(null),
+  tunesChecks: Joi.string().allow(null),
   milestone: milestoneNumber.allow(null),
 };
 

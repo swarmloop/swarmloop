@@ -19,7 +19,15 @@ const SCOPE: TaskScope = {
 };
 
 function task(overrides: Partial<CheckedTask> = {}): CheckedTask {
-  return { slug: 'one', repositories: ['web'], covers: [], depends: [], fixesMain: null, ...overrides };
+  return {
+    slug: 'one',
+    repositories: ['web'],
+    covers: [],
+    depends: [],
+    fixesMain: null,
+    tunesChecks: null,
+    ...overrides,
+  };
 }
 
 describe('task rules', () => {
@@ -75,6 +83,11 @@ describe('task rules', () => {
   it('wants fixes_main among the task repositories', () => {
     expect(() => checkTasks([task({ fixesMain: 'web' })], SCOPE)).not.toThrow();
     expect(() => checkTasks([task({ fixesMain: 'server' })], SCOPE)).toThrow('not one of its repositories');
+  });
+
+  it('wants tunes_checks among the task repositories', () => {
+    expect(() => checkTasks([task({ tunesChecks: 'web' })], SCOPE)).not.toThrow();
+    expect(() => checkTasks([task({ tunesChecks: 'server' })], SCOPE)).toThrow('not one of its repositories');
   });
 
   it('says a task has started when it has a run key, and where its changes go', () => {

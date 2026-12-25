@@ -47,6 +47,10 @@ import { RunWaitLog } from './waits/run-wait.log';
 import { VisitStartRepository } from './visits/visit-start.repository';
 import { AgentCallRepository } from './agent-calls/agent-call.repository';
 import { AgentCallTextRepository } from './agent-calls/agent-call-text.repository';
+import { CiJobRepository } from './checks-figures/ci-job.repository';
+import { ChecksReportRepository } from './checks-figures/checks-report.repository';
+import { ChecksReportInputs } from './checks-figures/report-inputs';
+import { ChecksBaselineRepository } from './checks-figures/checks-baseline.repository';
 import { OpenItemRules } from './runs/open-item-rules';
 import { RunOpenItems } from './runs/run-open-items';
 import { OpenItemFacts } from '../steps/shared/questions/open-item-facts';
@@ -159,6 +163,10 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     VisitStartRepository,
     AgentCallRepository,
     AgentCallTextRepository,
+    CiJobRepository,
+    ChecksReportRepository,
+    ChecksReportInputs,
+    ChecksBaselineRepository,
     RunOpenItems,
     LegacyFiles,
     StateImport,
@@ -204,6 +212,10 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     VisitStartRepository,
     AgentCallRepository,
     AgentCallTextRepository,
+    CiJobRepository,
+    ChecksReportRepository,
+    ChecksReportInputs,
+    ChecksBaselineRepository,
     RunOpenItems,
     TypeOrmModule,
   ],

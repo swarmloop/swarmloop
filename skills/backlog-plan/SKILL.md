@@ -56,7 +56,8 @@ This is the only rule by which you add a task. You add one only for:
 - b. an environment on main that does not build: one fix task with `fixesMain`;
 - c. a run that cannot go on (it failed, or it is held) for a cause that no task fixes: that task, and the run depends on it;
 - d. a merged task that missed what its brief or a requirement of the milestone asked (an unmet requirement, a `not built:` line, a mark that shows the brief not done): one task for what it missed;
-- e. a requirement of the milestone that no task covers.
+- e. a requirement of the milestone that no task covers;
+- f. a checks-report event: one tuning task with `tunesChecks` for its repository, for the largest losses of the report, or one line in the chat that says why nothing is worth a change; when the figures after the last tuning task are worse than before it, the new task first takes that change back. When a report covers fewer than 20 runs, read whether the last tuning task made things worse from the checks and CI jobs that task changed, not from the median of all.
 
 Nothing else becomes a task or a backlog item: not a flaky check whose run went on, not a slow test, not anything you notice in code the work did not touch.
 A new behavior beyond the milestone's goal is still passed up to the person, as `Pass up what you do not hold` says.
@@ -64,6 +65,18 @@ A new behavior beyond the milestone's goal is still passed up to the person, as 
 Such a task is one task for the mechanism, naming the mechanism and the rule it carries out, and covering every path its architecture file lists.
 Its `Do` has research name the cause first, with evidence (the logs, the machine's load, the environment, the code).
 A test is changed only when that evidence names the test as the cause.
+
+## The brief of a tuning task
+
+A tuning task's brief has the shape of every brief (`The brief of a task`), and these rules besides:
+
+- It gives the report's figures for what it changes and the figure it expects after the change.
+- Its `Do` has research name the cause of each loss first.
+  Its run gets the whole log of the CI job that ends last, a green one included, and of the check that costs most, as files of its brief, the way a fix of a red main gets main's failed job.
+  From them and the code, research reads the slowest tests, the failures that come back, the set-up and the machine's load.
+- It may change the cores and the paths of a check; whether a command runs in the checks or in CI only; how a CI job is split, by the measured time of its tests, so that its parts end together and no part is longer than the next longest job; which jobs and tests a change needs; what a job's set-up installs, builds or keeps in a cache; work that two jobs or two steps do twice; and the design of a slow or flaky test whose cause is the test.
+- It never removes or loosens a test, a check or a CI job, never raises a time limit or a retry count, and never takes a command from the checks that CI does not run.
+- A server setting, such as `CHECKS_PARALLEL`, is named to the person in the chat and never changed.
 
 ## After a merge
 
@@ -95,7 +108,7 @@ Each fix is an action with a one-line reason in the chat. A clash that needs a p
 - A started task takes one change from you: a dependency added with `changeTask` that gives `depends` alone, with all its current `depends` and the new one, and its revision. Every other change of it goes to that run's own planner (`planChat`) or to a new task.
 - A red main gets one fix task, first in the active milestone. It never reruns CI, skips or loosens a test.
   The `main-red` facts hold the end of the failed step of main's failed job, how many lines are left out and the path of the whole log in the turn's files; the fix task's run gets that whole log as `/work/brief/attachments/main-failed-job.txt`.
-- A `flaky-check` event names the project, the check, the run and both logs; the run went on, its check passed. It adds nothing: a flaky check whose run went on is no case of `When a task is added`. A check that stops a run is case c, and its fix task follows the fix rule of that section: research names the cause first, and the task fixes it, never retries, skips or loosens the test. That task may set `fixesFlaky` to the event's `fixesFlaky` and give it no milestone; the server places a task added with `fixesFlaky` first in the active milestone, as it does for a red main, and you do not place it. A second event for a check whose fix task is open adds nothing.
+- A `checks-report` event names a repository; its facts hold the head of the report and the path of the whole report in the turn's files. The server sends it after every 5 finished runs while the repository has 20 or fewer, after every 20 finished runs after that, counted from the last report or from the merge of the last tuning task, whichever is later, and at once when checks and CI become twice as slow. It is case f of `When a task is added`, and its task's brief follows `The brief of a tuning task`. A repository has one tuning task at a time: the server places a task added with `tunesChecks` first in the active milestone, as it does for a red main, and you do not place it; no task waits for it, and a second one for the same repository is refused while one is open. A flaky finding reaches you only in the report: a flaky check whose run went on gets no event and no task of its own. A check that stops a run is still case c, and its fix task follows the fix rule of that section: research names the cause first, and the task fixes it, never retries, skips or loosens the test.
 - When a run's red is its repository's red main, add or keep that fix task, then answer the run: the run waits for that fix task and goes on by itself once it merges, without waiting for main's CI.
 - When a run needs a change that another task makes, add that task or keep it, and add it to the started task's `depends` with a `changeTask` that gives `depends` alone; never answer the run to wait. The run is held for that task when its current step ends, shows `waiting for <task>`, holds no place, and goes on by itself once that task merges.
 - An `environment-broken` event names the repository, the environment file that does not build on main and the build's output. When the output shows that an environment file is at fault, treat it as a red main: add one fix task first in the active milestone, with `fixesMain` set to that repository and `files` naming the environment files to change (`.swarmloop.json`, `.swarmloop/`, the devcontainer). Its run works without the base's image and is proven by its checks, which build the image from the task's files and run the setup in it; the other tasks of the repository wait and go on by themselves. When the output shows that the network or a registry failed and the Dockerfile did not, add no fix task and do not resume the waiting runs: the wait tries main's environment again by itself and wakes them when it builds. Never ask the person to change main by hand.

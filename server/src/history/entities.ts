@@ -31,6 +31,10 @@ import { ServerSettingEntity } from './accounts/server-setting.entity';
 import { ChatSpendEntity } from './kept-figures/tables/chat-spend.entity';
 import { FigureQuarterEntity } from './kept-figures/tables/figure-quarter.entity';
 import { FigureTotalEntity } from './kept-figures/tables/figure-total.entity';
+import { CiJobEntity } from './checks-figures/ci-job.entity';
+import { ChecksReportEntity } from './checks-figures/checks-report.entity';
+import { ChecksBaselineEntity } from './checks-figures/checks-baseline.entity';
+import { ChecksPendingRunEntity } from './checks-figures/checks-pending-run.entity';
 import { Column, Entity, Index, PrimaryColumn, PrimaryGeneratedColumn } from 'typeorm';
 
 export { StepStatEntity } from './stats/step-stat.entity';
@@ -256,6 +260,18 @@ export class CheckCommandEntity {
 
   @Column({ name: 'exit_code', type: 'integer', nullable: true })
   exitCode!: number | null;
+
+  /** When the command was queued for a place; null on rows from before the figure. */
+  @Column({ name: 'queued_at', type: 'varchar', nullable: true })
+  queuedAt!: string | null;
+
+  /** The cores the command's place held; null on rows from before the figure. */
+  @Column({ type: 'integer', nullable: true })
+  cores!: number | null;
+
+  /** The cores held for the command's browser: 0 for a command that runs none, null on rows from before the figure. */
+  @Column({ name: 'browser_cores', type: 'integer', nullable: true })
+  browserCores!: number | null;
 }
 
 @Entity('commands')
@@ -345,4 +361,8 @@ export const entities = [
   ChatSpendEntity,
   FigureQuarterEntity,
   FigureTotalEntity,
+  CiJobEntity,
+  ChecksReportEntity,
+  ChecksBaselineEntity,
+  ChecksPendingRunEntity,
 ];

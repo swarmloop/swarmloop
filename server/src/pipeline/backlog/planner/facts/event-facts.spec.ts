@@ -11,7 +11,7 @@ import type { BacklogEventKind } from '../../../../contract/backlog/backlog';
 import { ENVIRONMENT_BUILD } from '../../../../contract/states/environment-build';
 import { checkOutputPath } from '../../../../core/output/check-output';
 import { runLogPath } from '../../../../core/output/run-logs';
-import { FlakyTestRepository } from '../../../../history/stats/flaky-test.repository';
+import { ChecksReportRepository } from '../../../../history/checks-figures/checks-report.repository';
 import { CheckCommandRepository } from '../../../../history/commands/check-command.repository';
 import { attachmentsDir } from '../../../../history/files/run-paths';
 import { repositoryVisit } from '../../../../history/repository.spec-helpers';
@@ -19,6 +19,8 @@ import { VisitRepository } from '../../../../history/visits/visit.repository';
 import { ARTIFACTS } from '../../../../steps/contract/artifacts';
 import { mergeHandoff } from '../../../../steps/shared/visits/handoff';
 import type { EventFacts } from './event-facts';
+import type { CheckLine, ChecksReport } from '../../checks-report/report-figures';
+import { reportText } from '../../checks-report/report-text';
 import { plannerFacts } from '../planner-facts.spec-helpers';
 
 type Harness = Awaited<ReturnType<typeof plannerFacts>>;
@@ -35,6 +37,48 @@ async function withFacts(body: (h: Harness, facts: EventFacts) => Promise<void>)
 async function eventOf(h: Harness, backlogId: number, kind: BacklogEventKind, facts: Record<string, string>) {
   await h.addEvent(backlogId, `${kind}:${JSON.stringify(facts)}`, kind, facts);
   return (await h.backlogs.events(backlogId, 1))[0];
+}
+
+function checkLine(name: string): CheckLine {
+  return {
+    name,
+    runs: 20,
+    medianMs: 600_000,
+    longestMs: 900_000,
+    waitMs: 60_000,
+    coresHeld: 4,
+    coresUsed: 1,
+    browserCoresHeld: null,
+    browserCoresUsed: null,
+    returns: 1,
+    flakyPasses: 0,
+    costMs: 3_600_000,
+  };
+}
+
+function reportOf(checks: number): ChecksReport {
+  return {
+    repository: 'web',
+    runs: 20,
+    checksMedianMs: 1_200_000,
+    ciMedianMs: 900_000,
+    checks: Array.from({ length: checks }, (_, index) => checkLine(`check ${index + 1}`)),
+    jobs: [],
+    lastJob: null,
+    costliestCheck: null,
+    previous: null,
+    tuningBetween: null,
+  };
+}
+
+async function storeReport(h: Harness, backlogId: number, key: string, report: ChecksReport): Promise<void> {
+  await h.app.get(ChecksReportRepository).store({
+    backlogId,
+    repository: report.repository,
+    eventKey: key,
+    report: JSON.stringify(report),
+    createdAt: h.clock.iso(),
+  });
 }
 
 describe('EventFacts', () => {
@@ -301,49 +345,67 @@ describe('EventFacts', () => {
       expect(lines.at(-1)).toBe('line 100');
     }));
 
-  it('gives a flaky check its failed and passing logs, each cut with how much is left out and where the whole is', () =>
+  it('reads a stored old flaky-check event as its own facts, with no logs', () =>
     withFacts(async (h, facts) => {
       const id = await h.addBacklog();
-      const failedLog = Array.from({ length: 100 }, (_, index) => `line ${index + 1}`).join('\n');
-      await h.app.get(FlakyTestRepository).record({
-        runId: 'a-1',
-        project: 'web',
-        test: 'e2e',
-        ref: 'feature/a',
-        seed: '',
-        failedLog,
-        passedLog: 'all green',
-        createdAt: h.clock.iso(),
-      });
-      const event = await eventOf(h, id, 'flaky-check', {
+      const event = await eventOf(h, id, 'flaky-check' as BacklogEventKind, {
         project: 'web',
         check: 'e2e',
         runKey: 'a-1',
         fixesFlaky: 'web: e2e',
+      });
+
+      expect(await facts.of('owner', event, 'turn-1')).toEqual(event.facts);
+    }));
+
+  it("gives a checks report its first lines, how many are left out and the file with the whole text in the turn's files", () =>
+    withFacts(async (h, facts) => {
+      const id = await h.addBacklog();
+      const report = reportOf(80);
+      await storeReport(h, id, 'checks-report:web:slower:r-20', report);
+      const event = await eventOf(h, id, 'checks-report', {
+        repository: 'web',
+        report: 'checks-report:web:slower:r-20',
       });
 
       const given = await facts.of('owner', event, 'turn-1');
 
-      expect(given).toMatchObject({ project: 'web', check: 'e2e', fixesFlaky: 'web: e2e', passedLog: 'all green' });
-      const lines = (given.failedLog ?? '').split('\n');
-      expect(lines[0]).toMatch(/^40 earlier lines are left out; the whole text is in .+a-1-flaky-failed\.txt\.$/);
-      expect(lines).toHaveLength(61);
-      expect(lines.at(-1)).toBe('line 100');
+      const whole = reportText(report).trimEnd().split('\n');
+      const lines = (given.head ?? '').split('\n');
+      expect(lines[0]).toBe(
+        `${whole.length - 60} of the report's ${whole.length} lines are left out; the whole report is in /work/brief/attachments/web-checks-report.md.`,
+      );
+      expect(lines.slice(1)).toEqual(whole.slice(0, 60));
+      expect(given.file).toBe('/work/brief/attachments/web-checks-report.md');
+      expect(readFileSync(join(attachmentsDir(h.config, 'turn-1'), 'web-checks-report.md'), 'utf8')).toBe(
+        whole.join('\n'),
+      );
     }));
 
-  it('says so when the record of a flaky check holds no logs', () =>
+  it('gives a short checks report whole, with no line about what is left out', () =>
     withFacts(async (h, facts) => {
       const id = await h.addBacklog();
-      const event = await eventOf(h, id, 'flaky-check', {
-        project: 'web',
-        check: 'e2e',
-        runKey: 'a-1',
-        fixesFlaky: 'web: e2e',
+      const report = reportOf(2);
+      await storeReport(h, id, 'checks-report:web:slower:r-20', report);
+      const event = await eventOf(h, id, 'checks-report', {
+        repository: 'web',
+        report: 'checks-report:web:slower:r-20',
+      });
+
+      expect((await facts.of('owner', event, 'turn-1')).head).toBe(reportText(report).trimEnd());
+    }));
+
+  it('says so when the report of a checks-report event is not stored', () =>
+    withFacts(async (h, facts) => {
+      const id = await h.addBacklog();
+      const event = await eventOf(h, id, 'checks-report', {
+        repository: 'web',
+        report: 'checks-report:web:slower:gone',
       });
 
       expect(await facts.of('owner', event, 'turn-1')).toMatchObject({
-        fixesFlaky: 'web: e2e',
-        note: 'the record of the check holds no logs',
+        repository: 'web',
+        note: 'the report of this event is not stored',
       });
     }));
 
