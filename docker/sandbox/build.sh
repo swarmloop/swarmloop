@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the agent images. Docker reuses cached layers, so a plain run does not fetch a newer CLI or newer
 # CA certificates. Use --fresh for that: it pulls the base image again and rebuilds every layer.
-# The next to last image is the egress proxy, the only way out of a sandbox; the last is the renderer.
+# Then come the egress proxy, the only way out of a sandbox, the renderer, and last the service tools that fill the volumes of a project's services.
 set -eu
 dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 fresh=""
@@ -25,3 +25,5 @@ done
 docker build $fresh $labels -t swarmloop-egress "$dir/../egress"
 # shellcheck disable=SC2086
 docker build $fresh $labels -t swarmloop-renderer "$dir/../renderer"
+# shellcheck disable=SC2086
+docker build $fresh $labels -t swarmloop-service-tools "$dir/../service-tools"

@@ -4,7 +4,7 @@ import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { RuntimeName } from '../../integrations/agent-runtime/runtime-name';
 
-type ImageComponent = `agent-${RuntimeName}` | 'egress';
+type ImageComponent = `agent-${RuntimeName}` | 'egress' | 'service-tools';
 
 /**
  * The one place that names a sandbox image. compose.yml sets SWARMLOOP_REGISTRY, so the server runs the release
