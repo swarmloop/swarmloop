@@ -5,6 +5,22 @@ import type { BacklogRecord } from '../../history/backlog/writers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
 
+/** The summary of one backlog from its row and its milestones. */
+export function summaryOf(
+  backlog: BacklogRecord,
+  milestones: readonly Pick<BacklogSummary['milestones'][number], 'number' | 'title' | 'status'>[],
+): BacklogSummary {
+  return {
+    name: backlog.name,
+    repositories: backlog.repositories,
+    mergeMode: backlog.mergeMode,
+    paused: backlog.paused,
+    milestones: milestones.map(({ number, title, status }) => ({ number, title, status })),
+    changedAt: backlog.changedAt,
+    lastMessageAt: backlog.lastMessageAt,
+  };
+}
+
 /**
  * What the list route answers: a short summary of each backlog from a fixed number of aggregate reads over all
  * backlogs, never a task's description, a decision, an event or a requirement.
@@ -29,17 +45,11 @@ export class BacklogSummaries {
   /** The summaries of `backlogs`; `only` is the id of the one backlog that narrows each read to it. */
   private async summarize(backlogs: BacklogRecord[], phases?: PhaseTimes, only?: number): Promise<BacklogSummary[]> {
     const milestones = await timed(phases, 'backlogs', () => this.reads.milestones(only));
-    return backlogs.map((backlog) => {
-      const own = milestones.filter((milestone) => milestone.backlogId === backlog.id);
-      return {
-        name: backlog.name,
-        repositories: backlog.repositories,
-        mergeMode: backlog.mergeMode,
-        paused: backlog.paused,
-        milestones: own.map(({ number, title, status }) => ({ number, title, status })),
-        changedAt: backlog.changedAt,
-        lastMessageAt: backlog.lastMessageAt,
-      };
-    });
+    return backlogs.map((backlog) =>
+      summaryOf(
+        backlog,
+        milestones.filter((milestone) => milestone.backlogId === backlog.id),
+      ),
+    );
   }
 }

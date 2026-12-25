@@ -35,6 +35,10 @@ The lint config, `scripts/structure-rules.json` and `.github/workflows/ci.yml` e
 - An agent hands data to the server only as the JSON block of its step's result, declared with defineResult in server/src/agent-result/; never read structured data out of an agent's prose.
 - A stored value is worked out and written only when something happened, and time that passes is counted by the one who shows it; a repeating timer only looks at what sends no event (a code host, a container, the disk, the end of a limit), and a look that finds nothing new writes nothing and tells nobody.
 - The cost of a change follows what changed, not how much is stored: a loop does not send one query for each item, and what ended is not read again.
+- A request, a change of a run's status and a background pass each send a few exact queries, inside the budget of `server/src/history/database/query-budget.ts`.
+  They read only the rows and columns they use, by an index.
+  No query is sent twice with the same values, and none once for each item of a list.
+  A value is stored in one place, and a sum kept beside it has one writer.
 
 ## Code structure
 

@@ -9,7 +9,7 @@ import { RunCommandsService } from '../api/run-commands/run-commands.service';
 import { Clock } from '../core/clock';
 import { AgentCallRepository } from '../history/agent-calls/agent-call.repository';
 import { seedCall } from '../history/agent-calls/agent-call.spec-helpers';
-import { readFinalFigures } from '../history/figures/final-figures';
+import { readFinalFigures, type FinalFigures } from '../history/figures/final-figures';
 import { FinalFiguresStore } from '../history/figures/final-figures.store';
 import { writeRunState } from '../history/run-state';
 import { RunEntity } from '../history/runs/run.entity';
@@ -55,6 +55,12 @@ async function seedScenario(app: App): Promise<void> {
 const storedOf = async (app: App, key: string) =>
   readFinalFigures(await app.get(DataSource).getRepository(RunEntity).findOneByOrFail({ key }));
 
+/** The figures of a done run stored now: they exist and leave out what the run's columns keep. */
+function expectNoKeptFigures(figures: FinalFigures | null): void {
+  expect(figures).not.toBeNull();
+  for (const field of ['usd', 'durationMs', 'returns']) expect(figures).not.toHaveProperty(field);
+}
+
 /** What every view shows of the runs' cost, read now. */
 async function costsShown(app: App) {
   const page = await backlogQueriesOn(app, app.get(Clock)).view('shop', 'all');
@@ -79,7 +85,7 @@ describe('the final figures of a run', () => {
       await seedScenario(app);
       const keys = ['epic-1', 'epic-1-a', 'epic-1-b', 'plain-1'];
       const stored = await Promise.all(keys.map((key) => storedOf(app, key)));
-      expect(stored.map((figures) => figures?.usd)).toEqual([1, 2, 3, 4]);
+      for (const figures of stored) expectNoKeptFigures(figures);
       expect(await storedOf(app, 'open-1')).toBeNull();
 
       await app
@@ -91,6 +97,12 @@ describe('the final figures of a run', () => {
       const runs = await Promise.all(keys.map((key) => app.get(RunRepository).findRun(key) as Promise<RunEntity>));
       const fresh = await app.get(FinalFiguresStore).of(runs);
       expect(keys.map((key) => fresh.get(key))).toEqual(stored);
+
+      // A row stored before holds the three, and what they say is not shown: the columns are.
+      const old = { usd: 90, elapsedMs: 0, durationMs: 1_000, returns: 9, mergeRequests: [], steps: [], waits: [] };
+      await app
+        .get(DataSource)
+        .query(`UPDATE runs SET final_figures = $1 WHERE key = 'plain-1'`, [JSON.stringify(old)]);
 
       const shown = await costsShown(app);
       expect(shown.page).toMatchObject({ 'epic-1': 6, 'plain-1': 4, 'open-1': 0.5 });
@@ -143,7 +155,7 @@ describe('the final figures of a run', () => {
       await runs.change('plain-1', (run) => writeRunState(run, { status: 'done', merge: MERGED }));
       await test.settled();
 
-      expect((await storedOf(app, 'plain-1'))?.usd).toBe(7);
+      expectNoKeptFigures(await storedOf(app, 'plain-1'));
       const shown = await costsShown(app);
       expect(shown.page['plain-1']).toBe(7);
       expect(shown.done['shop/1']).toMatchObject({ usd: 13 });

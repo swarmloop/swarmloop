@@ -7,10 +7,12 @@ import { CommandRepository } from '../../history/commands/command.repository';
 import { StepStatEntity } from '../../history/entities';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
+import { inOperation } from '../../core/runtime/operation';
 import { storedState, writeRunState, type RunStateChange } from '../../history/run-state';
 import { RunRepository } from '../../history/runs/run.repository';
 import { VisitRepository } from '../../history/visits/visit.repository';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
+import { countQueries } from '../../testing/query-count.spec-helpers';
 import { createTestApp } from '../../testing/test-app';
 import type { TestApp } from '../../testing/test-app';
 import { save } from '../../testing/runs.spec-helpers';
@@ -58,9 +60,9 @@ describe('a run that stopped moving with no reason', () => {
   const find = async () => (await app.app.get(RunRepository).findRun(KEY))!;
 
   /** The run is `waiting` with no reason after a visit of `step` that ended now: a step that ended and nothing took the run on. */
-  async function stalledAt(step: string): Promise<void> {
+  async function stalledAt(step: string, key = KEY): Promise<void> {
     const runs = app.app.get(RunRepository);
-    const run = (await runs.findRun(KEY)) ?? (await save(runs, KEY, step, 'waiting'));
+    const run = (await runs.findRun(key)) ?? (await save(runs, key, step, 'waiting'));
     run.currentStep = step;
     await storeRun(runs, run);
     const now = app.clock.iso();
@@ -302,6 +304,27 @@ describe('a run that stopped moving with no reason', () => {
 
     expect(await tries()).toHaveLength(1);
     expect((await tries())[0].idempotencyKey).toMatch(/^stall-PROJ-87\d+-attempt-\d+-1$/);
+  });
+
+  it('sends the same statements for 3 and for 30 stalled runs that are not due', async () => {
+    const pass = () =>
+      countQueries(app.app, () =>
+        inOperation({ kind: 'pass', name: 'reconciler pass' }, () => app.app.get(Reconciler).resumeStalled()),
+      );
+    for (let at = 0; at < 3; at++) await stalledAt('implement', `${KEY}-${at}`);
+    await app.settled();
+    const few = await pass();
+    for (let at = 3; at < 30; at++) await stalledAt('implement', `${KEY}-${at}`);
+    await app.settled();
+    const many = await pass();
+
+    expect(few.statements).toBeGreaterThan(0);
+    expect(many.statements).toBe(few.statements);
+    expect(many.statements).toBeLessThanOrEqual(15);
+    expect(few.findings).toEqual([]);
+    expect(many.findings).toEqual([]);
+    const idle = (await app.app.get(RunRepository).findRun(`${KEY}-0`))!;
+    expect(await app.app.get(CommandRepository).listForRun(idle.id)).toEqual([]);
   });
 
   it('is found by reconcileAll', async () => {

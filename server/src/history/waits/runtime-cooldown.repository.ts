@@ -49,28 +49,40 @@ export class RuntimeCooldownRepository {
     }
   }
 
+  /** Every cooldown row, in one read, for a pass that looks at the cooldowns of many runs. */
+  async list(): Promise<CredentialCooldownEntity[]> {
+    return this.rows.find();
+  }
+
   /** The runtimes among `keys` whose credential is still cooling down at `now`. Other credentials of a runtime do not count. */
   async cooling(now: number, keys: readonly CooldownKey[]): Promise<Set<string>> {
-    const rows = await this.rows.find();
-    const cooling = keys.filter((key) => Date.parse(this.row(rows, key)?.until ?? '') > now);
+    const rows = await this.list();
+    const cooling = keys.filter((key) => Date.parse(rowOf(rows, key)?.until ?? '') > now);
     return new Set(cooling.map((key) => key.runtime));
   }
 
-  /**
-   * When a run that waits for any of `keys` may go on: the earliest of their ends, a minute after a reset the
-   * provider named. A key without a cooldown is free now, so `resumeAt` is 0.
-   */
+  /** The earliest end among `keys`, see `earliestOf`, from the rows now stored. */
   async earliest(keys: readonly CooldownKey[]): Promise<{ until: number; resumeAt: number }> {
-    const rows = await this.rows.find();
-    const ends = keys.map((key) => {
-      const row = this.row(rows, key);
-      const until = row ? Date.parse(row.until) : 0;
-      return { until, resumeAt: row ? until + (row.resetKnown === 1 ? RESUME_AFTER_RESET_MS : 0) : 0 };
-    });
-    return ends.reduce((first, end) => (end.resumeAt < first.resumeAt ? end : first));
+    return earliestOf(await this.list(), keys);
   }
+}
 
-  private row(rows: readonly CredentialCooldownEntity[], key: CooldownKey): CredentialCooldownEntity | undefined {
-    return rows.find((row) => row.runtime === key.runtime && row.credential === key.credential);
-  }
+/**
+ * When a run that waits for any of `keys` may go on: the earliest of their ends in `rows`, a minute after a reset the
+ * provider named. A key without a cooldown is free now, so `resumeAt` is 0.
+ */
+export function earliestOf(
+  rows: readonly CredentialCooldownEntity[],
+  keys: readonly CooldownKey[],
+): { until: number; resumeAt: number } {
+  const ends = keys.map((key) => {
+    const row = rowOf(rows, key);
+    const until = row ? Date.parse(row.until) : 0;
+    return { until, resumeAt: row ? until + (row.resetKnown === 1 ? RESUME_AFTER_RESET_MS : 0) : 0 };
+  });
+  return ends.reduce((first, end) => (end.resumeAt < first.resumeAt ? end : first));
+}
+
+function rowOf(rows: readonly CredentialCooldownEntity[], key: CooldownKey): CredentialCooldownEntity | undefined {
+  return rows.find((row) => row.runtime === key.runtime && row.credential === key.credential);
 }

@@ -46,7 +46,6 @@ describe('recordingDocuments', () => {
     const real = {
       latestBody: jest.fn().mockResolvedValue('body'),
       latestDocument: jest.fn().mockResolvedValue({ id: 1, body: 'b' }),
-      hasDocument: jest.fn().mockResolvedValue(true),
       listDocuments: jest.fn().mockResolvedValue([]),
       putDocument: jest.fn().mockResolvedValue(undefined),
     };
@@ -54,9 +53,8 @@ describe('recordingDocuments', () => {
     await documents.putDocument({ id: 1 } as never, 'plan', 'x');
     expect(await documents.latestBody('k', 'requirements')).toBe('body');
     expect(await documents.latestDocument('k', 'repos')).toEqual({ id: 1, body: 'b' });
-    expect(await documents.hasDocument('k', 'plan')).toBe(true);
     expect(await documents.listDocuments(1)).toEqual([]);
-    expect(documents.kinds).toEqual(['plan', 'requirements', 'repos', 'plan', '*']);
+    expect(documents.kinds).toEqual(['plan', 'requirements', 'repos', '*']);
   });
 });
 

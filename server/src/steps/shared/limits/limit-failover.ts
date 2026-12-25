@@ -16,7 +16,7 @@ import { runtimeFor } from '../../../integrations/agent-runtime/agent-runtime.re
 import { RuntimeCooldownRepository } from '../../../history/waits/runtime-cooldown.repository';
 import type { CooldownKey } from '../../../history/waits/runtime-cooldown.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
-import { starterOf } from '../../../history/runs/run-starter';
+import { startersOf } from '../../../history/runs/run-starter';
 import { PersonalCredentials } from '../../../auth/tokens/personal-credentials.service';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
@@ -53,6 +53,36 @@ function limitText(runtime: RuntimeName, resetsAt: string | undefined): string {
   return `${runtimeFor(runtime).displayName} hit its usage limit${resetsAt ? ` (resets ${clock(resetsAt)})` : ''}.`;
 }
 
+/** A run that waits, with the runtimes whose cooldown it waits on. */
+interface WaitingOnRuntimes {
+  run: Pick<LaunchOwner, 'startedBy' | 'parentRunId'> & { key: string };
+  runtimes: readonly RuntimeName[];
+}
+
+/**
+ * The cooldown keys of each waiting run's runtimes, for the credentials of the run's starter, by the run's key.
+ * The starters are read once for all the runs and the stored credentials once for all the starters, so the reads do not grow with the runs.
+ */
+export async function cooldownKeysOf(
+  waiting: readonly WaitingOnRuntimes[],
+  runs: RunRepository,
+  credentials: PersonalCredentials,
+): Promise<Map<string, CooldownKey[]>> {
+  const starters = await startersOf(
+    runs,
+    waiting.map(({ run }) => ({ startedBy: run.startedBy ?? null, parentRunId: run.parentRunId ?? null })),
+  );
+  const logins = [...new Set(starters.filter((login): login is string => login !== null))];
+  const runtimes = [...new Set(waiting.flatMap((entry) => entry.runtimes))];
+  const keyOf = await credentials.credentialKeysOf(runtimes, logins);
+  return new Map(
+    waiting.map((entry, index) => [
+      entry.run.key,
+      entry.runtimes.map((runtime) => ({ runtime, credential: keyOf(runtime, starters[index] ?? null) })),
+    ]),
+  );
+}
+
 /** The cooldown keys of `runtimes` for the credentials of the run's starter. Without a store they are the server's own, `env`. */
 export async function cooldownKeys(
   run: Pick<LaunchOwner, 'startedBy' | 'parentRunId'>,
@@ -61,17 +91,15 @@ export async function cooldownKeys(
   credentials?: PersonalCredentials,
   login?: string | null,
 ): Promise<CooldownKey[]> {
-  const given = login !== undefined;
-  const starter =
-    given || !(runs && credentials)
-      ? (login ?? null)
-      : await starterOf(runs, { startedBy: run.startedBy ?? null, parentRunId: run.parentRunId ?? null });
-  return Promise.all(
-    runtimes.map(async (runtime) => ({
-      runtime,
-      credential: credentials ? await credentials.credentialKey(runtime, starter) : 'env',
-    })),
-  );
+  if (!credentials) {
+    return runtimes.map((runtime) => ({ runtime, credential: 'env' }));
+  }
+  if (login !== undefined || !runs) {
+    const keyOf = await credentials.credentialKeysOf(runtimes, login ? [login] : []);
+    return runtimes.map((runtime) => ({ runtime, credential: keyOf(runtime, login ?? null) }));
+  }
+  const alone = { key: '', startedBy: run.startedBy ?? null, parentRunId: run.parentRunId ?? null };
+  return (await cooldownKeysOf([{ run: alone, runtimes }], runs, credentials)).get('') ?? [];
 }
 
 /**

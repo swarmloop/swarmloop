@@ -4,7 +4,7 @@ import { AgentCallRepository } from '../../agent-calls/agent-call.repository';
 import { seedCall, seedPingCall } from '../../agent-calls/agent-call.spec-helpers';
 import { BacklogMessageEntity, BacklogTurnEntity } from '../../backlog/planner.entities';
 import { CommandEntity, DocumentEntity, LoopEventEntity, RunEntity, StepStatEntity } from '../../entities';
-import { recountRuns } from '../../kept-figures/run-recount';
+import { recountRuns } from '../../kept-figures/recount/run-recount';
 import type { repositoryDatabase } from '../../repository.spec-helpers';
 
 const MERGED = JSON.stringify({ merged: {} });

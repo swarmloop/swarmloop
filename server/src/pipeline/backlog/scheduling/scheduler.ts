@@ -4,8 +4,10 @@ import { AppConfig } from '../../../config/env/env';
 import { markedInterval } from '../../../core/output/entered-marks';
 import { Clock } from '../../../core/clock';
 import { backgroundWork } from '../../../core/runtime/background-work';
+import { passRegister, type RegisteredPass } from '../../../core/runtime/pass-register';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
+import type { RunEntity } from '../../../history/entities';
 import { taskRunState } from '../../../steps/shared/subtasks/task-run-state';
 import { settled, type TaskRunState } from '../../../contract/steps/subtask';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
@@ -21,7 +23,9 @@ import { MainWaitWake } from '../main/wait-wake';
 import { TaskRunSkip } from '../actions/task-run-skip';
 import { BacklogStartPort } from './start-port';
 import { readMains } from '../main/readings';
-import { handPlaces } from './place-turns';
+import { PassState, type PassRepositories } from './tick/pass-state';
+import { DocumentRepository } from '../../../history/documents/document.repository';
+import { handPlaces } from './tick/place-turns';
 import {
   backlogTasks,
   candidates,
@@ -37,9 +41,14 @@ import {
 /** One backlog in a pass: its tasks as read now, and the records as they are stored. */
 interface BacklogPass {
   id: number;
+  name: string;
   owner: string;
   paused: boolean;
   records: Map<string, BacklogTaskRecord>;
+  /** The run row of each task as the pass read it, by slug. */
+  rows: Map<string, RunEntity>;
+  /** The number of each milestone, by id, for the live change of a note. */
+  milestoneNumbers: Map<number, number>;
   tasks: BacklogTask[];
   /** The tasks that may start now, in plan order, after the main of their repositories was read. */
   queue: BacklogTask[];
@@ -59,6 +68,11 @@ export class BacklogScheduler implements OnModuleDestroy {
   private readonly work = backgroundWork.owner('BacklogScheduler');
   /** The backlog that got the last place, so the next place goes to the backlog after it. */
   private lastServed: number | null = null;
+  private readonly registered: RegisteredPass;
+  private get repositories(): PassRepositories {
+    return { backlogs: this.backlogs, documents: this.documents };
+  }
+
   private readonly listeners = new Set<() => void | Promise<void>>();
 
   constructor(
@@ -78,7 +92,11 @@ export class BacklogScheduler implements OnModuleDestroy {
     private readonly epicFiles: EpicFiles,
     private readonly health: BacklogPassHealth,
     private readonly checksReports: ChecksReportPass,
-  ) {}
+    private readonly documents: DocumentRepository,
+  ) {
+    // tick() recorded and logged a failure of the pass.
+    this.registered = passRegister.register({ name: 'backlog pass', run: () => this.tick().catch(() => undefined) });
+  }
 
   /** Calls `listener` at the end of each events pass, before tasks are chosen. Returns the way to stop. */
   afterEvents(listener: () => void | Promise<void>): () => void {
@@ -93,8 +111,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     this.timer = markedInterval(
       'backlog pass',
       () => {
-        // tick() recorded and logged the failure.
-        this.tick().catch(() => undefined);
+        void this.registered.run();
       },
       this.config.env.RECONCILE_MS,
     );
@@ -103,6 +120,7 @@ export class BacklogScheduler implements OnModuleDestroy {
   /** Stops the timer and waits for the pass that runs, so nothing reads the database after it closes. */
   async onModuleDestroy(): Promise<void> {
     this.stop();
+    this.registered.forget();
     await this.work.settled();
   }
 
@@ -134,21 +152,23 @@ export class BacklogScheduler implements OnModuleDestroy {
   }
 
   private async run(): Promise<void> {
-    const backlogs = await this.backlogs.listBacklogs();
-    if (backlogs.length === 0) return;
-    await this.oneActive.run(backlogs);
-    await this.taskRun.endSkipped();
+    const start = await PassState.read(this.repositories);
+    if (start.backlogs().length === 0) return;
+    await this.oneActive.run(start);
+    await this.taskRun.endSkipped(start);
     const mains = new Map<string, MainReading>();
-    await this.merge.run(backlogs, mains);
-    await this.events.observe(backlogs, mains);
-    await this.checksReports.run(backlogs);
-    await this.epicFiles.run(backlogs);
-    await this.personBlocks.run(backlogs);
-    await this.epicMoves.run(backlogs, mains);
-    await this.mainWake.run(backlogs, mains);
+    await this.merge.run(start, mains);
+    await this.events.observe(start, mains);
+    await this.checksReports.run(start.backlogs());
+    await this.epicFiles.run(start);
+    await this.personBlocks.run(start);
+    await this.epicMoves.run(start, mains);
+    // What the merges and the moves changed is read again, only for the backlogs they changed.
+    const state = await start.reread(this.repositories);
+    await this.mainWake.run(state, mains);
     await this.notify();
-    const passes: BacklogPass[] = [];
-    for (const backlog of backlogs) passes.push(await this.read(backlog));
+    const unread = await this.unhandledMerged(state);
+    const passes = state.backlogs().map((backlog) => this.read(backlog, state, unread.get(backlog.id as number)));
     const open = passes.filter((pass) => !pass.paused);
     for (const pass of open) {
       pass.queue = candidates(pass.tasks);
@@ -167,10 +187,12 @@ export class BacklogScheduler implements OnModuleDestroy {
     this.lastServed = last;
     const taken = [...chosen.values()].reduce((sum, tasks) => sum + tasks.length, 0);
     for (const pass of open) {
+      const mine = chosen.get(pass.id) ?? [];
+      const notes = this.notesOf(pass, mine, held + taken);
+      if (notes.length === 0 && mine.length === 0) continue;
       // The pass read this backlog before its merges and moves: a pause since then starts nothing and says nothing.
       if (!(await this.backlogs.isOpen(pass.id))) continue;
-      const mine = chosen.get(pass.id) ?? [];
-      await this.say(pass, mine, held + taken);
+      await this.update(pass, notes);
       for (const task of mine) await this.start(pass, task, mains);
     }
   }
@@ -186,44 +208,94 @@ export class BacklogScheduler implements OnModuleDestroy {
     }
   }
 
+  /** The slugs of the merged tasks no finished planner turn has handled, by backlog: the pass reads no merged task of its own, the events say which are left. */
+  private unhandledMerged(state: PassState): Promise<Map<number, string[]>> {
+    return this.chat.unhandledMergedSlugsOf(state.backlogs().map((backlog) => backlog.id as number));
+  }
+
   /** The backlog's tasks as their runs show them. */
-  private async read(backlog: { id?: number; owner: string; paused: boolean }): Promise<BacklogPass> {
+  private read(
+    backlog: { id?: number; name: string; owner: string; paused: boolean },
+    state: PassState,
+    unread: readonly string[] = [],
+  ): BacklogPass {
     const id = backlog.id as number;
-    const [{ tasks: stored, runs }, milestones] = [
-      await this.backlogs.taskRuns(id),
-      await this.backlogs.milestones(id),
-    ];
-    const active = new Set(milestones.filter((milestone) => milestone.status === 'active').map((m) => m.id as number));
+    const stored = state.tasksOf(id);
+    const runs = state.runsOf(id);
+    const active = new Set(
+      state
+        .milestonesOf(id)
+        .filter((milestone) => milestone.status === 'active')
+        .map((m) => m.id as number),
+    );
     const facts = new Map<string, TaskRunState>();
     // A merged or skipped task keeps its stored status, so its run is not read for its state.
     for (const record of stored.filter((task) => !settled(task))) {
-      const run = record.runKey === null ? undefined : runs.get(record.runKey);
+      const run = record.runKey === null ? undefined : runs.runOf(record.runKey);
       if (run) facts.set(record.runKey as string, taskRunState(run));
     }
-    const unread = stored.some((record) => record.status === 'merged') ? await this.chat.unhandledMergedSlugs(id) : [];
     const tasks = backlogTasks(stored, active, facts, new Set(unread));
     const records = new Map(stored.map((record) => [record.slug, record]));
-    const pass: BacklogPass = {
+    const rows = new Map(state.rowsOf(id).map((row) => [row.taskId as string, row]));
+    const milestoneNumbers = new Map(
+      state.milestonesOf(id).map((milestone) => [milestone.id as number, milestone.number]),
+    );
+    return {
       id,
+      name: backlog.name,
       owner: backlog.owner,
       paused: backlog.paused,
       records,
+      rows,
+      milestoneNumbers,
       tasks,
       queue: [],
     };
-    return pass;
   }
 
-  /** Stores what changed on a task. */
-  private async update(pass: BacklogPass, slug: string, patch: Partial<BacklogTaskRecord>): Promise<void> {
-    const record = pass.records.get(slug) as BacklogTaskRecord;
-    if (!Object.entries(patch).some(([field, value]) => record[field as keyof BacklogTaskRecord] !== value)) return;
-    pass.records.set(slug, await this.backlogs.saveTask({ ...record, ...patch }));
+  /**
+   * Stores the notes of a backlog's tasks, each as the one conditional write of `BacklogWriters.writeNote` over the run
+   * row the pass holds, all in one transaction. A write changes only the note, and only while the row is still as the
+   * pass read it: a skip, an edit, a start or a note another writer wrote since then wins, and the note is tried again
+   * by the next pass. The pass reads no task, backlog or milestone again for it.
+   */
+  private async update(
+    pass: BacklogPass,
+    notes: [string, string][],
+    rows: ReadonlyMap<string, RunEntity> = pass.rows,
+  ): Promise<void> {
+    const written = await this.backlogs.transaction(async (writers) => {
+      const done: [string, string][] = [];
+      for (const [slug, note] of notes) {
+        const row = rows.get(slug);
+        const milestone = (row?.milestoneId && pass.milestoneNumbers.get(row.milestoneId)) || null;
+        if (row && (await writers.writeNote(row, note, { backlog: pass.name, milestone }))) done.push([slug, note]);
+      }
+      return done;
+    });
+    for (const [slug, note] of written)
+      pass.records.set(slug, { ...(pass.records.get(slug) as BacklogTaskRecord), note });
   }
 
-  /** What each planned task of the backlog waits for, written as its run's wait. A ready task that took no place waits for one. */
-  private async say(pass: BacklogPass, chosen: BacklogTask[], held: number): Promise<void> {
+  /**
+   * Writes the note of a start that did not arrive. The start may have changed the run, so its row is read as the start
+   * left it, once for this failed start, and the note is written over it, planned or not, while the task has the
+   * revision the pass read.
+   */
+  private async noteFailedStart(pass: BacklogPass, slug: string, note: string): Promise<void> {
+    const fresh = await this.backlogs.taskRun(pass.id, slug);
+    if (fresh && fresh.run.taskRevision === pass.records.get(slug)?.revision) {
+      await this.update(pass, [[slug, note]], new Map([[slug, fresh.run]]));
+    }
+  }
+
+  /**
+   * What each planned task of the backlog waits for, as the note its run's wait shows, for the notes that changed. A
+   * ready task that took no place waits for one.
+   */
+  private notesOf(pass: BacklogPass, chosen: BacklogTask[], held: number): [string, string][] {
     const taken = new Set(chosen.map((task) => task.id));
+    const notes: [string, string][] = [];
     for (const task of pass.tasks) {
       if (task.runKey !== null) continue;
       const note =
@@ -233,8 +305,9 @@ export class BacklogScheduler implements OnModuleDestroy {
             startWait(task, pass.tasks) ??
             (taken.has(task.id) ? '' : placeWait(held)))
           : '';
-      await this.update(pass, task.id, { note });
+      if ((pass.records.get(task.id) as BacklogTaskRecord).note !== note) notes.push([task.id, note]);
     }
+    return notes;
   }
 
   /**
@@ -246,6 +319,7 @@ export class BacklogScheduler implements OnModuleDestroy {
     try {
       await this.port.start({
         key: record.key,
+        revision: record.revision ?? 0,
         title: record.title,
         prompt: record.description,
         projects: record.repositories,
@@ -259,7 +333,7 @@ export class BacklogScheduler implements OnModuleDestroy {
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      await this.update(pass, task.id, { note: `could not start: ${reason}; next try on the next tick` });
+      await this.noteFailedStart(pass, task.id, `could not start: ${reason}; next try on the next tick`);
     }
   }
 }

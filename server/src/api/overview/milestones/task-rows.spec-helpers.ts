@@ -41,6 +41,9 @@ export function taskRow(id: number, kind: Kind, extra: Partial<StatsTaskRow> = {
     position: id,
     dependsRefs: '[]',
     dependencySlugs: null,
+    ownerSince: null,
+    agentCalls: null,
+    eta: null,
     taskState: STATE[kind],
     ...extra,
   };

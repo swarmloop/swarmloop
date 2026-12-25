@@ -2,15 +2,21 @@ import { agentFor } from '../../config/agents/agents';
 import type { StoredAgents } from '../../contract/api';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, FindOptionsWhere, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { randomUUID } from 'crypto';
 import { Clock } from '../../core/clock';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { adoptRow, changedColumns, readValue } from './run-read';
-import { claimedColumns, mergedRunSql, OPEN_ITEM_COLUMNS, stampEndedAt, stampWaitSince } from '../run-state';
-import { rows } from '../database/raw-query';
+import {
+  claimedColumns,
+  inStatusChange,
+  OPEN_ITEM_COLUMNS,
+  STATE_READ_COLUMNS,
+  stampEndedAt,
+  stampWaitSince,
+} from '../run-state';
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
 import { keepRequirementsOf, releaseRun, type ReleaseChange } from './run-release';
 import { claimedRow, waitingRow } from './run-new-rows';
@@ -20,14 +26,10 @@ import { RunRecords } from './run-records';
 import { RunRemoval } from './run-removal';
 import { transaction } from '../database/transaction';
 import { touchBacklog } from '../backlog/rows/change-times';
+import { moveSettledCount } from '../kept-figures/units/settled-counts';
 import { pidAlive } from '../database/pid-alive';
-import { childLines, children } from './subtasks/children';
-import type { SubtaskLine } from './subtasks/line';
-import { subtaskFingerprint } from './subtasks/fingerprint';
 import { SubtaskOrders } from './subtasks/subtask-orders';
-import { listDoneEpicsWithOpenSubtasks } from './subtasks/open-epics';
-import { listedRuns, type ListedRun } from './reads/listed-runs';
-import { listByKeys, listRuns, taskStateRows, type TaskStateChipRow } from './reads/run-lists';
+import { RunReads } from './reads/run-reads';
 import { LiveHub } from '../../live/live.hub';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { isUniqueViolation, isWriteConflict, uniqueConstraintOf } from '../database/driver-errors';
@@ -44,6 +46,18 @@ const LOST = Symbol('lost');
 /** The try found the run's backlog paused: it wrote nothing. */
 const REFUSED = Symbol('refused');
 
+/** The run as a try stored it, whether anything changed, and the columns it wrote, the state the open items gave included. */
+interface StoredChange {
+  run: RunEntity;
+  changed: boolean;
+  columns: string[];
+}
+
+/** Whether a write of these columns changes the run's status or its stored state: such a write is a status change. */
+function changesStatus(columns: readonly string[]): boolean {
+  return columns.some((column) => column === 'status' || (STATE_READ_COLUMNS as readonly string[]).includes(column));
+}
+
 /** Whether the run's backlog lets it change: a run with no backlog does, a backlog that is gone does not pause it. */
 async function backlogOpen(manager: EntityManager, run: RunEntity): Promise<boolean> {
   if (run.backlogId === null) return true;
@@ -51,21 +65,33 @@ async function backlogOpen(manager: EntityManager, run: RunEntity): Promise<bool
   return !backlog?.paused;
 }
 
+/**
+ * Whether a backlog's run may be taken now: its backlog is not paused and its task was not skipped or merged since the
+ * start read it, nor changed since (when a revision is given), and the run has not ended. A run with no backlog may.
+ */
+async function startable(manager: EntityManager, run: RunEntity, revision?: number): Promise<boolean> {
+  if (run.backlogId === null) return true;
+  const settledTask = run.taskStatus === 'skipped' || run.taskStatus === 'merged';
+  const changed = revision !== undefined && run.taskRevision !== revision;
+  return !settledTask && !changed && run.status !== 'done' && (await backlogOpen(manager, run));
+}
+
 @Injectable()
-export class RunRepository {
+export class RunRepository extends RunReads {
   private readonly changes = new KeyedQueue({ owner: 'RunRepository.changes' });
   private readonly records: RunRecords;
 
   constructor(
     private readonly config: AppConfig,
     private readonly clock: Clock,
-    @InjectRepository(RunEntity) private readonly runs: Repository<RunEntity>,
-    @InjectDataSource() private readonly dataSource: DataSource,
+    @InjectRepository(RunEntity) runs: Repository<RunEntity>,
+    @InjectDataSource() dataSource: DataSource,
     private readonly openItems: RunOpenItems,
-    private readonly subtaskOrders: SubtaskOrders,
+    subtaskOrders: SubtaskOrders,
     private readonly removal: RunRemoval,
     @Optional() private readonly live?: LiveHub,
   ) {
+    super(runs, dataSource, subtaskOrders);
     this.records = new RunRecords(
       runs,
       (key, apply) => this.changes.run(key, () => this.write(key, apply, true)),
@@ -77,51 +103,6 @@ export class RunRepository {
   /** The queued writes end before the database closes, and a later write is refused. */
   async onModuleDestroy(): Promise<void> {
     await this.changes.close();
-  }
-
-  async findRun(key: string): Promise<RunEntity | null> {
-    return this.runs.findOne({ where: { key } });
-  }
-
-  async findById(id: number): Promise<RunEntity | null> {
-    return this.runs.findOne({ where: { id } });
-  }
-
-  /** The subtask lines of each of the epics, read in one statement, in the task order of each epic's `subtasks` document. */
-  async children(epicIds: readonly number[]): Promise<Map<number, SubtaskLine[]>> {
-    return children(this.runs, this.subtaskOrders, epicIds);
-  }
-
-  /** The subtask lines of one epic, in the task order of its `subtasks` document. */
-  async childLines(epic: Pick<RunEntity, 'id'>): Promise<SubtaskLine[]> {
-    return childLines(this.runs, this.subtaskOrders, epic);
-  }
-
-  /** The whole rows of one epic's subtasks, in the order of `childLines`: the lines first, then each row by its key. */
-  async childRuns(epic: Pick<RunEntity, 'id'>): Promise<RunEntity[]> {
-    const lines = await this.childLines(epic);
-    const rows = new Map((await this.listByKeys(lines.map((line) => line.key))).map((row) => [row.key, row]));
-    return lines.flatMap((line) => rows.get(line.key) ?? []);
-  }
-
-  /** The rows of one epic's subtasks without their briefs, in the order of `childLines`. */
-  async listedChildRuns(epic: Pick<RunEntity, 'id'>): Promise<ListedRun[]> {
-    const lines = await this.childLines(epic);
-    if (lines.length === 0) {
-      return [];
-    }
-    const rows = new Map((await this.listedRuns({ key: In(lines.map((line) => line.key)) })).map((row) => [row.key, row]));
-    return lines.flatMap((line) => rows.get(line.key) ?? []);
-  }
-
-  /** The runs with these ids, in the order of `ids`, with only what a task chip shows, in one statement. */
-  async taskStateRows(ids: readonly number[]): Promise<TaskStateChipRow[]> {
-    return taskStateRows(this.runs, ids);
-  }
-
-  /** The key, revision and state of every subtask of a run: what a pass of the parent sees. */
-  async subtaskFingerprint(parent: RunEntity): Promise<string> {
-    return subtaskFingerprint(this.runs, this.subtaskOrders, parent);
   }
 
   /** Stores the fingerprint without a run change: no revision, no update time, no notice. */
@@ -150,12 +131,15 @@ export class RunRepository {
   }
 
   /**
-   * `change` for a run of a backlog: the same write, except that a paused backlog changes nothing. The paused flag is
-   * read in the transaction that reads the run, so a pause that lands before the write is always seen, and one that
-   * lands later waits for it. Returns null, with nothing written, when the backlog is paused.
+   * `change` for a run of a backlog: the same write, except that a paused backlog, a skipped or merged task, an
+   * ended run and, when `revision` is given, a task whose revision moved since it was read change nothing. These are
+   * read in the transaction that reads the run, so a pause or a skip that lands before the write is always seen, and
+   * one that lands later waits for it. Returns null, with nothing written, then.
    */
-  changeUnlessBacklogPaused(key: string, apply: (run: RunEntity) => void): Promise<RunEntity | null> {
-    return this.changes.run(key, () => this.write(key, apply, false, backlogOpen));
+  changeUnlessBacklogPaused(key: string, apply: (run: RunEntity) => void, revision?: number): Promise<RunEntity | null> {
+    return this.changes.run(key, () =>
+      this.write(key, apply, false, (manager, run) => startable(manager, run, revision)),
+    );
   }
 
   /**
@@ -178,7 +162,7 @@ export class RunRepository {
       });
       if (done === LOST) continue;
       if (done === REFUSED) return null;
-      if (done?.changed && !quiet) this.live?.changed({ kind: 'run', key, columns: seen.columns });
+      if (done?.changed && !quiet) this.notify(key, seen.columns, done.run);
       return done?.run ?? null;
     }
     throw new SwarmloopError(
@@ -192,7 +176,7 @@ export class RunRepository {
     quiet: boolean,
     seen: { columns: string[] },
     admit?: (manager: EntityManager, run: RunEntity) => Promise<boolean>,
-  ): Promise<{ run: RunEntity; changed: boolean } | typeof LOST | typeof REFUSED | null> {
+  ): Promise<StoredChange | typeof LOST | typeof REFUSED | null> {
     return transaction(this.dataSource, async (manager) => {
       const gone = () => new SwarmloopError(`${key}: the run is gone; nothing was written`);
       const runs = manager.getRepository(RunEntity);
@@ -207,26 +191,44 @@ export class RunRepository {
       stampEndedAt(run, this.clock.iso());
       const changed = changedColumns(run);
       seen.columns = Object.keys(changed);
-      const updatedAt = this.clock.iso();
-      const extra = quiet ? {} : { updatedAt };
-      if (seen.columns.length > 0) {
-        if (!(await conditionalRunUpdate(manager, run, changed, (column) => readValue(run, column), extra))) {
-          return LOST;
-        }
-        if (!quiet) await touchBacklog(manager, run.backlogId, updatedAt);
-      }
-      const held = await this.openItems.hold(manager, { id: run.id });
-      if (seen.columns.length === 0 && !held) return { run, changed: false };
-      // The state the open items give is written in the same transaction: it is part of what changed.
-      if (held) seen.columns = [...new Set([...seen.columns, ...OPEN_ITEM_COLUMNS])];
-      const stored = await runs.findOneBy({ id: run.id });
-      if (!stored) {
-        if (quiet) return null;
-        throw gone();
-      }
-      adoptRow(run, stored);
-      return { run, changed: true };
+      const store = () => this.store(manager, run, changed, quiet, seen.columns, gone);
+      const stored = await (changesStatus(seen.columns) ? inStatusChange(key, store) : store());
+      if (stored !== LOST && stored !== null) seen.columns = stored.columns;
+      return stored;
     });
+  }
+
+  /**
+   * The conditional update of the changed columns, the state the open items give and the stored row, in the transaction
+   * that read the run. LOST when the update lost to another writer.
+   */
+  private async store(
+    manager: EntityManager,
+    run: RunEntity,
+    changed: Partial<RunEntity>,
+    quiet: boolean,
+    columns: string[],
+    gone: () => Error,
+  ): Promise<StoredChange | typeof LOST | null> {
+    const updatedAt = this.clock.iso();
+    const extra = quiet ? {} : { updatedAt };
+    if (columns.length > 0) {
+      if (!(await conditionalRunUpdate(manager, run, changed, (column) => readValue(run, column), extra))) {
+        return LOST;
+      }
+      if (!quiet) await touchBacklog(manager, run.backlogId, updatedAt);
+    }
+    const held = await this.openItems.hold(manager, { id: run.id });
+    if (columns.length === 0 && !held) return { run, changed: false, columns };
+    // The state the open items give is written in the same transaction: it is part of what changed.
+    const all = held ? [...new Set([...columns, ...OPEN_ITEM_COLUMNS])] : columns;
+    const stored = await manager.getRepository(RunEntity).findOneBy({ id: run.id });
+    if (!stored) {
+      if (quiet) return null;
+      throw gone();
+    }
+    adoptRow(run, stored);
+    return { run, changed: true, columns: all };
   }
 
   /** Sets or clears the failure of the run's last pass in a single statement, without a state change. */
@@ -237,10 +239,6 @@ export class RunRepository {
   /** Stores the title in a single statement and tells the dashboard. */
   recordTitle(run: RunEntity, title: string): Promise<void> {
     return this.records.recordTitle(run, title);
-  }
-
-  async findSubtask(parent: RunEntity, taskId: string): Promise<RunEntity | null> {
-    return this.runs.findOne({ where: { parentRunId: parent.id, taskId } });
   }
 
   /** Depth is one: a subtask never splits into subtasks of its own. */
@@ -300,26 +298,28 @@ export class RunRepository {
         updatedAt: now,
         revision: () => 'revision + 1',
       };
-      const claimed = await transaction(this.dataSource, async (manager) => {
-        const before = await lockOutcome(manager, existing.id);
-        const result = await manager
-          .getRepository(RunEntity)
-          .createQueryBuilder()
-          .update()
-          .set(columns)
-          .where('key = :key AND revision = :revision', { key, revision: existing.revision })
-          .execute();
-        if (result.affected) {
-          await touchBacklog(manager, existing.backlogId, now);
-          if (before) await addOutcomeChange(manager, existing.id, before);
-        }
-        return result;
-      });
+      const claimed = await inStatusChange(key, () =>
+        transaction(this.dataSource, async (manager) => {
+          const before = await lockOutcome(manager, existing.id);
+          const result = await manager
+            .getRepository(RunEntity)
+            .createQueryBuilder()
+            .update()
+            .set(columns)
+            .where('key = :key AND revision = :revision', { key, revision: existing.revision })
+            .execute();
+          if (result.affected) {
+            await touchBacklog(manager, existing.backlogId, now);
+            if (before) await addOutcomeChange(manager, existing.id, before);
+          }
+          return result;
+        }),
+      );
       if (claimed.affected) {
         // Only the winner touches the live spend; a loser must not disturb the run it lost to.
         this.live?.clearSpend(key);
         const claimedRun = await this.runs.findOneByOrFail({ key });
-        this.notify(key, Object.keys(columns));
+        this.notify(key, Object.keys(columns), claimedRun);
         return claimedRun;
       }
     }
@@ -336,18 +336,9 @@ export class RunRepository {
       runs: this.runs,
       clock: this.clock,
       openItems: this.openItems,
-      notify: (key: string, columns: readonly string[]) => this.notify(key, columns),
+      notify: (key: string, columns: readonly string[], row: RunEntity) => this.notify(key, columns, row),
     };
     return releaseRun(deps, run, change);
-  }
-
-  /** The ids of the merged runs that have no requirements stored, oldest first. */
-  async mergedWithoutRequirements(): Promise<number[]> {
-    const found = await rows<{ id: number }>(
-      this.dataSource,
-      `SELECT r.id AS id FROM runs r WHERE ${mergedRunSql('r')} AND r.requirements_total IS NULL ORDER BY r.id`,
-    );
-    return found.map(({ id }) => id);
   }
 
   /** Stores the requirements of a merged run that has none and adds them to its kept figures; false when it has them. */
@@ -371,6 +362,7 @@ export class RunRepository {
   async insertRun(run: RunEntity): Promise<RunEntity> {
     await transaction(this.dataSource, async (manager) => {
       await manager.getRepository(RunEntity).save(run);
+      await moveSettledCount(manager, null, run);
       await touchBacklog(manager, run.backlogId, run.updatedAt);
     });
     adoptRow(run, await this.runs.findOneByOrFail({ id: run.id }));
@@ -378,9 +370,12 @@ export class RunRepository {
     return run;
   }
 
-  /** Tells the dashboard about a write that bypassed `change`; unless the writer names its columns, any column may have changed. */
-  notify(key: string, columns: readonly string[] = this.allColumns()): void {
-    this.live?.changed({ kind: 'run', key, columns });
+  /**
+   * Tells the dashboard about a write that bypassed `change`; unless the writer names its columns, any column may have
+   * changed. A writer that holds the row it stored gives it, as it is now, so what hears the change reads it no more.
+   */
+  notify(key: string, columns: readonly string[] = this.allColumns(), row?: RunEntity): void {
+    this.live?.changed({ kind: 'run', key, columns, ...(row ? { row: { ...row } } : {}) });
   }
 
   private allColumns(): string[] {
@@ -403,26 +398,6 @@ export class RunRepository {
   /** A run that comes back to work has files again, so its next retention clean is due. */
   clearWorkspaceRemoved(key: string): Promise<void> {
     return this.records.clearWorkspaceRemoved(key);
-  }
-
-  /** The runs that match `where`, newest first; an array of filters matches a run that fits any of them. */
-  async listRuns(where?: FindOptionsWhere<RunEntity> | FindOptionsWhere<RunEntity>[]): Promise<RunEntity[]> {
-    return listRuns(this.runs, where);
-  }
-
-  /** The runs that match `where`, newest first, with the head of the prompt and not the prompt: what a list shows. */
-  async listedRuns(where?: FindOptionsWhere<RunEntity> | FindOptionsWhere<RunEntity>[]): Promise<ListedRun[]> {
-    return listedRuns(this.runs, where);
-  }
-
-  /** The runs with these keys, newest first within each chunk of keys. */
-  async listByKeys(keys: readonly string[]): Promise<RunEntity[]> {
-    return listByKeys(this.runs, keys);
-  }
-
-  /** The merged or closed epics that still have a subtask to close: one not done, or one done whose workspace is not freed. Newest first. */
-  async listDoneEpicsWithOpenSubtasks(): Promise<RunEntity[]> {
-    return listDoneEpicsWithOpenSubtasks(this.runs);
   }
 
   /** Drop this run's rows and the files swarmloop stored for it. The worktrees, agent state and /tmp folders go through RunFolders. */

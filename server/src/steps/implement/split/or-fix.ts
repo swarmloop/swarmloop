@@ -1,12 +1,17 @@
 import { settled, withStatuses, isEpic } from '../../../contract/steps/subtask';
-import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { InputReader } from '../../contract/input-reader';
 import { openQuestions } from '../../shared/questions/answers';
 import type { SubtaskOps } from '../../shared/subtasks/subtask-ops';
-import { latestReturnedNotes } from '../../shared/visits/handoff';
-import { gapOf, gapTaken } from '../returns/review-gaps';
+import { latestReturnedNotes, type ReturnedNotesReads } from '../../shared/visits/handoff';
+import { gapOf, gapTaken, type GapReads } from '../returns/review-gaps';
+
+/** The document reads the routing makes, so a caller may answer them from documents it already holds. */
+type RoutingReads = GapReads & ReturnedNotesReads;
+
+/** The input read the routing makes, so a caller may answer it from inputs it already holds. */
+type RoutingInputs = Pick<InputReader, 'reread'>;
 
 /**
  * Who runs the implement of a run now: the `agent` (an unsplit run; a split run with a parked conflict of its own
@@ -15,8 +20,8 @@ import { gapOf, gapTaken } from '../returns/review-gaps';
  * pass, which is the server's own work over the subtasks and launches no agent.
  */
 export async function implementRunner(
-  reader: InputReader,
-  documents: DocumentRepository,
+  reader: RoutingInputs,
+  documents: RoutingReads,
   subtasks: Pick<SubtaskOps, 'settledAt'>,
   run: RunEntity | null,
 ): Promise<'agent' | 'split'> {

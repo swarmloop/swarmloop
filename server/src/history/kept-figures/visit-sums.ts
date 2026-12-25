@@ -1,9 +1,8 @@
 import type { EntityManager } from 'typeorm';
 import { rows, write } from '../database/raw-query';
 import { addActiveVisit, EMPTY_ACTIVE_PARTS, toDurationParts } from '../runs/reads/active-duration';
-import type { ActiveParts } from '../runs/reads/active-duration';
-import type { StepStatEntity } from '../entities';
-import { addToParent, addToQuarter, addToTotals, agentWorkOf, limitKey, runScope } from './figure-writes';
+import type { RunEntity, StepStatEntity } from '../entities';
+import { addToParent, addToQuarter, addToTotals, agentWorkOf, limitKey, scopeOfRow } from './figure-writes';
 
 /** The step rows a function works on: these ids, or every row. */
 type VisitScope = number[] | 'all';
@@ -50,6 +49,9 @@ export async function writeVisitSums(manager: EntityManager, scope: VisitScope):
   );
 }
 
+/** The columns of a run row that the figures of its visit are worked out from. */
+export type HeldRun = Pick<RunEntity, 'id' | 'activeParts' | 'parentRunId' | 'backlogId' | 'milestoneId' | 'runtime'>;
+
 /**
  * Adds what a stored visit adds to the kept figures, in the visit's transaction and without reading the run's other
  * step rows: its time to the run's active time by the incremental rule, its time to the run's checks time for a checks
@@ -57,23 +59,36 @@ export async function writeVisitSums(manager: EntityManager, scope: VisitScope):
  * the epic and to the scope totals, and its money, tokens, agent time and limit to the quarter row of its finish.
  * A limited launch is a visit and a limit, but no agent visit, whatever it named or spent.
  * Money and tokens reach the scope totals only through the call writer. The row holds the sums of its calls.
+ * `held` is the run row as the visit's transaction holds it; without it the run is read.
+ * The same write raises the run's peaks to the visit's, and gives back the run row it wrote.
  */
-export async function keepVisitFigures(manager: EntityManager, stat: StepStatEntity): Promise<void> {
-  const [run] = await rows<{ activeParts: ActiveParts | null; parentRunId: number | null; runtime: string }>(
-    manager,
-    `SELECT active_parts AS "activeParts", parent_run_id AS "parentRunId", runtime FROM runs WHERE id = :runId`,
-    { runId: stat.runId },
-  );
+export async function keepVisitFigures(
+  manager: EntityManager,
+  stat: StepStatEntity,
+  held?: HeldRun,
+): Promise<Record<string, unknown>> {
+  const run =
+    held ??
+    (
+      await rows<HeldRun>(
+        manager,
+        `SELECT id, active_parts AS "activeParts", parent_run_id AS "parentRunId", backlog_id AS "backlogId",
+           milestone_id AS "milestoneId", runtime FROM runs WHERE id = :runId`,
+        { runId: stat.runId },
+      )
+    )[0];
   const runtime = stat.runtime || run.runtime;
   const [part] = toDurationParts([stat], new Map([[stat.id, stat.reportMs]]));
   const { addedMs, parts } = addActiveVisit(run.activeParts ?? EMPTY_ACTIVE_PARTS, part);
-  await write(
+  const [written] = await rows(
     manager,
     `UPDATE runs SET active_ms = active_ms + :addedMs, active_parts = CAST(:parts AS jsonb),
        checks_ms = checks_ms + :checksMs, ci_ms = ci_ms + :ciMs,
        shell_edits = shell_edits + :shellEdits,
-       runtimes = CASE WHEN runtimes @> CAST(:ran AS jsonb) THEN runtimes ELSE runtimes || CAST(:ran AS jsonb) END
-     WHERE id = :runId`,
+       runtimes = CASE WHEN runtimes @> CAST(:ran AS jsonb) THEN runtimes ELSE runtimes || CAST(:ran AS jsonb) END,
+       cpu_peak = CASE WHEN cpu_peak > :cpuPeak THEN cpu_peak ELSE :cpuPeak END,
+       mem_peak = CASE WHEN mem_peak > :memPeak THEN mem_peak ELSE :memPeak END
+     WHERE id = :runId RETURNING *`,
     {
       addedMs,
       parts: JSON.stringify(parts),
@@ -81,13 +96,15 @@ export async function keepVisitFigures(manager: EntityManager, stat: StepStatEnt
       ciMs: stat.step === 'pipeline' ? stat.durationMs : 0,
       shellEdits: stat.shellEdits,
       ran: JSON.stringify([runtime]),
+      cpuPeak: stat.cpuPeak,
+      memPeak: stat.memPeak,
       runId: stat.runId,
     },
   );
   if (run.parentRunId !== null) {
     await addToParent(manager, run.parentRunId, { usd: 0, tokens: 0, returns: 0, activeMs: addedMs });
   }
-  const scope = await runScope(manager, stat.runId);
+  const scope = await scopeOfRow(manager, run);
   await addToTotals(manager, scope.scopes, { activeMs: addedMs });
   await addToQuarter(
     manager,
@@ -111,4 +128,5 @@ export async function keepVisitFigures(manager: EntityManager, stat: StepStatEnt
       limits: { [limitKey(stat.status, stat.killReason)]: 1 },
     },
   );
+  return written;
 }

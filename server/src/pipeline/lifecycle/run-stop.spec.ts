@@ -15,7 +15,7 @@ import type { VisitDraft } from '../../history/visits/visit';
 import { SandboxService } from '../../sandbox/sandbox.service';
 import { AgentLauncher } from '../../steps/shared/agent-start/agent-launcher';
 import { StepStopped } from '../../agent/run/step-stopped';
-import { RunDriver } from './run-driver';
+import { RunDriver } from './driving/run-driver';
 import { RunLifecycle } from './run-lifecycle';
 
 interface FakeContainer {

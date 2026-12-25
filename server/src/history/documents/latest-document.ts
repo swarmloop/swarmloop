@@ -1,4 +1,3 @@
-import { In } from 'typeorm';
 import type { Repository } from 'typeorm';
 import type { DocumentEntity } from '../entities';
 
@@ -8,25 +7,24 @@ export function latest(documents: Pick<DocumentEntity, 'kind' | 'body'>[], kind:
   return found?.body ?? null;
 }
 
-/** The newest document of each of `kinds` for each of the runs, oldest first, in two reads whatever the number of runs. */
+/** The newest document of each of `kinds` for each of the runs, oldest first, in one statement whatever the number of runs. */
 export async function latestDocumentsOf(
   documents: Repository<DocumentEntity>,
-  runIds: number[],
+  runIds: readonly number[],
   kinds: readonly string[],
 ): Promise<DocumentEntity[]> {
   if (runIds.length === 0 || kinds.length === 0) {
     return [];
   }
-  const newest: { id: number }[] = await documents
+  return documents
     .createQueryBuilder('document')
-    .select('MAX(document.id)', 'id')
-    .where('document.runId IN (:...runIds) AND document.kind IN (:...kinds)', { runIds, kinds })
-    .groupBy('document.runId')
-    .addGroupBy('document.kind')
-    .getRawMany();
-  return newest.length === 0
-    ? []
-    : documents.find({ where: { id: In(newest.map(({ id }) => Number(id))) }, order: { id: 'ASC' } });
+    .where(
+      `document.id IN (SELECT MAX(document.id) FROM documents document
+         WHERE document.run_id IN (:...runIds) AND document.kind IN (:...kinds) GROUP BY document.run_id, document.kind)`,
+      { runIds: [...runIds], kinds: [...kinds] },
+    )
+    .orderBy('document.id', 'ASC')
+    .getMany();
 }
 
 /** The newest document of `kind` of every run that has one, only when its body is not blank: a cleared document is not returned. */

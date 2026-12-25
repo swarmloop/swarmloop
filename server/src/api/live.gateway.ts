@@ -32,6 +32,7 @@ import { RunListRows } from './run-queries/run-list/rows';
 import type { OverviewRange, RunsView } from '../contract/api';
 import { Clock } from '../core/clock';
 import { backgroundWork } from '../core/runtime/background-work';
+import { inOperation } from '../core/runtime/operation';
 import { LiveBatches } from '../live/batches';
 import type { StepEventChange } from '../live/change';
 import { LiveHub } from '../live/live.hub';
@@ -164,7 +165,7 @@ export class LiveGateway
     const data = (client.data ?? {}) as { login?: unknown };
     const login = typeof data.login === 'string' ? data.login : null;
     this.watches.connect({ id: client.id, login, emit: (event, payload) => void loose.emit(event, payload) });
-    return this.work.track(this.sendFirst(client));
+    return this.work.track(inOperation({ kind: 'live', name: 'live connect' }, () => this.sendFirst(client)));
   }
 
   private async sendFirst(client: Socket<ClientToServerEvents, ServerToClientEvents>): Promise<void> {
@@ -197,7 +198,7 @@ export class LiveGateway
    */
   private async acknowledge(name: string, read: () => Promise<boolean>): Promise<WatchAck> {
     try {
-      return { answered: await read() };
+      return { answered: await inOperation({ kind: 'live', name: `live ${name}` }, read) };
     } catch (error) {
       this.logger.error(error instanceof Error ? error.message : `${name} failed`);
       return { answered: false };

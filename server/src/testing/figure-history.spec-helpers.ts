@@ -41,7 +41,7 @@ async function addMergedTasks(app: TestApp, scenario: Scenario, count: number): 
 }
 
 /** The quarter rows of one past day, written in the caller's transaction as the writers of a visit and a merge write them. */
-async function addDay(scenario: Scenario, manager: EntityManager, day: string): Promise<void> {
+export async function addDay(scenario: Scenario, manager: EntityManager, day: string): Promise<void> {
   const split = {
     ...NO_SPLIT,
     backlogId: scenario.backlogId,

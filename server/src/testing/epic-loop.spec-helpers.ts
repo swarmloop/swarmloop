@@ -9,7 +9,7 @@ import { DocumentRepository } from '../history/documents/document.repository';
 import { writeRunState } from '../history/run-state';
 import { RunRepository } from '../history/runs/run.repository';
 import { PipelineService } from '../pipeline/pipeline.service';
-import { installScripts } from '../pipeline/lifecycle/run-driver.spec-helpers';
+import { installScripts } from '../pipeline/lifecycle/driving/run-driver.spec-helpers';
 import { ARTIFACTS } from '../steps/contract/artifacts';
 import { renderMergeRequest } from '../steps/merge-request/record';
 import { renderNeeds } from '../steps/shared/subtasks/needs';

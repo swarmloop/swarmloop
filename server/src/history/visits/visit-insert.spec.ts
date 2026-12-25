@@ -1,12 +1,16 @@
 import { DataSource } from 'typeorm';
+import { reportOf } from '../../testing/query-count.spec-helpers';
+import { judge } from '../database/query-budget';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
-import { ResourceSampleEntity, RunEntity, StepStatEntity } from '../entities';
+import { DocumentRepository } from '../documents/document.repository';
+import { DocumentEntity, ResourceSampleEntity, RunEntity, StepStatEntity } from '../entities';
 import { quarterOf } from '../kept-figures/figure-writes';
 import { repositoryDatabase, repositoryPaidCall, repositoryVisit } from '../repository.spec-helpers';
 import { activeDurationMs, toDurationParts } from '../runs/reads/active-duration';
-import type { VisitDraft } from './visit';
-import { insertVisit, LIMIT_VISIT, tablesOf } from './visit-insert';
+import type { DocumentDraft, SampleDraft, VisitDraft } from './visit';
+import { insertVisit, LIMIT_VISIT, nextAttempt, tablesOf } from './visit-insert';
 
+const VISIT_END = { kind: 'visit end', name: 'visit end' } as const;
 const WAVE_START = '2026-01-01T00:00:00.000Z';
 
 function run(key: string, extra: Partial<RunEntity> = {}): Partial<RunEntity> {
@@ -26,14 +30,16 @@ function run(key: string, extra: Partial<RunEntity> = {}): Partial<RunEntity> {
 async function database() {
   const db = await repositoryDatabase();
   const data = db.app.get(DataSource);
-  const store = (saved: RunEntity, draft: Partial<VisitDraft>) =>
+  const store = (saved: RunEntity, draft: Partial<VisitDraft>, held?: RunEntity) =>
     data.transaction((manager) =>
       insertVisit(
         tablesOf(manager),
         db.app.get(AgentCallRepository),
+        db.app.get(DocumentRepository),
         saved,
         { ...repositoryVisit(), document: null, ...draft },
         null,
+        held,
       ),
     );
   return { db, data, store };
@@ -321,6 +327,162 @@ describe('insertVisit kept figures', () => {
       expect([stat.cpuAvg, stat.cpuPeak, stat.memAvg, stat.memPeak]).toEqual([20, 30, 200, 300]);
       const stored = await data.getRepository(ResourceSampleEntity).find({ where: { stepStatId: stat.id } });
       expect(stored.map((sample) => sample.source).sort()).toEqual(['0', '0', 'renderer:0']);
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+function samplesOf(count: number): SampleDraft[] {
+  return Array.from({ length: count }, (_, index) => ({
+    sampledAt: `2026-01-01T00:00:${String(index).padStart(2, '0')}.000Z`,
+    cpuPercent: index + 0.5,
+    rssBytes: 1000 + index,
+    source: index % 2 === 0 ? 'agent' : 'container',
+  }));
+}
+
+const FIRST_DOCUMENTS: DocumentDraft[] = [
+  { kind: 'a', fileName: '', body: 'a first' },
+  { kind: 'b', fileName: '', body: 'b same' },
+  { kind: 'c', fileName: '', body: 'c same', perVisit: true },
+];
+
+const NEXT_DOCUMENTS: DocumentDraft[] = [
+  { kind: 'a', fileName: '', body: 'a changed' },
+  { kind: 'b', fileName: '', body: 'b same' },
+  { kind: 'c', fileName: '', body: 'c same', perVisit: true },
+];
+
+describe('insertVisit stores an ended visit', () => {
+  it('sends the same statements, within 20 and with no finding, for 1 and for 50 samples', async () => {
+    const { db, data, store } = await database();
+    try {
+      const counts: number[] = [];
+      for (const count of [1, 50]) {
+        const saved = await data.getRepository(RunEntity).save(run(`run-end-${count}`) as RunEntity);
+        await store(saved, { step: 'implement', samples: samplesOf(1), documents: FIRST_DOCUMENTS });
+
+        const samples = samplesOf(count);
+        const { result, report } = await reportOf(VISIT_END, () =>
+          store(saved, { step: 'implement', samples, documents: NEXT_DOCUMENTS }),
+        );
+
+        counts.push(report.statements.length);
+        expect(judge(report)).toEqual([]);
+        // The latest bodies are read once, joined to the run, inside the transaction.
+        const texts = report.statements.map(({ text }) => text);
+        const reads = texts.flatMap((text, index) =>
+          text.startsWith('SELECT') && text.includes('"documents"') ? [index] : [],
+        );
+        expect(reads).toHaveLength(1);
+        expect(texts[reads[0]]).toContain('"runs"');
+        expect(reads[0]).toBeGreaterThan(texts.findIndex((text) => /^\s*(BEGIN|START TRANSACTION)/i.test(text)));
+        expect(reads[0]).toBeLessThan(texts.findIndex((text) => /^\s*COMMIT\b/i.test(text)));
+        const stored = await data.getRepository(ResourceSampleEntity).find({
+          where: { stepStatId: result.stat.id },
+          order: { id: 'ASC' },
+        });
+        expect(
+          stored.map(({ sampledAt, cpuPercent, rssBytes, source }) => ({ sampledAt, cpuPercent, rssBytes, source })),
+        ).toEqual(samples);
+        const documents = await data
+          .getRepository(DocumentEntity)
+          .find({ where: { stepStatId: result.stat.id }, order: { id: 'ASC' } });
+        expect(documents.map(({ kind, body, attempt, createdAt }) => [kind, body, attempt, createdAt])).toEqual([
+          ['a', 'a changed', 2, result.stat.finishedAt],
+          ['c', 'c same', 2, result.stat.finishedAt],
+        ]);
+        expect(result.documents).toEqual(documents.map(({ id, kind }) => ({ id, kind })));
+      }
+      expect(counts[0]).toBe(counts[1]);
+      expect(counts[0]).toBeLessThanOrEqual(20);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('works the visit figures out of the run row the caller holds, without reading the run', async () => {
+    const { db, data, store } = await database();
+    try {
+      const [read, held] = await data
+        .getRepository(RunEntity)
+        .save([1, 2].map((backlogId) => run(`run-held-${backlogId}`, { backlogId }) as RunEntity));
+      const draft = { step: 'implement', durationMs: 1000, samples: samplesOf(3) };
+      await store(read, draft);
+      await store(held, draft);
+
+      const ofRun = async (saved: RunEntity, row?: RunEntity) => {
+        const { report } = await reportOf(VISIT_END, () => store(saved, { ...draft, durationMs: 2500 }, row));
+        const texts = report.statements.map(({ text }) => text);
+        const active = texts.findIndex((text) => text.startsWith('UPDATE "runs"') || text.startsWith('UPDATE runs'));
+        const [kept] = await data.query<{ active_ms: number; active_parts: unknown }[]>(
+          'SELECT active_ms, active_parts FROM runs WHERE id = $1',
+          [saved.id],
+        );
+        const totals = await data.query<{ active_ms: number }[]>(
+          'SELECT active_ms FROM figure_totals WHERE scope = $1',
+          [`backlog:${saved.backlogId}`],
+        );
+        return {
+          readsRun: texts.slice(0, active).some((text) => /SELECT[\s\S]*FROM "?runs"?/.test(text)),
+          kept,
+          totals,
+        };
+      };
+      const fromRead = await ofRun(read);
+      const fromHeld = await ofRun(held, await data.getRepository(RunEntity).findOneByOrFail({ id: held.id }));
+
+      expect(fromRead.readsRun).toBe(true);
+      expect(fromHeld.readsRun).toBe(false);
+      expect(fromHeld.kept).toEqual(fromRead.kept);
+      expect(fromHeld.totals).toEqual(fromRead.totals);
+      expect(fromHeld.kept.active_ms).toBe(3500);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('compares a second draft of one kind with the first one of the visit, as separate drafts would be', async () => {
+    const { db, data, store } = await database();
+    try {
+      const saved = await data.getRepository(RunEntity).save(run('run-same-kind') as RunEntity);
+      await store(saved, { documents: [{ kind: 'a', fileName: '', body: 'one' }] });
+
+      const { result } = await reportOf(VISIT_END, () =>
+        store(saved, {
+          documents: [
+            { kind: 'a', fileName: '', body: 'two' },
+            { kind: 'a', fileName: '', body: 'two' },
+            { kind: 'a', fileName: '', body: 'one' },
+          ],
+        }),
+      );
+
+      const bodies = await data
+        .getRepository(DocumentEntity)
+        .find({ where: { stepStatId: result.stat.id }, order: { id: 'ASC' } });
+      expect(bodies.map(({ body }) => body)).toEqual(['two', 'one']);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('numbers the attempts of a step with one query, leaving a provider limit out', async () => {
+    const { db, data, store } = await database();
+    try {
+      const saved = await data.getRepository(RunEntity).save(run('run-attempts') as RunEntity);
+      const attempts: number[] = [];
+      for (const draft of [{}, LIMIT_VISIT, { status: 'interrupted', killReason: null }, {}]) {
+        attempts.push((await store(saved, { step: 'implement', ...draft })).stat.attempt);
+      }
+      expect(attempts).toEqual([1, 2, 2, 3]);
+
+      const { result, report } = await reportOf(VISIT_END, () =>
+        nextAttempt(data.getRepository(StepStatEntity), saved.id, 'implement'),
+      );
+      expect(result).toBe(4);
+      expect(report.statements).toHaveLength(1);
     } finally {
       await db.close();
     }

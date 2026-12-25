@@ -320,7 +320,6 @@ describe('code-review step', () => {
       await seedSession(app.get(AgentStepRepository), 'PROJ-86', 'code-review-code', {
         runtime: 'cursor',
         chatId: 'code-chat',
-        usd: 3,
       });
       await seed(app, 'PROJ-86');
       const run = await app.get(RunRepository).findRun('PROJ-86');
@@ -364,7 +363,6 @@ describe('code-review step', () => {
       await seedSession(app.get(AgentStepRepository), 'PROJ-97', 'code-review-code', {
         runtime: 'cursor',
         chatId: 'code-chat',
-        usd: 3,
       });
       await seed(app, 'PROJ-97');
       const runs = app.get(RunRepository);

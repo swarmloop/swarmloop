@@ -5,7 +5,8 @@ import { RunEntity } from '../entities';
 import { RunDependencyEntity } from '../runs/dependencies/run-dependency.entity';
 import { RunDependencyRepository } from '../runs/dependencies/run-dependency.repository';
 import { BacklogEntity, MilestoneEntity } from './backlog.entities';
-import { toTasks, type BacklogTaskRecord, type BacklogWriters, type DecisionRecord } from './writers';
+import { toTasks } from './rows/task-reads';
+import type { BacklogTaskRecord, BacklogWriters, DecisionRecord } from './writers';
 
 /** What hears a task or a decision once the write that made it has committed. */
 export interface TaskWriteListener {
@@ -144,6 +145,15 @@ export function touching(base: BacklogWriters, manager: EntityManager, log: Task
       if (before?.description !== saved.description) change.descriptions.push(saved.slug);
       return saved;
     },
+    async writeNote(row, note, live) {
+      const written = await base.writeNote(row, note, live);
+      if (!written) return false;
+      const change = log.of(row.backlogId as number, live.backlog);
+      change.tasks.push(row.taskId as string);
+      if (live.milestone !== null && !change.milestones.includes(live.milestone))
+        change.milestones.push(live.milestone);
+      return true;
+    },
     async deleteTask(id) {
       const before = await storedTask(manager, id);
       const waiting = await dependentSlugs(manager, id);
@@ -158,7 +168,8 @@ export function touching(base: BacklogWriters, manager: EntityManager, log: Task
     async addDecision(record) {
       const saved = await base.addDecision(record);
       log.decided(saved);
-      (await changeOf(manager, log, saved.backlogId)).decisions += 1;
+      const change = await changeOf(manager, log, saved.backlogId);
+      change.firstDecisionId ??= saved.id as number;
       return saved;
     },
     async recordEvent(backlogId, key, kind, facts) {

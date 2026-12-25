@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { RuntimeModelEntity } from './tables';
 
 interface ModelTry {
@@ -19,6 +19,11 @@ export class RuntimeModelsRepository {
 
   async find(runtime: string): Promise<RuntimeModelEntity | null> {
     return this.rows.findOne({ where: { runtime } });
+  }
+
+  /** The rows of these runtimes in one read; a runtime with no row is absent, and no runtimes read nothing. */
+  async findMany(runtimes: readonly string[]): Promise<RuntimeModelEntity[]> {
+    return runtimes.length === 0 ? [] : this.rows.find({ where: { runtime: In([...runtimes]) } });
   }
 
   async all(): Promise<RuntimeModelEntity[]> {

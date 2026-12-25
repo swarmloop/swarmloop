@@ -66,9 +66,6 @@ export function briefOf({ run, documents, backlog, change }: BriefSources): RunB
   };
 }
 
-/** The kinds of document, the latest of each, that the plan and the decisions of the brief view are read from. */
-export const BRIEF_VIEW_KINDS: readonly string[] = ['requirements', 'contract', SUBTASKS_KIND, ARTIFACTS.planChat.kind];
-
 /** The newest revision of a plan chat: the one with the highest version. */
 export function latestRevision(planChat: string | null): PlanRevision | null {
   return readPlanChat(planChat).revisions.reduce<PlanRevision | null>(

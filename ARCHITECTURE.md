@@ -166,6 +166,10 @@ The tables of allowed returns and jumps are the only place a route is decided.
     A change says what changed; it redoes only what that touches and reaches an open page as its changed parts.
     A stored value is worked out and written only when something happened, and time that passes is counted by the one who shows it; a repeating timer only looks at what sends no event (a code host, a container, the disk, the end of a limit), and a look that finds nothing new writes nothing and tells nobody.
     The cost of a change follows what changed, not how much is stored: a loop does not send one query for each item, and what ended is not read again.
+    A request, a change of a run's status and a background pass each send a few exact queries, inside the budget of `server/src/history/database/query-budget.ts`.
+    They read only the rows and columns they use, by an index.
+    No query is sent twice with the same values, and none once for each item of a list.
+    A value is stored in one place, and a sum kept beside it has one writer.
 21. **One door for every input.**
     Every body, query, route parameter and socket message from outside is checked against its route's Joi schema by `input()` in `core/input` before its handler runs.
     A wrong, missing or unknown field is refused with 400 naming it, and nothing is written.

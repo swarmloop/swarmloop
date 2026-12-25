@@ -21,6 +21,13 @@ export function pendingMessages(log: Pick<PlanChatLog, 'entries'>): PlanChatEntr
     .sort((a, b) => a.at.localeCompare(b.at));
 }
 
+/** The questions of steps that wait for the planner in a read chat, oldest first. */
+export function pendingQuestionsOf(log: Pick<PlanChatLog, 'entries'>): PlanChatEntry[] {
+  return log.entries
+    .filter((entry) => entry.kind === 'question' && entry.state === 'pending')
+    .sort((a, b) => a.at.localeCompare(b.at));
+}
+
 /** The plan chat of a run: its entries and plan revisions, written one after another per run. */
 @Injectable()
 export class PlanChatStore {
@@ -82,10 +89,7 @@ export class PlanChatStore {
 
   /** The questions of steps that wait for the planner, oldest first. */
   async pendingQuestions(key: string): Promise<PlanChatEntry[]> {
-    const { entries } = await this.read(key);
-    return entries
-      .filter((entry) => entry.kind === 'question' && entry.state === 'pending')
-      .sort((a, b) => a.at.localeCompare(b.at));
+    return pendingQuestionsOf(await this.read(key));
   }
 
   /** The questions the planner escalated that wait for the person's answer, oldest first. */

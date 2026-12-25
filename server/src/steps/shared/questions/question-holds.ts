@@ -65,6 +65,24 @@ export class QuestionHolds {
     return items.filter((item) => item.holder === 'planner');
   }
 
+  /**
+   * `held` for each of the runs, in one read, for runs that are the run of a backlog's task or a part below one: their
+   * questions are the planner's until it passes them on, so no parent is read to tell. Every run has an entry.
+   */
+  async heldOf(runs: readonly HeldRun[]): Promise<Map<number, FlowItem[]>> {
+    const found = await this.documents.latestDocuments(
+      runs.map((run) => run.id),
+      [...OPEN_ITEM_KINDS],
+    );
+    return new Map(
+      runs.map((run) => {
+        const documents = found.filter((document) => document.runId === run.id);
+        const items = markHolders(openItems(run, documents, []), documents, true, isSubtask(run));
+        return [run.id, items.filter((item) => item.holder === 'planner')];
+      }),
+    );
+  }
+
   private async parentOf(run: Pick<RunEntity, 'parentRunId'>): Promise<RunEntity | null> {
     return typeof run.parentRunId === 'number' ? this.runs.findById(run.parentRunId) : null;
   }

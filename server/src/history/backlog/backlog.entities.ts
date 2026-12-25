@@ -83,6 +83,7 @@ export class RequirementEntity {
 }
 
 @Entity('backlog_decisions')
+@Index('IDX_backlog_decisions_backlog_id', ['backlogId', 'id'])
 export class DecisionEntity {
   @PrimaryGeneratedColumn()
   id!: number;

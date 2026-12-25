@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { inOperation } from '../core/runtime/operation';
 import type { BacklogChange, LiveChange, WatchChange } from './change';
 
 /** The socket of a watcher: its id, the login it signed in with (null with sign-in off) and a way to send to it. */
@@ -108,6 +109,11 @@ export class LiveWatches {
 
   define(name: string, definition: WatchDefinition): void {
     this.definitions.set(name, definition);
+  }
+
+  /** The names of the defined watches, in the order they were defined. */
+  names(): string[] {
+    return [...this.definitions.keys()];
   }
 
   /**
@@ -253,10 +259,14 @@ export class LiveWatches {
     try {
       let result;
       if (first) {
-        result = await definition.first(reading.query, reading.login);
+        result = await inOperation({ kind: 'live', name: `live ${reading.name}` }, () =>
+          definition.first(reading.query, reading.login),
+        );
       } else {
         unread = changes;
-        result = await definition.next(reading.query, reading.login, reading.kept, changes);
+        result = await inOperation({ kind: 'live', name: `live ${reading.name}` }, () =>
+          definition.next(reading.query, reading.login, reading.kept, changes),
+        );
         unread = [];
       }
       if (reading.gone) {

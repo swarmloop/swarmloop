@@ -43,6 +43,12 @@ export interface StatsTaskRow {
   dependencySlugs: string | null;
   /** The columns of the run that tell the status of the task. */
   taskState: TaskStateRow;
+  /** When the run's owner took it; read, with `agentCalls` and `eta`, only for a task of an active milestone, which the estimate reads: null for the others. */
+  ownerSince: string | null;
+  /** How many agent calls the run made; null for a task whose milestone is not active. */
+  agentCalls: number | null;
+  /** The run's stored estimate; null with none stored or for a task whose milestone is not active. */
+  eta: string | null;
 }
 
 /** A task row of a task that is in a milestone: its milestone fields are set. */
@@ -56,23 +62,36 @@ type MilestoneTaskRow = StatsTaskRow & {
 /** Whether the task is in a milestone; a task with none is a backlog item. */
 export const inMilestone = (row: StatsTaskRow): row is MilestoneTaskRow => row.milestoneId !== null;
 
-const SEPARATOR = String.fromCharCode(31);
+/** The unit separator that `taskRows` joins the slugs of a task's dependencies with. */
+const SLUG_SEPARATOR = String.fromCharCode(31);
+
+/** The rows of the tasks of an active milestone. */
+export const activeRowsOf = (rows: readonly StatsTaskRow[]): MilestoneTaskRow[] =>
+  rows.filter(inMilestone).filter((row) => row.milestoneStatus === 'active');
+
+/** What a task row tells of its task: its status, and the slugs of the tasks it depends on, resolved and not yet. */
+export function statusAndDepends(row: StatsTaskRow): { status: SubtaskStatus; depends: string[] } {
+  return {
+    status: statusOf(row.taskState),
+    depends: [
+      ...(row.dependencySlugs === null ? [] : row.dependencySlugs.split(SLUG_SEPARATOR)),
+      ...(JSON.parse(row.dependsRefs) as string[]),
+    ],
+  };
+}
 
 /**
  * The active milestone of each backlog and its tasks, from the rows of the runs that hold a task of a milestone (the
  * tasks of the other milestones are left out): ordered by backlog, milestone number, position and id. A backlog with no active milestone gives no entry.
  */
 export function activeMilestonesOf(rows: StatsTaskRow[]): ActiveMilestoneRows[] {
-  const ordered = rows
-    .filter(inMilestone)
-    .filter((row) => row.milestoneStatus === 'active')
-    .sort(
-      (a, b) =>
-        a.backlogId - b.backlogId ||
-        a.milestoneNumber - b.milestoneNumber ||
-        (a.position ?? 0) - (b.position ?? 0) ||
-        a.id - b.id,
-    );
+  const ordered = activeRowsOf(rows).sort(
+    (a, b) =>
+      a.backlogId - b.backlogId ||
+      a.milestoneNumber - b.milestoneNumber ||
+      (a.position ?? 0) - (b.position ?? 0) ||
+      a.id - b.id,
+  );
   const milestones = new Map<number, ActiveMilestoneRows>();
   for (const row of ordered) {
     const entry = milestones.get(row.milestoneId) ?? {
@@ -83,11 +102,7 @@ export function activeMilestonesOf(rows: StatsTaskRow[]): ActiveMilestoneRows[] 
     entry.tasks.push({
       key: row.key,
       slug: row.taskId,
-      status: statusOf(row.taskState),
-      depends: [
-        ...(row.dependencySlugs === null ? [] : row.dependencySlugs.split(SEPARATOR)),
-        ...(JSON.parse(row.dependsRefs) as string[]),
-      ],
+      ...statusAndDepends(row),
       position: row.position ?? 0,
       runKey: row.key,
     });

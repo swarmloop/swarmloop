@@ -1,5 +1,6 @@
 import type { RunRow } from '../../history/runs/reads/listed-runs';
 import type { CommandRepository } from '../../history/commands/command.repository';
+import type { CommandEntity } from '../../history/entities';
 import type { RunSummary } from '../../contract/api';
 import { liveState } from '../../history/run-state';
 
@@ -8,6 +9,22 @@ export type OwnState = Pick<RunSummary, 'state' | 'stateReason' | 'outcome'>;
 /** What the state of a run is read from: the pending commands. */
 export interface StateSources {
   commands: Pick<CommandRepository, 'queuedRunIds'>;
+}
+
+/**
+ * The pending commands read once for a run and its subtasks' runs, answering as the reads of one run's state ask for them:
+ * a run's own commands, and which runs have one other than a stop.
+ */
+export function heldCommands(
+  pending: ReadonlyMap<number, CommandEntity[]>,
+): Pick<CommandRepository, 'pending' | 'queuedRunIds'> {
+  return {
+    pending: (runId) => Promise.resolve(pending.get(runId) ?? []),
+    queuedRunIds: (runIds) =>
+      Promise.resolve(
+        new Set(runIds.filter((runId) => (pending.get(runId) ?? []).some((command) => command.type !== 'stop'))),
+      ),
+  };
 }
 
 /** The run as the run page shows it: a run the pipeline holds that is not done reads as running. */

@@ -35,7 +35,7 @@ import { PipelineService } from './pipeline.service';
 import { PlannerOwnTurn } from './planner/own-turn';
 import { PlannerTurns } from './planner/turns';
 import { backgroundWork } from '../core/runtime/background-work';
-import { RunDriver } from './lifecycle/run-driver';
+import { RunDriver } from './lifecycle/driving/run-driver';
 
 describe('pipeline service', () => {
   it('continues Resume requested by the shared automatic rebase action without starting a second runner', async () => {

@@ -4,7 +4,9 @@ import { DataSource, EntityManager, Not } from 'typeorm';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { rows, write } from '../database/raw-query';
 import { transaction } from '../database/transaction';
-import { addChatSpend, addToParent, addToTotals, runScope, scopesOf } from '../kept-figures/figure-writes';
+import { addOutcomeChange } from '../kept-figures/run-outcome';
+import { runOf } from '../runs/run-read';
+import { addToParent, addToTotals, runScope, scopesOf } from '../kept-figures/figure-writes';
 import { AgentExchangeEntity } from './agent-exchange.entity';
 import type {
   AgentCallRow,
@@ -95,10 +97,9 @@ export class AgentCallRepository {
           prices: string | null;
           runKey: string | null;
           turnKey: string | null;
-          chatId: string | null;
         }>(
           manager,
-          `SELECT usage, prices, run_key AS "runKey", turn_key AS "turnKey", chat_id AS "chatId"
+          `SELECT usage, prices, run_key AS "runKey", turn_key AS "turnKey"
            FROM agent_exchanges WHERE id = :id`,
           { id },
         );
@@ -141,31 +142,32 @@ export class AgentCallRepository {
     );
   }
 
-  /** Adds the request to the figures its run, its epic, its scopes, its planner turn and its chat keep, in the transaction of the row. */
+  /** Adds the request to the figures its run, its epic, its scopes and its planner turn keep, in the transaction of the row. */
   private async keepFigures(
     manager: EntityManager,
-    row: { runKey: string | null; turnKey: string | null; chatId: string | null } | undefined,
+    row: { runKey: string | null; turnKey: string | null } | undefined,
     own: Omit<RequestUsage, 'price'>,
   ): Promise<void> {
     const tokensIn = own.input + own.cacheRead + own.cacheWrite;
     if (row?.runKey) await this.keepRunFigures(manager, row.runKey, own.usd, tokensIn + own.output);
     if (row?.turnKey) await this.keepTurnFigures(manager, row.turnKey, own.usd, tokensIn, own.output);
-    if (row?.chatId) await addChatSpend(manager, row.chatId, own.usd);
   }
 
   /** The run's own figures, then its epic's and its scopes'. */
   private async keepRunFigures(manager: EntityManager, runKey: string, usd: number, tokens: number): Promise<void> {
-    const [run] = await rows<{ id: number; parentRunId: number | null }>(
+    const [record] = await rows<Record<string, unknown>>(
       manager,
-      `UPDATE runs SET spent_usd = spent_usd + :usd, tokens = tokens + :tokens WHERE key = :runKey
-       RETURNING id, parent_run_id AS "parentRunId"`,
+      `UPDATE runs SET spent_usd = spent_usd + :usd, tokens = tokens + :tokens WHERE key = :runKey RETURNING *`,
       { usd, tokens, runKey },
     );
-    if (!run) return;
+    if (!record) return;
+    const run = runOf(manager, record);
     if (run.parentRunId !== null) {
       await addToParent(manager, run.parentRunId, { usd, tokens, returns: 0, activeMs: 0 });
     }
     await addToTotals(manager, (await runScope(manager, run.id)).scopes, { taskUsd: usd, tokens });
+    // A run that is done or failed already counted its spend; what it spends later moves what its outcome counts.
+    await addOutcomeChange(manager, run.id, { spentUsd: run.spentUsd - usd }, run);
   }
 
   /** The turn's own figures, then its backlog's and milestone's. */
@@ -203,11 +205,6 @@ export class AgentCallRepository {
   finish(id: number, end: CallEnd): Promise<void> {
     return this.queue.run(id, () =>
       transaction(this.dataSource, async (manager) => {
-        const [before] = await rows<{ chatId: string | null; ownUsd: number }>(
-          manager,
-          'SELECT chat_id AS "chatId", own_usd AS "ownUsd" FROM agent_exchanges WHERE id = :id',
-          { id },
-        );
         await write(
           manager,
           `UPDATE agent_exchanges SET
@@ -244,21 +241,8 @@ export class AgentCallRepository {
             { id, responseText: end.responseText },
           );
         }
-        if (before && end.chatId) await this.moveChatSpend(manager, before, end.chatId);
       }),
     );
-  }
-
-  /** The chat of a call can change at its end: its id is first known then, or a fresh chat replaces one the CLI no longer has. What the call spent so far goes with it. */
-  private async moveChatSpend(
-    manager: EntityManager,
-    before: { chatId: string | null; ownUsd: number },
-    chatId: string,
-  ): Promise<void> {
-    if (before.chatId === chatId) return;
-    const usd = Number(before.ownUsd);
-    if (before.chatId !== null) await addChatSpend(manager, before.chatId, -usd);
-    await addChatSpend(manager, chatId, usd);
   }
 
   setTies(id: number, ties: Tie[]): Promise<void> {

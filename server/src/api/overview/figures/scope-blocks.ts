@@ -3,16 +3,19 @@ import type { MilestoneStatus } from '../../../contract/backlog/backlog';
 import type { RunEta } from '../../../contract/views/eta';
 import { milestoneCost, type MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import { statusOf } from '../../../history/backlog/task-rows';
+import type { SettledTasks } from '../../../history/kept-figures/units/unit-reads';
 import { inMilestone, type StatsTaskRow } from '../../../history/stats/milestone-tasks';
 import { blockOf } from '../milestones/block';
 import type { MilestoneSums } from '../milestones/milestone-sums';
+import { countsWithSettled } from '../milestones/settled-counts';
 import { timeOf } from '../milestones/milestone-time';
 import type { BacklogFactsRead } from '../scopes/backlog-facts';
 import { scopesOf } from '../scopes/scopes';
 
-/** What the blocks and the scopes are read from: the task rows and the milestones' kept sums. */
+/** What the blocks and the scopes are read from: the task rows, the settled tasks the database counted and the milestones' kept sums. */
 export interface BlockParts {
   tasks: StatsTaskRow[];
+  settled: readonly SettledTasks[];
   milestones: MilestoneSums;
 }
 
@@ -35,11 +38,15 @@ export function blocksByMilestone(parts: BlockParts, now: number, reads: BlockRe
   return new Map(
     reads.milestones.map(({ id, status, backlogName }) => {
       const rows = rowsOf.get(id) ?? [];
-      const time = timeOf({ rows, status, now, eta: status === 'active' ? reads.etaOf(id) : null });
+      const settled = parts.settled.filter(({ milestoneId }) => milestoneId === id);
+      const time = timeOf({ rows, settled, status, now, eta: status === 'active' ? reads.etaOf(id) : null });
       return [
         id,
         blockOf({
-          statuses: rows.map(({ taskState }) => statusOf(taskState)),
+          counts: countsWithSettled(
+            rows.map(({ taskState }) => statusOf(taskState)),
+            settled,
+          ),
           sum: parts.milestones.of(id),
           time,
           cost: reads.costOf(id),
@@ -69,5 +76,5 @@ export function answerScopes(
     costOf: (id) => costs.get(id) ?? milestoneCost(undefined),
     repositoriesOf: (name) => repositories.get(name) ?? 0,
   });
-  return scopesOf({ facts, view, blocks, rows: parts.tasks, now, sentBackOf });
+  return scopesOf({ facts, view, blocks, rows: parts.tasks, settled: parts.settled, now, sentBackOf });
 }

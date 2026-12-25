@@ -5,7 +5,8 @@ import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { RunRepository } from '../../history/runs/run.repository';
 import { storedState } from '../../history/run-state';
 import type { AgentDoor } from '../../steps/shared/agent-start/agent-door';
-import type { HopGate } from '../lifecycle/hop-gate';
+import type { HopGate } from '../lifecycle/driving/hop-gate';
+import { HopRun } from '../lifecycle/driving/hop-run';
 import { PlannerTurnPass } from './turn-pass';
 import type { PlannerTurns } from './turns';
 
@@ -33,7 +34,7 @@ describe('PlannerTurnPass', () => {
       } as unknown as HopGate;
       const pass = new PlannerTurnPass(runs, turns, door, hop, () => Promise.reject(new Error('no plan step')));
 
-      await expect(pass.run(KEY, new Set())).resolves.toEqual({ message: down.message });
+      await expect(pass.run(KEY, new Set(), new HopRun(runs, KEY))).resolves.toEqual({ message: down.message });
 
       const run = (await runs.findRun(KEY))!;
       expect(run.status).toBe('waiting');
@@ -65,7 +66,7 @@ describe('PlannerTurnPass', () => {
 
     it('ends the pass before any message is taken when the run raised one', async () => {
       const taken: string[] = [];
-      const { db, pass } = await passOf({
+      const { db, runs, pass } = await passOf({
         raise: async () => true,
         next: async () => 'message',
         take: async () => {
@@ -74,7 +75,7 @@ describe('PlannerTurnPass', () => {
         },
       });
       try {
-        await expect(pass.run(KEY, new Set())).resolves.toBeNull();
+        await expect(pass.run(KEY, new Set(), new HopRun(runs, KEY))).resolves.toBeNull();
         expect(taken).toEqual([]);
       } finally {
         await db.close();
@@ -90,7 +91,7 @@ describe('PlannerTurnPass', () => {
           take: async () => 'changed',
         });
         try {
-          const result = await pass.run(KEY, new Set());
+          const result = await pass.run(KEY, new Set(), new HopRun(runs, KEY));
           expect(result).toEqual(raised ? null : { step: 'plan-improve' });
           expect((await runs.findRun(KEY))!.status).toBe('waiting');
         } finally {
@@ -140,7 +141,7 @@ describe('PlannerTurnPass', () => {
     it('takes a refused question turn as its own escalation: the chain is not asked and the run waits', async () => {
       const { db, runs, pass, chainAsked } = await refusedTurn('question');
       try {
-        await expect(pass.run(KEY, new Set())).resolves.toBeNull();
+        await expect(pass.run(KEY, new Set(), new HopRun(runs, KEY))).resolves.toBeNull();
         expect(chainAsked).toEqual([]);
         expect(storedState((await runs.findRun(KEY))!).reason?.code).not.toBe(REASON.sameInput);
       } finally {
@@ -152,7 +153,7 @@ describe('PlannerTurnPass', () => {
       for (const kind of ['answer', 'stop'] as const) {
         const { db, runs, pass, chainAsked } = await refusedTurn(kind);
         try {
-          await expect(pass.run(KEY, new Set())).resolves.toEqual({ message: 'asked up' });
+          await expect(pass.run(KEY, new Set(), new HopRun(runs, KEY))).resolves.toEqual({ message: 'asked up' });
           expect(chainAsked).toEqual([KEY]);
           expect(storedState((await runs.findRun(KEY))!).reason?.code).toBe(REASON.sameInput);
         } finally {
@@ -180,7 +181,7 @@ describe('PlannerTurnPass', () => {
         );
         const declined = new Set<string>();
 
-        await expect(pass.run(KEY, declined)).resolves.toBeNull();
+        await expect(pass.run(KEY, declined, new HopRun(runs, KEY))).resolves.toBeNull();
         expect(hold).toHaveBeenCalledWith(KEY, declined);
       } finally {
         await db.close();
@@ -203,7 +204,7 @@ describe('PlannerTurnPass', () => {
           Promise.reject(new Error('no plan step')),
         );
 
-        await expect(pass.run(KEY, new Set())).resolves.toEqual({ message: down.message });
+        await expect(pass.run(KEY, new Set(), new HopRun(runs, KEY))).resolves.toEqual({ message: down.message });
         expect(storedState((await runs.findRun(KEY))!).reason).toMatchObject({
           code: ERROR_CODES.HOST_UNAVAILABLE,
           retryAt: down.retryAt,

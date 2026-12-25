@@ -17,8 +17,8 @@ import { proofMet, TASK_LINE_DOCUMENT_KINDS, taskRuns, type StoredLine } from '.
 
 export interface TaskSources {
   visits: VisitRepository;
-  documents: DocumentRepository;
-  commands: CommandRepository;
+  documents: Pick<DocumentRepository, 'latestDocuments'>;
+  commands: Pick<CommandRepository, 'queuedRunIds'>;
   pipeline: PipelineService;
   clock: Clock;
 }

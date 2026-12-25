@@ -2,10 +2,14 @@ import type { FlowView } from '../../contract/api';
 import { STORED_REVIEWERS } from '../../contract/steps/steps';
 import { SUBTASKS_KIND } from '../../contract/steps/subtask';
 import { reviewKinds } from '../../agent-result/stored-review';
+import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { DocumentEntity } from '../../history/entities';
+import type { RunRow } from '../../history/runs/reads/listed-runs';
 import { isSpendOnly, type LiveChange } from '../../live/change';
 import { PARKED_CONFLICT_KINDS } from '../../pipeline/commands/parked-conflict';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { OPEN_ITEM_KINDS } from '../../steps/shared/questions/open-items';
+import { TASK_LINE_DOCUMENT_KINDS } from '../run-view/flow/task-runs';
 
 /** The top-level parts of the run page, each rebuilt from its own sources. */
 export const FLOW_PARTS = [
@@ -230,4 +234,43 @@ export function documentKinds(chosen: readonly PartSources[]): {
     every: [...every],
     prefixes: [...new Set(chosen.flatMap((part) => part.prefixes))],
   };
+}
+
+/** The documents of a page, and for a split run the documents its subtasks' lines show, read together. */
+interface PageDocuments {
+  own: DocumentEntity[];
+  ofChildren: DocumentEntity[];
+}
+
+/**
+ * The documents a view needs: the latest of some kinds, every one of others, oldest first. For the subtasks' runs
+ * `children`, the latest documents of the kinds a task line shows come in the same read, apart in `ofChildren`.
+ */
+export async function pageDocumentsOf(
+  sources: { documents: Pick<DocumentRepository, 'latestDocuments' | 'documentsOfKinds'> },
+  run: Pick<RunRow, 'id'>,
+  built: readonly PartSources[],
+  children: readonly Pick<RunRow, 'id'>[] = [],
+): Promise<PageDocuments> {
+  const kinds = documentKinds(built);
+  const lineKinds = children.length > 0 ? TASK_LINE_DOCUMENT_KINDS : [];
+  const latestOnes = await sources.documents.latestDocuments(
+    [run.id, ...children.map(({ id }) => id)],
+    [...new Set([...kinds.latest, ...lineKinds])],
+  );
+  const everyOnes = await sources.documents.documentsOfKinds(run.id, kinds.every, kinds.prefixes);
+  const own = latestOnes.filter(({ runId, kind }) => runId === run.id && kinds.latest.includes(kind));
+  return {
+    own: [...own, ...everyOnes].sort((left, right) => left.id - right.id),
+    ofChildren: latestOnes.filter(({ runId, kind }) => runId !== run.id && lineKinds.includes(kind)),
+  };
+}
+
+/** The documents a view of one run needs: the latest of some kinds, every one of others, oldest first. */
+export async function documentsOf(
+  sources: { documents: Pick<DocumentRepository, 'latestDocuments' | 'documentsOfKinds'> },
+  run: Pick<RunRow, 'id'>,
+  built: readonly PartSources[],
+): Promise<DocumentEntity[]> {
+  return (await pageDocumentsOf(sources, run, built)).own;
 }

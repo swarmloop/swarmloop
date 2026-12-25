@@ -257,7 +257,7 @@ describe('prepare step', () => {
       expect(existsSync(join(clone, 'local.txt'))).toBe(true);
       expect(git(clone, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('dirty');
       expect(existsSync(join(root, 'worktrees', 'PROJ-9', 'decoy'))).toBe(false);
-      expect(await app.get(DocumentRepository).hasDocument('PROJ-9', 'repos')).toBe(false);
+      expect(await app.get(DocumentRepository).latestBody('PROJ-9', 'repos')).toBeNull();
 
       const run = await app.get(RunRepository).findRun('PROJ-9');
       expect(run?.status).toBe('waiting');

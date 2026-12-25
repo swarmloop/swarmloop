@@ -59,7 +59,9 @@ export function seedVisit(
   const draft = { ...repositoryVisit(), document: null, step, durationMs, samples };
   return app
     .get(DataSource)
-    .transaction((manager) => insertVisit(tablesOf(manager), app.get(AgentCallRepository), run, draft, attemptId));
+    .transaction((manager) =>
+      insertVisit(tablesOf(manager), app.get(AgentCallRepository), app.get(DocumentRepository), run, draft, attemptId),
+    );
 }
 
 /** A sample of a checks visit: `source` is the command's index or `renderer:<index>`. */

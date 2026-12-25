@@ -2,7 +2,6 @@ import { Logger } from '@nestjs/common';
 import { Not, IsNull, type FindOptionsWhere } from 'typeorm';
 import type { ConnectionsService } from '../../auth/connections/connections.service';
 import type { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
-import { agentsFor } from '../../config/agents/agents';
 import type { AppConfig } from '../../config/env/env';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/states/run-state';
@@ -11,14 +10,15 @@ import { isListedDone } from '../../contract/views/run-list';
 import type { Clock } from '../../core/clock';
 import type { RunEntity } from '../../history/entities';
 import { readPlanChat, type PlanChatLog, type PlanChatWait } from '../../contract/backlog/plan-chat';
-import { pendingMessages, type PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { pendingMessages, pendingQuestionsOf, type PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { storedState, writeRunState } from '../../history/run-state';
-import type { RuntimeCooldownRepository } from '../../history/waits/runtime-cooldown.repository';
+import type { CredentialCooldownEntity } from '../../history/waits/credential-cooldown.entity';
+import { earliestOf, type RuntimeCooldownRepository } from '../../history/waits/runtime-cooldown.repository';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import { isRendererWait, rendererWords } from '../../contract/reasons/renderer-words';
 import type { SandboxService } from '../../sandbox/sandbox.service';
-import { cooldownKeys } from '../../steps/shared/limits/limit-failover';
+import type { CooldownKey } from '../../history/waits/runtime-cooldown.repository';
 import { dockerWait } from '../../steps/step-error-end';
 import { reasonText } from '../../steps/contract/route';
 import type { DiskGuard } from '../housekeeping/disk-guard';
@@ -26,7 +26,10 @@ import { RENDERER_WAIT_LIMIT_MS, rendererGaveUp, type RendererProbe } from './re
 import type { StallWatch } from './stall-watch';
 import type { StartGate } from '../commands/start-gate';
 import type { SubtaskPort } from '../subtasks/port';
+import { openChainQuestion } from '../planner/chain';
 import { pendingStopsOf } from '../planner/stops/held-turn';
+import { lastAttemptOf, outageKey, spendKey } from './resume-outages';
+import { cooldownKeysOfRuns, healthyStartersOf, readOrLog } from './resume-reads';
 
 /**
  * The runs `resumeWaits` acts on: the waiting runs, which wake by their wait, and every run that is neither running nor
@@ -37,6 +40,20 @@ const WAKE_OR_MESSAGE: FindOptionsWhere<RunEntity>[] = [
   { status: Not('running'), state: IsNull() },
   { status: Not('running'), state: Not('done') },
 ];
+
+/** What one wake pass reads before its loop, once for every listed run. */
+interface WaitFacts {
+  /** The plan chats by run key: of the runs that can take a message, and of the runs that wait for a question. */
+  chats: ReadonlyMap<string, PlanChatLog>;
+  /** The attempt of each waiting run's last visit, by run id. */
+  attempts: ReadonlyMap<number, string>;
+  /** Every cooldown row, when a listed run waits on one. */
+  cooldowns: readonly CredentialCooldownEntity[];
+  /** The cooldown keys of each run that waits on a cooldown, by run key. */
+  cooldownKeys: ReadonlyMap<string, readonly CooldownKey[]>;
+  /** The starters of the runs that wait for a reconnect whose connections all work. */
+  healthy: ReadonlySet<string>;
+}
 
 function stillWaitingOnDocker(run: RunEntity): boolean {
   return run.status === 'waiting' && storedState(run).reason?.code === ERROR_CODES.DOCKER_UNAVAILABLE;
@@ -82,33 +99,33 @@ export class ReconcilerResumes {
    */
   async resumeWaits(): Promise<void> {
     const listed = await this.runs.listRuns(WAKE_OR_MESSAGE);
-    const chats = await this.chatsOf(listed);
+    const facts = await this.factsOf(listed);
     for (const run of listed) {
       const wait = run.status === 'waiting' ? waitOf(storedState(run).reason?.code) : null;
       switch (wait?.end) {
         case 'cooldown':
-          await this.resumeOnCooldown(run);
+          await this.resumeOnCooldown(run, facts);
           break;
         case 'time':
-          await this.resumeOnTime(run);
+          await this.resumeOnTime(run, facts);
           break;
         case 'docker':
-          await this.resumeOnDocker(run);
+          await this.resumeOnDocker(run, facts);
           break;
         case 'disk':
-          await this.resumeOnDisk(run);
+          await this.resumeOnDisk(run, facts);
           break;
         case 'connection':
-          await this.resumeOnConnection(run);
+          await this.resumeOnConnection(run, facts);
           break;
         case 'spend':
-          await this.resumeOnSpend(run);
+          await this.resumeOnSpend(run, facts);
           break;
         case 'planner':
-          await this.resumeOnPlanner(run);
+          await this.resumeOnPlanner(run, facts);
           break;
         case 'input':
-          await this.resumeOnInput(run);
+          await this.resumeOnInput(run, facts);
           break;
         case 'place':
         case 'children':
@@ -120,16 +137,47 @@ export class ReconcilerResumes {
           // Another owner wakes these, or none does.
           break;
       }
-      await this.takeMessageAfterHostWait(run, chats);
+      await this.takeMessageAfterHostWait(run, facts.chats);
     }
   }
 
+  /**
+   * What the pass looks at, each kind read once for the listed runs: the visits of the runs whose wait names an outage
+   * by its attempt, the cooldowns when a run waits on one, and the plan chats of the runs that can take a message or
+   * wait for a question.
+   */
+  private async factsOf(listed: readonly RunEntity[]): Promise<WaitFacts> {
+    const waitingOn = (ends: readonly string[]): RunEntity[] =>
+      listed.filter((run) => {
+        const end = run.status === 'waiting' ? waitOf(storedState(run).reason?.code)?.end : undefined;
+        return end !== undefined && ends.includes(end);
+      });
+    const named = waitingOn(['time', 'docker', 'disk', 'spend']);
+    const stats = named.length > 0 ? await this.visits.statsOfRuns(named.map((run) => run.id)) : new Map();
+    const cooling = waitingOn(['cooldown']);
+    const cooldowns = cooling.length > 0 ? await this.cooldowns.list() : [];
+    const connecting = waitingOn(['connection']);
+    const chats = await this.chatsOf(listed, waitingOn(['planner', 'input']));
+    const cooldownKeys = await readOrLog(
+      this.logger,
+      'cooldown keys',
+      () => cooldownKeysOfRuns(cooling, { config: this.config, runs: this.runs, credentials: this.credentials }),
+      new Map(),
+    );
+    const healthy = await readOrLog(
+      this.logger,
+      'connections',
+      () => healthyStartersOf(connecting, this.connections),
+      new Set<string>(),
+    );
+    return { chats, attempts: lastAttemptOf(stats), cooldowns, cooldownKeys, healthy };
+  }
+
   /** A usage limit ends at the earliest end of the cooldowns of the run's runtimes, a minute after a reset the provider named. */
-  private async resumeOnCooldown(run: RunEntity): Promise<void> {
+  private async resumeOnCooldown(run: RunEntity, facts: WaitFacts): Promise<void> {
     try {
-      const runtimes = agentsFor(this.config.env, run, run.currentStep).map((agent) => agent.runtime);
-      const keys = await cooldownKeys(run, runtimes, this.runs, this.credentials);
-      if (this.clock.now() < (await this.cooldowns.earliest(keys)).resumeAt) return;
+      const keys = facts.cooldownKeys.get(run.key);
+      if (!keys || this.clock.now() < earliestOf(facts.cooldowns, keys).resumeAt) return;
       await this.gate.resume(run, { by: 'machine', event: `limit-${run.revision}` });
     } catch (error) {
       this.logger.warn(`resume of ${run.key} failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -137,12 +185,12 @@ export class ReconcilerResumes {
   }
 
   /** A host's outage and a CI that did not start end at the next try the reason names. */
-  private async resumeOnTime(run: RunEntity): Promise<void> {
+  private async resumeOnTime(run: RunEntity, facts: WaitFacts): Promise<void> {
     try {
       const retryAt = Date.parse(storedState(run).reason?.retryAt ?? '');
       if (Number.isFinite(retryAt) && this.clock.now() < retryAt) return;
       const prefix = storedState(run).reason?.code === ERROR_CODES.HOST_UNAVAILABLE ? 'host' : 'ci';
-      await this.resumeOnce(run, await this.outageKey(prefix, run), () => Promise.resolve(true));
+      await this.resumeOnce(run, outageKey(prefix, run, facts.attempts), () => Promise.resolve(true));
     } catch (error) {
       this.logger.warn(`resume of ${run.key} failed: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -153,7 +201,7 @@ export class ReconcilerResumes {
    * renderer it waited for is. A run with its attempt goes back to settling once docker answers; a run with none gets
    * a resume.
    */
-  private async resumeOnDocker(seen: RunEntity): Promise<void> {
+  private async resumeOnDocker(seen: RunEntity, facts: WaitFacts): Promise<void> {
     try {
       if (seen.activeAttempt === null) {
         const answers = await this.sandbox.dockerAnswers();
@@ -161,7 +209,7 @@ export class ReconcilerResumes {
           answers && isRendererWait(storedState(seen).reason?.message ?? '') ? await this.renderer?.stillDown() : null;
         if (!answers) await this.refreshDockerWait(seen.key);
         else if (down) await this.holdOnRenderer(seen.key, down);
-        else await this.resumeOnce(seen, await this.outageKey('docker', seen), () => Promise.resolve(true));
+        else await this.resumeOnce(seen, outageKey('docker', seen, facts.attempts), () => Promise.resolve(true));
         return;
       }
       const running = await this.sandbox.attemptRunning(seen.activeAttempt);
@@ -173,18 +221,18 @@ export class ReconcilerResumes {
   }
 
   /** A run blocked for lack of disk goes on when the free space is above `MIN_FREE_GB`. Nothing is cleaned. */
-  private async resumeOnDisk(run: RunEntity): Promise<void> {
+  private async resumeOnDisk(run: RunEntity, facts: WaitFacts): Promise<void> {
     try {
-      await this.resumeOnce(run, await this.outageKey('disk', run), () => this.disk.hasFreeSpace());
+      await this.resumeOnce(run, outageKey('disk', run, facts.attempts), () => this.disk.hasFreeSpace());
     } catch (error) {
       this.logger.warn(`resume of ${run.key} failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
   /** A run that waits for a person to reconnect goes on when their connection is ok again. */
-  private async resumeOnConnection(run: RunEntity): Promise<void> {
+  private async resumeOnConnection(run: RunEntity, facts: WaitFacts): Promise<void> {
     try {
-      if (!run.startedBy || !(await this.connections?.isHealthy(run.startedBy))) return;
+      if (!run.startedBy || !facts.healthy.has(run.startedBy)) return;
       await this.gate.resume(run, { by: 'machine', event: `git-auth-${run.revision}` });
     } catch (error) {
       this.logger.warn(`resume of ${run.key} failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -198,13 +246,15 @@ export class ReconcilerResumes {
   }
 
   /**
-   * The plan chats of the runs that can take a message after a model host wait, by run key, in one read. A failed read
-   * is logged and gives no chats, so the wakes of the pass still run.
+   * The plan chats of the runs that can take a message after a model host wait, when messages are taken, and of the
+   * runs that wait for a question, by run key, in one read. A failed read is logged and gives no chats, so the wakes of
+   * the pass still run.
    */
-  private async chatsOf(runs: readonly RunEntity[]): Promise<Map<string, PlanChatLog>> {
-    if (!this.planChat || !this.takeMessages) return new Map();
+  private async chatsOf(listed: readonly RunEntity[], asking: readonly RunEntity[]): Promise<Map<string, PlanChatLog>> {
+    if (!this.planChat) return new Map();
+    const takers = this.takeMessages ? listed.filter((run) => this.canTakeMessage(run)) : [];
     try {
-      return await this.planChat.readMany(runs.filter((run) => this.canTakeMessage(run)));
+      return await this.planChat.readMany([...new Set([...takers, ...asking])]);
     } catch (error) {
       this.logger.warn(`message turns of this pass failed: ${error instanceof Error ? error.message : String(error)}`);
       return new Map();
@@ -236,18 +286,6 @@ export class ReconcilerResumes {
   /** Whether the model host wait of a message or stop has reached its next try. */
   private hostTryDue(wait: PlanChatWait): boolean {
     return wait.on === 'model-host' && this.clock.now() >= Date.parse(wait.retryAt);
-  }
-
-  /** Names an outage by the attempt it cut and by its own retry time (or message), so another write to the run does not move it. */
-  private async outageKey(prefix: 'host' | 'ci' | 'docker' | 'disk', run: RunEntity): Promise<string> {
-    const reason = storedState(run).reason;
-    return `${prefix}-${await this.lastAttempt(run)}-${(prefix === 'disk' ? reason?.message : reason?.retryAt) ?? ''}`;
-  }
-
-  /** The attempt of the run's last visit: the attempt a wait or a block cut. */
-  private async lastAttempt(run: RunEntity): Promise<string> {
-    const stats = await this.visits.listStats(run.id);
-    return stats[stats.length - 1]?.attemptId ?? 'none';
   }
 
   /**
@@ -346,8 +384,8 @@ export class ReconcilerResumes {
    * A run whose step asked the planner goes on by itself after a restart: the resume takes the question to the planner.
    * The key names the question, so a question the planner could not settle is not resumed again and again.
    */
-  private async resumeOnPlanner(run: RunEntity): Promise<void> {
-    const [question] = (await this.planChat?.pendingQuestions(run.key)) ?? [];
+  private async resumeOnPlanner(run: RunEntity, facts: WaitFacts): Promise<void> {
+    const [question] = pendingQuestionsOf(facts.chats.get(run.key) ?? readPlanChat(null));
     if (!question || this.claimed()(run.key)) return;
     await this.resumeOnce(run, `planner-${question.key}`, () => Promise.resolve(true));
   }
@@ -356,8 +394,8 @@ export class ReconcilerResumes {
    * A run whose start was refused for its input goes on by itself after a restart: the resume asks the chain again, at
    * the level the question was at. The key names the open question, so one that nobody answers is not resumed again.
    */
-  private async resumeOnInput(run: RunEntity): Promise<void> {
-    const question = await this.subtasks.openQuestion(run);
+  private async resumeOnInput(run: RunEntity, facts: WaitFacts): Promise<void> {
+    const question = openChainQuestion(facts.chats.get(run.key) ?? readPlanChat(null));
     if (!question || this.claimed()(run.key)) return;
     await this.resumeOnce(run, `same-input-${question.key}`, () => Promise.resolve(true));
   }
@@ -367,9 +405,9 @@ export class ReconcilerResumes {
    * The key names the attempt the stop cut and the limit, so a limit raised again resumes the run once more; the
    * resumed hop still passes the door.
    */
-  private async resumeOnSpend(run: RunEntity): Promise<void> {
+  private async resumeOnSpend(run: RunEntity, facts: WaitFacts): Promise<void> {
     if (this.claimed()(run.key)) return;
-    const key = `spend-${await this.lastAttempt(run)}-${this.config.env.MAX_RUN_USD}`;
+    const key = spendKey(run, facts.attempts, this.config.env.MAX_RUN_USD);
     await this.resumeOnce(run, key, () => this.gate.underSpendLimit(run));
   }
 

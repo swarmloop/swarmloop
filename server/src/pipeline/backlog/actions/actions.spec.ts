@@ -303,7 +303,7 @@ describe('BacklogActions', () => {
       expect((await harness.actions.pause('bob', 'shop')).own?.paused).toBe(true);
       expect((await harness.actions.unpause('bob', 'shop')).own?.paused).toBe(false);
       const part = await harness.actions.recordDecision('bob', 'shop', { text: ' Use SQLite ' });
-      expect(part.decisionCount).toBe(1);
+      expect(part.lastDecisionId).toBe(1);
       expect(await harness.backlogs.decisions(1)).toMatchObject([{ text: 'Use SQLite', who: 'bob' }]);
     }));
 

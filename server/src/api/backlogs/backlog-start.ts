@@ -34,7 +34,7 @@ export class BacklogStart implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    this.port.register(async ({ key, title, prompt, projects, owner, from, files, mains }) => {
+    this.port.register(async ({ key, revision, title, prompt, projects, owner, from, files, mains }) => {
       const agents = (await this.settings.read(owner))?.agents ?? null;
       // The row exists, so the start command does not ask for the owner's credentials: a missing one keeps the task
       // planned, and the next pass tries again.
@@ -42,17 +42,22 @@ export class BacklogStart implements OnModuleInit {
       const plan = await this.runs.plan({ key, prompt, projects }, owner, true);
       // The run is the task's own row: the owner and the agents are the person's at this start, a run with a title
       // keeps it, and the run leaves its wait for the backlog now, so no later pass starts it a second time. A paused
-      // backlog refuses the claim, and the task stays planned with its files where they are.
+      // backlog, a skipped or merged task and a task changed since the pass read it refuse the claim, and the task stays
+      // planned with its files where they are.
       // The brief files hear the claim through the backlog, as they hear a task write: a started task has none.
       const claimed = await this.backlogs.noting(key, () =>
-        this.runRows.changeUnlessBacklogPaused(key, (run) => {
-          // The run's time starts here, as a run's does: the days the task waited as planned are no run time.
-          run.createdAt = this.clock.iso();
-          Object.assign(run, ownerColumns(owner, agents, run.createdAt));
-          run.title ||= title;
-          run.mainAtStart = mains;
-          writeRunState(run, { status: 'waiting' });
-        }),
+        this.runRows.changeUnlessBacklogPaused(
+          key,
+          (run) => {
+            // The run's time starts here, as a run's does: the days the task waited as planned are no run time.
+            run.createdAt = this.clock.iso();
+            Object.assign(run, ownerColumns(owner, agents, run.createdAt));
+            run.title ||= title;
+            run.mainAtStart = mains;
+            writeRunState(run, { status: 'waiting' });
+          },
+          revision,
+        ),
       );
       if (!claimed) return 'paused';
       try {

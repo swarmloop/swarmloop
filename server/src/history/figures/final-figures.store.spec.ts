@@ -5,6 +5,7 @@ import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { seedCall } from '../agent-calls/agent-call.spec-helpers';
 import { repositoryDatabase } from '../repository.spec-helpers';
+import { DocumentRepository } from '../documents/document.repository';
 import { RunEntity } from '../runs/run.entity';
 import { RunRepository } from '../runs/run.repository';
 import { readFinalFigures } from './final-figures';
@@ -22,24 +23,32 @@ async function withDatabase(body: (db: Awaited<ReturnType<typeof repositoryDatab
   }
 }
 
+const FIRST_REQUEST = 'https://host/web/-/merge_requests/4';
+
 const rowOf = (db: Awaited<ReturnType<typeof repositoryDatabase>>, key: string) =>
   db.app.get(DataSource).getRepository(RunEntity).findOneByOrFail({ key });
+
+/** A merge request document newer than the one `seedFinishedRun` writes: working the figures out again would show it. */
+const putNewerMergeRequest = async (db: Awaited<ReturnType<typeof repositoryDatabase>>, key: string) =>
+  db.app
+    .get(DocumentRepository)
+    .putDocument(
+      await rowOf(db, key),
+      'merge_request',
+      'project: web\niid: 5\nurl: https://host/web/-/merge_requests/5\ndraft: false\n',
+    );
 
 describe('FinalFiguresStore', () => {
   it('works out the figures of a done run from its rows, and stores the same on its row', async () => {
     await withDatabase(async (db) => {
       await seedFinishedRun(db, 'done-1', 3);
-      await db.app.get(DataSource).getRepository(RunEntity).update({ key: 'done-1' }, { activeMs: 1_234_000 });
       const run = await rowOf(db, 'done-1');
       const store = db.app.get(FinalFiguresStore);
 
       const figures = (await store.of([run])).get('done-1');
 
       expect(figures).toEqual({
-        usd: 3,
         elapsedMs: Date.parse(run.doneAt as string) - Date.parse(run.createdAt),
-        durationMs: 1_234_000,
-        returns: 1,
         mergeRequests: ['https://host/web/-/merge_requests/4'],
         steps: [
           { step: 'implement', enteredAt: '2026-01-01T02:00:00.000Z', lastFinishedAt: '2026-01-01T02:10:00.000Z' },
@@ -53,11 +62,11 @@ describe('FinalFiguresStore', () => {
       const later = await seedFinishedRun(db, 'done-2', 5);
       void store.of([later]);
       await backgroundWork.settled();
-      expect(readFinalFigures(await rowOf(db, 'done-2'))?.usd).toBe(5);
+      expect(readFinalFigures(await rowOf(db, 'done-2'))).not.toBeNull();
     });
   });
 
-  it('takes money, active time and returns from the run row and reads no call, step or loop row for them', async () => {
+  it('a new row has no usd, durationMs or returns, and reads no call or loop row', async () => {
     await withDatabase(async (db) => {
       await seedFinishedRun(db, 'done-1', 3);
       await db.app
@@ -69,8 +78,24 @@ describe('FinalFiguresStore', () => {
 
       const { result, sources } = await meter.measure(() => db.app.get(FinalFiguresStore).of([run]));
 
-      expect(result.get('done-1')).toMatchObject({ usd: 7.5, durationMs: 4_000, returns: 6 });
+      const stored = readFinalFigures(await rowOf(db, 'done-1'));
+      for (const figures of [result.get('done-1'), stored]) {
+        for (const field of ['usd', 'durationMs', 'returns']) expect(figures).not.toHaveProperty(field);
+      }
       expect(sources.filter((source) => /agent_exchanges|loop_events/.test(source))).toEqual([]);
+    });
+  });
+
+  it('returns a row stored before as it is, with the three it holds', async () => {
+    await withDatabase(async (db) => {
+      await seedFinishedRun(db, 'done-1', 3);
+      const old = { usd: 9, elapsedMs: 5, durationMs: 6, returns: 2, mergeRequests: [], steps: [], waits: [] };
+      await db.app
+        .get(DataSource)
+        .getRepository(RunEntity)
+        .update({ key: 'done-1' }, { finalFigures: JSON.stringify(old) });
+
+      expect((await db.app.get(FinalFiguresStore).of([await rowOf(db, 'done-1')])).get('done-1')).toEqual(old);
     });
   });
 
@@ -79,10 +104,10 @@ describe('FinalFiguresStore', () => {
       const stale = await seedFinishedRun(db, 'done-1', 3);
       const store = db.app.get(FinalFiguresStore);
       await store.of([stale]);
-      await seedCall(db.app.get(AgentCallRepository), { runKey: 'done-1', usd: 4 });
+      await putNewerMergeRequest(db, 'done-1');
 
-      expect((await store.of([await rowOf(db, 'done-1')])).get('done-1')?.usd).toBe(3);
-      expect((await store.of([stale])).get('done-1')?.usd).toBe(3);
+      expect((await store.of([await rowOf(db, 'done-1')])).get('done-1')?.mergeRequests).toEqual([FIRST_REQUEST]);
+      expect((await store.of([stale])).get('done-1')?.mergeRequests).toEqual([FIRST_REQUEST]);
     });
   });
 
@@ -99,21 +124,25 @@ describe('FinalFiguresStore', () => {
   it('tells its listeners each change of a run it is told of, with the figures of a done run and none for a run that is not done', async () => {
     await withDatabase(async (db) => {
       const store = db.app.get(FinalFiguresStore);
-      const heard: [string, number | null][] = [];
-      store.onRunSeen((run, figures) => heard.push([run.key, figures?.usd ?? null]));
+      const heard: [string, string | null][] = [];
+      store.onRunSeen((run, figures) => heard.push([run.key, figures?.mergeRequests[0] ?? null]));
       const run = await seedFinishedRun(db, 'done-1', 3);
       const open = await db.app.get(RunRepository).openWaiting('open-1', '/t');
       await backgroundWork.settled();
       heard.length = 0;
 
       await store.seen(run);
-      await seedCall(db.app.get(AgentCallRepository), { runKey: 'done-1', usd: 4 });
+      expect(heard).toEqual([['done-1', FIRST_REQUEST]]);
+
+      // The wait log hears the new document as a change of the run and tells the listeners itself; let it finish first.
+      await putNewerMergeRequest(db, 'done-1');
+      await backgroundWork.settled();
+      heard.length = 0;
       await store.seen(run);
       await store.seen(open);
 
       expect(heard).toEqual([
-        ['done-1', 3],
-        ['done-1', 3],
+        ['done-1', FIRST_REQUEST],
         ['open-1', null],
       ]);
     });
@@ -175,7 +204,7 @@ describe('FinalFiguresStore', () => {
       }
       await closing;
       await answer;
-      expect(readFinalFigures(await rowOf(db, 'done-1'))?.usd).toBe(3);
+      expect(readFinalFigures(await rowOf(db, 'done-1'))).not.toBeNull();
     });
   });
 

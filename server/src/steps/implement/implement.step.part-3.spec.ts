@@ -166,7 +166,6 @@ describe('implement step', () => {
         await seedSession(app.get(AgentStepRepository), key, 'implement', {
           runtime: 'cursor',
           chatId: 'impl-chat',
-          usd: 0,
         });
       }
       await seed(app, key, 'approve');
@@ -227,7 +226,6 @@ describe('implement step', () => {
     await seedSession(app.get(AgentStepRepository), 'PROJ-1482', 'implement', {
       runtime: 'cursor',
       chatId: 'impl-chat',
-      usd: 0,
     });
     await seed(app, 'PROJ-1482', 'approve', 'other\n');
     const run = (await app.get(RunRepository).findRun('PROJ-1482'))!;

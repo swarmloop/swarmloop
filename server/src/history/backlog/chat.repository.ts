@@ -242,24 +242,35 @@ export class BacklogChatRepository {
     return [...ids].sort((left, right) => left - right);
   }
 
-  /** The slugs of merged tasks whose `task-merged` event no finished turn has handled yet. */
-  async unhandledMergedSlugs(backlogId: number): Promise<string[]> {
+  /**
+   * The slugs of merged tasks whose `task-merged` event no finished turn has handled yet, by backlog, in the order of
+   * the events. A backlog with none has an empty list. It is two statements whatever the number of backlogs.
+   */
+  async unhandledMergedSlugsOf(backlogIds: readonly number[]): Promise<Map<number, string[]>> {
+    const slugs = new Map<number, string[]>(backlogIds.map((id) => [id, []]));
+    if (backlogIds.length === 0) return slugs;
     const events = await this.dataSource.manager.find(BacklogEventEntity, {
-      where: { backlogId, kind: 'task-merged' },
+      where: { backlogId: In([...backlogIds]), kind: 'task-merged' },
       order: { id: 'ASC' },
     });
-    const done = await this.doneKeys(backlogId);
-    const slugs: string[] = [];
+    const done = await this.doneKeys(backlogIds);
     for (const event of events) {
-      if (event.turn !== null && done.has(event.turn)) continue;
+      if (event.turn !== null && done.has(doneKey(event.backlogId, event.turn))) continue;
       const slug = (JSON.parse(event.facts) as Record<string, string>).slug;
-      if (slug !== undefined) slugs.push(slug);
+      if (slug !== undefined) slugs.get(event.backlogId)?.push(slug);
     }
     return slugs;
   }
 
-  private async doneKeys(backlogId: number): Promise<Set<string>> {
-    const rows = await this.dataSource.manager.find(BacklogTurnEntity, { where: { backlogId, status: 'done' } });
-    return new Set(rows.map((row) => row.turnKey));
+  /** The turns that are done, each named by its backlog and its key. */
+  private async doneKeys(backlogIds: readonly number[]): Promise<Set<string>> {
+    const rows = await this.dataSource.manager.find(BacklogTurnEntity, {
+      where: { backlogId: In([...backlogIds]), status: 'done' },
+    });
+    return new Set(rows.map((row) => doneKey(row.backlogId, row.turnKey)));
   }
+}
+
+function doneKey(backlogId: number, turnKey: string): string {
+  return `${backlogId}:${turnKey}`;
 }

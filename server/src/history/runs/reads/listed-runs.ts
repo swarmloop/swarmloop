@@ -10,6 +10,13 @@ export type RunRow = Omit<RunEntity, 'prompt'>;
 /** A run row as the run list reads it: every column except the prompt, and the first part of the prompt. */
 export type ListedRun = RunRow & { briefHead: string | null };
 
+/** A run as the list reads it, made from the whole row a writer stored: no read of the run is needed. */
+export function listedRunOf(run: RunEntity): ListedRun {
+  const { prompt, ...row } = run;
+  // The database cuts the head by characters, not by code units.
+  return { ...row, briefHead: prompt === null ? null : Array.from(prompt).slice(0, BRIEF_HEAD_LENGTH).join('') };
+}
+
 /**
  * The runs that match `where`, newest first, with every column but the prompt and the head of the prompt cut in SQL,
  * so a long brief never leaves the database. An array of filters matches a run that fits any of them.

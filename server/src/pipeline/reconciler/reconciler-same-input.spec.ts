@@ -18,7 +18,7 @@ import type { Step } from '../../steps/step';
 import { save } from '../../testing/runs.spec-helpers';
 import { createTestApp } from '../../testing/test-app';
 import { Reconciler } from './reconciler';
-import { installScripts } from '../lifecycle/run-driver.spec-helpers';
+import { installScripts } from '../lifecycle/driving/run-driver.spec-helpers';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { refusalQuestion, sameInput } from '../../steps/shared/visits/same-input';
 import { StartGate } from '../commands/start-gate';

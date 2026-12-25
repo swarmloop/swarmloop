@@ -31,6 +31,7 @@ import {
 } from './live.gateway.spec-helpers';
 import type { DoneLatelyItem } from '../contract/views/overview/done';
 import type { StatsPush } from './stats/push';
+import { currentOperations, onOperationEnd, type OperationReport } from '../core/runtime/operation';
 
 const auth = {} as AuthService;
 
@@ -283,6 +284,39 @@ describe('LiveGateway', () => {
     }
   });
 
+  it("runs a socket's first reads in one live operation named 'live connect'", async () => {
+    const ended: OperationReport[] = [];
+    const stop = onOperationEnd((report) => ended.push(report));
+    const rows = rowsOf([]);
+    let open: unknown[] = [];
+    rows.read.mockImplementation(() => {
+      open = currentOperations().map((operation) => [operation.kind, operation.name]);
+      return Promise.resolve({ view: { runs: [] } });
+    });
+    try {
+      const gateway = new LiveGateway(
+        new LiveHub(),
+        {} as unknown as RunQueriesService,
+        auth,
+        new ContainerGate(),
+        rows as unknown as RunListRows,
+        new FakeClock(),
+        noUsage(),
+        noDone(),
+        noPush(),
+        noStats(),
+        noBacklogLive(),
+        noWatches(),
+        noFacts(),
+      );
+      await gateway.handleConnection({ emit: jest.fn() } as never);
+    } finally {
+      stop();
+    }
+    expect(open).toEqual([['live', 'live connect']]);
+    expect(ended.map(({ kind, name }) => [kind, name])).toEqual([['live', 'live connect']]);
+  });
+
   describe('server pause', () => {
     function gatewayOn(gate: ContainerGate) {
       const gateway = new LiveGateway(
@@ -506,6 +540,7 @@ describe('LiveGateway', () => {
         actor: null,
         via: null,
         session: null,
+        token: null,
       }));
       expect((await connect(check, {}))?.message).toBe('log in first');
       expect(await connect(check, { cookie: 'swarmloop_session=abc' })).toBeUndefined();

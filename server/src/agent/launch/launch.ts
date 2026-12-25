@@ -165,7 +165,6 @@ export class AgentLaunch {
     try {
       await scope.countLaunch(step);
       log.begin();
-      const sessionUsd = (): number => (input.chatSpentUsd ?? 0) + meter.billed().usd;
 
       let chatId = input.resumeChatId;
       let killReason: KillReason | null = null;
@@ -180,7 +179,6 @@ export class AgentLaunch {
           resumed,
           completed: false,
           killReason,
-          usd: sessionUsd(),
           model: input.model,
           resultName: input.resultName,
         });
@@ -228,7 +226,6 @@ export class AgentLaunch {
               resumed,
               completed: false,
               killReason: null,
-              usd: sessionUsd(),
               model: input.model,
               resultName: input.resultName,
             });
@@ -282,7 +279,6 @@ export class AgentLaunch {
         resumed,
         completed: finishedByResult || (killReason === null && exitCode === 0),
         killReason: finalKillReason,
-        usd: sessionUsd(),
         model: input.model,
         resultName: input.resultName,
       });

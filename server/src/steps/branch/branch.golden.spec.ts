@@ -105,7 +105,7 @@ describe('branch step golden traces', () => {
   it('fails with the generic text when a dependency throws a plain Error', async () => {
     const tree = worktree(root, 'demo');
     await trace('plain-error', { demo: tree }, () => {
-      jest.spyOn(app.get(DocumentRepository), 'latestBody').mockRejectedValueOnce(new Error('disk gone'));
+      jest.spyOn(app.get(DocumentRepository), 'latestBodiesOf').mockRejectedValueOnce(new Error('disk gone'));
     });
   });
 });
