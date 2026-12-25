@@ -19,6 +19,7 @@ import { root } from '../history/files/run-paths';
 import { runBrowserCheck } from './checks/browser/check-run';
 import type { EnvironmentInput, FailedCommand, PreparedEnvironment } from './project/types';
 import { ProjectEnvironments } from './project/environments';
+import { ProjectServices } from './services/with-services';
 
 @Injectable()
 export class EnvironmentService extends ProjectEnvironments {
@@ -33,6 +34,8 @@ export class EnvironmentService extends ProjectEnvironments {
     @Optional() haltedRuns?: HaltedRuns,
     @Optional() renderer?: RendererClient,
     @Optional() networks?: CheckNetworks,
+    /** The one start of a project's services, for the checks, the captures and the agent. */
+    @Optional() readonly services?: ProjectServices,
   ) {
     const halted = (key: string) => haltedRuns?.halted(key) ?? false;
     super({
@@ -44,6 +47,7 @@ export class EnvironmentService extends ProjectEnvironments {
       checkouts,
       live,
       halted,
+      services,
       browser:
         renderer && networks
           ? (input, repo, entry, run) =>

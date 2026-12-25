@@ -3,7 +3,8 @@ import { EventEmitter } from 'node:events';
 import { PassThrough, Readable } from 'node:stream';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { STEADY_NOW } from '../render/steady-page';
-import { ServiceVolumes, type VolumeFillChild } from './service-volumes';
+import { ServiceVolumes } from './service-volumes';
+import type { TarChild } from './tar-feed';
 
 const TOOLS = 'tools-image';
 
@@ -47,7 +48,7 @@ function fakeDocker(state: FakeState) {
   return { docker, calls };
 }
 
-class FakeChild extends EventEmitter implements VolumeFillChild {
+class FakeChild extends EventEmitter implements TarChild {
   readonly stdin = new PassThrough();
   readonly stderr = new PassThrough();
   readonly received: Buffer[] = [];

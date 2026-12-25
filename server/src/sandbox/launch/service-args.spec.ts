@@ -1,7 +1,7 @@
 import { RUNTIME_NAMES, runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { STEADY_NOW, STEADY_SEED, STEADY_TIMEZONE } from '../render/steady-page';
 import { PROJECT_PIDS } from './launch';
-import { serviceRunArgs } from './service-args';
+import { serviceCreateArgs, serviceRunArgs } from './service-args';
 import type { ServicePlan, ServiceRunContext } from './service-args';
 import { servicesNetworkName } from './service-names';
 
@@ -49,10 +49,13 @@ function values(args: string[], flag: string): string[] {
   return args.flatMap((arg, index) => (arg === flag ? [args[index + 1] ?? ''] : []));
 }
 
-describe('serviceRunArgs', () => {
-  it('starts a detached container named and aliased by its service, with the run labels and the services label', () => {
-    const args = serviceRunArgs(db, context);
-    expect(args.slice(0, 2)).toEqual(['run', '-d']);
+describe.each<[string, typeof serviceRunArgs, string[]]>([
+  ['serviceRunArgs', serviceRunArgs, ['run', '-d']],
+  ['serviceCreateArgs', serviceCreateArgs, ['create']],
+])('%s', (_name, build, verb) => {
+  it('starts a container named and aliased by its service, with the run labels and the services label', () => {
+    const args = build(db, context);
+    expect(args.slice(0, verb.length)).toEqual(verb);
     expect(value(args, '--name')).toBe(`${network}-db`);
     expect(value(args, '--network-alias')).toBe('db');
     expect(values(args, '--label')).toEqual([
@@ -64,11 +67,11 @@ describe('serviceRunArgs', () => {
   });
 
   it('joins the one network of its step or check and no other', () => {
-    expect(values(serviceRunArgs(db, context), '--network')).toEqual([network]);
+    expect(values(build(db, context), '--network')).toEqual([network]);
   });
 
   it('caps its processes and memory and takes the cores and the weight of what it serves', () => {
-    const args = serviceRunArgs(db, context);
+    const args = build(db, context);
     expect(value(args, '--pids-limit')).toBe(PROJECT_PIDS);
     expect(value(args, '--memory')).toBe('2000000000b');
     expect(value(args, '--cpu-shares')).toBe('1024');
@@ -77,14 +80,14 @@ describe('serviceRunArgs', () => {
 
   it('leaves out the cores and the memory when what it serves has none', () => {
     const served = { cpuSlice: null, cpuShares: 256 };
-    const args = serviceRunArgs(db, { ...context, served });
+    const args = build(db, { ...context, served });
     expect(args).not.toContain('--cpuset-cpus');
     expect(args).not.toContain('--memory');
     expect(value(args, '--cpu-shares')).toBe('256');
   });
 
   it('gives the steady env and the env of its config', () => {
-    const env = values(serviceRunArgs(db, context), '--env');
+    const env = values(build(db, context), '--env');
     expect(env).toEqual([
       `SWARMLOOP_SEED=${STEADY_SEED}`,
       `SWARMLOOP_NOW=${STEADY_NOW}`,
@@ -94,37 +97,34 @@ describe('serviceRunArgs', () => {
   });
 
   it('ends with the image and then its command', () => {
-    expect(serviceRunArgs(db, context).slice(-3)).toEqual(['postgres:16', '-c', 'fsync=off']);
-    expect(serviceRunArgs(cache, context).slice(-1)).toEqual(['postgres:16']);
+    expect(build(db, context).slice(-3)).toEqual(['postgres:16', '-c', 'fsync=off']);
+    expect(build(cache, context).slice(-1)).toEqual(['postgres:16']);
   });
 
   it('mounts no volume for a service with no code and no clock, and gives it no clock env', () => {
-    const args = serviceRunArgs(cache, context);
+    const args = build(cache, context);
     expect(args).not.toContain('--mount');
     expect(args.join(' ')).not.toMatch(/FAKETIME|faketime|LD_PRELOAD/);
   });
 
   it('adds --user and --workdir only when compose sets them', () => {
-    const plain = serviceRunArgs(cache, context);
+    const plain = build(cache, context);
     expect(plain).not.toContain('--user');
     expect(plain).not.toContain('--workdir');
-    const set = serviceRunArgs({ ...cache, user: 'www-data', workingDir: '/var/www' }, context);
+    const set = build({ ...cache, user: 'www-data', workingDir: '/var/www' }, context);
     expect(value(set, '--user')).toBe('www-data');
     expect(value(set, '--workdir')).toBe('/var/www');
   });
 
   it('puts the first element of the entrypoint in --entrypoint and the rest before the command', () => {
-    const args = serviceRunArgs(
-      { ...cache, entrypoint: ['docker-php-entrypoint', 'php-fpm'], command: ['-F'] },
-      context,
-    );
+    const args = build({ ...cache, entrypoint: ['docker-php-entrypoint', 'php-fpm'], command: ['-F'] }, context);
     expect(value(args, '--entrypoint')).toBe('docker-php-entrypoint');
     expect(args.slice(-3)).toEqual(['postgres:16', 'php-fpm', '-F']);
-    expect(serviceRunArgs({ ...cache, entrypoint: [] }, context)).toEqual(expect.arrayContaining(['--entrypoint', '']));
+    expect(build({ ...cache, entrypoint: [] }, context)).toEqual(expect.arrayContaining(['--entrypoint', '']));
   });
 
   it('passes the healthcheck as --health flags, with a shell string for CMD-SHELL', () => {
-    const args = serviceRunArgs(db, context);
+    const args = build(db, context);
     expect(value(args, '--health-cmd')).toBe('pg_isready -U app');
     expect(value(args, '--health-interval')).toBe('5s');
     expect(value(args, '--health-timeout')).toBe('3s');
@@ -139,14 +139,14 @@ describe('serviceRunArgs', () => {
       startPeriod: '10s',
       startInterval: '1s',
     };
-    const args = serviceRunArgs({ ...cache, healthcheck }, context);
+    const args = build({ ...cache, healthcheck }, context);
     expect(value(args, '--health-cmd')).toBe("curl -f 'http://localhost/a b'");
     expect(value(args, '--health-start-period')).toBe('10s');
     expect(value(args, '--health-start-interval')).toBe('1s');
   });
 
   it('adds --no-healthcheck when compose disables the healthcheck', () => {
-    const args = serviceRunArgs({ ...cache, healthcheck: { disabled: true } }, context);
+    const args = build({ ...cache, healthcheck: { disabled: true } }, context);
     expect(args).toContain('--no-healthcheck');
     expect(args).not.toContain('--health-cmd');
   });
@@ -159,7 +159,7 @@ describe('serviceRunArgs', () => {
         { path: 'data', target: '/srv/data', readonly: false },
       ],
     };
-    expect(values(serviceRunArgs(plan, context), '--mount')).toEqual([
+    expect(values(build(plan, context), '--mount')).toEqual([
       `type=volume,src=${network}-repo-db-0,dst=/etc/app.ini,readonly=true`,
       `type=volume,src=${network}-repo-db-1,dst=/srv/data,readonly=false`,
       `type=volume,src=${network}-volume-pgdata,dst=/var/lib/postgresql/data,readonly=false`,
@@ -167,14 +167,14 @@ describe('serviceRunArgs', () => {
   });
 
   it('mounts the throwaway copy at its code path, writable', () => {
-    const args = serviceRunArgs({ ...legacy, clock: false }, context);
+    const args = build({ ...legacy, clock: false }, context);
     expect(values(args, '--mount')).toEqual([
       `type=volume,src=${network}-code-legacy,dst=/var/www/html,readonly=false`,
     ]);
   });
 
   it('gives a clock service the clock file, libfaketime and both volumes read-only', () => {
-    const args = serviceRunArgs(legacy, context);
+    const args = build(legacy, context);
     expect(values(args, '--env').slice(-4)).toEqual([
       'FAKETIME_TIMESTAMP_FILE=/swarmloop/clock/now',
       'FAKETIME_NO_CACHE=1',
@@ -191,12 +191,12 @@ describe('serviceRunArgs', () => {
   it.each(['/srv,type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock', '/srv"x', '/srv\nx', '/srv=x'])(
     'refuses the code path %j, which could add a field to the mount',
     (code) => {
-      expect(() => serviceRunArgs({ ...legacy, code }, context)).toThrow('sandbox mount is not allowed');
+      expect(() => build({ ...legacy, code }, context)).toThrow('sandbox mount is not allowed');
     },
   );
 
   describe('never adds', () => {
-    const args = serviceRunArgs({ ...legacy, environment: { A: 'b' }, command: ['serve'] }, context);
+    const args = build({ ...legacy, environment: { A: 'b' }, command: ['serve'] }, context);
 
     it.each(['--read-only', '--cap-add', '--cap-drop', '--privileged', '--security-opt', '--dns', '--ip'])(
       '%s',
@@ -206,7 +206,7 @@ describe('serviceRunArgs', () => {
     );
 
     it('--user, --workdir, --entrypoint or a health flag for a plan that sets none', () => {
-      const plain = serviceRunArgs(cache, context);
+      const plain = build(cache, context);
       for (const flag of ['--user', '--workdir', '--entrypoint', '--health-cmd', '--no-healthcheck']) {
         expect(plain).not.toContain(flag);
       }
@@ -230,5 +230,12 @@ describe('serviceRunArgs', () => {
       const names = values(args, '--env').map((item) => item.split('=')[0] ?? '');
       expect(credentials.filter((name) => names.includes(name))).toEqual([]);
     });
+  });
+
+  it('is the run form with only its verb replaced', () => {
+    const same = (plan: ServicePlan) => [...serviceCreateArgs(plan, context)];
+    for (const plan of [db, legacy, cache]) {
+      expect(build(plan, context).slice(verb.length)).toEqual(same(plan).slice(1));
+    }
   });
 });

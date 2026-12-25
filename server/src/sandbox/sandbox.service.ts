@@ -231,9 +231,13 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
     return this.docker(args, timeoutMs);
   }
 
-  /** Starts a docker command that streams its output. The caller builds and checks the args. */
-  spawnDocker(args: string[]): SandboxChild {
-    const stdin = args.slice(0, args.indexOf('--name')).includes('-i') ? 'pipe' : 'ignore';
+  /**
+   * Starts a docker command that streams its output. The caller builds and checks the args.
+   * Stdin is a pipe for a launch with `-i` before `--name`, and for a command the caller asks it for (`docker cp -`).
+   */
+  spawnDocker(args: string[], options: { stdin?: boolean } = {}): SandboxChild {
+    const interactive = options.stdin === true || args.slice(0, args.indexOf('--name')).includes('-i');
+    const stdin = interactive ? 'pipe' : 'ignore';
     const child = spawn('docker', args, { stdio: [stdin, 'pipe', 'pipe'] }) as SandboxChild;
     child.containerName = args[args.indexOf('--name') + 1] ?? '';
     return child;

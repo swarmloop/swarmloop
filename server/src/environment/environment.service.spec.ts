@@ -11,6 +11,7 @@ import type { SandboxService } from '../sandbox/sandbox.service';
 import { setup } from './project/environments.spec-helpers';
 import { sharedRepo } from './project/repo.spec-helpers';
 import { EnvironmentService } from './environment.service';
+import type { ProjectServices } from './services/with-services';
 
 describe('rebase environment refresh', () => {
   it('adopts the trusted base manifest instead of feature edits and drops old setup state', async () => {
@@ -105,5 +106,31 @@ describe('the check image', () => {
     const { service, input } = serviceOf();
     const bare = { ...input, mounts: [{ hostPath: sharedRepo({ 'README.md': 'x\n' }), containerPath: '/work' }] };
     expect(await service.checkImage(bare)).toBeNull();
+  });
+});
+
+describe('the project services', () => {
+  const build = (services?: ProjectServices) =>
+    new EnvironmentService(
+      new AppConfig(testEnv()),
+      new FakeClock(),
+      {} as SandboxService,
+      {} as DocumentRepository,
+      {} as CheckCommandRepository,
+      {} as CheckoutRepository,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      services,
+    );
+
+  it('are the ones the environment was given, for the checks, the captures and the agent', () => {
+    const services = {} as ProjectServices;
+    expect(build(services).services).toBe(services);
+  });
+
+  it('are none when the environment was given none, so a check without services runs as before', () => {
+    expect(build().services).toBeUndefined();
   });
 });
