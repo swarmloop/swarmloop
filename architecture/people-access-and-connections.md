@@ -11,7 +11,10 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **Login sessions.**
   A login session lives 14 days from the person's last request, not from sign-in.
   When the HTTP guard lets a request in by its session and the stored expiry is more than a day short of 14 days from now, it moves the expiry to now + 14 days and sets the session cookie again with the same 14 days, so a session is written at most once a day.
-  The live socket and the upload check read the session without renewing it.
+  The live socket, the upload check and the files route read the session without renewing it.
+  The files route is the one route that checks its own credentials (`@ChecksOwnCredentials()`), and it lets in a person who is signed in, or the files of a report folder by a report pass.
+  A report's frame has an origin of its own, so it sends no session cookie for the report's own files; a signed-in request for a check folder's root `index.html` sets the `swarmloop_report` cookie (HttpOnly, Secure, SameSite=None, 12 hours after the last grant), kept on the server by browser.
+  A pass covers the files of the folders it was granted and no other file or route, and a file of a check folder is read inside that folder.
   Logout ends a session at once, and a session with no request for 14 days is gone.
   Personal tokens keep their own expiry.
 - **The first person** is an admin, and one admin always stays.

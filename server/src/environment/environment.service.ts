@@ -36,6 +36,7 @@ export class EnvironmentService extends ProjectEnvironments {
   ) {
     const halted = (key: string) => haltedRuns?.halted(key) ?? false;
     super({
+      config,
       env: () => config.env,
       clock,
       sandbox,
@@ -49,7 +50,6 @@ export class EnvironmentService extends ProjectEnvironments {
           ? (input, repo, entry, run) =>
               runBrowserCheck(
                 {
-                  config,
                   root: root(config),
                   clock,
                   sandbox,

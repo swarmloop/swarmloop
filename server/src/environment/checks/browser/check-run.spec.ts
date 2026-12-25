@@ -1,8 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { AppConfig } from '../../../config/env/env';
-import { testEnv } from '../../../config/env/env.spec-helpers';
 import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import type { CheckCommandEntity } from '../../../history/entities';
 import type { CheckNetwork } from '../../../sandbox/containers/check-network';
@@ -63,7 +61,6 @@ function setup(options: { down?: string | null; renderer?: 'down' } = {}) {
     },
   } as unknown as Egress;
   const deps: BrowserCheckDeps = {
-    config: new AppConfig(testEnv({ SWARMLOOP_ROOT: root })),
     root,
     clock: new FakeClock(),
     sandbox: {} as BrowserCheckDeps['sandbox'],
@@ -132,11 +129,7 @@ function setup(options: { down?: string | null; renderer?: 'down' } = {}) {
   const entryOf = (index = 0) => ({
     row: { commandIndex: index, command: 'npx e2e run', attemptId: 'att-1' } as CheckCommandEntity,
   });
-  const put = (name: string): void => {
-    mkdirSync(join(root, 'web', 'test-results'), { recursive: true });
-    writeFileSync(join(root, 'web', 'test-results', name), 'x');
-  };
-  return { deps, repo, input, entryOf, doors, contexts, networks, put };
+  return { deps, repo, input, entryOf, doors, contexts, networks };
 }
 
 const passed: CheckOutcome = { exitCode: 0, tail: 'ok' };
@@ -230,15 +223,6 @@ describe('runBrowserCheck', () => {
     expect(result.tail).toContain(serveFails);
     expect(run).not.toHaveBeenCalled();
     expect(contexts).toEqual([]);
-  });
-
-  it('keeps the files of the check and names them on a failure', async () => {
-    const { deps, repo, input, entryOf, put } = setup();
-    const result = await runBrowserCheck(deps, input, repo(), entryOf(2), async () => {
-      put('home.png');
-      return { exitCode: 1, tail: 'red' };
-    });
-    expect(result.files).toContain('/work/brief/images/check-files/4/web/2/home.png');
   });
 
   it('reports the renderer as down instead of a failure when a failed run finds it gone', async () => {

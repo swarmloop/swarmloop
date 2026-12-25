@@ -69,6 +69,7 @@ export function setup(options: {
   browser?: BrowserRunner;
 }) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-pool-'));
+  const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: root }));
   const spawned: SandboxLaunch[] = [];
   const attempts = new Map<string, number>();
   const alive = { now: 0, max: 0 };
@@ -123,6 +124,7 @@ export function setup(options: {
     log: (entry: (typeof logs)[number]) => void logs.push(entry),
   };
   const pool = new CheckPool({
+    config,
     checksParallel: () => limit.value,
     readCores: options.readCores,
     holdCores: options.holdCores,
@@ -160,5 +162,5 @@ export function setup(options: {
     } as unknown as CheckedRepo;
   };
   const checkDocuments = () => stored.filter((item) => item.kind === 'checks').map((item) => JSON.parse(item.body));
-  return { pool, input, inputOf, repoOf, spawned, checkDocuments, alive, logs };
+  return { pool, input, inputOf, repoOf, spawned, checkDocuments, alive, logs, root, config };
 }

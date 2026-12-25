@@ -1,7 +1,14 @@
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'fs/promises';
 import { extname, join } from 'path';
 import type { AppConfig } from '../../config/env/env';
-import { fileRoute, type RunCheckFileKind, type RunCheckFileView } from '../../contract/documents/run-files';
+import {
+  archiveRoute,
+  fileRoute,
+  type CheckFolderAt,
+  type RunCheckFileKind,
+  type RunCheckFileView,
+  type RunReportView,
+} from '../../contract/documents/run-files';
 import { numberedSubfolders, subfolders } from './subfolders';
 import { checkFilesDir } from './run-paths';
 
@@ -14,7 +21,17 @@ const KINDS: Record<string, RunCheckFileKind> = {
   '.webm': 'video',
   '.mp4': 'video',
   '.zip': 'trace',
+  '.html': 'page',
+  '.htm': 'page',
+  '.json': 'data',
+  '.txt': 'text',
+  '.md': 'text',
+  '.log': 'text',
+  '.csv': 'text',
 };
+
+/** The file of a kept folder that makes it a report, at the folder's root. */
+export const REPORT_PAGE = 'index.html';
 
 interface CheckAt {
   attempt: number;
@@ -41,6 +58,7 @@ function viewOf(key: string, at: CheckAt, kind: RunCheckFileKind, name: string):
   return {
     attempt: at.attempt,
     repo: at.repo,
+    index: at.index,
     command: at.command,
     kind,
     name,
@@ -49,7 +67,7 @@ function viewOf(key: string, at: CheckAt, kind: RunCheckFileKind, name: string):
 }
 
 /**
- * Moves the images, videos and traces a check wrote in `folder` into the run, records the check's command next to
+ * Moves the images, videos, traces, pages, data and text files a check wrote in `folder` into the run, records the check's command next to
  * them and removes `folder`. Every other file is counted in `skipped`. A missing folder keeps nothing.
  */
 export async function keepCheckFiles(
@@ -112,4 +130,33 @@ export async function listRunCheckFiles(config: AppConfig, key: string): Promise
     }
   }
   return found;
+}
+
+/** The kept folders that are reports: the ones whose files hold an `index.html` at their root. The newest attempt first, then the highest check. */
+export function reportsOf(key: string, files: readonly RunCheckFileView[]): RunReportView[] {
+  return files
+    .filter((file) => file.name === REPORT_PAGE)
+    .map((file) => ({
+      attempt: file.attempt,
+      repo: file.repo,
+      index: file.index,
+      command: file.command,
+      path: file.path,
+      archive: archiveRoute(key, file),
+    }))
+    .sort((a, b) => b.attempt - a.attempt || b.index - a.index);
+}
+
+/** The names and paths of every file one kept check folder holds; none for a folder that is not there. */
+export async function checkFolderFiles(
+  config: AppConfig,
+  key: string,
+  at: CheckFolderAt,
+): Promise<{ name: string; path: string }[]> {
+  const folder = join(placeOf(config, key, at), String(at.index));
+  const names = await filesIn(folder).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  return names.map((name) => ({ name, path: join(folder, name) }));
 }

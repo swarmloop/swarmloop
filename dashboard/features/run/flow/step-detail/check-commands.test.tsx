@@ -66,7 +66,14 @@ describe('CheckCommands', () => {
   });
 
   it('shows the files of an open command under it, and none for a command without files', async () => {
-    const files = { attempt: 1, repo: 'api', command: 'npm run e2e', kind: 'image' as const, name: 'home.png' };
+    const files = {
+      attempt: 1,
+      repo: 'api',
+      index: 0,
+      command: 'npm run e2e',
+      kind: 'image' as const,
+      name: 'home.png',
+    };
     list(
       [row({ index: 0, command: 'npm run e2e', name: 'e2e', status: 'failed', exitCode: 1 }), row({ index: 1 })],
       runFilesView({ checkFiles: [{ ...files, path: '/files/run-1/images/check-files/1/api/0/home.png' }] }),

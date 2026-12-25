@@ -122,6 +122,7 @@ describe('SandboxService memory cap', () => {
       let recovered = false;
       const sandbox = service(() => (recovered ? eight() : ''));
       const pool = new CheckPool({
+        config: new AppConfig(testEnv()),
         checksParallel: () => 3,
         readCores: () => sandbox.machine(),
         clock: new FakeClock(),

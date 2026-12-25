@@ -406,8 +406,8 @@ describe('BacklogQueries view by milestone word', () => {
       const view = await queries.view('shop', 'items');
 
       expect(view.requirements.find((item) => item.ref === 'M1.R1')?.closedBy).toEqual([
-        { slug: 'merged', title: 'merged' },
-        { slug: 'other', title: 'other' },
+        { slug: 'merged', title: 'merged', key: expect.stringMatching(/^merged-/) as string },
+        { slug: 'other', title: 'other', key: expect.stringMatching(/^other-/) as string },
       ]);
     }));
 

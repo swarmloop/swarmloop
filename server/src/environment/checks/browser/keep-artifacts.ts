@@ -3,7 +3,7 @@ import { resolve } from 'path';
 import type { AppConfig } from '../../../config/env/env';
 import type { RunCheckFileView } from '../../../contract/documents/run-files';
 import { keepCheckFiles } from '../../../history/files/run-check-files';
-import { DEFAULT_CHECK_ARTIFACTS } from '../../image/manifest-types';
+import { DEFAULT_CHECK_ARTIFACTS, type CheckEntry } from '../../image/manifest-types';
 import { inside } from '../../screens/worktree-path';
 import type { CheckedRepo } from '../../project/types';
 
@@ -29,24 +29,32 @@ function filesBlock(at: ArtifactsAt, kept: { name: string }[], skipped: number):
   ].join('\n');
 }
 
-/** The folder a browser check writes its artifacts to, as the turn on it is keyed: its path under the repository. */
-export function artifactsPath(mount: CheckedRepo['mount'], artifacts: string | undefined): string {
-  return resolve(mount.hostPath, artifacts ?? DEFAULT_CHECK_ARTIFACTS);
+/**
+ * The folder a check leaves its files in: the `artifacts` it names, else the default folder for a browser check, else none.
+ * A check that names none and is no browser check keeps nothing, so checks that share the default folder never take turns on it.
+ */
+export function keptFolderOf(entry: CheckEntry | undefined): string | undefined {
+  if (typeof entry !== 'object') return undefined;
+  return entry.artifacts ?? (entry.browser === true ? DEFAULT_CHECK_ARTIFACTS : undefined);
+}
+
+/** A check's kept folder, as the turn on it is keyed: its path under the repository. */
+export function artifactsPath(mount: CheckedRepo['mount'], folder: string): string {
+  return resolve(mount.hostPath, folder);
 }
 
 /**
- * Moves the files a browser check wrote into its artifacts folder into the run, and returns the kept files and the text block
- * that names them for a failure. The folder is the check's `artifacts`, or the default one, under its repository; a folder that
- * is missing or leads out of the worktree keeps nothing.
+ * Moves the files a check wrote into its kept folder into the run, and returns the kept files and the text block
+ * that names them for a failure. The folder is under its repository; one that is missing or leads out of the worktree keeps nothing.
  */
 export async function keepArtifacts(
   config: AppConfig,
   key: string,
   mount: CheckedRepo['mount'],
-  artifacts: string | undefined,
+  artifacts: string,
   at: ArtifactsAt,
 ): Promise<{ kept: RunCheckFileView[]; block: string }> {
-  const folder = inside(mount.hostPath, artifacts ?? DEFAULT_CHECK_ARTIFACTS);
+  const folder = inside(mount.hostPath, artifacts);
   if (folder === null) {
     return { kept: [], block: '' };
   }

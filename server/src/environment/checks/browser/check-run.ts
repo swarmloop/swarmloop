@@ -1,4 +1,3 @@
-import type { AppConfig } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';
 import type { CheckCommandEntity } from '../../../history/entities';
 import type { CheckNetwork, CheckNetworks } from '../../../sandbox/containers/check-network';
@@ -13,10 +12,8 @@ import { signInOf } from '../../screens/sign-in';
 import type { ShellInput } from '../../project/shell-launch';
 import type { CheckedRepo, CheckOutcome, EnvironmentInput } from '../../project/types';
 import { withBrowserEndpoint } from './cdp-endpoint';
-import { keepArtifacts } from './keep-artifacts';
 
 export interface BrowserCheckDeps {
-  config: AppConfig;
   root: string;
   clock: Clock;
   sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'assertReady' | 'stats'>;
@@ -120,10 +117,10 @@ async function inBrowser(
 /**
  * Runs a browser check: the app served on a check network of its own, a browser context of its own on the renderer, and
  * the command with SWARMLOOP_CDP_URL and SWARMLOOP_APP_URL. The `screens` it serves with come from the run's own
- * committed .swarmloop.json, as for every step, never from the base's stored record. Its artifacts folder is moved into
- * the run after every run, and a failure names those files. The caller gives checks on one artifacts folder their
- * turns. A failed run while the renderer is down is not a failure: it says so in `rendererDown`. A renderer that cannot
- * be reached to start ends the call with RendererUnavailable.
+ * committed .swarmloop.json, as for every step, never from the base's stored record. The caller keeps its artifacts
+ * folder in the run after every run, and gives checks on one artifacts folder their turns. A failed run while the
+ * renderer is down is not a failure: it says so in `rendererDown`. A renderer that cannot be reached to start ends the
+ * call with RendererUnavailable.
  */
 export async function runBrowserCheck(
   deps: BrowserCheckDeps,
@@ -132,30 +129,10 @@ export async function runBrowserCheck(
   entry: BrowserEntry,
   run: (launch: BrowserLaunch) => Promise<CheckOutcome>,
 ): Promise<CheckOutcome> {
-  const { row } = entry;
-  const keep = () =>
-    keepArtifacts(deps.config, input.key, repo.mount, entry.artifacts, {
-      attempt: input.attempt ?? 1,
-      repo: repo.prepared.record.repo,
-      index: row.commandIndex,
-      command: row.command,
-    });
-  let outcome: CheckOutcome;
-  let block: string;
-  try {
-    const screens = (await repositoryScreens(repo.mount.hostPath))?.environment.screens;
-    outcome = screens
-      ? await inContext(deps, input, repo, screens, entry, run)
-      : { exitCode: 1, tail: 'a browser check needs `screens` in .swarmloop.json' };
-    block = (await keep()).block;
-  } catch (error) {
-    await keep().catch(() => undefined);
-    throw error;
-  }
+  const screens = (await repositoryScreens(repo.mount.hostPath))?.environment.screens;
+  const outcome = screens
+    ? await inContext(deps, input, repo, screens, entry, run)
+    : { exitCode: 1, tail: 'a browser check needs `screens` in .swarmloop.json' };
   const down = outcome.exitCode === 0 ? null : await deps.renderer.stillDown();
-  return {
-    ...outcome,
-    ...(block ? { files: block } : {}),
-    ...(down === null ? {} : { rendererDown: down }),
-  };
+  return down === null ? outcome : { ...outcome, rendererDown: down };
 }

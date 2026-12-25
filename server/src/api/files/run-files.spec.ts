@@ -63,15 +63,37 @@ describe('RunFiles', () => {
     const folder = join(config.env.SWARMLOOP_ROOT as string, 'artifacts');
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'home.webm'), 'x');
+    writeFileSync(join(folder, 'index.html'), '<h1>report</h1>');
     await keepCheckFiles(config, 'proj-1', { attempt: 1, repo: 'web', index: 0, command: 'e2e' }, folder);
-    expect((await files.view('proj-1')).checkFiles).toEqual([
+    const view = await files.view('proj-1');
+    expect(view.checkFiles).toEqual([
       {
         attempt: 1,
         repo: 'web',
+        index: 0,
         command: 'e2e',
         kind: 'video',
         name: 'home.webm',
         path: '/files/proj-1/images/check-files/1/web/0/home.webm',
+      },
+      {
+        attempt: 1,
+        repo: 'web',
+        index: 0,
+        command: 'e2e',
+        kind: 'page',
+        name: 'index.html',
+        path: '/files/proj-1/images/check-files/1/web/0/index.html',
+      },
+    ]);
+    expect(view.reports).toEqual([
+      {
+        attempt: 1,
+        repo: 'web',
+        index: 0,
+        command: 'e2e',
+        path: '/files/proj-1/images/check-files/1/web/0/index.html',
+        archive: '/runs/proj-1/check-files/1/web/0/archive',
       },
     ]);
   });

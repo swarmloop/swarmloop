@@ -244,6 +244,7 @@ function queriesOver(
 const requirement = (ref: string, status: string): Row => ({ ref, milestoneId: 10, text: ref, status });
 const task = (slug: string, overrides: Row = {}): Row => ({
   slug,
+  key: `run-${slug}`,
   title: slug,
   description: `about ${slug}`,
   milestoneId: 10,
@@ -340,7 +341,7 @@ describe('BacklogQueries view', () => {
       [],
       [],
     ]);
-    expect(view.requirements[0].closedBy[0]).toEqual({ slug: 'first', title: 'first' });
+    expect(view.requirements[0].closedBy[0]).toEqual({ slug: 'first', title: 'first', key: 'run-first' });
   });
 });
 
