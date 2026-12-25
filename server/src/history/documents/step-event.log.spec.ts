@@ -243,6 +243,24 @@ describe('StepEventLog', () => {
       expect(raw.before).toBeNull();
     });
 
+    it('gives the messages of several attempts in order in one statement, and none for an attempt that said nothing', async () => {
+      await log.append([
+        message('first'),
+        message('other', { attemptId: 'attempt-2' }),
+        message('second'),
+        block('', 'thinking', { attemptId: 'attempt-3' }),
+        message('another step', { step: 'plan' }),
+      ]);
+      const meter = meterDatabase(database.app.get(DataSource));
+      const read = await meter.measure(() => log.agentTextsOf(1, 'implement', ['attempt-1', 'attempt-2', 'attempt-3']));
+      expect(read.sources).toHaveLength(1);
+      expect([...read.result]).toEqual([
+        ['attempt-1', ['first', 'second']],
+        ['attempt-2', ['other']],
+      ]);
+      expect((await log.agentTextsOf(1, 'implement', [])).size).toBe(0);
+    });
+
     it('gives the messages of an attempt in order, and a result block only when that attempt has one', async () => {
       await log.append([
         message('first'),
@@ -396,13 +414,55 @@ describe('StepEventLog', () => {
         started(9, 'after', '2026-01-01T00:05:01.000Z'),
         finished(10, 'after', 900_000, '2026-01-01T00:05:02.000Z'),
       ]);
-      expect(await log.slowestBefore(1, 'attempt-1', 299_999)).toEqual({ command: 'git add -A', ms: 90_000 });
-      expect(await log.slowestBefore(1, 'attempt-1', 300_000)).toEqual({ command: 'git status', ms: 95_000 });
+      expect(await log.slowestBefore(1, [{ attemptId: 'attempt-1', waitedMs: 299_999 }])).toEqual([
+        { command: 'git add -A', ms: 90_000 },
+      ]);
+      expect(await log.slowestBefore(1, [{ attemptId: 'attempt-1', waitedMs: 300_000 }])).toEqual([
+        { command: 'git status', ms: 95_000 },
+      ]);
     });
 
     it('gives no slowest command for an attempt that has no first event', async () => {
       await log.append([started(1, 'a', '2026-01-01T00:00:01.000Z'), finished(2, 'a', 5, '2026-01-01T00:00:02.000Z')]);
-      expect(await log.slowestBefore(1, 'attempt-1', 60_000)).toBeNull();
+      expect(await log.slowestBefore(1, [{ attemptId: 'attempt-1', waitedMs: 60_000 }])).toEqual([null]);
+    });
+
+    it('gives the slowest command of each of several waits in one statement, each from its own window', async () => {
+      const later = (seq: number, at: string) =>
+        event(seq, {
+          kind: 'attempt.started',
+          stepKind: 'server',
+          agent: null,
+          attemptId: 'attempt-2',
+          occurredAt: at,
+        });
+      await log.append([
+        started(1, 'one', '2026-01-01T00:00:10.000Z'),
+        finished(2, 'one', 20_000, '2026-01-01T00:00:30.000Z'),
+        attemptStarted(3, '2026-01-01T00:01:00.000Z'),
+        started(4, 'two', '2026-01-01T00:02:10.000Z'),
+        finished(5, 'two', 50_000, '2026-01-01T00:03:00.000Z'),
+        later(6, '2026-01-01T00:03:30.000Z'),
+        started(7, 'late', '2026-01-01T00:04:50.000Z'),
+        finished(8, 'late', 900_000, '2026-01-01T00:05:10.000Z'),
+      ]);
+      const meter = meterDatabase(database.app.get(DataSource));
+      const read = await meter.measure(() =>
+        log.slowestBefore(1, [
+          { attemptId: 'attempt-1', waitedMs: 60_000 },
+          { attemptId: 'attempt-2', waitedMs: 120_000 },
+          { attemptId: 'attempt-3', waitedMs: 30_000 },
+        ]),
+      );
+      expect(read.result).toEqual([{ command: 'git status', ms: 20_000 }, { command: 'git status', ms: 50_000 }, null]);
+      expect(read.statements).toBe(1);
+    });
+
+    it('reads nothing for no waits', async () => {
+      const meter = meterDatabase(database.app.get(DataSource));
+      const none = await meter.measure(() => log.slowestBefore(1, []));
+      expect(none.result).toEqual([]);
+      expect(none.statements).toBe(0);
     });
   });
 

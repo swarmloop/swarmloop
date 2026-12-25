@@ -16,6 +16,8 @@ import { Clock } from '../../core/clock';
 import { REBASE_COUNTER } from '../../history/visits/loop-detail';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
+import { countQueries, operationEnded } from '../../testing/query-count.spec-helpers';
+import { createTestApp } from '../../testing/test-app';
 import { meterDatabase, type DatabaseMeter } from '../database-meter.spec-helpers';
 import { StatsReport } from '../stats/report';
 import { rangeStart } from '../stats/stats';
@@ -36,6 +38,7 @@ import {
   seedTurn,
   sendBack,
   spend,
+  type SeedApp,
 } from './overview.spec-helpers';
 
 type App = Awaited<ReturnType<typeof seededBoot>>;
@@ -54,7 +57,7 @@ async function withApp(body: (app: App) => Promise<void>): Promise<void> {
  * `slow` is merged on 9 Nov with a return from the checks; `epic` merged today with two merged tasks; `live` works now.
  * A planner turn of the milestone ended today and another one before the week.
  */
-async function seedFixture(app: App): Promise<void> {
+async function seedFixture(app: SeedApp): Promise<void> {
   const data = app.get(DataSource);
   const { backlogId, milestoneId } = await seedMilestone(app);
   const task = (slug: string, position: number, depends: string[] = []) => ({
@@ -623,8 +626,8 @@ describe('OverviewService', () => {
             expect(reads(sources, table)).toEqual([]);
           }
           expect(reads(sources, 'figure_quarters').length).toBeGreaterThan(0);
-          // The block costs' and the held backlog facts' (every run): each one statement. The range's runs and the all-time facts' are taken from the held rows.
-          expect(runRows(sources)).toHaveLength(2);
+          // The held backlog facts' (every run): one statement. The range's runs, the block costs' and the all-time facts' are taken from the held rows.
+          expect(runRows(sources)).toHaveLength(1);
         }
         expect(after.statements).toBe(before.statements);
         expect(after.result.period.usd).toBe(before.result.period.usd);
@@ -663,4 +666,33 @@ describe('OverviewController', () => {
   it('answers the range and the offset it is given', async () => {
     expect(await controller().answer({ range: 'week', tz: 0 })).toMatchObject({ range: 'week' });
   });
+});
+
+describe('GET /overview', () => {
+  it.each(['day', 'week'] as const)(
+    'answers the %s range in its own request operation, inside the page budget, with no finding',
+    async (range) => {
+      const app = await createTestApp();
+      try {
+        app.clock.advance(NOW - app.clock.now());
+        await seedFixture(app.app);
+        const { cookie } = await app.sessionCookie('test-admin');
+        const get = () => fetch(`${app.url}/overview?range=${range}&tz=${WARSAW}`, { headers: { cookie } });
+        await get();
+
+        const ended = operationEnded('GET /overview');
+        const counted = await countQueries(app.app, async () => {
+          const answer = await get();
+          return { answer, report: await ended };
+        });
+
+        const shown = (await counted.result.answer.json()) as OverviewView;
+        expect(shown.period.usd).toBeGreaterThan(0);
+        expect(counted.result.report.statements.length).toBeLessThanOrEqual(15);
+        expect(counted.findings).toEqual([]);
+      } finally {
+        await app.close();
+      }
+    },
+  );
 });

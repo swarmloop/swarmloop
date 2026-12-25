@@ -218,7 +218,7 @@ describe('BacklogLive', () => {
   describe('the merge requests of a task row', () => {
     const MERGE = 'project: web\niid: 1\nurl: https://host.example/web/1\ndraft: false\n';
     /** The latest-document lookups of a build: merge requests, and an epic's subtask plan the first time it is held. */
-    const mergeReads = (sources: string[]) => sources.filter((sql) => /SELECT MAX\("document"/.test(sql));
+    const mergeReads = (sources: string[]) => sources.filter((sql) => /MAX\("document"."id"\)/.test(sql));
 
     /** Builds the event for a batch with one live, so its memory carries over; counts the merge-request reads. */
     async function built(harness: Harness, live: BacklogLive, body: () => Promise<void>) {

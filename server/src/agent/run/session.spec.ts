@@ -90,7 +90,7 @@ describe('the session slot', () => {
     await slot.countLaunch('plan');
     await slot.drop();
     expect(await slot.read()).toBeNull();
-    expect(await steps.launches('run', 'plan')).toBe(1);
+    expect((await steps.launchesOf('run')).get('plan') ?? 0).toBe(1);
   });
 
   it('does not retry a crash on a chat id the CLI says does not exist', () => {

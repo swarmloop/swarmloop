@@ -164,10 +164,11 @@ describe('every page open at once follows what is written', () => {
     await app.settled();
     await pass();
 
-    // The epic is marked an epic, as its split marks it: the measured count is six document statements for this change,
-    // each latest-documents lookup being one statement. It was one when the scenario's epic was not marked, which is not
-    // the shape a real epic has; the split of which statement reads what is not broken down here.
-    expect(statements.filter((source) => /documents/.test(source))).toHaveLength(6);
+    // The epic is marked an epic, as its split marks it: the measured count is five document statements for this change.
+    // It was seven before the epic page read the latest documents of the epic and of its tasks in one statement, and
+    // one when the scenario's epic was not marked, which is not the shape a real epic has; the split of which
+    // statement reads what is not broken down here.
+    expect(statements.filter((source) => /documents/.test(source))).toHaveLength(5);
     expect(log.of('epic', 'flow')).toHaveLength(1);
     for (const page of ['active', 'all']) expect(expectOneMessageEachQuery(page)).toBeDefined();
     expect(log.of('epic', 'runs')).toEqual([]);

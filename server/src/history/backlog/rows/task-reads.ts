@@ -12,7 +12,7 @@ export function dependencies(manager: EntityManager): RunDependencyRepository {
 }
 
 /** The slugs of the tasks each of the runs depends on, by run id: the dependency rows, not the unresolved refs. */
-export async function dependencySlugs(
+async function dependencySlugs(
   manager: EntityManager,
   rows: Pick<RunEntity, 'id' | 'taskId'>[],
 ): Promise<Map<number, string[]>> {

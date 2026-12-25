@@ -209,7 +209,7 @@ describe('BacklogFacts over one queue', () => {
         return shop;
       },
     } as unknown as BacklogRepository;
-    const reads = { taskRows: async () => [], activeTasks: async () => [] } as unknown as BacklogSummaryReads;
+    const reads = { taskRows: async () => [] } as unknown as BacklogSummaryReads;
     const figures = { timeLeftOf: () => new Map() } as unknown as ConstructorParameters<typeof BacklogFacts>[2];
     const readiness = { report: async () => ({ items: [], changedAt: null }) } as unknown as ReadinessService;
     const figureReads = {

@@ -9,8 +9,8 @@ import { ARTIFACTS } from '../../steps/contract/artifacts';
 import { briefOf, briefViewOf, INSTRUCTIONS_PREFIX } from '../run-view/flow/brief';
 import { latest } from '../run-view/flow/flow';
 import { conversationView } from '../run-view/visits/conversation';
-import { documentsOf, pageState, type FlowSources, type PageReads, type PageState } from './flow-page';
-import { ASKING_KINDS, NO_SOURCES, type PartSources } from './flow-parts';
+import { pageState, type FlowSources, type PageReads, type PageState } from './flow-page';
+import { ASKING_KINDS, documentsOf, NO_SOURCES, type PartSources } from './flow-parts';
 import { requireListedRun, requireRun } from './run';
 import type { DocumentReads } from './watches/part-watch';
 
@@ -89,7 +89,7 @@ export function pageViewReads(sources: FlowSources): PageViewReads {
       typeof run.parentRunId === 'number'
         ? (await sources.runs.listedRuns({ id: run.parentRunId }))[0]?.key
         : undefined,
-    labelOf: async (run) => (await sources.backlogs.labelsFor([run.key])).get(run.key),
+    labelOf: (run) => sources.runs.labelOf(run),
     descriptionChangeOf: async (run, { state }) =>
       isPlanned(state.state, state.stateReason) && run.backlogId !== null && run.taskId !== null
         ? sources.backlogs.lastDescriptionChange(run.backlogId, run.taskId)
@@ -154,9 +154,4 @@ export function briefViewFrom(kept: BriefSources): RunBriefView {
 export async function buildConversation(sources: FlowSources, key: string): Promise<ConversationView> {
   const reads = pageViewReads(sources);
   return conversationFrom(await reads.conversation(key), reads.replying(key));
-}
-
-/** The brief of a run. */
-export async function buildBrief(sources: FlowSources, key: string): Promise<RunBrief> {
-  return briefFrom(await pageViewReads(sources).brief(key));
 }

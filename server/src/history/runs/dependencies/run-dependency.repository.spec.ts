@@ -34,6 +34,15 @@ describe('RunDependencyRepository', () => {
     );
   });
 
+  it('reads both directions of a run in run id order', async () => {
+    await dependencies.replace(501, [504, 503]);
+    await dependencies.replace(502, [501]);
+    await dependencies.replace(505, [501]);
+
+    expect(await dependencies.linksOf(501)).toEqual({ dependsOn: [503, 504], neededBy: [502, 505] });
+    expect(await dependencies.linksOf(599)).toEqual({ dependsOn: [], neededBy: [] });
+  });
+
   it('replaces the rows a run had and keeps one row for an id named twice', async () => {
     await dependencies.replace(201, [202, 203]);
     await dependencies.replace(201, [203, 204, 204]);

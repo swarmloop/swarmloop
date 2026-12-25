@@ -84,7 +84,7 @@ describe('RunFilesUpgrade', () => {
     await upgrade().run();
     const steps = db.app.get(AgentStepRepository);
     expect((await steps.session('run-1', 'plan'))?.chatId).toBe('chat-1');
-    expect(await steps.launches('run-1', 'plan')).toBe(2);
+    expect((await steps.launchesOf('run-1')).get('plan') ?? 0).toBe(2);
     expect((await steps.session(planner, 'chat'))?.chatId).toBe('chat-1');
     const runId = (await db.app.get(RunRepository).findRun('run-1'))!.id;
     expect(await db.app.get(StepEventLog).agentText(runId, 'implement', 'att-1')).toEqual(['hello']);

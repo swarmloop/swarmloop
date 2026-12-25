@@ -5,7 +5,7 @@ import { storedReview, storedReviewers } from '../../../agent-result/stored-revi
 import type { CheckCommandRepository } from '../../../history/commands/check-command.repository';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { FlowRepository } from '../../../history/documents/flow.repository';
-import type { RunEntity } from '../../../history/entities';
+import type { DocumentEntity, RunEntity, StepStatEntity } from '../../../history/entities';
 import type { RunRepository } from '../../../history/runs/run.repository';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -139,17 +139,24 @@ function verdictOf(reviewers: ReviewerFact[], ci: ReportFacts['ci']): Verdict {
   return ci === 'failed' ? 'ci-failed' : ci === 'waiting' ? 'waiting' : 'ready';
 }
 
+/** The documents and visits of a run that a caller has already read, so the facts do not read them again. */
+export interface HeldRun {
+  documents: DocumentEntity[];
+  stats: StepStatEntity[];
+}
+
 /**
- * The facts of a run's report, from its stored documents and visits. `round` holds the reviews of a round whose
- * documents are not stored yet; they stand in for the stored ones.
+ * The facts of a run's report, from its stored documents and visits, or from `held` when the caller has read them.
+ * `round` holds the reviews of a round whose documents are not stored yet; they stand in for the stored ones.
  */
 export async function readReportFacts(
   deps: ReportFactsDeps,
   run: RunEntity,
   round: RoundReview[] = [],
+  held?: HeldRun,
 ): Promise<ReportFacts> {
-  const documents = await deps.documents.listDocuments(run.id);
-  const stats = await deps.visits.listStats(run.id);
+  const documents = held?.documents ?? (await deps.documents.listDocuments(run.id));
+  const stats = held?.stats ?? (await deps.visits.listStats(run.id));
   const phases = await deps.flows.activePhases(run.id);
   const exchanges = reportExchanges(documents);
   const decided = (name: string): ReviewResult | null =>

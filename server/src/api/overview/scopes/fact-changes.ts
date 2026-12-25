@@ -3,11 +3,12 @@ import type { ReadinessItem } from '../../../contract/views/readiness';
 import type { LiveChange, WatchChange, BacklogChange } from '../../../live/change';
 import type { LastMerge, LatestMainEvent, MilestoneOfBacklog } from '../../../history/backlog/record-reads';
 import type { BacklogRepository } from '../../../history/backlog/backlog.repository';
-import type { BacklogSummaryReads } from '../../../history/backlog/summary-reads';
+import { activeTasksOf, type BacklogSummaryReads } from '../../../history/backlog/summary-reads';
 import type { BacklogRecord, MilestoneRecord } from '../../../history/backlog/writers';
 import type { FigureReads, RunFiguresRow } from '../../../history/kept-figures/figure-reads';
+import { milestoneScope } from '../../../history/kept-figures/figure-writes';
 import type { StatsTaskRow } from '../../../history/stats/milestone-tasks';
-import { milestoneCosts, type MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
+import { costsOfTotals, type MilestoneCost, type MilestoneTotals } from '../../../pipeline/backlog/milestone-cost';
 import type { TaskFigures } from '../../../pipeline/backlog/task-figures';
 import type { ReadinessService } from '../../../readiness/readiness.service';
 import { figureKeysOf, mergeChanged } from '../shown-changes';
@@ -28,8 +29,13 @@ export interface BacklogFactsRead {
   tasks: StatsTaskRow[];
 }
 
+/** The facts of a whole read with the kept totals rows of every milestone's scope that `costs` are worked out from. */
+export interface TotaledBacklogFacts extends BacklogFactsRead {
+  totals: MilestoneTotals;
+}
+
 /** The held read: the facts with every run's own kept figures, as `FigureReads.runRows(null)` reads them. */
-export interface HeldBacklogFacts extends BacklogFactsRead {
+export interface HeldBacklogFacts extends TotaledBacklogFacts {
   runs: RunFiguresRow[];
 }
 
@@ -42,23 +48,33 @@ export interface FactSources {
   figureReads: FigureReads;
 }
 
-/** The estimate of each active milestone of `milestones`, by milestone id, worked out from their tasks' runs. */
+/** The estimate of each active milestone of `milestones`, by milestone id, worked out from the task rows `tasks`. */
 export async function estimatesOf(
   sources: FactSources,
   milestones: readonly MilestoneOfBacklog[],
+  tasks: readonly StatsTaskRow[],
 ): Promise<ReadonlyMap<number, RunEta | null>> {
   const active = milestones.filter(({ status }) => status === 'active');
-  const activeTasks = await sources.reads.activeTasks(active.map(({ id }) => id));
-  return sources.figures.timeLeftOf(active, activeTasks);
+  return sources.figures.timeLeftOf(active, activeTasksOf(tasks));
 }
 
-/** The kept cost of each of these milestones, by milestone id. */
-export function milestoneCostsOf(
+/** The kept totals rows of these milestones' scopes in one read; no read for none. */
+export function milestoneTotalsOf(
   sources: FactSources,
   milestones: readonly MilestoneOfBacklog[],
-): Promise<Map<number, MilestoneCost>> {
-  return milestoneCosts(
-    sources.figureReads,
+): Promise<MilestoneTotals> {
+  return milestones.length === 0
+    ? Promise.resolve([])
+    : sources.figureReads.totals(milestones.map(({ id }) => milestoneScope(id)));
+}
+
+/** The kept cost of each of these milestones, by milestone id, from their totals rows. */
+export function milestoneCostsOf(
+  totals: MilestoneTotals,
+  milestones: readonly MilestoneOfBacklog[],
+): Map<number, MilestoneCost> {
+  return costsOfTotals(
+    totals,
     milestones.map(({ id }) => id),
   );
 }
@@ -226,13 +242,17 @@ async function applyRuns(
   ]);
   const named = new Set([...figureKeys, ...draft.named.map(({ key }) => key), ...partsOf(held, ids)]);
   const asked = new Set([...named, ...parentsOf(held, named)]);
+  // The estimate reads a task row's own estimate, which no figure shows: its row is read again too.
+  const taskKeys = [
+    ...new Set([...figureKeys, ...live.filter((change) => writes(change, 'eta')).map(({ key }) => key)]),
+  ];
   const [runRows, taskRows] = await Promise.all([
     sources.figureReads.runRows(null, { keys: [...asked] }),
-    sources.reads.taskRows(undefined, figureKeys),
+    sources.reads.taskRows(undefined, taskKeys),
   ]);
   return {
     runs: layOver(held, runRows, ({ key }) => asked.has(key), byId),
-    tasks: layOver(draft.tasks, taskRows, ({ key }) => figureKeys.includes(key), byId),
+    tasks: layOver(draft.tasks, taskRows, ({ key }) => taskKeys.includes(key), byId),
   };
 }
 
@@ -257,15 +277,17 @@ export async function applyChanges(
     mergeChanged([...live]) ||
     live.some((change) => writes(change, 'backlogId', 'milestoneId')) ||
     backlogChanges.some(namesTasks);
-  const [{ runs, tasks }, lastMerges, readiness, etas, costs] = await Promise.all([
+  const readsTotals = live.length > 0 || draft.milestonesRead;
+  const [{ runs, tasks }, lastMerges, readiness, totals] = await Promise.all([
     applyRuns(held.runs, draft, live, sources),
     readsMerges ? sources.backlogs.lastMerges() : held.lastMerges,
     changes.some(({ kind }) => kind === 'items')
       ? sources.readiness.report().then(({ items }) => items)
       : held.readiness,
-    readsEstimates ? estimatesOf(sources, draft.milestones) : held.etas,
-    live.length > 0 || draft.milestonesRead ? milestoneCostsOf(sources, draft.milestones) : held.costs,
+    readsTotals ? milestoneTotalsOf(sources, draft.milestones) : held.totals,
   ]);
+  const etas = readsEstimates ? await estimatesOf(sources, draft.milestones, tasks) : held.etas;
+  const costs = readsTotals ? milestoneCostsOf(totals, draft.milestones) : held.costs;
   return {
     backlogs: draft.backlogs,
     milestones: draft.milestones,
@@ -274,6 +296,7 @@ export async function applyChanges(
     readiness,
     etas,
     costs,
+    totals,
     tasks,
     runs,
   };

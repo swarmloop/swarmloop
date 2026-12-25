@@ -11,6 +11,7 @@ import {
   type StepDetailSources,
   type StepSources,
 } from '../step-detail';
+import { withSlowestPrepared } from '../../run-view/visits/prepared-wait';
 import { oneStoredVisit, runningStepVisit } from '../step-visits';
 import { requireRun } from '../run';
 import { layDocuments, namedDocuments } from './part-watch';
@@ -177,14 +178,23 @@ async function rebuild(
   }
   const held = new Map(before.visits.map((visit) => [visit.id, visit]));
   const visitSources = visitSourcesOf(sources, next);
-  const visits = await Promise.all(
+  const built = await Promise.all(
     next.stats.map(async (stat, index) => {
       const kept = held.get(stat.id);
       return kept && !moved.all && !moved.visits.has(stat.id)
-        ? kept
-        : oneStoredVisit(sources.visitDeps, visitSources, stat, index === next.stats.length - 1);
+        ? { visit: kept, fresh: false }
+        : { visit: await oneStoredVisit(visitSources, stat, index === next.stats.length - 1), fresh: true };
     }),
   );
+  // The visits built again read what their long waits waited for together; the kept ones have it.
+  const fresh = built.filter((one) => one.fresh).map((one) => one.visit);
+  const waited = new Map(
+    (await withSlowestPrepared(sources.visitDeps.events, next.run.id, fresh)).map((visit, index) => [
+      fresh[index],
+      visit,
+    ]),
+  );
+  const visits = built.map((one) => waited.get(one.visit) ?? one.visit);
   const running = moved.running
     ? await runningStepVisit(sources.visitDeps, next.run, next.name, next.stats)
     : next.running;

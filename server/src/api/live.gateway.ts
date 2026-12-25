@@ -165,7 +165,7 @@ export class LiveGateway
     const data = (client.data ?? {}) as { login?: unknown };
     const login = typeof data.login === 'string' ? data.login : null;
     this.watches.connect({ id: client.id, login, emit: (event, payload) => void loose.emit(event, payload) });
-    return this.work.track(this.sendFirst(client));
+    return this.work.track(inOperation({ kind: 'live', name: 'live connect' }, () => this.sendFirst(client)));
   }
 
   private async sendFirst(client: Socket<ClientToServerEvents, ServerToClientEvents>): Promise<void> {
