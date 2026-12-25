@@ -17,23 +17,33 @@ export interface RegisteredPass {
 class PassRegister {
   private readonly passes = new Map<string, Pass>();
 
+  private async runOf(pass: Pass): Promise<void> {
+    try {
+      await inOperation({ kind: 'pass', name: pass.name }, () => pass.run());
+    } catch {
+      // The owner of the pass records and logs its own failure.
+    }
+  }
+
   /** Keeps `pass` by its name; a later registration of the name replaces the earlier one. */
   register(pass: Pass): RegisteredPass {
     this.passes.set(pass.name, pass);
     return {
-      run: async () => {
-        try {
-          await inOperation({ kind: 'pass', name: pass.name }, () => pass.run());
-        } catch {
-          // The owner of the pass records and logs its own failure.
-        }
-      },
+      run: () => this.runOf(pass),
       forget: () => {
         if (this.passes.get(pass.name) === pass) {
           this.passes.delete(pass.name);
         }
       },
     };
+  }
+
+  /** Runs the pass named `name` once inside its pass operation, as its owner's timer does. False when no pass has the name. */
+  async run(name: string): Promise<boolean> {
+    const pass = this.passes.get(name);
+    if (!pass) return false;
+    await this.runOf(pass);
+    return true;
   }
 
   /** The names of the registered passes, each once. */

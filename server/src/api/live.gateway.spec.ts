@@ -540,6 +540,7 @@ describe('LiveGateway', () => {
         actor: null,
         via: null,
         session: null,
+        token: null,
       }));
       expect((await connect(check, {}))?.message).toBe('log in first');
       expect(await connect(check, { cookie: 'swarmloop_session=abc' })).toBeUndefined();

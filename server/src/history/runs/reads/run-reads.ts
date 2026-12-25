@@ -28,6 +28,15 @@ export class RunReads {
     return this.runs.findOne({ where: { id } });
   }
 
+  /** Who started each of the runs, in one read. A run with no row is absent; a run with no starter gives null. */
+  async startedByOf(ids: readonly number[]): Promise<Map<number, string | null>> {
+    if (ids.length === 0) {
+      return new Map();
+    }
+    const found = await this.runs.find({ select: { id: true, startedBy: true }, where: { id: In([...ids]) } });
+    return new Map(found.map((run) => [run.id, run.startedBy]));
+  }
+
   /**
    * Where the run comes from: its backlog, the number of its milestone and its task, read in one statement by the ids
    * the row holds. Nothing is read for a run with no backlog, and none is given for a backlog that is gone.

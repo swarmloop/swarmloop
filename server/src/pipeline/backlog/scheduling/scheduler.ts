@@ -208,13 +208,9 @@ export class BacklogScheduler implements OnModuleDestroy {
     }
   }
 
-  /** The slugs of the merged tasks no finished planner turn has handled, by backlog; read for the backlogs that hold a merged task. */
+  /** The slugs of the merged tasks no finished planner turn has handled, by backlog: the pass reads no merged task of its own, the events say which are left. */
   private unhandledMerged(state: PassState): Promise<Map<number, string[]>> {
-    const ids = state
-      .backlogs()
-      .map((backlog) => backlog.id as number)
-      .filter((id) => state.tasksOf(id).some((record) => record.status === 'merged'));
-    return this.chat.unhandledMergedSlugsOf(ids);
+    return this.chat.unhandledMergedSlugsOf(state.backlogs().map((backlog) => backlog.id as number));
   }
 
   /** The backlog's tasks as their runs show them. */

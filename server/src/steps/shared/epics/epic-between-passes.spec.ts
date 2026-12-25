@@ -55,8 +55,9 @@ describe('takesMain', () => {
       latestDocument: () => Promise.resolve(null),
       latestCreatedAt: () => Promise.resolve(null),
       revisionsOfKind: () => Promise.resolve([]),
+      revisionsOfKindOf: () => Promise.resolve(new Map()),
     }) as unknown as DocumentRepository;
-  const runs = { findSubtask: () => Promise.resolve(null) };
+  const runs = { children: () => Promise.resolve(new Map()) };
   const takes = (stored: Record<string, string>, change: Parameters<typeof epic>[0], base: Partial<RunEntity> = {}) =>
     takesMain(documentsOf(stored), runs, { ...epic(change), ...base });
   const open = JSON.stringify([{ id: 'a', status: 'waiting' }]);
@@ -236,6 +237,24 @@ describe('takesMainOf on the gap path', () => {
     return { db, runs, documents, rows };
   }
 
+  /** The single form for one epic with `parts` merged parts. */
+  async function singleCounted(parts: number) {
+    const { db, runs, documents, rows } = await seeded(1);
+    try {
+      const [epicRow] = rows;
+      for (let index = 1; index < parts; index++) {
+        const part = await runs.openSubtask(`gap-0-${index}`, epicRow.id, `p${index}`);
+        await storeRun(runs, Object.assign(part, { doneAt: LATER }));
+      }
+      const { result, counted: statements } = await measureStatements(db.app.get(DataSource), () =>
+        takesMain(documents, runs, epicRow),
+      );
+      return { taken: result, statements: statements.length };
+    } finally {
+      await db.close();
+    }
+  }
+
   async function counted(count: number) {
     const { db, runs, documents, rows } = await seeded(count);
     try {
@@ -255,6 +274,14 @@ describe('takesMainOf on the gap path', () => {
     expect(one.taken).toEqual([true]);
     expect(three.taken).toEqual([true, true, true]);
     expect(three.single).toEqual(three.taken);
+    expect(three.statements).toBe(one.statements);
+  });
+
+  it('sends the same statements for the single form of an epic whose gap needs the settle time of 1 part and of 3', async () => {
+    const one = await singleCounted(1);
+    const three = await singleCounted(3);
+    expect(one.taken).toBe(true);
+    expect(three.taken).toBe(true);
     expect(three.statements).toBe(one.statements);
   });
 });

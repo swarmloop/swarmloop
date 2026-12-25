@@ -1,7 +1,6 @@
 import type { AppConfig } from '../../../config/env/env';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity, StepStatEntity } from '../../../history/entities';
-import type { VisitRepository } from '../../../history/visits/visit.repository';
 import type { PipelineResult, StepOptions } from '../../../core/errors/pipeline-result';
 import {
   autoContinues,
@@ -16,11 +15,12 @@ import { isSubtask } from '../../../contract/steps/subtask';
 import type { StepName } from '../../../contract/steps/steps';
 import { storedState } from '../../../history/run-state';
 import type { ChainRefusal } from '../../../steps/shared/agent-start/start-refused';
-import { storedAnswerErrors } from '../../../steps/shared/questions/stored-answer-errors';
+import { answerErrorsFrom } from '../../../steps/shared/questions/stored-answer-errors';
 import type { PlannerTurns } from '../../planner/turns';
 import type { RunGuards } from '../run-guards';
 import type { HopGate } from './hop-gate';
 import type { HopRun } from './hop-run';
+import type { HopStats } from './hop-stats';
 
 /** The options of every hop after the first: the driver itself asks for the start. */
 export const FOLLOWING: StepOptions = { auto: true, startBy: 'machine' };
@@ -34,7 +34,6 @@ function asksPlanner(run: RunEntity): boolean {
 export class HopReads {
   constructor(
     private readonly documents: DocumentRepository,
-    private readonly visits: VisitRepository,
     private readonly config: AppConfig,
     private readonly guards: RunGuards,
     private readonly gate: HopGate,
@@ -65,6 +64,7 @@ export class HopReads {
     stepOptions: StepOptions,
     refusal: ChainRefusal | null,
     hop: HopRun,
+    held: HopStats,
   ): Promise<{ end: PipelineResult } | { again: StepOptions } | { next: StepName }> {
     const run = await hop.fresh();
     if (refusal && run?.status === 'waiting' && storedState(run).reason?.code === REASON.sameInput) {
@@ -72,7 +72,7 @@ export class HopReads {
       return 'again' in asked ? asked : { end: { exitCode: 0, message: asked.message } };
     }
     const mark = loopMark(await this.documents.latestBody(key, 'loop_mark'));
-    const stats = run ? await this.visits.listStats(run.id) : [];
+    const stats = run ? await held.of(run.id) : [];
     const env = this.config.env;
     if (await this.waitsForPlanner(run, step, key)) {
       // The next hop takes the question to the planner; the step goes on with its answer. A question only the backlog's planner holds is not in the run's plan chat: the drive ends.
@@ -112,8 +112,8 @@ export class HopReads {
   }
 
   /** The errors of the answer the step's latest visit failed on. A later visit that did not fail leaves none. */
-  async answerErrorsOf(name: StepName, hop: HopRun): Promise<string[] | undefined> {
+  async answerErrorsOf(name: StepName, hop: HopRun, held: HopStats): Promise<string[] | undefined> {
     const run = await hop.row();
-    return run ? storedAnswerErrors({ documents: this.documents, visits: this.visits }, run.id, name) : undefined;
+    return run ? answerErrorsFrom({ documents: this.documents }, await held.of(run.id), run.id, name) : undefined;
   }
 }

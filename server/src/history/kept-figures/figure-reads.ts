@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Clock } from '../../core/clock';
 import { rows } from '../database/raw-query';
-import { plannedColumn } from '../run-state';
+import { plannedColumn, skippedRunSql } from '../run-state';
 import {
   PLANNER_STEP,
   QUARTER_COUNTS,
@@ -14,6 +14,7 @@ import {
   type QuarterSplit,
 } from './figure-writes';
 import { heldDaysOf, localDayOf, type HeldDays } from './held-days';
+import { inRangeSql } from './units/unit-sql';
 
 type NumberName = (typeof QUARTER_NUMBERS)[number];
 type CountName = (typeof QUARTER_COUNTS)[number];
@@ -41,9 +42,26 @@ export type TotalsRow = Record<(typeof TOTAL_NUMBERS)[number], number> & {
   scope: string;
   priciestEpicUsd: number;
   priciestEpicKey: string | null;
+  /** The medians of a task and of an epic merged: their times, their spend in cents and the tasks inside an epic; kept for `all` only. */
+  taskMedianMs: number | null;
+  epicMedianMs: number | null;
+  taskMedianCents: number | null;
+  epicMedianCents: number | null;
+  epicMedianTasks: number | null;
   returns: Counts;
   kinds: Counts;
 };
+
+/** The epic that cost the most of all time, as the Overview names it. */
+interface PriciestEpicRow {
+  key: string;
+  title: string;
+  /** Its subtasks that were not skipped. */
+  tasks: number;
+  createdAt: string;
+  doneAt: string | null;
+  returns: number;
+}
 
 /** A run's own kept figures: one row per run. */
 export interface RunFiguresRow {
@@ -259,10 +277,55 @@ export class FigureReads {
     if (scopes.length === 0) return Promise.resolve([]);
     return rows<TotalsRow>(
       this.dataSource,
-      `SELECT scope, ${columns(TOTAL_NUMBERS)}, priciest_epic_usd AS "priciestEpicUsd", priciest_epic_key AS "priciestEpicKey", returns, kinds
+      `SELECT scope, ${columns(TOTAL_NUMBERS)}, priciest_epic_usd AS "priciestEpicUsd", priciest_epic_key AS "priciestEpicKey",
+         task_median_ms AS "taskMedianMs", epic_median_ms AS "epicMedianMs", task_median_cents AS "taskMedianCents",
+         epic_median_cents AS "epicMedianCents", epic_median_tasks AS "epicMedianTasks", returns, kinds
        FROM figure_totals WHERE scope IN (:...scopes) ORDER BY scope`,
       { scopes },
     );
+  }
+
+  /**
+   * The returns of the runs with these keys, their subtasks' included, among the runs created or done at `since` or later
+   * (every run for null): a run the range does not list has none here.
+   */
+  async returnsOf(since: string | null, keys: readonly string[]): Promise<Map<string, number>> {
+    if (keys.length === 0) return new Map();
+    const found = await rows<{ key: string; returns: number }>(
+      this.dataSource,
+      `SELECT run.key AS key, run.returns + run.subtasks_returns AS returns
+       FROM runs run JOIN runs top ON top.id = COALESCE(run.parent_run_id, run.id)
+       WHERE run.key IN (:...keys)
+         ${since === null ? '' : 'AND (run.created_at >= :since OR run.done_at >= :since OR top.done_at >= :since)'}`,
+      { since, keys },
+    );
+    return new Map(found.map(({ key, returns }) => [key, returns]));
+  }
+
+  /** The ids of the backlogs that hold the runs with these keys, each run counted under its top-level run's backlog. */
+  async backlogIdsOf(keys: readonly string[]): Promise<number[]> {
+    if (keys.length === 0) return [];
+    const found = await rows<{ backlogId: number }>(
+      this.dataSource,
+      `SELECT DISTINCT top.backlog_id AS "backlogId" FROM runs run
+       JOIN runs top ON top.id = COALESCE(run.parent_run_id, run.id)
+       WHERE run.key IN (:...keys) AND top.backlog_id IS NOT NULL`,
+      { keys },
+    );
+    return found.map(({ backlogId }) => backlogId);
+  }
+
+  /** The epic with this key, null when it is gone: the one read of the run behind the priciest epic of the kept totals. */
+  async priciestEpic(key: string): Promise<PriciestEpicRow | null> {
+    const [epic] = await rows<PriciestEpicRow>(
+      this.dataSource,
+      `SELECT run.key AS key, COALESCE(NULLIF(run.title, ''), run.key) AS title, run.created_at AS "createdAt",
+         run.done_at AS "doneAt", run.returns + run.subtasks_returns AS returns,
+         CAST((SELECT COUNT(*) FROM runs child WHERE child.parent_run_id = run.id AND NOT ${skippedRunSql('child')}) AS integer) AS tasks
+       FROM runs run WHERE run.key = :key`,
+      { key },
+    );
+    return epic ?? null;
   }
 
   /** When the first run of all was created and the first quarter that holds a backlog planner turn starts; null before any. */
@@ -279,22 +342,13 @@ export class FigureReads {
   /**
    * One row per run created or done at `since` or later (every run for null), with the run's own kept figures, its
    * state and the backlog and milestone of its top-level run. With a `since` it also lists the subtasks of the
-   * top-level runs done at `since` or later, whenever they were created. `backlogIds` leaves the other backlogs' runs out,
-   * `keys` every run but those with these keys.
+   * top-level runs done at `since` or later, whenever they were created. The runs of a range are found by their indexes.
    */
-  runRows(
-    since: string | null,
-    scope: { backlogIds?: readonly number[]; keys?: readonly string[] } = {},
-  ): Promise<RunFiguresRow[]> {
-    if (scope.backlogIds?.length === 0 || scope.keys?.length === 0) return Promise.resolve([]);
-    const wanted = [
-      ...(since === null ? [] : ['(run.created_at >= :since OR run.done_at >= :since OR top.done_at >= :since)']),
-      ...(scope.backlogIds ? ['top.backlog_id IN (:...backlogIds)'] : []),
-      ...(scope.keys ? ['run.key IN (:...keys)'] : []),
-    ];
+  runRows(since: string | null): Promise<RunFiguresRow[]> {
     return rows<RunFiguresRow>(
       this.dataSource,
-      `SELECT run.id AS id, run.key AS key, run.parent_run_id AS "parentRunId", run.created_at AS "createdAt",
+      `WITH ${inRangeSql(since !== null)}
+       SELECT run.id AS id, run.key AS key, run.parent_run_id AS "parentRunId", run.created_at AS "createdAt",
          run.done_at AS "doneAt", run.status AS status, run.state AS state, run.merge_outcome AS "mergeOutcome",
          ${plannedColumn('run')}, run.title AS title, top.backlog_id AS "backlogId", top.milestone_id AS "milestoneId",
          run.spent_usd AS "spentUsd", run.tokens AS tokens, run.returns AS returns, run.active_ms AS "activeMs",
@@ -302,9 +356,9 @@ export class FigureReads {
          run.requirements_total AS "requirementsTotal", run.subtasks_usd AS "subtasksUsd",
          run.subtasks_tokens AS "subtasksTokens", run.subtasks_returns AS "subtasksReturns",
          run.subtasks_active_ms AS "subtasksActiveMs"
-       FROM runs run JOIN runs top ON top.id = COALESCE(run.parent_run_id, run.id)
-       ${wanted.length === 0 ? '' : `WHERE ${wanted.join(' AND ')}`} ORDER BY run.id`,
-      { since, backlogIds: scope.backlogIds ?? [], keys: scope.keys ?? [] },
+       FROM in_range JOIN runs run ON run.id = in_range.id JOIN runs top ON top.id = COALESCE(run.parent_run_id, run.id)
+       ORDER BY run.id`,
+      { since },
     );
   }
 }

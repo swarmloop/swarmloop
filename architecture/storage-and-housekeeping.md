@@ -36,7 +36,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A step starts in `runInStepScope`, named `step <step name>`, and lasts until its events are written.
   A change of a run's status runs in `inStatusChange` of `history/run-state.ts`, and `writeRunState` notes the run's key as changed in every open operation.
   What a nested status change or visit end sent is judged by its own budget and is left out of the request, live answer, pass or step around it.
+  A planner turn runs in a `planner turn` operation of its own: what it sends is left out of the pass or request that woke it, and it has no number, only the two repeat rules, until its budget is set.
   The one budget is `history/database/query-budget.ts`: a read request at most 8 queries, the run page and the Overview at most 15, a live answer 8 and the answers of `step`, `runs` and the Overview 15, a status change and a visit end 20, a step 15, and a pass 15 plus 2 for each run or repository it changed.
+  The backlog pass has a number of its own, 25 plus the same 2 for each change: it reads each kind of fact once, and with every case active (a green main, waiting runs with held questions, epics on a main move, runs woken from the main wait) that is more kinds than 15.
   A request that is not a GET has no count limit.
   In every operation no statement is sent twice with the same values, and no statement text is sent 3 or more times with different values, which is one query for each item of a list; the statements of a transaction's own control are left out of these two rules.
   `judge` gives the findings of an operation's report, and the counter logs one warning for an operation that has any, with its counts and its statement texts and never a value.

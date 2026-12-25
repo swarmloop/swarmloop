@@ -20,7 +20,7 @@ import { closeStep, openStep, preparedMs } from '../steps/step-run';
 import { reportFailure } from './shared/visits/step-failure';
 import { errorEnd } from './step-error-end';
 import { recordHandoff } from './shared/visits/handoff';
-import { recordEnd, stepEventSink } from './shared/visits/step-event-recording';
+import { recordEnd, stepEventSink, stepEventsSink } from './shared/visits/step-event-recording';
 import type { Artifact } from './contract/artifact';
 import { InputReader } from './contract/input-reader';
 import type { AgentProfile, Issue, StepCapabilities, StepDescriptor, StepFailure } from './contract/step-contract';
@@ -153,6 +153,7 @@ export abstract class StepCore implements Step {
         root: root(this.config),
         clock: this.clock,
         sink: stepEventSink(log),
+        sinkAll: stepEventsSink(log),
       },
       () => {
         recordStepEvent({

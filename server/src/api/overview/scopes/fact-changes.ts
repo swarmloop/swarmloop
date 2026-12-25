@@ -3,9 +3,16 @@ import type { ReadinessItem } from '../../../contract/views/readiness';
 import type { LiveChange, WatchChange, BacklogChange } from '../../../live/change';
 import type { LastMerge, LatestMainEvent, MilestoneOfBacklog } from '../../../history/backlog/record-reads';
 import type { BacklogRepository } from '../../../history/backlog/backlog.repository';
-import { activeTasksOf, type BacklogSummaryReads } from '../../../history/backlog/summary-reads';
+import { activeTasksOf, keepsRow, type BacklogSummaryReads } from '../../../history/backlog/summary-reads';
 import type { BacklogRecord, MilestoneRecord } from '../../../history/backlog/writers';
-import type { FigureReads, RunFiguresRow } from '../../../history/kept-figures/figure-reads';
+import type { FigureReads } from '../../../history/kept-figures/figure-reads';
+import {
+  bySettled,
+  type MilestoneRunFigures,
+  type SettledTasks,
+  type UnitReads,
+  type UnitScope,
+} from '../../../history/kept-figures/units/unit-reads';
 import { milestoneScope } from '../../../history/kept-figures/figure-writes';
 import type { StatsTaskRow } from '../../../history/stats/milestone-tasks';
 import { costsOfTotals, type MilestoneCost, type MilestoneTotals } from '../../../pipeline/backlog/milestone-cost';
@@ -25,7 +32,7 @@ export interface BacklogFactsRead {
   etas: ReadonlyMap<number, RunEta | null>;
   /** The kept cost of every milestone, the proposed ones included, by milestone id. */
   costs: ReadonlyMap<number, MilestoneCost>;
-  /** The runs that hold a task of a backlog, in a milestone or not: the task counts, times and Where we are read them. */
+  /** The runs that hold a task of a backlog that is open or in an active milestone: the task counts, times and Where we are read them. */
   tasks: StatsTaskRow[];
 }
 
@@ -34,9 +41,12 @@ export interface TotaledBacklogFacts extends BacklogFactsRead {
   totals: MilestoneTotals;
 }
 
-/** The held read: the facts with every run's own kept figures, as `FigureReads.runRows(null)` reads them. */
+/** The held read: the facts with what the database counted over the runs, which the figures of every backlog are summed from. */
 export interface HeldBacklogFacts extends TotaledBacklogFacts {
-  runs: RunFiguresRow[];
+  /** What each milestone's runs come to, all time. */
+  milestoneFigures: MilestoneRunFigures[];
+  /** The tasks that are merged or skipped outside an active milestone, counted by backlog, milestone and status. */
+  settled: SettledTasks[];
 }
 
 /** What a read of the facts reads from. */
@@ -46,6 +56,7 @@ export interface FactSources {
   figures: TaskFigures;
   readiness: ReadinessService;
   figureReads: FigureReads;
+  unitReads: UnitReads;
 }
 
 /** The estimate of each active milestone of `milestones`, by milestone id, worked out from the task rows `tasks`. */
@@ -79,16 +90,31 @@ export function milestoneCostsOf(
   );
 }
 
-/** What the backlog changes of a batch left of the held lists, and the task rows they named. */
+/** What the backlog changes of a batch left of the held lists. */
 interface Draft {
   backlogs: BacklogRecord[];
   milestones: MilestoneOfBacklog[];
   mainEvents: LatestMainEvent[];
   tasks: StatsTaskRow[];
-  /** The task rows the backlog changes named, held or read: their figure rows are read again. */
-  named: StatsTaskRow[];
   /** Whether a backlog's milestones were read again, so the costs of the new set are read. */
   milestonesRead: boolean;
+  /** The milestones and the backlogs the backlog changes moved the runs of: what the database counts is read again for them. */
+  unitScope: UnitScopeSets;
+}
+
+/** The milestones and the backlogs, by id, whose runs a change moved: a backlog counts for the tasks that are in no milestone. */
+interface UnitScopeSets {
+  milestoneIds: Set<number>;
+  backlogIds: Set<number>;
+}
+
+/** Adds where a run counts to the scope: its milestone, or its backlog when it has none. */
+function scopeRun(
+  scope: UnitScopeSets,
+  { milestoneId, backlogId }: { milestoneId: number | null; backlogId: number | null },
+): void {
+  if (milestoneId !== null) scope.milestoneIds.add(milestoneId);
+  else if (backlogId !== null) scope.backlogIds.add(backlogId);
 }
 
 const byId = (a: { id?: number }, b: { id?: number }): number => (a.id ?? 0) - (b.id ?? 0);
@@ -143,7 +169,7 @@ function withoutBacklog(draft: Draft, gone: BacklogRecord | undefined): Draft {
     milestones: draft.milestones.filter((row) => !mine(row)),
     mainEvents: draft.mainEvents.filter((row) => !mine(row)),
     tasks: draft.tasks.filter((row) => !mine(row)),
-    named: [...draft.named, ...draft.tasks.filter(mine)],
+    unitScope: draft.unitScope,
   };
 }
 
@@ -170,6 +196,7 @@ async function applyBacklogChange(
   ]);
   const asked = (row: StatsTaskRow): boolean => row.backlogId === id && (whole || namesRow(change, row));
   const read = taskRows?.filter(asked);
+  const unitScope = scopeOfBacklogChange(draft, change, { id, whole, milestones, read });
   const ownEvents = events?.filter((row) => row.backlogId === id);
   return {
     backlogs: layOver(draft.backlogs, [record], (row) => row.id === id, byId),
@@ -185,9 +212,40 @@ async function applyBacklogChange(
       ? layOver(draft.mainEvents, ownEvents, (row) => row.backlogId === id, byBacklog)
       : draft.mainEvents,
     tasks: read ? layOver(draft.tasks, read, asked, byId) : draft.tasks,
-    named: read ? [...draft.named, ...draft.tasks.filter(asked), ...read] : draft.named,
     milestonesRead: draft.milestonesRead || milestones !== undefined,
+    unitScope,
   };
+}
+
+/**
+ * The scope a backlog change adds: a backlog read whole, all its milestones; a changed milestone, itself; a named task,
+ * where it counted before (the held row) and where it counts now (the row read).
+ */
+function scopeOfBacklogChange(
+  draft: Draft,
+  change: BacklogChange,
+  {
+    id,
+    whole,
+    milestones,
+    read,
+  }: { id: number; whole: boolean; milestones: MilestoneRecord[] | undefined; read: StatsTaskRow[] | undefined },
+): UnitScopeSets {
+  const scope = {
+    milestoneIds: new Set(draft.unitScope.milestoneIds),
+    backlogIds: new Set(draft.unitScope.backlogIds),
+  };
+  if (whole) scope.backlogIds.add(id);
+  for (const milestone of milestones ?? []) {
+    if (whole || change.milestones.includes(milestone.number)) scope.milestoneIds.add(milestone.id as number);
+  }
+  for (const row of [
+    ...(read ?? []),
+    ...draft.tasks.filter((held) => held.backlogId === id && namesRow(change, held)),
+  ]) {
+    scopeRun(scope, row);
+  }
+  return scope;
 }
 
 /** The held lists with every backlog change of the batch laid over them, one after another. */
@@ -198,62 +256,35 @@ async function applyBacklogChanges(
 ): Promise<Draft> {
   let events: Promise<LatestMainEvent[]> | undefined;
   const mainEvents = (): Promise<LatestMainEvent[]> => (events ??= sources.backlogs.latestMainEvents());
-  let draft: Draft = { ...held, named: [], milestonesRead: false };
+  let draft: Draft = { ...held, milestonesRead: false, unitScope: { milestoneIds: new Set(), backlogIds: new Set() } };
   for (const change of backlogChanges) {
     draft = await applyBacklogChange(draft, change, sources, mainEvents);
   }
   return draft;
 }
 
-/** The keys of the held runs that are parts (subtasks) of the runs with these ids. */
-function partsOf(runs: readonly RunFiguresRow[], ids: ReadonlySet<number>): string[] {
-  return runs.filter(({ parentRunId }) => parentRunId !== null && ids.has(parentRunId)).map(({ key }) => key);
-}
+/** The columns of a run row that move what the database counts over the runs: what ended, where it counts and what it belongs to. */
+const UNIT_COLUMNS = ['mergeOutcome', 'doneAt', 'parentRunId', 'milestoneId', 'backlogId', 'taskStatus'];
 
-/** The keys of the held parents of the held parts among these keys: a part's figures are summed into its parent's row. */
-function parentsOf(runs: readonly RunFiguresRow[], keys: ReadonlySet<string>): string[] {
-  const keyOfId = new Map(runs.map(({ id, key }) => [id, key]));
-  return runs.flatMap(({ key, parentRunId }) => {
-    const parent = parentRunId === null || !keys.has(key) ? undefined : keyOfId.get(parentRunId);
-    return parent === undefined ? [] : [parent];
-  });
+/** Whether the batch moves the runs the database counts: a run that ended or is gone, a run that moved, a task or a milestone written. */
+export function movesUnits(live: readonly LiveChange[], backlogChanges: readonly BacklogChange[]): boolean {
+  return (
+    live.some((change) => change.kind === 'removed' || writes(change, ...UNIT_COLUMNS)) ||
+    backlogChanges.some(namesTasks)
+  );
 }
 
 /**
- * The figure rows and the task rows of the runs the batch names, laid over the held ones by key. A run that is gone,
- * and the parts of a run that is gone, a run moved to another milestone or backlog, or a task a backlog change named,
- * are read by key too, and so is the parent of each part, whose row sums its parts' figures: the keys that give no row leave the held rows.
+ * The task rows of the runs the batch names, laid over the held ones by key. A task that is settled outside an active
+ * milestone is no row, and the keys that give no row leave the held rows. The estimate reads a task row's own
+ * estimate, which no figure shows: its row is read again too.
  */
-async function applyRuns(
-  held: readonly RunFiguresRow[],
-  draft: Draft,
-  live: readonly LiveChange[],
-  sources: FactSources,
-): Promise<{ runs: RunFiguresRow[]; tasks: StatsTaskRow[] }> {
-  const figureKeys = figureKeysOf([...live]);
-  const withParts = new Set(
-    live
-      .filter((change) => change.kind === 'removed' || writes(change, 'backlogId', 'milestoneId'))
-      .map(({ key }) => key),
-  );
-  const ids = new Set([
-    ...held.filter(({ key }) => withParts.has(key)).map(({ id }) => id),
-    ...draft.named.map(({ id }) => id),
-  ]);
-  const named = new Set([...figureKeys, ...draft.named.map(({ key }) => key), ...partsOf(held, ids)]);
-  const asked = new Set([...named, ...parentsOf(held, named)]);
-  // The estimate reads a task row's own estimate, which no figure shows: its row is read again too.
+async function applyTasks(draft: Draft, live: readonly LiveChange[], sources: FactSources): Promise<StatsTaskRow[]> {
   const taskKeys = [
-    ...new Set([...figureKeys, ...live.filter((change) => writes(change, 'eta')).map(({ key }) => key)]),
+    ...new Set([...figureKeysOf([...live]), ...live.filter((change) => writes(change, 'eta')).map(({ key }) => key)]),
   ];
-  const [runRows, taskRows] = await Promise.all([
-    sources.figureReads.runRows(null, { keys: [...asked] }),
-    sources.reads.taskRows(undefined, taskKeys),
-  ]);
-  return {
-    runs: layOver(held, runRows, ({ key }) => asked.has(key), byId),
-    tasks: layOver(draft.tasks, taskRows, ({ key }) => taskKeys.includes(key), byId),
-  };
+  const taskRows = await sources.reads.taskRows(undefined, taskKeys);
+  return layOver(draft.tasks, taskRows.filter(keepsRow), ({ key }) => taskKeys.includes(key), byId);
 }
 
 /**
@@ -278,8 +309,10 @@ export async function applyChanges(
     live.some((change) => writes(change, 'backlogId', 'milestoneId')) ||
     backlogChanges.some(namesTasks);
   const readsTotals = live.length > 0 || draft.milestonesRead;
-  const [{ runs, tasks }, lastMerges, readiness, totals] = await Promise.all([
-    applyRuns(held.runs, draft, live, sources),
+  const unitScope = await unitScopeOf(held, draft, live, sources);
+  const [tasks, figures, lastMerges, readiness, totals] = await Promise.all([
+    applyTasks(draft, live, sources),
+    unitScope ? sources.unitReads.of(null, { settled: true, scope: unitScope }) : undefined,
     readsMerges ? sources.backlogs.lastMerges() : held.lastMerges,
     changes.some(({ kind }) => kind === 'items')
       ? sources.readiness.report().then(({ items }) => items)
@@ -298,6 +331,53 @@ export async function applyChanges(
     costs,
     totals,
     tasks,
-    runs,
+    milestoneFigures:
+      figures && unitScope
+        ? layOver(
+            held.milestoneFigures,
+            figures.milestones,
+            ({ milestoneId }) => unitScope.milestoneIds.includes(milestoneId),
+            (a, b) => a.milestoneId - b.milestoneId,
+          )
+        : held.milestoneFigures,
+    settled:
+      figures && unitScope
+        ? layOver(held.settled, figures.settled, (group) => inUnitScope(unitScope, group), bySettled)
+        : held.settled,
   };
+}
+
+const inUnitScope = (scope: UnitScope, { milestoneId, backlogId }: SettledTasks): boolean =>
+  milestoneId === null ? scope.backlogIds.includes(backlogId) : scope.milestoneIds.includes(milestoneId);
+
+/**
+ * The milestones and the backlogs whose runs the batch moved, which the database counts again, or none when it moved no
+ * run in or out of a count. A change names a run by key: where it counts now is read by key, and where it counted before
+ * is in the held task rows.
+ */
+async function unitScopeOf(
+  held: HeldBacklogFacts,
+  draft: Draft,
+  live: readonly LiveChange[],
+  sources: FactSources,
+): Promise<UnitScope | undefined> {
+  const scope = {
+    milestoneIds: new Set(draft.unitScope.milestoneIds),
+    backlogIds: new Set(draft.unitScope.backlogIds),
+  };
+  const keys = [
+    ...new Set(
+      live.filter((change) => change.kind === 'removed' || writes(change, ...UNIT_COLUMNS)).map(({ key }) => key),
+    ),
+  ];
+  for (const row of [...held.tasks, ...draft.tasks]) {
+    if (keys.includes(row.key)) scopeRun(scope, row);
+  }
+  for (const found of keys.length > 0 ? await sources.unitReads.scopesOf(keys) : []) scopeRun(scope, found);
+  for (const change of live) {
+    if (change.kind === 'removed') change.scope?.forEach((found) => scopeRun(scope, found));
+  }
+  return scope.milestoneIds.size + scope.backlogIds.size === 0
+    ? undefined
+    : { milestoneIds: [...scope.milestoneIds], backlogIds: [...scope.backlogIds] };
 }

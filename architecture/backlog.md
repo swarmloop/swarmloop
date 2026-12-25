@@ -62,7 +62,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A main reading is kept for a head only when it is green or has no CI.
   A pending or red main is read again on each backlog pass, so a re-run that passes on the same commit is seen within one pass.
 - **A pass reads its state once.**
-  A pass reads its state at its start, one statement for each kind of fact for all backlogs: the backlogs, their tasks with their dependencies, the runs of the tasks that are not settled, their parts, the milestones, and the latest documents the pass looks at.
+  A pass reads its state at its start, one statement for each kind of fact for all backlogs: the backlogs, their tasks with their dependencies (the tasks not merged or skipped, the closed ones of a milestone that is not accepted, and any task they depend on; the tasks of an accepted milestone are no part of the read), the runs of the tasks that are not settled, their parts, the milestones, and the latest documents the pass looks at.
   Every sub-pass takes them from that state, and a task a sub-pass saves goes into the state, so no sub-pass reads tasks, runs, milestones or dependencies again.
   The whole row of a run that a sub-pass acts on is read only for the runs that need it, in one statement for all of them in a pass (the merge, the epic main moves and the main wake).
   The main wake reads, once before its first wake, the rows of the runs it may wake, their environment builds and their last tries of a rebase, each in one statement for all of them.

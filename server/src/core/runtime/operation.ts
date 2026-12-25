@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'async_hooks';
 import { createHash } from 'crypto';
 
-export type OperationKind = 'request' | 'live' | 'pass' | 'status change' | 'visit end' | 'step';
+export type OperationKind = 'request' | 'live' | 'pass' | 'status change' | 'visit end' | 'planner turn' | 'step';
 
 /** One statement an operation sent. Its values are kept only as a digest, so equal values compare without being held. */
 export interface StatementRecord {
@@ -57,7 +57,7 @@ const storage = new AsyncLocalStorage<OperationCapture>();
 const listeners = new Set<Listener>();
 
 /** The kinds that are judged apart: what they send does not count to the operation around them. */
-const APART_KINDS: readonly OperationKind[] = ['status change', 'visit end'];
+const APART_KINDS: readonly OperationKind[] = ['status change', 'visit end', 'planner turn'];
 
 /**
  * Runs `fn` inside a new operation. An operation started inside another counts to both. When `fn` ends, the report

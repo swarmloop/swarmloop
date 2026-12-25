@@ -1,5 +1,5 @@
 import type { OperationKind, OperationReport, StatementRecord } from '../../core/runtime/operation';
-import { budgetOf, judge, QUERY_BUDGET_EXCEPTIONS } from './query-budget';
+import { budgetOf, judge, KEPT_MEDIANS_OPERATION, QUERY_BUDGET_EXCEPTIONS } from './query-budget';
 
 function sent(text: string, valuesKey = 'v', judgedApart = false): StatementRecord {
   return { text, valuesKey, rows: 1, judgedApart };
@@ -26,7 +26,7 @@ describe('budgetOf', () => {
 
   it('gives a live answer 8, and the step, runs and Overview answers 15', () => {
     expect(budgetOf(report('live', 'live brief', []))).toBe(8);
-    for (const name of ['live step', 'live runs', 'live overview']) {
+    for (const name of ['live step', 'live runs', 'live flow', 'live overview']) {
       expect(budgetOf(report('live', name, []))).toBe(15);
     }
   });
@@ -37,9 +37,18 @@ describe('budgetOf', () => {
     expect(budgetOf(report('step', 'step plan', []))).toBe(15);
   });
 
+  it('gives a planner turn no number, so it is judged by the repeat rules only', () => {
+    expect(budgetOf(report('planner turn', 'planner turn', []))).toBeNull();
+  });
+
   it('gives a pass 15 and 2 more for each run or repository it changed', () => {
-    expect(budgetOf(report('pass', 'backlog pass', []))).toBe(15);
-    expect(budgetOf(report('pass', 'backlog pass', [], ['a', 'b', 'c']))).toBe(21);
+    expect(budgetOf(report('pass', 'reconciler pass', []))).toBe(15);
+    expect(budgetOf(report('pass', 'reconciler pass', [], ['a', 'b', 'c']))).toBe(21);
+  });
+
+  it('gives the backlog pass 25 and 2 more for each run or repository it changed', () => {
+    expect(budgetOf(report('pass', 'backlog pass', []))).toBe(25);
+    expect(budgetOf(report('pass', 'backlog pass', [], ['a', 'b', 'c']))).toBe(31);
   });
 });
 
@@ -81,13 +90,23 @@ describe('judge', () => {
   });
 
   it('lets a pass send 2 more for each run it changed', () => {
-    expect(judge(report('pass', 'backlog pass', distinct(17)))).toHaveLength(1);
-    expect(judge(report('pass', 'backlog pass', distinct(17), ['run-a']))).toEqual([]);
+    expect(judge(report('pass', 'reconciler pass', distinct(17)))).toHaveLength(1);
+    expect(judge(report('pass', 'reconciler pass', distinct(17), ['run-a']))).toEqual([]);
+  });
+
+  it('finds the reconciler pass over its 15 and lets the backlog pass send 25', () => {
+    expect(judge(report('pass', 'reconciler pass', distinct(16)))).toEqual([
+      { rule: 'over budget', count: 16, limit: 15 },
+    ]);
+    expect(judge(report('pass', 'backlog pass', distinct(25)))).toEqual([]);
+    expect(judge(report('pass', 'backlog pass', distinct(26)))).toEqual([
+      { rule: 'over budget', count: 26, limit: 25 },
+    ]);
   });
 
   it('leaves out what a nested status change sent, which has its own budget', () => {
     const statements = [...distinct(15), ...distinct(10).map((one) => ({ ...one, judgedApart: true }))];
-    expect(judge(report('pass', 'backlog pass', statements))).toEqual([]);
+    expect(judge(report('pass', 'reconciler pass', statements))).toEqual([]);
   });
 
   it('gives two transactions no repeat finding', () => {
@@ -101,11 +120,17 @@ describe('judge', () => {
     expect(judge(report('live', 'live remote', statements))).toEqual([]);
     expect(judge(report('request', 'GET /checkouts/local', statements))).toHaveLength(1);
   });
+
+  it('silences the statement that works the kept medians out, and no other status change', () => {
+    const statements = distinct(30);
+    expect(judge(report('status change', KEPT_MEDIANS_OPERATION, statements))).toEqual([]);
+    expect(judge(report('status change', 'status change', statements))).toHaveLength(1);
+  });
 });
 
 describe('QUERY_BUDGET_EXCEPTIONS', () => {
-  it('holds only the two operations that follow a code host, each with a reason', () => {
-    expect(QUERY_BUDGET_EXCEPTIONS).toHaveLength(2);
+  it('holds only the two operations that follow a code host and the work of the kept medians, each with a reason', () => {
+    expect(QUERY_BUDGET_EXCEPTIONS).toHaveLength(3);
     expect(QUERY_BUDGET_EXCEPTIONS.every((exception) => exception.reason.length > 0)).toBe(true);
   });
 });

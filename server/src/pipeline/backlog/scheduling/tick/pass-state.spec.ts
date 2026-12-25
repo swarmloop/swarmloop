@@ -146,4 +146,38 @@ describe('PassState', () => {
       await db.close();
     }
   });
+  it('reads no task of an accepted milestone but the ones an open task depends on, and the closed tasks of the others', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const backlogs = db.app.get(BacklogRepository);
+      const repositories = { backlogs, documents: db.app.get(DocumentRepository) };
+      const id = (await seedBacklog(backlogs)).id as number;
+      const milestone = async (number: number, status: 'accepted' | 'active') =>
+        (await backlogs.saveMilestone({ backlogId: id, number, title: `T${number}`, goal: '', status, createdAt: NOW }))
+          .id;
+      const old = (await milestone(1, 'accepted')) as number;
+      const current = (await milestone(2, 'active')) as number;
+      const own = { covers: [] as string[], merged: {} };
+      await backlogs.saveTask(
+        task(id, 'old-1', { ...own, depends: [], status: 'merged', milestoneId: old, position: 1 }),
+      );
+      await backlogs.saveTask(
+        task(id, 'old-2', { ...own, depends: [], status: 'merged', milestoneId: old, position: 2 }),
+      );
+      await backlogs.saveTask(
+        task(id, 'new-1', { ...own, depends: [], status: 'merged', milestoneId: current, position: 3 }),
+      );
+      await backlogs.saveTask(
+        task(id, 'new-2', { ...own, depends: ['old-1'], status: 'waiting', milestoneId: current, position: 4 }),
+      );
+      await backgroundWork.settled();
+
+      const state = await PassState.read(repositories);
+
+      expect(state.tasksOf(id).map((found) => found.slug)).toEqual(['old-1', 'new-1', 'new-2']);
+      expect(state.tasksOf(id)[2].depends).toEqual(['old-1']);
+    } finally {
+      await db.close();
+    }
+  });
 });

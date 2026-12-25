@@ -172,10 +172,6 @@ export class DocumentRepository {
     return latestNonEmptyOfKind(this.documents, kind);
   }
 
-  async hasDocument(key: string, kind: string): Promise<boolean> {
-    return this.ofKindOfKey(key, kind).getExists();
-  }
-
   /** The bodies of every document of `kind` the run has, oldest first. */
   async bodiesOfKind(runId: number, kind: string): Promise<string[]> {
     const found = await this.documents.find({ select: { body: true }, where: { runId, kind }, order: { id: 'ASC' } });

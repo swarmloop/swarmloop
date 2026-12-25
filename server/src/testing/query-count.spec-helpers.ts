@@ -4,6 +4,7 @@ import { inOperation, onOperationEnd } from '../core/runtime/operation';
 import type { OperationKind, OperationReport } from '../core/runtime/operation';
 import { judge, type BudgetFinding } from '../history/database/query-budget';
 import { installQueryCount, type CountedStatement } from '../history/database/query-count';
+import { queryPlan } from '../history/database/query-plan.spec-helpers';
 
 /** Runs `fn` and gives back every statement any client of the data source's pool finished meanwhile. */
 export async function measureStatements<T>(
@@ -82,4 +83,32 @@ export function operationEnded(name: string): Promise<OperationReport> {
       resolve(report);
     });
   });
+}
+
+/** One SELECT that `fn` sent, with the plan PostgreSQL gives it for the values it was sent with. */
+interface PlannedStatement {
+  text: string;
+  indexes: string[];
+  /** The tables the plan scans one row after the other, with sequential scans off: a table no index serves. */
+  sequentialScans: string[];
+}
+
+/**
+ * Runs `fn` and plans every different SELECT of the application's database it sent, each with the values it was sent
+ * with. A statement is planned once however many times it ran.
+ */
+export async function plannedStatements<T>(
+  app: Pick<INestApplication, 'get'>,
+  fn: () => Promise<T>,
+): Promise<{ result: T; planned: PlannedStatement[] }> {
+  const dataSource = app.get(DataSource, { strict: false });
+  const { result, counted } = await measureStatements(dataSource, fn);
+  const seen = new Set<string>();
+  const planned: PlannedStatement[] = [];
+  for (const statement of counted) {
+    if (!/^\s*SELECT\b/i.test(statement.text) || seen.has(statement.text)) continue;
+    seen.add(statement.text);
+    planned.push({ text: statement.text, ...(await queryPlan(dataSource, statement.text, statement.values)) });
+  }
+  return { result, planned };
 }

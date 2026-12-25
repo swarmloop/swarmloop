@@ -6,6 +6,7 @@ import type { VisitDraft } from '../history/visits/visit';
 import { VisitRepository } from '../history/visits/visit.repository';
 import type { TestApp } from './test-app';
 
+/** The visits of a step that a run's history gets by default. */
 const ROUNDS = 3;
 const MINUTE = 60_000;
 const BASE = Date.parse('2026-02-01T10:00:00.000Z');
@@ -62,16 +63,20 @@ async function reviewerCall(app: TestApp, runKey: string, step: string, attemptI
 
 /**
  * Gives a run a `checks` step of three visits that each waited a minute for a slow server command, and a reviewer
- * `code-review-code` of three rounds, each with its own attempt that said something: the history whose pages must not
+ * `code-review-code` of three rounds (`rounds` of them when given; the `prefix` keeps the attempt ids of two runs apart), each with its own attempt that said something: the history whose pages must not
  * read once for each visit.
  */
-export async function addLongStepHistory(app: TestApp, runKey: string): Promise<void> {
+export async function addLongStepHistory(
+  app: TestApp,
+  runKey: string,
+  { rounds = ROUNDS, prefix = '' } = {},
+): Promise<void> {
   const run = (await app.app.get(RunRepository).findRun(runKey))!;
   const visits = app.app.get(VisitRepository);
   const events: unknown[] = [];
-  for (let round = 0; round < ROUNDS; round++) {
+  for (let round = 0; round < rounds; round++) {
     const minutes = round * 20;
-    const attemptId = `checks-${round}`;
+    const attemptId = `${prefix}checks-${round}`;
     const stat = await visits.finishVisit(run, visit('checks', minutes + 1, 90_000, []));
     await visits.saveStat({ ...stat, attemptId });
     const common = { runId: run.id, attemptId, step: 'checks' };
@@ -98,7 +103,7 @@ export async function addLongStepHistory(app: TestApp, runKey: string): Promise<
       },
       { ...common, kind: 'attempt.started', stepKind: 'server', agent: null, occurredAt: at(minutes + 1.5) },
     );
-    const reviewing = `reviewing-${round}`;
+    const reviewing = `${prefix}reviewing-${round}`;
     const call = await reviewerCall(app, runKey, 'code-review-code', reviewing, minutes + 10);
     await visits.finishVisit(run, visit('code-review-code', minutes + 10, null, [call]));
     events.push({

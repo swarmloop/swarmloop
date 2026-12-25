@@ -10,6 +10,7 @@ import { RunRepository } from '../runs/run.repository';
 import { RunWaitLog } from './run-wait.log';
 import { waitsOfRuns } from './wait-stretches';
 import { stateColumns, writeRunState } from '../run-state';
+import { measureStatements } from '../../testing/query-count.spec-helpers';
 
 async function setup() {
   const db = await repositoryDatabase();
@@ -40,6 +41,28 @@ describe('RunWaitLog', () => {
       db.clock.advance(60_000);
       await move('running');
       expect(await stretches()).toMatchObject([{ kind: 'person', startedAt: opened, endedAt: db.clock.iso() }]);
+      await log.onModuleDestroy();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('records the same wait from the row a change carries, with no read of the run', async () => {
+    const { db, dataSource, hub, log, run, stretches } = await setup();
+    try {
+      const opened = db.clock.iso();
+      const reason = { code: 'NEEDS_ANSWERS', message: 'NEEDS_ANSWERS' };
+      const { state, stateReason } = stateColumns(run, { status: 'waiting', reason });
+      await dataSource.getRepository(RunEntity).update({ key: run.key }, { status: 'waiting', state, stateReason });
+      const row = await dataSource.getRepository(RunEntity).findOneByOrFail({ key: run.key });
+      const { counted } = await measureStatements(dataSource, async () => {
+        hub.changed({ kind: 'run', key: run.key, columns: ['state'], row });
+        await backgroundWork.settled();
+      });
+      expect(await stretches()).toMatchObject([
+        { kind: 'person', code: 'NEEDS_ANSWERS', startedAt: opened, endedAt: null },
+      ]);
+      expect(counted.filter((statement) => /FROM "runs"/.test(statement.text))).toEqual([]);
       await log.onModuleDestroy();
     } finally {
       await db.close();

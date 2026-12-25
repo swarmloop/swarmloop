@@ -2,7 +2,6 @@ import { Logger } from '@nestjs/common';
 import { Not, IsNull, type FindOptionsWhere } from 'typeorm';
 import type { ConnectionsService } from '../../auth/connections/connections.service';
 import type { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
-import { agentsFor } from '../../config/agents/agents';
 import type { AppConfig } from '../../config/env/env';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/states/run-state';
@@ -19,7 +18,7 @@ import { earliestOf, type RuntimeCooldownRepository } from '../../history/waits/
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import { isRendererWait, rendererWords } from '../../contract/reasons/renderer-words';
 import type { SandboxService } from '../../sandbox/sandbox.service';
-import { cooldownKeys } from '../../steps/shared/limits/limit-failover';
+import type { CooldownKey } from '../../history/waits/runtime-cooldown.repository';
 import { dockerWait } from '../../steps/step-error-end';
 import { reasonText } from '../../steps/contract/route';
 import type { DiskGuard } from '../housekeeping/disk-guard';
@@ -30,6 +29,7 @@ import type { SubtaskPort } from '../subtasks/port';
 import { openChainQuestion } from '../planner/chain';
 import { pendingStopsOf } from '../planner/stops/held-turn';
 import { lastAttemptOf, outageKey, spendKey } from './resume-outages';
+import { cooldownKeysOfRuns, healthyStartersOf, readOrLog } from './resume-reads';
 
 /**
  * The runs `resumeWaits` acts on: the waiting runs, which wake by their wait, and every run that is neither running nor
@@ -49,6 +49,10 @@ interface WaitFacts {
   attempts: ReadonlyMap<number, string>;
   /** Every cooldown row, when a listed run waits on one. */
   cooldowns: readonly CredentialCooldownEntity[];
+  /** The cooldown keys of each run that waits on a cooldown, by run key. */
+  cooldownKeys: ReadonlyMap<string, readonly CooldownKey[]>;
+  /** The starters of the runs that wait for a reconnect whose connections all work. */
+  healthy: ReadonlySet<string>;
 }
 
 function stillWaitingOnDocker(run: RunEntity): boolean {
@@ -112,7 +116,7 @@ export class ReconcilerResumes {
           await this.resumeOnDisk(run, facts);
           break;
         case 'connection':
-          await this.resumeOnConnection(run);
+          await this.resumeOnConnection(run, facts);
           break;
         case 'spend':
           await this.resumeOnSpend(run, facts);
@@ -150,17 +154,30 @@ export class ReconcilerResumes {
       });
     const named = waitingOn(['time', 'docker', 'disk', 'spend']);
     const stats = named.length > 0 ? await this.visits.statsOfRuns(named.map((run) => run.id)) : new Map();
-    const cooldowns = waitingOn(['cooldown']).length > 0 ? await this.cooldowns.list() : [];
+    const cooling = waitingOn(['cooldown']);
+    const cooldowns = cooling.length > 0 ? await this.cooldowns.list() : [];
+    const connecting = waitingOn(['connection']);
     const chats = await this.chatsOf(listed, waitingOn(['planner', 'input']));
-    return { chats, attempts: lastAttemptOf(stats), cooldowns };
+    const cooldownKeys = await readOrLog(
+      this.logger,
+      'cooldown keys',
+      () => cooldownKeysOfRuns(cooling, { config: this.config, runs: this.runs, credentials: this.credentials }),
+      new Map(),
+    );
+    const healthy = await readOrLog(
+      this.logger,
+      'connections',
+      () => healthyStartersOf(connecting, this.connections),
+      new Set<string>(),
+    );
+    return { chats, attempts: lastAttemptOf(stats), cooldowns, cooldownKeys, healthy };
   }
 
   /** A usage limit ends at the earliest end of the cooldowns of the run's runtimes, a minute after a reset the provider named. */
   private async resumeOnCooldown(run: RunEntity, facts: WaitFacts): Promise<void> {
     try {
-      const runtimes = agentsFor(this.config.env, run, run.currentStep).map((agent) => agent.runtime);
-      const keys = await cooldownKeys(run, runtimes, this.runs, this.credentials);
-      if (this.clock.now() < earliestOf(facts.cooldowns, keys).resumeAt) return;
+      const keys = facts.cooldownKeys.get(run.key);
+      if (!keys || this.clock.now() < earliestOf(facts.cooldowns, keys).resumeAt) return;
       await this.gate.resume(run, { by: 'machine', event: `limit-${run.revision}` });
     } catch (error) {
       this.logger.warn(`resume of ${run.key} failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -213,9 +230,9 @@ export class ReconcilerResumes {
   }
 
   /** A run that waits for a person to reconnect goes on when their connection is ok again. */
-  private async resumeOnConnection(run: RunEntity): Promise<void> {
+  private async resumeOnConnection(run: RunEntity, facts: WaitFacts): Promise<void> {
     try {
-      if (!run.startedBy || !(await this.connections?.isHealthy(run.startedBy))) return;
+      if (!run.startedBy || !facts.healthy.has(run.startedBy)) return;
       await this.gate.resume(run, { by: 'machine', event: `git-auth-${run.revision}` });
     } catch (error) {
       this.logger.warn(`resume of ${run.key} failed: ${error instanceof Error ? error.message : String(error)}`);

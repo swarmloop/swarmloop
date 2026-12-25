@@ -213,6 +213,9 @@ describe('RunsController', () => {
   });
 });
 
+/** The visits of a step that waited long, for the run that has many. */
+const MANY_VISITS = 12;
+
 describe('the run routes as requests', () => {
   let app: TestApp;
   let cookie: string;
@@ -224,6 +227,7 @@ describe('the run routes as requests', () => {
     await addRecordedHistory(app);
     await addFigureHistory(app, scenario);
     await addLongStepHistory(app, FAILED_RUN);
+    await addLongStepHistory(app, DONE_RUN, { rounds: MANY_VISITS, prefix: 'many-' });
     cookie = (await app.sessionCookie('test-admin')).cookie;
   });
 
@@ -273,6 +277,15 @@ describe('the run routes as requests', () => {
     expect(result.body.visits?.filter((visit) => visit.slowestPrepared)).toHaveLength(3);
     expect(statements).toBeLessThanOrEqual(8);
     expect(findings).toEqual([]);
+  });
+
+  it('reads what twelve long waits waited for with the statements of three', async () => {
+    const three = await counted(`/runs/${FAILED_RUN}/steps/checks`, 'GET /runs/:key/steps/:step');
+    const many = await counted(`/runs/${DONE_RUN}/steps/checks`, 'GET /runs/:key/steps/:step');
+    expect(many.result.body.visits?.filter((visit) => visit.slowestPrepared)).toHaveLength(MANY_VISITS);
+    expect(many.statements).toBe(three.statements);
+    expect(many.statements).toBeLessThanOrEqual(8);
+    expect(many.findings).toEqual([]);
   });
 
   it('reads the attempts and texts of three review rounds together, not once for each round', async () => {

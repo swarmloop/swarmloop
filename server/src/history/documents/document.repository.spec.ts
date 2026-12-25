@@ -23,10 +23,8 @@ describe('DocumentRepository', () => {
       const documents = db.app.get(DocumentRepository);
       const run = await db.app.get(RunRepository).openWaiting('run-1', '/target');
       expect(await documents.latestDocument('missing', 'requirements')).toBeNull();
-      expect(await documents.hasDocument('missing', 'requirements')).toBe(false);
       await documents.putDocument(run, 'requirements', 'first');
       expect(await documents.latestBody(run.key, 'requirements')).toBe('first');
-      expect(await documents.hasDocument(run.key, 'requirements')).toBe(true);
       await documents.putDocument(run, 'requirements', 'first');
       expect(await documents.listDocuments(run.id)).toHaveLength(1);
       await documents.putDocument(run, 'requirements', 'updated');
@@ -209,7 +207,6 @@ describe('DocumentRepository', () => {
       const reads: [string, (key: string) => Promise<unknown>, unknown, unknown][] = [
         ['latestBody', (key) => documents.latestBody(key, 'handoff'), 'plan v2', null],
         ['latestDocument', (key) => documents.latestDocument(key, 'handoff'), latest, null],
-        ['hasDocument', (key) => documents.hasDocument(key, 'handoff'), true, false],
         ['bodyBefore', (key) => documents.bodyBefore(key, 'handoff', latest?.id ?? 0), 'plan', null],
         ['latestStamp', (key) => documents.latestStamp(key, 'handoff'), null, null],
         ['latestCreatedAt', (key) => documents.latestCreatedAt(key, 'handoff'), latest?.createdAt, null],

@@ -10,6 +10,7 @@ import { meterDatabase } from '../database-meter.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { FigureReads } from '../../history/kept-figures/figure-reads';
+import { UnitReads } from '../../history/kept-figures/units/unit-reads';
 import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
 import type { ViewPart } from '../../contract/views/live';
 import { applyViewPart } from '../../contract/views/live-parts';
@@ -111,11 +112,13 @@ function serviceOn(app: App, watches?: LiveWatches) {
     taskFiguresOn(app, clock),
     report,
     app.get(FigureReads),
+    app.get(UnitReads),
   );
   const service = new BacklogFiguresService(
     clock,
     app.get(RunListRows),
     overview,
+    app.get(FigureReads),
     facts,
     app.get(BacklogRepository),
     watches,

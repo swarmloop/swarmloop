@@ -2,7 +2,7 @@ import type { StepEventDraft } from '../../contract/steps/step-events';
 import { enteredBefore } from './entered-marks';
 import { FakeClock } from '../fake-clock.spec-helpers';
 import { currentOperations, onOperationEnd, recordStatement, type OperationReport } from '../runtime/operation';
-import { recordStepEvent, runInStepScope, startCommandSpan, withScopeStep } from './step-event-scope';
+import { recordStepEvent, recordStepEvents, runInStepScope, startCommandSpan, withScopeStep } from './step-event-scope';
 
 function scope(runId: number, events: StepEventDraft[]) {
   return {
@@ -61,6 +61,39 @@ describe('step event scope', () => {
       { summary: 'two', runId: 7, attemptId: 'attempt-7', step: 'commit' },
     ]);
     expect(events.some((event) => 'seq' in event)).toBe(false);
+  });
+
+  it('hands events recorded together to the batch sink once, and one by one to the sink of a scope without it', async () => {
+    const bodies = [
+      { kind: 'attempt.finished' as const, route: 'ok' as const, summary: 'one' },
+      { kind: 'attempt.finished' as const, route: 'ok' as const, summary: 'two' },
+    ];
+    const batches: StepEventDraft[][] = [];
+    await runInStepScope(
+      {
+        ...scope(7, []),
+        sinkAll: (events) => {
+          batches.push(events);
+          return Promise.resolve();
+        },
+      },
+      () => {
+        recordStepEvents(bodies);
+        return Promise.resolve();
+      },
+    );
+    expect(batches.map((batch) => batch.map((event) => [event.runId, 'summary' in event && event.summary]))).toEqual([
+      [
+        [7, 'one'],
+        [7, 'two'],
+      ],
+    ]);
+    const single: StepEventDraft[] = [];
+    await runInStepScope(scope(7, single), () => {
+      recordStepEvents(bodies);
+      return Promise.resolve();
+    });
+    expect(single.map((event) => 'summary' in event && event.summary)).toEqual(['one', 'two']);
   });
 
   it('hands the output of a tool call to the sink beside its event, in recording order', async () => {

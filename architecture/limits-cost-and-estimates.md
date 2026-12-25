@@ -65,7 +65,14 @@ It keeps in memory the held days of `FigureReads` and the held backlog facts and
 A page read and the first answer of a watch read the backlog facts whole, and a live answer re-reads only the parts a change names.
 Read whole, the backlogs, their milestones, the latest main events and the latest merge of each backlog (a task of no milestone included) are read in one statement each.
 Read whole, the tasks of the backlogs, in a milestone or not, are read in one statement, the tasks of the active milestones in one more with the stored estimates of their runs, from which the one milestone estimate is worked out, and the cached readiness report is taken.
-Its all-time figures (the first-try share of all time, what an epic costs in tasks, the priciest epic) come from the totals of `all` and the runs' own rows when asked, and the medians from the runs' rows.
+Its all-time figures (the first-try share of all time, what an epic costs in tasks, the priciest epic) come from the totals of `all` and the runs' own rows when asked.
+The all-time medians of a task and of an epic are kept in the totals of `all` by the one writer of the outcome: their times (`task_median_ms`, `epic_median_ms`), their spend in cents (`task_median_cents`, `epic_median_cents`) and the tasks inside an epic (`epic_median_tasks`).
+One statement works all five out together, only when a run ends merged, a merge is taken back or the done time of a merged run moves; a read takes the kept values.
+The Overview's all-time range takes its counts, spend and medians from these kept totals and the milestones' figures from the held facts, so a live change reads no run for it.
+The medians of a range, the counts of tasks and epics and the totals per milestone are worked out by the database in one grouped statement over the runs the range finds by their done and created times, and return one row per unit or day.
+The backlog figures read the counts by status and the totals per milestone in one grouped read, and the task rows only of the open tasks and of the active milestones.
+A live change reads those counts and totals again only for the milestones, and the backlogs for their tasks of no milestone, that the runs it moved count in.
+The milestone and the backlog of a run are found by its key and by the held task rows, so no live change counts every run.
 The elapsed time, the time left and the time since the last merge are worked out from kept times, and the page counts them on with its clock.
 
 **A milestone's cost.**

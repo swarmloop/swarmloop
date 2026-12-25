@@ -1,4 +1,5 @@
 import type { OverviewBlock } from '../../../contract/api';
+import { countStatuses } from '../../../contract/steps/status-counts';
 import type { SubtaskStatus } from '../../../contract/steps/subtask';
 import type { BacklogRecord } from '../../../history/backlog/writers';
 import { milestoneCost } from '../../../pipeline/backlog/milestone-cost';
@@ -60,9 +61,9 @@ const FACTS: BacklogFactsRead = {
 
 function block(statuses: SubtaskStatus[], repositories: number): OverviewBlock {
   return blockOf({
-    statuses,
+    counts: countStatuses(statuses),
     sum: emptySum(),
-    time: timeOf({ rows: [], status: 'active', now: NOW, eta: null }),
+    time: timeOf({ settled: [], rows: [], status: 'active', now: NOW, eta: null }),
     cost: milestoneCost(undefined),
     repositories,
   });
@@ -86,7 +87,15 @@ const RUNS = [
 ];
 
 const scopes = () =>
-  scopesOf({ facts: FACTS, view: { runs: RUNS }, blocks: BLOCKS, rows: ROWS, now: NOW, sentBackOf: () => 0 });
+  scopesOf({
+    facts: FACTS,
+    view: { runs: RUNS },
+    blocks: BLOCKS,
+    rows: ROWS,
+    settled: [],
+    now: NOW,
+    sentBackOf: () => 0,
+  });
 
 describe('scopesOf', () => {
   it('gives one scope per backlog in id order, then All backlogs', () => {
@@ -161,6 +170,7 @@ describe('scopesOf', () => {
           taskRow(7, 'blocked', noMilestone),
           skipped(8),
         ],
+        settled: [],
         now: NOW,
         sentBackOf: () => 0,
       });
@@ -195,6 +205,7 @@ describe('allBacklogsOf', () => {
       view: { runs: [...RUNS, runRow('c', { ...WAITS_FOR_YOU })] },
       blocks: BLOCKS,
       rows: ROWS,
+      settled: [],
       now: NOW,
       sentBackOf: () => 0,
     });

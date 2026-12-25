@@ -32,6 +32,15 @@ export interface SummaryTask {
   run: SummaryRun | null;
 }
 
+/** The SQL condition of the task rows read with no key: a task that is open, or in an active milestone; the others are counted, not read. */
+const KEPT_TASK_ROW = `(run.task_status IS NULL OR run.task_status NOT IN ('merged', 'skipped') OR milestone.status = 'active')`;
+
+/** Whether a task row is one the reads keep: its task is open or in an active milestone. `taskRows` reads the same rows. */
+export function keepsRow(row: Pick<StatsTaskRow, 'taskState' | 'milestoneStatus'>): boolean {
+  const kept = row.taskState.taskStatus;
+  return kept === null || (kept !== 'merged' && kept !== 'skipped') || row.milestoneStatus === 'active';
+}
+
 /**
  * The tasks of the active milestones of `rows` in task order (position, then id), each with its run once the run has
  * started: what the estimate reads of them, taken from the task rows already read and not from the runs again.
@@ -76,7 +85,8 @@ export class BacklogSummaryReads {
    * The runs that hold a task of a backlog (of these backlogs, or of every one), in a milestone or not, with the
    * milestone and its status and the columns of the run that tell the task's status. One statement, one row per run.
    * The slugs of the tasks a run depends on, and its owner time, agent calls and estimate, are read only for a task of an active milestone. `keys` leaves out every run
-   * but those with these keys; a run with no backlog gives no row.
+   * but those with these keys; a run with no backlog gives no row. Without `keys` the merged and skipped tasks outside an
+   * active milestone are left out too: the figures count them, they do not read them.
    */
   async taskRows(backlogIds?: readonly number[], keys?: readonly string[]): Promise<StatsTaskRow[]> {
     if (backlogIds?.length === 0 || keys?.length === 0) return [];
@@ -97,7 +107,7 @@ export class BacklogSummaryReads {
        FROM runs run LEFT JOIN backlog_milestones milestone ON milestone.id = run.milestone_id
          LEFT JOIN backlogs backlog ON backlog.id = run.backlog_id
        WHERE run.backlog_id IS NOT NULL ${backlogIds ? 'AND run.backlog_id IN (:...backlogIds)' : ''}
-         ${keys ? 'AND run.key IN (:...keys)' : ''} ORDER BY run.id`,
+         ${keys ? 'AND run.key IN (:...keys)' : `AND ${KEPT_TASK_ROW}`} ORDER BY run.id`,
       { backlogIds: backlogIds ?? [], keys: keys ?? [] },
     );
     return found.map((row) => ({ ...row, taskState: JSON.parse(row.taskState) as StatsTaskRow['taskState'] }));

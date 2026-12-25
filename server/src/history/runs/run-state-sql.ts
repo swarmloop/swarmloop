@@ -3,10 +3,15 @@ import { STEP_PLACE_WAITS, WAITS } from '../../contract/states/waits';
 import { isJson, jsonObject, jsonText, likeAnyCase } from '../database/sql-dialect';
 import type { RunEntity } from './run.entity';
 
+/** The SQL condition of a raw read over the run table `alias` that holds for a planned run: a backlog task that has not started. */
+export function plannedRunSql(alias: string): string {
+  const notStarted = likeAnyCase(`${alias}.state_reason`, `'%"code":"${REASON.notStarted}"%'`);
+  return `(${alias}.state = 'waiting' AND ${notStarted})`;
+}
+
 /** The select column `planned` of a raw read over the run table `alias`: 1 for a planned run, else 0. */
 export function plannedColumn(alias: string): string {
-  const notStarted = likeAnyCase(`${alias}.state_reason`, `'%"code":"${REASON.notStarted}"%'`);
-  return `CASE WHEN ${alias}.state = 'waiting' AND ${notStarted} THEN 1 ELSE 0 END AS planned`;
+  return `CASE WHEN ${plannedRunSql(alias)} THEN 1 ELSE 0 END AS planned`;
 }
 
 /** The columns of a run row that tell the status of the task the run holds. */

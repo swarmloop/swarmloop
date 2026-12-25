@@ -3,6 +3,7 @@ import { mergedRunSql, readOutcome, skippedRunSql } from '../run-state';
 import { rows, write } from '../database/raw-query';
 import { RunEntity } from '../entities';
 import { addPendingRun } from '../checks-figures/pending-runs';
+import { refreshKeptMedians } from './units/kept-medians';
 import {
   addToQuarter,
   addToTotals,
@@ -66,6 +67,14 @@ const isClosed = (row: OutcomeColumns): boolean =>
   row.state === 'done' && !isMerged(row) && 'closed' in (readOutcome(row.mergeOutcome) ?? {});
 
 const returnsOf = (row: OutcomeRow): number => row.returns + row.subtasksReturns;
+
+/**
+ * Whether the change of the outcome from `old` to `now` moves what the kept medians are made of: a run that is merged now
+ * or was before, or the done time of a run that was merged and still is. A run that reaches done before its merge is
+ * not counted yet.
+ */
+const movesMedians = (now: OutcomeRow, old: OutcomeRow): boolean =>
+  isMerged(now) !== isMerged(old) || (isMerged(now) && now.doneAt !== old.doneAt);
 
 /** What the run adds to the quarter rows, by the quarter it counts in: only a top-level run is counted there. */
 function quarterFiguresOf(row: OutcomeRow): Map<string, QuarterNumbers> {
@@ -207,6 +216,7 @@ export async function addOutcomeChange(
   if (!isEnded(now) && !isEnded(old)) return;
   const family = await familyOf(manager, runId);
   await addOutcomeDifference(manager, now, { row: now, family }, { row: old, family });
+  if (movesMedians(now, old)) await refreshKeptMedians(manager);
 }
 
 /** Takes back what the outcome of a run counted, before its rows go. A run that is not done or failed counted nothing. */
@@ -214,6 +224,7 @@ export async function takeBackOutcome(manager: EntityManager, runId: number): Pr
   const row = await manager.getRepository(RunEntity).findOneBy({ id: runId });
   if (!row || !isEnded(row)) return;
   await addOutcomeDifference(manager, row, null, { row, family: await familyOf(manager, runId) });
+  if (isMerged(row)) await refreshKeptMedians(manager, runId);
 }
 
 /**

@@ -108,6 +108,22 @@ describe('operation context', () => {
     expect(apart('status change')).toEqual([['UPDATE runs', false]]);
   });
 
+  it('judges a statement of a nested planner turn apart in the outer report only', async () => {
+    await inOperation({ kind: 'pass', name: 'backlog pass' }, async () => {
+      recordStatement(currentOperations(), statement('SELECT own'));
+      await inOperation({ kind: 'planner turn', name: 'planner turn' }, async () => {
+        recordStatement(currentOperations(), statement('SELECT chat'));
+      });
+    });
+    const apart = (name: string) =>
+      reports.find((report) => report.name === name)?.statements.map((one) => [one.text, one.judgedApart]);
+    expect(apart('backlog pass')).toEqual([
+      ['SELECT own', false],
+      ['SELECT chat', true],
+    ]);
+    expect(apart('planner turn')).toEqual([['SELECT chat', false]]);
+  });
+
   it('gives equal values the same key and other values another, without holding them', async () => {
     await inOperation({ kind: 'pass', name: 'keys' }, async () => {
       const capture = currentOperations();

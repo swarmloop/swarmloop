@@ -16,6 +16,7 @@ import { BaseStep } from '../../../steps/base-step';
 import type { StepContext, StepEnd } from '../../../steps/step-core';
 import { ARTIFACTS } from '../../../steps/contract/artifacts';
 import type { InputSpec } from '../../../steps/contract/step-contract';
+import { recordInputs } from '../../../steps/shared/visits/step-event-recording';
 import { StepRegistry } from '../../../steps/step.registry';
 import type { Step, StepSnapshot } from '../../../steps/step';
 import { createTestApp, type TestApp } from '../../../testing/test-app';
@@ -68,7 +69,19 @@ class DriverStep extends BaseStep {
     return this.perform(
       key,
       async (ctx) => {
-        await this.inputsOf(ctx);
+        const input = await this.inputsOf(ctx);
+        // A step with inputs of its own records them as every step does; the default one leaves the traces as they were.
+        if (this.inputs !== INPUTS) {
+          await recordInputs(
+            this.documents,
+            this.kernel.stepEvents,
+            ctx.opened.run.id,
+            this.name,
+            this.inputs,
+            input,
+            () => ctx.reread(ARTIFACTS.issues),
+          );
+        }
         this.count += 1;
         const end = await this.script(this.count, ctx);
         // The launcher writes the cost of a visit's calls to the log; a scripted visit that costs something writes it here.
@@ -121,7 +134,7 @@ export function installScripts(
  * Drives a run whose first step declares five inputs and ends waiting, so exactly one step runs, and counts every query
  * of the drive. Its findings name the operation each query was judged in, as 'step requirements' for the step itself.
  */
-export async function countOneStep() {
+export async function countOneStep(options: StepOptions = { auto: true }) {
   const app = await createTestApp();
   try {
     installScripts(
@@ -130,7 +143,9 @@ export async function countOneStep() {
       STEPS.filter((name) => name !== 'done'),
       { requirements: FIVE_INPUTS },
     );
-    return await countQueries(app.app, () => app.app.get(PipelineService).runThrough(KEY, { auto: true }));
+    const counted = await countQueries(app.app, () => app.app.get(PipelineService).runThrough(KEY, options));
+    const events = await app.app.get(DataSource).query('SELECT seq, kind FROM step_events ORDER BY seq');
+    return { ...counted, events: events as { seq: number; kind: string }[] };
   } finally {
     await app.close();
   }

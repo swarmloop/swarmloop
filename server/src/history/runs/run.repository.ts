@@ -9,7 +9,14 @@ import { Clock } from '../../core/clock';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { adoptRow, changedColumns, readValue } from './run-read';
-import { claimedColumns, OPEN_ITEM_COLUMNS, stampEndedAt, stampWaitSince } from '../run-state';
+import {
+  claimedColumns,
+  inStatusChange,
+  OPEN_ITEM_COLUMNS,
+  STATE_READ_COLUMNS,
+  stampEndedAt,
+  stampWaitSince,
+} from '../run-state';
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
 import { keepRequirementsOf, releaseRun, type ReleaseChange } from './run-release';
 import { claimedRow, waitingRow } from './run-new-rows';
@@ -37,6 +44,18 @@ const RUN_KEY_CONSTRAINT = 'UQ_5ea9cda5f88a328ec492cbbe82d';
 const LOST = Symbol('lost');
 /** The try found the run's backlog paused: it wrote nothing. */
 const REFUSED = Symbol('refused');
+
+/** The run as a try stored it, whether anything changed, and the columns it wrote, the state the open items gave included. */
+interface StoredChange {
+  run: RunEntity;
+  changed: boolean;
+  columns: string[];
+}
+
+/** Whether a write of these columns changes the run's status or its stored state: such a write is a status change. */
+function changesStatus(columns: readonly string[]): boolean {
+  return columns.some((column) => column === 'status' || (STATE_READ_COLUMNS as readonly string[]).includes(column));
+}
 
 /** Whether the run's backlog lets it change: a run with no backlog does, a backlog that is gone does not pause it. */
 async function backlogOpen(manager: EntityManager, run: RunEntity): Promise<boolean> {
@@ -142,7 +161,7 @@ export class RunRepository extends RunReads {
       });
       if (done === LOST) continue;
       if (done === REFUSED) return null;
-      if (done?.changed && !quiet) this.live?.changed({ kind: 'run', key, columns: seen.columns });
+      if (done?.changed && !quiet) this.notify(key, seen.columns, done.run);
       return done?.run ?? null;
     }
     throw new SwarmloopError(
@@ -156,7 +175,7 @@ export class RunRepository extends RunReads {
     quiet: boolean,
     seen: { columns: string[] },
     admit?: (manager: EntityManager, run: RunEntity) => Promise<boolean>,
-  ): Promise<{ run: RunEntity; changed: boolean } | typeof LOST | typeof REFUSED | null> {
+  ): Promise<StoredChange | typeof LOST | typeof REFUSED | null> {
     return transaction(this.dataSource, async (manager) => {
       const gone = () => new SwarmloopError(`${key}: the run is gone; nothing was written`);
       const runs = manager.getRepository(RunEntity);
@@ -171,26 +190,44 @@ export class RunRepository extends RunReads {
       stampEndedAt(run, this.clock.iso());
       const changed = changedColumns(run);
       seen.columns = Object.keys(changed);
-      const updatedAt = this.clock.iso();
-      const extra = quiet ? {} : { updatedAt };
-      if (seen.columns.length > 0) {
-        if (!(await conditionalRunUpdate(manager, run, changed, (column) => readValue(run, column), extra))) {
-          return LOST;
-        }
-        if (!quiet) await touchBacklog(manager, run.backlogId, updatedAt);
-      }
-      const held = await this.openItems.hold(manager, { id: run.id });
-      if (seen.columns.length === 0 && !held) return { run, changed: false };
-      // The state the open items give is written in the same transaction: it is part of what changed.
-      if (held) seen.columns = [...new Set([...seen.columns, ...OPEN_ITEM_COLUMNS])];
-      const stored = await runs.findOneBy({ id: run.id });
-      if (!stored) {
-        if (quiet) return null;
-        throw gone();
-      }
-      adoptRow(run, stored);
-      return { run, changed: true };
+      const store = () => this.store(manager, run, changed, quiet, seen.columns, gone);
+      const stored = await (changesStatus(seen.columns) ? inStatusChange(key, store) : store());
+      if (stored !== LOST && stored !== null) seen.columns = stored.columns;
+      return stored;
     });
+  }
+
+  /**
+   * The conditional update of the changed columns, the state the open items give and the stored row, in the transaction
+   * that read the run. LOST when the update lost to another writer.
+   */
+  private async store(
+    manager: EntityManager,
+    run: RunEntity,
+    changed: Partial<RunEntity>,
+    quiet: boolean,
+    columns: string[],
+    gone: () => Error,
+  ): Promise<StoredChange | typeof LOST | null> {
+    const updatedAt = this.clock.iso();
+    const extra = quiet ? {} : { updatedAt };
+    if (columns.length > 0) {
+      if (!(await conditionalRunUpdate(manager, run, changed, (column) => readValue(run, column), extra))) {
+        return LOST;
+      }
+      if (!quiet) await touchBacklog(manager, run.backlogId, updatedAt);
+    }
+    const held = await this.openItems.hold(manager, { id: run.id });
+    if (columns.length === 0 && !held) return { run, changed: false, columns };
+    // The state the open items give is written in the same transaction: it is part of what changed.
+    const all = held ? [...new Set([...columns, ...OPEN_ITEM_COLUMNS])] : columns;
+    const stored = await manager.getRepository(RunEntity).findOneBy({ id: run.id });
+    if (!stored) {
+      if (quiet) return null;
+      throw gone();
+    }
+    adoptRow(run, stored);
+    return { run, changed: true, columns: all };
   }
 
   /** Sets or clears the failure of the run's last pass in a single statement, without a state change. */
@@ -260,26 +297,28 @@ export class RunRepository extends RunReads {
         updatedAt: now,
         revision: () => 'revision + 1',
       };
-      const claimed = await transaction(this.dataSource, async (manager) => {
-        const before = await lockOutcome(manager, existing.id);
-        const result = await manager
-          .getRepository(RunEntity)
-          .createQueryBuilder()
-          .update()
-          .set(columns)
-          .where('key = :key AND revision = :revision', { key, revision: existing.revision })
-          .execute();
-        if (result.affected) {
-          await touchBacklog(manager, existing.backlogId, now);
-          if (before) await addOutcomeChange(manager, existing.id, before);
-        }
-        return result;
-      });
+      const claimed = await inStatusChange(key, () =>
+        transaction(this.dataSource, async (manager) => {
+          const before = await lockOutcome(manager, existing.id);
+          const result = await manager
+            .getRepository(RunEntity)
+            .createQueryBuilder()
+            .update()
+            .set(columns)
+            .where('key = :key AND revision = :revision', { key, revision: existing.revision })
+            .execute();
+          if (result.affected) {
+            await touchBacklog(manager, existing.backlogId, now);
+            if (before) await addOutcomeChange(manager, existing.id, before);
+          }
+          return result;
+        }),
+      );
       if (claimed.affected) {
         // Only the winner touches the live spend; a loser must not disturb the run it lost to.
         this.live?.clearSpend(key);
         const claimedRun = await this.runs.findOneByOrFail({ key });
-        this.notify(key, Object.keys(columns));
+        this.notify(key, Object.keys(columns), claimedRun);
         return claimedRun;
       }
     }
@@ -296,7 +335,7 @@ export class RunRepository extends RunReads {
       runs: this.runs,
       clock: this.clock,
       openItems: this.openItems,
-      notify: (key: string, columns: readonly string[]) => this.notify(key, columns),
+      notify: (key: string, columns: readonly string[], row: RunEntity) => this.notify(key, columns, row),
     };
     return releaseRun(deps, run, change);
   }
@@ -329,9 +368,12 @@ export class RunRepository extends RunReads {
     return run;
   }
 
-  /** Tells the dashboard about a write that bypassed `change`; unless the writer names its columns, any column may have changed. */
-  notify(key: string, columns: readonly string[] = this.allColumns()): void {
-    this.live?.changed({ kind: 'run', key, columns });
+  /**
+   * Tells the dashboard about a write that bypassed `change`; unless the writer names its columns, any column may have
+   * changed. A writer that holds the row it stored gives it, as it is now, so what hears the change reads it no more.
+   */
+  notify(key: string, columns: readonly string[] = this.allColumns(), row?: RunEntity): void {
+    this.live?.changed({ kind: 'run', key, columns, ...(row ? { row: { ...row } } : {}) });
   }
 
   private allColumns(): string[] {

@@ -64,7 +64,7 @@ export async function reconcilerWorld(renderer?: RendererProbe) {
     {} as never,
     {} as never,
     new StartGate({ accept } as never, {} as never, {} as never, door),
-    { isHealthy: async () => outside.connection } as never,
+    { healthyAmong: async (logins: string[]) => new Set(outside.connection ? logins : []) } as never,
     fixture.credentials,
     undefined,
     undefined,

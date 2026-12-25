@@ -72,6 +72,26 @@ export class FigureTotalEntity {
   @Column({ name: 'priciest_epic_key', type: 'text', nullable: true })
   priciestEpicKey!: string | null;
 
+  /** The median time of a task merged, in milliseconds, kept for `all` only: null with none. */
+  @Column({ name: 'task_median_ms', type: 'double precision', nullable: true })
+  taskMedianMs!: number | null;
+
+  /** The median time of an epic merged, in milliseconds, kept for `all` only: null with none. */
+  @Column({ name: 'epic_median_ms', type: 'double precision', nullable: true })
+  epicMedianMs!: number | null;
+
+  /** The median spend of a task merged, in whole cents, kept for `all` only: null with none. */
+  @Column({ name: 'task_median_cents', type: 'double precision', nullable: true })
+  taskMedianCents!: number | null;
+
+  /** The median spend of an epic merged, in whole cents, kept for `all` only: null with none. */
+  @Column({ name: 'epic_median_cents', type: 'double precision', nullable: true })
+  epicMedianCents!: number | null;
+
+  /** The median number of tasks inside an epic merged, kept for `all` only: null with none. */
+  @Column({ name: 'epic_median_tasks', type: 'double precision', nullable: true })
+  epicMedianTasks!: number | null;
+
   /** The returns of the scope's runs by loop counter. */
   @Column({ type: 'jsonb', default: () => `'{}'` })
   returns!: Record<string, number>;

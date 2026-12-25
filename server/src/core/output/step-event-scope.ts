@@ -21,6 +21,8 @@ interface StepEventScope {
   clock: Clock;
   /** Stores an event, and the output of its tool call when it has one. It must not throw. */
   sink: (event: StepEventDraft, output?: string) => Promise<void>;
+  /** Stores events recorded together with one write. Without it, they go one by one through `sink`. */
+  sinkAll?: (events: StepEventDraft[]) => Promise<void>;
   sequence: Sequence;
   /** The activity the code runs in. Its events name it as their parent. */
   activitySpanId: string | null;
@@ -38,9 +40,10 @@ export async function runInStepScope<T>(
 ): Promise<T> {
   markEntered(`step ${scope.step}`);
   const sequence: Sequence = { tail: Promise.resolve() };
+  const own = { ...scope, sequence, activitySpanId: null };
   return inOperation({ kind: 'step', name: `step ${scope.step}` }, async () => {
     try {
-      return await storage.run({ ...scope, sequence, activitySpanId: null }, run);
+      return await storage.run(own, run);
     } finally {
       await sequence.tail;
     }
@@ -63,13 +66,8 @@ export function bindToStepScope<Args extends unknown[]>(fn: (...args: Args) => v
   return AsyncLocalStorage.bind(fn);
 }
 
-/** Records an event of the current step, with the output of its tool call beside it. Outside a scope it does nothing. */
-export function recordStepEvent(body: StepEventBody, output?: string): void {
-  const scope = storage.getStore();
-  if (!scope) {
-    return;
-  }
-  const event = {
+function draftOf(scope: StepEventScope, body: StepEventBody): StepEventDraft {
+  return {
     payloadVersion: 1,
     eventId: randomUUID(),
     runId: scope.runId,
@@ -78,8 +76,45 @@ export function recordStepEvent(body: StepEventBody, output?: string): void {
     occurredAt: scope.clock.iso(),
     parentSpanId: scope.activitySpanId,
     ...body,
-  } as StepEventDraft;
+  };
+}
+
+/** Queues the events after the ones already queued: with one write when the scope can, else one by one. */
+function store(scope: StepEventScope, events: StepEventDraft[]): void {
+  if (events.length === 0) {
+    return;
+  }
+  const { sinkAll } = scope;
+  scope.sequence.tail = scope.sequence.tail.then(async () => {
+    if (sinkAll) {
+      await sinkAll(events);
+      return;
+    }
+    for (const event of events) {
+      await scope.sink(event);
+    }
+  });
+}
+
+/** Records an event of the current step, with the output of its tool call beside it. Outside a scope it does nothing. */
+export function recordStepEvent(body: StepEventBody, output?: string): void {
+  const scope = storage.getStore();
+  if (!scope) {
+    return;
+  }
+  const event = draftOf(scope, body);
   scope.sequence.tail = scope.sequence.tail.then(() => scope.sink(event, output));
+}
+
+/** Records events of the current step that belong together, in their order, stored with one write when the scope can. */
+export function recordStepEvents(bodies: StepEventBody[]): void {
+  const scope = storage.getStore();
+  if (scope) {
+    store(
+      scope,
+      bodies.map((body) => draftOf(scope, body)),
+    );
+  }
 }
 
 /**

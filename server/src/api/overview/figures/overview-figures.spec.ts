@@ -1,5 +1,6 @@
 import type { OverviewRange, RunsView } from '../../../contract/api';
-import type { QuarterRow, RunFiguresRow } from '../../../history/kept-figures/figure-reads';
+import type { QuarterRow } from '../../../history/kept-figures/figure-reads';
+import type { RangeRunFigures } from '../../../history/kept-figures/units/unit-reads';
 import { PLANNER_STEP } from '../../../history/kept-figures/figure-writes';
 import { localDay } from '../../done-lately/local-day';
 import { localHour } from '../../stats/counting';
@@ -17,42 +18,6 @@ const ALL_TIME = {
   epics: { epicCount: 0, taskCount: 0, averageEpicUsd: 0, averageTaskUsd: 0 },
   times: { taskMs: null, epicMs: null },
 } as unknown as AllTimeFacts;
-
-const merged = (at: string): string => JSON.stringify({ merged: { repo: { sha: 'abc', by: 'ada', at } } });
-
-function run(id: number, key: string, createdAt: string, extra: Partial<RunFiguresRow> = {}): RunFiguresRow {
-  return {
-    id,
-    key,
-    parentRunId: null,
-    createdAt,
-    doneAt: null,
-    status: 'running',
-    state: 'working',
-    mergeOutcome: null,
-    planned: 0,
-    title: null,
-    backlogId: 1,
-    milestoneId: 7,
-    spentUsd: 0,
-    tokens: 0,
-    returns: 0,
-    activeMs: 0,
-    shellEdits: 0,
-    runtimes: [],
-    requirementsMet: null,
-    requirementsTotal: null,
-    subtasksUsd: 0,
-    subtasksTokens: 0,
-    subtasksReturns: 0,
-    subtasksActiveMs: 0,
-    ...extra,
-  };
-}
-
-function done(id: number, key: string, createdAt: string, at: string, extra: Partial<RunFiguresRow> = {}) {
-  return run(id, key, createdAt, { status: 'done', state: 'done', doneAt: at, mergeOutcome: merged(at), ...extra });
-}
 
 /** What a quarter row holds, with the milestone 7 of the runs below unless told otherwise. */
 interface Seed {
@@ -98,23 +63,34 @@ const SEEDS: Seed[] = [
   },
 ];
 
+/** What the database counts of the one epic with its subtask and the other task of milestone 7, as `UnitReads` gives it. */
+const FIGURES: Pick<RangeRunFigures, 'units' | 'milestones'> = {
+  units: {
+    tasks: { count: 1, usd: 1.5, firstTry: 0, medianCents: 150, medianMs: 90_000 },
+    epics: { count: 1, usd: 2, medianCents: 200, medianMs: 88_200_000, medianTasks: 1 },
+  },
+  milestones: [
+    {
+      milestoneId: 7,
+      epics: { count: 1, micro: 2 * MICRO, ms: 88_200_000, timed: 1, inside: 1 },
+      subtasks: { count: 1, micro: 1.5 * MICRO, ms: 90_000, timed: 1, inside: 0 },
+      shape: { epics: 1, subtasks: 1 },
+    },
+  ],
+};
+
 function reading(range: OverviewRange, extra: Partial<FiguresReading> = {}): FiguresReading {
-  const epic = done(1, 'epic', '2026-11-09T08:00:00.000Z', '2026-11-10T08:30:00.000Z', {
-    spentUsd: 0.5,
-    subtasksUsd: 1.5,
-    subtasksReturns: 1,
-  });
-  const task = done(2, 'epic-task', '2026-11-09T08:30:00.000Z', '2026-11-10T08:00:00.000Z', {
-    parentRunId: 1,
-    spentUsd: 1.5,
-    activeMs: 90_000,
-    returns: 1,
-  });
   return {
     first: { firstRunAt: '2026-11-01T08:00:00.000Z', plannerAt: '2026-11-08T10:00:00.000Z' },
     quarters: quartersOf(SEEDS, range),
-    runs: [epic, task, run(3, 'other', '2026-11-10T09:00:00.000Z', { spentUsd: 0.125, activeMs: 30_000 })],
+    figures: FIGURES,
+    sentBack: new Map([
+      ['epic', 1],
+      ['epic-task', 1],
+    ]),
+    spent: new Map(),
     tasks: [],
+    settled: [],
     ...extra,
   };
 }
@@ -145,35 +121,12 @@ describe('OverviewFigures', () => {
     }
   });
 
-  it('counts the units of the runs merged in the range, an epic with the cost of its subtasks', () => {
+  it('gives the units the database counted for the range, and the first-try share of its tasks', () => {
     const { units, facts } = answerOf(figuresOf('week'));
 
     expect(units.tasks).toEqual({ count: 1, averageUsd: 1.5, medianUsd: 1.5, medianMs: 90_000 });
-    expect(units.epics).toEqual({
-      count: 1,
-      medianTasks: 1,
-      averageUsd: 2,
-      medianUsd: 2,
-      medianMs: 88_200_000,
-    });
+    expect(units.epics).toEqual({ count: 1, medianTasks: 1, averageUsd: 2, medianUsd: 2, medianMs: 88_200_000 });
     expect(facts.firstTry).toMatchObject({ merged: 1, firstTry: 0 });
-  });
-
-  it('takes a task time of 0 into no median, and a run done before the range into no unit and no merge', () => {
-    const quiet = reading('day');
-    quiet.runs[1] = { ...quiet.runs[1], activeMs: 0 };
-
-    expect(answerOf(OverviewFigures.of(quiet, { range: 'day', tzOffset: WARSAW }, NOW)).units.tasks.medianMs).toBe(0);
-
-    const old = reading('day');
-    old.runs[0] = { ...old.runs[0], doneAt: '2026-11-01T08:00:00.000Z' };
-    old.quarters = quartersOf(
-      SEEDS.filter(({ merged: count }) => !count),
-      'day',
-    );
-    const answer = answerOf(OverviewFigures.of(old, { range: 'day', tzOffset: WARSAW }, NOW));
-    expect(answer.period.merged).toBe(0);
-    expect(answer.units.tasks.count).toBe(0);
   });
 
   describe('the figures of a milestone', () => {
@@ -208,15 +161,32 @@ describe('OverviewFigures', () => {
       expect(block?.time).toMatchObject({ finished: false, leftMs: 3_600_000 });
     });
 
-    it('leaves out the runs and the rows of no milestone', () => {
-      const loose = reading('all', { tasks });
-      loose.runs = loose.runs.map((one) => ({ ...one, milestoneId: null }));
+    it('leaves out the rows of no milestone and the figures of a milestone that has none', () => {
+      const loose = reading('all', { tasks, figures: { ...FIGURES, milestones: [] } });
       loose.quarters = loose.quarters.map((row) => ({ ...row, milestoneId: null }));
       const figures = OverviewFigures.of(loose, { range: 'all', tzOffset: WARSAW }, NOW);
 
       expect(blockOf(figures)?.sentBack.total).toBe(0);
       expect(blockOf(figures)?.money.epic).toBeNull();
       expect(answerOf(figures).units).toEqual(answerOf(figuresOf('all', { tasks })).units);
+    });
+
+    it('counts the settled tasks outside an active milestone in the block, and starts its time at the earliest of them', () => {
+      const settled = [
+        {
+          backlogId: 1,
+          milestoneId: 7,
+          status: 'merged' as const,
+          count: 3,
+          startedAt: '2026-11-02T08:00:00.000Z',
+          mergedAt: '2026-11-04T08:00:00.000Z',
+        },
+        { backlogId: 1, milestoneId: 7, status: 'skipped' as const, count: 2, startedAt: null, mergedAt: null },
+      ];
+      const block = blockOf(figuresOf('all', { tasks, settled }));
+
+      expect(block?.tasks).toMatchObject({ merged: 4, running: 1, total: 5, percent: 80 });
+      expect(block?.time.startedAt).toBe('2026-11-02T08:00:00.000Z');
     });
 
     it('gives a milestone with no task rows a zero block, and a run the returns kept for it and its subtasks', () => {

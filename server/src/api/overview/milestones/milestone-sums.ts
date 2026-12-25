@@ -1,12 +1,10 @@
-import type { QuarterRow, RunFiguresRow, TotalsRow } from '../../../history/kept-figures/figure-reads';
+import type { QuarterRow, TotalsRow } from '../../../history/kept-figures/figure-reads';
+import type { MilestoneRunFigures } from '../../../history/kept-figures/units/unit-reads';
 import { milestoneScope } from '../../../history/kept-figures/figure-writes';
 import { keptKindsOf } from '../../stats/returns';
-import type { UnitValues } from '../period/units';
 
 /** Money is added in whole micro-dollars, so a total does not depend on the order it is added in. */
 export const MICRO = 1_000_000;
-
-const micro = (usd: number): number => Math.round(usd * MICRO);
 
 /** The returns by the source that sent the work back. */
 export interface ReturnKinds {
@@ -39,15 +37,6 @@ export const emptySum = (): MilestoneSum => ({
   subtasks: emptyTotals(),
   shape: { epics: 0, subtasks: 0 },
 });
-
-function addUnit(totals: UnitTotals, unit: { usd: number; ms: number }): void {
-  totals.count += 1;
-  totals.usd += micro(unit.usd);
-  if (unit.ms > 0) {
-    totals.ms += unit.ms;
-    totals.timed += 1;
-  }
-}
 
 const NO_KINDS: ReturnKinds = { review: 0, checks: 0, pipeline: 0 };
 
@@ -87,49 +76,28 @@ export function kindsOfTotals(
   );
 }
 
-/** What `MilestoneSums.from` reads: the milestones' returns by kind, the merged units and the range's run rows. */
+/** What `MilestoneSums.from` reads: the milestones' returns by kind and what their runs come to in the range. */
 interface SumsReading {
   kinds: ReadonlyMap<number, ReturnKinds>;
-  units: UnitValues;
-  runs: Pick<RunFiguresRow, 'id' | 'parentRunId' | 'milestoneId'>[];
+  milestones: readonly MilestoneRunFigures[];
 }
 
 /** The figures of each milestone of a range, summed from its kept rows: the returns by kind and the runs' own figures. */
 export class MilestoneSums {
   private constructor(private readonly sums: ReadonlyMap<number, MilestoneSum>) {}
 
-  /**
-   * The returns by kind are given per milestone; the merged epics and subtasks from the unit
-   * values, with the milestone of their top-level run; the shape from the runs: a top-level run with a subtask is an epic.
-   */
-  static from({ kinds, units, runs }: SumsReading): MilestoneSums {
+  /** The returns by kind are given per milestone; the merged epics, subtasks and the shape of the runs are the database's sums. */
+  static from({ kinds, milestones }: SumsReading): MilestoneSums {
     const sums = new Map<number, MilestoneSum>();
-    const sumOf = (milestoneId: number | null): MilestoneSum | undefined => {
-      if (milestoneId === null) return undefined;
-      const sum = sums.get(milestoneId) ?? emptySum();
-      sums.set(milestoneId, sum);
-      return sum;
-    };
-    for (const [milestoneId, found] of kinds) {
-      const sum = sumOf(milestoneId);
-      if (sum) sum.kinds = { ...found };
-    }
-    for (const epic of units.epics) {
-      const sum = sumOf(epic.milestoneId);
-      if (!sum) continue;
-      addUnit(sum.epics, { usd: epic.usd, ms: epic.epicMs });
-      sum.epics.subtasks += epic.tasksInside;
-    }
-    for (const task of units.tasks.filter(({ ofEpic }) => ofEpic)) {
-      const sum = sumOf(task.milestoneId);
-      if (sum) addUnit(sum.subtasks, { usd: task.usd, ms: task.workMs });
-    }
-    const epicIds = new Set(runs.flatMap(({ parentRunId }) => (parentRunId === null ? [] : [parentRunId])));
-    for (const run of runs) {
-      const sum = sumOf(run.milestoneId);
-      if (!sum) continue;
-      if (run.parentRunId !== null) sum.shape.subtasks += 1;
-      else if (epicIds.has(run.id)) sum.shape.epics += 1;
+    for (const [milestoneId, found] of kinds) sums.set(milestoneId, { ...emptySum(), kinds: { ...found } });
+    for (const { milestoneId, epics, subtasks, shape } of milestones) {
+      const { count, micro: usd, ms, timed, inside } = epics;
+      sums.set(milestoneId, {
+        ...(sums.get(milestoneId) ?? emptySum()),
+        epics: { count, usd, ms, timed, subtasks: inside },
+        subtasks: { count: subtasks.count, usd: subtasks.micro, ms: subtasks.ms, timed: subtasks.timed },
+        shape,
+      });
     }
     return new MilestoneSums(sums);
   }

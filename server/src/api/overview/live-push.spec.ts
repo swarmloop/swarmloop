@@ -8,9 +8,12 @@ import type { ViewPart } from '../../contract/views/live';
 import { applyViewPart } from '../../contract/views/live-parts';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { backgroundWork } from '../../core/runtime/background-work';
+import { onOperationEnd, type OperationReport } from '../../core/runtime/operation';
+import { judge } from '../../history/database/query-budget';
 import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogSummaryReads } from '../../history/backlog/summary-reads';
 import { FigureReads } from '../../history/kept-figures/figure-reads';
+import { UnitReads } from '../../history/kept-figures/units/unit-reads';
 import { taskFiguresOn } from '../../pipeline/backlog/queries.spec-helpers';
 import type { ReadinessService } from '../../readiness/readiness.service';
 import { backlogWritten, runChanged } from '../live.gateway.spec-helpers';
@@ -44,6 +47,7 @@ function setup() {
   const usd = { day: 1, week: 2, '30d': 3, all: 4 } as Record<OverviewRange, number>;
   const answered: string[] = [];
   const figured: string[] = [];
+  const counted: string[] = [];
   const backlogReads = { reread: 0, held: 0, failing: false };
   const answerOf = (range: OverviewRange) => ({ range, money: { code: usd[range] } }) as unknown as OverviewView;
   const overview = {
@@ -51,6 +55,12 @@ function setup() {
       answered.push(`${range}|${tz}`);
       return answerOf(range);
     },
+    sinceOf: (range: OverviewRange, tz: number) => (range === 'all' ? null : `${range}|${tz}`),
+    unitsSince: async (since: string) => {
+      counted.push(since);
+      return {};
+    },
+    keptUnits: () => ({}),
     figuresOf: async (range: OverviewRange, tz: number) => {
       figured.push(`${range}|${tz}`);
       return { answer: () => answerOf(range) } as unknown as OverviewFigures;
@@ -70,7 +80,7 @@ function setup() {
     blockCostsOf: async () => NO_BACKLOGS.costs,
   } as unknown as BacklogFacts;
   const push = new LivePush(overview, allTime, new FakeClock(), backlogs);
-  return { push, usd, answered, figured, backlogReads };
+  return { push, usd, answered, figured, counted, backlogReads };
 }
 
 function socketOf(id: string) {
@@ -118,6 +128,37 @@ describe('LivePush', () => {
     expect(first.entries.at(-1)).toEqual({ range: 'week', part: { changed: { money: { code: 9 } }, removed: [] } });
     expect(second.sent).toMatchObject([{ money: { code: 2 } }, { money: { code: 9 } }]);
     expect(other.sent).toHaveLength(1);
+  });
+
+  it('counts the runs of a range again only when a run ended, moved or went, not for a spend, an estimate or a state', async () => {
+    const { push, counted } = setup();
+    await push.watch(socketOf('a').socket, { range: 'week', tz: 0 }, VIEW);
+    expect(counted).toEqual(['week|0']);
+
+    await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['spentUsd', 'activeMs', 'eta'] }], []);
+    await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['returns'] }], []);
+    await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['state', 'stateReason'] }], []);
+    expect(counted).toEqual(['week|0']);
+
+    await push.refresh(VIEW, [{ kind: 'run', key: 'run-1', columns: ['state', 'mergeOutcome', 'doneAt'] }], []);
+    expect(counted).toEqual(['week|0', 'week|0']);
+
+    await push.refresh(VIEW, [{ kind: 'removed', key: 'run-1' }], []);
+    expect(counted).toHaveLength(3);
+  });
+
+  it('answers a change as one live overview operation, which has no finding', async () => {
+    const { push } = setup();
+    await push.watch(socketOf('a').socket, { range: 'week', tz: 0 }, VIEW);
+    const ended: OperationReport[] = [];
+    const stop = onOperationEnd((report) => ended.push(report));
+    try {
+      await push.refresh(VIEW, [runChanged('run-1')], []);
+    } finally {
+      stop();
+    }
+    expect(ended.map((report) => [report.kind, report.name])).toEqual([['live', 'live overview']]);
+    expect(judge(ended[0])).toEqual([]);
   });
 
   it('answers and reads nothing for a change that no figure shows', async () => {
@@ -250,7 +291,7 @@ describe('LivePush', () => {
 });
 
 describe('LivePush over the held facts of a real app', () => {
-  it('answers a run change as a fresh read does, and reads no backlog, milestone, main event, merge, readiness or whole run rows again', async () => {
+  it('answers a run change as a fresh read does, and reads no backlog, milestone, main event, merge or readiness item, and counts no merged run again', async () => {
     const app = await seededBoot(await mkdtemp(join(tmpdir(), 'swarmloop-live-push-')));
     const rows = app.get(RunListRows);
     try {
@@ -281,10 +322,12 @@ describe('LivePush over the held facts of a real app', () => {
         taskFiguresOn(app, clock),
         report,
         app.get(FigureReads),
+        app.get(UnitReads),
       );
       const overview = new OverviewService(
         clock,
         app.get(FigureReads),
+        app.get(UnitReads),
         new AllTimeFactsService(app.get(FigureReads)),
         facts,
       );
@@ -307,11 +350,8 @@ describe('LivePush over the held facts of a real app', () => {
       ]) {
         backlogs[name] = () => Promise.reject(new Error(`${name} was read`));
       }
-      // A whole read of every run's rows grows with the runs: only the changed runs' rows may be read.
-      const figureReads = app.get(FigureReads);
-      const runRows = figureReads.runRows.bind(figureReads);
-      figureReads.runRows = (since, scope = {}) =>
-        since === null && !scope.keys ? Promise.reject(new Error('every run row was read')) : runRows(since, scope);
+      // The spend of a running run moves no merged run: the merged runs are not counted again.
+      app.get(UnitReads).of = () => Promise.reject(new Error('the merged runs were counted again'));
       readiness.fails = true;
       const change = { kind: 'run' as const, key: 'live', columns: ['spentUsd'] };
       await facts.apply([change], []);

@@ -10,6 +10,7 @@ import { EventRepository } from '../../history/documents/event.repository';
 import { BacklogTurnEntity } from '../../history/backlog/planner.entities';
 import { LoopEventEntity, RunEntity, StepStatEntity } from '../../history/entities';
 import { FigureReads } from '../../history/kept-figures/figure-reads';
+import { UnitReads } from '../../history/kept-figures/units/unit-reads';
 import { addToQuarter, NO_SPLIT, PLANNER_STEP } from '../../history/kept-figures/figure-writes';
 import { addOutcomeChange } from '../../history/kept-figures/run-outcome';
 import { keepVisitFigures } from '../../history/kept-figures/visit-sums';
@@ -218,6 +219,7 @@ export function backlogFactsOn(app: TestingModule, clock: Clock, readiness: Read
     taskFiguresOn(app, clock),
     report,
     app.get(FigureReads),
+    app.get(UnitReads),
   );
 }
 
@@ -225,5 +227,11 @@ export function backlogFactsOn(app: TestingModule, clock: Clock, readiness: Read
 export function overviewOn(app: TestingModule, readiness: ReadinessItem[] = []): OverviewService {
   const clock: Clock = new FakeClock(NOW);
   const facts = backlogFactsOn(app, clock, readiness);
-  return new OverviewService(clock, app.get(FigureReads), new AllTimeFactsService(app.get(FigureReads)), facts);
+  return new OverviewService(
+    clock,
+    app.get(FigureReads),
+    app.get(UnitReads),
+    new AllTimeFactsService(app.get(FigureReads)),
+    facts,
+  );
 }

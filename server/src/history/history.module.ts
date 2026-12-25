@@ -28,6 +28,7 @@ import { RuntimeModelsRepository } from './catalogs/runtime-models.repository';
 import { CheckoutRepository } from './accounts/checkout.repository';
 import { StatsRepository } from './stats/stats.repository';
 import { FigureReads } from './kept-figures/figure-reads';
+import { UnitReads } from './kept-figures/units/unit-reads';
 import { QuarterCommitSubscriber } from './kept-figures/quarter-commits';
 import { AgentStepRepository } from './visits/agent-step.repository';
 import { ServerSettingRepository } from './accounts/server-setting.repository';
@@ -140,6 +141,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     CheckCommandRepository,
     StatsRepository,
     FigureReads,
+    UnitReads,
     RuntimeCooldownRepository,
     FlakyTestRepository,
     UserSettingRepository,
@@ -191,6 +193,7 @@ export function historyDatabaseOptions(root: string, env: DatabaseEnv): Postgres
     CheckCommandRepository,
     StatsRepository,
     FigureReads,
+    UnitReads,
     RuntimeCooldownRepository,
     FlakyTestRepository,
     UserSettingRepository,

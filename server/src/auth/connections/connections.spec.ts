@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, 
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
+import { ConnectionEntity } from '../../history/accounts/connection-entities';
+import { measureStatements } from '../../testing/query-count.spec-helpers';
 import type { ConnectionsView } from '../../contract/api';
 import { GitAuthError } from '../../core/errors/swarmloop-error';
 import { Reconciler } from '../../pipeline/reconciler/reconciler';
@@ -605,6 +607,47 @@ describe('connect GitLab', () => {
     } finally {
       await app.close();
       await fake.stop();
+    }
+  });
+});
+
+describe('healthyAmong', () => {
+  it('names the people connected with no broken connection, in one grouped count for any number of logins', async () => {
+    const app = await createTestApp({ env: { SWARMLOOP_TOKEN: TOKEN } });
+    try {
+      const source = app.app.get(DataSource);
+      const row = (host: string, login: string, status: 'ok' | 'broken') =>
+        Object.assign(new ConnectionEntity(), {
+          id: `${host}:${login}`,
+          host,
+          login,
+          accessToken: 't',
+          refreshToken: '',
+          expiresAt: null,
+          refreshedAt: null,
+          status,
+          installationId: null,
+          selection: null,
+        });
+      await source
+        .getRepository(ConnectionEntity)
+        .save([
+          row('github', 'ann', 'ok'),
+          row('gitlab', 'ann', 'ok'),
+          row('github', 'bob', 'ok'),
+          row('gitlab', 'bob', 'broken'),
+          row('github', 'cy', 'broken'),
+        ]);
+      const service = app.app.get(ConnectionsService);
+      const one = await measureStatements(source, () => service.healthyAmong(['ann']));
+      const many = await measureStatements(source, () => service.healthyAmong(['ann', 'bob', 'cy', 'dee']));
+      expect([...one.result]).toEqual(['ann']);
+      expect([...many.result]).toEqual(['ann']);
+      expect(one.counted).toHaveLength(1);
+      expect(many.counted).toHaveLength(1);
+      expect((await measureStatements(source, () => service.healthyAmong([]))).counted).toHaveLength(0);
+    } finally {
+      await app.close();
     }
   });
 });

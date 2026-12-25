@@ -101,12 +101,13 @@ export async function taskSlugs(manager: EntityManager, backlogId: number): Prom
 }
 
 export async function requirements(manager: EntityManager, backlogId: number): Promise<RequirementRecord[]> {
-  const held = await milestones(manager, backlogId);
-  if (held.length === 0) return [];
-  const rows = await manager.find(RequirementEntity, {
-    where: { milestoneId: In(held.map((milestone) => milestone.id as number)) },
-    order: { id: 'ASC' },
-  });
+  const rows = await manager
+    .createQueryBuilder(RequirementEntity, 'requirement')
+    .where('requirement.milestone_id IN (SELECT id FROM backlog_milestones WHERE backlog_id = :backlogId)', {
+      backlogId,
+    })
+    .orderBy('requirement.id', 'ASC')
+    .getMany();
   return rows.map(toRequirement);
 }
 

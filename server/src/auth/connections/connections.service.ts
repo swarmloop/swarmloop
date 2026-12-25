@@ -84,12 +84,23 @@ export class ConnectionsService {
     return (await this.rows.countBy({ status: 'ok' })) > 0;
   }
 
-  /** True when the person is connected somewhere and none of their connections needs a reconnect. */
-  async isHealthy(login: string): Promise<boolean> {
-    return (
-      (await this.rows.countBy({ login, status: 'ok' })) > 0 &&
-      (await this.rows.countBy({ login, status: 'broken' })) === 0
-    );
+  /** The logins among these that are connected somewhere with none of their connections needing a reconnect, from one grouped count. */
+  async healthyAmong(logins: readonly string[]): Promise<Set<string>> {
+    if (logins.length === 0) {
+      return new Set();
+    }
+    const counts = await this.rows
+      .createQueryBuilder('connection')
+      .select('connection.login', 'login')
+      .addSelect('connection.status', 'status')
+      .addSelect('COUNT(*)', 'total')
+      .where('connection.login IN (:...logins)', { logins: [...logins] })
+      .groupBy('connection.login')
+      .addGroupBy('connection.status')
+      .getRawMany<{ login: string; status: string; total: string }>();
+    const ok = new Set(counts.filter((count) => count.status === 'ok').map((count) => count.login));
+    const broken = new Set(counts.filter((count) => count.status === 'broken').map((count) => count.login));
+    return new Set([...ok].filter((login) => !broken.has(login)));
   }
 
   async disconnect(host: ProviderName, login: string): Promise<void> {

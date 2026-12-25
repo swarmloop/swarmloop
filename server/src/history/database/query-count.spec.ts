@@ -81,6 +81,21 @@ describe('query count', () => {
     expect(reports[0].statements).toHaveLength(1);
   });
 
+  it('gives a listener the values of each statement', async () => {
+    const heard: { text: string; values: unknown[] }[] = [];
+    const untap = installQueryCount(dataSource).tap(({ text, values }) => heard.push({ text, values }));
+    try {
+      await rows(dataSource, 'SELECT name FROM item WHERE id IN (:...ids)', { ids: [1, 2] });
+      await dataSource.query('SELECT 1');
+    } finally {
+      untap();
+    }
+    expect(heard).toEqual([
+      { text: 'SELECT name FROM item WHERE id IN ($1, $2)', values: [1, 2] },
+      { text: 'SELECT 1', values: [] },
+    ]);
+  });
+
   it('logs one warning for an operation over its budget, with the texts and none of the values', async () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     await inOperation({ kind: 'request', name: 'GET /busy' }, async () => {

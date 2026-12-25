@@ -10,6 +10,20 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **The database of a spec** is PostgreSQL: each test gets its own database, cloned from one migrated template, and drops it when it closes.
   Without `DATABASE_HOST` the Jest global setup starts a private cluster; CI runs a `postgres` service for `server-test` and `server-test-seeds`.
 - **Whole-flow specs** boot the real application with the shipped defaults and assert the flow invariants after every tick.
+- **The query budget spec** (`server/src/testing/query-budget.e2e.spec.ts`) proves the budget of every operation on a small and on a large database.
+  It boots the app with every controller `ApiModule` declares, once on a small history and once on a history of 400 tasks, 100 days of figures and 50,000 visits with their agent calls.
+  The large history also holds 50,000 documents, step events, commands, dependencies, waits, agent launches and decisions, each written by one set-based insert, so a scan of any of these tables shows.
+  The operations come from the app itself: every GET route of its router, every watch of `LiveWatches`, the Overview push and every pass of `passRegister`, and an operation with no data entry in the spec fails it.
+  Each operation runs on both databases: it sends the same statements on both, inside its budget, with no query sent twice or for each item, and it reads the same rows except the listed answers that list what grows.
+  On the large database every SELECT is planned, and no table that grows is scanned: such a scan gets an index in a migration.
+  The answers that list what the person opened (the table of the runs of a range, a backlog page, the finished runs) may read more rows on the large database, and the spec names each with its reason.
+  A read of a range is planned with `IDX_runs_done_at` and `IDX_runs_created_at`, and neither a page, a live change nor a pass works the merged runs of all time out again: the medians of a range are worked out by the database, and a live change reads them again only when a run that counts in the range ended or was taken back.
+  The one statement that works the all-time medians out at a merge or a takeback is named in the exceptions of `query-budget.ts` with that reason.
+  The seed runs `ANALYZE` at its end, so the plans the spec reads are the plans of a database that has run for a while.
+  A second case stops a waiting run with a Backlog page, a run page and the Overview open, and counts the one status change it ends.
+  The status change and everything it causes outside the answers of the open pages send at most 20 statements, and each page's answer stays within its own live budget, with no finding.
+  The whole count is the same on both databases.
+  A third case stops the same run with no page open, and counts every statement the stop and what it causes send, at most 20, the same on both databases.
 - **Golden traces** record the exact behaviour of the main flows and change only when a task names that behaviour change.
 - **CI** is one workflow with the same commands as the checks.
   A pull request into the default branch and a push to it run every job and every server and dashboard test in full, with the seeds.

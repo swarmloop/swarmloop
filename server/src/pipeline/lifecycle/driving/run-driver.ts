@@ -22,6 +22,7 @@ import type { AgentDoor } from '../../../steps/shared/agent-start/agent-door';
 import { HopGate } from './hop-gate';
 import { FOLLOWING, HopReads } from './hop-reads';
 import { HopRun } from './hop-run';
+import { HopStats } from './hop-stats';
 import { PlannerTurnPass } from '../../planner/turn-pass';
 import type { StartGate } from '../../commands/start-gate';
 import type { SubtaskPort } from '../../subtasks/port';
@@ -35,6 +36,8 @@ export class RunDriver {
   private readonly hop: HopGate;
   private readonly reads: HopReads;
   private readonly pass: PlannerTurnPass;
+  /** The stats each driven run holds, by run key. */
+  private readonly held = new Map<string, HopStats>();
 
   constructor(
     private readonly runs: RunRepository,
@@ -54,7 +57,7 @@ export class RunDriver {
     private readonly turns?: PlannerTurns,
   ) {
     this.hop = new HopGate(gate, guards, runs, door, subtasks);
-    this.reads = new HopReads(documents, visits, config, guards, this.hop, turns);
+    this.reads = new HopReads(documents, config, guards, this.hop, turns);
     this.pass = new PlannerTurnPass(runs, turns, door, this.hop, (key) => this.execute('plan', key, { auto: true }));
   }
 
@@ -85,7 +88,18 @@ export class RunDriver {
     }
   }
 
+  /** The drive of a run holds its visit stats from the first read until a step runs; a step that runs for the drive drops them. */
   private async driveSteps(name: StepName, key: string, options: StepOptions): Promise<PipelineResult> {
+    const stats = new HopStats(this.visits);
+    this.held.set(key, stats);
+    try {
+      return await this.hops(name, key, options, stats);
+    } finally {
+      this.held.delete(key);
+    }
+  }
+
+  private async hops(name: StepName, key: string, options: StepOptions, stats: HopStats): Promise<PipelineResult> {
     let step = name;
     let stepOptions = options;
     let manual = options.auto !== true;
@@ -138,13 +152,13 @@ export class RunDriver {
       const refusal = this.door.takeRefusal(key);
       ran = true;
       if (manual) {
-        await this.markLoop(hop);
+        await this.markLoop(hop, stats);
         manual = false;
       }
       if (this.runStop.halted(key)) {
         return result;
       }
-      const after = await this.reads.nextHop(step, key, result, stepOptions, refusal, hop);
+      const after = await this.reads.nextHop(step, key, result, stepOptions, refusal, hop, stats);
       if ('end' in after) return after.end;
       if ('again' in after) {
         stepOptions = after.again;
@@ -156,12 +170,12 @@ export class RunDriver {
     return result;
   }
 
-  private async markLoop(hop: HopRun): Promise<void> {
+  private async markLoop(hop: HopRun, held: HopStats): Promise<void> {
     const run = await hop.row();
     if (!run) {
       return;
     }
-    const stats = await this.visits.listStats(run.id);
+    const stats = await held.of(run.id);
     const mark = stats.reduce((max, item) => Math.max(max, item.id), 0);
     await this.documents.putDocument(run, 'loop_mark', `${mark}\n`);
   }
@@ -178,10 +192,15 @@ export class RunDriver {
     }
     const step = this.registry.get(name);
     if (step) {
-      const answerErrors = options.answerErrors ?? (await this.reads.answerErrorsOf(name, hop));
-      return step.execute(key, answerErrors ? { ...options, answerErrors } : options, async (run) => {
-        await this.reportRefresh?.refresh(run);
-      });
+      const stats = this.held.get(key) ?? new HopStats(this.visits);
+      const answerErrors = options.answerErrors ?? (await this.reads.answerErrorsOf(name, hop, stats));
+      try {
+        return await step.execute(key, answerErrors ? { ...options, answerErrors } : options, async (run) => {
+          await this.reportRefresh?.refresh(run);
+        });
+      } finally {
+        stats.drop();
+      }
     }
     // Without a service for the step, the driver runs it from here. Only a registry without that step gets this far.
     const prior = await this.runs.findRun(key);

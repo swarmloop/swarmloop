@@ -193,25 +193,13 @@ describe('FigureReads run rows of a backlog', () => {
         { ...base, key: 'waiting', ...at('2026-11-05'), status: 'waiting', state: 'waiting', stateReason: null },
       ]);
 
-      const found = await reads.runRows(null, { keys: ['planned', 'waiting', 'elsewhere'] });
+      const found = (await reads.runRows(null)).filter(({ key }) => ['planned', 'waiting', 'elsewhere'].includes(key));
 
       expect(found.map((row) => [row.key, row.planned])).toEqual([
         ['elsewhere', 0],
         ['planned', 1],
         ['waiting', 0],
       ]);
-    } finally {
-      await db.close();
-    }
-  });
-
-  it('leaves the runs of other backlogs out', async () => {
-    const { db, reads } = await seeded();
-    try {
-      const found = await reads.runRows(null, { backlogIds: [2] });
-
-      expect(found.map((row) => row.key)).toEqual(['elsewhere']);
-      await expect(reads.runRows(null, { backlogIds: [] })).resolves.toEqual([]);
     } finally {
       await db.close();
     }

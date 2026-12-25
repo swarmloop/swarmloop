@@ -2,6 +2,7 @@ import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { backgroundWork } from '../../../core/runtime/background-work';
 import { costsInRange, type CostRange } from '../figures/range-costs';
 import { FigureReads } from '../../../history/kept-figures/figure-reads';
+import { UnitReads } from '../../../history/kept-figures/units/unit-reads';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogSummaryReads } from '../../../history/backlog/summary-reads';
 import type { BacklogChange, ItemsChange, WatchChange } from '../../../live/change';
@@ -23,8 +24,8 @@ export type { BacklogFactsRead, HeldBacklogFacts } from './fact-changes';
 
 /**
  * Reads the backlogs, their milestones, the latest main events, the latest merges, the readiness report and the task
- * rows: each one statement, never a backlog's view. The last read is kept, with every run's figure row: `held` gives
- * it, `reread` reads again, `apply` reads again only what a batch of changes names and lays it over the kept read.
+ * rows: each one statement, never a backlog's view. The last read is kept, with what the database counted over the
+ * runs: `held` gives it, `reread` reads again, `apply` reads again only what a batch of changes names and lays it over the kept read.
  * Reads, applies and `held` run one after another, so a whole read that ends during an apply is never overwritten by
  * the older base. An apply that fails forgets the kept read, and the next one is a whole read.
  */
@@ -36,6 +37,7 @@ export class BacklogFacts implements OnModuleDestroy {
     private readonly figures: TaskFigures,
     private readonly readiness: ReadinessService,
     private readonly figureReads: FigureReads,
+    private readonly unitReads: UnitReads,
   ) {}
 
   private readonly work = backgroundWork.owner('BacklogFacts');
@@ -50,6 +52,7 @@ export class BacklogFacts implements OnModuleDestroy {
       figures: this.figures,
       readiness: this.readiness,
       figureReads: this.figureReads,
+      unitReads: this.unitReads,
     };
   }
 
@@ -60,12 +63,22 @@ export class BacklogFacts implements OnModuleDestroy {
 
   /** The kept read as it is, with no statement; a whole read when none is kept. */
   held(): Promise<HeldBacklogFacts> {
-    return this.work.queue(async () => this.kept ?? this.readWhole());
+    return this.work.queue(async () => this.kept ?? (await this.readWhole()).facts);
   }
 
   /** Reads again, keeps that read and gives it. A read that fails keeps the earlier one, if any, and throws. */
-  reread(): Promise<HeldBacklogFacts> {
-    return this.work.queue(() => this.readWhole());
+  async reread(): Promise<HeldBacklogFacts> {
+    return (await this.rereadWithReturns([])).facts;
+  }
+
+  /**
+   * Reads again as `reread` does, and gives with it the returns of the runs with the keys `returnsOf`, which the same
+   * statement as the figures of the runs reads.
+   */
+  rereadWithReturns(
+    returnsOf: readonly string[],
+  ): Promise<{ facts: HeldBacklogFacts; sentBack: ReadonlyMap<string, number> }> {
+    return this.work.queue(() => this.readWhole(returnsOf));
   }
 
   /**
@@ -75,7 +88,7 @@ export class BacklogFacts implements OnModuleDestroy {
   apply(changes: readonly WatchChange[], backlogChanges: readonly BacklogChange[]): Promise<HeldBacklogFacts> {
     return this.work.queue(async () => {
       const kept = this.kept;
-      if (kept === undefined) return this.readWhole();
+      if (kept === undefined) return (await this.readWhole()).facts;
       try {
         this.kept = await applyChanges(kept, changes, backlogChanges, this.sources);
       } catch (error) {
@@ -101,10 +114,12 @@ export class BacklogFacts implements OnModuleDestroy {
     });
   }
 
-  private async readWhole(): Promise<HeldBacklogFacts> {
-    const [facts, runs] = await Promise.all([this.readAll(), this.figureReads.runRows(null)]);
-    this.kept = { ...facts, runs };
-    return this.kept;
+  private async readWhole(
+    returnsOf: readonly string[] = [],
+  ): Promise<{ facts: HeldBacklogFacts; sentBack: ReadonlyMap<string, number> }> {
+    const [facts, figures] = await Promise.all([this.readAll(), this.unitReads.of(null, { settled: true, returnsOf })]);
+    this.kept = { ...facts, milestoneFigures: figures.milestones, settled: figures.settled };
+    return { facts: this.kept, sentBack: figures.sentBack };
   }
 
   private async readAll(): Promise<TotaledBacklogFacts> {

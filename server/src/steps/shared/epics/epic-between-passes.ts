@@ -4,7 +4,6 @@ import type { DocumentRepository } from '../../../history/documents/document.rep
 import type { RunRepository } from '../../../history/runs/run.repository';
 import type { DocumentEntity, RunEntity } from '../../../history/entities';
 import { ARTIFACTS, reviewResultOf } from '../../contract/artifacts';
-import { InputReader } from '../../contract/input-reader';
 import { implementRunner } from '../../implement/split/or-fix';
 import { settledAt } from '../subtasks/subtask-settled-at';
 import { returnKinds } from '../visits/handoff';
@@ -49,14 +48,11 @@ function waitsForMainAtImplement(parent: RunEntity): boolean {
  */
 export async function takesMain(
   documents: DocumentRepository,
-  runs: Pick<RunRepository, 'findSubtask'>,
+  runs: Pick<RunRepository, 'children'>,
   parent: RunEntity,
 ): Promise<boolean> {
   if (!isEpic(parent)) return false;
-  if (betweenPasses(parent)) return true;
-  if (!asksAtImplement(parent) && !waitsForMainAtImplement(parent)) return false;
-  const subtasks = { settledAt: (run: RunEntity, id: string) => settledAt(runs, documents, run, id) };
-  return (await implementRunner(new InputReader(documents), documents, subtasks, parent)) === 'split';
+  return (await takesMainOf(documents, runs, [parent])).has(parent.key);
 }
 
 /** Every kind of document `implementRunner` reads of an epic, so one read holds what its routing asks for. */
@@ -106,6 +102,7 @@ export async function takesMainOf(
     if (betweenPasses(epic)) taken.add(epic.key);
     else if (asksAtImplement(epic) || waitsForMainAtImplement(epic)) asking.push(epic);
   }
+  if (asking.length === 0) return taken;
   const held = await documents.latestDocuments(
     asking.map((epic) => epic.id),
     routingKinds(),

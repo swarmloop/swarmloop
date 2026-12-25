@@ -1,5 +1,6 @@
 import type { OverviewBlock, OverviewRange, OverviewScope, OverviewView, RunsView } from '../../../contract/api';
-import type { QuarterRow, RunFiguresRow } from '../../../history/kept-figures/figure-reads';
+import type { QuarterRow } from '../../../history/kept-figures/figure-reads';
+import type { RangeRunFigures, SettledTasks } from '../../../history/kept-figures/units/unit-reads';
 import { activeMilestonesOf, type StatsTaskRow } from '../../../history/stats/milestone-tasks';
 import type { MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import { localDay } from '../../done-lately/local-day';
@@ -14,19 +15,23 @@ import { factsOf, type AllTimeFacts } from '../period/facts';
 import { moneyOf } from '../period/money';
 import { periodOf, RANGE_DAYS, windowOf, type CountWindow, type FirstTimes } from '../period/period';
 import { sourcesOf } from '../period/sources';
-import { mergedRunsOf, unitsOfValues, unitValuesOf, type UnitValues } from '../period/units';
+import { unitsOfRange } from '../period/units';
 import type { CostRange } from './range-costs';
 import { answerScopes, blocksByMilestone, type BlockParts, type BlockReads } from './scope-blocks';
 
 /**
- * What one reading gives: the times that bound the days, the window's quarter rows, the runs of the range and the tasks'
- * rows. A reading of the backlogs' figures has no quarter rows and gives the milestones' returns by kind from their totals.
+ * What one reading gives: the times that bound the days, the window's quarter rows, what the database worked out over the
+ * runs of the range, the returns of the runs that are working now by key, what the milestones' runs spent in the range
+ * and the tasks' rows. A reading of the backlogs' figures has no quarter rows and gives the milestones' returns by kind from their totals.
  */
 export interface FiguresReading {
   first: FirstTimes;
   quarters: QuarterRow[];
-  runs: RunFiguresRow[];
+  figures: Pick<RangeRunFigures, 'units' | 'milestones'>;
+  sentBack: ReadonlyMap<string, number>;
+  spent: ReadonlyMap<number, number>;
   tasks: StatsTaskRow[];
+  settled: SettledTasks[];
   milestoneKinds?: ReadonlyMap<number, ReturnKinds>;
 }
 
@@ -38,10 +43,8 @@ const micro = (usd: number): number => Math.round(usd * MICRO) / MICRO;
  * kept between answers.
  */
 export class OverviewFigures {
-  private readonly runsByKey: ReadonlyMap<string, RunFiguresRow>;
   private readonly window: CountWindow;
   private readonly windowRows: QuarterRow[];
-  private readonly units: UnitValues;
   private readonly milestones: MilestoneSums;
 
   private constructor(
@@ -53,13 +56,10 @@ export class OverviewFigures {
     this.window = windowOf(reading.first, range, now, tzOffset);
     const keys = new Set(keptBucketsOf(reading.quarters, this.window).map(({ key }) => key));
     this.windowRows = reading.quarters.filter(({ key }) => keys.has(key));
-    this.units = unitValuesOf(mergedRunsOf(reading.runs, query.since));
     this.milestones = MilestoneSums.from({
       kinds: reading.milestoneKinds ?? kindsOfQuarters(this.windowRows),
-      units: this.units,
-      runs: reading.runs,
+      milestones: reading.figures.milestones,
     });
-    this.runsByKey = new Map(reading.runs.map((run) => [run.key, run]));
   }
 
   /** The figures of `range` for a viewer at `tzOffset`, worked out from `reading` as of `now`. */
@@ -76,15 +76,14 @@ export class OverviewFigures {
 
   /** The returns kept for a run and its subtasks: its sent-back count; 0 for a run the range does not list. */
   sentBackOf(runKey: string): number {
-    const run = this.runsByKey.get(runKey);
-    return run ? run.returns + run.subtasksReturns : 0;
+    return this.reading.sentBack.get(runKey) ?? 0;
   }
 
-  /** What the blocks' costs are read for: this range, its task rows and runs, and its quarter rows when they are by day. */
+  /** What the blocks' costs are read for: this range, what its runs spent, and its quarter rows when they are by day. */
   get costRange(): CostRange {
     const { range, since, to, tzOffset } = this.query;
-    const { tasks, runs, quarters } = this.reading;
-    return { since, to, tzOffset, tasks, runs, ...(range === 'day' ? {} : { quarters }) };
+    const { spent, quarters } = this.reading;
+    return { since, to, tzOffset, spent, ...(range === 'day' ? {} : { quarters }) };
   }
 
   /** The scopes of the answer: the milestones' blocks from the sums, the one estimate from the facts. */
@@ -122,13 +121,13 @@ export class OverviewFigures {
       usd: micro(bucket.usd),
     }));
     const money = moneyOf(this.windowRows);
-    const tasks = this.units.tasks;
+    const { tasks } = this.reading.figures.units;
     return {
       range: this.query.range,
       running: runningNow(view.runs),
       milestones: this.milestonesOf(view, facts),
       period: periodOf(counted, this.window, now),
-      units: unitsOfValues(this.units),
+      units: unitsOfRange(this.reading.figures.units),
       returns: sourcesOf(keptReasonsOf(addedCounts(this.windowRows, 'reasons'))),
       money: {
         reviewers: micro(money.reviewers),
@@ -136,12 +135,12 @@ export class OverviewFigures {
         planning: micro(money.planning),
         backlogPlanner: micro(money.backlogPlanner),
       },
-      facts: factsOf({ merged: tasks.length, firstTry: tasks.filter(({ returns }) => returns === 0).length }, allTime),
+      facts: factsOf({ merged: tasks.count, firstTry: tasks.firstTry }, allTime),
       scopes: this.scopesOf(view, facts, now, blockCosts),
     };
   }
 
   private blockParts(): BlockParts {
-    return { tasks: this.reading.tasks, milestones: this.milestones };
+    return { tasks: this.reading.tasks, settled: this.reading.settled, milestones: this.milestones };
   }
 }

@@ -15,6 +15,7 @@ import { VisitRepository } from '../../history/visits/visit.repository';
 import { cooldownKeys } from '../../steps/shared/limits/limit-failover';
 import { countQueries } from '../../testing/query-count.spec-helpers';
 import { meterOf } from '../../testing/page-load.spec-helpers';
+import { fakeConnection } from '../../testing/fakes/fake-connection';
 import { createTestApp } from '../../testing/test-app';
 import type { TestApp } from '../../testing/test-app';
 import { watchRunReads } from '../../testing/run-reads.spec-helpers';
@@ -32,7 +33,11 @@ const WAITS = [
   { code: REASON.asksPlanner, message: 'asked the planner' },
   { code: REASON.sameInput, message: 'same input' },
   { code: ERROR_CODES.DISK_LOW, message: 'no free disk' },
+  { code: ERROR_CODES.GIT_AUTH, message: 'the connection needs a reconnect' },
 ];
+
+/** The people who start the runs of the pass; the machine's own runs have none. */
+const STARTERS = ['ann', 'bob', null];
 
 const MERGED = { merged: { demo: { sha: 'abc', by: 'queue', at: '2026-05-01T10:00:00Z', url: null } } };
 
@@ -144,16 +149,27 @@ describe('the reconciler pass reads only the runs it acts on', () => {
   it('sends the same statements for 3 and for 30 waiting runs whose waits do not end', async () => {
     const runs = app.app.get(RunRepository);
     const visits = app.app.get(VisitRepository);
+    const credentials = app.app.get(PersonalCredentials);
+    const cooldowns = app.app.get(RuntimeCooldownRepository);
     jest.spyOn(app.app.get(DiskGuard), 'hasFreeSpace').mockResolvedValue(false);
+    const claude = fakeConnection({ id: 'claude', fields: ['ANTHROPIC_API_KEY'] });
+    await credentials.store(claude, 'ann', { ANTHROPIC_API_KEY: 'sk-ant-ann-4d1e8f7a2b9c' }, null);
+    await credentials.store(claude, 'bob', { ANTHROPIC_API_KEY: 'sk-ant-bob-91c0a5e3d7f2' }, null);
+    // The parents of the subtasks, each started by a person, so a subtask takes the credentials of its parent's starter.
+    const parents = await Promise.all(
+      STARTERS.map((starter, at) => storeRun(runs, runs.newWaitingRun(`parent-${at}`, '/target', starter))),
+    );
     let added = 0;
     // Each run has a visit, so the pass reads the last attempt of the waits that name an outage by it.
     const addWaiting = async (): Promise<RunEntity> => {
       const name = `wait-${added}`;
-      const run = await acted(runs, name, {
-        status: 'waiting',
-        currentStep: 'implement',
-        reason: WAITS[added++ % WAITS.length],
-      });
+      const starter = STARTERS[added % STARTERS.length] ?? null;
+      const parent = added % 2 === 1 ? parents[added % parents.length] : undefined;
+      const run = parent
+        ? await runs.openSubtask(name, parent.id, 'a', starter)
+        : await storeRun(runs, runs.newWaitingRun(name, '/target', starter));
+      writeRunState(run, { status: 'waiting', currentStep: 'implement', reason: WAITS[added++ % WAITS.length] });
+      await storeRun(runs, run);
       await visits.saveStat(
         Object.assign(new StepStatEntity(), {
           runId: run.id,
@@ -166,14 +182,14 @@ describe('the reconciler pass reads only the runs it acts on', () => {
           status: 'waiting',
         }),
       );
+      // Every runtime the run may use is cooling until far ahead, for the credentials it uses.
+      const runtimes = agentsFor(app.app.get(AppConfig).env, run, run.currentStep).map((agent) => agent.runtime);
+      for (const key of await cooldownKeys(run, runtimes, runs, credentials)) {
+        await cooldowns.set(key, Date.parse(FAR), false);
+      }
       return run;
     };
-    const first = await addWaiting();
-    // Every runtime the cooldown wait may use is cooling until far ahead.
-    const runtimes = agentsFor(app.app.get(AppConfig).env, first, first.currentStep).map((agent) => agent.runtime);
-    for (const key of await cooldownKeys(first, runtimes, runs, app.app.get(PersonalCredentials))) {
-      await app.app.get(RuntimeCooldownRepository).set(key, Date.parse(FAR), false);
-    }
+    await addWaiting();
     await addWaiting();
     await addWaiting();
     const pass = () =>
@@ -189,7 +205,7 @@ describe('the reconciler pass reads only the runs it acts on', () => {
 
     expect(few.statements).toBeGreaterThan(0);
     expect(many.statements).toBe(few.statements);
-    expect(many.statements).toBeLessThanOrEqual(15);
+    expect(many.statements).toBeLessThanOrEqual(15 + 2 * 0);
     expect(few.findings).toEqual([]);
     expect(many.findings).toEqual([]);
   });

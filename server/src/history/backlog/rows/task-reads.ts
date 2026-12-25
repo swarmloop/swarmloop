@@ -152,29 +152,44 @@ export function inScope(scope: PassScope): FindOptionsWhere<RunEntity>['backlogI
 }
 
 /**
- * The tasks of the backlogs in scope in backlog and plan order, each with the slugs of the tasks it depends on and
- * those the file chain made it depend on, and the run row of each in the same order. The dependency rows of all of
- * them are one read.
+ * The tasks a pass needs, as a `where` of the run rows: those not merged or skipped, and the merged and skipped ones of
+ * a milestone that is not accepted or of no milestone, which the pass counts for the requirements and the milestone's
+ * work. A task of an accepted milestone is closed for good, so the history of a backlog is no part of the read.
+ */
+function openTasks(scope: PassScope): FindOptionsWhere<RunEntity>[] {
+  const backlogId = inScope(scope);
+  const closed = In(['merged', 'skipped']);
+  return [
+    { backlogId, taskStatus: Raw((status) => `(${status} IS NULL OR ${status} NOT IN ('merged', 'skipped'))`) },
+    {
+      backlogId,
+      taskStatus: closed,
+      milestoneId: Raw((id) => `${id} IN (SELECT id FROM backlog_milestones WHERE status <> 'accepted')`),
+    },
+    { backlogId, taskStatus: closed, milestoneId: IsNull() },
+  ];
+}
+
+/**
+ * The tasks of the backlogs in scope that a pass looks at, in backlog and plan order, each with the slugs of the tasks
+ * it depends on and those the file chain made it depend on, and the run row of each in the same order. A task it names
+ * as a dependency comes too, with its own row, so what it waits for is known. The tasks of accepted milestones are not
+ * read, however many a backlog holds. The dependency rows of the tasks read are one read.
  */
 export async function passTasks(
   manager: EntityManager,
   scope: PassScope,
 ): Promise<{ tasks: BacklogTaskRecord[]; rows: RunEntity[] }> {
   if (scope !== 'all' && scope.length === 0) return { tasks: [], rows: [] };
-  const rows = await manager.find(RunEntity, {
-    select: TASK_RUN_COLUMNS,
-    where: { backlogId: inScope(scope) },
-    order: { backlogId: 'ASC', position: 'ASC', id: 'ASC' },
-  });
-  const edgeQuery = manager
-    .createQueryBuilder(RunDependencyEntity, 'dependency')
-    .innerJoin(RunEntity, 'run', 'run.id = dependency.runId')
-    .orderBy('dependency.dependsOnRunId', 'ASC');
-  const edges = await (
-    scope === 'all'
-      ? edgeQuery.where('run.backlogId IS NOT NULL')
-      : edgeQuery.where('run.backlogId IN (:...scope)', { scope: [...scope] })
-  ).getMany();
+  const found = await manager.find(RunEntity, { select: TASK_RUN_COLUMNS, where: openTasks(scope) });
+  const edges = await edgesNaming(manager, found, false);
+  const held = new Set(found.map((row) => row.id));
+  const named = [...new Set(edges.map((edge) => edge.dependsOnRunId))].filter((id) => !held.has(id));
+  const dependencies =
+    named.length === 0 ? [] : await manager.find(RunEntity, { select: TASK_RUN_COLUMNS, where: { id: In(named) } });
+  const rows = [...found, ...dependencies].sort(
+    (a, b) => (a.backlogId as number) - (b.backlogId as number) || (a.position ?? 0) - (b.position ?? 0) || a.id - b.id,
+  );
   return { tasks: await tasksWithEdges(manager, rows, edges), rows };
 }
 

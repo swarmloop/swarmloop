@@ -265,6 +265,26 @@ describe('RunListRows', () => {
     }
     const readsDocuments = (sources: string[]) => sources.some((source) => source.includes('"documents"'));
 
+    it('takes the row a status change carries and reads no run for it, and still gives the row of a fresh build', () =>
+      withApp(async (app) => {
+        await seedRuns(app, 10);
+        const rows = app.get(RunListRows);
+        await rows.read();
+        await app.get(RunRepository).change(SEEDED.plain, (run) => {
+          writeRunState(run, { status: 'running', currentStep: 'implement' });
+        });
+        const meter = await settledMeter(app);
+
+        const update = await meter.measure(() =>
+          rows.update([runChanged(SEEDED.plain)], new PhaseTimes(app.get(Clock))),
+        );
+
+        const fresh = await freshView(app);
+        expect(update.result.read).toContain(SEEDED.plain);
+        expect(update.result.rows.find((row) => row.key === SEEDED.plain)).toEqual(rowOf(fresh, SEEDED.plain));
+        expect(update.sources.filter((source) => source.includes('FROM "runs" "run"'))).toEqual([]);
+      }));
+
     it('re-reads only the run of a column change and reads no document', () =>
       withApp(async (app) => {
         const update = await updateFor(app, { kind: 'run', key: SEEDED.plain, columns: ['stateReason'] });

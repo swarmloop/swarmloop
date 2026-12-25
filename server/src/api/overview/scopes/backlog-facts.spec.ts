@@ -8,7 +8,8 @@ import { AgentCallRepository } from '../../../history/agent-calls/agent-call.rep
 import { seedTurnCall } from '../../../history/agent-calls/agent-call.spec-helpers';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogSummaryReads } from '../../../history/backlog/summary-reads';
-import { FigureReads, type RunFiguresRow } from '../../../history/kept-figures/figure-reads';
+import { FigureReads } from '../../../history/kept-figures/figure-reads';
+import { UnitReads } from '../../../history/kept-figures/units/unit-reads';
 import { emptyChange } from '../../../live/change';
 import { taskFiguresOn } from '../../../pipeline/backlog/queries.spec-helpers';
 import type { ReadinessService } from '../../../readiness/readiness.service';
@@ -37,6 +38,7 @@ function factsOver(app: App, report: { changedAt: string | null }): BacklogFacts
     taskFiguresOn(app, new FakeClock(NOW)),
     readiness,
     app.get(FigureReads),
+    app.get(UnitReads),
   );
 }
 
@@ -118,7 +120,7 @@ describe('BacklogFacts', () => {
       expect(await facts.held()).toBe(earlier);
     }));
 
-  it("holds every run's figure row, the parts of a task's run included", () =>
+  it("holds what the database counted over the milestones' runs, and the tasks it left out of the rows", () =>
     withApp(async (app) => {
       const { backlogId, milestoneId } = await seedMilestone(app);
       const task = await seedRun(app.get(DataSource), {
@@ -131,8 +133,10 @@ describe('BacklogFacts', () => {
 
       const read = await facts.reread();
 
-      expect(read.runs.map(({ key }) => key)).toEqual(['one', 'one-part']);
-      expect(read.runs).toEqual(await app.get(FigureReads).runRows(null));
+      expect(read.milestoneFigures).toEqual([
+        expect.objectContaining({ milestoneId, shape: { epics: 1, subtasks: 1 } }),
+      ]);
+      expect(read.milestoneFigures).toEqual((await app.get(UnitReads).of(null, { settled: true })).milestones);
     }));
 
   it('reads a whole read when apply has nothing held', () =>
@@ -194,10 +198,9 @@ describe('BacklogFacts', () => {
 });
 
 describe('BacklogFacts over one queue', () => {
-  /** What the database holds, as far as the facts read it: the keys of its runs. */
-  function factsOverRuns(database: { keys: string[] }, gate: Promise<void>): BacklogFacts {
+  /** What the database holds, as far as the facts read it: the milestones that have runs. */
+  function factsOverRuns(database: { milestones: number[] }, gate: Promise<void>): BacklogFacts {
     const shop = { id: 1, name: 'shop', repositories: [], changedAt: '2026-11-10T08:00:00.000Z' };
-    const runOf = (key: string) => ({ id: 1, key, parentRunId: null }) as unknown as RunFiguresRow;
     const backlogs = {
       listBacklogs: async () => [shop],
       allMilestones: async () => [],
@@ -212,21 +215,29 @@ describe('BacklogFacts over one queue', () => {
     const reads = { taskRows: async () => [] } as unknown as BacklogSummaryReads;
     const figures = { timeLeftOf: () => new Map() } as unknown as ConstructorParameters<typeof BacklogFacts>[2];
     const readiness = { report: async () => ({ items: [], changedAt: null }) } as unknown as ReadinessService;
-    const figureReads = {
-      runRows: async (_since: string | null, scope: { keys?: string[] } = {}) =>
-        database.keys.filter((key) => scope.keys === undefined || scope.keys.includes(key)).map(runOf),
-    } as unknown as FigureReads;
-    return new BacklogFacts(backlogs, reads, figures, readiness, figureReads);
+    const none = { count: 0, micro: 0, ms: 0, timed: 0, inside: 0 };
+    const unitReads = {
+      of: async () => ({
+        milestones: database.milestones.map((milestoneId) => ({
+          milestoneId,
+          epics: none,
+          subtasks: none,
+          shape: { epics: 0, subtasks: 0 },
+        })),
+        settled: [],
+      }),
+    } as unknown as UnitReads;
+    return new BacklogFacts(backlogs, reads, figures, readiness, {} as unknown as FigureReads, unitReads);
   }
 
   it('follows an apply that is running with a whole read that ends meanwhile, so the read is not overwritten', async () => {
     jest.useFakeTimers();
     try {
-      const database = { keys: ['early'] };
+      const database = { milestones: [1] };
       let release: () => void = () => undefined;
       const facts = factsOverRuns(database, new Promise<void>((resolve) => (release = resolve)));
       await facts.reread();
-      database.keys = ['early', 'late'];
+      database.milestones = [1, 2];
 
       const applied = facts.apply([], [{ ...emptyChange('shop'), own: true }]);
       const reread = facts.reread();
@@ -234,7 +245,7 @@ describe('BacklogFacts over one queue', () => {
       release();
       await Promise.all([applied, reread]);
 
-      expect((await facts.held()).runs.map(({ key }) => key)).toEqual(['early', 'late']);
+      expect((await facts.held()).milestoneFigures.map(({ milestoneId }) => milestoneId)).toEqual([1, 2]);
     } finally {
       jest.useRealTimers();
     }

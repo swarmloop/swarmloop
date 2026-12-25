@@ -13,6 +13,7 @@ export {
   doneRunSql,
   mergedRunSql,
   plannedColumn,
+  plannedRunSql,
   skippedRunSql,
   stepRunsSql,
   taskStateColumn,

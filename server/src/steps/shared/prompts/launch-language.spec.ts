@@ -7,7 +7,8 @@ import { agentLanguageRule } from './skill-prompt';
 function world(saved: Record<string, SettingsBody>, parents: Record<number, string | null> = {}) {
   const settings = { read: async (login: string) => saved[login] ?? null } as UserSettingRepository;
   const runs = {
-    findById: async (id: number) => (id in parents ? { startedBy: parents[id] } : null),
+    startedByOf: async (ids: readonly number[]) =>
+      new Map(ids.filter((id) => id in parents).map((id) => [id, parents[id] ?? null])),
   } as unknown as RunRepository;
   return { saved, language: new LaunchLanguage(settings, runs) };
 }

@@ -10,6 +10,7 @@ import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { BacklogSummaryReads } from '../../../history/backlog/summary-reads';
 import { RunEntity } from '../../../history/entities';
 import { FigureReads } from '../../../history/kept-figures/figure-reads';
+import { UnitReads } from '../../../history/kept-figures/units/unit-reads';
 import { emptyChange, type BacklogChange, type WatchChange } from '../../../live/change';
 import { taskFiguresOn } from '../../../pipeline/backlog/queries.spec-helpers';
 import type { ReadinessService } from '../../../readiness/readiness.service';
@@ -100,6 +101,7 @@ function factsWithReadiness(app: App) {
     taskFiguresOn(app, new FakeClock(NOW)),
     readiness,
     app.get(FigureReads),
+    app.get(UnitReads),
   );
   return stub;
 }
@@ -132,7 +134,7 @@ async function expectHeldToEqualFresh(
 
 describe('BacklogFacts.apply', () => {
   describe("a run's figures", () => {
-    it('lays the new figure row of the run over the held one', () =>
+    it('lays the costs the spend of the run adds over the held ones', () =>
       withWorld(async (world) => {
         const { app, runs } = world;
         await expectHeldToEqualFresh(world, () => spend(app, runs.get('a-part')!, 1.25, DAY), [
@@ -157,10 +159,26 @@ describe('BacklogFacts.apply', () => {
 
         const held = await stub.facts.apply([run('a-part', 'spentUsd', 'activeMs')], []);
 
-        expect(held.runs.find(({ key }) => key === 'a-part')?.spentUsd).toBe(1.75);
-        expect(held).toEqual({ ...before, runs: held.runs, costs: held.costs, totals: held.totals });
+        expect(held.costs).not.toEqual(before.costs);
+        // What the database counted over the runs is the same: a spend moves no merged run.
+        expect(held).toEqual({ ...before, costs: held.costs, totals: held.totals });
+        expect(held.milestoneFigures).toBe(before.milestoneFigures);
         // The kept costs are worked out from the totals rows it holds.
         expect(milestoneCostsOf(held.totals, held.milestones)).toEqual(held.costs);
+      }));
+  });
+
+  describe('a run that only changes state', () => {
+    it('does not count the runs again: no run ended, so the held counts stand', () =>
+      withWorld(async ({ app }) => {
+        const stub = factsWithReadiness(app);
+        const before = await stub.facts.reread();
+        app.get(UnitReads).of = () => Promise.reject(new Error('counted again'));
+
+        const held = await stub.facts.apply([run('a', 'state')], []);
+
+        expect(held.milestoneFigures).toBe(before.milestoneFigures);
+        expect(held.settled).toBe(before.settled);
       }));
   });
 
@@ -179,7 +197,7 @@ describe('BacklogFacts.apply', () => {
               mergeOutcome: merged,
             },
           );
-        }, [run('a', 'state', 'mergeOutcome', 'doneAt')]);
+        }, [run('a', 'mergeOutcome', 'doneAt')]);
       }));
 
     it('reads the estimates again for a write of the stored estimate', () =>
@@ -196,6 +214,23 @@ describe('BacklogFacts.apply', () => {
           await world.data.getRepository(RunEntity).delete({ key: 'b-part' });
           await world.data.getRepository(RunEntity).delete({ key: 'b' });
         }, [{ kind: 'removed', key: 'b' }]);
+      }));
+  });
+
+  describe('a removed merged task that the held task rows do not hold', () => {
+    it('drops it from the settled groups and the milestone figures by the scope the change carries', () =>
+      withWorld(async (world) => {
+        const { app, data, shop } = world;
+        const accepted = await seedMilestoneOf(app, shop.backlogId, 3, 'accepted');
+        await seedRun(data, {
+          key: 'old',
+          createdAt: DAY,
+          mergedAt: '2026-11-09T09:00:00.000Z',
+          task: { backlogId: shop.backlogId, milestoneId: accepted, slug: 'old', position: 1 },
+        });
+        await expectHeldToEqualFresh(world, async () => {
+          await data.getRepository(RunEntity).delete({ key: 'old' });
+        }, [{ kind: 'removed', key: 'old', scope: [{ milestoneId: accepted, backlogId: shop.backlogId }] }]);
       }));
   });
 

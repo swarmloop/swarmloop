@@ -20,7 +20,7 @@ export const GOLDEN_DIR = join(__dirname, 'golden');
 
 export type RecordingDocuments = DocumentRepository & { readonly kinds: string[] };
 
-const KIND_AT_ARGUMENT_ONE = new Set(['latestBody', 'latestDocument', 'hasDocument', 'putDocument', 'bodiesOfKind']);
+const KIND_AT_ARGUMENT_ONE = new Set(['latestBody', 'latestDocument', 'putDocument', 'bodiesOfKind']);
 
 /** A proxy over the repository that notes every kind it is asked for, without changing a result. `*` stands for a listing. */
 export function recordingDocuments(documents: DocumentRepository): RecordingDocuments {

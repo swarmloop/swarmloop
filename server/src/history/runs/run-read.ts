@@ -1,5 +1,6 @@
 import { EventSubscriber } from 'typeorm';
 import type { EntitySubscriberInterface } from 'typeorm';
+import type { LiveChange } from '../../live/change';
 import { RunEntity } from '../entities';
 import { KEPT_RUN_FIELDS } from './run.entity';
 
@@ -71,4 +72,10 @@ export function readValue(run: RunEntity, column: string): unknown {
 export function adoptRow(run: RunEntity, stored: RunEntity): void {
   Object.assign(run, stored);
   record(run, stored);
+}
+
+/** The row a change of a run carries, as the writer stored it; undefined for a change that carries none. */
+export function storedRowOf(change: LiveChange): RunEntity | undefined {
+  // Only RunRepository tells of a run's row, and it gives its own entity: the live layer cannot name the type.
+  return change.kind === 'run' ? (change.row as RunEntity | undefined) : undefined;
 }

@@ -49,6 +49,14 @@ describe('pass register', () => {
     expect(reports.map((report) => report.name)).toEqual(['slow pass']);
   });
 
+  it('runs a pass by its name inside its operation, and says so when no pass has the name', async () => {
+    register({ name: 'named pass', run: async () => undefined });
+    expect(await passRegister.run('named pass')).toBe(true);
+    expect(reports.map((report) => [report.kind, report.name])).toEqual([['pass', 'named pass']]);
+    expect(await passRegister.run('no such pass')).toBe(false);
+    expect(reports).toHaveLength(1);
+  });
+
   it('settles when the pass rejects', async () => {
     const pass = register({ name: 'failing pass', run: () => Promise.reject(new Error('down')) });
     await expect(pass.run()).resolves.toBeUndefined();

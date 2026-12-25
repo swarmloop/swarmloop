@@ -4,6 +4,7 @@ import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import type { StepName } from '../../contract/steps/steps';
 import { LiveHub } from '../../live/live.hub';
 import type { StepEvent } from '../../contract/steps/step-events';
+import { measureStatements } from '../../testing/query-count.spec-helpers';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { RunEntity, StepEventEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
@@ -185,6 +186,23 @@ describe('StepEventLog', () => {
       expect(raw.events[0].output).toBe('Authorization: ***');
       const [row] = await outputs().find();
       expect(row.text).toBe('Authorization: ***');
+    });
+
+    it('stores the events of one append and their outputs in two statements, numbered after the events already stored', async () => {
+      await database.app.get(RunRepository).openWaiting('run-1', '/target');
+      await log.append([event(1)]);
+      const drafts = [message('m1'), tool(), message('m2'), tool(), message('m3')];
+      const { counted } = await measureStatements(database.app.get(DataSource), () =>
+        log.append(drafts, [
+          { index: 1, text: 'first output' },
+          { index: 3, text: 'second output' },
+        ]),
+      );
+      expect(counted.map((statement) => statement.text.trim().split(/\s/)[0])).toEqual(['INSERT', 'INSERT']);
+      const { events } = await log.page(1, { after: 1 });
+      expect(events).toEqual(drafts.map((draft, index) => ({ ...draft, seq: index + 2 })));
+      const raw = await log.rawAfter(1, 'implement', 'attempt-1', 1);
+      expect(raw.map((entry) => entry.output)).toEqual([null, 'first output', null, 'second output', null]);
     });
 
     it('stores an append with outputs and a plain save that run at the same time', async () => {

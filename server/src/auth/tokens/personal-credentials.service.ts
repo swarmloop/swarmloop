@@ -80,7 +80,21 @@ export class PersonalCredentials {
 
   /** The card of a connection for a person; it holds the last four characters and never the secret. */
   async card(connection: Connection, login: string, env: object): Promise<ConnectionCard> {
-    const row = await this.rows.find(rowId(connection.id, login));
+    return this.cardOf(connection, await this.rows.find(rowId(connection.id, login)), env);
+  }
+
+  /** The cards of the connections for a person, in the order of the connections, from one read of the person's stored rows. */
+  async cards(connections: readonly Connection[], login: string, env: object): Promise<[Connection, ConnectionCard][]> {
+    const found = new Map(
+      (await this.rows.findMany(connections.map(({ id }) => rowId(id, login)))).map((row) => [row.id, row]),
+    );
+    return connections.map((connection) => [
+      connection,
+      this.cardOf(connection, found.get(rowId(connection.id, login)), env),
+    ]);
+  }
+
+  private cardOf(connection: Connection, row: IntegrationSecretEntity | null | undefined, env: object): ConnectionCard {
     const serverDefault = connection.envDefault(env) !== null;
     const base = {
       id: connection.id,
@@ -128,9 +142,24 @@ export class PersonalCredentials {
     );
   }
 
-  /** The login when that person has a credential for the runtime, else `env`. */
-  async credentialKey(runtime: RuntimeName, login: string | null): Promise<string> {
-    return login !== null && (await this.ownCredential(runtime, login)) ? login : 'env';
+  /** The key each runtime of each login launches with, from one read of all their stored rows: the login with an own credential, else `env`. */
+  async credentialKeysOf(
+    runtimes: readonly RuntimeName[],
+    logins: readonly string[],
+  ): Promise<(runtime: RuntimeName, login: string | null) => string> {
+    const ids = logins.flatMap((login) => runtimes.map((runtime) => rowId(runtime, login)));
+    const found = new Map((await this.stored(ids)).map((row) => [row.id, row]));
+    return (runtime, login) =>
+      login !== null && this.ownCredentialOf(runtime, login, found.get(rowId(runtime, login))) ? login : 'env';
+  }
+
+  /** The stored rows with these ids; none when they cannot be read. */
+  private async stored(ids: readonly string[]): Promise<IntegrationSecretEntity[]> {
+    try {
+      return await this.rows.findMany(ids);
+    } catch {
+      return [];
+    }
   }
 
   private async ownCredential(runtime: RuntimeName, login: string): Promise<RuntimeCredential | null> {

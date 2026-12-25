@@ -14,6 +14,8 @@ interface Pool {
 /** One statement a pool client finished, as `pg` answered it. */
 export interface CountedStatement {
   text: string;
+  /** The values the statement was sent with, for a reader that plans it. They are never logged. */
+  values: unknown[];
   rows: number;
   /** The rows `pg` returned, for a reader that looks at what came back. */
   resultRows: unknown;
@@ -22,7 +24,7 @@ export interface CountedStatement {
 type CountedListener = (statement: CountedStatement) => void;
 
 interface QueryCounter {
-  /** Calls `listener` with every statement of the work that asks the pool for a client from now on. Returns the function that stops it. */
+  /** Calls `listener` with every statement, and the values it was sent with, of the work that asks the pool for a client from now on. Returns the function that stops it. */
   tap(listener: CountedListener): () => void;
 }
 
@@ -59,7 +61,7 @@ function isPromise(value: unknown): value is Promise<unknown> {
 }
 
 /** Called when a client sends a statement; the function it returns hears the statement if it succeeds. */
-type Hear = (client: PoolClient) => (text: string, result: unknown) => void;
+type Hear = (client: PoolClient) => (text: string, values: unknown, result: unknown) => void;
 
 /** Wraps one client's `query`, in its callback and promise forms, once. */
 function wrapClient(client: PoolClient, hear: Hear): void {
@@ -73,7 +75,7 @@ function wrapClient(client: PoolClient, hear: Hear): void {
     const done = hear(client);
     const finished = (result: unknown): void => {
       recordStatement(capture, { text, values, rows: rowCount(result) });
-      done(text, result);
+      done(text, values, result);
     };
     const last = args.length - 1;
     if (typeof args[last] === 'function') {
@@ -140,9 +142,14 @@ export function installQueryCount(dataSource: DataSource): QueryCounter {
   const heardAt = new WeakMap<object, CountedListener[]>();
   const hear: Hear = (client) => {
     const heard = heardAt.get(client) ?? [];
-    return (text, result) => {
+    return (text, values, result) => {
       for (const listener of heard) {
-        listener({ text, rows: rowCount(result), resultRows: resultRows(result) });
+        listener({
+          text,
+          values: Array.isArray(values) ? values : [],
+          rows: rowCount(result),
+          resultRows: resultRows(result),
+        });
       }
     };
   };

@@ -208,6 +208,12 @@ function withoutKeptTables(schema: Schema): Schema {
 const LATER_INDEXES = [
   'IDX_backlog_decisions_backlog_id backlog_decisions(backlog_id,id) unique=false where=',
   'IDX_commands_run_state commands(run_id,state) unique=false where=',
+  'IDX_runs_status runs(status) unique=false where=',
+  'IDX_runs_state runs(state) unique=false where=',
+  'IDX_runs_milestone_id runs(milestone_id) unique=false where=',
+  'IDX_runs_created_at runs(created_at) unique=false where=',
+  'IDX_runs_done_at runs(done_at) unique=false where=',
+  "IDX_runs_open_tasks runs(backlog_id) unique=false where=task_status IS NULL OR task_status <> ALL ARRAY['merged', 'skipped']",
 ];
 
 describe('the PostgreSQL initial schema', () => {
