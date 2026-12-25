@@ -8,6 +8,8 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { RunEntity } from '../../history/entities';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { CheckNetworks } from '../../sandbox/containers/check-network';
+import { ServicesFailed } from '../services/failed';
+import type { ProjectServices, ServicesScope } from '../services/with-services';
 import type { Egress } from '../../sandbox/containers/egress';
 import type { RenderRequest, RendererClient } from '../../sandbox/render/renderer-client';
 import type { SandboxService } from '../../sandbox/sandbox.service';
@@ -18,6 +20,7 @@ import { CaptureService } from './capture-service';
 import { BUILD, screens as baseScreens, setupServing, type ServingOptions } from './serve-container.spec-helpers';
 
 const ADDRESS = '10.9.0.7';
+const SERVICE_ADDRESS = '10.9.0.9';
 
 interface Options extends ServingOptions {
   screens?: Partial<ScreensConfig>;
@@ -26,6 +29,8 @@ interface Options extends ServingOptions {
   egress?: boolean;
   /** The run row is missing. */
   noRun?: boolean;
+  /** The project names the service `web` in its head: it starts beside the app, or fails to start with this error. */
+  services?: { failure?: ServicesFailed };
 }
 
 function setup(options: Options = {}) {
@@ -37,7 +42,8 @@ function setup(options: Options = {}) {
   const networks = new CheckNetworks({
     docker: (args) => {
       docker.push(args);
-      return Promise.resolve(args[0] === 'inspect' ? `${ADDRESS}\n` : '');
+      const address = args.at(-1)?.endsWith('-web') ? SERVICE_ADDRESS : ADDRESS;
+      return Promise.resolve(args[0] === 'inspect' ? `${address}\n` : '');
     },
     egress: () => (options.egress === false ? null : ({ ensure: () => Promise.resolve() } as unknown as Egress)),
     ready: () => Promise.resolve(),
@@ -49,7 +55,17 @@ function setup(options: Options = {}) {
       launch: serving.deps.launch,
       record: { repo: 'demo', config: { version: 1 } },
       origins: [] as string[],
+      ...(options.services
+        ? { services: { config: { compose: 'compose.yaml', use: { web: {} } }, commit: 'c1' } }
+        : {}),
     });
+  const withServices = jest.fn((_input: unknown, use: (scope: ServicesScope | undefined) => Promise<unknown>) => {
+    if (options.services?.failure) {
+      return Promise.reject(options.services.failure);
+    }
+    const scope = options.services && { addresses: [SERVICE_ADDRESS], launch: { hosts: [], env: [], volumes: [] } };
+    return use(scope);
+  });
   const checkImage = jest.fn(prepared);
   const agents = 'codex:m';
   const config = new AppConfig(
@@ -66,6 +82,7 @@ function setup(options: Options = {}) {
       findRun: () => Promise.resolve(options.noRun ? null : ({ key: 'r1', targetPath: null } as RunEntity)),
     } as unknown as RunRepository,
     { halted: serving.halted, onHalted: () => undefined },
+    { withServices } as unknown as ProjectServices,
   );
   const screens: ScreensConfig = { ...baseScreens, ...options.screens, ...(options.build ? { build: BUILD } : {}) };
   const environment = { source: 'manifest', cache: [], checks: [], screens };
@@ -78,6 +95,7 @@ function setup(options: Options = {}) {
     docker,
     tree,
     checkImage,
+    withServices,
     root,
     environment,
     sandbox: serving.sandbox,
@@ -255,6 +273,48 @@ describe('CaptureService', () => {
       } finally {
         delete process.env.PROJECT_HOSTS_ALLOW;
       }
+    });
+
+    describe("with the project's services", () => {
+      const urlOfService = { screens: { url: 'http://web:3921' } };
+
+      it("starts them in its own network and gives the renderer their addresses after the app's", async () => {
+        const { call, render, withServices } = setup({ services: {} });
+        const result = await call();
+        expect(result.ok).toBe(true);
+        expect(withServices.mock.calls[0]?.[0]).toMatchObject({
+          key: 'r1',
+          step: 'checks',
+          services: { compose: 'compose.yaml', use: { web: {} } },
+          repo: { commit: 'c1' },
+          served: { cpuSlice: null },
+        });
+        expect(sent(render).hosts).toEqual([ADDRESS, SERVICE_ADDRESS]);
+      });
+
+      it('serves a screens url that names a service from the address of that service', async () => {
+        const { call, render } = setup({ services: {}, ...urlOfService });
+        await call();
+        expect(sent(render).source).toEqual({ url: `http://${SERVICE_ADDRESS}:3921/` });
+        expect(sent(render).hosts[0]).toBe(SERVICE_ADDRESS);
+      });
+
+      it('is a failed capture with the message of a service that does not start, and renders nothing', async () => {
+        const failure = new ServicesFailed('service web did not start:\nboom');
+        const { call, render, docker } = setup({ services: { failure } });
+        const result = await call();
+        expect(result.ok).toBe(false);
+        expect(result.images).toEqual([]);
+        expect(result.log).toContain('service web did not start:\nboom');
+        expect(render).not.toHaveBeenCalled();
+        expect(gone(docker)).toBe(true);
+      });
+
+      it('starts none for a project that names none', async () => {
+        const { call, render } = setup();
+        await call();
+        expect(sent(render).hosts).toEqual([ADDRESS]);
+      });
     });
 
     it('fails with the output of a serve command that exits, renders nothing and removes the network', async () => {

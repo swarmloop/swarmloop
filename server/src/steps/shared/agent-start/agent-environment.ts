@@ -1,7 +1,9 @@
 import { LOCAL_RUN_RULE } from '../prompts/skill-prompt';
 import { environmentNote, withEnvironment } from '../../../environment/project/note';
-import type { EnvironmentInput } from '../../../environment/project/types';
+import { environmentMount } from '../../../environment/project/preparation';
+import type { AgentEnvironment, EnvironmentInput, ServicesConfig } from '../../../environment/project/types';
 import type { ProjectEnvironments } from '../../../environment/project/environments';
+import type { ServicesScope } from '../../../environment/services/with-services';
 import type { RuntimeName } from '../../../integrations/agent-runtime/runtime-name';
 import { packageRegistries } from '../../../sandbox/launch/hosts';
 import type { ManifestHosts, ProjectLaunch } from '../../../sandbox/launch/launch';
@@ -15,6 +17,10 @@ interface AgentWorkplace {
   allowHosts: string[];
   /** The part of `allowHosts` that the project manifest added. Absent without `hosts.agent`. */
   manifestHosts?: ManifestHosts;
+  /** The services of the environment's config, which run beside the agent. Absent without a project launch or services. */
+  services?: ServicesConfig;
+  /** The worktree of the environment's repository, where the services read their files. Set with `services`. */
+  servicesWorktree?: string;
 }
 
 /**
@@ -34,9 +40,23 @@ export async function agentWorkplace(
     prompt: withEnvironment(prompt, executionRules),
     executionRules,
     ...(environment?.launch ? { project: environment.launch } : {}),
+    ...servicesOf(environment, input),
     allowHosts: environment?.record.config.network === 'setup' ? [] : packageRegistries(extra),
     ...(environment && extra.length > 0 ? { manifestHosts: { hosts: extra, origins: environment.origins ?? [] } } : {}),
   };
+}
+
+/** The services that run beside the agent and the worktree they read their files from; nothing without a project launch. */
+function servicesOf(
+  environment: AgentEnvironment | null,
+  input: EnvironmentInput,
+): Pick<AgentWorkplace, 'services' | 'servicesWorktree'> {
+  const services = environment?.launch ? environment.record.config.services : undefined;
+  if (!environment || !services) {
+    return {};
+  }
+  const worktree = environmentMount(input.mounts, environment.record.repo)?.hostPath;
+  return { services, ...(worktree ? { servicesWorktree: worktree } : {}) };
 }
 
 /** The project launch for the runtime of another agent, for a launch that moves to one after a provider limit. */
@@ -45,4 +65,21 @@ export function projectFor(
   input: EnvironmentInput,
 ): (runtime: RuntimeName) => Promise<ProjectLaunch | undefined> {
   return async (runtime) => (await environments.prepare({ ...input, runtime }))?.launch;
+}
+
+/** The launch of the agent with its services' network, hosts, env and volumes; a re-prepared launch of another runtime gets the same. */
+export function withServicesOn(
+  launch: { project?: ProjectLaunch; projectFor?: (runtime: RuntimeName) => Promise<ProjectLaunch | undefined> },
+  scope: ServicesScope,
+): { project?: ProjectLaunch; projectFor?: (runtime: RuntimeName) => Promise<ProjectLaunch | undefined> } {
+  const { project, projectFor: reproject } = launch;
+  return {
+    project: project && { ...project, services: scope.launch },
+    projectFor:
+      reproject &&
+      (async (runtime) => {
+        const moved = await reproject(runtime);
+        return moved && { ...moved, services: scope.launch };
+      }),
+  };
 }

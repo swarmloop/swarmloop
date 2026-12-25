@@ -1,10 +1,11 @@
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
+import { SERVICES_LABEL } from '../launch/service-names';
 import { EGRESS_CONTAINER, type Egress } from './egress';
 
 type Docker = (args: string[], timeoutMs?: number) => Promise<string>;
 
-const PREFIX = 'swarmloop-check-';
+const CHECK_PREFIX = 'swarmloop-check-';
 /** The name of a check network: the launch guard accepts exactly this shape for a container's `--network`. */
 export const CHECK_NETWORK_PATTERN = /^swarmloop-check-[A-Za-z0-9][A-Za-z0-9._-]*-\d+$/;
 
@@ -55,17 +56,23 @@ export class CheckNetworks {
     },
   ) {}
 
-  async withNetwork<T>(key: string, runtime: RuntimeName, use: (network: CheckNetwork) => Promise<T>): Promise<T> {
+  /** `prefix` names the network: a check's by default, an agent step's services network with its own prefix. */
+  async withNetwork<T>(
+    key: string,
+    runtime: RuntimeName,
+    use: (network: CheckNetwork) => Promise<T>,
+    prefix = CHECK_PREFIX,
+  ): Promise<T> {
     const egress = this.deps.egress();
     if (!egress) {
       throw new SwarmloopError(
-        'a screen capture and a browser check need the egress proxy: set SANDBOX_EGRESS to proxy',
+        'project services, a screen capture and a browser check need the egress proxy: set SANDBOX_EGRESS to proxy',
       );
     }
     await egress.ensure();
-    await this.removeLeftovers(key);
+    await this.removeLeftovers(key, prefix);
     this.counter += 1;
-    const name = `${PREFIX}${key}-${this.counter}`;
+    const name = `${prefix}${key}-${this.counter}`;
     this.live.add(name);
     const ready = () => this.deps.ready(runtime);
     try {
@@ -96,16 +103,42 @@ export class CheckNetworks {
     return address;
   }
 
-  /** Networks of this key that a server which died mid-call left behind, never one a call of this server still uses. */
-  private async removeLeftovers(key: string): Promise<void> {
-    const listed = await this.deps
-      .docker(['network', 'ls', '--filter', `name=${PREFIX}${key}-`, '--format', '{{.Name}}'])
-      .catch(() => '');
-    const own = new RegExp(`^${escaped(PREFIX + key)}-\\d+$`);
-    const names = listed.split('\n').map((line) => line.trim());
-    for (const name of names.filter((line) => own.test(line) && !this.live.has(line))) {
+  /**
+   * What this key's calls of a server that died left behind, never one a call of this server still uses: the networks,
+   * and the containers and volumes of services that carry the label of such a network, also when the network is gone.
+   */
+  private async removeLeftovers(key: string, prefix: string): Promise<void> {
+    const own = new RegExp(`^${escaped(prefix + key)}-\\d+$`);
+    const networks = await this.listed(['network', 'ls', '--filter', `name=${prefix}${key}-`, '--format', '{{.Name}}']);
+    const containers = await this.labelled(['ps', '-a'], '.Names');
+    const volumes = await this.labelled(['volume', 'ls'], '.Name');
+    const labels = [...containers, ...volumes].map(([, network]) => network);
+    const dead = new Set([...networks, ...labels].filter((name) => own.test(name) && !this.live.has(name)));
+    for (const name of dead) {
+      for (const [container] of containers.filter(([, network]) => network === name)) {
+        await this.deps.docker(['rm', '-f', container]).catch(() => '');
+      }
+      for (const [volume] of volumes.filter(([, network]) => network === name)) {
+        await this.deps.docker(['volume', 'rm', volume]).catch(() => '');
+      }
       await this.drop(name);
     }
+  }
+
+  /** The lines of a docker listing; a listing that fails is empty, as the sweep never fails a call. */
+  private async listed(args: string[]): Promise<string[]> {
+    const text = await this.deps.docker(args).catch(() => '');
+    return text.split('\n').map((line) => line.trim());
+  }
+
+  /** What a listing holds with the services label: each name with the network its label names. */
+  private async labelled(listing: string[], nameField: string): Promise<[string, string][]> {
+    const format = `{{${nameField}}}\t{{.Label "${SERVICES_LABEL}"}}`;
+    const lines = await this.listed([...listing, '--filter', `label=${SERVICES_LABEL}`, '--format', format]);
+    return lines.map((line): [string, string] => {
+      const [name = '', network = ''] = line.split('\t');
+      return [name, network];
+    });
   }
 
   /** The way out of a call: nothing here may fail the call or stop the next one from running. */

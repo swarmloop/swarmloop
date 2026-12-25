@@ -1,10 +1,13 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import { resolveCheckoutPath } from '../../config/agents/checkout-path';
+import { AppConfig } from '../../config/env/env';
 import { LiveHub } from '../../live/live.hub';
 import { CheckoutEntity, PasteEntity } from '../entities';
 import { RunOpenItems } from '../runs/run-open-items';
 import { transaction } from '../database/transaction';
+import { root } from '../files/run-paths';
 
 @Injectable()
 export class CheckoutRepository {
@@ -13,6 +16,7 @@ export class CheckoutRepository {
     @InjectRepository(PasteEntity) private readonly pastes: Repository<PasteEntity>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly openItems: RunOpenItems,
+    private readonly config: AppConfig,
     @Optional() private readonly live?: LiveHub,
   ) {}
 
@@ -35,6 +39,14 @@ export class CheckoutRepository {
   /** The stored origin url of a checkout: null with no row or none stored yet, '' for a checkout with no origin remote. */
   async originOf(name: string): Promise<string | null> {
     return (await this.checkouts.findOne({ where: { name } }))?.origin ?? null;
+  }
+
+  /** The folder of a checkout on this machine, or null when no checkout has that name. */
+  async pathOf(name: string): Promise<string | null> {
+    const checkout = await this.checkouts.findOne({ where: { name } });
+    return checkout
+      ? resolveCheckoutPath(root(this.config), this.config.env.CHECKOUTS_ROOT, name, checkout.path)
+      : null;
   }
 
   async listPastes(runKey: string): Promise<PasteEntity[]> {

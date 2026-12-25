@@ -13,7 +13,7 @@ type Workplace = Awaited<ReturnType<typeof agentWorkplace>>;
 type Place = Parameters<typeof projectFor>[1];
 
 /** What the agent is launched with, and the state to compare against afterwards. */
-interface OpenWorkplace extends Workplace {
+export interface OpenWorkplace extends Workplace {
   heads: Awaited<ReturnType<typeof featureHeads>>;
   place: Place;
   reproject: ReturnType<typeof projectFor>;
@@ -47,11 +47,8 @@ export async function openWorkplace(
   const files = await plannedFiles(documents, key);
   const place = { run: ctx.opened.run, key, step, mounts, runtime, samples: ctx.samples, files };
   const reproject = projectFor(environments, place);
-  const { prompt, project, allowHosts, manifestHosts, executionRules } = await agentWorkplace(
-    environments,
-    place,
-    basePrompt,
-  );
+  const { prompt, project, allowHosts, manifestHosts, executionRules, services, servicesWorktree } =
+    await agentWorkplace(environments, place, basePrompt);
   const snapshot = ctx.opened.run.targetPath ? checkoutSnapshot : worktreeSnapshot;
   const before = await snapshot(mounts);
   const sameWorkplace = { mounts, allowHosts, manifestHosts, project, projectFor: reproject };
@@ -64,6 +61,8 @@ export async function openWorkplace(
     allowHosts,
     manifestHosts,
     executionRules,
+    services,
+    servicesWorktree,
     snapshot,
     before,
     sameWorkplace,

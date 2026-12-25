@@ -10,6 +10,7 @@ import type { BrowserRunner } from '../checks/browser/check-run';
 import { commitFiles, runGit, writeFiles } from '../../git/repo.spec-helpers';
 import { copiedRepo, sharedRepo } from './repo.spec-helpers';
 import { ENVIRONMENT, RequiredCheckFailed, RequiredCheckRepeated } from './environments';
+import { servicesFakes } from '../checks/check-pool.spec-helpers';
 import { manifest, setup } from './environments.spec-helpers';
 
 describe('ProjectEnvironments', () => {
@@ -551,6 +552,50 @@ describe('ProjectEnvironments checks', () => {
       expect(red).toEqual([
         { repo, command: 'npm run types', tail: expect.stringContaining('$ npm run types') as string },
       ]);
+    });
+  });
+
+  describe("with the project's services", () => {
+    const services = { compose: 'compose.yaml', use: { db: {} } };
+    const manifestFile = (config: unknown) => ({ '.swarmloop.json': JSON.stringify(config) });
+
+    it('starts the services the changed files name, read at the tree of those files, beside a check command', async () => {
+      const beside = servicesFakes();
+      const { service, input, spawned } = setup({ writes: true, beside });
+      await service.prepare(input);
+      writeFiles(input.mounts[0].hostPath, manifestFile({ ...manifest, services }));
+      await service.check(input);
+      expect(beside.started).toHaveLength(1);
+      expect(beside.started[0]).toMatchObject({
+        services,
+        repo: { path: input.mounts[0].hostPath, commit: expect.stringMatching(/^[0-9a-f]{40}$/) as string },
+      });
+      const check = spawned.find((launch) => launch.project?.shell === 'npm test');
+      expect(check).toMatchObject({ network: 'swarmloop-check-r1-1', project: { services: expect.anything() } });
+      expect(beside.events).toEqual(['network up', 'services up', 'services down', 'network down']);
+    });
+
+    it('starts none when the changed files drop the services the base names', async () => {
+      const beside = servicesFakes();
+      const { service, input, spawned } = setup({ writes: true, beside, config: { ...manifest, services } });
+      await service.prepare(input);
+      writeFiles(input.mounts[0].hostPath, manifestFile(manifest));
+      await service.check(input);
+      expect(beside.events).toEqual([]);
+      expect(spawned.find((launch) => launch.project?.shell === 'npm test')?.network).toBeUndefined();
+    });
+
+    it('runs a command that failed again beside the services of the changed files', async () => {
+      const beside = servicesFakes();
+      const { service, input, spawned } = setup({ writes: true, beside, config: { ...manifest, services } });
+      const repo = basename(input.mounts[0].hostPath);
+      await service.prepare(input);
+      const known = spawned.length;
+      await service.rerun(input, [{ repo, command: 'npm test', tail: '' }]);
+      expect(spawned.slice(known)).toHaveLength(1);
+      expect(spawned.at(-1)).toMatchObject({ network: 'swarmloop-check-r1-1', project: { shell: 'npm test' } });
+      expect(spawned.at(-1)?.project?.services).toBeDefined();
+      expect(beside.events).toEqual(['network up', 'services up', 'services down', 'network down']);
     });
   });
 
