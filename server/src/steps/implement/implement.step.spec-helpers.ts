@@ -88,7 +88,10 @@ export async function boot(root: string, agent: jest.Mock) {
     .overrideProvider(AGENT_RUNNER)
     .useValue({ run: agent })
     .overrideProvider(SandboxService)
-    .useValue({ assertReady: jest.fn().mockResolvedValue(undefined) })
+    .useValue({
+      assertReady: jest.fn().mockResolvedValue(undefined),
+      memoryCap: jest.fn().mockResolvedValue(undefined),
+    })
     .compile();
   await storeOrigins(app, root);
   return app;

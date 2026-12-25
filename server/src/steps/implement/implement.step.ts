@@ -10,6 +10,8 @@ import { CONTRACT_KIND, isSubtask, isEpic } from '../../contract/steps/subtask';
 import { StepOptions } from '../../core/errors/pipeline-result';
 import { StepName } from '../../contract/steps/steps';
 import { SandboxService } from '../../sandbox/sandbox.service';
+import { LiveHub } from '../../live/live.hub';
+import { StartWaits } from '../shared/agent-start/start-waits';
 import { BaseTips } from '../shared/prompts/base-tips';
 import { RunNames } from '../shared/reports/run-names';
 import { RunAuthor } from '../shared/reports/run-author';
@@ -55,7 +57,9 @@ import { splitMarker } from './state/produce-state';
 import { designRulesOf } from '../shared/git-work/project-rules';
 import { fullPromptBuilder, receivedOf } from './visit-prompt';
 import { rerunChecks } from './returns/check-reruns';
-import { launchFirst } from './visit-launch';
+import { launchFirst, type VisitLaunchDeps } from './visit-launch';
+import { openWorkplace, type OpenWorkplace } from './state/workplace';
+import { withStepServices } from './state/services-launch';
 import { renderOffer } from './screen-renders';
 import { judgedLooks } from '../shared/screens/look-judgement';
 import { pairedLooks } from '../shared/screens/look-pairs';
@@ -102,6 +106,8 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     private readonly checkouts: CheckoutRepository,
     @Optional() private readonly planChat?: PlanChatStore,
     @Optional() @Inject(SCREEN_CAPTURE) private readonly capture?: ScreenCapture,
+    @Optional() private readonly live?: LiveHub,
+    @Optional() private readonly startWaits?: StartWaits,
   ) {
     super(kernel, sandbox, door);
   }
@@ -150,15 +156,42 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
     const deps = {
       config: this.config,
       clock: this.clock,
-      environments: this.environments,
       documents: this.documents,
       planChat: this.planChat,
       agentSteps: this.door.agentSteps,
-      step: this.name,
       contract,
       capture: this.capture,
     };
-    const first = await launchFirst(deps, ctx, start, prompt);
+    const workplace = await openWorkplace(this.environments, ctx, this.name, {
+      mounts: start.mounts,
+      runtime: start.runtime,
+      branch: start.branch,
+      basePrompt: prompt.basePrompt,
+      documents: this.documents,
+    });
+    const beside = {
+      services: this.environments.services,
+      sandbox: this.sandbox,
+      live: this.live,
+      startWaits: this.startWaits,
+    };
+    const work = await withStepServices(beside, ctx, { step: this.name, runtime: start.runtime, workplace }, (inner) =>
+      this.agentWork(input, inner, { start, prompt, workplace, deps }),
+    );
+    if ('stop' in work) {
+      return work.stop;
+    }
+    return concluded(this.gitRules, input, ctx, start, work.followed, work.assumed);
+  }
+
+  /** Every agent launch of the visit: the first, its answers, the render follow-up and the reruns after red checks. */
+  private async agentWork(
+    input: StepInput<typeof INPUTS>,
+    ctx: ModelStepContext,
+    visit: { start: VisitStart; prompt: VisitPrompt; workplace: OpenWorkplace; deps: VisitLaunchDeps },
+  ): Promise<{ stop: StepResult } | { followed: Followed; assumed: string[] }> {
+    const { start, prompt, workplace, deps } = visit;
+    const first = await launchFirst(deps, ctx, start, prompt, workplace);
     const asks = await implementExchange(
       first.exchange,
       ctx,
@@ -166,14 +199,11 @@ export class ImplementStep extends AgentStep<typeof INPUTS> {
       first.value,
     );
     if (asks.wait) {
-      return asks.wait;
+      return { stop: asks.wait };
     }
     if (isSubtask(ctx.opened.run)) await ctx.write(ARTIFACTS.needs, '');
     const followed = await this.followUps(input, ctx, start, first);
-    if ('stop' in followed) {
-      return followed.stop;
-    }
-    return concluded(this.gitRules, input, ctx, start, followed, asks.assumed);
+    return 'stop' in followed ? followed : { followed, assumed: asks.assumed };
   }
 
   private async startOf(ctx: ModelStepContext): Promise<VisitStart> {

@@ -29,7 +29,7 @@ export const KEEP_PATH = `printf 'export PATH="%s"\\n' "$PATH" > "$HOME/.profile
 const SANDBOX_PIDS = '256';
 
 /** Below the default weight of 1024 that the server and the dashboard keep, so they win a fight for the CPU. */
-const SANDBOX_CPU_SHARES = 256;
+export const SANDBOX_CPU_SHARES = 256;
 
 /** A check gets four times the weight of an agent, so on cores they share the check gets four times the CPU time. */
 const CHECK_CPU_SHARES = 1024;

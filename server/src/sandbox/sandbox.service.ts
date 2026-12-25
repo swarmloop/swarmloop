@@ -100,6 +100,11 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
     return this.limits.knownMachine();
   }
 
+  /** The memory cap every container gets: Docker's memory less the reserve. */
+  memoryCap(): Promise<number | undefined> {
+    return this.limits.containerCap();
+  }
+
   /** Keeps cores from the agent and setup containers that start after this call and runs the renderer on them, until the returned function gives them back. */
   holdCores(cores: number[]): Promise<() => Promise<void>> {
     return this.limits.holdCores(cores);

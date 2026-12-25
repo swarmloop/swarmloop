@@ -345,6 +345,7 @@ export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseSte
           answerErrors,
           project: launch.project,
           projectFor: launch.projectFor,
+          placeHeld: launch.placeHeld,
         },
       )
       .catch((error: unknown) => {

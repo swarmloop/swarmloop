@@ -25,6 +25,11 @@ import { ProjectLaunches } from './launches';
 import { runShell, type ShellDeps } from './run-shell';
 import type { AgentEnvironment, EnvironmentInput, EnvironmentRecord, PreparedEnvironment } from './types';
 
+/** The mount of the repository the environment is read from: the one named for it, else the first. */
+export function environmentMount(mounts: SandboxMount[], repo: string): SandboxMount | undefined {
+  return mounts.find((item) => basename(item.hostPath) === repo) ?? mounts[0];
+}
+
 export interface EnvironmentDeps {
   env: () => Pick<SwarmloopEnv, 'SWARMLOOP_ROOT' | 'CHECKS_PARALLEL' | 'SWARMLOOP_BUILD_REVISION'>;
   clock: Clock;
@@ -170,7 +175,7 @@ export class ProjectPreparation {
     if (!record) {
       return null;
     }
-    const mount = input.mounts.find((item) => basename(item.hostPath) === record.repo) ?? input.mounts[0];
+    const mount = environmentMount(input.mounts, record.repo);
     return mount ? { record, mount } : null;
   }
 

@@ -91,6 +91,7 @@ The tables of allowed returns and jumps are the only place a route is decided.
    Every agent start goes through one door: a step's agent, a reviewer, a planner visit or turn, a conflict agent, a merge look.
    The door checks that the input changed since the last start and that the run's one budget (money, `MAX_RUN_USD`, for every start but a person's) and the loop limits allow it.
    It also checks that an agent place is free, for every start but the planner's: a backlog planner turn and a planner's reply or merge look need no place and wait only for the server's pause.
+   A step's agent that runs beside its project's services takes no second place either: the step took its one place for the services, and every launch of the step's agent work, relaunches and failover included, runs in it.
    Then it records the start.
 3. **One door for every state change.**
    A run's state changes only through `history/run-state.ts`, in the same write as the change that causes it.
