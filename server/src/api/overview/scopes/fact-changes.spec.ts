@@ -162,7 +162,7 @@ describe('BacklogFacts.apply', () => {
         expect(held.costs).not.toEqual(before.costs);
         // What the database counted over the runs is the same: a spend moves no merged run.
         expect(held).toEqual({ ...before, costs: held.costs, totals: held.totals });
-        expect(held.milestoneFigures).toBe(before.milestoneFigures);
+        expect(held.milestoneFigures).toEqual(before.milestoneFigures);
         // The kept costs are worked out from the totals rows it holds.
         expect(milestoneCostsOf(held.totals, held.milestones)).toEqual(held.costs);
       }));
@@ -177,7 +177,7 @@ describe('BacklogFacts.apply', () => {
 
         const held = await stub.facts.apply([run('a', 'state')], []);
 
-        expect(held.milestoneFigures).toBe(before.milestoneFigures);
+        expect(held.milestoneFigures).toEqual(before.milestoneFigures);
         expect(held.settled).toBe(before.settled);
       }));
   });

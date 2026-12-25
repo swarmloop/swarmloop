@@ -68,10 +68,17 @@ Read whole, the tasks of the backlogs, in a milestone or not, are read in one st
 Its all-time figures (the first-try share of all time, what an epic costs in tasks, the priciest epic) come from the totals of `all` and the runs' own rows when asked.
 The all-time medians of a task and of an epic are kept in the totals of `all` by the one writer of the outcome: their times (`task_median_ms`, `epic_median_ms`), their spend in cents (`task_median_cents`, `epic_median_cents`) and the tasks inside an epic (`epic_median_tasks`).
 One statement works all five out together, only when a run ends merged, a merge is taken back or the done time of a merged run moves; a read takes the kept values.
-The Overview's all-time range takes its counts, spend and medians from these kept totals and the milestones' figures from the held facts, so a live change reads no run for it.
+The Overview's all-time range takes its counts, spend and medians from these kept totals, so a live change reads no run for it.
+What the units merged of a milestone come to (its epics' spend, time and tasks inside, its subtasks' count, spend and time) is kept in the totals of `milestone:<id>`, worked out again by one more statement of the same operation for the milestone of the run that ended merged or was taken back, and found by the index on the milestone.
+The held facts take the figures of every milestone from those totals, and read the shape of the runs (the epics and subtasks among them) only for the milestones that are active, by the same index.
+The count of the settled tasks, merged and skipped, of each milestone and of each backlog's tasks of no milestone is kept in the totals of `milestone:<id>` and `items:<backlogId>`.
+One writer, `moveSettledCount`, moves it in the transaction of the write that changes a task's status, milestone or backlog, that stores a settled task or that deletes one: one down for the old place and one up for the new.
+A read takes the counts by key, and no read counts the settled tasks.
+The first start and the last merge of the settled tasks of a backlog, a milestone and a status are one seek each into the index on that backlog, milestone, status and time, so no read goes over the units of every run.
+The latest merge of each backlog is one seek into the index of the merged top-level runs of that backlog and one read of the open tasks, so it goes over no settled task.
 The medians of a range, the counts of tasks and epics and the totals per milestone are worked out by the database in one grouped statement over the runs the range finds by their done and created times, and return one row per unit or day.
-The backlog figures read the counts by status and the totals per milestone in one grouped read, and the task rows only of the open tasks and of the active milestones.
-A live change reads those counts and totals again only for the milestones, and the backlogs for their tasks of no milestone, that the runs it moved count in.
+The backlog figures read the counts by status and the totals per milestone in one grouped read, and the task rows only of the open tasks and of the active milestones, found by the index of the open tasks and by the index on the milestone.
+A live change reads the settled tasks again only for the milestones, and the backlogs for their tasks of no milestone, that the runs it moved count in, and the shape of an active milestone only when a run of it moved.
 The milestone and the backlog of a run are found by its key and by the held task rows, so no live change counts every run.
 The elapsed time, the time left and the time since the last merge are worked out from kept times, and the page counts them on with its clock.
 

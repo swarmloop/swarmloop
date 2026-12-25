@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { refreshSettledCounts } from '../history/kept-figures/units/settled-counts';
 import { writeRunState } from '../history/run-state';
 import { RunRepository } from '../history/runs/run.repository';
 import { addFigureHistory, addRecordedHistory } from './recorded-routes.spec-helpers';
@@ -99,7 +100,9 @@ async function addHistoryRows(app: TestApp, count: number): Promise<void> {
 async function settleHistoryRuns(app: TestApp): Promise<void> {
   await app.app
     .get(DataSource)
-    .query(`UPDATE runs SET workspace = 'removed', files_removed_at = $1::text WHERE key ~ '^PROJ-1[0-9]{3}$'`, [AT]);
+    .query(`UPDATE runs SET workspace = 'removed', files_removed_at = $1::text WHERE key ~ '^PROJ-[12][0-9]{3}$'`, [
+      AT,
+    ]);
 }
 
 /** The scenario's own tasks: one accepted, three active and one proposed. */
@@ -134,29 +137,40 @@ async function copyRows(
   );
 }
 
-/** The tasks the accepted milestone is short of: one merged task by the writers, and the others copied from its row in one statement. */
-async function addMergedTasks(app: TestApp, scenario: Scenario, count: number): Promise<void> {
+/** A kind of settled task the history adds to the accepted milestone: its slug, the first run key and how the run ended. */
+interface SettledKind {
+  kind: 'merged' | 'skipped';
+  firstKey: number;
+}
+
+const MERGED: SettledKind = { kind: 'merged', firstKey: FIRST_KEY };
+/** The skipped tasks keep keys of their own, so the merged ones stay the keys the runs of the history are settled by. */
+const SKIPPED: SettledKind = { kind: 'skipped', firstKey: 2000 };
+
+/** The tasks of one kind the accepted milestone is short of: one by the writers, and the others copied from its row in one statement. */
+async function addSettledTasks(app: TestApp, scenario: Scenario, count: number, one: SettledKind): Promise<void> {
+  const { kind, firstKey } = one;
   await storedQuietly(app, () =>
     insertTask(app, {
       backlogId: scenario.backlogId,
       milestoneId: scenario.acceptedMilestoneId,
-      slug: 'merged-0',
-      key: `PROJ-${FIRST_KEY}`,
+      slug: `${kind}-0`,
+      key: `PROJ-${firstKey}`,
       position: 2,
-      kind: 'merged',
+      kind,
     }),
   );
   await copyRows(
     app.app.get(DataSource),
     'runs',
-    `t.key = 'PROJ-${FIRST_KEY}'`,
+    `t.key = 'PROJ-${firstKey}'`,
     {
-      key: `'PROJ-' || (${FIRST_KEY} + n)`,
-      task_id: `'merged-' || n`,
+      key: `'PROJ-' || (${firstKey} + n)`,
+      task_id: `'${kind}-' || n`,
       position: 't.position + n',
-      title: `'Task merged-' || n`,
-      prompt: `'Do merged-' || n`,
-      files: `'["src/merged-' || n || '.ts"]'`,
+      title: `'Task ${kind}-' || n`,
+      prompt: `'Do ${kind}-' || n`,
+      files: `'["src/${kind}-' || n || '.ts"]'`,
     },
     count - 1,
   );
@@ -181,7 +195,9 @@ async function addFigureDays(app: TestApp, scenario: Scenario, days: number): Pr
 async function buildHistory(app: TestApp, size: FigureHistory): Promise<Scenario> {
   app.clock.advance(Date.parse(FIGURE_DAY) - app.clock.now());
   const scenario = await buildScenario(app);
-  await addMergedTasks(app, scenario, Math.max(1, size.tasks - SCENARIO_TASKS));
+  await addSettledTasks(app, scenario, Math.max(1, size.tasks - SCENARIO_TASKS), MERGED);
+  await addSettledTasks(app, scenario, Math.max(1, size.tasks - SCENARIO_TASKS), SKIPPED);
+  await app.app.get(DataSource).transaction((manager) => refreshSettledCounts(manager));
   await addFigureDays(app, scenario, size.days);
   await app.settled();
   return scenario;
@@ -203,7 +219,7 @@ export async function seedBudgetDatabase(
   await addVisits(app, VISITS[size]);
   await addHistoryRows(app, VISITS[size]);
   await app.settled();
-  // A database that has run for a while has its statistics: the plans the proof reads are those it plans with.
-  await app.app.get(DataSource).query('ANALYZE');
+  // A database that has run for a while has been vacuumed and has its statistics (the server does both on its own): the plans the proof reads are those it plans with.
+  await app.app.get(DataSource).query('VACUUM (ANALYZE)');
   return { scenario, calls };
 }

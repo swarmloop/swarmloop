@@ -360,18 +360,28 @@ export function latestMainEvents(manager: EntityManager): Promise<LatestMainEven
 }
 
 /**
- * When the latest task of each backlog merged, in one statement: its top-level runs that merged, in a milestone or
- * not, as the status a task shows tells it (the settled status it keeps, else its run's own outcome). A backlog with
- * no merged task gives no entry.
+ * When the latest task of each backlog merged, in one statement and one seek for each backlog and each part: its top-level
+ * runs that merged, in a milestone or not, as the status a task shows tells it. The tasks that kept the status merged are
+ * found by the index of the last merges, the tasks still open, whose run's own outcome tells, by the index of the open
+ * tasks, so the settled history is not read. A backlog with no merged task gives no entry.
  */
 export function lastMerges(manager: EntityManager): Promise<LastMerge[]> {
   return rows<LastMerge>(
     manager,
-    `SELECT run.backlog_id AS "backlogId", MAX(run.done_at) AS "doneAt" FROM runs run
-       WHERE run.backlog_id IS NOT NULL AND run.parent_run_id IS NULL AND run.done_at IS NOT NULL
-         AND CASE WHEN run.task_status IN ('merged', 'skipped') THEN run.task_status = 'merged'
-           ELSE ${mergedRunSql('run')} END
-       GROUP BY run.backlog_id ORDER BY run.backlog_id`,
+    `SELECT backlog.id AS "backlogId", latest.done_at AS "doneAt" FROM backlogs backlog
+       CROSS JOIN LATERAL (
+         SELECT merges.done_at FROM (
+           (SELECT run.done_at FROM runs run
+             WHERE run.backlog_id = backlog.id AND run.task_status = 'merged' AND run.parent_run_id IS NULL
+               AND run.done_at IS NOT NULL ORDER BY run.done_at DESC LIMIT 1)
+           UNION ALL
+           (SELECT MAX(open.done_at) AS done_at FROM (
+             SELECT run.done_at FROM runs run
+             WHERE run.backlog_id = backlog.id AND (run.task_status IS NULL OR run.task_status NOT IN ('merged', 'skipped'))
+               AND run.parent_run_id IS NULL AND run.done_at IS NOT NULL AND ${mergedRunSql('run')}
+             OFFSET 0) open)
+         ) merges WHERE merges.done_at IS NOT NULL ORDER BY merges.done_at DESC LIMIT 1) latest
+       ORDER BY backlog.id`,
   );
 }
 

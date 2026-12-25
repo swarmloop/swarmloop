@@ -17,6 +17,7 @@ import {
   type QuarterSplit,
 } from './figure-writes';
 import { personMoments } from './person-messages';
+import { moveSettledCount } from './units/settled-counts';
 import { refreshPriciestEpics, takeBackChildOutcome, takeBackOutcome } from './run-outcome';
 
 /**
@@ -48,6 +49,7 @@ export async function takeBackRun(manager: EntityManager, runId: number): Promis
     });
   }
   await takeBackOutcome(manager, runId);
+  await moveSettledCount(manager, run, null);
   await refreshPriciestEpics(manager, runId);
 }
 

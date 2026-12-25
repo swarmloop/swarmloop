@@ -91,10 +91,15 @@ interface PlannedStatement {
   indexes: string[];
   /** The tables the plan scans one row after the other, with sequential scans off: a table no index serves. */
   sequentialScans: string[];
+  /** The rows its scans visit when it runs. */
+  visited: number;
 }
 
+const READ = /^\s*(SELECT|WITH)\b/i;
+const WRITES = /\b(INSERT INTO|UPDATE|DELETE FROM)\b/i;
+
 /**
- * Runs `fn` and plans every different SELECT of the application's database it sent, each with the values it was sent
+ * Runs `fn` and plans every different read of the application's database it sent, each with the values it was sent
  * with. A statement is planned once however many times it ran.
  */
 export async function plannedStatements<T>(
@@ -106,7 +111,7 @@ export async function plannedStatements<T>(
   const seen = new Set<string>();
   const planned: PlannedStatement[] = [];
   for (const statement of counted) {
-    if (!/^\s*SELECT\b/i.test(statement.text) || seen.has(statement.text)) continue;
+    if (!READ.test(statement.text) || WRITES.test(statement.text) || seen.has(statement.text)) continue;
     seen.add(statement.text);
     planned.push({ text: statement.text, ...(await queryPlan(dataSource, statement.text, statement.values)) });
   }

@@ -37,8 +37,8 @@ describe('budgetOf', () => {
     expect(budgetOf(report('step', 'step plan', []))).toBe(15);
   });
 
-  it('gives a planner turn no number, so it is judged by the repeat rules only', () => {
-    expect(budgetOf(report('planner turn', 'planner turn', []))).toBeNull();
+  it('gives a planner turn 60, judged like every other operation', () => {
+    expect(budgetOf(report('planner turn', 'planner turn', []))).toBe(60);
   });
 
   it('gives a pass 15 and 2 more for each run or repository it changed', () => {
@@ -101,6 +101,13 @@ describe('judge', () => {
     expect(judge(report('pass', 'backlog pass', distinct(25)))).toEqual([]);
     expect(judge(report('pass', 'backlog pass', distinct(26)))).toEqual([
       { rule: 'over budget', count: 26, limit: 25 },
+    ]);
+  });
+
+  it('finds a planner turn over its 60 and not at it', () => {
+    expect(judge(report('planner turn', 'planner turn', distinct(60)))).toEqual([]);
+    expect(judge(report('planner turn', 'planner turn', distinct(61)))).toEqual([
+      { rule: 'over budget', count: 61, limit: 60 },
     ]);
   });
 

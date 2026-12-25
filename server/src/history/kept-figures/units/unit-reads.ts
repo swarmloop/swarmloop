@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { rows } from '../../database/raw-query';
 import { plannedRunSql } from '../../run-state';
-import { CENTS, inRangeSql, medianSql, unitValuesSql } from './unit-sql';
+import { CENTS, inRangeSql, medianSql, shapeSql, unitValuesSql } from './unit-sql';
 
 /** One kind of unit merged in a range, counted by the database: how many, their spend, and the medians of spend and time. */
 export interface UnitMedians {
@@ -32,13 +32,19 @@ export interface MilestoneUnitTotals {
   inside: number;
 }
 
+/** The epics and the subtasks among some runs. */
+export interface RunShape {
+  epics: number;
+  subtasks: number;
+}
+
 /** What one milestone's runs come to: the merged epics and subtasks, and the shape of its runs in the range. */
 export interface MilestoneRunFigures {
   milestoneId: number;
   epics: MilestoneUnitTotals;
   subtasks: MilestoneUnitTotals;
   /** The epics and the subtasks among its runs of the range: a top-level run with a subtask in the range is an epic. */
-  shape: { epics: number; subtasks: number };
+  shape: RunShape;
 }
 
 /** The units of a range that was not counted. */
@@ -66,6 +72,8 @@ export interface RangeRunFigures {
   settled: SettledTasks[];
   /** The returns of the runs asked for in `returnsOf`, by key. */
   sentBack: ReadonlyMap<string, number>;
+  /** The shape of the runs of the milestones asked for in `shapeOf`, by milestone id. */
+  shapes: ReadonlyMap<number, RunShape>;
 }
 
 /** What a read of the figures works out besides each milestone's. */
@@ -76,6 +84,8 @@ interface FigureParts {
   settled?: boolean;
   /** The returns, their subtasks' included, of the runs with these keys. */
   returnsOf?: readonly string[];
+  /** The shape of the runs of these milestones, by their index: the milestones whose runs are open. */
+  shapeOf?: readonly number[];
   /** Only these milestones' figures, and the settled tasks of these milestones and of these backlogs that are in none. */
   scope?: UnitScope;
 }
@@ -135,20 +145,33 @@ const total = (found: UnitRow): MilestoneUnitTotals => ({
   inside: found.inside,
 });
 
-/** The tasks that are settled outside an active milestone, by backlog, milestone and status. */
-const settledSql = (
-  scoped: boolean,
-): string => `SELECT run.backlog_id AS "backlogId", run.milestone_id AS "milestoneId", run.task_status AS status,
-    COUNT(*) AS count, MIN(run.created_at) FILTER (WHERE NOT ${plannedRunSql('run')}) AS "startedAt",
-    MAX(run.done_at) FILTER (WHERE run.task_status = 'merged') AS "mergedAt"
-  FROM runs run LEFT JOIN backlog_milestones milestone ON milestone.id = run.milestone_id
-  WHERE run.backlog_id IS NOT NULL AND run.task_status IN ('merged', 'skipped')
-    AND (milestone.status IS NULL OR milestone.status <> 'active')${
-      scoped
-        ? ` AND (run.milestone_id IN (:...scopeMilestones) OR (run.milestone_id IS NULL AND run.backlog_id IN (:...scopeBacklogs)))`
-        : ''
-    }
-  GROUP BY run.backlog_id, run.milestone_id, run.task_status`;
+/**
+ * The groups of the tasks that are settled outside an active milestone, by backlog, milestone and status: of a milestone
+ * that is not active, or of none. Each group has its count, kept in the totals of its milestone or of its backlog's
+ * tasks of no milestone, and its first start and its last merge: one seek each into the index on its backlog,
+ * milestone, status and time. No settled task is counted here.
+ */
+const settledGroupSql = (inMilestone: boolean, scoped: boolean): string => {
+  const same = inMilestone ? 'first.milestone_id = g.milestone_id' : 'first.milestone_id IS NULL';
+  const seek = (column: string, direction: string, extra: string): string =>
+    `(SELECT first.${column} FROM runs first WHERE first.backlog_id = g.backlog_id AND ${same}
+        AND first.task_status = g.status AND first.task_status IN ('merged', 'skipped')${extra} ORDER BY first.${column} ${direction} LIMIT 1)`;
+  const kept = `CROSS JOIN LATERAL (VALUES ('merged', total.settled_merged), ('skipped', total.settled_skipped)) kept(status, count)`;
+  const groups = inMilestone
+    ? `SELECT milestone.backlog_id, milestone.id AS milestone_id, kept.status, kept.count
+        FROM backlog_milestones milestone JOIN figure_totals total ON total.scope = 'milestone:' || milestone.id ${kept}
+        WHERE milestone.status <> 'active' AND kept.count > 0${scoped ? ' AND milestone.id IN (:...scopeMilestones)' : ''}`
+    : `SELECT backlog.id AS backlog_id, NULL::integer AS milestone_id, kept.status, kept.count
+        FROM backlogs backlog JOIN figure_totals total ON total.scope = 'items:' || backlog.id ${kept}
+        WHERE kept.count > 0${scoped ? ' AND backlog.id IN (:...scopeBacklogs)' : ''}`;
+  return `SELECT g.backlog_id AS "backlogId", g.milestone_id AS "milestoneId", g.status, g.count,
+      ${seek('created_at', 'ASC', ` AND NOT ${plannedRunSql('first')}`)} AS "startedAt",
+      CASE WHEN g.status = 'merged' THEN ${seek('done_at', 'DESC', ' AND first.done_at IS NOT NULL')} END AS "mergedAt"
+    FROM (${groups}) g`;
+};
+
+const settledSql = (scoped: boolean): string =>
+  `${settledGroupSql(true, scoped)} UNION ALL ${settledGroupSql(false, scoped)}`;
 
 /** The spend a run adds to its milestone in the range (`since`): its own, and its subtasks' when it was done in the range. */
 const SPEND = `CASE WHEN run.parent_run_id IS NULL THEN run.spent_usd + CASE WHEN top.done_at >= :since THEN run.subtasks_usd ELSE 0 END
@@ -165,6 +188,24 @@ const WHOLE_RANGE = `jsonb_build_object(
       ${medianSql('epic', CENTS)} AS "medianCents", ${medianSql('epic', 'ms', true)} AS "medianMs"
     FROM unit_values WHERE kind = 'epic') one))`;
 
+/** What each milestone's merged epics and subtasks in the range come to. */
+const MILESTONE_UNITS = `(SELECT COALESCE(jsonb_agg(to_jsonb(one)), '[]') FROM (
+  SELECT kind, of_epic AS "ofEpic", milestone_id AS "milestoneId", COUNT(*) AS count,
+    SUM(FLOOR(usd * 1000000 + 0.5)) AS micro, SUM(CASE WHEN ms > 0 THEN ms ELSE 0 END) AS ms,
+    COUNT(*) FILTER (WHERE ms > 0) AS timed, SUM(inside) AS inside
+  FROM unit_values WHERE milestone_id IS NOT NULL GROUP BY kind, of_epic, milestone_id
+) one)`;
+
+/** The epics and the subtasks among each milestone's runs of the range. */
+const RANGE_SHAPE = `(SELECT COALESCE(jsonb_agg(to_jsonb(one)), '[]') FROM (
+  SELECT top.milestone_id AS "milestoneId",
+    COUNT(*) FILTER (WHERE run.parent_run_id IS NULL AND EXISTS (
+      SELECT 1 FROM runs child JOIN in_range ON in_range.id = child.id WHERE child.parent_run_id = run.id)) AS epics,
+    COUNT(*) FILTER (WHERE run.parent_run_id IS NOT NULL) AS subtasks
+  FROM in_range JOIN runs run ON run.id = in_range.id JOIN runs top ON top.id = COALESCE(run.parent_run_id, run.id)
+  WHERE top.milestone_id IS NOT NULL GROUP BY top.milestone_id
+) one)`;
+
 /**
  * The figures the database works out over the runs of a range: counts, sums and medians, one row of numbers for each
  * kind of unit and each milestone, never a run's row. A range is found by the indexes on when a run was done and
@@ -175,33 +216,29 @@ export class UnitReads {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
   /**
-   * The units merged in the runs done at `since` or later (all time for null) and the figures of each milestone's runs;
-   * `parts` adds the counts and medians of the whole range and the settled tasks.
+   * The units merged in the runs done at `since` or later and, for a range, the figures of each milestone's runs in it;
+   * `parts` adds the counts and medians of the whole range and the settled tasks. All time is not worked out from the
+   * runs: its milestones' figures are kept in their totals and its counts and medians in the totals of `all`, so only
+   * `whole`, asked for by hand, counts every unit.
    */
   async of(since: string | null, parts: FigureParts = {}): Promise<RangeRunFigures> {
     const ranged = since !== null;
     const scoped = parts.scope !== undefined;
     const keys = parts.returnsOf ?? [];
+    const shapeOf = parts.shapeOf ?? [];
     const part = (wanted: boolean | undefined, sql: string, empty: string): string => (wanted ? sql : empty);
+    const withs = [
+      ...(ranged || parts.whole ? [unitValuesSql({ ranged })] : []),
+      ...(ranged ? [inRangeSql(true)] : []),
+    ];
     const [found] = await rows<{ figures: Figures }>(
       this.dataSource,
-      `WITH ${unitValuesSql({ ranged, scoped })}, ${inRangeSql(ranged, scoped)}
+      `${withs.length > 0 ? `WITH ${withs.join(', ')}` : ''}
        SELECT jsonb_build_object(
          'units', ${part(parts.whole, WHOLE_RANGE, "'{}'::jsonb")},
-         'milestones', (SELECT COALESCE(jsonb_agg(to_jsonb(one)), '[]') FROM (
-           SELECT kind, of_epic AS "ofEpic", milestone_id AS "milestoneId", COUNT(*) AS count,
-             SUM(FLOOR(usd * 1000000 + 0.5)) AS micro, SUM(CASE WHEN ms > 0 THEN ms ELSE 0 END) AS ms,
-             COUNT(*) FILTER (WHERE ms > 0) AS timed, SUM(inside) AS inside
-           FROM unit_values WHERE milestone_id IS NOT NULL GROUP BY kind, of_epic, milestone_id
-         ) one),
-         'shape', (SELECT COALESCE(jsonb_agg(to_jsonb(one)), '[]') FROM (
-           SELECT top.milestone_id AS "milestoneId",
-             COUNT(*) FILTER (WHERE run.parent_run_id IS NULL AND EXISTS (
-               SELECT 1 FROM runs child JOIN in_range ON in_range.id = child.id WHERE child.parent_run_id = run.id)) AS epics,
-             COUNT(*) FILTER (WHERE run.parent_run_id IS NOT NULL) AS subtasks
-           FROM in_range JOIN runs run ON run.id = in_range.id JOIN runs top ON top.id = COALESCE(run.parent_run_id, run.id)
-           WHERE top.milestone_id IS NOT NULL${scoped ? ' AND top.milestone_id IN (:...scopeMilestones)' : ''} GROUP BY top.milestone_id
-         ) one),
+         'milestones', ${part(ranged, MILESTONE_UNITS, "'[]'::jsonb")},
+         'shape', ${part(ranged, RANGE_SHAPE, "'[]'::jsonb")},
+         'openShape', ${part(shapeOf.length > 0, `(SELECT COALESCE(jsonb_agg(to_jsonb(one)), '[]') FROM (SELECT milestone_id AS "milestoneId", epics, subtasks FROM (${shapeSql('shapeMilestones')}) shaped) one)`, "'[]'::jsonb")},
          'settled', ${part(parts.settled, `(SELECT COALESCE(jsonb_agg(to_jsonb(one)), '[]') FROM (${settledSql(scoped)}) one)`, "'[]'::jsonb")},
          'sentBack', ${part(keys.length > 0, `(SELECT COALESCE(jsonb_object_agg(asked.key, asked.returns + asked.subtasks_returns), '{}') FROM runs asked WHERE asked.key IN (:...keys))`, "'{}'::jsonb")}
        ) AS figures`,
@@ -210,6 +247,7 @@ export class UnitReads {
         keys,
         scopeMilestones: idsOf(parts.scope?.milestoneIds ?? []),
         scopeBacklogs: idsOf(parts.scope?.backlogIds ?? []),
+        shapeMilestones: idsOf(shapeOf),
       },
     );
     return figuresOf(found.figures);
@@ -250,6 +288,7 @@ interface Figures {
   units: UnitRows;
   milestones: UnitRow[];
   shape: ShapeRow[];
+  openShape: ShapeRow[];
   settled: SettledTasks[];
   sentBack: Record<string, number>;
 }
@@ -296,5 +335,6 @@ function figuresOf(figures: Figures): RangeRunFigures {
     milestones: [...byMilestone.values()].sort((a, b) => a.milestoneId - b.milestoneId),
     settled: [...figures.settled].sort(bySettled),
     sentBack: new Map(Object.entries(figures.sentBack)),
+    shapes: new Map(figures.openShape.map(({ milestoneId, epics, subtasks }) => [milestoneId, { epics, subtasks }])),
   };
 }

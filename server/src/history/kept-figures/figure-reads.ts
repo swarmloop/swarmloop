@@ -48,6 +48,16 @@ export type TotalsRow = Record<(typeof TOTAL_NUMBERS)[number], number> & {
   taskMedianCents: number | null;
   epicMedianCents: number | null;
   epicMedianTasks: number | null;
+  /** What the units merged of a milestone come to and the shape of its runs; kept for `milestone:<id>` only. */
+  epicMicro: number;
+  epicMs: number;
+  epicTimed: number;
+  subtaskCount: number;
+  subtaskMicro: number;
+  subtaskMs: number;
+  subtaskTimed: number;
+  shapeEpics: number;
+  shapeSubtasks: number;
   returns: Counts;
   kinds: Counts;
 };
@@ -279,7 +289,10 @@ export class FigureReads {
       this.dataSource,
       `SELECT scope, ${columns(TOTAL_NUMBERS)}, priciest_epic_usd AS "priciestEpicUsd", priciest_epic_key AS "priciestEpicKey",
          task_median_ms AS "taskMedianMs", epic_median_ms AS "epicMedianMs", task_median_cents AS "taskMedianCents",
-         epic_median_cents AS "epicMedianCents", epic_median_tasks AS "epicMedianTasks", returns, kinds
+         epic_median_cents AS "epicMedianCents", epic_median_tasks AS "epicMedianTasks",
+         epic_micro AS "epicMicro", epic_ms AS "epicMs", epic_timed AS "epicTimed", subtask_count AS "subtaskCount",
+         subtask_micro AS "subtaskMicro", subtask_ms AS "subtaskMs", subtask_timed AS "subtaskTimed",
+         shape_epics AS "shapeEpics", shape_subtasks AS "shapeSubtasks", returns, kinds
        FROM figure_totals WHERE scope IN (:...scopes) ORDER BY scope`,
       { scopes },
     );

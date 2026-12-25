@@ -32,8 +32,19 @@ export interface SummaryTask {
   run: SummaryRun | null;
 }
 
-/** The SQL condition of the task rows read with no key: a task that is open, or in an active milestone; the others are counted, not read. */
-const KEPT_TASK_ROW = `(run.task_status IS NULL OR run.task_status NOT IN ('merged', 'skipped') OR milestone.status = 'active')`;
+/**
+ * The ids of the runs whose task is open or in an active milestone, which `keepsRow` tells apart: the open tasks by the
+ * index of the open tasks, and the settled tasks of the active milestones by the index on the milestone. The read goes
+ * over these and not over the settled tasks of the milestones that were accepted. `backlogIds` limits both parts to these backlogs.
+ */
+function keptRunIds(limited: boolean): string {
+  const backlogs = limited ? 'AND run.backlog_id IN (:...backlogIds)' : '';
+  return `SELECT run.id FROM runs run WHERE run.backlog_id IS NOT NULL ${backlogs}
+         AND (run.task_status IS NULL OR run.task_status NOT IN ('merged', 'skipped'))
+       UNION ALL SELECT run.id FROM runs run JOIN backlog_milestones milestone ON milestone.id = run.milestone_id
+         WHERE milestone.status = 'active' AND run.backlog_id IS NOT NULL ${backlogs}
+         AND run.task_status IN ('merged', 'skipped')`;
+}
 
 /** Whether a task row is one the reads keep: its task is open or in an active milestone. `taskRows` reads the same rows. */
 export function keepsRow(row: Pick<StatsTaskRow, 'taskState' | 'milestoneStatus'>): boolean {
@@ -98,16 +109,17 @@ export class BacklogSummaryReads {
          run.done_at AS "doneAt", ${plannedColumn('run')}, run.task_note AS "taskNote", run.position AS position,
          run.depends_refs AS "dependsRefs", ${taskStateColumn('run')} AS "taskState",
          CASE WHEN milestone.status = 'active' THEN (
-           SELECT ${joinedText('depended.task_id', 31)} FROM run_dependencies link
-           JOIN runs depended ON depended.id = link.depends_on_run_id WHERE link.run_id = run.id
+           SELECT ${joinedText('depended.task_id', 31)} FROM runs depended
+           WHERE depended.id = ANY (ARRAY(SELECT link.depends_on_run_id FROM run_dependencies link WHERE link.run_id = run.id))
          ) END AS "dependencySlugs",
          CASE WHEN milestone.status = 'active' THEN run.owner_since END AS "ownerSince",
          CASE WHEN milestone.status = 'active' THEN run.agent_calls END AS "agentCalls",
          CASE WHEN milestone.status = 'active' THEN run.eta END AS "eta"
-       FROM runs run LEFT JOIN backlog_milestones milestone ON milestone.id = run.milestone_id
+       FROM runs run
+         LEFT JOIN backlog_milestones milestone ON milestone.id = run.milestone_id
          LEFT JOIN backlogs backlog ON backlog.id = run.backlog_id
        WHERE run.backlog_id IS NOT NULL ${backlogIds ? 'AND run.backlog_id IN (:...backlogIds)' : ''}
-         ${keys ? 'AND run.key IN (:...keys)' : `AND ${KEPT_TASK_ROW}`} ORDER BY run.id`,
+         ${keys ? 'AND run.key IN (:...keys)' : `AND run.id = ANY (ARRAY(${keptRunIds(backlogIds !== undefined)}))`} ORDER BY run.id`,
       { backlogIds: backlogIds ?? [], keys: keys ?? [] },
     );
     return found.map((row) => ({ ...row, taskState: JSON.parse(row.taskState) as StatsTaskRow['taskState'] }));

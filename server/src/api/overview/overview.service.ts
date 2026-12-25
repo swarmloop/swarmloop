@@ -42,7 +42,13 @@ export class OverviewService {
 
   /** All time is not counted: it is the kept totals and medians of 'all' and the milestones' figures the held facts keep. */
   keptUnits(allTime: Pick<AllTimeFacts, 'units'>, facts: Pick<HeldBacklogFacts, 'milestoneFigures'>): RangeRunFigures {
-    return { units: allTime.units, milestones: facts.milestoneFigures, settled: [], sentBack: new Map() };
+    return {
+      units: allTime.units,
+      milestones: facts.milestoneFigures,
+      settled: [],
+      sentBack: new Map(),
+      shapes: new Map(),
+    };
   }
 
   /**

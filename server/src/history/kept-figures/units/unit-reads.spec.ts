@@ -7,6 +7,7 @@ import { KEPT_MEDIANS_OPERATION } from '../../database/query-budget';
 import { addOutcomeChange, takeBackOutcome } from '../run-outcome';
 import { FigureReads } from '../figure-reads';
 import { UnitReads } from './unit-reads';
+import { moveSettledCount } from './settled-counts';
 
 type Db = Awaited<ReturnType<typeof repositoryDatabase>>;
 
@@ -28,24 +29,25 @@ let counter = 0;
 /** A run row done at 04:00 on the 10th that merged, with `extra` set over it. */
 async function save(db: Db, extra: Partial<RunEntity> = {}): Promise<RunEntity> {
   counter += 1;
-  return db.app
-    .get(DataSource)
-    .getRepository(RunEntity)
-    .save({
-      key: `u-${counter}`,
-      title: '',
-      status: 'done',
-      currentStep: 'done',
-      runtime: 'claude',
-      codeHost: '',
-      createdAt: '2026-11-10T00:00:00.000Z',
-      updatedAt: '2026-11-10T04:00:00.000Z',
-      doneAt: '2026-11-10T04:00:00.000Z',
-      state: 'done',
-      mergeOutcome: MERGED,
-      activeMs: 1000,
-      ...extra,
-    } as Partial<RunEntity>);
+  const source = db.app.get(DataSource);
+  const saved = await source.getRepository(RunEntity).save({
+    key: `u-${counter}`,
+    title: '',
+    status: 'done',
+    currentStep: 'done',
+    runtime: 'claude',
+    codeHost: '',
+    createdAt: '2026-11-10T00:00:00.000Z',
+    updatedAt: '2026-11-10T04:00:00.000Z',
+    doneAt: '2026-11-10T04:00:00.000Z',
+    state: 'done',
+    mergeOutcome: MERGED,
+    activeMs: 1000,
+    ...extra,
+  } as Partial<RunEntity>);
+  // A task the writers store is counted as they count it.
+  await moveSettledCount(source.manager, null, saved);
+  return saved;
 }
 
 async function withDb(body: (db: Db, reads: UnitReads) => Promise<void>): Promise<void> {
@@ -189,16 +191,21 @@ describe('UnitReads', () => {
       await save(db, { backlogId, milestoneId: second.id, taskStatus: 'merged' });
       await save(db, { backlogId, taskStatus: 'skipped' });
 
-      const whole = await reads.of(null, { settled: true });
+      const whole = await reads.of(null, { settled: true, shapeOf: [first.id, second.id] });
       const scoped = await reads.of(null, { settled: true, scope: { milestoneIds: [first.id], backlogIds: [] } });
 
-      expect(whole.milestones.map(({ milestoneId }) => milestoneId)).toEqual([first.id, second.id]);
-      expect(scoped.milestones.map(({ milestoneId }) => milestoneId)).toEqual([first.id]);
-      expect(scoped.milestones).toEqual(whole.milestones.filter(({ milestoneId }) => milestoneId === first.id));
+      // All time's figures of a milestone are kept in its totals; a read of all time works out none, and the shape it
+      // is asked for is found by the index on the milestone.
+      expect(whole.milestones).toEqual([]);
+      expect(whole.shapes).toEqual(
+        new Map([
+          [first.id, { epics: 1, subtasks: 1 }],
+          [second.id, { epics: 0, subtasks: 0 }],
+        ]),
+      );
       expect(scoped.settled.map(({ milestoneId }) => milestoneId)).toEqual([first.id]);
       // The tasks of no milestone are named by their backlog.
       const orphans = await reads.of(null, { settled: true, scope: { milestoneIds: [], backlogIds: [backlogId] } });
-      expect(orphans.milestones).toEqual([]);
       expect(orphans.settled).toEqual(whole.settled.filter(({ milestoneId }) => milestoneId === null));
       // A subtask counts where its top-level run does.
       expect(await reads.scopesOf([part.key, inFirst.key])).toEqual([{ milestoneId: first.id, backlogId }]);
@@ -388,5 +395,58 @@ describe('the kept medians', () => {
       } finally {
         stop();
       }
+    }));
+});
+
+describe('the kept figures of a milestone', () => {
+  it('are what a read of a range that holds every run counts, and follow a merge and its take-back', () =>
+    withDb(async (db, reads) => {
+      const manager = db.app.get(DataSource).manager;
+      const [{ id: backlogId }] = await manager.query<{ id: number }[]>(
+        `INSERT INTO backlogs (name, owner, repositories, merge_mode, paused, created_at)
+         VALUES ('b', 'ada', '[]', 'green', false, '2026-11-01T00:00:00.000Z') RETURNING id`,
+      );
+      const { id: milestoneId } = await manager.save(MilestoneEntity, {
+        backlogId,
+        number: 1,
+        title: 'M1',
+        goal: '',
+        status: 'accepted',
+        queuedAfterId: null,
+        createdAt: '2026-11-01T00:00:00.000Z',
+      });
+      const kept = async () => (await db.app.get(FigureReads).totals([`milestone:${milestoneId}`]))[0];
+      const ended = (id: number) => manager.transaction((inner) => addOutcomeChange(inner, id, OPEN));
+      const epic = await save(db, { backlogId, milestoneId, spentUsd: 1, subtasksUsd: 5 });
+      const parts = [
+        await save(db, { parentRunId: epic.id, spentUsd: 2, activeMs: 3000 }),
+        await save(db, { parentRunId: epic.id, spentUsd: 3, activeMs: 0 }),
+      ];
+      for (const part of parts) await ended(part.id);
+      await ended(epic.id);
+
+      expect(await kept()).toMatchObject({
+        epicsMerged: 1,
+        epicTasks: 2,
+        epicMicro: 6_000_000,
+        epicMs: 4 * 3_600_000,
+        epicTimed: 1,
+        subtaskCount: 2,
+        subtaskMicro: 5_000_000,
+        subtaskMs: 3000,
+        subtaskTimed: 1,
+        shapeEpics: 1,
+        shapeSubtasks: 2,
+      });
+      const [counted] = (await reads.of('1970-01-01T00:00:00.000Z')).milestones;
+      expect(counted).toEqual({
+        milestoneId,
+        epics: { count: 1, micro: 6_000_000, ms: 4 * 3_600_000, timed: 1, inside: 2 },
+        subtasks: { count: 2, micro: 5_000_000, ms: 3000, timed: 1, inside: 0 },
+        shape: { epics: 1, subtasks: 2 },
+      });
+
+      await manager.transaction((inner) => takeBackOutcome(inner, epic.id));
+      expect(await kept()).toMatchObject({ epicMicro: 0, epicTimed: 0, subtaskCount: 0, subtaskMicro: 0 });
     }));
 });

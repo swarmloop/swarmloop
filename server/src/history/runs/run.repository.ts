@@ -26,6 +26,7 @@ import { RunRecords } from './run-records';
 import { RunRemoval } from './run-removal';
 import { transaction } from '../database/transaction';
 import { touchBacklog } from '../backlog/rows/change-times';
+import { moveSettledCount } from '../kept-figures/units/settled-counts';
 import { pidAlive } from '../database/pid-alive';
 import { SubtaskOrders } from './subtasks/subtask-orders';
 import { RunReads } from './reads/run-reads';
@@ -361,6 +362,7 @@ export class RunRepository extends RunReads {
   async insertRun(run: RunEntity): Promise<RunEntity> {
     await transaction(this.dataSource, async (manager) => {
       await manager.getRepository(RunEntity).save(run);
+      await moveSettledCount(manager, null, run);
       await touchBacklog(manager, run.backlogId, run.updatedAt);
     });
     adoptRow(run, await this.runs.findOneByOrFail({ id: run.id }));

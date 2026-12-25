@@ -19,6 +19,7 @@ import { costsOfTotals, type MilestoneCost, type MilestoneTotals } from '../../.
 import type { TaskFigures } from '../../../pipeline/backlog/task-figures';
 import type { ReadinessService } from '../../../readiness/readiness.service';
 import { figureKeysOf, mergeChanged } from '../shown-changes';
+import { laidMilestoneFigures, shapesToRead } from './kept-milestone-figures';
 
 /** What the Overview's scopes read of the backlogs, once per answer. */
 export interface BacklogFactsRead {
@@ -310,9 +311,10 @@ export async function applyChanges(
     backlogChanges.some(namesTasks);
   const readsTotals = live.length > 0 || draft.milestonesRead;
   const unitScope = await unitScopeOf(held, draft, live, sources);
+  const shapeIds = shapesToRead(held, draft.milestones, [...(unitScope?.milestoneIds ?? [])]);
   const [tasks, figures, lastMerges, readiness, totals] = await Promise.all([
     applyTasks(draft, live, sources),
-    unitScope ? sources.unitReads.of(null, { settled: true, scope: unitScope }) : undefined,
+    readMoved(sources, unitScope, shapeIds),
     readsMerges ? sources.backlogs.lastMerges() : held.lastMerges,
     changes.some(({ kind }) => kind === 'items')
       ? sources.readiness.report().then(({ items }) => items)
@@ -321,6 +323,13 @@ export async function applyChanges(
   ]);
   const etas = readsEstimates ? await estimatesOf(sources, draft.milestones, tasks) : held.etas;
   const costs = readsTotals ? milestoneCostsOf(totals, draft.milestones) : held.costs;
+  const milestoneFigures = readsTotals
+    ? laidMilestoneFigures(
+        held,
+        { milestones: draft.milestones, totals },
+        { ids: shapeIds, read: figures?.shapes ?? new Map() },
+      )
+    : held.milestoneFigures;
   return {
     backlogs: draft.backlogs,
     milestones: draft.milestones,
@@ -331,21 +340,20 @@ export async function applyChanges(
     costs,
     totals,
     tasks,
-    milestoneFigures:
-      figures && unitScope
-        ? layOver(
-            held.milestoneFigures,
-            figures.milestones,
-            ({ milestoneId }) => unitScope.milestoneIds.includes(milestoneId),
-            (a, b) => a.milestoneId - b.milestoneId,
-          )
-        : held.milestoneFigures,
-    settled:
-      figures && unitScope
-        ? layOver(held.settled, figures.settled, (group) => inUnitScope(unitScope, group), bySettled)
-        : held.settled,
+    milestoneFigures,
+    settled: figures && unitScope ? settledAfter(held.settled, figures.settled, unitScope) : held.settled,
   };
 }
+
+/** What the database counts again for the runs the batch moved: the settled tasks of their scope and the shape of the milestones asked. */
+const readMoved = (sources: FactSources, scope: UnitScope | undefined, shapeIds: readonly number[]) =>
+  scope || shapeIds.length > 0
+    ? sources.unitReads.of(null, { settled: scope !== undefined, scope, shapeOf: shapeIds })
+    : undefined;
+
+/** The held settled groups with the groups of the scope read again laid over them. */
+const settledAfter = (held: SettledTasks[], read: SettledTasks[], scope: UnitScope): SettledTasks[] =>
+  layOver(held, read, (group) => inUnitScope(scope, group), bySettled);
 
 const inUnitScope = (scope: UnitScope, { milestoneId, backlogId }: SettledTasks): boolean =>
   milestoneId === null ? scope.backlogIds.includes(backlogId) : scope.milestoneIds.includes(milestoneId);

@@ -9,6 +9,7 @@ import type { BacklogChange, ItemsChange, WatchChange } from '../../../live/chan
 import type { MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import { TaskFigures } from '../../../pipeline/backlog/task-figures';
 import { ReadinessService } from '../../../readiness/readiness.service';
+import { activeIds, wholeMilestoneFigures } from './kept-milestone-figures';
 import {
   applyChanges,
   estimatesOf,
@@ -117,8 +118,14 @@ export class BacklogFacts implements OnModuleDestroy {
   private async readWhole(
     returnsOf: readonly string[] = [],
   ): Promise<{ facts: HeldBacklogFacts; sentBack: ReadonlyMap<string, number> }> {
-    const [facts, figures] = await Promise.all([this.readAll(), this.unitReads.of(null, { settled: true, returnsOf })]);
-    this.kept = { ...facts, milestoneFigures: figures.milestones, settled: figures.settled };
+    const facts = await this.readAll();
+    const figures = await this.unitReads.of(null, {
+      settled: true,
+      returnsOf,
+      shapeOf: activeIds(facts.milestones),
+    });
+    const milestoneFigures = wholeMilestoneFigures(facts.milestones, facts.totals, figures.shapes);
+    this.kept = { ...facts, milestoneFigures, settled: figures.settled };
     return { facts: this.kept, sentBack: figures.sentBack };
   }
 

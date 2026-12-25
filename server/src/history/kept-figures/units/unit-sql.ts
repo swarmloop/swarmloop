@@ -57,23 +57,28 @@ export function medianSql(kind: 'task' | 'epic', expression: string, timed = fal
 
 /**
  * The common table expression `in_range`: the ids of the runs created or done at `:since` or later, and of the subtasks of
- * the top-level runs done then, each found by its own index. Without a range, every run, or with `scoped` the runs of
- * the milestones named `:...scopeMilestones` and their subtasks, found by the index on the milestone.
+ * the top-level runs done then, each found by its own index. Without a range, every run.
  */
-export function inRangeSql(ranged: boolean, scoped = false): string {
-  if (ranged) {
-    return `in_range AS (
+export function inRangeSql(ranged: boolean): string {
+  if (!ranged) return 'in_range AS (SELECT id FROM runs)';
+  return `in_range AS (
         SELECT id FROM runs WHERE created_at >= :since
         UNION SELECT id FROM runs WHERE done_at >= :since
         UNION SELECT child.id FROM runs child WHERE child.parent_run_id IN (SELECT id FROM runs WHERE done_at >= :since)
       )`;
-  }
-  if (scoped) {
-    return `in_range AS (
-        SELECT id FROM runs WHERE milestone_id IN (:...scopeMilestones)
-        UNION SELECT child.id FROM runs child
-          WHERE child.parent_run_id IN (SELECT id FROM runs WHERE milestone_id IN (:...scopeMilestones))
-      )`;
-  }
-  return 'in_range AS (SELECT id FROM runs)';
 }
+
+/**
+ * The shape of the runs of the milestones named `:...<param>`, one row for each: `epics`, the top-level runs with a
+ * subtask, and `subtasks`. Found from the runs of the milestones by their index, never over every run.
+ */
+export const shapeSql = (
+  param: string,
+): string => `SELECT milestone_id, CAST(SUM(epics) AS integer) AS epics, CAST(SUM(subtasks) AS integer) AS subtasks FROM (
+    SELECT top.milestone_id AS milestone_id,
+      COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM runs child WHERE child.parent_run_id = top.id)) AS epics, 0 AS subtasks
+    FROM runs top WHERE top.parent_run_id IS NULL AND top.milestone_id IN (:...${param}) GROUP BY top.milestone_id
+    UNION ALL
+    SELECT top.milestone_id, 0, COUNT(*) FROM runs top JOIN runs child ON child.parent_run_id = top.id
+    WHERE top.parent_run_id IS NULL AND top.milestone_id IN (:...${param}) GROUP BY top.milestone_id
+  ) counted GROUP BY milestone_id`;

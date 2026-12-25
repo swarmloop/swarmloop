@@ -588,9 +588,9 @@ describe('OverviewService', () => {
             expect(reads(sources, table)).toEqual([]);
           }
           expect(reads(sources, 'figure_quarters').length).toBeGreaterThan(0);
-          // No run's row comes back: the held backlog facts' count and the range's are one statement each.
+          // No run's row comes back, and the held backlog facts count no unit: only the range's units are counted, in one statement.
           expect(runRows(sources)).toEqual([]);
-          expect(counting(sources)).toHaveLength(2);
+          expect(counting(sources)).toHaveLength(1);
         }
         expect(after.statements).toBe(before.statements);
         expect(after.result.period.usd).toBe(before.result.period.usd);

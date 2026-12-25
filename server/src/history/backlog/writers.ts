@@ -15,6 +15,7 @@ import {
   MilestoneEntity,
   RequirementEntity,
 } from './backlog.entities';
+import { moveSettledCount } from '../kept-figures/units/settled-counts';
 import { messageWritersOn, type BacklogMessageRecord, type BacklogTurnRecord } from './rows/message-writers';
 import { touchBacklog } from './rows/change-times';
 import { saveRow } from './rows/save-row';
@@ -202,6 +203,7 @@ async function saveTaskRun(
     });
     writeRunState(run, { status: 'waiting', currentStep: 'requirements', reason: plannedReason(record.note), at });
     run = await manager.save(RunEntity, run);
+    await moveSettledCount(manager, null, run);
     await touchBacklog(manager, run.backlogId, run.updatedAt);
     await manager.insert(FlowEntity, {
       runId: run.id,
@@ -213,8 +215,10 @@ async function saveTaskRun(
     siblings.push(run);
   } else {
     const planned = isPlannedRun(stored);
+    const columns = taskColumns(record, refs);
+    await moveSettledCount(manager, stored, { ...stored, ...columns });
     await manager.update(RunEntity, stored.id, {
-      ...taskColumns(record, refs),
+      ...columns,
       ...plannedColumns(record, stored),
       ...(planned ? plannedWait(stored, record.note, at) : { taskNote: record.note }),
     });
@@ -267,6 +271,7 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
       return saveRow(manager, DecisionEntity, { ...record, id: record.id as number });
     },
     async deleteTask(id) {
+      await moveSettledCount(manager, await manager.findOneBy(RunEntity, { id }), null);
       await dependencies(manager).removeRun(id);
       await manager.delete(FlowEntity, { runId: id });
       await manager.delete(RunEntity, id);

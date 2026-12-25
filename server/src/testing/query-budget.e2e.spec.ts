@@ -28,6 +28,8 @@ interface Measure {
   scanned: string[];
   /** The indexes the plans read (large database only). */
   indexes: string[];
+  /** The rows the scans of each statement visit when it runs, by statement text. */
+  visited: Map<string, number>;
   /** Whether it counted the merged runs: a statement over the units. */
   countsUnits: boolean;
   /** Whether any statement counted the units over every run: the read with no range and no milestone named. */
@@ -67,7 +69,7 @@ async function tableCounts(source: DataSource): Promise<Map<string, number>> {
 async function measureAll(size: BudgetSize): Promise<Measured> {
   const app = await createTestApp({ fullApi: true });
   try {
-    const { calls } = await seedBudgetDatabase(app, size);
+    const { calls, scenario } = await seedBudgetDatabase(app, size);
     const source = app.app.get(DataSource);
     const measures = new Map<string, Measure>();
     const missing: string[] = [];
@@ -75,7 +77,7 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
     const measure = async (name: string, work: () => Promise<unknown>): Promise<void> => {
       await app.settled();
       const counted = await countQueries(app.app, work);
-      const planned = size === 'large' ? (await plannedStatements(app.app, work)).planned : [];
+      const planned = (await plannedStatements(app.app, work)).planned;
       const scans = planned.flatMap((one) => one.sequentialScans);
       const scanned = planned
         .filter((one) => one.sequentialScans.length > 0)
@@ -90,6 +92,7 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
         scans,
         scanned,
         indexes: planned.flatMap((one) => one.indexes),
+        visited: new Map(planned.map((one) => [one.text, one.visited])),
         countsUnits: counted.sources.some((text) => text.includes('unit_values')),
         readsEveryRun: counted.sources.some((text) => text.includes('in_range AS (SELECT id FROM runs)')),
       });
@@ -154,9 +157,24 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
     await facts.reread();
     await measure('held facts (a state change)', () => facts.apply(stateOnly, []));
     await measure('held facts (a run ended)', () => facts.apply(ended, []));
+    await measure('held facts (a whole read)', () => facts.reread());
     await measure('live overview (a run ended)', () =>
       push.refresh(view, [{ kind: 'run', key: RUNNING_RUN, columns: ['state', 'doneAt'] }], []),
     );
+
+    // A run that ends, and a run that is taken back, in an accepted milestone: the fixed reads of one in an active milestone.
+    const settled = [{ kind: 'run' as const, key: SETTLED_RUN, columns: ['state', 'doneAt'] }];
+    const taken = [
+      {
+        kind: 'removed' as const,
+        key: SETTLED_RUN,
+        scope: [{ milestoneId: scenario.acceptedMilestoneId, backlogId: scenario.backlogId }],
+      },
+    ];
+    await measure('held facts (a run ended in an accepted milestone)', () => facts.apply(settled, []));
+    await measure('held facts (a run taken back in an accepted milestone)', () => facts.apply(taken, []));
+    await measure('live overview (a run ended in an accepted milestone)', () => push.refresh(view, settled, []));
+    await measure('live overview (a run taken back in an accepted milestone)', () => push.refresh(view, taken, []));
 
     // A pass is counted when it looks at a database it has already worked through: what it found to do is done by the first ones.
     for (const name of passRegister.names()) {
@@ -183,6 +201,18 @@ const LISTED_ANSWERS: Record<string, string> = {
   'GET /stats (a week)': 'the answer is the table of the runs of the range, which the person sorts in the page',
 };
 
+/** The operations whose all-time reads must visit the same rows on both databases: `GET /overview`, `GET /backlog-figures`, the Overview push and the live backlog facts. */
+const ALL_TIME_READS = ['GET /overview', 'GET /backlog-figures', 'live figures', 'live overview', 'held facts'];
+
+/** The statements that read a range by design: what a person asks of a week is the runs of that week, which the seed does on one day. */
+const RANGE_READS = ['in_range AS', 'tops AS'];
+
+/** A merged task of the accepted milestone, which the large database holds many of. */
+const SETTLED_RUN = 'PROJ-1000';
+
+/** Whether the statement is one the rows-visited comparison leaves out: a read of a range. */
+const isExempt = (text: string): boolean => RANGE_READS.some((marker) => text.includes(marker));
+
 /** The measures of one live change laid over what is held. */
 const CHANGES = [
   'live overview',
@@ -192,6 +222,11 @@ const CHANGES = [
   'live overview (a run ended)',
   'held facts (a state change)',
   'held facts (a run ended)',
+  'held facts (a whole read)',
+  'held facts (a run ended in an accepted milestone)',
+  'held facts (a run taken back in an accepted milestone)',
+  'live overview (a run ended in an accepted milestone)',
+  'live overview (a run taken back in an accepted milestone)',
 ];
 
 describe('every operation has a budget that holds on a small and on a large database', () => {
@@ -233,7 +268,9 @@ describe('every operation has a budget that holds on a small and on a large data
       expect(measures.get('held facts (a state change)')?.countsUnits).toBe(false);
       expect(measures.get('live overview (all time, a run ended)')?.countsUnits).toBe(false);
       expect(measures.get('live overview (a run ended)')?.countsUnits).toBe(true);
-      expect(measures.get('held facts (a run ended)')?.countsUnits).toBe(true);
+      // The figures of a milestone and of all time are kept in their totals: a run ended, or a whole read, counts no unit.
+      expect(measures.get('held facts (a run ended)')?.countsUnits).toBe(false);
+      expect(measures.get('held facts (a whole read)')?.countsUnits).toBe(false);
       // A live change counts the runs of the milestones it moved, never every run; the first answer of a watch reads them whole.
       for (const name of CHANGES) expect([name, measures.get(name)?.readsEveryRun]).toEqual([name, false]);
     }
@@ -242,6 +279,43 @@ describe('every operation has a budget that holds on a small and on a large data
       expect.arrayContaining(['IDX_runs_done_at', 'IDX_runs_created_at']),
     );
     expect(indexes('GET /stats (a week)')).toContain('IDX_runs_created_at');
+    // The first start and the last merge of the settled tasks are one seek each, and no read goes by the runs of a state.
+    expect(indexes('held facts (a whole read)')).toEqual(
+      expect.arrayContaining(['IDX_runs_settled_created', 'IDX_runs_settled_done']),
+    );
+  });
+
+  it('visits no more rows on the large database than on the small one in the all-time reads of the Overview and the backlog facts', () => {
+    const more: string[] = [];
+    for (const [name, measure] of large.measures) {
+      if (name in LISTED_ANSWERS || !ALL_TIME_READS.some((read) => name.startsWith(read))) continue;
+      for (const [text, visited] of measure.visited) {
+        const before = small.measures.get(name)?.visited.get(text);
+        if (before === undefined || visited <= before) continue;
+        if (isExempt(text)) continue;
+        more.push(`${name}: ${before} -> ${visited}: ${text.slice(0, 160)}`);
+      }
+    }
+    expect(more).toEqual([]);
+  });
+
+  it('sends the same reads for a run that ends or is taken back in an accepted milestone as in an active one, on both databases', () => {
+    for (const { measures } of [small, large]) {
+      const statements = (name: string) => measures.get(name)?.statements;
+      const ended = statements('held facts (a run ended)');
+      expect(statements('held facts (a run ended in an accepted milestone)')).toBe(ended);
+      expect(statements('held facts (a run taken back in an accepted milestone)')).toBe(ended);
+      const pushed = statements('live overview (a run ended)');
+      expect(statements('live overview (a run ended in an accepted milestone)')).toBe(pushed);
+      expect(statements('live overview (a run taken back in an accepted milestone)')).toBe(pushed);
+    }
+    const total = (measured: Measured, name: string) =>
+      [...(measured.measures.get(name)?.visited ?? [])]
+        .filter(([text]) => !isExempt(text))
+        .reduce((sum, [, rows]) => sum + rows, 0);
+    for (const name of CHANGES.filter((one) => one.includes('accepted milestone'))) {
+      expect([name, total(large, name) <= total(small, name)]).toEqual([name, true]);
+    }
   });
 
   it('scans no table that grows with the history, on the large database', () => {

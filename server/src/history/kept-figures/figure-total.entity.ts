@@ -92,6 +92,49 @@ export class FigureTotalEntity {
   @Column({ name: 'epic_median_tasks', type: 'double precision', nullable: true })
   epicMedianTasks!: number | null;
 
+  /**
+   * What the units merged of a milestone come to, kept for `milestone:<id>` only and worked out again with the medians:
+   * the spend of its epics in micro-dollars, their times above 0 summed and counted, and its merged subtasks of epics
+   * by count, spend, time and timed.
+   */
+  @Column({ name: 'epic_micro', type: 'double precision', default: 0 })
+  epicMicro!: number;
+
+  @Column({ name: 'epic_ms', type: 'double precision', default: 0 })
+  epicMs!: number;
+
+  @Column({ name: 'epic_timed', type: 'double precision', default: 0 })
+  epicTimed!: number;
+
+  @Column({ name: 'subtask_count', type: 'double precision', default: 0 })
+  subtaskCount!: number;
+
+  @Column({ name: 'subtask_micro', type: 'double precision', default: 0 })
+  subtaskMicro!: number;
+
+  @Column({ name: 'subtask_ms', type: 'double precision', default: 0 })
+  subtaskMs!: number;
+
+  @Column({ name: 'subtask_timed', type: 'double precision', default: 0 })
+  subtaskTimed!: number;
+
+  /** The epics and the subtasks among the runs of a milestone, as they were when its units were last worked out. */
+  @Column({ name: 'shape_epics', type: 'double precision', default: 0 })
+  shapeEpics!: number;
+
+  @Column({ name: 'shape_subtasks', type: 'double precision', default: 0 })
+  shapeSubtasks!: number;
+
+  /**
+   * The backlog tasks that are settled, merged or skipped, kept for `milestone:<id>` (the tasks of that milestone) and
+   * `items:<backlogId>` (the tasks of the backlog in no milestone) only, by the one writer that moves a task's status.
+   */
+  @Column({ name: 'settled_merged', type: 'integer', default: 0 })
+  settledMerged!: number;
+
+  @Column({ name: 'settled_skipped', type: 'integer', default: 0 })
+  settledSkipped!: number;
+
   /** The returns of the scope's runs by loop counter. */
   @Column({ type: 'jsonb', default: () => `'{}'` })
   returns!: Record<string, number>;

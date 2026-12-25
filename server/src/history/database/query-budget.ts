@@ -15,6 +15,8 @@ const PASS_PER_CHANGE = 2;
  * is more kinds than the 15 of another pass.
  */
 const BACKLOG_PASS_BUDGET = 25;
+/** The most a backlog planner turn sends, which runs in an operation of its own and is not counted to the pass or request that woke it. */
+const PLANNER_TURN_BUDGET = 60;
 /** The most a step sends of its own, besides the status changes and visit ends inside it. */
 const STEP_BUDGET = 15;
 /** A statement text sent this many times with different values is one query for each item of a list. */
@@ -69,7 +71,7 @@ export function budgetOf(report: Pick<OperationReport, 'kind' | 'name' | 'change
     case 'visit end':
       return STATUS_CHANGE_BUDGET;
     case 'planner turn':
-      return null;
+      return PLANNER_TURN_BUDGET;
     case 'pass':
       return passBudgetOf(report.name) + PASS_PER_CHANGE * report.changed.length;
     case 'step':

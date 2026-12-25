@@ -136,7 +136,8 @@ describe('BacklogFacts', () => {
       expect(read.milestoneFigures).toEqual([
         expect.objectContaining({ milestoneId, shape: { epics: 1, subtasks: 1 } }),
       ]);
-      expect(read.milestoneFigures).toEqual((await app.get(UnitReads).of(null, { settled: true })).milestones);
+      // What the database counts over a range that holds every run is what the totals and the shape hold.
+      expect(read.milestoneFigures).toEqual((await app.get(UnitReads).of('1970-01-01T00:00:00.000Z')).milestones);
     }));
 
   it('reads a whole read when apply has nothing held', () =>
@@ -203,7 +204,8 @@ describe('BacklogFacts over one queue', () => {
     const shop = { id: 1, name: 'shop', repositories: [], changedAt: '2026-11-10T08:00:00.000Z' };
     const backlogs = {
       listBacklogs: async () => [shop],
-      allMilestones: async () => [],
+      allMilestones: async () =>
+        database.milestones.map((id) => ({ id, backlogId: 1, number: id, title: 'm', goal: '', status: 'active' })),
       latestMainEvents: async () => [],
       lastMerges: async () => [],
       // The change of a backlog's own record reads it here, where the spec holds an apply.
@@ -215,19 +217,9 @@ describe('BacklogFacts over one queue', () => {
     const reads = { taskRows: async () => [] } as unknown as BacklogSummaryReads;
     const figures = { timeLeftOf: () => new Map() } as unknown as ConstructorParameters<typeof BacklogFacts>[2];
     const readiness = { report: async () => ({ items: [], changedAt: null }) } as unknown as ReadinessService;
-    const none = { count: 0, micro: 0, ms: 0, timed: 0, inside: 0 };
-    const unitReads = {
-      of: async () => ({
-        milestones: database.milestones.map((milestoneId) => ({
-          milestoneId,
-          epics: none,
-          subtasks: none,
-          shape: { epics: 0, subtasks: 0 },
-        })),
-        settled: [],
-      }),
-    } as unknown as UnitReads;
-    return new BacklogFacts(backlogs, reads, figures, readiness, {} as unknown as FigureReads, unitReads);
+    const unitReads = { of: async () => ({ milestones: [], settled: [], sentBack: new Map(), shapes: new Map() }) };
+    const figureReads = { totals: async () => [] } as unknown as FigureReads;
+    return new BacklogFacts(backlogs, reads, figures, readiness, figureReads, unitReads as unknown as UnitReads);
   }
 
   it('follows an apply that is running with a whole read that ends meanwhile, so the read is not overwritten', async () => {

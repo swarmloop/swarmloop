@@ -18,8 +18,14 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   On the large database every SELECT is planned, and no table that grows is scanned: such a scan gets an index in a migration.
   The answers that list what the person opened (the table of the runs of a range, a backlog page, the finished runs) may read more rows on the large database, and the spec names each with its reason.
   A read of a range is planned with `IDX_runs_done_at` and `IDX_runs_created_at`, and neither a page, a live change nor a pass works the merged runs of all time out again: the medians of a range are worked out by the database, and a live change reads them again only when a run that counts in the range ended or was taken back.
-  The one statement that works the all-time medians out at a merge or a takeback is named in the exceptions of `query-budget.ts` with that reason.
-  The seed runs `ANALYZE` at its end, so the plans the spec reads are the plans of a database that has run for a while.
+  The statements that work the all-time medians and the units of a milestone out at a merge or a takeback are one operation, named in the exceptions of `query-budget.ts` with that reason.
+  The whole read of the backlog facts counts no unit and reads the first start and the last merge of the settled tasks by `IDX_runs_settled_created` and `IDX_runs_settled_done`, one seek each, and the spec asserts both.
+  On both databases the plan of each SELECT is also run, and the rows its scans visit, those they give and those their filter drops, are compared: `GET /overview`, `GET /backlog-figures`, the Overview push and the live backlog facts visit no more on the large database than on the small one.
+  The large database holds the same active milestones as the small one and adds accepted milestones with many merged and many skipped tasks, so a read that goes over them shows.
+  The reads of a range, which find the runs of that range by design, are left out of that comparison.
+  The counts of the settled tasks are kept, so the Backlog page and the Overview read the same rows on both databases.
+  A run that ends and a run that is taken back in an accepted milestone send the same statements as in an active one, and visit no more rows on the large database.
+  The seed runs `VACUUM (ANALYZE)` at its end, as the server's database does on its own, so the plans the spec reads are the plans of a database that has run for a while.
   A second case stops a waiting run with a Backlog page, a run page and the Overview open, and counts the one status change it ends.
   The status change and everything it causes outside the answers of the open pages send at most 20 statements, and each page's answer stays within its own live budget, with no finding.
   The whole count is the same on both databases.
