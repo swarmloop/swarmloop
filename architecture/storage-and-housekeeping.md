@@ -40,6 +40,13 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A planner turn runs in a `planner turn` operation of its own: what it sends is left out of the pass or request that woke it, and it has a budget of 60, judged with the two repeat rules like every other operation.
   The one budget is `history/database/query-budget.ts`: a read request at most 8 queries, the run page and the Overview at most 15, a live answer 8 and the answers of `step`, `runs` and the Overview 15, a status change and a visit end 20, a step 15, and a pass 15 plus 2 for each run or repository it changed.
   The backlog pass has a number of its own, 25 plus the same 2 for each change: it reads each kind of fact once, and with every case active (a green main, waiting runs with held questions, epics on a main move, runs woken from the main wait) that is more kinds than 15.
+  It adds 8 for each repository the checks report pass looks at and 30 for each report it sends.
+  The checks report pass notes each repository it looks at and each report it sends with the note a changed run uses (`note` in `core/runtime/operation.ts`), so the report of the pass carries those counts beside the changed ones.
+  A number of its own sits in `OWN_BUDGETS` with its reason, and every other operation keeps its number.
+  A number in the budget file is a signal that an operation grew, not a requirement.
+  A change that needs more queries while every strict rule holds raises its operation's number in the same change, with a reason that names what the added queries read and why a query already sent does not hold it, and the new number is the count measured.
+  Raising a number this way is not a loosened assertion and needs no question to a person or a planner.
+  The strict rules never move: no query twice with the same values, none once for each item, the same count and rows on a small and a large database, no full read of a growing table, and no read over every run.
   A request that is not a GET has no count limit.
   In every operation no statement is sent twice with the same values, and no statement text is sent 3 or more times with different values, which is one query for each item of a list; the statements of a transaction's own control are left out of these two rules.
   `judge` gives the findings of an operation's report.

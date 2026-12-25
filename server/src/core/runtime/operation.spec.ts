@@ -1,6 +1,7 @@
 import {
   currentOperations,
   inOperation,
+  note,
   noteChanged,
   onOperationEnd,
   recordStatement,
@@ -72,17 +73,29 @@ describe('operation context', () => {
     expect(reports[0].statements).toEqual([]);
   });
 
-  it('lists a changed id once in every open operation, and notes nothing outside one', async () => {
+  it('lists a changed, looked or reported id once in every open operation, and notes nothing outside one', async () => {
     noteChanged('outside');
+    note('looked', 'outside');
+    note('reported', 'outside');
     await inOperation({ kind: 'pass', name: 'outer' }, async () => {
       noteChanged('run-a');
       await inOperation({ kind: 'status change', name: 'status change' }, async () => {
         noteChanged('run-b');
         noteChanged('run-b');
+        note('looked', '1 web');
+        note('looked', '1 web');
+        note('reported', 'checks-report:web:runs:r5');
+        note('reported', 'checks-report:web:runs:r5');
       });
     });
-    expect(reports.find((report) => report.name === 'status change')?.changed).toEqual(['run-b']);
-    expect(reports.find((report) => report.name === 'outer')?.changed).toEqual(['run-a', 'run-b']);
+    const inner = reports.find((report) => report.name === 'status change');
+    const outer = reports.find((report) => report.name === 'outer');
+    expect(inner).toMatchObject({ changed: ['run-b'], looked: ['1 web'], reported: ['checks-report:web:runs:r5'] });
+    expect(outer).toMatchObject({
+      changed: ['run-a', 'run-b'],
+      looked: ['1 web'],
+      reported: ['checks-report:web:runs:r5'],
+    });
   });
 
   it('reports the name an operation was given later', async () => {

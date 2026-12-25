@@ -1,5 +1,5 @@
 import type { OperationKind, OperationReport, StatementRecord } from '../../core/runtime/operation';
-import { budgetOf, judge, KEPT_MEDIANS_OPERATION, QUERY_BUDGET_EXCEPTIONS } from './query-budget';
+import { budgetOf, judge, KEPT_MEDIANS_OPERATION, OWN_BUDGETS, QUERY_BUDGET_EXCEPTIONS } from './query-budget';
 
 function sent(text: string, valuesKey = 'v', judgedApart = false): StatementRecord {
   return { text, valuesKey, rows: 1, judgedApart };
@@ -9,8 +9,15 @@ function distinct(count: number, text = 'SELECT 1'): StatementRecord[] {
   return Array.from({ length: count }, (_, index) => sent(`${text} /* ${index} */`));
 }
 
-function report(kind: OperationKind, name: string, statements: StatementRecord[], changed: string[] = []) {
-  return { kind, name, statements, changed } satisfies OperationReport;
+function report(
+  kind: OperationKind,
+  name: string,
+  statements: StatementRecord[],
+  changed: string[] = [],
+  looked: string[] = [],
+  reported: string[] = [],
+) {
+  return { kind, name, statements, changed, looked, reported } satisfies OperationReport;
 }
 
 describe('budgetOf', () => {
@@ -49,6 +56,28 @@ describe('budgetOf', () => {
   it('gives the backlog pass 25 and 2 more for each run or repository it changed', () => {
     expect(budgetOf(report('pass', 'backlog pass', []))).toBe(25);
     expect(budgetOf(report('pass', 'backlog pass', [], ['a', 'b', 'c']))).toBe(31);
+  });
+
+  it('gives the backlog pass 8 more for each repository looked at and 30 for each report sent', () => {
+    expect(budgetOf(report('pass', 'backlog pass', [], [], ['1 web']))).toBe(33);
+    expect(budgetOf(report('pass', 'backlog pass', [], [], [], ['checks-report:web:runs:r5']))).toBe(55);
+    expect(budgetOf(report('pass', 'backlog pass', [], ['a'], ['1 web', '1 api'], ['checks-report:web:runs:r5']))).toBe(
+      73,
+    );
+  });
+
+  it('holds the number of its own for the backlog pass only', () => {
+    expect(budgetOf(report('pass', 'reconciler pass', [], ['a'], ['1 web', '1 api'], ['key']))).toBe(17);
+    expect(budgetOf(report('status change', 'backlog pass', [], [], ['1 web'], ['key']))).toBe(20);
+  });
+});
+
+describe('OWN_BUDGETS', () => {
+  it('names the operation of every entry and gives each a reason', () => {
+    for (const entry of OWN_BUDGETS) {
+      expect(entry.name).not.toBe('');
+      expect(entry.reason.trim()).not.toBe('');
+    }
   });
 });
 
@@ -101,6 +130,23 @@ describe('judge', () => {
     expect(judge(report('pass', 'backlog pass', distinct(25)))).toEqual([]);
     expect(judge(report('pass', 'backlog pass', distinct(26)))).toEqual([
       { rule: 'over budget', count: 26, limit: 25 },
+    ]);
+  });
+
+  it('finds the backlog pass over its raised number and not at it', () => {
+    const raised = (statements: StatementRecord[]) =>
+      report('pass', 'backlog pass', statements, ['a'], ['1 web', '1 api'], ['key']);
+    expect(judge(raised(distinct(73)))).toEqual([]);
+    expect(judge(raised(distinct(74)))).toEqual([{ rule: 'over budget', count: 74, limit: 73 }]);
+  });
+
+  it('judges the backlog pass within its raised number by the repeat rules still', () => {
+    const text = 'SELECT * FROM runs WHERE id = $1';
+    const raised = (statements: StatementRecord[]) =>
+      report('pass', 'backlog pass', statements, [], ['1 web'], ['key']);
+    expect(judge(raised([sent(text, 'a'), sent(text, 'a')]))).toEqual([{ rule: 'same query twice', text, count: 2 }]);
+    expect(judge(raised([sent(text, 'a'), sent(text, 'b'), sent(text, 'c')]))).toEqual([
+      { rule: 'one query per item', text, count: 3 },
     ]);
   });
 

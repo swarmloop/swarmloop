@@ -1,3 +1,4 @@
+import type { INestApplicationContext } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
@@ -19,7 +20,12 @@ export const MERGED_OUTCOME = JSON.stringify({ merged: { web: { sha: 'abc', by: 
  * Saves a run of the repository folder 'web' that is done at the time, as the merge watch leaves it, and written then.
  * A run with a `done_at` is on the list of runs the checks report pass has not looked at, as the write that sets it puts it.
  */
-export async function seedDoneRun(app: TestingModule, key: string, doneAt: string, extra: Partial<RunEntity> = {}) {
+export async function seedDoneRun(
+  app: INestApplicationContext,
+  key: string,
+  doneAt: string,
+  extra: Partial<RunEntity> = {},
+) {
   const data = app.get(DataSource);
   const run = await data.getRepository(RunEntity).save({
     key,
@@ -43,7 +49,7 @@ export async function seedDoneRun(app: TestingModule, key: string, doneAt: strin
 }
 
 /** Writes the run's delivery list: one line `<repository> <state>` for each repository it publishes or reads. */
-export function seedDelivery(app: TestingModule, run: RunEntity, lines: string[]) {
+export function seedDelivery(app: INestApplicationContext, run: RunEntity, lines: string[]) {
   return app.get(DocumentRepository).putDocument(run, 'delivery', `${lines.join('\n')}\n`);
 }
 
@@ -70,7 +76,12 @@ export function seedSample(source: string, cpuPercent: number): VisitDraft['samp
 }
 
 /** Saves one finished command of a checks attempt: it ran for 60 s after it waited 30 s for a place. */
-export function seedCheck(app: TestingModule, run: RunEntity, attemptId: string, extra: Partial<CheckCommandEntity>) {
+export function seedCheck(
+  app: INestApplicationContext,
+  run: RunEntity,
+  attemptId: string,
+  extra: Partial<CheckCommandEntity>,
+) {
   return app
     .get(DataSource)
     .getRepository(CheckCommandEntity)

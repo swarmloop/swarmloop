@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../../../core/clock';
+import { note } from '../../../core/runtime/operation';
 import { median } from '../../../eta/median';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
@@ -24,8 +25,6 @@ const REPORT_EVERY_FEW = 5;
 const REPORT_EVERY_MANY = 20;
 /** The finished runs one look reads: a full window, and as many before it to tell which step the count is at. */
 const HELD_RUNS = 2 * REPORT_EVERY_MANY;
-/** The finished runs read at a time while the ones that publish the repository are looked for. */
-const RUN_PAGE = HELD_RUNS;
 
 type StoredReport = Awaited<ReturnType<ChecksReportRepository['latestBefore']>>;
 
@@ -38,6 +37,20 @@ interface Looked {
   repository: string;
   runKey: string;
   doneAt: string;
+}
+
+/** The delivery lists of runs by run id, as `storedDeliveries` reads them: null is a run made before the list existed. */
+type Deliveries = Awaited<ReturnType<typeof storedDeliveries>>;
+
+/** The newest run of each pair. */
+function newestPerPair(runs: Looked[]): Looked[] {
+  const newest = new Map<string, Looked>();
+  for (const run of runs) {
+    const key = `${run.backlogId}\n${run.repository}`;
+    const held = newest.get(key);
+    if (!held || held.doneAt < run.doneAt) newest.set(key, run);
+  }
+  return [...newest.values()];
 }
 
 /** The figures a pair's baseline already keeps: the ones a pass that sends nothing and computes nothing leaves as they are. */
@@ -69,6 +82,8 @@ function countedSince(runs: FinishedReportRun[], reportedAt: string | undefined,
  * task is not settled get nothing. A run that finishes is put on a list in the write that records its end; the pass
  * looks only at the pairs with a run on that list that publishes the repository, which `newlyFinished` finds for every
  * backlog at once, saves the newest run it looked at, and takes what it handled off the list.
+ * A look reads the pair's newest 100 finished runs and holds the newest 40 of them that publish the repository, so a
+ * repository with fewer publishing runs among them gets a report over those it found, which says how many it covers.
  */
 @Injectable()
 export class ChecksReportPass {
@@ -90,54 +105,49 @@ export class ChecksReportPass {
       );
     const pending = await this.inputs.newlyFinished(pairs);
     if (pending.length === 0) return;
-    for (const pair of await this.publishedPairs(pending)) {
-      await this.look(pair);
+    const { looked, lists } = await this.publishedPairs(pending);
+    for (const pair of looked) {
+      await this.look(pair, lists);
     }
     // After every pair is saved: a pass that failed on a pair leaves the list as it was, so the next one sees it again.
     await this.baselines.dropPending([...new Set(pending.map((run) => run.runId))]);
   }
 
-  /** The pairs with a pending run that publishes the repository, each with its newest such run. A run of no pair is no pair. */
-  private async publishedPairs(pending: PendingRun[]): Promise<Looked[]> {
+  /**
+   * The pairs with a pending run that publishes the repository, each with its newest such run, and the delivery lists
+   * read for them. A run of no pair is no pair.
+   */
+  private async publishedPairs(pending: PendingRun[]): Promise<{ looked: Looked[]; lists: Deliveries }> {
     const matched = pending.flatMap(({ backlogId, repository, ...run }) =>
       backlogId === null || repository === null ? [] : [{ ...run, backlogId, repository }],
     );
     const lists = await storedDeliveries(this.documents, [...new Set(matched.map((run) => run.runId))]);
-    const newest = new Map<string, Looked>();
-    for (const { runId, ...run } of matched) {
-      if (!publishesRepository(lists.get(runId) ?? null, run.repository)) continue;
-      const key = `${run.backlogId}\n${run.repository}`;
-      const held = newest.get(key);
-      if (!held || held.doneAt < run.doneAt) newest.set(key, run);
-    }
-    return [...newest.values()];
+    const published = matched.filter((run) => publishesRepository(lists.get(run.runId) ?? null, run.repository));
+    return { looked: newestPerPair(published), lists };
   }
 
-  /** The newest finished runs of the repository that publish it, up to `want`, read a page at a time. */
-  private async publishedRuns(backlogId: number, repository: string, want: number): Promise<FinishedReportRun[]> {
-    const found: FinishedReportRun[] = [];
-    for (let offset = 0; found.length < want; offset += RUN_PAGE) {
-      const page = await this.inputs.finishedRuns(backlogId, repository, RUN_PAGE, offset);
-      const lists = await storedDeliveries(
-        this.documents,
-        page.map((run) => run.id),
-      );
-      found.push(...page.filter((run) => publishesRepository(lists.get(run.id) ?? null, repository)));
-      if (page.length < RUN_PAGE) break;
-    }
-    return found.slice(0, want);
+  /**
+   * The newest runs of the repository that publish it, up to HELD_RUNS, among the pair's newest finished runs: one read
+   * of those, and one of the delivery lists `held` does not have, however many finished runs the pair has.
+   */
+  private async publishedRuns(backlogId: number, repository: string, held: Deliveries): Promise<FinishedReportRun[]> {
+    const finished = await this.inputs.finishedRuns(backlogId, repository);
+    const missing = finished.filter((run) => !held.has(run.id)).map((run) => run.id);
+    const lists = new Map([...held, ...(await storedDeliveries(this.documents, missing))]);
+    return finished.filter((run) => publishesRepository(lists.get(run.id) ?? null, repository)).slice(0, HELD_RUNS);
   }
 
   /**
    * Looks at a pair once, and saves the newest run it looked at after every trigger and its event. A pair whose event
    * failed keeps its old run key, so the next pass looks at it again.
    */
-  private async look({ backlogId, repository, runKey }: Looked): Promise<void> {
+  private async look({ backlogId, repository, runKey }: Looked, held: Deliveries): Promise<void> {
+    note('looked', `${backlogId} ${repository}`);
     const now = this.clock.iso();
     const baseline = await this.baselines.read(backlogId, repository);
     const figures = (await this.inputs.tuningOpen(backlogId, repository))
       ? keptFigures(baseline)
-      : await this.report(backlogId, repository, baseline, now);
+      : await this.report(backlogId, repository, baseline, now, held);
     await this.baselines.save({ backlogId, repository, ...figures, lastRunKey: runKey, updatedAt: now });
   }
 
@@ -147,8 +157,9 @@ export class ChecksReportPass {
     repository: string,
     baseline: ChecksBaselineEntity | null,
     now: string,
+    deliveries: Deliveries,
   ): Promise<Figures> {
-    const runs = await this.publishedRuns(backlogId, repository, HELD_RUNS);
+    const runs = await this.publishedRuns(backlogId, repository, deliveries);
     if (runs.length < REPORT_EVERY_FEW) return keptFigures(baseline);
     const last = await this.reports.latestBefore(backlogId, repository, now);
     await this.recordMissing(backlogId, repository, last);
@@ -199,6 +210,7 @@ export class ChecksReportPass {
   }
 
   private async send(backlogId: number, repository: string, key: string, held: HeldFigures): Promise<void> {
+    note('reported', key);
     await this.builder.build(backlogId, repository, key, held);
     await this.backlogs.recordEvent(backlogId, key, 'checks-report', { repository, report: key });
   }

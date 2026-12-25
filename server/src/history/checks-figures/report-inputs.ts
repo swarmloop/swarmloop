@@ -112,6 +112,12 @@ function backlogRunSql(backlogExpr: string): string {
 }
 
 /**
+ * The finished runs of a pair one look reads, whatever the history holds: the report covers the runs among them that
+ * publish the repository, and says how many it covers.
+ */
+const FINISHED_WINDOW = 100;
+
+/**
  * The SQL condition on `runs` that holds for a finished run of the repository for the backlog: done, one of the
  * backlog's own runs, with check or CI rows of it. Whether the run publishes the repository is the delivery list's to
  * say, and the caller reads it with the one rule for it.
@@ -128,17 +134,18 @@ export class ChecksReportInputs {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
   /**
-   * The done runs of the backlog that have check or CI rows of the repository, newest first, from the `offset`th.
-   * Which of them publish the repository is the delivery list's to say, and the caller keeps those.
+   * The newest FINISHED_WINDOW done runs of the backlog that have check or CI rows of the repository, newest first, in one
+   * query, however many older ones there are. Which of them publish the repository is the delivery list's to say, and the
+   * caller keeps those.
    */
-  finishedRuns(backlogId: number, repository: string, limit: number, offset = 0): Promise<FinishedReportRun[]> {
+  finishedRuns(backlogId: number, repository: string): Promise<FinishedReportRun[]> {
     return rows<FinishedReportRun>(
       this.dataSource,
       `SELECT id, key, done_at AS "doneAt", checks_ms AS "checksMs", ci_ms AS "ciMs" FROM runs
        WHERE ${finishedRunSql(':backlogId', ':repository')}
        ORDER BY done_at DESC, id DESC
-       LIMIT :limit OFFSET :offset`,
-      { backlogId, repository, limit, offset },
+       LIMIT :limit`,
+      { backlogId, repository, limit: FINISHED_WINDOW },
     );
   }
 
