@@ -8,7 +8,6 @@ import type {
   EffortLaunch,
   EgressCredential,
   HomeFile,
-  PromptCache,
   RuntimeKeys,
   RuntimeName,
 } from './agent-runtime';
@@ -25,6 +24,8 @@ export abstract class AbstractAgentRuntime implements AgentRuntime {
   abstract readonly hasHelpers: boolean;
   abstract readonly readsPaidUse: boolean;
   abstract readonly priceSource: string;
+  abstract readonly contextSource: string | null;
+  abstract readonly cacheMinutes: number | null;
 
   get component(): `agent-${RuntimeName}` {
     return `agent-${this.name}`;
@@ -84,10 +85,6 @@ export abstract class AbstractAgentRuntime implements AgentRuntime {
 
   abstract credential(keys: RuntimeKeys): { name: string; value: string };
   abstract secrets(keys: RuntimeKeys): string[];
-
-  abstract promptCache(model: string): PromptCache | null;
-
-  abstract contextTokens(model: string): number | null;
 
   abstract ownRuleFiles(): readonly string[];
 

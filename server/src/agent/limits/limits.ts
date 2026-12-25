@@ -154,6 +154,11 @@ export function priceTokens(
 }
 
 export function findPrice(model: string, table: Record<string, ModelPrice>): ModelPrice | null {
+  return findModelEntry(model, table);
+}
+
+/** The entry of a table keyed by a vendor page's model slugs: the exact key, else the same canonical name, shortest slug first. */
+export function findModelEntry<T>(model: string, table: Record<string, T>): T | null {
   if (table[model]) {
     return table[model];
   }
@@ -167,7 +172,7 @@ export function findPrice(model: string, table: Record<string, ModelPrice>): Mod
   return hits[0]?.[1] ?? null;
 }
 
-export function canonical(value: string): string {
+function canonical(value: string): string {
   return value
     .trim()
     .toLowerCase()

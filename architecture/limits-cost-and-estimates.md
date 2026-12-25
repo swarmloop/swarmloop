@@ -27,8 +27,8 @@ A local hour or day of a viewer is the quarter rows whose UTC start falls in it,
 `FigureReads` (`server/src/history/kept-figures/figure-reads.ts`) is the one door for these reads.
 A migration filled these rows once from the rows stored before it.
 A run's removal takes back, in the transaction that deletes its rows, what its rows added to these figures: its calls, visits, returns, people's messages and outcome, and its place in its parent's totals and outcome, so that a removed run is in no figure.
-A call's cost prices every token: uncached input, cache reads, and cache writes at the rate of the cache they went to (the request's 5-minute and 1-hour split, else the runtime's declared cache).
-A rate the price page lacks comes from the runtime's declared cache and is never 0.
+A call's cost prices every token: uncached input, cache reads, and cache writes at the rate of the cache they went to (the request's 5-minute and 1-hour split, else the column of the cache lifetime the runtime declares).
+A rate the price page lacks is priced at the input rate and is never 0.
 The estimate of time left comes from the history of finished runs of the same kind: for each step and kind the table keeps the sorted samples of the working time the newest 50 finished runs spent from their first entry into the step to their end, where a run that merges through a queue ends at its merge (a subtask into its epic, a backlog task into main that no person gave the OK for, so its turn in the queue and the wait for a green main count) and any other run, a backlog task with a person's OK included, at its last finished step, with the waits for a person or a next try left out.
 A run's time left is what the earlier runs still needed once they had spent as long in the step as this run has since its first entry into it, measured the same way: the median of each longer sample minus that time.
 A run that has just entered a step gets the median of the step; a run that has stayed past every sample has no time to show, and its estimate says it takes longer than usual, never a minimum time.

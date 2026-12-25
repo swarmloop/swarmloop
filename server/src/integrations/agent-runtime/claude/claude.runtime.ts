@@ -8,7 +8,6 @@ import type {
   EffortLaunch,
   EgressCredential,
   HomeFile,
-  PromptCache,
   RuntimeKeys,
 } from '../agent-runtime';
 import { ClaudeConnection } from './connection';
@@ -69,7 +68,7 @@ export function claudeDisallowedTools(tools: AgentTools): string {
 }
 
 /**
- * Claude Code 2.1.319 (`claude --help`: `--agents <json>`; https://code.claude.com/docs/en/sub-agents). The subagent tool is
+ * Claude Code takes `--agents <json>` (`claude --help`; https://code.claude.com/docs/en/sub-agents). The subagent tool is
  * `Agent`, with `Task` as its old name; a deny rule `Agent(<type>)` denies one subagent type. A definition sets `model`,
  * `effort` and `tools`. These built-in types are denied, so only the helper's own reader runs.
  */
@@ -97,20 +96,6 @@ function helperAgents(helper: AgentHelper): string {
   return JSON.stringify({ reader });
 }
 
-/** The 1-hour cache Claude Code writes, with its prices in USD per million tokens, for the models Claude is known for. These are the price fallback when the price page lacks a rate, and the cache that writes are priced at; https://platform.claude.com/docs/en/build-with-claude/prompt-caching */
-const CLAUDE_PROMPT_CACHES: ReadonlyMap<string, PromptCache> = new Map([
-  ['claude-opus-5-5', { ttlMinutes: 60, cacheReadPerMillion: 0.2, cacheWritePerMillion: 8 }],
-  ['claude-sonnet-5-5', { ttlMinutes: 60, cacheReadPerMillion: 0.1, cacheWritePerMillion: 4 }],
-  ['claude-haiku-5-5', { ttlMinutes: 60, cacheReadPerMillion: 0.01, cacheWritePerMillion: 0.2 }],
-]);
-
-/** The context window in tokens of the models Claude is known for; https://platform.claude.com/docs/en/about-claude/models */
-const CLAUDE_CONTEXT_TOKENS: ReadonlyMap<string, number> = new Map([
-  ['claude-opus-5-5', 1_000_000],
-  ['claude-sonnet-5-5', 1_000_000],
-  ['claude-haiku-5-5', 1_000_000],
-]);
-
 /**
  * A line that Claude Code adds to a description: `Generated with [Claude Code](<url>)` or `Generated with Claude Code`,
  * with or without the robot sign in front. The line break that ends it goes with it; at the end of the text, the one
@@ -128,6 +113,9 @@ export class ClaudeRuntime extends AbstractAgentRuntime {
   readonly hasHelpers = true;
   readonly readsPaidUse = true;
   readonly priceSource = 'https://platform.claude.com/docs/en/about-claude/pricing.md';
+  readonly contextSource = 'https://platform.claude.com/docs/en/models/overview.md';
+  /** Claude Code writes the 1-hour cache for every model. */
+  readonly cacheMinutes = 60;
   readonly apiHosts = ['api.anthropic.com'];
   readonly connection = new ClaudeConnection();
   readonly credentialNames = ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'];
@@ -193,15 +181,7 @@ export class ClaudeRuntime extends AbstractAgentRuntime {
     };
   }
 
-  promptCache(model: string): PromptCache | null {
-    return CLAUDE_PROMPT_CACHES.get(model) ?? null;
-  }
-
-  contextTokens(model: string): number | null {
-    return CLAUDE_CONTEXT_TOKENS.get(model) ?? null;
-  }
-
-  // Claude Code 2.1.319 loads CLAUDE.md only: https://code.claude.com/docs/en/memory
+  // Claude Code loads CLAUDE.md only: https://code.claude.com/docs/en/memory
   ownRuleFiles(): readonly string[] {
     return ['CLAUDE.md'];
   }
