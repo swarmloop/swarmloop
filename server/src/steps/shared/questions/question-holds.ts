@@ -77,7 +77,7 @@ export class QuestionHolds {
     return new Map(
       runs.map((run) => {
         const documents = found.filter((document) => document.runId === run.id);
-        const items = markHolders(openItems(run, documents, []), documents, true);
+        const items = markHolders(openItems(run, documents, []), documents, true, isSubtask(run));
         return [run.id, items.filter((item) => item.holder === 'planner')];
       }),
     );

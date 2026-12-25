@@ -68,7 +68,7 @@ import { MainWaitWake } from './wait-wake';
 import { RedMainWait } from './red-main-wait';
 import type { MainHeld } from './held';
 import type { RunRebase } from '../../../steps/run-rebase';
-import { takesMain, takesMainOf } from '../../../steps/shared/epics/epic-between-passes';
+import { takesMainOf } from '../../../steps/shared/epics/epic-between-passes';
 import type { RunEntity } from '../../../history/entities';
 import { EpicFiles } from '../scheduling/epic-files';
 import { OneActiveMilestone } from '../scheduling/one-active-milestone';
@@ -277,7 +277,6 @@ export async function backlogHarness(parallel = 3) {
   const epics = { held: new Set<string>() };
   const rebases = new MainRebaseSend(commands, commandRows, events, db.clock);
   const rebaser = {
-    takesMain: (epic: RunEntity) => takesMain(documents, runs, epic),
     takesMainOf: (epics: RunEntity[]) => takesMainOf(documents, runs, epics),
   } as unknown as RunRebase;
   const blockedParts = new BlockedParts(

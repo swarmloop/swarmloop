@@ -129,11 +129,7 @@ export class MainWaitWake {
       if (isEpic(entry.seen) || !(await this.quiet(entry, pass))) candidates.push(entry);
     }
     if (candidates.length === 0) return [];
-    const rows = new Map(
-      (await this.runs.listByKeys(candidates.map(({ seen }) => seen.key))).map((row) => [row.key, row]),
-    );
-    const epics = candidates.flatMap(({ seen }) => (isEpic(seen) ? (rows.get(seen.key) ?? []) : []));
-    const taken = await this.rebaser.takesMainOf(epics);
+    const { rows, taken } = await this.rowsOf(candidates, pass.state);
     const woken: Woken[] = [];
     for (const entry of candidates) {
       const run = rows.get(entry.seen.key);
@@ -141,6 +137,29 @@ export class MainWaitWake {
       if (run && left) woken.push({ ...entry, run });
     }
     return woken;
+  }
+
+  /**
+   * The rows of the runs to look at, and the keys of the epics the main move takes. An epic that the epic main move of
+   * this state read is not read again: its row and answer come from the state. The others are one read each.
+   */
+  private async rowsOf(candidates: Waiting[], state: PassState) {
+    const rows = new Map<string, RunEntity>();
+    const taken = new Set<string>();
+    const unread: string[] = [];
+    for (const { seen } of candidates) {
+      const kept = state.keptEpic(seen.key);
+      if (!kept) unread.push(seen.key);
+      else {
+        rows.set(seen.key, kept.row);
+        if (kept.taken) taken.add(seen.key);
+      }
+    }
+    const read = unread.length > 0 ? await this.runs.listByKeys(unread) : [];
+    for (const row of read) rows.set(row.key, row);
+    const epics = read.filter((row) => isEpic(row));
+    for (const key of await this.rebaser.takesMainOf(epics)) taken.add(key);
+    return { rows, taken };
   }
 
   /** Reads the mains the wake keys on, and says whether the wake would write nothing. */
@@ -197,7 +216,8 @@ export class MainWaitWake {
       await this.rebases.send({ ...move, key: `main-wait-${run.key}-${since}-${named.join('-')}` }, { tried, gate });
       return;
     }
-    if (!this.dueTry(run)) return;
+    // A try starts a build or takes a finished result, so a backlog paused since the pass read it starts none.
+    if (!this.dueTry(run) || !(await gate())) return;
     const built = this.tried(failure.repository, backlog.owner, builds);
     if (built) {
       // The key names the wait, which begins anew each time the run runs and fails again: a run woken by a build that

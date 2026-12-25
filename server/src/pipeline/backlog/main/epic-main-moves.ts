@@ -78,6 +78,7 @@ export class EpicMainMoves {
     const keys = [...idle.values()].flat().map((task) => task.runKey as string);
     const rows = new Map((keys.length > 0 ? await this.runs.listByKeys(keys) : []).map((row) => [row.key, row]));
     const taking = await this.rebaser.takesMainOf([...rows.values()]);
+    state.keepEpics([...rows.values()], taking);
     for (const backlog of backlogs) {
       const id = backlog.id as number;
       const tasks = backlogTasks(state.tasksOf(id), new Set(), new Map());

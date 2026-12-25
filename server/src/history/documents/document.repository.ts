@@ -204,6 +204,26 @@ export class DocumentRepository {
     return (await this.latestOf(key, kind))?.createdAt ?? null;
   }
 
+  /** `revisionsOfKind` for each of the runs, by run id, in one query. A run with none has an empty list. */
+  async revisionsOfKindOf(
+    runIds: readonly number[],
+    kind: string,
+  ): Promise<Map<number, { body: string; createdAt: string }[]>> {
+    const byRun = new Map<number, { body: string; createdAt: string }[]>(runIds.map((runId) => [runId, []]));
+    if (runIds.length === 0) {
+      return byRun;
+    }
+    const found = await this.documents.find({
+      select: { runId: true, body: true, createdAt: true },
+      where: { runId: In([...runIds]), kind },
+      order: { id: 'ASC' },
+    });
+    for (const { runId, body, createdAt } of found) {
+      byRun.get(runId)?.push({ body, createdAt });
+    }
+    return byRun;
+  }
+
   /** The body and the time of every document of `kind` the run has, oldest first. */
   async revisionsOfKind(runId: number, kind: string): Promise<{ body: string; createdAt: string }[]> {
     const found = await this.documents.find({

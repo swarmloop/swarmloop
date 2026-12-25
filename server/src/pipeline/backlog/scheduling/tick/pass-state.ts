@@ -107,6 +107,8 @@ async function readBodies(documents: DocumentRepository, views: Iterable<Backlog
  */
 export class PassState {
   private readonly changedIds = new Set<number>();
+  /** The rows of the epics the epic main move looked at, each with whether the move takes it, for the main wake of the same state. */
+  private readonly epicMoves = new Map<string, { row: RunEntity; taken: boolean }>();
 
   private constructor(
     private readonly views: Map<number, BacklogView>,
@@ -157,6 +159,16 @@ export class PassState {
   mayHold(run: Pick<PassRun, 'key' | 'currentStep'>): boolean {
     if (run.currentStep === 'research' || run.currentStep === 'plan') return true;
     return QUESTION_KINDS.some((kind) => this.bodyOf(run.key, kind) !== null);
+  }
+
+  /** Keeps what the epic main move read of its epics, so the main wake of this state asks for none of them again. */
+  keepEpics(rows: readonly RunEntity[], taken: ReadonlySet<string>): void {
+    for (const row of rows) this.epicMoves.set(row.key, { row, taken: taken.has(row.key) });
+  }
+
+  /** The row of an epic the epic main move read in this state, and whether it takes it; undefined when it read none. */
+  keptEpic(key: string): { row: RunEntity; taken: boolean } | undefined {
+    return this.epicMoves.get(key);
   }
 
   /** Puts a record a sub-pass saved in place of the one read, so the sub-passes after it see it. */

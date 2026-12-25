@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { inOperation } from '../core/runtime/operation';
+import { inOperation, onOperationEnd } from '../core/runtime/operation';
 import { BacklogRepository } from '../history/backlog/backlog.repository';
 import type { BudgetFinding } from '../history/database/query-budget';
 import { BacklogScheduler } from '../pipeline/backlog/scheduling/scheduler';
@@ -17,6 +17,13 @@ const BACKLOGS = ['shop', 'blog', 'docs'];
  * main wakes. The planned, working, epic and merge-wait tasks fill a backlog as they do in a real one.
  */
 const OPEN_KINDS: StoredKind[] = ['planned', 'open', 'merge-wait', 'main-wait', 'epic', 'epic-asking', 'question-wait'];
+
+/**
+ * What a pass sends before it changes anything, and what each run or repository it changes adds. The pass has its own
+ * number in the budget file, which the budget proof sets; until it does, the judge still reports the pass over its 15.
+ */
+const PASS_BUDGET = 25;
+const PER_CHANGE = 2;
 
 describe('one backlog pass sends the same queries whatever the number of open tasks', () => {
   let app: TestApp;
@@ -80,16 +87,28 @@ describe('one backlog pass sends the same queries whatever the number of open ta
   }
 
   /** One scheduler pass, counted as the operation the server runs it in, after two passes that settle what the first one writes. */
-  async function countedPass(): Promise<{ statements: number; findings: BudgetFinding[] }> {
+  async function countedPass(): Promise<{ statements: number; changed: number; findings: BudgetFinding[] }> {
     const scheduler = app.app.get(BacklogScheduler);
     await scheduler.tick();
     await scheduler.tick();
     await app.settled();
-    const counted = await countQueries(app.app, async () => {
-      await inOperation({ kind: 'pass', name: 'backlog pass' }, () => scheduler.tick());
-      await app.settled();
+    let changed = 0;
+    const stop = onOperationEnd((report) => {
+      if (report.name === 'backlog pass') changed = report.changed.length;
     });
-    return { statements: counted.statements, findings: counted.findings.flatMap(({ findings }) => findings) };
+    try {
+      const counted = await countQueries(app.app, async () => {
+        await inOperation({ kind: 'pass', name: 'backlog pass' }, () => scheduler.tick());
+        await app.settled();
+      });
+      return {
+        statements: counted.statements,
+        changed,
+        findings: counted.findings.flatMap(({ findings }) => findings),
+      };
+    } finally {
+      stop();
+    }
   }
 
   /** The run-asks-planner events stored so far, over every backlog. */
@@ -99,7 +118,7 @@ describe('one backlog pass sends the same queries whatever the number of open ta
     return found.flat().filter((event) => event.kind === 'run-asks-planner').length;
   }
 
-  it('counts the same statements with 3 and with 30 of each kind of open task, and with no query sent twice or for each item', async () => {
+  it('counts the same statements with 3 and with 30 of each kind of open task, inside the pass budget and with no query sent twice or for each item', async () => {
     await stored('open', OPEN_KINDS.length, OPEN_KINDS);
     await stored('settled', 6, ['merged', 'skipped', 'skipped-unstarted']);
     const few = await countedPass();
@@ -113,6 +132,7 @@ describe('one backlog pass sends the same queries whatever the number of open ta
     expect(many.statements).toBe(few.statements);
     // No query is sent twice, and none for each item of a list: the count follows what changed, not what is stored.
     for (const pass of [few, many]) {
+      expect(pass.statements).toBeLessThanOrEqual(PASS_BUDGET + PER_CHANGE * pass.changed);
       expect(pass.findings.filter(({ rule }) => rule !== 'over budget')).toEqual([]);
     }
   });

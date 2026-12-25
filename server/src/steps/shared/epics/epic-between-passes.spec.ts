@@ -6,6 +6,7 @@ import { writeRunState } from '../../../history/run-state';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { measureStatements } from '../../../testing/query-count.spec-helpers';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
+import { reviewResultOf } from '../../contract/artifacts';
 import { betweenPasses, takesMain, takesMainOf } from './epic-between-passes';
 
 function epic(change: Parameters<typeof writeRunState>[1]): RunEntity {
@@ -192,5 +193,68 @@ describe('takesMainOf', () => {
     } finally {
       await db.close();
     }
+  });
+});
+
+describe('takesMainOf on the gap path', () => {
+  /** A settle time later than the reviews the specs store: the review was recorded while the last part still ran. */
+  const LATER = '2999-01-01T00:00:00.000Z';
+  const parts = JSON.stringify([
+    { id: 'a', status: 'merged' },
+    { id: 'b', status: 'skipped' },
+  ]);
+  const review = reviewResultOf('requirements');
+
+  /** Epics that wait on a question after a requirements return, each with a merged part and a skipped part. */
+  async function seeded(count: number) {
+    const db = await repositoryDatabase();
+    const runs = db.app.get(RunRepository);
+    const documents = db.app.get(DocumentRepository);
+    const rows: RunEntity[] = [];
+    for (let index = 0; index < count; index++) {
+      const key = `gap-${index}`;
+      const run = runs.newWaitingRun(key, null, 'ada');
+      run.epicAt = '2026-01-01T00:00:00.000Z';
+      writeRunState(run, { status: 'waiting', currentStep: 'implement', reason: reason('ASKS_PLANNER') });
+      await storeRun(runs, run);
+      await documents.putDocument(run, 'subtasks', parts);
+      await documents.putDocument(
+        run,
+        review.kind,
+        review.format({
+          decision: 'return',
+          review: 'Checked.',
+          summary: [],
+          requirements: [{ id: 'R1', status: 'missing', note: 'not done' }],
+        }),
+      );
+      await documents.putDocument(run, 'return', 'requirements returned the change\n');
+      const part = await runs.openSubtask(`${key}-a`, run.id, 'a');
+      await storeRun(runs, Object.assign(part, { doneAt: LATER }));
+      rows.push((await runs.findRun(key)) as RunEntity);
+    }
+    return { db, runs, documents, rows };
+  }
+
+  async function counted(count: number) {
+    const { db, runs, documents, rows } = await seeded(count);
+    try {
+      const { result, counted: statements } = await measureStatements(db.app.get(DataSource), () =>
+        takesMainOf(documents, runs, rows),
+      );
+      const single = await Promise.all(rows.map((row) => takesMain(documents, runs, row)));
+      return { taken: rows.map((row) => result.has(row.key)), single, statements: statements.length };
+    } finally {
+      await db.close();
+    }
+  }
+
+  it('takes the epic of a gap that the settle time of its parts opens, as takesMain does, with the same statements for 1 and 3 epics', async () => {
+    const one = await counted(1);
+    const three = await counted(3);
+    expect(one.taken).toEqual([true]);
+    expect(three.taken).toEqual([true, true, true]);
+    expect(three.single).toEqual(three.taken);
+    expect(three.statements).toBe(one.statements);
   });
 });

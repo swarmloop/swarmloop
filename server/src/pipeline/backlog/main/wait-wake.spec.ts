@@ -270,6 +270,21 @@ describe('MainWaitWake', () => {
     const readsOf = (counted: { text: string }[], table: string) =>
       counted.filter(({ text }) => text.includes(`FROM "${table}"`));
 
+    it('reads an idle epic held on a red main once for the epic main move and the main wake of one state', () =>
+      withHarness(async (h) => {
+        const { key } = await waitingRun(h);
+        await h.markSplit(key);
+        const read = await h.passState();
+        const { counted } = await measureStatements(h.db.app.get(DataSource), async () => {
+          await h.epicMoves.run(read, new Map());
+          await h.mainWake.run(read, new Map());
+        });
+        // The epic main move reads the epic's row and routing documents; the wake takes both from the state.
+        expect(counted.filter(({ text }) => text.includes('"RunEntity"."key" IN'))).toHaveLength(1);
+        expect(counted.filter(({ text }) => text.includes('MAX("document"."id")'))).toHaveLength(1);
+        expect(rebases(h)).toHaveLength(1);
+      }));
+
     it('reads the rows and the environment builds of the runs it wakes once, and the pause flag only to write', () =>
       withHarness(async (h) => {
         await threeWaiting(h);
@@ -401,6 +416,17 @@ describe('MainWaitWake', () => {
     const retryAtOf = async (h: Harness, key: string) =>
       storedState((await h.runs.findRun(key)) as NonNullable<Awaited<ReturnType<Harness['runs']['findRun']>>>).reason
         ?.retryAt;
+
+    it('starts no try of main and takes no result for a backlog paused after the pass read it', () =>
+      withHarness(async (h) => {
+        const { key } = await brokenEnvironment(h, false);
+        const read = await h.passState();
+        await h.setPaused('one', true);
+        await h.mainWake.run(read, new Map());
+        expect(h.environment.reads).toEqual([]);
+        expect(wakes(h)).toEqual([]);
+        expect(await messageOf(h, key)).toBe(WORDS.message);
+      }));
 
     it('keeps waiting for the fix task, which starts itself, and is woken once it merged', () =>
       withHarness(async (h) => {

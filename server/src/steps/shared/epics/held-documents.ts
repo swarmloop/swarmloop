@@ -15,30 +15,30 @@ export class HeldDocuments {
     private readonly documents: Pick<DocumentRepository, 'revisionsOfKind'>,
   ) {}
 
-  async reread<T>(_key: string, artifact: Artifact<T>): Promise<T | null> {
+  reread<T>(_key: string, artifact: Artifact<T>): Promise<T | null> {
     const found = this.newest(artifact.kind);
-    return found ? artifact.parse(found.body) : null;
+    return Promise.resolve(found ? artifact.parse(found.body) : null);
   }
 
-  async latestBody(_key: string, kind: string): Promise<string | null> {
-    return this.newest(kind)?.body ?? null;
+  latestBody(_key: string, kind: string): Promise<string | null> {
+    return Promise.resolve(this.newest(kind)?.body ?? null);
   }
 
-  async latestDocument(_key: string, kind: string): Promise<{ id: number; body: string; createdAt: string } | null> {
+  latestDocument(_key: string, kind: string): Promise<{ id: number; body: string; createdAt: string } | null> {
     const found = this.newest(kind);
-    return found ? { id: found.id, body: found.body, createdAt: found.createdAt } : null;
+    return Promise.resolve(found ? { id: found.id, body: found.body, createdAt: found.createdAt } : null);
   }
 
-  async latestCreatedAt(_key: string, kind: string): Promise<string | null> {
-    return this.newest(kind)?.createdAt ?? null;
+  latestCreatedAt(_key: string, kind: string): Promise<string | null> {
+    return Promise.resolve(this.newest(kind)?.createdAt ?? null);
   }
 
-  async latestIds(_runId: number, kinds: string[]): Promise<Map<string, number>> {
-    return new Map(this.ofKinds(kinds).map(({ kind, id }) => [kind, id]));
+  latestIds(_runId: number, kinds: string[]): Promise<Map<string, number>> {
+    return Promise.resolve(new Map(this.ofKinds(kinds).map(({ kind, id }) => [kind, id])));
   }
 
-  async latestDocuments(_runIds: readonly number[], kinds: readonly string[]): Promise<DocumentEntity[]> {
-    return this.ofKinds(kinds);
+  latestDocuments(_runIds: readonly number[], kinds: readonly string[]): Promise<DocumentEntity[]> {
+    return Promise.resolve(this.ofKinds(kinds));
   }
 
   revisionsOfKind(runId: number, kind: string): Promise<{ body: string; createdAt: string }[]> {
