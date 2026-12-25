@@ -8,7 +8,7 @@ const VALID = { implementation: ['changed'], summary: ['why'] };
 const HANDED = {
   question: 'Cursor or page number?',
   decisions: [{ item: 'cursor', text: 'opaque string' }],
-  outOfScope: [{ what: 'the cache', needed: false }],
+  outOfScope: [{ what: 'the cache', needed: false, files: ['server/cache.ts'] }],
 };
 
 describe.each([
@@ -35,6 +35,15 @@ describe.each([
     expect(resultPrompt(asked({ subtask: false, review: true }))).toContain('rejected');
     expect(resultPrompt(asked({ subtask: false, review: false }))).not.toContain('rejected');
     expect(readResult(stored, block({ ...VALID, ...HANDED, rejected: [] }))).toMatchObject({ ok: true });
+  });
+
+  it('reads a stored entry of outOfScope from before files existed, and refuses it when asked', () => {
+    const old = { ...VALID, outOfScope: [{ what: 'the cache', needed: false }] };
+    expect(readResult(stored, block(old))).toMatchObject({
+      ok: true,
+      value: { outOfScope: [{ what: 'the cache', needed: false, files: [] }] },
+    });
+    expect(readResult(asked({ subtask: true, review: false }), block(old)).ok).toBe(false);
   });
 });
 

@@ -74,7 +74,8 @@
       "handoff",
       "rebase_conflict",
       "check_pages",
-      "added_repos"
+      "added_repos",
+      "answered_questions"
     ]
   },
   "result": {

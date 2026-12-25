@@ -4,8 +4,8 @@ import { planKeys } from '../plan/plan';
 import type { Need } from '../plan/research';
 import { list, taskSchema, type SplitTask } from '../plan/split-fields';
 
-/** A change to a task that has not started. Only the fields that change are given. */
-type TaskChange = Partial<SplitTask> & { id: string; reason: string };
+/** A change to a task that has not started, or to a started task that only gains files. Only the fields that change are given. */
+export type TaskChange = Partial<SplitTask> & { id: string; reason: string };
 
 /** A task that has not started and is dropped, with the reason. */
 interface TaskDrop {
@@ -53,7 +53,9 @@ function starterSchema(withEscalate: boolean): Joi.ObjectSchema {
     changeTask: Joi.array()
       .items(
         Joi.object({
-          id: Joi.string().required().description('A task that has not started'),
+          id: Joi.string()
+            .required()
+            .description('A task that has not started, or a started task that only gains files'),
           reason,
           title: Joi.string(),
           description: Joi.string(),
@@ -63,7 +65,9 @@ function starterSchema(withEscalate: boolean): Joi.ObjectSchema {
           covers: list(),
         }),
       )
-      .description('Changes to tasks that have not started; leave out when none'),
+      .description(
+        'Changes to tasks that have not started; a started task may only gain files (give its whole files list with the new file); leave out when none',
+      ),
     dropTask: Joi.array()
       .items(Joi.object({ id: Joi.string().required().description('A task that has not started'), reason }))
       .description('Tasks that have not started and are dropped; leave out when none'),

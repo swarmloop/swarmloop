@@ -72,7 +72,7 @@ const tasks = (): Subtask[] => [task('a', 'running', { covers: ['R1'] }), task('
 describe('StarterInbox reports', () => {
   const report = [
     { key: 'plan-1', decisions: [{ item: 'api', text: 'Ids are numbers.' }], outOfScope: [] },
-    { key: 'implement-2', decisions: [], outOfScope: [{ what: 'the docs', needed: false }] },
+    { key: 'implement-2', decisions: [], outOfScope: [{ what: 'the docs', needed: false, files: ['docs/a.md'] }] },
   ];
 
   it('writes the decisions of an open task to the contract with its time, without asking anyone', async () => {

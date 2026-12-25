@@ -7,7 +7,7 @@ import { isRendererWait } from '../../../contract/reasons/renderer-words';
 import { REASON } from '../../../contract/states/run-state';
 import { actionsFor } from '../../../contract/commands/run-actions';
 import { blockedOnPerson, heldByPlanner, waitsOnMerge } from '../../../contract/states/waits';
-import { parseSubtasks, statusLine, SUBTASKS_KIND } from '../../../contract/steps/subtask';
+import { isSubtask, parseSubtasks, statusLine, SUBTASKS_KIND } from '../../../contract/steps/subtask';
 import type { RunAction, RunOutcome, RunState, StateReason } from '../../../contract/states/run-state';
 import type { FlowItem, FlowView } from '../../../contract/api';
 import { parkedConflictIn } from '../../../pipeline/commands/parked-conflict';
@@ -176,9 +176,11 @@ export function sentence(
     return 'A link still needs a pasted body before the run can continue.';
   }
   if (open.some((item) => item.kind === 'question')) {
-    return open.every((item) => item.kind !== 'question' || item.holder === 'planner')
-      ? "The backlog's planner has the open questions. You can still answer them here."
-      : 'Answer the open questions before the run continues.';
+    if (open.every((item) => item.kind !== 'question' || item.holder === 'planner')) {
+      const holder = isSubtask(run) ? "epic's" : "backlog's";
+      return `The ${holder} planner has the open questions. You can still answer them here.`;
+    }
+    return 'Answer the open questions before the run continues.';
   }
   if (run.currentStep === 'commit' && run.status === 'waiting') {
     return 'Resume stages the paths below and pushes the feature branch.';

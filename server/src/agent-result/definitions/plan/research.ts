@@ -86,7 +86,7 @@ export const research = defineResult(
   Joi.object({
     ...keys,
     questions: Joi.array().items(Joi.string()).default([]),
-    ...starterKeys(),
+    ...starterKeys(true),
     requirements: requirementsKey,
     checkPages: checkPagesKey,
   }),

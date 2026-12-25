@@ -149,16 +149,45 @@ describe('applyStarterAnswer', () => {
   });
 
   describe('changeTask and dropTask', () => {
-    it('refuses a task that has started', () => {
-      const change = { id: 'a', reason: 'it is wrong', title: 'New' };
-      const drop = { id: 'a', reason: 'not needed' };
+    it('refuses a task that has started, but a file it gains', () => {
+      const refusal =
+        'a has started: changeTask may only add files to it, and dropTask is only for tasks that have not started';
+      const reason = 'it is wrong';
+      const refused = [
+        answer({ changeTask: [{ id: 'a', reason, title: 'New' }] }),
+        answer({ changeTask: [{ id: 'a', reason, files: ['b.ts'] }] }),
+        answer({ changeTask: [{ id: 'a', reason, files: ['a.ts'] }] }),
+        answer({ changeTask: [{ id: 'a', reason, files: ['a.ts', 'c.ts'], proof: 'c.spec.ts' }] }),
+        answer({ dropTask: [{ id: 'a', reason: 'not needed' }] }),
+      ];
 
-      for (const given of [answer({ changeTask: [change] }), answer({ dropTask: [drop] })]) {
+      for (const given of refused) {
         const applied = applyStarterAnswer(state(), given, AT);
-        expect(applied.errors).toEqual(['a has started: changeTask and dropTask only for tasks that have not started']);
+        expect(applied.errors).toEqual([refusal]);
         expect(applied.tasks).toEqual(state().tasks);
         expect(applied.changes).toEqual([]);
       }
+    });
+
+    it('adds files to a task that has started', () => {
+      const applied = applyStarterAnswer(
+        state(),
+        answer({
+          changeTask: [{ id: 'a', reason: 'its CI fails in that test', files: ['a.ts', 'run-eta-keeper.spec.ts'] }],
+        }),
+        AT,
+      );
+
+      expect(applied.errors).toEqual([]);
+      expect(applied.tasks.find((item) => item.id === 'a')?.files).toEqual(['a.ts', 'run-eta-keeper.spec.ts']);
+      expect(applied.changes).toEqual([
+        {
+          taskId: 'a',
+          reason: 'its CI fails in that test',
+          before: ['Task a - files: a.ts - proof: a.spec.ts'],
+          after: ['Task a - files: a.ts, run-eta-keeper.spec.ts - proof: a.spec.ts'],
+        },
+      ]);
     });
 
     it('refuses a task that does not exist and a drop without a reason', () => {

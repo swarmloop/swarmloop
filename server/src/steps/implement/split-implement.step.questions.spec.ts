@@ -108,7 +108,9 @@ describe('subtask questions', () => {
     expect(await documents.latestBody(KEY, 'contract')).toBe(
       '- names are camelCase\n\ndecisions:\n- subtask a at 2026-01-01T00:00:00.000Z: Use a column.\n',
     );
-    expect(await tasksOf(app)).toEqual(before);
+    // The part's open question is its epic's planner's, so the task only gains the note of that wait.
+    const note = "a asks the planner of the parent: waiting for the epic's planner";
+    expect(await tasksOf(app)).toEqual(before.map((task) => (task.id === 'a' ? { ...task, note } : task)));
     const visits = await app.app.get(VisitRepository).listStats(parent.id);
     expect(visits.filter((visit) => visit.step === 'plan').map((visit) => visit.status)).toEqual(['done']);
     expect((await app.app.get(RunRepository).findRun(KEY))?.spentUsd).toBe(0.5);

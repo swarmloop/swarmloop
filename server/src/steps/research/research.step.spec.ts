@@ -90,7 +90,9 @@ describe('research step', () => {
     try {
       await app.get(PipelineService).step('research', 'PROJ-26');
       expect(agent).toHaveBeenCalledTimes(2);
-      expect(String((agent.mock.calls[1]?.[0] as AgentRunInput).prompt)).toContain('the person already answered');
+      expect(String((agent.mock.calls[1]?.[0] as AgentRunInput).prompt)).toContain(
+        'which field is optional? was answered: The tax id.; go on with it and leave it out',
+      );
       expect(await documents.latestBody('PROJ-26', 'questions')).toBe('');
       expect((await runs.findRun('PROJ-26'))?.currentStep).toBe('plan');
     } finally {
