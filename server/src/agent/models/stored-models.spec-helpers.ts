@@ -13,6 +13,7 @@ export function memoryStoredModels(clock: Clock) {
       const row = rows.get(runtime) ?? {
         runtime,
         prices: '{}',
+        contexts: '{}',
         modelList: '',
         refreshedAt: null,
         triedAt: null,
@@ -34,12 +35,32 @@ export function seedPrices(
   const row = rows.get(runtime);
   rows.set(runtime, {
     runtime,
+    contexts: '{}',
     modelList: '',
     refreshedAt: null,
     triedAt: null,
     failure: null,
     ...row,
     prices: JSON.stringify(prices),
+  });
+}
+
+/** Puts a runtime's context windows into the rows of a `memoryStoredModels`, as a refresh stores them. */
+export function seedContexts(
+  rows: Map<string, RuntimeModelEntity>,
+  runtime: string,
+  contexts: Record<string, number>,
+): void {
+  const row = rows.get(runtime);
+  rows.set(runtime, {
+    runtime,
+    prices: '{}',
+    modelList: '',
+    refreshedAt: null,
+    triedAt: null,
+    failure: null,
+    ...row,
+    contexts: JSON.stringify(contexts),
   });
 }
 

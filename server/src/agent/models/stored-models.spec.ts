@@ -3,7 +3,7 @@ import { RuntimeModelsRepository } from '../../history/catalogs/runtime-models.r
 import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { runtimeFor } from '../../integrations/agent-runtime/agent-runtime.registry';
 import { StoredModels } from './stored-models';
-import { memoryStoredModels, seedPrices } from './stored-models.spec-helpers';
+import { memoryStoredModels, seedContexts, seedPrices } from './stored-models.spec-helpers';
 
 const PRICES = JSON.stringify({
   'grok-4.7': {
@@ -34,16 +34,24 @@ describe('StoredModels', () => {
     }
   });
 
-  it('fills the cache rates a seeded row lacks from the runtime', async () => {
+  it('keeps the cache rates a seeded row lacks null, to be priced at the input rate', async () => {
     const { stored, rows } = memoryStoredModels(new FakeClock());
     const bare = { inputPerMillion: 4, outputPerMillion: 20, cacheReadPerMillion: null, cacheWritePerMillion: null };
     seedPrices(rows, 'claude', {
       'claude-opus-5.5': { ...bare, cacheWrite5mPerMillion: null, cacheWrite1hPerMillion: null },
     });
     expect((await stored.prices('claude'))['claude-opus-5.5']).toMatchObject({
-      cacheReadPerMillion: 0.2,
-      cacheWritePerMillion: 8,
+      cacheReadPerMillion: null,
+      cacheWritePerMillion: null,
     });
+  });
+
+  it('gives the context window of a model as its price is matched, and null for an unknown model or runtime', async () => {
+    const { stored, rows } = memoryStoredModels(new FakeClock());
+    seedContexts(rows, 'claude', { 'claude-opus-5.6': 1_000_000 });
+    expect(await stored.contextTokens('claude', 'claude-opus-5-6')).toBe(1_000_000);
+    expect(await stored.contextTokens('claude', 'claude-unknown')).toBeNull();
+    expect(await stored.contextTokens('codex', 'claude-opus-5-6')).toBeNull();
   });
 
   it('stores a model list and gives its levels to the runtime', async () => {

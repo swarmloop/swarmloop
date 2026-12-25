@@ -28,20 +28,13 @@ describe('agent runtime registry', () => {
     expect(runtimeFor('cursor').withoutSignature(text)).toBe(text);
   });
 
-  it('declares no prompt cache for codex and cursor', () => {
-    expect(runtimeFor('codex').promptCache('gpt-5')).toBeNull();
-    expect(runtimeFor('cursor').promptCache('grok-4.7')).toBeNull();
-  });
-
-  it('declares the context window of each known Claude model and none for an unknown one', () => {
-    expect(runtimeFor('claude').contextTokens('claude-opus-5-5')).toBe(1_000_000);
-    expect(runtimeFor('claude').contextTokens('claude-sonnet-5-5')).toBe(1_000_000);
-    expect(runtimeFor('claude').contextTokens('claude-unknown')).toBeNull();
-  });
-
-  it('declares no context window for codex and cursor models', () => {
-    expect(runtimeFor('codex').contextTokens('gpt-5')).toBeNull();
-    expect(runtimeFor('cursor').contextTokens('grok-4.7')).toBeNull();
+  it('declares a 60-minute cache and a context page for claude, and neither for codex and cursor', () => {
+    expect(runtimeFor('claude').cacheMinutes).toBe(60);
+    expect(runtimeFor('claude').contextSource).toBe('https://platform.claude.com/docs/en/models/overview.md');
+    for (const name of ['codex', 'cursor'] as const) {
+      expect(runtimeFor(name).cacheMinutes).toBeNull();
+      expect(runtimeFor(name).contextSource).toBeNull();
+    }
   });
 
   it('lists the connections of the runtimes whose paid use it cannot see', () => {

@@ -10,6 +10,10 @@ export class RuntimeModelEntity {
   @Column({ type: 'text', default: '{}' })
   prices!: string;
 
+  /** JSON object of model to context tokens. */
+  @Column({ type: 'text', default: '{}' })
+  contexts!: string;
+
   @Column({ name: 'model_list', type: 'text', default: '' })
   modelList!: string;
 

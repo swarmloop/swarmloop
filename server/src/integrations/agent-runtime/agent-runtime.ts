@@ -27,13 +27,6 @@ export interface AgentHelper {
   prompt: string;
 }
 
-/** The prompt cache a runtime uses: its lifetime, and what reading and writing it costs per million tokens. Its rates are the price fallback when the price page lacks one, and its lifetime says which cache writes are priced at. */
-export interface PromptCache {
-  ttlMinutes: number;
-  cacheReadPerMillion: number;
-  cacheWritePerMillion: number;
-}
-
 export interface AgentPrintInput {
   model: string;
   prompt: string;
@@ -85,6 +78,10 @@ export interface AgentRuntime {
   /** True when `paidUseLimit` can see paid use past the plan's limit in this CLI's stream; false means swarmloop cannot see it, so the person's paid-use setting reads on there. */
   readonly readsPaidUse: boolean;
   readonly priceSource: string;
+  /** The page that lists the context window of each model, read daily like priceSource. Null for a runtime with no such page. */
+  readonly contextSource: string | null;
+  /** The lifetime of the prompt cache this CLI writes, which says which cache-write column of the price page its writes are priced at. Null when it is not known. */
+  readonly cacheMinutes: number | null;
   credential(keys: RuntimeKeys): { name: string; value: string };
   /** The secrets of these keys that this runtime launches with. */
   secrets(keys: RuntimeKeys): string[];
@@ -108,10 +105,6 @@ export interface AgentRuntime {
    * usage limit, an auth or billing error give null.
    */
   classifyOutage(input: LimitInput): ModelHostOutage | null;
-  /** The cache lifetime and the cache prices of this model, or null when the runtime has no known prompt cache for it. */
-  promptCache(model: string): PromptCache | null;
-  /** The context window of this model in tokens, or null when the runtime does not know the model. */
-  contextTokens(model: string): number | null;
   /** The rule file names the CLI loads by itself from its working directory. */
   ownRuleFiles(): readonly string[];
   briefArgs(): string[];

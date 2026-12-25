@@ -6,6 +6,8 @@ import { RuntimeModelEntity } from './tables';
 interface ModelTry {
   /** JSON text of model to price row; absent keeps the stored prices. */
   prices?: string;
+  /** JSON text of model to context tokens; absent keeps the stored map. */
+  contexts?: string;
   /** The model list output; absent keeps the stored list. */
   modelList?: string;
   failure: string | null;
@@ -27,6 +29,7 @@ export class RuntimeModelsRepository {
   async saveTry(runtime: string, found: ModelTry, at: string): Promise<void> {
     const row = await this.rowOf(runtime);
     if (found.prices !== undefined) row.prices = found.prices;
+    if (found.contexts !== undefined) row.contexts = found.contexts;
     if (found.modelList !== undefined) row.modelList = found.modelList;
     row.triedAt = at;
     row.failure = found.failure;
@@ -45,7 +48,15 @@ export class RuntimeModelsRepository {
   private async rowOf(runtime: string): Promise<RuntimeModelEntity> {
     return (
       (await this.find(runtime)) ??
-      this.rows.create({ runtime, prices: '{}', modelList: '', refreshedAt: null, triedAt: null, failure: null })
+      this.rows.create({
+        runtime,
+        prices: '{}',
+        contexts: '{}',
+        modelList: '',
+        refreshedAt: null,
+        triedAt: null,
+        failure: null,
+      })
     );
   }
 }

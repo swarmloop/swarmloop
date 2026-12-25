@@ -5,7 +5,7 @@ const APOSTROPHE = `['’]`;
 
 /**
  * What the Codex CLI prints when the ChatGPT subscription or the API key is out of usage or rate. The usage-limit
- * wording is read from the strings of the `codex` 0.167.0 binary: `You've hit your usage limit.` or `… for <model>.`,
+ * wording is read from the strings of the `codex` binary: `You've hit your usage limit.` or `… for <model>.`,
  * then a plan hint, then `try again at <time>`. The rate and quota texts are the OpenAI API's error messages.
  */
 export const CODEX_LIMITS: readonly LimitRule[] = [
