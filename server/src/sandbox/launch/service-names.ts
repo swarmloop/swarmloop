@@ -41,6 +41,16 @@ export function codeVolume(network: string, service: string): string {
   return `${network}-code-${service}`;
 }
 
+/** The volume of the nth repository-path bind mount of a service on a network N. */
+export function repoVolume(network: string, service: string, index: number): string {
+  return `${network}-repo-${service}-${index}`;
+}
+
+/** The volume of a named compose volume on a network N. */
+export function namedVolume(network: string, volume: string): string {
+  return `${network}-volume-${volume}`;
+}
+
 /** The volume of the clock file on a network N. */
 export function clockVolume(network: string): string {
   return `${network}-clock`;
@@ -53,9 +63,14 @@ export function servicesLabel(network: string): string {
   return `${SERVICES_LABEL}=${network}`;
 }
 
-/** True when `name` is a copy or clock volume of the services of a check network or of an agent step's network. */
+/**
+ * True when `name` is a volume of the services of a check network or of an agent step's network: a copy of a
+ * service's code, the clock, a repository-path volume of a service or a named volume of the compose file.
+ */
 export function isServicesVolume(name: string): boolean {
-  return /^swarmloop-(check|services)-.+-\d+-(code-[a-z][a-z0-9-]{0,30}|clock)$/.test(name);
+  return /^swarmloop-(check|services)-.+-\d+-(code-[a-z][a-z0-9-]{0,30}|clock|repo-[a-z][a-z0-9-]{0,30}-\d+|volume-[A-Za-z0-9][A-Za-z0-9_.-]*)$/.test(
+    name,
+  );
 }
 
 /** Where the project's container sees the copy of a service. */

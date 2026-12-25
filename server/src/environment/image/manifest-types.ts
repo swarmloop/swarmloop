@@ -43,7 +43,7 @@ export interface EnvironmentConfig {
   /** The design rules and the approval of pictures, with defaults filled. */
   design?: DesignConfig;
   /** The project's own containers (a database, a cache, a legacy) that run beside its checks and its agent. */
-  services?: ServiceConfig[];
+  services?: ServicesConfig;
 }
 
 export interface ScreenSize {
@@ -72,23 +72,23 @@ export interface ScreensConfig {
   schemes?: ColorScheme[];
 }
 
-/** One container of the project, from an image or built from a commit of a repository of the backlog. */
-export interface ServiceConfig {
-  name: string;
-  image?: string;
-  build?: { repository: string; commit: string; dockerfile: string; context: string };
-  env?: Record<string, string>;
-  /** Appended after the image, so the image keeps its entrypoint. */
-  command?: string[];
-  port?: number;
-  after?: string[];
+/** What a service of the compose file takes from `.swarmloop.json`: a throwaway copy of its code, the clock, and the repository and commit its build is read in. */
+export interface ServiceUse {
+  /** The absolute path at which the service sees its throwaway copy. */
   code?: string;
-  /** Absent means 'image'. */
-  codeFrom?: 'image' | 'commit';
-  /** Runs only with codeFrom 'commit'. */
-  install?: string;
   /** The service takes the clock file. */
   clock?: boolean;
+  /** The checkout name of the repository the build is read in; comes with `commit`. */
+  repository?: string;
+  /** The 40-hex commit of that repository; comes with `repository`. */
+  commit?: string;
+}
+
+/** The project's services: the repository's own compose file, and the services of it that run, by name. */
+export interface ServicesConfig {
+  /** A repository-relative path of the compose file. */
+  compose: string;
+  use: Record<string, ServiceUse>;
 }
 
 export interface DesignConfig {

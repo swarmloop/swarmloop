@@ -1,4 +1,5 @@
 import { posix } from 'path';
+import { shellQuote } from '../../core/input/shell-quote';
 import { coreListText } from '../limits/core-slices';
 import { steadyServeEnv } from '../render/steady-page';
 import { serviceVolumeMount } from './args';
@@ -8,16 +9,42 @@ import {
   FAKETIME_LIBRARY,
   clockVolume,
   codeVolume,
+  namedVolume,
+  repoVolume,
   serviceContainer,
   servicesLabel,
 } from './service-names';
 import type { CpuSlice } from './types';
 
-/** What the launch of a service takes from its entry in `.swarmloop.json`. */
-export interface ServiceLaunchSpec {
+/** What the launch of a service takes from the compose file and from its entry in `.swarmloop.json`. */
+export interface ServicePlan {
   name: string;
-  env?: Record<string, string>;
+  /** An image to pull, or a build: the context and Dockerfile as repository paths, in the repository at the commit when both are set. */
+  source: { image: string } | { build: { context: string; dockerfile: string; repository?: string; commit?: string } };
+  environment: Record<string, string>;
   command?: string[];
+  entrypoint?: string[];
+  user?: string;
+  workingDir?: string;
+  /** The services that start before this one, with what each must reach. */
+  dependsOn: { service: string; condition: 'service_started' | 'service_healthy' | 'service_completed_successfully' }[];
+  /** compose's healthcheck: off, or a test with its timing as compose's own duration text. */
+  healthcheck?:
+    | { disabled: true }
+    | {
+        test: string[];
+        interval?: string;
+        timeout?: string;
+        retries?: number;
+        startPeriod?: string;
+        startInterval?: string;
+      };
+  /** When the service counts as ready: its healthcheck passes, its port answers, or it runs and has not exited. */
+  ready: { kind: 'healthy' } | { kind: 'port'; port: number } | { kind: 'running' };
+  /** Bind mounts of a repository path at a target in the service; each one is a volume of the services network. */
+  repoMounts: { path: string; target: string; readonly: boolean }[];
+  /** Named volumes of the compose file, each at a target in the service. */
+  namedVolumes: { name: string; target: string; readonly: boolean }[];
   /** The path at which the service sees its throwaway copy. */
   code?: string;
   /** The service takes the clock file. */
@@ -45,17 +72,48 @@ const CLOCK_ENV = [
   { name: 'LD_PRELOAD', value: FAKETIME_LIBRARY },
 ];
 
-function serviceEnvArgs(service: ServiceLaunchSpec): string[] {
+function serviceEnvArgs(service: ServicePlan): string[] {
   const env = [
     ...steadyServeEnv,
-    ...Object.entries(service.env ?? {}).map(([name, value]) => ({ name, value })),
+    ...Object.entries(service.environment).map(([name, value]) => ({ name, value })),
     ...(service.clock ? CLOCK_ENV : []),
   ];
   return env.flatMap((item) => ['--env', `${item.name}=${item.value}`]);
 }
 
-function serviceMountArgs(service: ServiceLaunchSpec, ctx: ServiceRunContext): string[] {
-  const mounts: string[] = [];
+/** The health flags of compose's healthcheck. A CMD test is quoted into the shell string `--health-cmd` takes. */
+function healthArgs(check: ServicePlan['healthcheck']): string[] {
+  if (check === undefined) {
+    return [];
+  }
+  if ('disabled' in check) {
+    return ['--no-healthcheck'];
+  }
+  const [form, ...rest] = check.test;
+  const command = form === 'CMD-SHELL' ? rest.join(' ') : rest.map(shellQuote).join(' ');
+  const timing: [string, string | number | undefined][] = [
+    ['--health-interval', check.interval],
+    ['--health-timeout', check.timeout],
+    ['--health-retries', check.retries],
+    ['--health-start-period', check.startPeriod],
+    ['--health-start-interval', check.startInterval],
+  ];
+  return [
+    '--health-cmd',
+    command,
+    ...timing.flatMap(([flag, value]) => (value === undefined ? [] : [flag, String(value)])),
+  ];
+}
+
+function serviceMountArgs(service: ServicePlan, ctx: ServiceRunContext): string[] {
+  const mounts = [
+    ...service.repoMounts.map((mount, index) =>
+      serviceVolumeMount(repoVolume(ctx.network, service.name, index), mount.target, mount.readonly),
+    ),
+    ...service.namedVolumes.map((mount) =>
+      serviceVolumeMount(namedVolume(ctx.network, mount.name), mount.target, mount.readonly),
+    ),
+  ];
   if (service.code !== undefined) {
     mounts.push(serviceVolumeMount(codeVolume(ctx.network, service.name), service.code, false));
   }
@@ -70,11 +128,12 @@ function serviceMountArgs(service: ServiceLaunchSpec, ctx: ServiceRunContext): s
 
 /**
  * The `docker run` arguments of a project's service. It keeps its image's own user (root included), its own entrypoint
- * and a writable root filesystem, because an ordinary database or web server image does not start otherwise. Its limits
+ * and a writable root filesystem, because an ordinary database or web server image does not start otherwise; only what
+ * compose sets (user, working directory, entrypoint, healthcheck) replaces them. Its limits
  * are what it is not given: no capability, no privileged mode, no host path, no Docker socket, no proxy or credential
  * env and no network but its own, under a process cap and the cores, weight and memory of what it serves.
  */
-export function serviceRunArgs(service: ServiceLaunchSpec, ctx: ServiceRunContext): string[] {
+export function serviceRunArgs(service: ServicePlan, ctx: ServiceRunContext): string[] {
   const { cpuSlice, cpuShares, memoryCapBytes } = ctx.served;
   return [
     'run',
@@ -94,9 +153,14 @@ export function serviceRunArgs(service: ServiceLaunchSpec, ctx: ServiceRunContex
     '--cpu-shares',
     String(cpuShares),
     ...(cpuSlice === null ? [] : ['--cpuset-cpus', coreListText(cpuSlice)]),
+    ...(service.user === undefined ? [] : ['--user', service.user]),
+    ...(service.workingDir === undefined ? [] : ['--workdir', service.workingDir]),
+    ...(service.entrypoint === undefined ? [] : ['--entrypoint', service.entrypoint[0] ?? '']),
+    ...healthArgs(service.healthcheck),
     ...serviceEnvArgs(service),
     ...serviceMountArgs(service, ctx),
     ctx.image,
+    ...(service.entrypoint?.slice(1) ?? []),
     ...(service.command ?? []),
   ];
 }

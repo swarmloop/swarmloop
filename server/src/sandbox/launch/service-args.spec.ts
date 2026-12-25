@@ -2,7 +2,7 @@ import { RUNTIME_NAMES, runtimeFor } from '../../integrations/agent-runtime/agen
 import { STEADY_NOW, STEADY_SEED, STEADY_TIMEZONE } from '../render/steady-page';
 import { PROJECT_PIDS } from './launch';
 import { serviceRunArgs } from './service-args';
-import type { ServiceLaunchSpec, ServiceRunContext } from './service-args';
+import type { ServicePlan, ServiceRunContext } from './service-args';
 import { servicesNetworkName } from './service-names';
 
 const network = servicesNetworkName('PROJ-1', 'implement', 1);
@@ -15,8 +15,31 @@ const context: ServiceRunContext = {
   faketimeVolume: 'swarmloop-faketime-0123456789ab',
   served: { cpuSlice: { cores: [2, 3, 4] }, cpuShares: 1024, memoryCapBytes: 2_000_000_000 },
 };
-const db: ServiceLaunchSpec = { name: 'db', env: { POSTGRES_DB: 'app' }, command: ['-c', 'fsync=off'] };
-const legacy: ServiceLaunchSpec = { name: 'legacy', code: '/var/www/html', clock: true };
+const bare: Pick<ServicePlan, 'environment' | 'dependsOn' | 'repoMounts' | 'namedVolumes'> = {
+  environment: {},
+  dependsOn: [],
+  repoMounts: [],
+  namedVolumes: [],
+};
+const db: ServicePlan = {
+  ...bare,
+  name: 'db',
+  source: { image: 'postgres:16' },
+  environment: { POSTGRES_DB: 'app' },
+  command: ['-c', 'fsync=off'],
+  ready: { kind: 'healthy' },
+  healthcheck: { test: ['CMD-SHELL', 'pg_isready -U app'], interval: '5s', timeout: '3s', retries: 10 },
+  namedVolumes: [{ name: 'pgdata', target: '/var/lib/postgresql/data', readonly: false }],
+};
+const legacy: ServicePlan = {
+  ...bare,
+  name: 'legacy',
+  source: { build: { context: '.', dockerfile: 'Dockerfile' } },
+  ready: { kind: 'running' },
+  code: '/var/www/html',
+  clock: true,
+};
+const cache: ServicePlan = { ...bare, name: 'cache', source: { image: 'redis:7' }, ready: { kind: 'running' } };
 
 function value(args: string[], flag: string): string | undefined {
   return args[args.indexOf(flag) + 1];
@@ -72,17 +95,79 @@ describe('serviceRunArgs', () => {
 
   it('ends with the image and then its command', () => {
     expect(serviceRunArgs(db, context).slice(-3)).toEqual(['postgres:16', '-c', 'fsync=off']);
-    expect(serviceRunArgs({ name: 'cache' }, context).slice(-1)).toEqual(['postgres:16']);
+    expect(serviceRunArgs(cache, context).slice(-1)).toEqual(['postgres:16']);
   });
 
   it('mounts no volume for a service with no code and no clock, and gives it no clock env', () => {
-    const args = serviceRunArgs(db, context);
+    const args = serviceRunArgs(cache, context);
     expect(args).not.toContain('--mount');
     expect(args.join(' ')).not.toMatch(/FAKETIME|faketime|LD_PRELOAD/);
   });
 
+  it('adds --user and --workdir only when compose sets them', () => {
+    const plain = serviceRunArgs(cache, context);
+    expect(plain).not.toContain('--user');
+    expect(plain).not.toContain('--workdir');
+    const set = serviceRunArgs({ ...cache, user: 'www-data', workingDir: '/var/www' }, context);
+    expect(value(set, '--user')).toBe('www-data');
+    expect(value(set, '--workdir')).toBe('/var/www');
+  });
+
+  it('puts the first element of the entrypoint in --entrypoint and the rest before the command', () => {
+    const args = serviceRunArgs(
+      { ...cache, entrypoint: ['docker-php-entrypoint', 'php-fpm'], command: ['-F'] },
+      context,
+    );
+    expect(value(args, '--entrypoint')).toBe('docker-php-entrypoint');
+    expect(args.slice(-3)).toEqual(['postgres:16', 'php-fpm', '-F']);
+    expect(serviceRunArgs({ ...cache, entrypoint: [] }, context)).toEqual(expect.arrayContaining(['--entrypoint', '']));
+  });
+
+  it('passes the healthcheck as --health flags, with a shell string for CMD-SHELL', () => {
+    const args = serviceRunArgs(db, context);
+    expect(value(args, '--health-cmd')).toBe('pg_isready -U app');
+    expect(value(args, '--health-interval')).toBe('5s');
+    expect(value(args, '--health-timeout')).toBe('3s');
+    expect(value(args, '--health-retries')).toBe('10');
+    expect(args).not.toContain('--health-start-period');
+    expect(args).not.toContain('--health-start-interval');
+  });
+
+  it('quotes the arguments of a CMD healthcheck and passes the start timings', () => {
+    const healthcheck = {
+      test: ['CMD', 'curl', '-f', 'http://localhost/a b'],
+      startPeriod: '10s',
+      startInterval: '1s',
+    };
+    const args = serviceRunArgs({ ...cache, healthcheck }, context);
+    expect(value(args, '--health-cmd')).toBe("curl -f 'http://localhost/a b'");
+    expect(value(args, '--health-start-period')).toBe('10s');
+    expect(value(args, '--health-start-interval')).toBe('1s');
+  });
+
+  it('adds --no-healthcheck when compose disables the healthcheck', () => {
+    const args = serviceRunArgs({ ...cache, healthcheck: { disabled: true } }, context);
+    expect(args).toContain('--no-healthcheck');
+    expect(args).not.toContain('--health-cmd');
+  });
+
+  it('mounts the repository-path and named volumes at their targets with their access', () => {
+    const plan: ServicePlan = {
+      ...db,
+      repoMounts: [
+        { path: 'conf/app.ini', target: '/etc/app.ini', readonly: true },
+        { path: 'data', target: '/srv/data', readonly: false },
+      ],
+    };
+    expect(values(serviceRunArgs(plan, context), '--mount')).toEqual([
+      `type=volume,src=${network}-repo-db-0,dst=/etc/app.ini,readonly=true`,
+      `type=volume,src=${network}-repo-db-1,dst=/srv/data,readonly=false`,
+      `type=volume,src=${network}-volume-pgdata,dst=/var/lib/postgresql/data,readonly=false`,
+    ]);
+  });
+
   it('mounts the throwaway copy at its code path, writable', () => {
-    const args = serviceRunArgs({ name: 'legacy', code: '/var/www/html' }, context);
+    const args = serviceRunArgs({ ...legacy, clock: false }, context);
     expect(values(args, '--mount')).toEqual([
       `type=volume,src=${network}-code-legacy,dst=/var/www/html,readonly=false`,
     ]);
@@ -106,25 +191,25 @@ describe('serviceRunArgs', () => {
   it.each(['/srv,type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock', '/srv"x', '/srv\nx', '/srv=x'])(
     'refuses the code path %j, which could add a field to the mount',
     (code) => {
-      expect(() => serviceRunArgs({ name: 'legacy', code }, context)).toThrow('sandbox mount is not allowed');
+      expect(() => serviceRunArgs({ ...legacy, code }, context)).toThrow('sandbox mount is not allowed');
     },
   );
 
   describe('never adds', () => {
-    const args = serviceRunArgs({ ...legacy, env: { A: 'b' }, command: ['serve'] }, context);
+    const args = serviceRunArgs({ ...legacy, environment: { A: 'b' }, command: ['serve'] }, context);
 
-    it.each([
-      '--user',
-      '--entrypoint',
-      '--read-only',
-      '--cap-add',
-      '--cap-drop',
-      '--privileged',
-      '--security-opt',
-      '--dns',
-      '--ip',
-    ])('%s', (flag) => {
-      expect(args).not.toContain(flag);
+    it.each(['--read-only', '--cap-add', '--cap-drop', '--privileged', '--security-opt', '--dns', '--ip'])(
+      '%s',
+      (flag) => {
+        expect(args).not.toContain(flag);
+      },
+    );
+
+    it('--user, --workdir, --entrypoint or a health flag for a plan that sets none', () => {
+      const plain = serviceRunArgs(cache, context);
+      for (const flag of ['--user', '--workdir', '--entrypoint', '--health-cmd', '--no-healthcheck']) {
+        expect(plain).not.toContain(flag);
+      }
     });
 
     it('a bind mount of a host path or the Docker socket', () => {
