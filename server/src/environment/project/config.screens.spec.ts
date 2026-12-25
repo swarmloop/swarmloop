@@ -21,7 +21,7 @@ describe('screens and design of the manifest', () => {
     );
     expect(config.screens?.pages).toEqual([page]);
     expect(config.screens?.signIn).toEqual({ page: '/login', fields: { '#user': 'test' }, submit: '#go' });
-    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person' });
+    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person', tolerance: 0.1 });
   });
 
   it('reads a screens build, and gives none when the manifest names none', () => {
@@ -46,7 +46,12 @@ describe('screens and design of the manifest', () => {
 
   it('keeps the given design values and fills the rest', () => {
     const config = fromSwarmloop(manifest({ design: { approval: 'agent', mockups: 'mocks/' } }));
-    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'agent' });
+    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'agent', tolerance: 0.1 });
+  });
+
+  it('reads compare and tolerance and keeps them', () => {
+    const config = fromSwarmloop(manifest({ design: { compare: 'eye', tolerance: 2 } }));
+    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person', compare: 'eye', tolerance: 2 });
   });
 
   it('allows design without screens', () => {
@@ -98,6 +103,9 @@ describe('screens and design of the manifest', () => {
       { rules: '../DESIGN.md' },
       '"design.rules" must be a path inside the repository',
     ],
+    ['a compare that is not pixels or eye', { compare: 'ear' }, '"design.compare" must be one of [pixels, eye]'],
+    ['a tolerance below 0', { tolerance: -1 }, '"design.tolerance" must be greater than or equal to 0'],
+    ['a tolerance above 100', { tolerance: 101 }, '"design.tolerance" must be less than or equal to 100'],
     ['an absolute mockups folder', { mockups: '/tmp/m' }, '"design.mockups" must be a path inside the repository'],
   ])('refuses a design with %s', (_label, design, message) => {
     expect(() => fromSwarmloop(manifest({ design }))).toThrow(message);
@@ -138,6 +146,6 @@ describe('screens and design of the manifest', () => {
       { name: 'run', path: '/runs/run-working', sizes },
       { name: 'settings', path: '/settings', sizes },
     ]);
-    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person' });
+    expect(config.design).toEqual({ rules: 'DESIGN.md', approval: 'person', tolerance: 0.1 });
   });
 });

@@ -566,6 +566,18 @@ describe('the project base pointer', () => {
     expect(text).not.toContain('and no checks yet');
   });
 
+  it('the project base splits a heavy suite into areas, adds screens and lets CI run more than the checks', () => {
+    const text = readFileSync(join(__dirname, '../../../../../skills/implement/project-base.md'), 'utf8');
+    expect(text).toContain('split into areas by folders');
+    expect(text).toContain('a change to a shared part runs every area');
+    expect(text).toContain('"paths": ["<suite>/<area>/"');
+    expect(text).toContain('1440x900');
+    expect(text).toContain('390x844');
+    expect(text).toContain('"browser": true');
+    expect(text).toContain('may run more');
+    expect(text).not.toContain('runs exactly the commands of the checks');
+  });
+
   it('requirements reads every base point against the diff and returns missing points by name', () => {
     const text = skill('code-review/requirements');
     expect(text).toContain(`For a base task, read ${base}`);
