@@ -26,7 +26,7 @@ import { runJournal } from './shared/publishing/rebase-journal';
 import type { RebaseJournal } from '../git/rebase';
 import { CodeHostRegistry } from '../integrations/code-host/code-host.registry';
 import { actionsFor } from '../contract/commands/run-actions';
-import { takesMain } from './shared/epics/epic-between-passes';
+import { takesMain, takesMainOf } from './shared/epics/epic-between-passes';
 import { RebasedPublisher } from './shared/publishing/rebased-publisher';
 import type { RebaseStop } from '../git/rebase/types';
 import { BaseTips } from './shared/prompts/base-tips';
@@ -223,6 +223,11 @@ export class RunRebase {
   /** True when the machine's main move takes this epic now: it waits on its parts or on their questions. */
   takesMain(run: RunEntity): Promise<boolean> {
     return takesMain(this.documents, this.runs, run);
+  }
+
+  /** The keys of the epics among these that the main move takes now, the documents of all of them read once. */
+  takesMainOf(epics: readonly RunEntity[]): Promise<Set<string>> {
+    return takesMainOf(this.documents, this.runs, epics);
   }
 
   private async turnBackToDraft(run: RunEntity): Promise<void> {

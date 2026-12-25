@@ -58,6 +58,7 @@ import type { ModuleRef } from '@nestjs/core';
 import type { AgentDoor } from '../../../steps/shared/agent-start/agent-door';
 import type { RunGuards } from '../../lifecycle/run-guards';
 import { StartGate } from '../../commands/start-gate';
+import type { CommandRepository } from '../../../history/commands/command.repository';
 import { BlockedParts } from './blocked-parts';
 import { EpicMainMoves } from './epic-main-moves';
 import { PersonBlockHold } from './person-block-hold';
@@ -67,7 +68,7 @@ import { MainWaitWake } from './wait-wake';
 import { RedMainWait } from './red-main-wait';
 import type { MainHeld } from './held';
 import type { RunRebase } from '../../../steps/run-rebase';
-import { takesMain } from '../../../steps/shared/epics/epic-between-passes';
+import { takesMain, takesMainOf } from '../../../steps/shared/epics/epic-between-passes';
 import type { RunEntity } from '../../../history/entities';
 import { EpicFiles } from '../scheduling/epic-files';
 import { OneActiveMilestone } from '../scheduling/one-active-milestone';
@@ -233,6 +234,17 @@ export async function backlogHarness(parallel = 3) {
       [...stored].reverse().find((command) => command.runId === runId && command.idempotencyKey.startsWith(prefix)) ??
       null,
   } as unknown as CommandService;
+  const commandRows = {
+    latestByKeyPrefixOf: async (runIds: number[], prefix: string) =>
+      new Map(
+        runIds.map((runId) => [
+          runId,
+          [...stored]
+            .reverse()
+            .filter((command) => command.runId === runId && command.idempotencyKey.startsWith(prefix)),
+        ]),
+      ),
+  } as unknown as CommandRepository;
   const runFacts = new RunFacts(
     runs,
     documents,
@@ -263,9 +275,10 @@ export async function backlogHarness(parallel = 3) {
   const landing = new MergeLanding(host, record);
   const merge = new BacklogMerge(backlogs, runs, repositoryOrigins, host, commands, events, landing);
   const epics = { held: new Set<string>() };
-  const rebases = new MainRebaseSend(commands, events, db.clock);
+  const rebases = new MainRebaseSend(commands, commandRows, events, db.clock);
   const rebaser = {
     takesMain: (epic: RunEntity) => takesMain(documents, runs, epic),
+    takesMainOf: (epics: RunEntity[]) => takesMainOf(documents, runs, epics),
   } as unknown as RunRebase;
   const blockedParts = new BlockedParts(
     documents,

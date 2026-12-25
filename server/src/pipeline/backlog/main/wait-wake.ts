@@ -6,7 +6,7 @@ import { nextTryAt } from '../../../contract/states/waits';
 import { Clock } from '../../../core/clock';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
-import type { RunEntity } from '../../../history/entities';
+import type { CommandEntity, RunEntity } from '../../../history/entities';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { storedState, type StoredRow } from '../../../history/run-state';
 import { RunRebase } from '../../../steps/run-rebase';
@@ -20,6 +20,27 @@ import type { PassRun } from '../scheduling/tick/pass-runs';
 import type { PassState } from '../scheduling/tick/pass-state';
 
 type Backlog = Awaited<ReturnType<BacklogRepository['listBacklogs']>>[number];
+
+/** A run that waits on the main wait, as the pass read it: its task, its backlog's tasks and the run's row in the pass state. */
+interface Waiting {
+  backlog: Backlog;
+  record: BacklogTaskRecord;
+  task: BacklogTask;
+  tasks: BacklogTask[];
+  seen: PassRun;
+}
+
+/** A run to wake, with its row, read right before the wakes. */
+interface Woken extends Waiting {
+  run: RunEntity;
+}
+
+/** What a wake acts on, read once for all the runs to wake: the run's environment build, its tries and its backlog's gate. */
+interface WakeReads {
+  build: string | null;
+  tried: readonly CommandEntity[];
+  gate: () => Promise<boolean>;
+}
 
 /** What one pass has read: the repository mains, and the result of the last try of each repository's main environment (null while it runs). */
 interface Pass {
@@ -59,38 +80,89 @@ export class MainWaitWake {
 
   /**
    * One pass over the unsettled tasks of the backlogs that are not paused, from the tasks, runs and documents the pass
-   * read. `mains` is the tick's cache of repository mains. The backlog's flag is read right before its first wake, and
-   * a backlog that is paused then wakes its runs no more.
+   * read. `mains` is the tick's cache of repository mains. What the wakes act on (the rows, the environment builds and
+   * the last tries of all the runs to wake) is read once, right before the first wake. The backlog's flag is read right
+   * before its first write, and a backlog that is paused then writes no more.
    */
   async run(state: PassState, mains: Map<string, MainReading>): Promise<void> {
     const pass: Pass = { mains, builds: new Map(), state };
-    for (const backlog of state.backlogs().filter((found) => !found.paused)) {
-      const id = backlog.id as number;
-      const records = state.tasksOf(id);
-      const tasks = backlogTasks(records, new Set(), new Map());
-      const runs = state.runsOf(id);
-      let opened = false;
-      for (const record of records) {
-        const seen = record.runKey === null || settled(record) ? undefined : runs.runOf(record.runKey);
-        if (!seen || seen.parentRunId !== null || !waitsForMain(seen)) continue;
-        // An epic's own main move ends its wait, and `takesMain` reads the whole row of an epic only.
-        let run = isEpic(seen) ? await this.runs.findRun(seen.key) : null;
-        if (run && (await this.rebaser.takesMain(run))) continue;
-        await readMainsToWake(this.host, record.repositories, backlog.owner, mains);
-        const task = tasks.find((found) => found.id === record.slug) as BacklogTask;
-        // A run that has nothing to be told or held costs no read: the wake reads what it acts on right before it acts.
-        if (this.quiet(record, task, tasks, seen, pass)) continue;
-        if (!opened && !(await this.backlogs.isOpen(id))) break;
-        opened = true;
-        state.changed(id);
-        run ??= await this.runs.findRun(seen.key);
-        if (run) await this.wake(backlog, record, task, tasks, run, pass);
-      }
+    const woken = await this.toWake(this.waiting(state), pass);
+    if (woken.length === 0) return;
+    const keys = woken.map(({ run }) => run.key);
+    const builds = await this.documents.latestBodyOfRuns(keys, ENVIRONMENT_BUILD);
+    const tries = await this.rebases.lastTriesOf(woken.map(({ run }) => run.id));
+    const gates = new Map<number, () => Promise<boolean>>();
+    for (const wake of woken) {
+      const id = wake.backlog.id as number;
+      if (!gates.has(id)) gates.set(id, this.gateOf(state, id));
+      const reads = { build: builds.get(wake.run.key) ?? null, tried: tries.get(wake.run.id) ?? [] };
+      await this.wake(wake, pass, { ...reads, gate: gates.get(id) as () => Promise<boolean> });
     }
   }
 
+  /** The runs of the backlogs that are not paused that wait on the main wait and are not parts, in the order of their tasks. */
+  private waiting(state: PassState): Waiting[] {
+    return state
+      .backlogs()
+      .filter((found) => !found.paused)
+      .flatMap((backlog) => {
+        const records = state.tasksOf(backlog.id as number);
+        const tasks = backlogTasks(records, new Set(), new Map());
+        const runs = state.runsOf(backlog.id as number);
+        return records.flatMap((record) => {
+          const seen = record.runKey === null || settled(record) ? undefined : runs.runOf(record.runKey);
+          if (!seen || seen.parentRunId !== null || !waitsForMain(seen)) return [];
+          const task = tasks.find((found) => found.id === record.slug) as BacklogTask;
+          return [{ backlog, record, task, tasks, seen }];
+        });
+      });
+  }
+
+  /**
+   * The runs to wake, with their rows, in order: those of `waiting` that are not left to an epic's own main move and that
+   * have something to be told or held. The rows of the epics and of the runs not quiet are one read, right before the wakes.
+   */
+  private async toWake(waiting: Waiting[], pass: Pass): Promise<Woken[]> {
+    const candidates: Waiting[] = [];
+    for (const entry of waiting) {
+      // An epic is read first: its own main move ends its wait, and only its row and documents say whether that takes it.
+      if (isEpic(entry.seen) || !(await this.quiet(entry, pass))) candidates.push(entry);
+    }
+    if (candidates.length === 0) return [];
+    const rows = new Map(
+      (await this.runs.listByKeys(candidates.map(({ seen }) => seen.key))).map((row) => [row.key, row]),
+    );
+    const epics = candidates.flatMap(({ seen }) => (isEpic(seen) ? (rows.get(seen.key) ?? []) : []));
+    const taken = await this.rebaser.takesMainOf(epics);
+    const woken: Woken[] = [];
+    for (const entry of candidates) {
+      const run = rows.get(entry.seen.key);
+      const left = !isEpic(entry.seen) || (!taken.has(entry.seen.key) && !(await this.quiet(entry, pass)));
+      if (run && left) woken.push({ ...entry, run });
+    }
+    return woken;
+  }
+
+  /** Reads the mains the wake keys on, and says whether the wake would write nothing. */
+  private async quiet({ backlog, record, task, tasks, seen }: Waiting, pass: Pass): Promise<boolean> {
+    await readMainsToWake(this.host, record.repositories, backlog.owner, pass.mains);
+    return this.wakesNothing(record, task, tasks, seen, pass);
+  }
+
+  /** The backlog's flag, read once and right before the first write there; false once the backlog is paused. */
+  private gateOf(state: PassState, backlogId: number): () => Promise<boolean> {
+    let open: boolean | undefined;
+    return async () => {
+      if (open === undefined) {
+        open = await this.backlogs.isOpen(backlogId);
+        if (open) state.changed(backlogId);
+      }
+      return open;
+    };
+  }
+
   /** Whether the wake of the run, as the pass read it, would write nothing: the words it shows are the stored ones, or its next try is not due. */
-  private quiet(
+  private wakesNothing(
     record: BacklogTaskRecord,
     task: BacklogTask,
     tasks: BacklogTask[],
@@ -104,17 +176,14 @@ export class MainWaitWake {
   }
 
   private async wake(
-    backlog: Backlog,
-    record: BacklogTaskRecord,
-    task: BacklogTask,
-    tasks: BacklogTask[],
-    run: RunEntity,
+    { backlog, record, task, tasks, run }: Woken,
     { mains, builds }: Pass,
+    { build, tried, gate }: WakeReads,
   ): Promise<void> {
     const words = taskWait(task, tasks, mains);
     if (words !== null) {
       const waiting = record.repositories.find((repository) => !mainPasses(mains.get(repository)));
-      if (words !== storedState(run).reason?.message) {
+      if (words !== storedState(run).reason?.message && (await gate())) {
         await this.hold.hold(run, waiting ?? record.repositories[0], mains);
       }
       return;
@@ -122,11 +191,10 @@ export class MainWaitWake {
     const named = record.repositories.map((repository) => `${repository}@${headOf(mains.get(repository))}`);
     if (named.length === 0) return;
     const move = { backlogId: backlog.id as number, task: record.slug, run, payload: {}, head: named.join(',') };
-    // The environment build is read again here: the run may have entered the wait since the pass read its documents.
-    const failure = brokenBuildOf(await this.documents.latestBody(run.key, ENVIRONMENT_BUILD));
+    const failure = brokenBuildOf(build);
     if (!failure) {
       const since = storedState(run).reason?.since ?? '';
-      await this.rebases.send({ ...move, key: `main-wait-${run.key}-${since}-${named.join('-')}` });
+      await this.rebases.send({ ...move, key: `main-wait-${run.key}-${since}-${named.join('-')}` }, { tried, gate });
       return;
     }
     if (!this.dueTry(run)) return;
@@ -135,14 +203,11 @@ export class MainWaitWake {
       // The key names the wait, which begins anew each time the run runs and fails again: a run woken by a build that
       // fails again on the same heads is woken again.
       const key = `main-wait-${run.key}-environment-${storedState(run).reason?.since ?? ''}-${named.join('-')}`;
-      await this.rebases.send({ ...move, key });
+      await this.rebases.send({ ...move, key }, { tried, gate });
       return;
     }
-    await this.holdForEnvironment(
-      run,
-      failure,
-      built === null ? null : nextTryAt(this.clock.now(), MAIN_BUILD_RETRY_MS),
-    );
+    const retryAt = built === null ? null : nextTryAt(this.clock.now(), MAIN_BUILD_RETRY_MS);
+    await this.holdForEnvironment(run, failure, retryAt, gate);
   }
 
   /** Holds the run on main's environment, naming the next try, or saying a try runs when none is set. */
@@ -150,12 +215,13 @@ export class MainWaitWake {
     run: RunEntity,
     { repository, file }: EnvironmentBuildFailure,
     retryAt: string | null,
+    gate: () => Promise<boolean>,
   ): Promise<void> {
     const message =
       retryAt === null
         ? `waits for the environment of ${repository} to build: ${file} is being tried again on main`
         : `waits for the environment of ${repository} to build: ${file} does not build on main; next try at ${retryAt}`;
-    if (message === storedState(run).reason?.message) return;
+    if (message === storedState(run).reason?.message || !(await gate())) return;
     await this.runs.release(run, {
       status: 'waiting',
       reason: { code: REASON.waitsForMain, message, ...(retryAt === null ? {} : { retryAt }) },

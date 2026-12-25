@@ -74,9 +74,10 @@ export class EpicMainMoves {
     const idle = new Map(
       backlogs.map((backlog) => [backlog.id as number, this.idleEpics(state, backlog.id as number)]),
     );
-    // Only an epic takes a main move, and `takesMain` reads its whole row: the rows of the idle epics are one read.
+    // Only an epic takes a main move, and its routing reads its whole row and documents: those of the idle epics are one read each.
     const keys = [...idle.values()].flat().map((task) => task.runKey as string);
     const rows = new Map((keys.length > 0 ? await this.runs.listByKeys(keys) : []).map((row) => [row.key, row]));
+    const taking = await this.rebaser.takesMainOf([...rows.values()]);
     for (const backlog of backlogs) {
       const id = backlog.id as number;
       const tasks = backlogTasks(state.tasksOf(id), new Set(), new Map());
@@ -84,7 +85,7 @@ export class EpicMainMoves {
       let opened = false;
       for (const task of idle.get(id) ?? []) {
         const epic = rows.get(task.runKey as string);
-        if (!epic || !(await this.rebaser.takesMain(epic))) continue;
+        if (!epic || !taking.has(epic.key)) continue;
         const shown = tasks.find((found) => found.id === task.slug) as BacklogTask;
         await readMainsToWake(this.host, task.repositories, backlog.owner, mains);
         const heads = await this.newHeads(epic, task, mains);

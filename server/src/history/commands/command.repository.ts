@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, IsNull, LessThanOrEqual, Not, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull, LessThanOrEqual, Not, Repository, SelectQueryBuilder } from 'typeorm';
 import { Clock } from '../../core/clock';
 import type { CommandState, CommandType } from '../../contract/commands/command';
 import { insertAcceptedCommand } from './accepted-command';
@@ -189,14 +189,29 @@ export class CommandRepository {
 
   /** The newest command of a run whose idempotency key starts with `prefix`; null when none. */
   async latestByKeyPrefix(runId: number, prefix: string): Promise<CommandEntity | null> {
-    const escaped = prefix.replace(/[\\%_]/g, (char) => `\\${char}`);
-    const found = await this.commands
-      .createQueryBuilder('command')
-      .where('command.runId = :runId', { runId })
-      .andWhere(likeAnyCase('command.idempotencyKey', ":pattern ESCAPE '\\'"), { pattern: `${escaped}%` })
-      .orderBy('command.createdAt', 'DESC')
-      .getMany();
+    const found = await this.keyPrefixQuery(prefix).andWhere('command.runId = :runId', { runId }).getMany();
     return found.find((command) => command.idempotencyKey?.startsWith(prefix)) ?? null;
+  }
+
+  /** The commands of each of the runs whose idempotency key starts with `prefix`, newest first, by run id, in one query. A run with none has an empty list. */
+  async latestByKeyPrefixOf(runIds: readonly number[], prefix: string): Promise<Map<number, CommandEntity[]>> {
+    const found =
+      runIds.length === 0
+        ? []
+        : await this.keyPrefixQuery(prefix).andWhere('command.runId IN (:...runIds)', { runIds }).getMany();
+    return groupedByRun(
+      runIds,
+      found.filter((command) => command.idempotencyKey?.startsWith(prefix)),
+    );
+  }
+
+  /** The commands whose idempotency key starts with `prefix` in any case, newest first. The caller narrows it to runs. */
+  private keyPrefixQuery(prefix: string): SelectQueryBuilder<CommandEntity> {
+    const escaped = prefix.replace(/[\\%_]/g, (char) => `\\${char}`);
+    return this.commands
+      .createQueryBuilder('command')
+      .where(likeAnyCase('command.idempotencyKey', ":pattern ESCAPE '\\'"), { pattern: `${escaped}%` })
+      .orderBy('command.createdAt', 'DESC');
   }
 
   /** The newest command of a run with that type; null when none. */

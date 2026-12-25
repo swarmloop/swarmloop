@@ -1,7 +1,12 @@
-import type { DocumentRepository } from '../../../history/documents/document.repository';
+import { DataSource } from 'typeorm';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
+import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import { writeRunState } from '../../../history/run-state';
-import { betweenPasses, takesMain } from './epic-between-passes';
+import { RunRepository } from '../../../history/runs/run.repository';
+import { measureStatements } from '../../../testing/query-count.spec-helpers';
+import { storeRun } from '../../../testing/store-run.spec-helpers';
+import { betweenPasses, takesMain, takesMainOf } from './epic-between-passes';
 
 function epic(change: Parameters<typeof writeRunState>[1]): RunEntity {
   const run = {
@@ -98,5 +103,94 @@ describe('takesMain', () => {
   it('leaves betweenPasses false for a question, so a question never resumes the epic', () => {
     expect(betweenPasses(epic(asksPlanner))).toBe(false);
     expect(betweenPasses(epic(needsAnswers))).toBe(false);
+  });
+});
+
+/** The statements that read the documents table: other work of the database in the meantime is not the read under test. */
+const documentReads = (counted: { text: string }[]) => counted.filter(({ text }) => text.includes('"documents"'));
+
+describe('takesMainOf', () => {
+  const open = JSON.stringify([{ id: 'a', status: 'waiting' }]);
+  const settledList = JSON.stringify([{ id: 'a', status: 'merged' }]);
+  const stateOf = (code: string | null) =>
+    ({
+      status: code === null ? 'running' : 'waiting',
+      currentStep: 'implement',
+      ...(code === null ? {} : { reason: reason(code) }),
+    }) as const;
+
+  /** Epics in the states the main move tells apart, each with the documents its routing reads. */
+  const EPICS: { name: string; code: string | null; stored: Record<string, string>; takes: boolean }[] = [
+    { name: 'between-passes', code: 'SUBTASKS_RUNNING', stored: {}, takes: true },
+    { name: 'asking-split', code: 'ASKS_PLANNER', stored: { subtasks: open }, takes: true },
+    { name: 'main-split', code: 'WAITS_FOR_MAIN', stored: { subtasks: open }, takes: true },
+    {
+      name: 'gap-question',
+      code: 'ASKS_PLANNER',
+      stored: { return: 'fix it', subtasks: settledList, subtask_questions: '- Which type are the ids?\n' },
+      takes: true,
+    },
+    {
+      name: 'agent-notes',
+      code: 'ASKS_PLANNER',
+      stored: { subtasks: open, return: 'fix it', epic_round: 'open\n' },
+      takes: false,
+    },
+    {
+      name: 'agent-conflict',
+      code: 'WAITS_FOR_MAIN',
+      stored: { subtasks: open, rebase_conflict: 'pending\n' },
+      takes: false,
+    },
+    { name: 'running', code: null, stored: { subtasks: open }, takes: false },
+  ];
+
+  async function seeded(epics: typeof EPICS) {
+    const db = await repositoryDatabase();
+    const runs = db.app.get(RunRepository);
+    const documents = db.app.get(DocumentRepository);
+    const rows: RunEntity[] = [];
+    for (const { name, code, stored } of epics) {
+      const run = runs.newWaitingRun(name, null, 'ada');
+      run.epicAt = '2026-01-01T00:00:00.000Z';
+      writeRunState(run, stateOf(code));
+      await storeRun(runs, run);
+      for (const [kind, body] of Object.entries(stored)) await documents.putDocument(run, kind, body);
+      rows.push((await runs.findRun(name)) as RunEntity);
+    }
+    return { db, runs, documents, rows };
+  }
+
+  it('gives each epic the answer takesMain gives, with the documents of all of them read in one statement', async () => {
+    const { db, runs, documents, rows } = await seeded(EPICS);
+    try {
+      const { result, counted } = await measureStatements(db.app.get(DataSource), () =>
+        takesMainOf(documents, runs, rows),
+      );
+      expect(documentReads(counted)).toHaveLength(1);
+      for (const [index, { name, takes }] of EPICS.entries()) {
+        expect([name, result.has(name)]).toEqual([name, takes]);
+        expect(await takesMain(documents, runs, rows[index])).toBe(takes);
+      }
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('sends no statement for epics that are between passes or run, and for none', async () => {
+    const { db, runs, documents, rows } = await seeded(
+      EPICS.filter(({ code }) => code === null || code === 'SUBTASKS_RUNNING'),
+    );
+    try {
+      const { result, counted } = await measureStatements(db.app.get(DataSource), async () => [
+        await takesMainOf(documents, runs, rows),
+        await takesMainOf(documents, runs, []),
+      ]);
+      expect(documentReads(counted)).toEqual([]);
+      expect([...result[0]]).toEqual(['between-passes']);
+      expect(result[1].size).toBe(0);
+    } finally {
+      await db.close();
+    }
   });
 });

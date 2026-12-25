@@ -142,6 +142,79 @@ describe('CommandRepository', () => {
     });
   });
 
+  describe('the commands of many runs by the start of their key', () => {
+    const PREFIX = 'wait_50%-';
+
+    async function seeded() {
+      const db = await repositoryDatabase();
+      const runs = db.app.get(RunRepository);
+      const first = await runs.begin('run-1', 'implement');
+      const second = await runs.begin('run-2', 'implement');
+      const idle = await runs.begin('run-3', 'implement');
+      const store = db.app.get(DataSource).getRepository(CommandEntity);
+      let count = 0;
+      const put = (runId: number, idempotencyKey: string) => {
+        count += 1;
+        const at = `2026-11-28T10:00:0${count}.000Z`;
+        return store.insert({
+          id: `00000000-0000-4000-8000-00000000000${count}`,
+          runId,
+          scope: null,
+          type: 'rebase',
+          payload: '{}',
+          idempotencyKey,
+          expectedRevision: null,
+          actor: null,
+          state: 'succeeded',
+          result: null,
+          createdAt: at,
+          updatedAt: at,
+        });
+      };
+      await put(first.id, `${PREFIX}old`);
+      await put(first.id, `${PREFIX}new`);
+      await put(first.id, 'wait_50%-'.toUpperCase());
+      await put(first.id, 'wait_505-other');
+      await put(second.id, `${PREFIX}only`);
+      await put(second.id, 'another');
+      return { db, ids: [first.id, second.id, idle.id] };
+    }
+
+    it('reads the commands of every run in one statement and gives what the single read gives for each run', async () => {
+      const { db, ids } = await seeded();
+      try {
+        const commands = db.app.get(CommandRepository);
+        const meter = meterDatabase(db.app.get(DataSource));
+        const many = await meter.measure(() => commands.latestByKeyPrefixOf(ids, PREFIX));
+        expect(commandReads(many.sources)).toHaveLength(1);
+        expect([...many.result.keys()]).toEqual(ids);
+        for (const id of ids) {
+          expect(many.result.get(id)?.[0] ?? null).toEqual(await commands.latestByKeyPrefix(id, PREFIX));
+        }
+        expect(many.result.get(ids[0])?.map((command) => command.idempotencyKey)).toEqual([
+          `${PREFIX}new`,
+          `${PREFIX}old`,
+        ]);
+        expect(many.result.get(ids[1])?.map((command) => command.idempotencyKey)).toEqual([`${PREFIX}only`]);
+        expect(many.result.get(ids[2])).toEqual([]);
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('sends no statement for no runs', async () => {
+      const { db } = await seeded();
+      try {
+        const meter = meterDatabase(db.app.get(DataSource));
+        const none = await meter.measure(() => db.app.get(CommandRepository).latestByKeyPrefixOf([], PREFIX));
+        expect(none.result.size).toBe(0);
+        expect(commandReads(none.sources)).toEqual([]);
+      } finally {
+        await db.close();
+      }
+    });
+  });
+
   it('removes the ended commands of no run that ended before the limit, and keeps the rest', async () => {
     const db = await repositoryDatabase();
     try {

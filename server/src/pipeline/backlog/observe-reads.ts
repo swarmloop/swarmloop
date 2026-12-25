@@ -1,4 +1,6 @@
 import type { PlanChatLog } from '../../contract/backlog/plan-chat';
+import { createHash } from 'node:crypto';
+import type { FlowItem } from '../../contract/api';
 import { settled } from '../../contract/steps/subtask';
 import type { RunState, StateReason } from '../../contract/states/run-state';
 import { waitsOnMerge } from '../../contract/states/waits';
@@ -16,6 +18,7 @@ import { MERGE_REQUEST } from '../../history/documents/merge-request-blocks';
 import { storedState } from '../../history/run-state';
 import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { RepositoryHost } from '../../steps/shared/git-work/repository-host';
+import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
 import { stopEventOf } from '../planner/stops/stop-facts';
 import { readMains } from './main/readings';
 import { mayStart, type MainReading } from './scheduling/task-readiness';
@@ -49,6 +52,12 @@ export function runEvent(
   }
   if (waitsOnMerge(state, reason) && !hasRequest) return { kind: 'no-request', key: `no-request:${run.key}` };
   return null;
+}
+
+/** The key an asks-planner event is written under: the run, its visit and the question, each once. */
+export function askedKey(runKey: string, visit: number | undefined, questionId: string): string {
+  const hash = createHash('sha1').update(questionId).digest('hex').slice(0, 10);
+  return `asks-planner:${runKey}:${visit ?? 'none'}:${hash}`;
 }
 
 /**
@@ -137,19 +146,20 @@ interface ObserveSources {
   chats: PlanChatStore;
   visits: VisitRepository;
   host: RepositoryHost;
+  holds: Pick<QuestionHolds, 'heldOf'>;
 }
 
 const NO_CHAT: PlanChatLog = { entries: [], revisions: [] };
 
-/** The ids of the runs that wait, among the runs of the tasks and the parts below them. */
-function waitingIds(look: Look, state: PassState): number[] {
-  const ids: number[] = [];
+/** The runs that wait and may hold a question, among the runs of the tasks and the parts below them. */
+function waitingRuns(look: Look, state: PassState): PassRun[] {
+  const waiting: PassRun[] = [];
   const walk = (run: PassRun): void => {
-    if (run.status === 'waiting' && state.mayHold(run)) ids.push(run.id);
+    if (run.status === 'waiting' && state.mayHold(run)) waiting.push(run);
     look.runs.partsOf(run).forEach(walk);
   };
   look.started.forEach(({ run }) => walk(run));
-  return ids;
+  return waiting;
 }
 
 /** The event keys one look may record, by backlog; a stored key makes the work for it unneeded. */
@@ -159,6 +169,7 @@ function candidateKeys(
   mains: ReadonlyMap<string, MainReading>,
   chats: ReadonlyMap<string, PlanChatLog>,
   latest: ReadonlyMap<string, 'main-red' | 'main-green'>,
+  asks: ReadonlyMap<number, string[]>,
 ): { backlogId: number; key: string }[] {
   return looks.flatMap((look) => {
     const backlogId = look.backlog.id as number;
@@ -167,6 +178,7 @@ function candidateKeys(
       const said = chatEvents(record.slug, run.key, chats.get(run.key) ?? NO_CHAT).map(({ key }) => key);
       return asked ? [asked.key, ...said] : said;
     });
+    keys.push(...waitingRuns(look, state).flatMap((run) => asks.get(run.id) ?? []));
     for (const repository of look.repositories) {
       const { red, green } = mainKeys(repository, mains.get(repository));
       if (red) keys.push(red);
@@ -189,6 +201,7 @@ export class ObserveReads {
     private readonly chats: ReadonlyMap<string, PlanChatLog>,
     private readonly requirements: ReadonlyMap<number, RequirementRecord[]>,
     private readonly visits: ReadonlyMap<number, number>,
+    private readonly held: ReadonlyMap<number, FlowItem[]>,
     private readonly latest: ReadonlyMap<string, 'main-red' | 'main-green'>,
     private readonly known: ReadonlyMap<number, ReadonlySet<string>>,
   ) {}
@@ -200,7 +213,10 @@ export class ObserveReads {
     }
     const chats = await sources.chats.readMany(looks.flatMap((look) => look.started.map(({ run }) => run)));
     const requirements = await sources.backlogs.requirementsOf(looks.map(({ backlog }) => backlog.id as number));
-    const visits = await sources.visits.latestVisits(looks.flatMap((look) => waitingIds(look, state)));
+    const waiting = looks.flatMap((look) => waitingRuns(look, state));
+    const visits = await sources.visits.latestVisits(waiting.map((run) => run.id));
+    const visitIds = new Map([...visits].map(([runId, visit]) => [runId, visit.id]));
+    const held = await sources.holds.heldOf(waiting);
     const greens = looks.some((look) => look.repositories.some((repo) => mainKeys(repo, mains.get(repo)).green));
     const latest = new Map(
       (greens ? await sources.backlogs.latestMainEvents() : []).map((event) => [
@@ -208,10 +224,14 @@ export class ObserveReads {
         event.kind,
       ]),
     );
-    const pairs = candidateKeys(looks, state, mains, chats, latest);
-    const known = await sources.backlogs.knownEventKeys(pairs);
-    const visitIds = new Map([...visits].map(([runId, visit]) => [runId, visit.id]));
-    return new ObserveReads(looks, chats, requirements, visitIds, latest, known);
+    const asks = new Map(
+      waiting.map((run) => [
+        run.id,
+        (held.get(run.id) ?? []).map((item) => askedKey(run.key, visitIds.get(run.id), item.id)),
+      ]),
+    );
+    const known = await sources.backlogs.knownEventKeys(candidateKeys(looks, state, mains, chats, latest, asks));
+    return new ObserveReads(looks, chats, requirements, visitIds, held, latest, known);
   }
 
   chatOf(runKey: string): PlanChatLog {
@@ -225,6 +245,11 @@ export class ObserveReads {
   /** The id of the latest visit of a run, or undefined when it has none. */
   visitOf(runId: number): number | undefined {
     return this.visits.get(runId);
+  }
+
+  /** The open questions the backlog's planner holds on a run that waits, as the look read them. */
+  heldOf(runId: number): FlowItem[] {
+    return this.held.get(runId) ?? [];
   }
 
   /** The kind of the newest main event of a repository of a backlog, or null when there is none. */
