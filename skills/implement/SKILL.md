@@ -17,6 +17,8 @@ A change that carries out a rule as written touches no architecture file.
 
 A project base task follows /work/brief/skills/implement/project-base.md.
 
+A rewrite, a port or an upgrade follows /work/brief/skills/plan/legacy-rewrite.md: you record only on the legacy target through the harness's record mode, and a golden is never edited by hand or to make the new code pass.
+
 In your result give `change`: the type, an optional scope and an imperative subject of what you changed. Give `gitRules` only for a branch, commit or title rule you met in the repository (its contributing guide, a lint config, a host refusal) that `.swarmloop.json` lacks, as a template for each name; otherwise leave it out.
 
 [near tests rule]

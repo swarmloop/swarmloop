@@ -121,11 +121,8 @@ describe('the proving rule', () => {
     for (const phrase of [
       'Besides the narrowest test of each item, the work has scenario tests',
       'the task that joins the others, or to the last task',
-      'records what the old system does, as tests that run and pass on the old code',
-      'A golden file is written by running the old code, never by hand',
-      'Every later task depends on that task',
-      'never edited to match the new code unless the requirements name that change',
-      'the behaviors recorded, those that hold and each named difference',
+      'follows the rewrite method',
+      'Its recorded tests pass unchanged on the new code, and a difference is a bug or one the requirements name',
       '`ARCHITECTURE.md`, written from the requirements: its parts, the one path data takes through them and which part owns which state',
       'The requirements reviewer returns work whose combinable features have no scenario test',
     ]) {
@@ -315,5 +312,89 @@ describe('the plan skill, Screens', () => {
   it('has no small change decided against a mockup in the planner core', () => {
     expect(core).not.toContain('mockup');
     expect(core).not.toContain('small change');
+  });
+});
+
+describe('the checks, screens and rewrite rules of the planner core', () => {
+  const proving = plannerCoreSection('Proving the work');
+
+  it('closes each milestone with a task that runs each heavy suite whole', () => {
+    expect(proving).toContain('Each milestone ends with a closing task that runs each heavy suite whole');
+    expect(proving).toContain("its files include the suite's list of areas");
+    expect(proving).toContain('CI runs every command of the checks and may run more');
+  });
+
+  it('names the rewrite method by file and keeps the reviewer return word for word', () => {
+    expect(proving).toContain('`legacy-rewrite.md` of the plan skill');
+    expect(proving).not.toContain('/work/brief/skills');
+    expect(proving).toContain(
+      'Review. The requirements reviewer returns work whose combinable features have no scenario test that combines them, work where a feature is built as a separate path beside the one the architecture names (its own evaluator, its own copy of shared state), and an upgrade whose recorded tests do not pass unchanged on the new code.',
+    );
+  });
+
+  it('gives a repository whose app has pages and no screens a task of its own', () => {
+    const environment = plannerCoreSection("A repository's environment");
+    expect(environment).toContain(
+      'gets them in a task of its own, first for that repository after its environment and setup tasks',
+    );
+    expect(environment).toContain('A task that adds a page adds it to `screens`');
+    expect(environment).toContain('1440x900 and 390x844');
+  });
+});
+
+describe('the rewrite method', () => {
+  const method = readFileSync(join(__dirname, '../../../../skills/plan/legacy-rewrite.md'), 'utf8');
+  const path = '/work/brief/skills/plan/legacy-rewrite.md';
+
+  it('names the four milestones in order', () => {
+    const names = ['The legacy runs', 'Record what the legacy system does', 'The rewrite', 'Improvements'];
+    const at = names.map((name) => method.indexOf(`**${name}.**`));
+    expect(at.every((index) => index >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it('records eleven groups against the coverage list with seven row statuses and three kinds of break', () => {
+    const groups = [
+      'API',
+      'Pages and screens',
+      'Access and security',
+      'Commands',
+      'Background work and events',
+      'Data',
+      'Files and documents',
+      'Outbound',
+      'Scenarios, rules and time',
+      'Settings and compatibility',
+      'Speed',
+    ];
+    for (const group of groups) expect(method).toContain(`- **${group}**`);
+    expect(method).toContain('docs/PARITY.md');
+    for (const status of ['holds', 'differs', 'named difference', 'unsteady', 'absent', 'not provable', 'pending']) {
+      expect(method).toContain(status);
+    }
+    for (const kind of ['a condition or a validation rule', 'a computed value people rely on', 'an effect']) {
+      expect(method).toContain(kind);
+    }
+  });
+
+  it('holds the Go clock overlay and the static parity report', () => {
+    expect(method).toContain('go build -overlay');
+    expect(method).toContain('index.html');
+  });
+
+  it('writes a golden only by the record mode on the legacy target, never by hand or to make the new code pass', () => {
+    expect(method).toContain(
+      'A golden is written only by its record mode on the legacy target, never by hand and never to make the new code pass.',
+    );
+  });
+
+  it('is read by the run planner, by its path', () => {
+    expect(skillPrompt('plan', '{}', ['api'])).toContain(path);
+  });
+
+  it('has the closing task of milestones 3 and 4 list what was recorded, what holds and each named difference in its account', () => {
+    expect(method).toContain(
+      "The closing task of milestones 3 and 4 lists in its account, for its merge request, the behaviors recorded, those that hold and each named difference, with the numbers of the parity report's verdict.",
+    );
   });
 });

@@ -14,7 +14,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - `screens`, when the project has pages a picture can be taken of: `build`, the optional command that builds the app before `serve` starts it, the command that serves the app in the check image on its own fixture data, its URL, the pages (each with its name, path and sizes), `schemes` (`light` and `dark`, `light` only when it is absent), how to sign in (none, a form, or a command that writes the browser's session state), `fonts` (font files of the repository) and `hosts` (outside hosts the pages may reach, never more than `PROJECT_HOSTS_ALLOW`, none by default).
   Every step reads `screens` from the run's own committed `.swarmloop.json` through the one reader, `repositoryScreens`: the screen captures of plan, implement and checks, research's pages and the browser check, so a run that changes `screens.build` or `screens.serve` is served with its own settings.
   The rest of the environment (checks, setup, image) is the one the run read from its base;
-- `design`: `rules` (the design rules file, `DESIGN.md` by default), `approval` (`person`, `planner` or `agent`); `mockups` is accepted by the schema and read by nothing, as the two-step rule below says.
+- `design`: `rules` (the design rules file, `DESIGN.md` by default), `approval` (`person`, `planner` or `agent`), `compare` (`pixels` or `eye`) and `tolerance` (the percent of differing pixels, 0 to 100, 0.1 by default); `mockups` is accepted by the schema and read by nothing, as the two-step rule below says.
+  The schema accepts `compare` and `tolerance`; the project's own screenshot compare and the requirements reviewer read them from `.swarmloop.json`, and no `.swarmloop.json` sets them until the second step of the two-step rule below.
 
 A checks visit first checks that the run's head, with its uncommitted work, merges into its target, and moves the run by the automatic rebase of `base-moves-and-conflicts.md` when it does not, before any command.
 A target that cannot be fetched is named in the visit, and the checks run on the current head.
@@ -70,6 +71,12 @@ Approved looks:
   A run holds its own looks, and an epic's looks only for a page its own brief names.
   The epic holds every look of its own, so a part is not returned for a piece it does not build.
   A design task, whose files are the design rules file only, holds none: it draws pictures and builds no page.
+
+How a look is compared:
+- A screenshot whose reference the same renderer took from the same kind of app (a legacy golden, the app's own baseline) is compared by pixels in the project's browser test, which fails on more than `design.tolerance` percent of differing pixels.
+- A screenshot whose reference was drawn elsewhere (an approved picture, a drawn mockup) is judged by eye by the requirements reviewer, region by region, as the approved looks above say.
+- `design.compare` set to `eye` judges every look by eye, for a project that does not need pixels.
+- A person's words set the way and the tolerance for one task.
 
 Screens are served steady, for a capture and a browser check alike: the app gets a fixed clock and seed (`SWARMLOOP_NOW`, `SWARMLOOP_SEED`) and UTC, and every browser context of the renderer has the same clock, the same seeded `Math.random`, UTC and reduced motion, so the same app is seen on every run.
 

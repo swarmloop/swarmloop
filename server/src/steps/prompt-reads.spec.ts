@@ -10,6 +10,7 @@ import { skillPrompt, workingDirectoryBlock } from './shared/prompts/skill-promp
 
 const GOLDEN = join(__dirname, '../testing/golden');
 const BASE = '/work/brief/skills/implement/project-base.md';
+const METHOD = '/work/brief/skills/plan/legacy-rewrite.md';
 const MOUNTS = [{ hostPath: '/tmp/prompt-reads-missing', containerPath: '/work/api' }];
 const STEPS = ['research', 'plan', 'plan-improve', 'implement', 'implement-improve', 'code-review'];
 const NAMED = /^(code-review\.|implement.*\.json|plan\.[\w-]*written|plan-improve\.|research\.)/;
@@ -72,7 +73,7 @@ describe('every path a prompt asks an agent to read is allowed by its block', ()
       reads: [REVIEW_DIFF_READ],
     });
     expect(first).toContain(
-      `Also read, and nothing else outside: ${REVIEW_DIFF_PATH} (the complete diff), ${BASE} (a skill file).`,
+      `Also read, and nothing else outside: ${REVIEW_DIFF_PATH} (the complete diff), ${BASE} (a skill file), ${METHOD} (a skill file).`,
     );
     expect(unallowedReads(first)).toEqual([]);
     expect(unallowedReads(reviewResume('requirements', 'done', 'checked'), first)).toEqual([]);
