@@ -18,7 +18,7 @@ import { parsePipelineRefs } from '../../../steps/pipeline/report/report';
 import { CommandService } from '../../commands/command.service';
 import { BacklogEvents } from '../events';
 import { mainWaitFor, readMains } from './readings';
-import { tryNote } from '../try-note';
+import { tryNote } from './try-note';
 import { CLOSED_NOTE } from '../../../steps/shared/publishing/merge-rules';
 import type { LandingQueue } from '../../../steps/shared/publishing/merge-landing';
 import type { MainReading } from '../scheduling/task-readiness';

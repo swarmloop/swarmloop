@@ -70,8 +70,8 @@ export interface BacklogChange {
   removedTasks: string[];
   /** The numbers of the milestones changed, and of the milestones a saved or deleted task was in or moved from. */
   milestones: number[];
-  /** How many decisions were added. */
-  decisions: number;
+  /** The id of the first decision added; null when none was. Its decisions are the ones from this id on. */
+  firstDecisionId: number | null;
   requirements: boolean;
   /** How many events were added. */
   events: number;
@@ -87,7 +87,7 @@ export function emptyChange(backlog: string): BacklogChange {
     descriptions: [],
     removedTasks: [],
     milestones: [],
-    decisions: 0,
+    firstDecisionId: null,
     requirements: false,
     events: 0,
   };

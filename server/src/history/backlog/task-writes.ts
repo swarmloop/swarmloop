@@ -159,7 +159,8 @@ export function touching(base: BacklogWriters, manager: EntityManager, log: Task
     async addDecision(record) {
       const saved = await base.addDecision(record);
       log.decided(saved);
-      (await changeOf(manager, log, saved.backlogId)).decisions += 1;
+      const change = await changeOf(manager, log, saved.backlogId);
+      change.firstDecisionId ??= saved.id as number;
       return saved;
     },
     async recordEvent(backlogId, key, kind, facts) {

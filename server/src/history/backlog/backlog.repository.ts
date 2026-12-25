@@ -11,7 +11,7 @@ import { waitingRow } from '../runs/run-new-rows';
 import type { BacklogChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
 import * as reads from './record-reads';
-import type { LastMerge, LatestMainEvent, MilestoneOfBacklog } from './record-reads';
+import type { LastMerge, LatestMainEvent, MilestoneOfBacklog, TaskOwner } from './record-reads';
 import {
   freeKey,
   writersOn,
@@ -124,13 +124,14 @@ export class BacklogRepository implements BacklogWriters {
 
   /**
    * The tasks of a backlog in plan order, with the run row of each started task by its run key, from the one read;
-   * `only` narrows them to some slugs or some milestones.
+   * `only` narrows them to some slugs or some milestones; `withDependents` also answers, by run id, the runs that depend on them.
    */
   taskRuns(
     backlogId: number,
     only?: Parameters<typeof taskRunsOn>[2],
-  ): Promise<{ tasks: BacklogTaskRecord[]; runs: Map<string, RunEntity> }> {
-    return taskRunsOn(this.dataSource.manager, backlogId, only);
+    withDependents?: boolean,
+  ): ReturnType<typeof taskRunsOn> {
+    return taskRunsOn(this.dataSource.manager, backlogId, only, withDependents);
   }
 
   /** One task of a backlog by its slug with its run row; null when the backlog holds none. */
@@ -176,9 +177,9 @@ export class BacklogRepository implements BacklogWriters {
     return reads.findTaskOfRun(this.dataSource.manager, run);
   }
 
-  /** For each run key, the key of the backlog task run it belongs to: its own, or its epic's; keys of no task are left out. */
-  taskKeysOf(runKeys: string[]): Promise<Map<string, string>> {
-    return reads.taskKeysOf(this.dataSource.manager, runKeys);
+  /** For each run key, the backlog task run it belongs to: its own, or its epic's, with its backlog, slug and milestone; keys of no task are left out. */
+  taskOwnersOf(runKeys: string[]): Promise<Map<string, TaskOwner>> {
+    return reads.taskOwnersOf(this.dataSource.manager, runKeys);
   }
 
   /** The backlog, milestone and task slug of each run key that a task holds; other keys are left out. */
@@ -200,9 +201,14 @@ export class BacklogRepository implements BacklogWriters {
     return reads.decisions(this.dataSource.manager, backlogId);
   }
 
-  /** The newest `count` decisions, oldest first, and how many the backlog has. */
-  decisionTail(backlogId: number, count: number): Promise<{ added: DecisionRecord[]; total: number }> {
-    return reads.decisionTail(this.dataSource.manager, backlogId, count);
+  /** The decisions from the one with this id on, oldest first. */
+  decisionTail(backlogId: number, firstDecisionId: number): Promise<DecisionRecord[]> {
+    return reads.decisionTail(this.dataSource.manager, backlogId, firstDecisionId);
+  }
+
+  /** The id of the newest decision of a backlog; null when it has none. */
+  lastDecisionId(backlogId: number): Promise<number | null> {
+    return reads.lastDecisionId(this.dataSource.manager, backlogId);
   }
 
   /** The newest events first. */
@@ -211,8 +217,13 @@ export class BacklogRepository implements BacklogWriters {
   }
 
   /** The newest change of a task's description, read over the whole backlog with no window; null when it never changed. */
-  lastDescriptionChange(backlogId: number, slug: string): Promise<BacklogEventRecord | null> {
-    return reads.lastDescriptionChange(this.dataSource.manager, backlogId, slug);
+  async lastDescriptionChange(backlogId: number, slug: string): Promise<BacklogEventRecord | null> {
+    return (await this.lastDescriptionChanges(backlogId, [slug])).get(slug) ?? null;
+  }
+
+  /** The newest change of the description of each of these tasks, by slug, in one statement; a task that never changed is left out. */
+  lastDescriptionChanges(backlogId: number, slugs: readonly string[]): Promise<Map<string, BacklogEventRecord>> {
+    return reads.lastDescriptionChanges(this.dataSource.manager, backlogId, slugs);
   }
 
   /** Whether the backlog has an event with this key. */

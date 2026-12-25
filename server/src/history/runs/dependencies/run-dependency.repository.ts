@@ -43,20 +43,6 @@ export class RunDependencyRepository {
     };
   }
 
-  /** The runs each of `runIds` depends on through an edge the file chain made. A run with none is absent. */
-  async chainedOf(runIds: readonly number[]): Promise<DependencyMap> {
-    if (runIds.length === 0) return new Map();
-    const rows = await this.rows.find({
-      where: { runId: In([...runIds]), chained: true },
-      order: { dependsOnRunId: 'ASC' },
-    });
-    return group(
-      rows,
-      (row) => row.runId,
-      (row) => row.dependsOnRunId,
-    );
-  }
-
   /**
    * Makes `dependsOnRunIds` the dependencies of `runId`: the rows it had before and are not in the list go. The ids in
    * `chained` are the edges the file chain made; the others are written by a person, a planner or a split.

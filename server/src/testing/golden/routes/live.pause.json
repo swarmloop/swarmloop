@@ -6,7 +6,6 @@
         "backlog": "swarmloop",
         "items": {
           "briefs": {},
-          "decisionCount": 2,
           "decisions": [],
           "descriptions": [],
           "events": [
@@ -20,6 +19,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": null,
           "milestones": {
             "changed": [],
             "order": ["1", "2", "3"],
@@ -84,7 +84,6 @@
         "backlog": "swarmloop",
         "items": {
           "briefs": {},
-          "decisionCount": 2,
           "decisions": [],
           "descriptions": [],
           "events": [
@@ -98,6 +97,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": null,
           "milestones": {
             "changed": [],
             "order": ["1", "2", "3"],
@@ -162,7 +162,6 @@
         "backlog": "swarmloop",
         "items": {
           "briefs": {},
-          "decisionCount": 2,
           "decisions": [],
           "descriptions": [],
           "events": [
@@ -176,6 +175,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": null,
           "milestones": {
             "changed": [],
             "order": ["1", "2", "3"],
@@ -240,7 +240,6 @@
         "backlog": "swarmloop",
         "items": {
           "briefs": {},
-          "decisionCount": 2,
           "decisions": [],
           "descriptions": [],
           "events": [
@@ -254,6 +253,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": null,
           "milestones": {
             "changed": [],
             "order": ["1", "2", "3"],
@@ -318,7 +318,6 @@
         "backlog": "swarmloop",
         "items": {
           "briefs": {},
-          "decisionCount": 2,
           "decisions": [],
           "descriptions": [],
           "events": [
@@ -332,6 +331,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": null,
           "milestones": {
             "changed": [],
             "order": ["1", "2", "3"],
@@ -396,7 +396,6 @@
         "backlog": "swarmloop",
         "items": {
           "briefs": {},
-          "decisionCount": 2,
           "decisions": [],
           "descriptions": [],
           "events": [
@@ -410,6 +409,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": null,
           "milestones": {
             "changed": [],
             "order": ["1", "2", "3"],
@@ -474,7 +474,6 @@
         "backlog": "swarmloop",
         "items": {
           "briefs": {},
-          "decisionCount": 2,
           "decisions": [],
           "descriptions": [],
           "events": [
@@ -488,6 +487,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": null,
           "milestones": {
             "changed": [],
             "order": ["1", "2", "3"],
@@ -552,7 +552,6 @@
         "backlog": "swarmloop",
         "items": {
           "briefs": {},
-          "decisionCount": 2,
           "decisions": [],
           "descriptions": [],
           "events": [
@@ -566,6 +565,7 @@
               "kind": "action"
             }
           ],
+          "lastDecisionId": null,
           "milestones": {
             "changed": [],
             "order": ["1", "2", "3"],

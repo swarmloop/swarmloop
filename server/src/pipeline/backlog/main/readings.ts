@@ -3,7 +3,7 @@ import type { EnvironmentBuildFailure } from '../../../contract/states/environme
 import { storedState, type StoredRow } from '../../../history/run-state';
 import type { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { mainPasses, type MainReading } from '../scheduling/task-readiness';
-import { tryNote } from '../try-note';
+import { tryNote } from './try-note';
 
 /** What a failed read of a main says: a host outage names its next try, any other reason names the next tick. */
 function unreadable(error: unknown): MainReading {

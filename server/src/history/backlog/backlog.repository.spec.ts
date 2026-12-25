@@ -3,6 +3,7 @@ import { backlogLine } from '../../contract/backlog/backlog';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { REASON } from '../../contract/reasons/reason-words';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
+import { reportOf } from '../../testing/query-count.spec-helpers';
 import { RunEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
 import type { BacklogRepository } from './backlog.repository';
@@ -295,7 +296,12 @@ describe('BacklogRepository', () => {
       await backlogs.saveTask(task(backlog.id as number, 'in', { milestoneId: milestone.id as number }));
       await backlogs.saveTask(task(backlog.id as number, 'item', { fixesMain: null }));
 
-      const labels = await backlogs.labelsFor(['in-1', 'item-1', 'unknown']);
+      // Counted under an operation of its own, so a background read of an earlier write is not counted with it.
+      const { result: labels, report } = await reportOf({ kind: 'request', name: 'labels' }, () =>
+        backlogs.labelsFor(['in-1', 'item-1', 'unknown']),
+      );
+
+      expect(report.statements).toHaveLength(1);
 
       expect([...labels.keys()].sort()).toEqual(['in-1', 'item-1']);
       expect(labels.get('in-1')).toEqual({ name: 'swarmloop', milestone: 3, task: 'in', fixesMain: 'web' });

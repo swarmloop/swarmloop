@@ -19,14 +19,6 @@ async function dependencySlugs(
   return slugsOf(manager, rows, await dependencies(manager).dependenciesOf(rows.map((row) => row.id)));
 }
 
-/** The slugs of the tasks each of the runs depends on through an edge the file chain made, by run id. */
-async function chainedSlugs(
-  manager: EntityManager,
-  rows: Pick<RunEntity, 'id' | 'taskId'>[],
-): Promise<Map<number, string[]>> {
-  return slugsOf(manager, rows, await dependencies(manager).chainedOf(rows.map((row) => row.id)));
-}
-
 /** The task slug of each run id in `ids`, looked up among `rows` and then in the store. */
 async function slugIndex(
   manager: EntityManager,
@@ -60,32 +52,89 @@ async function slugsOf(
   return slugsIn(rows, links, await slugIndex(manager, rows, [...links.values()].flat()));
 }
 
+/**
+ * The dependency rows that name the run rows, in one statement: the rows they wait for and, with `withDependents`,
+ * the rows that wait for them too.
+ */
+async function edgesNaming(
+  manager: EntityManager,
+  rows: readonly RunEntity[],
+  withDependents: boolean,
+): Promise<RunDependencyEntity[]> {
+  if (rows.length === 0) return [];
+  const ids = rows.map((row) => row.id);
+  return manager
+    .createQueryBuilder(RunDependencyEntity, 'dependency')
+    .where(
+      withDependents
+        ? 'dependency.runId IN (:...ids) OR dependency.dependsOnRunId IN (:...ids)'
+        : 'dependency.runId IN (:...ids)',
+      { ids },
+    )
+    .orderBy('dependency.dependsOnRunId', 'ASC')
+    .addOrderBy('dependency.runId', 'ASC')
+    .getMany();
+}
+
+/**
+ * The tasks of the run rows, each with the slugs of the tasks it depends on and those the file chain made it depend
+ * on, from the dependency rows that name them. The slugs of the tasks outside the rows are looked up by one more read,
+ * only when there are any.
+ */
+async function tasksWithEdges(
+  manager: EntityManager,
+  rows: RunEntity[],
+  edges: readonly RunDependencyEntity[],
+): Promise<BacklogTaskRecord[]> {
+  const held = new Set(rows.map((row) => row.id));
+  const links = new Map<number, number[]>();
+  const chained = new Map<number, number[]>();
+  for (const edge of edges.filter((one) => held.has(one.runId))) {
+    links.set(edge.runId, [...(links.get(edge.runId) ?? []), edge.dependsOnRunId]);
+    if (edge.chained) chained.set(edge.runId, [...(chained.get(edge.runId) ?? []), edge.dependsOnRunId]);
+  }
+  const slugs = await slugIndex(manager, rows, [...links.values()].flat());
+  const depends = slugsIn(rows, links, slugs);
+  const chain = slugsIn(rows, chained, slugs);
+  return rows.map((row) => toTask(row, depends.get(row.id) ?? [], chain.get(row.id) ?? []));
+}
+
+/** The runs that wait for each of the run rows, by run id, from the dependency rows that name them. */
+function dependentsIn(rows: readonly RunEntity[], edges: readonly RunDependencyEntity[]): Map<number, number[]> {
+  const held = new Set(rows.map((row) => row.id));
+  const dependents = new Map<number, number[]>();
+  for (const edge of edges.filter((one) => held.has(one.dependsOnRunId)))
+    dependents.set(edge.dependsOnRunId, [...(dependents.get(edge.dependsOnRunId) ?? []), edge.runId]);
+  return dependents;
+}
+
 /** The tasks the run rows hold, each with the slugs of the tasks it depends on. */
 export async function toTasks(manager: EntityManager, rows: RunEntity[]): Promise<BacklogTaskRecord[]> {
-  const slugs = await dependencySlugs(manager, rows);
-  const chained = await chainedSlugs(manager, rows);
-  return rows.map((row) => toTask(row, slugs.get(row.id) ?? [], chained.get(row.id) ?? []));
+  return tasksWithEdges(manager, rows, await edgesNaming(manager, rows, false));
 }
 
 /**
  * The tasks of a backlog in plan order, and the run row of each started task by its run key: its runs with a backlog.
- * `only` narrows them to some slugs or some milestones.
+ * `only` narrows them to some slugs or some milestones. With `withDependents`, the same statement that reads their
+ * dependencies reads the runs that depend on them too, by run id.
  */
 export async function taskRunsOn(
   manager: EntityManager,
   backlogId: number,
   only: Pick<FindOptionsWhere<RunEntity>, 'id' | 'taskId' | 'milestoneId'> = {},
-): Promise<{ tasks: BacklogTaskRecord[]; runs: Map<string, RunEntity> }> {
+  withDependents = false,
+): Promise<{ tasks: BacklogTaskRecord[]; runs: Map<string, RunEntity>; dependents: Map<number, number[]> }> {
   const rows = await manager.find(RunEntity, {
     select: TASK_RUN_COLUMNS,
     where: { backlogId, ...only },
     order: { position: 'ASC', id: 'ASC' },
   });
-  const tasks = await toTasks(manager, rows);
+  const edges = await edgesNaming(manager, rows, withDependents);
+  const tasks = await tasksWithEdges(manager, rows, edges);
   const runs = new Map(
     tasks.flatMap((task, index) => (task.runKey === null ? [] : [[task.runKey, rows[index]] as const])),
   );
-  return { tasks, runs };
+  return { tasks, runs, dependents: withDependents ? dependentsIn(rows, edges) : new Map<number, number[]>() };
 }
 
 /** The task of a backlog with this slug and its run row; null when the backlog holds none. */
@@ -143,20 +192,7 @@ export async function passTasks(
       ? edgeQuery.where('run.backlogId IS NOT NULL')
       : edgeQuery.where('run.backlogId IN (:...scope)', { scope: [...scope] })
   ).getMany();
-  const links = new Map<number, number[]>();
-  const chained = new Map<number, number[]>();
-  for (const edge of edges) {
-    links.set(edge.runId, [...(links.get(edge.runId) ?? []), edge.dependsOnRunId]);
-    if (edge.chained) chained.set(edge.runId, [...(chained.get(edge.runId) ?? []), edge.dependsOnRunId]);
-  }
-  const slugs = await slugIndex(
-    manager,
-    rows,
-    edges.map((edge) => edge.dependsOnRunId),
-  );
-  const depends = slugsIn(rows, links, slugs);
-  const chain = slugsIn(rows, chained, slugs);
-  return { tasks: rows.map((row) => toTask(row, depends.get(row.id) ?? [], chain.get(row.id) ?? [])), rows };
+  return { tasks: await tasksWithEdges(manager, rows, edges), rows };
 }
 
 /**

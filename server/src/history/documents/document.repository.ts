@@ -248,9 +248,16 @@ export class DocumentRepository {
     return ids.length === 0 ? [] : this.documents.find({ where: { runId, id: In(ids) }, order: { id: 'ASC' } });
   }
 
-  /** The documents of the run whose kind starts with `prefix`, a fixed text with no wildcard, oldest first. */
-  async ofKindPrefix(runId: number, prefix: string): Promise<DocumentEntity[]> {
-    return this.documents.find({ where: { runId, kind: ILike(`${prefix}%`) }, order: { id: 'ASC' } });
+  /** The documents of these runs whose kind starts with `prefix`, a fixed text with no wildcard, oldest first, by run id; a run with none is absent. */
+  async ofKindPrefix(runIds: readonly number[], prefix: string): Promise<Map<number, DocumentEntity[]>> {
+    const found = new Map<number, DocumentEntity[]>();
+    if (runIds.length === 0) return found;
+    const rows = await this.documents.find({
+      where: { runId: In([...runIds]), kind: ILike(`${prefix}%`) },
+      order: { id: 'ASC' },
+    });
+    for (const row of rows) found.set(row.runId, [...(found.get(row.runId) ?? []), row]);
+    return found;
   }
 
   async listDocuments(runId: number): Promise<DocumentEntity[]> {

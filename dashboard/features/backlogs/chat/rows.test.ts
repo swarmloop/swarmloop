@@ -30,7 +30,7 @@ describe('chatRows', () => {
 
   it('puts each decision among the messages by its time as a decision row', () => {
     const view = backlogView();
-    const decisions = [{ text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' }];
+    const decisions = [{ id: 1, text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' }];
     const chat = backlogChatView({
       messages: [
         chatMessage({ id: 1, text: 'Hi', createdAt: '2026-01-01T10:00:00.000Z' }),
@@ -47,8 +47,8 @@ describe('chatRows', () => {
   it('puts a decision older than every message first and one newer last, before the turn row', () => {
     const view = backlogView();
     const decisions = [
-      { text: 'Late', who: 'ada', at: '2026-01-01T11:00:00.000Z' },
-      { text: 'Early', who: 'ada', at: '2026-01-01T09:00:00.000Z' },
+      { id: 2, text: 'Late', who: 'ada', at: '2026-01-01T11:00:00.000Z' },
+      { id: 1, text: 'Early', who: 'ada', at: '2026-01-01T09:00:00.000Z' },
     ];
     const chat = backlogChatView({
       messages: [chatMessage({ id: 1, text: 'Hi', createdAt: '2026-01-01T10:00:00.000Z' })],
