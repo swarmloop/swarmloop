@@ -258,7 +258,6 @@ describe('implement-improve step', () => {
     await seedSession(app.get(AgentStepRepository), 'PROJ-731', 'implement', {
       runtime: 'cursor',
       chatId: 'implement-chat',
-      usd: 1,
     });
     await seed(app, 'PROJ-731');
     const done = await app.get(PipelineService).step('implement-improve', 'PROJ-731');
@@ -280,7 +279,6 @@ describe('implement-improve step', () => {
     await seedSession(app.get(AgentStepRepository), 'PROJ-732', 'implement', {
       runtime: 'cursor',
       chatId: 'implement-chat',
-      usd: 1,
     });
     await seed(app, 'PROJ-732');
     const done = await app.get(PipelineService).step('implement-improve', 'PROJ-732');
@@ -305,7 +303,6 @@ describe('implement-improve step', () => {
       await seedSession(app.get(AgentStepRepository), key, 'implement', {
         runtime: 'cursor',
         chatId: 'implement-chat',
-        usd: 1,
       });
     }
 

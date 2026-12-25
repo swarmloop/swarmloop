@@ -1,22 +1,19 @@
-import { DataSource } from 'typeorm';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
-import { transaction } from '../../../history/database/transaction';
-import { addChatSpend } from '../../../history/kept-figures/figure-writes';
-import { FigureReads } from '../../../history/kept-figures/figure-reads';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
+import { NO_USAGE } from '../../../agent/stream/since-recorded';
+import { countQueries } from '../../../testing/query-count.spec-helpers';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { VisitStartRepository } from '../../../history/visits/visit-start.repository';
 import { AgentCallRecorder } from './agent-call-recorder';
+import type { SpendBefore } from './open-call';
+import type { QueryCount } from '../../../testing/query-count.spec-helpers';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import { CallContexts } from './call-context';
 
 async function withRecorder(
-  test: (
-    begin: (chatId: string | null) => Promise<number>,
-    seedChatSpend: (usd: number) => Promise<void>,
-  ) => Promise<void>,
+  test: (begin: (chatId: string | null) => Promise<QueryCount<SpendBefore>>) => Promise<void>,
 ): Promise<void> {
   const db = await repositoryDatabase();
   try {
@@ -26,7 +23,6 @@ async function withRecorder(
       db.app.get(AgentCallRepository),
       runs,
       chat,
-      db.app.get(FigureReads),
       new CallContexts(runs, db.app.get(BacklogRepository), chat, db.app.get(VisitStartRepository)),
       db.clock,
     );
@@ -45,25 +41,23 @@ async function withRecorder(
       workspace: db.root,
       mounts: [],
     } satisfies AgentLaunchRequest;
-    await test(
-      async (chatId) => (await recorder.begin(request, { chatId })).before.chatSpentUsd,
-      (usd) => transaction(db.app.get(DataSource), (manager) => addChatSpend(manager, 'chat-9', usd)),
-    );
+    await test((chatId) => countQueries(db.app, async () => (await recorder.begin(request, { chatId })).before));
   } finally {
     await db.close();
   }
 }
 
 describe('AgentCallRecorder', () => {
-  it('starts a launch with the spend its chat has kept so far', () =>
-    withRecorder(async (begin, seedChatSpend) => {
-      await seedChatSpend(2.5);
-      expect(await begin('chat-9')).toBe(2.5);
-    }));
-
-  it('starts a launch with no chat, or a chat with no spend, at zero', () =>
+  it("starts a launch with no more than the chat's last call read, and never the chat's kept spend", () =>
     withRecorder(async (begin) => {
-      expect(await begin(null)).toBe(0);
-      expect(await begin('chat-9')).toBe(0);
+      // The first start resolves what later starts find already held.
+      await begin(null);
+      const noChat = await begin(null);
+      const chat = await begin('chat-9');
+      // The chat adds one read: its last call.
+      expect(chat.statements).toBe(noChat.statements + 1);
+      expect(chat.sources.some((source) => source.includes('chat_spend'))).toBe(false);
+      expect(chat.result).toEqual({ spentUsd: 0, prior: NO_USAGE });
+      expect(noChat.result).toEqual({ spentUsd: 0, prior: NO_USAGE });
     }));
 });

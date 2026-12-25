@@ -21,6 +21,9 @@ import { AllTimeFactsService } from './all-time-facts';
 import { OverviewService } from './overview.service';
 import { BacklogFacts, type BacklogFactsRead } from './scopes/backlog-facts';
 
+/** What the seeds need of an app: a booted testing module or a test app's application. */
+export type SeedApp = Pick<TestingModule, 'get'>;
+
 /** 12:30 on 2026-11-10 in Warsaw in winter (tz -60). */
 export const NOW = Date.parse('2026-11-10T11:30:00.000Z');
 export const WARSAW = -60;
@@ -92,7 +95,7 @@ export function plannedSeed(seed: Pick<Seed, 'key' | 'createdAt' | 'task'>): See
 
 /** One finished step of a run that cost `usd`, with the call of the log that holds it; the visit writer keeps its figures. */
 export async function spend(
-  app: TestingModule,
+  app: SeedApp,
   run: RunEntity,
   usd: number,
   finishedAt: string,
@@ -116,7 +119,7 @@ export async function spend(
 
 /** A return the run recorded at a time, written by the loop writer, which keeps its figures. */
 export async function sendBack(
-  app: TestingModule,
+  app: SeedApp,
   run: RunEntity,
   counter: string,
   at: string,
@@ -129,7 +132,7 @@ export async function sendBack(
 
 /** A backlog planner turn of a milestone that ended at `finishedAt`; its `usd` is paid through the call writer, and kept in its quarter as the end of a launch keeps it. */
 export async function seedTurn(
-  app: TestingModule,
+  app: SeedApp,
   turn: { backlogId: number; milestoneId: number; usd: number; finishedAt: string },
 ): Promise<void> {
   await app
@@ -161,7 +164,7 @@ export async function seedTurn(
 
 /** A backlog with one active milestone, number 1. */
 export async function seedMilestone(
-  app: TestingModule,
+  app: SeedApp,
   { name = 'shop', repositories = ['repo'] }: { name?: string; repositories?: string[] } = {},
 ): Promise<{ backlogId: number; milestoneId: number }> {
   const backlog = await app.get(BacklogRepository).saveBacklog({
@@ -178,7 +181,7 @@ export async function seedMilestone(
 
 /** Another milestone of a backlog; the first one's title is Checkout and the others' are by number. */
 export async function seedMilestoneOf(
-  app: TestingModule,
+  app: SeedApp,
   backlogId: number,
   number: number,
   status: MilestoneStatus,

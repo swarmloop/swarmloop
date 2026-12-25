@@ -1,4 +1,5 @@
 import type { RunEntity } from './entities';
+import { inOperation, onOperationEnd, type OperationReport } from '../core/runtime/operation';
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
@@ -8,6 +9,7 @@ import { stoppedWords } from '../contract/states/state-words';
 import { waitOrFail } from '../contract/states/waits';
 import {
   clearEpic,
+  inStatusChange,
   liveState as readLive,
   markEpic,
   startWaitColumns,
@@ -299,6 +301,7 @@ describe('deriveState of a done run', () => {
 describe('writeRunState', () => {
   it('writes the status with its state, and frees the owner', () => {
     const run = {
+      key: 'run-1',
       status: 'running',
       currentStep: 'implement',
       ownerPid: 7,
@@ -335,6 +338,38 @@ describe('writeRunState', () => {
 
     expect(stateColumns(base, { status: 'waiting' }).currentStep).toBe('plan');
     expect(stateColumns(base, { status: 'waiting', currentStep: 'implement' }).currentStep).toBe('implement');
+  });
+});
+
+describe('the operations of a status write', () => {
+  const run = (key: string) => ({
+    key,
+    status: 'running',
+    currentStep: 'plan',
+    ownerInstance: 'a',
+    activeAttempt: 'b',
+  });
+  let reports: OperationReport[];
+  let stop: () => void;
+
+  beforeEach(() => {
+    reports = [];
+    stop = onOperationEnd((report) => reports.push(report));
+  });
+
+  afterEach(() => stop());
+
+  it('runs what inStatusChange is given inside a status change that lists the run', async () => {
+    await inStatusChange('run-7', () => Promise.resolve());
+    expect(reports).toMatchObject([{ kind: 'status change', name: 'status change', changed: ['run-7'] }]);
+  });
+
+  it('adds the key of a run it writes to the pass that is open', async () => {
+    await inOperation({ kind: 'pass', name: 'a pass' }, () => {
+      writeRunState(run('run-3') as RunEntity, { status: 'waiting' });
+      return Promise.resolve();
+    });
+    expect(reports).toMatchObject([{ kind: 'pass', name: 'a pass', changed: ['run-3'] }]);
   });
 });
 

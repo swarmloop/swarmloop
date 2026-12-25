@@ -6,7 +6,7 @@ import {
   RunEntity,
   StepStatEntity,
 } from '../../history/entities';
-import { recountRuns } from '../../history/kept-figures/run-recount';
+import { recountRuns } from '../../history/kept-figures/recount/run-recount';
 import { fillKeptFigures } from '../../history/migrations/postgres/kept-figures-fill';
 import { ShareCounts1801500000000 } from '../../history/migrations/postgres/1801500000000-share-counts';
 import { CountedAgentVisits1801600000000 } from '../../history/migrations/postgres/1801600000000-counted-agent-visits';

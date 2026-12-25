@@ -1,4 +1,4 @@
-import type { EntityManager, FindOptionsWhere } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 import { In } from 'typeorm';
 import type { Clock } from '../../core/clock';
 import type { BacklogEventKind, MergeMode, MilestoneStatus, RequirementStatus } from '../../contract/backlog/backlog';
@@ -6,8 +6,6 @@ import { normalizePhases } from '../../core/errors/pipeline-result';
 import { FlowEntity, RunEntity } from '../entities';
 import { conditionalUpdate } from '../runs/conditional-write';
 import { dependencyLinks } from '../runs/dependencies/dependency-links';
-import { RunDependencyEntity } from '../runs/dependencies/run-dependency.entity';
-import { RunDependencyRepository } from '../runs/dependencies/run-dependency.repository';
 import { insertedOnce } from '../database/transaction';
 import { writeRunState } from '../run-state';
 import {
@@ -21,14 +19,13 @@ import { messageWritersOn, type BacklogMessageRecord, type BacklogTurnRecord } f
 import { touchBacklog } from './rows/change-times';
 import { saveRow } from './rows/save-row';
 import { taskFilesKey } from './task-files-key';
-import { TASK_RUN_COLUMNS } from './rows/task-run-columns';
+import { dependencies, taskOf, tasksOn } from './rows/task-reads';
 import {
   isPlannedRun,
   plannedColumns,
   plannedReason,
   plannedWait,
   taskColumns,
-  toTask,
   type BacklogTaskInput,
   type BacklogTaskRecord,
 } from './task-rows';
@@ -36,6 +33,12 @@ import {
 export type { BacklogMessageRecord, BacklogTaskInput, BacklogTaskRecord, BacklogTurnRecord };
 
 export type Facts = Record<string, string>;
+
+/** What the live change of a backlog carries for a note written to one of its tasks. */
+export interface NoteLive {
+  backlog: string;
+  milestone: number | null;
+}
 
 export interface BacklogRecord {
   id?: number;
@@ -108,6 +111,13 @@ export interface BacklogWriters {
    * it moved.
    */
   holdTask(id: number, readRevision: number): Promise<boolean>;
+  /**
+   * The scheduler's note for the task whose run row the caller read: one conditional write of the note and nothing else
+   * of the task, that holds only while the row is as read (its revision, its status and the columns that carry the
+   * note). False, with nothing written, when the task is skipped or merged, the row says the note already or the row
+   * changed since. `live` is what the live change of the backlog carries: its name and the number of the task's milestone.
+   */
+  writeNote(row: RunEntity, note: string, live: NoteLive): Promise<boolean>;
   /** Writes the event once per key; false when the key was written before. */
   recordEvent(backlogId: number, key: string, kind: BacklogEventKind, facts: Facts): Promise<boolean>;
   /** Writes the message once per backlog and key; false when the key was written before. */
@@ -152,89 +162,6 @@ export function toEvent(row: BacklogEventEntity): BacklogEventRecord {
 
 /** The planned run row of a new task, not stored yet: the key it is added under and the person who owns the backlog. */
 export type PlannedRun = (key: string, startedBy: string | null) => RunEntity;
-
-function dependencies(manager: EntityManager): RunDependencyRepository {
-  return new RunDependencyRepository(manager.getRepository(RunDependencyEntity));
-}
-
-/** The slugs of the tasks each of the runs depends on, by run id: the dependency rows, not the unresolved refs. */
-export async function dependencySlugs(
-  manager: EntityManager,
-  rows: Pick<RunEntity, 'id' | 'taskId'>[],
-): Promise<Map<number, string[]>> {
-  return slugsOf(manager, rows, await dependencies(manager).dependenciesOf(rows.map((row) => row.id)));
-}
-
-/** The slugs of the tasks each of the runs depends on through an edge the file chain made, by run id. */
-async function chainedSlugs(
-  manager: EntityManager,
-  rows: Pick<RunEntity, 'id' | 'taskId'>[],
-): Promise<Map<number, string[]>> {
-  return slugsOf(manager, rows, await dependencies(manager).chainedOf(rows.map((row) => row.id)));
-}
-
-/** The task slug of each run id in `links`, looked up among `rows` and then in the store. */
-async function slugsOf(
-  manager: EntityManager,
-  rows: Pick<RunEntity, 'id' | 'taskId'>[],
-  links: Map<number, number[]>,
-): Promise<Map<number, string[]>> {
-  const slugs = new Map(rows.map((row) => [row.id, row.taskId as string]));
-  const unknown = [...links.values()].flat().filter((id) => !slugs.has(id));
-  if (unknown.length > 0) {
-    for (const row of await manager.find(RunEntity, { select: { id: true, taskId: true }, where: { id: In(unknown) } }))
-      slugs.set(row.id, row.taskId as string);
-  }
-  return new Map(rows.map((row) => [row.id, (links.get(row.id) ?? []).flatMap((id) => slugs.get(id) ?? [])]));
-}
-
-/** The tasks the run rows hold, each with the slugs of the tasks it depends on. */
-export async function toTasks(manager: EntityManager, rows: RunEntity[]): Promise<BacklogTaskRecord[]> {
-  const slugs = await dependencySlugs(manager, rows);
-  const chained = await chainedSlugs(manager, rows);
-  return rows.map((row) => toTask(row, slugs.get(row.id) ?? [], chained.get(row.id) ?? []));
-}
-
-/**
- * The tasks of a backlog in plan order, and the run row of each started task by its run key: its runs with a backlog.
- * `only` narrows them to some slugs or some milestones.
- */
-export async function taskRunsOn(
-  manager: EntityManager,
-  backlogId: number,
-  only: Pick<FindOptionsWhere<RunEntity>, 'id' | 'taskId' | 'milestoneId'> = {},
-): Promise<{ tasks: BacklogTaskRecord[]; runs: Map<string, RunEntity> }> {
-  const rows = await manager.find(RunEntity, {
-    select: TASK_RUN_COLUMNS,
-    where: { backlogId, ...only },
-    order: { position: 'ASC', id: 'ASC' },
-  });
-  const tasks = await toTasks(manager, rows);
-  const runs = new Map(
-    tasks.flatMap((task, index) => (task.runKey === null ? [] : [[task.runKey, rows[index]] as const])),
-  );
-  return { tasks, runs };
-}
-
-/** The task of a backlog with this slug and its run row; null when the backlog holds none. */
-export async function taskRunOn(
-  manager: EntityManager,
-  backlogId: number,
-  slug: string,
-): Promise<{ task: BacklogTaskRecord; run: RunEntity } | null> {
-  const row = await manager.findOne(RunEntity, { select: TASK_RUN_COLUMNS, where: { backlogId, taskId: slug } });
-  return row ? { task: (await toTasks(manager, [row]))[0], run: row } : null;
-}
-
-/** The tasks of a backlog in plan order: its runs with a backlog. */
-export async function tasksOn(manager: EntityManager, backlogId: number): Promise<BacklogTaskRecord[]> {
-  return (await taskRunsOn(manager, backlogId)).tasks;
-}
-
-/** The task of the run row with this id. */
-async function taskOf(manager: EntityManager, id: number): Promise<BacklogTaskRecord> {
-  return (await toTasks(manager, [await manager.findOneByOrFail(RunEntity, { id })]))[0];
-}
 
 /** The key a new task's run is added under: `base`, or `base--2` and on when a run holds it. */
 export async function freeKey(manager: EntityManager, base: string): Promise<string> {
@@ -358,6 +285,20 @@ export function writersOn(manager: EntityManager, clock: Clock, plannedRun: Plan
         id,
         { taskRevision: readRevision },
         () => readRevision,
+      );
+    },
+    writeNote(row, note) {
+      if (row.taskStatus === 'skipped' || row.taskStatus === 'merged') return Promise.resolve(false);
+      const columns = isPlannedRun(row) ? plannedWait(row, note, clock.iso()) : { taskNote: note };
+      if (Object.keys(columns).length === 0) return Promise.resolve(false);
+      // The columns it writes and the revision and status it keeps are the ones it reads: it is the row the caller
+      // read, or nothing is written.
+      const kept = { taskRevision: row.taskRevision, taskStatus: row.taskStatus };
+      return conditionalUpdate(
+        manager.getRepository(RunEntity),
+        row.id,
+        { ...columns, ...kept },
+        (column) => row[column as keyof RunEntity],
       );
     },
     async recordEvent(backlogId, key, kind, facts) {

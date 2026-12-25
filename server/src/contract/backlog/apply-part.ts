@@ -28,7 +28,7 @@ export function applyItems(view: BacklogView, items: BacklogItemsPart): BacklogV
     taskCount: items.tasks.order.length,
     milestones: applyListPart(view.milestones, items.milestones, (item) => String(item.number)) ?? view.milestones,
     requirements: items.requirements ?? view.requirements,
-    decisionCount: items.decisionCount,
+    lastDecisionId: items.lastDecisionId ?? view.lastDecisionId,
   };
 }
 

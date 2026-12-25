@@ -22,7 +22,6 @@ import { AgentCallRepository } from '../../../history/agent-calls/agent-call.rep
 import { AgentCallTextRepository } from '../../../history/agent-calls/agent-call-text.repository';
 import { AgentExchangeEntity } from '../../../history/entities';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
-import { FigureReads } from '../../../history/kept-figures/figure-reads';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import { RunRepository } from '../../../history/runs/run.repository';
@@ -92,7 +91,6 @@ async function harness(script: Behavior[], failover?: unknown) {
     calls,
     db.app.get(RunRepository),
     db.app.get(BacklogChatRepository),
-    db.app.get(FigureReads),
     contexts,
     db.clock,
   );
@@ -110,7 +108,6 @@ async function harness(script: Behavior[], failover?: unknown) {
           resumed: true,
           completed: true,
           killReason: null,
-          usd: 0,
         });
       }
       return result;
@@ -324,8 +321,8 @@ describe('the log the launcher writes', () => {
       const [one, two] = await rows();
       expect(two).toMatchObject({ resumed: 1, previousId: one.id, ownUsd: 0.3, reportedUsd: 1.3 });
       expect(two.chatIdleMin).toBe(0);
-      // The launch is told what the chat holds: its cost so far and what its last call reported.
-      expect(inputs[1]).toMatchObject({ chatSpentUsd: 1, prior: { usd: 1, tokensIn: 1, tokensOut: 1 }, spentUsd: 1 });
+      // The launch is told what the chat's last call reported.
+      expect(inputs[1]).toMatchObject({ prior: { usd: 1, tokensIn: 1, tokensOut: 1 }, spentUsd: 1 });
     });
   });
 

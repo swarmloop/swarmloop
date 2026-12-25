@@ -1,7 +1,7 @@
 import { readPlanChat, type PlanRevision } from '../../../contract/backlog/plan-chat';
 import { parseSubtasks, SUBTASKS_KIND } from '../../../contract/steps/subtask';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
-import type { RunEntity } from '../../../history/entities';
+import type { RunEntity, StepStatEntity } from '../../../history/entities';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
 
@@ -11,12 +11,10 @@ import { ARTIFACTS } from '../../contract/artifacts';
  */
 export async function amendmentOf(
   documents: DocumentRepository,
-  visits: VisitRepository,
-  run: Pick<RunEntity, 'id' | 'key'>,
+  stats: StepStatEntity[],
+  run: Pick<RunEntity, 'key'>,
 ): Promise<PlanRevision[]> {
-  const implemented = (await visits.listStats(run.id)).filter(
-    (stat) => stat.step === 'implement' && stat.status === 'done',
-  );
+  const implemented = stats.filter((stat) => stat.step === 'implement' && stat.status === 'done');
   const finished = implemented.at(-1)?.finishedAt;
   if (!finished) return [];
   const chat = readPlanChat(await documents.latestBody(run.key, ARTIFACTS.planChat.kind));
@@ -40,10 +38,11 @@ export async function implementedWithoutTasks(
 export async function planAmended(
   documents: DocumentRepository,
   visits: VisitRepository,
+  stats: StepStatEntity[],
   run: Pick<RunEntity, 'id' | 'key' | 'parentRunId'>,
 ): Promise<boolean> {
   if (!(await implementedWithoutTasks(documents, visits, run))) return false;
-  const began = (await visits.listStats(run.id)).filter((stat) => stat.step === 'implement').at(-1)?.startedAt;
+  const began = stats.filter((stat) => stat.step === 'implement').at(-1)?.startedAt;
   const chat = readPlanChat(await documents.latestBody(run.key, ARTIFACTS.planChat.kind));
   return began !== undefined && chat.revisions.some((revision) => revision.at > began);
 }

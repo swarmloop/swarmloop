@@ -33,7 +33,7 @@ vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
 vi.mock('../../../lib/endpoints/endpoints', () => ({ uploadFile: vi.fn() }));
 
 const onItems = vi.fn();
-const part = itemsPart({ decisionCount: 3 });
+const part = itemsPart({ lastDecisionId: 3 });
 const onChat = vi.fn();
 
 beforeEach(() => {
@@ -235,7 +235,7 @@ describe('BacklogChat turns and lines', () => {
       backlogChatView({ messages: [chatMessage({ id: 1, text: 'Hi', createdAt: '2026-01-01T10:00:00.000Z' })] }),
       view,
       'ada',
-      [{ text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' }],
+      [{ id: 1, text: 'Use cards only', who: 'ada', at: '2026-01-01T10:05:00.000Z' }],
     );
 
     const line = screen.getByText('planner decided: Use cards only');

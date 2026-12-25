@@ -13,6 +13,7 @@ import { ReturnKinds1801400000000 } from './1801400000000-return-kinds';
 import { ShareCounts1801500000000 } from './1801500000000-share-counts';
 import { CountedAgentVisits1801600000000 } from './1801600000000-counted-agent-visits';
 import { ChecksReport1801700000000 } from './1801700000000-checks-report';
+import { ReadIndexes1801700000000 } from './1801700000000-read-indexes';
 import { ChecksPendingRuns1801800000000 } from './1801800000000-checks-pending-runs';
 import { RuntimeModelContexts1801900000000 } from './1801900000000-runtime-model-contexts';
 
@@ -35,6 +36,7 @@ export function postgresMigrations(root: string): MigrationClass[] {
     ShareCounts1801500000000,
     CountedAgentVisits1801600000000,
     ChecksReport1801700000000,
+    ReadIndexes1801700000000,
     ChecksPendingRuns1801800000000,
     RuntimeModelContexts1801900000000,
   ];

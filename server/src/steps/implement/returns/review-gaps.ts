@@ -1,12 +1,14 @@
-import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import type { SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import type { Requirement } from '../../../contract/documents/requirement-list';
 import type { Subtask } from '../../../contract/steps/subtask';
 import type { RequirementMark } from '../../../agent-result/definitions/review';
 import type { SplitTask } from '../../../agent-result/definitions/plan/split-fields';
-import { latestRequirementsReview } from '../../shared/requirement-reads/requirements-review';
-import { newestReturn } from '../../shared/visits/handoff';
+import {
+  latestRequirementsReview,
+  type RequirementsReviewReads,
+} from '../../shared/requirement-reads/requirements-review';
+import { newestReturn, type NewestReturnReads } from '../../shared/visits/handoff';
 import { readContract } from '../../shared/planning/contract-items';
 import type { StoredQuestion } from '../../shared/questions/question-parts';
 import { askedQuestion } from '../split/questions';
@@ -40,7 +42,7 @@ interface TakenGap {
 }
 
 /** The ids the latest final requirements review marked partial or missing in a return, and its key. Null when it marks none. */
-async function latestGap(documents: DocumentRepository, runKey: string): Promise<Gap | null> {
+async function latestGap(documents: RequirementsReviewReads, runKey: string): Promise<Gap | null> {
   const review = await latestRequirementsReview(documents, runKey);
   if (!review) return null;
   const marks = (review.result.requirements ?? []).filter((mark) => mark.status !== 'met');
@@ -52,7 +54,7 @@ async function latestGap(documents: DocumentRepository, runKey: string): Promise
  * time is not known: a task that is done cannot take it, so it is a return for the parent's implement.
  */
 async function recordedAfterSettling(
-  documents: DocumentRepository,
+  documents: RequirementsReviewReads,
   subtasks: Pick<SubtaskOps, 'settledAt'>,
   run: RunEntity,
   tasks: Pick<Subtask, 'id'>[],
@@ -65,7 +67,7 @@ async function recordedAfterSettling(
 
 /** The gap in the latest final requirements review of the run. Null when it marks none or its key is already taken. */
 export async function gapOf(
-  documents: DocumentRepository,
+  documents: RequirementsReviewReads,
   subtasks: Pick<SubtaskOps, 'settledAt'>,
   run: RunEntity,
   tasks: Pick<Subtask, 'id'>[],
@@ -77,16 +79,19 @@ export async function gapOf(
 }
 
 /** What the parent notes in its taken list with a gap: the return it was taken from, so a later return is not mistaken for it. */
-export async function gapReturn(documents: DocumentRepository, runId: number, gap: Gap): Promise<string> {
+export async function gapReturn(documents: NewestReturnReads, runId: number, gap: Gap): Promise<string> {
   return `${gap.key}@return-${await newestReturn(documents, runId)}`;
 }
+
+/** The document reads a gap and the return it was taken from take. */
+export type GapReads = RequirementsReviewReads & NewestReturnReads;
 
 /**
  * True when the run's newest return is still the one of a gap the parent turned into a task: it is not a return for
  * its implement. A failed check or pipeline after that is a new return, and goes to the agent.
  */
 export async function gapTaken(
-  documents: DocumentRepository,
+  documents: GapReads,
   run: { id: number; key: string },
   taken: string[],
 ): Promise<boolean> {

@@ -62,7 +62,6 @@ async function resumeChat(app: ReturnType<typeof once.app>, key: string): Promis
   await seedSession(app.get(AgentStepRepository), key, 'implement', {
     runtime: 'claude',
     chatId: 'impl-chat',
-    usd: 0,
     resultName: 'implementation',
   });
 }

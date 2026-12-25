@@ -50,7 +50,7 @@ describe('runs api', () => {
       expect(await runs.findRun('PROJ-30')).toBeNull();
       expect(existsSync(taskFiles)).toBe(false);
       expect(existsSync(runFolder(root, 'backlog.1.task.owner'))).toBe(false);
-      expect(await dependencies.dependenciesOf([second])).toEqual(new Map());
+      expect((await dependencies.linksOf(second)).dependsOn).toEqual([]);
       expect(await dependencies.dependentsOf([second])).toEqual(new Map());
     } finally {
       await app.close();

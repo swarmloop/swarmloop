@@ -83,9 +83,9 @@ describe('a part of a slug run', () => {
       await commands.launchSubtask(parent, third);
 
       const dependencies = app.get(RunDependencyRepository);
-      expect(await dependencies.dependenciesOf([one.id, two.id, three.id])).toEqual(
-        new Map([[three.id, [one.id, two.id]]]),
-      );
+      expect((await dependencies.linksOf(one.id)).dependsOn).toEqual([]);
+      expect((await dependencies.linksOf(two.id)).dependsOn).toEqual([]);
+      expect((await dependencies.linksOf(three.id)).dependsOn).toEqual([one.id, two.id]);
 
       // A started subtask is not launched again: its rows are not written a second time.
       await dependencies.replace(three.id, []);
@@ -93,7 +93,7 @@ describe('a part of a slug run', () => {
       writeRunState(stored as RunEntity, { status: 'running', currentStep: 'implement' });
       await storeRun(runs, stored as RunEntity);
       await commands.launchSubtask(parent, third);
-      expect(await dependencies.dependenciesOf([three.id])).toEqual(new Map());
+      expect((await dependencies.linksOf(three.id)).dependsOn).toEqual([]);
     } finally {
       await app.close();
     }

@@ -169,6 +169,37 @@ describe('RunRepository', () => {
       }
     });
 
+    it('writes nothing and gives null for a run whose task was skipped or whose run has ended', async () => {
+      const { db, runs } = await ofBacklog(false);
+      try {
+        const rows = db.app.get(DataSource).getRepository(RunEntity);
+        await rows.update({ key: 'run-1' }, { taskStatus: 'skipped' });
+        expect(await runs.changeUnlessBacklogPaused('run-1', (run) => void (run.prompt = 'new'))).toBeNull();
+
+        await rows.update({ key: 'run-1' }, { taskStatus: null });
+        await runs.change('run-1', (run) => writeRunState(run, { status: 'done' }));
+        expect(await runs.changeUnlessBacklogPaused('run-1', (run) => void (run.prompt = 'new'))).toBeNull();
+        expect((await runs.findRun('run-1'))?.prompt).not.toBe('new');
+      } finally {
+        await db.close();
+      }
+    });
+
+    it('writes nothing and gives null for a task whose revision moved since the start read it', async () => {
+      const { db, runs } = await ofBacklog(false);
+      try {
+        const rows = db.app.get(DataSource).getRepository(RunEntity);
+        await rows.update({ key: 'run-1' }, { taskRevision: 1 });
+        expect(await runs.changeUnlessBacklogPaused('run-1', (run) => void (run.prompt = 'new'), 0)).toBeNull();
+        expect((await runs.findRun('run-1'))?.prompt).not.toBe('new');
+
+        const changed = await runs.changeUnlessBacklogPaused('run-1', (run) => void (run.prompt = 'new'), 1);
+        expect(changed?.prompt).toBe('new');
+      } finally {
+        await db.close();
+      }
+    });
+
     it('changes a run that belongs to no backlog', async () => {
       const db = await repositoryDatabase();
       try {

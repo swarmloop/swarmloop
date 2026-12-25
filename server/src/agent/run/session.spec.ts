@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { AgentRunResult } from './result';
-import { chatMissingAnswer, loopHint, relaunchPlan, resumableChat, sessionSlot } from './session';
+import { chatMissingAnswer, loopHint, relaunchPlan, resumableChat, sessionOf, sessionSlot } from './session';
 import { memoryAgentSteps } from '../../testing/memory-agent-steps';
 import { RESULT_AS_BEFORE } from '../../agent-result/result-prompt';
 
@@ -53,8 +53,8 @@ describe('the session slot', () => {
 
   it('saves a session with its runtime and model and reads it back', async () => {
     const slot = sessionSlot(memoryAgentSteps(), { ...place, runtime: 'cursor' });
-    await slot.save({ ...CHAT, model: 'm', usd: 1.5, resultName: 'plan' });
-    expect(await slot.read()).toEqual({ ...CHAT, runtime: 'cursor', model: 'm', usd: 1.5, resultName: 'plan' });
+    await slot.save({ ...CHAT, model: 'm', resultName: 'plan' });
+    expect(await slot.read()).toEqual({ ...CHAT, runtime: 'cursor', model: 'm', resultName: 'plan' });
   });
 
   it('reads a session saved before the agent named its chat as no chat to resume', async () => {
@@ -70,6 +70,19 @@ describe('the session slot', () => {
     expect((await sessionSlot(steps, { ...place, runtime: 'cursor' }).read())?.chatId).toBe('c1');
   });
 
+  it('gives the state of a stored row of the same runtime, none for another runtime, and no chat id for an empty one', async () => {
+    const steps = memoryAgentSteps();
+    const slot = sessionSlot(steps, { ...place, runtime: 'cursor' });
+    await slot.save({ ...CHAT, model: 'm' });
+    const row = await steps.session('chat', 'plan');
+
+    expect(sessionOf(row, 'cursor')).toEqual({ ...CHAT, runtime: 'cursor', model: 'm' });
+    expect(sessionOf(row, 'claude')).toBeNull();
+    expect(sessionOf(null, 'cursor')).toBeNull();
+    await slot.save({ ...CHAT, chatId: null });
+    expect(sessionOf(await steps.session('chat', 'plan'), 'cursor')?.chatId).toBeNull();
+  });
+
   it('drops the session and counts launches on the run key', async () => {
     const steps = memoryAgentSteps();
     const slot = sessionSlot(steps, { ...place, runtime: 'cursor' });
@@ -77,7 +90,7 @@ describe('the session slot', () => {
     await slot.countLaunch('plan');
     await slot.drop();
     expect(await slot.read()).toBeNull();
-    expect(await steps.launches('run', 'plan')).toBe(1);
+    expect((await steps.launchesOf('run')).get('plan') ?? 0).toBe(1);
   });
 
   it('does not retry a crash on a chat id the CLI says does not exist', () => {

@@ -163,9 +163,10 @@ export class ConnectionsController {
   }
 
   private async view(host: ProviderName, actor: string | null): Promise<ConnectionView> {
-    const health = actor ? await this.connections.health(host, actor) : null;
+    const shown = actor ? await this.connections.shown(host, actor) : null;
+    const health = shown?.health ?? null;
+    const repositories = shown?.repositories ?? [];
     const { appLabel, installs } = this.connections.endpoints(host);
-    const repositories = installs && health ? await this.connections.repositories(actor as string).catch(() => []) : [];
     return {
       host,
       appLabel,

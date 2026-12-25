@@ -6,6 +6,7 @@ import { AppConfig } from '../../config/env/env';
 import { markedInterval } from '../../core/output/entered-marks';
 import { Clock } from '../../core/clock';
 import { backgroundWork } from '../../core/runtime/background-work';
+import { passRegister, type RegisteredPass } from '../../core/runtime/pass-register';
 import { git, originUrl } from '../../git/git';
 import { RuntimeModelRefresh } from '../../agent/models/runtime-model-refresh';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
@@ -31,6 +32,8 @@ export class Housekeeping implements OnModuleDestroy {
   private remoteRefresh: Promise<void> = Promise.resolve();
   private readonly work = backgroundWork.owner('Housekeeping');
   private freeing = false;
+  private readonly prunePass: RegisteredPass;
+  private readonly freePass: RegisteredPass;
 
   constructor(
     private readonly config: AppConfig,
@@ -43,7 +46,10 @@ export class Housekeeping implements OnModuleDestroy {
     private readonly remotes: RemoteRepositories,
     private readonly checkoutRows: CheckoutRepository,
     private readonly retentionSetting: RetentionSetting,
-  ) {}
+  ) {
+    this.prunePass = passRegister.register({ name: 'housekeeping prune', run: () => this.prune() });
+    this.freePass = passRegister.register({ name: 'housekeeping free runs', run: () => this.freeSettledPass() });
+  }
 
   /**
    * Before the server serves requests: refreshes the runtime rows that are due, then stores the origin of each checkout
@@ -156,19 +162,28 @@ export class Housekeeping implements OnModuleDestroy {
     this.timer = markedInterval(
       'housekeeping prune',
       () => {
-        void this.work.track(this.disk.pruneDocker());
-        void this.work.track(this.sweepUploads());
-        void this.work.track(this.applyRetention());
-        void this.work.track(this.attempt('runtime models were not refreshed', () => this.runtimeModels.refreshDue()));
-        void this.refreshRemotes();
+        void this.prunePass.run();
       },
       DAY_MS,
     );
     this.freeTimer = markedInterval(
       'housekeeping free runs',
-      () => this.freeSettledPass(),
+      () => {
+        void this.freePass.run();
+      },
       this.config.env.MERGE_WATCH_MIN * 60_000,
     );
+  }
+
+  /** The daily pass: it ends when every piece of its work has, whether the piece worked or failed. */
+  private prune(): Promise<unknown> {
+    return Promise.allSettled([
+      this.work.track(this.disk.pruneDocker()),
+      this.work.track(this.sweepUploads()),
+      this.work.track(this.applyRetention()),
+      this.work.track(this.attempt('runtime models were not refreshed', () => this.runtimeModels.refreshDue())),
+      this.refreshRemotes(),
+    ]);
   }
 
   /** Removes the staged uploads that no message or run took within a day. */
@@ -181,10 +196,10 @@ export class Housekeeping implements OnModuleDestroy {
   }
 
   /** The pass every few minutes: a tick that finds the last pass still running leaves it to end, so passes never pile up behind a slow one. */
-  private freeSettledPass(): void {
-    if (this.freeing) return;
+  private freeSettledPass(): Promise<void> {
+    if (this.freeing) return Promise.resolve();
     this.freeing = true;
-    void this.work.track(this.everyFewMinutes().finally(() => (this.freeing = false)));
+    return this.work.track(this.everyFewMinutes().finally(() => (this.freeing = false)));
   }
 
   private async everyFewMinutes(): Promise<void> {
@@ -233,6 +248,8 @@ export class Housekeeping implements OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     this.stop();
+    this.prunePass.forget();
+    this.freePass.forget();
     await this.work.settled();
   }
 

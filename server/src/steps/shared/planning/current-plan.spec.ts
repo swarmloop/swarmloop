@@ -1,7 +1,7 @@
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
 import { planFields, withPlan } from '../../plan/record';
-import { currentChange, currentPlan, plannedFiles } from './current-plan';
+import { currentChange, currentPlan, holdsPlan, PLAN_KINDS, plannedFiles } from './current-plan';
 
 const SPLIT = {
   summary: [],
@@ -109,6 +109,49 @@ describe('currentPlan', () => {
   it('gives null for a run with no plan', async () => {
     expect(await currentPlan(documentsOf(['requirements', '{"prompt":"p"}\n']), 'K')).toBeNull();
     expect(planFields([]).items).toEqual([]);
+  });
+});
+
+describe('holdsPlan', () => {
+  const bodyOf = (...written: [string, string][]) => {
+    const stored = new Map(written);
+    return (kind: string) => stored.get(kind) ?? null;
+  };
+
+  it('is true for a plan in the requirements and for each result kind with items', () => {
+    expect(holdsPlan(bodyOf(requirements(['r'])))).toBe(true);
+    expect(holdsPlan(bodyOf(planned(['p'])))).toBe(true);
+    expect(holdsPlan(bodyOf(improved(['i'])))).toBe(true);
+    expect(holdsPlan(bodyOf(implemented(['x'])))).toBe(true);
+    expect(holdsPlan(bodyOf(implementImproved(['y'])))).toBe(true);
+    expect(holdsPlan(bodyOf([ARTIFACTS.planResult.kind, ARTIFACTS.planResult.format(SPLIT)]))).toBe(true);
+  });
+
+  it('is false for results without items and for a requirements record without a plan', () => {
+    expect(holdsPlan(bodyOf())).toBe(false);
+    expect(holdsPlan(bodyOf(['requirements', '{"prompt":"p"}\n']))).toBe(false);
+    expect(holdsPlan(bodyOf(improved([]), implemented([]), implementImproved()))).toBe(false);
+  });
+
+  it('answers as currentPlan does for the same documents', async () => {
+    const cases: [string, string][][] = [
+      [],
+      [requirements([])],
+      [requirements(['r']), improved([])],
+      [planned(['p']), implemented([])],
+      [improved([]), implementImproved(['y'])],
+    ];
+    for (const written of cases) {
+      const found = (await currentPlan(documentsOf(...written), 'K')) !== null;
+      expect(holdsPlan(bodyOf(...written))).toBe(found);
+    }
+    expect(PLAN_KINDS).toEqual([
+      'requirements',
+      ARTIFACTS.planImproveResult.kind,
+      ARTIFACTS.planResult.kind,
+      ARTIFACTS.implementationResult.kind,
+      ARTIFACTS.implementationImproveResult.kind,
+    ]);
   });
 });
 

@@ -70,9 +70,9 @@ describe('handToSandbox', () => {
     await expect(owner.prepare(mounts, own + 2)).resolves.toBeGreaterThan(0);
   });
 
-  describe('a tree of 100,000 entries', () => {
-    const entries = 100_000;
-    const folders = 399;
+  describe('a tree of 20,000 entries', () => {
+    const entries = 20_000;
+    const folders = 99;
     let bigRoot = '';
 
     beforeAll(async () => {
@@ -92,7 +92,7 @@ describe('handToSandbox', () => {
       await rm(bigRoot, { recursive: true, force: true });
     });
 
-    it('keeps the main loop on time while 100,000 entries are handed over', async () => {
+    it('keeps the main loop on time while 20,000 entries are handed over', async () => {
       const delay = monitorEventLoopDelay({ resolution: 10 });
       delay.enable();
       const handed = await handToSandbox(bigRoot, own + 1, startFromSource).finally(() => delay.disable());

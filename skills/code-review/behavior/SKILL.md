@@ -26,6 +26,9 @@ The regressions decision is ok when existing behavior still holds. The regressio
 Look for unbounded work, repeated queries, and hot paths that got slower: queries, loops, memory, and blocking work.
 A second read of data the flow already holds, and a recomputation of a value the flow already has, are findings of this section.
 Name each one with the new code and the read or computation it repeats.
+A request, a status change or a background job should send a few exact queries, inside the project's query budget when it has one, read only the rows and columns it uses, by an index, send no query twice with the same values and none once for each item of a list, and store a value in one place, with one writer for a sum kept beside it; a change that breaks this is a finding of this section.
+A change whose test runs only on a few rows, where the number of queries or of rows read could grow with the data, is a finding too.
+Name the operation and the data that makes it grow.
 
 The performance decision is ok when the change does not add a cost that should be fixed first. The performance decision is return when it does.
 A result cannot be `ok` while a section holds a finding.

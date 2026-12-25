@@ -8,7 +8,7 @@ import { RunRepository } from '../history/runs/run.repository';
 import { storedState, writeRunState } from '../history/run-state';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { PipelineService } from '../pipeline/pipeline.service';
-import { installScripts, type Script } from '../pipeline/lifecycle/run-driver.spec-helpers';
+import { installScripts, type Script } from '../pipeline/lifecycle/driving/run-driver.spec-helpers';
 import { RunRebase } from '../steps/run-rebase';
 import {
   child,

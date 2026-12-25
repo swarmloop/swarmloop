@@ -1,11 +1,9 @@
 import { REASON } from '../../../contract/reasons/reason-words';
-import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../../contract/states/environment-build';
-import type { DocumentRepository } from '../../../history/documents/document.repository';
-import type { RunEntity } from '../../../history/entities';
-import { storedState } from '../../../history/run-state';
+import type { EnvironmentBuildFailure } from '../../../contract/states/environment-build';
+import { storedState, type StoredRow } from '../../../history/run-state';
 import type { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { mainPasses, type MainReading } from '../scheduling/task-readiness';
-import { tryNote } from '../try-note';
+import { tryNote } from './try-note';
 
 /** What a failed read of a main says: a host outage names its next try, any other reason names the next tick. */
 function unreadable(error: unknown): MainReading {
@@ -55,7 +53,7 @@ export function mainWaitFor(repository: string, main: MainReading | undefined, f
 }
 
 /** Whether the run waits on the main wait: for the fix of main, a task it depends on, or main's environment. */
-export function waitsForMain(run: RunEntity): boolean {
+export function waitsForMain(run: StoredRow): boolean {
   const { state, reason } = storedState(run);
   return state === 'waiting' && reason?.code === REASON.waitsForMain;
 }
@@ -65,11 +63,7 @@ export function headOf(reading: MainReading | undefined): string {
   return (reading && 'head' in reading ? reading.head : null) || (reading?.state ?? '');
 }
 
-/** The environment build the run waits on, or null for a run that waits for its fix task or a green main. */
-export async function brokenBuild(
-  documents: Pick<DocumentRepository, 'latestBody'>,
-  run: RunEntity,
-): Promise<EnvironmentBuildFailure | null> {
-  const body = await documents.latestBody(run.key, ENVIRONMENT_BUILD);
+/** The environment build a run waits on, from the body of its environment build document; null for a run that waits for its fix task or a green main. */
+export function brokenBuildOf(body: string | null): EnvironmentBuildFailure | null {
   return body ? (JSON.parse(body) as EnvironmentBuildFailure) : null;
 }

@@ -4,6 +4,12 @@ import type { RunCommandsService } from './run-commands/run-commands.service';
 import type { RunQueriesService } from './run-queries/run-queries.service';
 import { httpStatus, RunsController } from './runs.controller';
 import type { UserSettingRepository } from '../history/accounts/user-setting.repository';
+import { fakeHour } from '../testing/page-load.spec-helpers';
+import { buildScenario, DONE_RUN, EPIC, FAILED_RUN, RUNNING_RUN } from '../testing/live-pages-scenario.spec-helpers';
+import { addLongStepHistory } from '../testing/long-step-history.spec-helpers';
+import { countQueries, operationEnded } from '../testing/query-count.spec-helpers';
+import { addFigureHistory, addRecordedHistory, WAITING_RUN } from '../testing/recorded-routes.spec-helpers';
+import { createTestApp, type TestApp } from '../testing/test-app';
 
 function controllerWith(runs: object = {}, commands: object = {}, settings: object = {}): RunsController {
   return new RunsController(
@@ -204,5 +210,78 @@ describe('RunsController', () => {
       { prompt: 'go', by: 'person' },
       expect.any(Object),
     );
+  });
+});
+
+describe('the run routes as requests', () => {
+  let app: TestApp;
+  let cookie: string;
+
+  beforeAll(async () => {
+    fakeHour();
+    app = await createTestApp();
+    const scenario = await buildScenario(app);
+    await addRecordedHistory(app);
+    await addFigureHistory(app, scenario);
+    await addLongStepHistory(app, FAILED_RUN);
+    cookie = (await app.sessionCookie('test-admin')).cookie;
+  });
+
+  afterAll(async () => {
+    jest.useRealTimers();
+    await app.close();
+  });
+
+  /** The page of `path` counted after one warm-up request on the same session, and how it ended. */
+  async function counted(path: string, operation: string) {
+    const get = () => fetch(`${app.url}${path}`, { headers: { cookie } });
+    await (await get()).text();
+    const ended = operationEnded(operation);
+    const read = await countQueries(app.app, async () => {
+      const answer = await get();
+      const body = (await answer.json()) as { visits?: { attemptId: string | null; slowestPrepared?: unknown }[] };
+      return { status: answer.status, body, report: await ended };
+    });
+    return { ...read, statements: read.result.report.statements.length };
+  }
+
+  it.each([
+    ['a plain run', `/runs/${WAITING_RUN}`, 'GET /runs/:key', 15],
+    ['a backlog task', `/runs/${RUNNING_RUN}`, 'GET /runs/:key', 15],
+    ['an epic', `/runs/${EPIC}`, 'GET /runs/:key', 15],
+    ['a finished run', `/runs/${DONE_RUN}`, 'GET /runs/:key', 15],
+    ['the brief', `/runs/${RUNNING_RUN}/brief`, 'GET /runs/:key/brief', 8],
+    ['the conversation', `/runs/${RUNNING_RUN}/conversation`, 'GET /runs/:key/conversation', 8],
+    ['a document', `/runs/${EPIC}/documents/requirements`, 'GET /runs/:key/documents/:kind', 8],
+    ['a running implement step', `/runs/${RUNNING_RUN}/steps/implement`, 'GET /runs/:key/steps/:step', 8],
+    ['a finished implement step', `/runs/${FAILED_RUN}/steps/implement`, 'GET /runs/:key/steps/:step', 8],
+    ['the checks step', `/runs/${RUNNING_RUN}/steps/checks`, 'GET /runs/:key/steps/:step', 8],
+    ['the code review step', `/runs/${DONE_RUN}/steps/code-review`, 'GET /runs/:key/steps/:step', 8],
+    ['a reviewer step', `/runs/${EPIC}-b/steps/code-review-code`, 'GET /runs/:key/steps/:step', 8],
+  ])('answers %s', async (_name, path, operation, budget) => {
+    const { statements, findings, result } = await counted(path, operation);
+    expect(result.status).toBe(200);
+    expect(statements).toBeLessThanOrEqual(budget);
+    expect(findings).toEqual([]);
+  });
+
+  it('reads what three long waits waited for together, not once for each visit', async () => {
+    const { statements, findings, result } = await counted(
+      `/runs/${FAILED_RUN}/steps/checks`,
+      'GET /runs/:key/steps/:step',
+    );
+    expect(result.body.visits?.filter((visit) => visit.slowestPrepared)).toHaveLength(3);
+    expect(statements).toBeLessThanOrEqual(8);
+    expect(findings).toEqual([]);
+  });
+
+  it('reads the attempts and texts of three review rounds together, not once for each round', async () => {
+    const { statements, findings, result } = await counted(
+      `/runs/${FAILED_RUN}/steps/code-review-code`,
+      'GET /runs/:key/steps/:step',
+    );
+    expect(result.body.visits?.map((visit) => visit.attemptId)).toEqual(['reviewing-0', 'reviewing-1', 'reviewing-2']);
+    expect(statements).toBeLessThanOrEqual(8);
+    expect(findings).toEqual([]);
   });
 });

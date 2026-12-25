@@ -12,9 +12,11 @@ import {
   applyChanges,
   estimatesOf,
   milestoneCostsOf,
+  milestoneTotalsOf,
   type BacklogFactsRead,
   type FactSources,
   type HeldBacklogFacts,
+  type TotaledBacklogFacts,
 } from './fact-changes';
 
 export type { BacklogFactsRead, HeldBacklogFacts } from './fact-changes';
@@ -105,7 +107,7 @@ export class BacklogFacts implements OnModuleDestroy {
     return this.kept;
   }
 
-  private async readAll(): Promise<BacklogFactsRead> {
+  private async readAll(): Promise<TotaledBacklogFacts> {
     const [backlogs, milestones, mainEvents, lastMerges, report, tasks] = await Promise.all([
       this.backlogs.listBacklogs(),
       this.backlogs.allMilestones(),
@@ -115,14 +117,19 @@ export class BacklogFacts implements OnModuleDestroy {
       this.reads.taskRows(),
     ]);
     this.changedAt = report.changedAt;
+    const [etas, totals] = await Promise.all([
+      estimatesOf(this.sources, milestones, tasks),
+      milestoneTotalsOf(this.sources, milestones),
+    ]);
     return {
       backlogs,
       milestones,
       mainEvents,
       lastMerges,
       readiness: report.items,
-      etas: await estimatesOf(this.sources, milestones),
-      costs: await milestoneCostsOf(this.sources, milestones),
+      etas,
+      costs: milestoneCostsOf(totals, milestones),
+      totals,
       tasks,
     };
   }

@@ -1,6 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, EntityManager, FindOptionsWhere, In, LessThan, MoreThan, Repository } from 'typeorm';
+import { EntityManager, FindOptionsWhere, In, LessThan, MoreThan, Repository } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import type { RawLogEvent, RawLogPage } from '../../contract/readable-log/raw-page';
 import type { StepEvent, StepEventDraft, StepEventKind, StepEventPage } from '../../contract/steps/step-events';
@@ -54,6 +54,19 @@ function toEvent(
     kind: row.kind,
     occurredAt: row.occurredAt,
   } as StepEvent;
+}
+
+/** An event of a command that ran in the wait before an attempt, with the wait it belongs to and when the attempt began. */
+interface WaitedEventRow {
+  idx: number | string;
+  started_at: string;
+  payload: string;
+  run_id: number | string;
+  attempt_id: string;
+  step: string;
+  seq: number | string;
+  kind: string;
+  occurred_at: string;
 }
 
 /** The durable events of the steps of a run. */
@@ -307,6 +320,26 @@ export class StepEventLog {
     return rows.map((row) => redact((toEvent(row) as Extract<StepEvent, { kind: 'agent.message' }>).text));
   }
 
+  /**
+   * The texts of the messages the agent said in each of `attemptIds` of a step, in order, redacted, in one statement;
+   * an attempt that said nothing is absent, and no ids read nothing.
+   */
+  async agentTextsOf(runId: number, step: string, attemptIds: readonly string[]): Promise<Map<string, string[]>> {
+    const texts = new Map<string, string[]>();
+    if (attemptIds.length === 0) {
+      return texts;
+    }
+    const found = await this.events.find({
+      where: { runId, step, attemptId: In([...attemptIds]), kind: 'agent.message' },
+      order: { seq: 'ASC' },
+    });
+    for (const row of found) {
+      const said = redact((toEvent(row) as Extract<StepEvent, { kind: 'agent.message' }>).text);
+      texts.set(row.attemptId, [...(texts.get(row.attemptId) ?? []), said]);
+    }
+    return texts;
+  }
+
   /** Whether an attempt stored a final result block. */
   async hasResult(runId: number, step: string, attemptId: string): Promise<boolean> {
     const found = await rows(
@@ -379,28 +412,55 @@ export class StepEventLog {
   }
 
   /**
-   * The server command that took longest in the `waitedMs` before an attempt's first event: what the run waited for
-   * between two steps. Null when the attempt has no first event or no command ended in that window.
+   * For each wait, the server command that took longest in the `waitedMs` before the attempt's first event: what the run
+   * waited for between two steps. The answers come in the order of the waits, from one statement over the run's
+   * commands; null when the attempt has no first event or no command ended in that window. No waits read nothing.
    */
   async slowestBefore(
     runId: number,
-    attemptId: string,
-    waitedMs: number,
-  ): Promise<{ command: string; ms: number } | null> {
-    const started = await this.startedAt(runId, attemptId);
-    if (!started) {
-      return null;
+    waits: readonly { attemptId: string; waitedMs: number }[],
+  ): Promise<({ command: string; ms: number } | null)[]> {
+    if (waits.length === 0) {
+      return [];
     }
-    const to = Date.parse(started);
-    const from = to - waitedMs;
-    const found = await this.events.find({
-      where: {
+    const found = await rows<WaitedEventRow>(
+      this.events.manager,
+      `SELECT w.idx AS idx, s.occurred_at AS started_at, e.payload AS payload, e.run_id AS run_id, e.attempt_id AS attempt_id,
+              e.step AS step, e.seq AS seq, e.kind AS kind, e.occurred_at AS occurred_at
+       FROM jsonb_to_recordset(CAST(:waits AS jsonb)) AS w(idx integer, attempt_id text, waited_ms double precision)
+       CROSS JOIN LATERAL (
+         SELECT a.occurred_at FROM step_events a
+         WHERE a.run_id = :runId AND a.attempt_id = w.attempt_id AND a.kind = 'attempt.started'
+         ORDER BY a.seq LIMIT 1) AS s
+       JOIN step_events e ON e.run_id = :runId AND e.kind IN ('command.started', 'command.finished')
+         AND CAST(e.occurred_at AS timestamptz) BETWEEN CAST(s.occurred_at AS timestamptz) - w.waited_ms * interval '1 millisecond'
+           AND CAST(s.occurred_at AS timestamptz)
+       ORDER BY w.idx, e.seq`,
+      {
         runId,
-        kind: In(['command.started', 'command.finished']),
-        occurredAt: Between(new Date(from).toISOString(), new Date(to).toISOString()),
+        waits: JSON.stringify(
+          waits.map(({ attemptId, waitedMs }, idx) => ({ idx, attempt_id: attemptId, waited_ms: waitedMs })),
+        ),
       },
-      order: { seq: 'ASC' },
+    );
+    return waits.map(({ waitedMs }, idx) => {
+      const own = found.filter((row) => Number(row.idx) === idx);
+      if (own.length === 0) {
+        return null;
+      }
+      const to = Date.parse(own[0].started_at);
+      const events = own.map((row) =>
+        toEvent({
+          payload: row.payload,
+          runId: Number(row.run_id),
+          attemptId: row.attempt_id,
+          step: row.step,
+          seq: Number(row.seq),
+          kind: row.kind,
+          occurredAt: row.occurred_at,
+        }),
+      );
+      return slowestCommand(events, to - waitedMs, to);
     });
-    return slowestCommand(found.map(toEvent), from, to);
   }
 }

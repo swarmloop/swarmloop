@@ -7,7 +7,7 @@ import type { Server } from 'http';
 import { join } from 'path';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { IoAdapter } from '@nestjs/platform-socket.io';
-import type { INestApplication } from '@nestjs/common';
+import { Module, type INestApplication, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { PeopleService } from '../auth/people/people.service';
 import { PersonalTokens } from '../auth/tokens/personal-tokens.service';
@@ -172,6 +172,19 @@ export interface TestApp {
   restart(): Promise<TestApp>;
 }
 
+/**
+ * The middleware of the shipped server: a request of a test app runs in its own request operation, applied by the one
+ * `ApiModule.configure`. The module is loaded here, when the app boots, because loading it reads the environment and a
+ * spec that boots `ApiModule` itself sets that environment after it has imported this file.
+ */
+@Module({})
+class TestRequestOperations implements NestModule {
+  async configure(consumer: MiddlewareConsumer): Promise<void> {
+    const { ApiModule } = await import('../api/api.module');
+    new ApiModule().configure(consumer);
+  }
+}
+
 /** The application, serving socket.io on its listening port when asked, as the shipped server does. */
 function nestApplication(module: TestingModule, socket = false): INestApplication {
   const app = module.createNestApplication();
@@ -221,6 +234,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       ProvidersModule,
       SandboxModule,
       ReadinessModule,
+      TestRequestOperations,
     ],
     controllers: [
       HealthController,

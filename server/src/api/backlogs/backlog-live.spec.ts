@@ -1,4 +1,6 @@
 import { seedTurnCall } from '../../history/agent-calls/agent-call.spec-helpers';
+import type { OperationReport } from '../../core/runtime/operation';
+import { judge } from '../../history/database/query-budget';
 import { writeRunState } from '../../history/run-state';
 import { emptyChange } from '../../live/change';
 import type { BacklogChange, LiveChange } from '../../live/change';
@@ -9,6 +11,7 @@ import {
   startRun,
   type Harness,
 } from '../../pipeline/backlog/actions/task-actions.spec-helpers';
+import { reportOf } from '../../testing/query-count.spec-helpers';
 import { BacklogBriefs } from './backlog-briefs';
 import { BacklogLive } from './backlog-live';
 
@@ -71,7 +74,7 @@ describe('BacklogLive', () => {
       expect(events).toHaveLength(1);
       expect(events[0].items?.tasks.changed.map((row) => row.slug)).toEqual(['one', 'two']);
       expect(events[0].items?.decisions.map((decision) => decision.text)).toEqual(['Use SQLite']);
-      expect(events[0].items?.decisionCount).toBe(1);
+      expect(events[0].items?.lastDecisionId).toBe(events[0].items?.decisions[0].id);
     }));
 
   it("sends the decision a planner's turn recorded and the count, with no task row", () =>
@@ -90,8 +93,9 @@ describe('BacklogLive', () => {
       );
       const [event] = await liveOf(harness).parts(batch);
 
-      expect(event.items).toMatchObject({ tasks: { changed: [] }, descriptions: [], decisionCount: 1 });
+      expect(event.items).toMatchObject({ tasks: { changed: [] }, descriptions: [] });
       expect(event.items?.decisions).toMatchObject([{ text: 'Ship it', who: 'ada' }]);
+      expect(event.items?.lastDecisionId).toBe(event.items?.decisions[0].id);
       expect(event.items?.events).toHaveLength(1);
     }));
 
@@ -218,7 +222,7 @@ describe('BacklogLive', () => {
   describe('the merge requests of a task row', () => {
     const MERGE = 'project: web\niid: 1\nurl: https://host.example/web/1\ndraft: false\n';
     /** The latest-document lookups of a build: merge requests, and an epic's subtask plan the first time it is held. */
-    const mergeReads = (sources: string[]) => sources.filter((sql) => /SELECT MAX\("document"/.test(sql));
+    const mergeReads = (sources: string[]) => sources.filter((sql) => /MAX\("document"."id"\)/.test(sql));
 
     /** Builds the event for a batch with one live, so its memory carries over; counts the merge-request reads. */
     async function built(harness: Harness, live: BacklogLive, body: () => Promise<void>) {
@@ -446,4 +450,103 @@ describe('BacklogLive', () => {
         expect(next.read).toBe(1);
       }));
   });
+
+  describe('the reads of a run change', () => {
+    /** A milestone of `count` tasks, the first one started, and a live whose memory holds a first status change of it. */
+    async function warmed(harness: Harness, count: number) {
+      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      const slugs = Array.from({ length: count }, (_, index) => `t${index}`);
+      await harness.actions.addTasks(
+        'ada',
+        'shop',
+        slugs.map((slug) => task(slug, { milestone: 1 })),
+      );
+      const [first] = await tasksOf(harness);
+      await startRun(harness, first.key);
+      const live = liveOf(harness);
+      const change = (status: 'running' | 'waiting') =>
+        heard(harness, () =>
+          harness.runs.change(first.key, (run) => writeRunState(run, { status })).then(() => undefined),
+        );
+      await live.parts(await change('running'));
+      return { live, next: () => change('waiting') };
+    }
+
+    /** What `live` sends for the batch, counted under an operation of its own as the server counts it. */
+    const counted = (live: BacklogLive, batch: Awaited<ReturnType<typeof heard>>) =>
+      reportOf({ kind: 'live', name: 'live backlog' }, () => live.parts(batch));
+
+    it.each([2, 40])('reads a status change of a task of a milestone of %i tasks in at most 6 statements', (count) =>
+      withActions(async (harness) => {
+        const { live, next } = await warmed(harness, count);
+
+        const { result, report } = await counted(live, await next());
+
+        expect(result[0].items?.tasks.changed.map((row) => row.slug)).toEqual(['t0']);
+        expect(report.statements.length).toBeLessThanOrEqual(6);
+        expect(judge(report)).toEqual([]);
+      }),
+    );
+
+    it('sends the same number of statements for 2 tasks as for 40', async () => {
+      const sent: number[] = [];
+      for (const count of [2, 40]) {
+        await withActions(async (harness) => {
+          const { live, next } = await warmed(harness, count);
+          sent.push((await counted(live, await next())).report.statements.length);
+        });
+      }
+
+      expect(sent[1]).toBe(sent[0]);
+    });
+
+    it('reads no instructions of a run a second status change names again, and reads them after a new one', () =>
+      withActions(async (harness) => {
+        const { live, next } = await warmed(harness, 2);
+        const [one] = await tasksOf(harness);
+        const instructions = ({ report }: { report: OperationReport }) =>
+          report.statements.filter((statement) => /FROM "documents"/.test(statement.text));
+
+        const second = await counted(live, await next());
+        const run = (await harness.runs.findRun(one.key))!;
+        const stored = await heard(harness, () =>
+          harness.documents.putDocument(run, 'instructions:implement', 'Also add tests', 'ada'),
+        );
+        const third = await counted(live, stored);
+
+        expect(instructions(second)).toEqual([]);
+        expect(instructions(third)).toHaveLength(1);
+        expect(third.result[0].items?.briefs[one.key].instructions).toMatchObject([{ text: 'Also add tests' }]);
+      }));
+  });
+
+  it('sends one event for a batch of a status change, a decision and an instruction, equal to what a fresh read gives', () =>
+    withActions(async (harness) => {
+      await harness.actions.proposeMilestone('ada', 'shop', { title: 'One', goal: '' });
+      await harness.actions.proposeMilestone('ada', 'shop', { title: 'Two', goal: '' });
+      await harness.actions.addTasks('ada', 'shop', [
+        task('base', { milestone: 1 }),
+        task('after', { milestone: 2, depends: ['base'] }),
+      ]);
+      const [base] = await tasksOf(harness);
+      await startRun(harness, base.key);
+      const run = (await harness.runs.findRun(base.key))!;
+
+      const batch = await heard(harness, async () => {
+        await harness.runs.change(base.key, (row) => writeRunState(row, { status: 'running' }));
+        await harness.actions.recordDecision('ada', 'shop', { text: 'Use SQLite' });
+        await harness.documents.putDocument(run, 'instructions:implement', 'Also add tests', 'ada');
+      });
+      const [event] = await liveOf(harness).parts(batch);
+
+      const view = await harness.queries.view('shop', 'all');
+      const decisions = await harness.queries.decisions('shop');
+      expect(event.items?.tasks.changed.map((row) => row.slug)).toEqual(['base', 'after']);
+      expect(event.items?.tasks.changed).toEqual(view.tasks);
+      expect(event.items?.milestones.changed).toEqual(view.milestones.filter((item) => item.number === 1));
+      expect(event.items?.briefs[base.key].instructions).toMatchObject([{ text: 'Also add tests' }]);
+      expect(event.items?.decisions).toEqual(decisions);
+      expect(event.items?.lastDecisionId).toBe(view.lastDecisionId);
+      expect(event.summaries).toEqual(await harness.queries.summaryChange('shop'));
+    }));
 });

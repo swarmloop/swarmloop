@@ -11,7 +11,7 @@ vi.mock('../../../lib/endpoints/backlog-endpoints', () => ({
 }));
 
 const onItems = vi.fn();
-const answer = itemsPart({ decisionCount: 5 });
+const answer = itemsPart({ lastDecisionId: 5 });
 
 async function open(view = boardBacklog()): Promise<void> {
   render(<MilestoneOrder view={view} onItems={onItems} />);

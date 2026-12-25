@@ -8,8 +8,8 @@ import { DoneFigures } from './done-figures';
 import { RunListRows } from '../run-queries/run-list/rows';
 
 /**
- * The latest finished items for the Overview, with their cost and returns. A finished item's figures are the ones
- * stored on its runs when they were done; a run that is not done is read from the agent call log and the loop log.
+ * The latest finished items for the Overview, with their cost and returns. The cost and returns of an item come from
+ * the figures kept on its runs' rows; its merge request link comes from the final figures stored with a done run.
  */
 @Injectable()
 export class DoneLatelyService {
