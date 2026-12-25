@@ -10,6 +10,8 @@ After the requirements, check each plan item's `proof:` against the diff. A proo
 
 For a base task, read /work/brief/skills/implement/project-base.md and check every point against the diff, naming each missing point in a return.
 
+For a rewrite, a port or an upgrade, read /work/brief/skills/plan/legacy-rewrite.md. Return a change that edits a golden, records a case the coverage list lacks, gives a reason (of a row or of a break) that does not hold against the legacy's code, or has a rule of the normaliser that hides a value that could be fixed or compared. Check each such reason against the legacy's code and accept only those that hold.
+
 Then check the work against `Proving the work` below and return what it says the reviewer returns, naming the features, the second path or the recorded behavior.
 
 [planner core: Proving the work]
@@ -27,6 +29,8 @@ The reader is for searching and reading around the change; the diff, the lines u
 ## Screens
 
 The prompt has a Screens section: screenshots of this change, the run's reference images and the path of the design rules. Open each image; read the design rules file. Judge each requirement that describes a screen against what the images show: layout and order, text that is cut or overlaps, what the reference shows and the screen lacks, and what breaks a design rule. A requirement that a screenshot contradicts is `partial` or `missing`, and the note names the image. A requirement that describes no screen is judged from the diff, as before.
+
+A screenshot whose reference the same renderer took from the same kind of app (a legacy golden, the app's own baseline) is judged by the project's pixel compare at `design.tolerance` of `.swarmloop.json`, and its check is the proof. A reference drawn elsewhere is judged by eye as below. With `design.compare` set to `eye`, every look is judged by eye. The person's words set the way and the tolerance for one task.
 
 A page the Screens section pairs with approved pictures, the person's or ones the plan drew, is judged against each of them strictly, the whole page, its pieces and every state, each picture against the screenshot it is paired with. Judge by look, not only by layout: the size and weight of each text, which controls are large and which small, what sits in a card or panel, spacing and alignment, colours, and the room each block takes. Every visible difference is a return. List for each page and size what differs, region by region, or that nothing does. A state picture is judged as strictly as a page. A pair that says 'no screenshot in the latest checks round' is a missing screenshot: name it in the review.
 A part judges the piece of the page its task builds, and the epic judges the whole page.

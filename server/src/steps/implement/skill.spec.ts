@@ -74,3 +74,11 @@ describe('the implement skill', () => {
     );
   });
 });
+
+describe('the implement skill, a rewrite', () => {
+  it('follows the rewrite method, records only on the legacy target and never edits a golden', () => {
+    expect(raw).toContain('A rewrite, a port or an upgrade follows /work/brief/skills/plan/legacy-rewrite.md');
+    expect(raw).toContain("you record only on the legacy target through the harness's record mode");
+    expect(raw).toContain('a golden is never edited by hand or to make the new code pass');
+  });
+});

@@ -74,6 +74,10 @@ export interface ScreensConfig {
 export interface DesignConfig {
   rules: string;
   approval: 'person' | 'planner' | 'agent';
+  /** How a look is compared. Absent: each reference is judged by its kind, pixels for one the same renderer took, eye for one drawn elsewhere. */
+  compare?: 'pixels' | 'eye';
+  /** The percent of pixels (0 to 100) a screenshot may differ from a reference the same renderer took. */
+  tolerance: number;
   /** Accepted from the file so that it still loads; nothing reads it. */
   mockups?: string;
 }

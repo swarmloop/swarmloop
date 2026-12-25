@@ -43,6 +43,8 @@ When the environment on main does not build, no run of that repository can start
 
 The next task is the repository's setup, the project base (read /work/brief/skills/implement/project-base.md), and it runs in that environment; a repository with an environment but no CI config starts with it. The setup depends on the environment task, and every later task for the repository depends on the setup.
 
+A repository whose app has pages and whose environment has no `screens` gets them in a task of its own, first for that repository after its environment and setup tasks, with every page, its fixture data, 1440x900 and 390x844, each scheme the app draws, and a browser check. A task that adds a page adds it to `screens`. The person's words change the widths or the schemes.
+
 ## A new task or a plan change
 
 Its brief carries the goal, the requirements and the facts you were given, each with the file and line it rests on, to be checked against main. The code research is the task's own research step, and you do no code research to write a brief.
@@ -59,11 +61,13 @@ Aim for a depth of at most 3: the first task, the tasks side by side, and one ta
 
 ## Proving the work
 
-Work is done when the behavior people rely on is proven by tests on real inputs and outputs, not when each piece passes its own narrow test. Four rules follow.
+Work is done when the behavior people rely on is proven by tests on real inputs and outputs, not when each piece passes its own narrow test. Five rules follow.
 
 Scenario tests. Besides the narrowest test of each item, the work has scenario tests that combine what the requirements let a user combine, on real inputs and outputs: a query that joins, groups and filters at once, or a request that goes through several features in one flow. A feature that passes its own test can still fail when it is used together with another. In a split run the scenario tests belong to the task that joins the others, or to the last task.
 
-An upgrade or a rewrite. Its first task records what the old system does, as tests that run and pass on the old code: end-to-end and golden tests on real inputs and outputs (HTTP responses, rendered pages, stored state after a scenario, CLI output, files written), chosen from what people and other systems rely on. A golden file is written by running the old code, never by hand. Every later task depends on that task. The work is done only when the same tests pass on the new code. A difference is a bug, or a change the requirements name. A recorded test is never edited to match the new code unless the requirements name that change. The account of the last task lists the behaviors recorded, those that hold and each named difference, for its merge request.
+Checks of a project. Fast checks (format, lint, types, unit tests, build) run on every change. A heavy suite (browser, end to end, parity, any suite that takes minutes) runs by area as the project base says, and a change to its shared parts runs it whole. A task that adds or grows a heavy suite splits it in the same change. CI runs every command of the checks and may run more, as the checks rule of `architecture/checks-and-the-project-environment.md` decides. Each milestone ends with a closing task that runs each heavy suite whole: its files include the suite's list of areas, where it writes each area's time, so every area runs, and its account names the suite's time and its slowest areas from the checks and CI figures that rule keeps.
+
+An upgrade or a rewrite. An upgrade, a port or a rewrite of a system follows the rewrite method, `legacy-rewrite.md` of the plan skill, which each planner, implement and the requirements reviewer read. Its recorded tests pass unchanged on the new code, and a difference is a bug or one the requirements name.
 
 A new project's architecture. The project base gives a new project an `ARCHITECTURE.md`, written from the requirements: its parts, the one path data takes through them and which part owns which state. Its format: an intro that says what the project is and what each part of the page holds; Part 1, the core, with a table of concepts, the states with their meaning, the flow as one line and numbered rules, one per mechanism; Part 2, a map of the code by folder with each folder's job; Part 3, an index of processes, one line each, linking one file per process under `architecture/`; Part 4, the decisions, numbered, each with its date and reason. Every repository has an architecture map in this format: a new project gets it from the project base, and any other repository gets it from the map task its backlog adds first, when it has none. A run in a repository with no map reads the mechanisms from the tree, and the rules a project writes in its own map hold as well.
 
