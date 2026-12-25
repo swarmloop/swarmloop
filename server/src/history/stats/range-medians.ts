@@ -32,6 +32,12 @@ export interface MedianRow {
 /** The condition that holds when `condition` does not, also for a run with no state, whose condition is unknown. */
 const not = (condition: string): string => `NOT COALESCE(${condition}, FALSE)`;
 
+const ISO_TIME = String.raw`'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$'`;
+
+/** The time in the text `expression`, or null when the text is not a time, so that one bad value fails no statement. */
+const timeOf = (expression: string): string =>
+  `(CASE WHEN ${expression} ~ ${ISO_TIME} THEN (${expression})::timestamptz END)`;
+
 /** A median rounded to a whole number half up, from the exact median of the aggregate `expression`. */
 const roundedMedian = (expression: string, filter = ''): string =>
   `FLOOR(${exactMedianSql(expression)}${filter} + 0.5)`;
@@ -47,7 +53,8 @@ const roundedMedian = (expression: string, filter = ''): string =>
  */
 export function rangeMediansSql(ranged: boolean): string {
   const since = (alias: string): string => (ranged ? ` AND ${alias}.created_at >= :since` : '');
-  const latestMerge = `(SELECT MAX((fact.value ->> 'at')::timestamptz) FROM jsonb_each(
+  const latestMerge = `(SELECT CASE WHEN BOOL_AND(${timeOf("fact.value ->> 'at'")} IS NOT NULL)
+        THEN MAX(${timeOf("fact.value ->> 'at'")}) END FROM jsonb_each(
         CASE WHEN ${mergedRunSql('r')} THEN CASE WHEN jsonb_typeof(r.merge_outcome::jsonb -> 'merged') = 'object'
           THEN r.merge_outcome::jsonb -> 'merged' ELSE '{}'::jsonb END ELSE '{}'::jsonb END) fact)`;
   return `WITH counted AS (
@@ -68,9 +75,9 @@ export function rangeMediansSql(ranged: boolean): string {
     ), merges AS (
       SELECT day, GREATEST(0, ROUND(EXTRACT(EPOCH FROM (merged_at - done_at)) * 1000)) AS ms FROM (
         SELECT to_char((r.created_at::timestamptz AT TIME ZONE 'UTC') - CAST(:tzOffset AS integer) * interval '1 minute',
-            'YYYY-MM-DD') AS day, r.done_at::timestamptz AS done_at, ${latestMerge} AS merged_at
+            'YYYY-MM-DD') AS day, ${timeOf('r.done_at')} AS done_at, ${latestMerge} AS merged_at
         FROM totals r WHERE r.status = 'done' AND r.done_at IS NOT NULL
-      ) done_runs WHERE merged_at IS NOT NULL
+      ) done_runs WHERE merged_at IS NOT NULL AND done_at IS NOT NULL
     ), units AS (
       SELECT 'epic' AS kind, r.status, r.usd, ${EPIC_MS} AS ms, r.returns FROM totals r WHERE r.subtasks > 0
       UNION ALL

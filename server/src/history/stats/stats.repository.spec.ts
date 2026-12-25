@@ -283,6 +283,17 @@ describe('StatsRepository', () => {
       expect(found.range.toMergeMs).toBe(1_800_000);
     });
 
+    it('gives a run no time to merge when a time of it is not a time, and reads the other runs', async () => {
+      const unreadable = JSON.stringify({ merged: { a: { sha: '1', by: null, at: 'x' } } });
+      const found = await medians([
+        { ...done, doneAt: '2026-11-10T10:00:00.000Z', mergeOutcome: unreadable },
+        { ...done, doneAt: 'x', mergeOutcome: merged('2026-11-10T11:00:00.000Z') },
+        { ...done, doneAt: '2026-11-10T10:00:00.000Z', mergeOutcome: merged('2026-11-10T10:30:00.000Z') },
+      ]);
+
+      expect(found.range.toMergeMs).toBe(1_800_000);
+    });
+
     it('takes the median spend of tasks in cents and of epics with their subtasks, and leaves a planned run out', async () => {
       const planned = { status: 'waiting', state: 'waiting', stateReason: JSON.stringify({ code: REASON.notStarted }) };
       const found = await medians([
