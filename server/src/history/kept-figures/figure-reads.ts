@@ -265,14 +265,6 @@ export class FigureReads {
     );
   }
 
-  /** What a chat has spent so far; 0 for a chat with no call. */
-  async chatSpend(chatId: string): Promise<number> {
-    const [found] = await rows<{ usd: number }>(this.dataSource, 'SELECT usd FROM chat_spend WHERE chat_id = :chatId', {
-      chatId,
-    });
-    return found?.usd ?? 0;
-  }
-
   /** When the first run of all was created and the first quarter that holds a backlog planner turn starts; null before any. */
   async firstTimes(): Promise<{ firstRunAt: string | null; plannerAt: string | null }> {
     const [first] = await rows<{ firstRunAt: string | null; plannerAt: string | null }>(

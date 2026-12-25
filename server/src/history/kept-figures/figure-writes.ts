@@ -239,16 +239,6 @@ export async function addToParent(manager: EntityManager, parentRunId: number, f
   );
 }
 
-/** Adds to what a chat has spent so far. */
-export async function addChatSpend(manager: EntityManager, chatId: string, usd: number): Promise<void> {
-  await write(
-    manager,
-    `INSERT INTO chat_spend (chat_id, usd) VALUES (:chatId, :usd)
-     ON CONFLICT (chat_id) DO UPDATE SET usd = chat_spend.usd + excluded.usd`,
-    { chatId, usd },
-  );
-}
-
 /** The scope of a milestone's figures: the one key its writers add to and its readers read. */
 export function milestoneScope(milestoneId: number): string {
   return `milestone:${milestoneId}`;

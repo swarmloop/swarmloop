@@ -101,7 +101,6 @@ async function keptFigures(data: DataSource) {
       'effort',
     ]),
     totals: await keptRows(data, 'figure_totals', ['scope']),
-    chats: await keptRows(data, 'chat_spend', ['chat_id']),
     runs: await rows(
       `SELECT key, subtasks_usd, subtasks_tokens, subtasks_returns, subtasks_active_ms, shell_edits, active_parts, runtimes,
          requirements_met, requirements_total FROM runs ORDER BY key`,
@@ -116,7 +115,6 @@ async function keptFigures(data: DataSource) {
 async function clearKeptFigures(data: DataSource): Promise<void> {
   await data.query('DELETE FROM figure_quarters');
   await data.query('DELETE FROM figure_totals');
-  await data.query('DELETE FROM chat_spend');
   await data.query(
     `UPDATE runs SET subtasks_usd = 0, subtasks_tokens = 0, subtasks_returns = 0, subtasks_active_ms = 0, shell_edits = 0,
        active_parts = NULL, runtimes = '[]', requirements_met = NULL, requirements_total = NULL`,

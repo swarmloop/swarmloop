@@ -13,7 +13,6 @@ import { loggedPrice } from '../limits/uncounted-usage';
 /** What is known of the owner and the chat before a launch: what they spent, and what the chat last reported. */
 export interface SpendBefore {
   spentUsd: number;
-  chatSpentUsd: number;
   prior: ChatUsage;
 }
 

@@ -304,7 +304,6 @@ export class AgentLauncher {
       spentUsd: call?.before.spentUsd ?? request.run.spentUsd,
       resumeChatId: chatId,
       prior: call?.before.prior ?? NO_USAGE,
-      chatSpentUsd: call?.before.chatSpentUsd ?? 0,
       onRequest: call?.onRequest,
       onFinal: call?.onFinal,
       runKey: request.key,

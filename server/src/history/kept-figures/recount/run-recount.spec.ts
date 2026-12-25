@@ -1,9 +1,9 @@
 import { DataSource } from 'typeorm';
-import { AgentCallRepository } from '../agent-calls/agent-call.repository';
-import { EventRepository } from '../documents/event.repository';
-import { repositoryDatabase, repositoryVisit } from '../repository.spec-helpers';
-import { RunRepository } from '../runs/run.repository';
-import { VisitRepository } from '../visits/visit.repository';
+import { AgentCallRepository } from '../../agent-calls/agent-call.repository';
+import { EventRepository } from '../../documents/event.repository';
+import { repositoryDatabase, repositoryVisit } from '../../repository.spec-helpers';
+import { RunRepository } from '../../runs/run.repository';
+import { VisitRepository } from '../../visits/visit.repository';
 import { recountRuns } from './run-recount';
 import { recountTurns } from './turn-recount';
 

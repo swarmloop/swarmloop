@@ -3,7 +3,6 @@ import { measureStatements } from '../../testing/query-count.spec-helpers';
 import { RunEntity } from '../entities';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import {
-  addChatSpend,
   addToParent,
   addToQuarter,
   addToTotals,
@@ -150,25 +149,17 @@ describe('the add helpers', () => {
     }
   });
 
-  it('add a subtask to its parent and a call to its chat', async () => {
+  it('add a subtask to its parent', async () => {
     const { db, data } = await database();
     try {
       const [parent] = await data.getRepository(RunEntity).save([run('epic')]);
       await data.transaction(async (manager) => {
         await addToParent(manager, parent.id, { usd: 1.5, tokens: 10, returns: 1, activeMs: 100 });
         await addToParent(manager, parent.id, { usd: 1.5, tokens: 10, returns: 0, activeMs: 50 });
-        await addChatSpend(manager, 'chat-1', 0.25);
-        await addChatSpend(manager, 'chat-1', 0.5);
-        await addChatSpend(manager, 'chat-2', 1);
       });
 
       const kept = await data.getRepository(RunEntity).findOneByOrFail({ id: parent.id });
       expect(kept).toMatchObject({ subtasksUsd: 3, subtasksTokens: 20, subtasksReturns: 1, subtasksActiveMs: 150 });
-      const chats = await data.query<{ chat_id: string; usd: number }[]>('SELECT * FROM chat_spend ORDER BY chat_id');
-      expect(chats).toEqual([
-        { chat_id: 'chat-1', usd: 0.75 },
-        { chat_id: 'chat-2', usd: 1 },
-      ]);
     } finally {
       await db.close();
     }

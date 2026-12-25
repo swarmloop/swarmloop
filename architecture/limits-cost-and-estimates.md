@@ -16,7 +16,7 @@ Every call is a row of the log (rule 2, see [an agent visit](an-agent-visit.md))
 Nothing sums those rows for a figure it shows or a limit it checks, and a start pass counts into their owners the rows an older build wrote, before any module that imports the history counts at its own init.
 **One rule for every figure:** a figure is kept when its data arrives, by the writer of that data, in the same transaction, by adding what the new row adds.
 A read only reads kept numbers and never counts call, step, loop, turn, event or document rows.
-The figures above one run are rows that the same writers add to: the quarter-hour rows (`figure_quarters`, one per UTC quarter hour and split of backlog, milestone, step, runtime, model and effort), the totals per scope (`figure_totals`: `all`, a backlog, a milestone, and a backlog's tasks with no milestone), an epic's totals on its row (the `subtasks_` columns) and a chat's spend (`chat_spend`).
+The figures above one run are rows that the same writers add to: the quarter-hour rows (`figure_quarters`, one per UTC quarter hour and split of backlog, milestone, step, runtime, model and effort), the totals per scope (`figure_totals`: `all`, a backlog, a milestone, and a backlog's tasks with no milestone) and an epic's totals on its row (the `subtasks_` columns).
 The quarter rows serve what is cut by the day: the Overview's period chart and its ranges.
 They serve Stats too: its totals, days, steps, models, efforts, agents, reasons, CI returns, limits, working time, requirements met and person messages.
 A run's row also keeps the agents its visits ran on (`runs.runtimes`), added by the visit writer in the visit's transaction, so the agent split counts a run under every agent it ran on without reading a step row.

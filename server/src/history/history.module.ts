@@ -58,7 +58,7 @@ import { EtaHistoryRepository } from './stats/eta-history.repository';
 import { FinalFiguresStore } from './figures/final-figures.store';
 import { RunEtaStore } from './kept-figures/run-eta.store';
 import { FinalFiguresBackfill } from './figures/final-figures.backfill';
-import { KeptFiguresCatchUp } from './kept-figures/catch-up';
+import { KeptFiguresCatchUp } from './kept-figures/recount/catch-up';
 import { LegacyFiles } from './upgrade/legacy-files';
 import { StateImport } from './upgrade/state-import';
 import { OutputImport } from './upgrade/output-import';

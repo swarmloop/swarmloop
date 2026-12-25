@@ -28,9 +28,8 @@ import { AgentExchangeTextEntity } from './agent-calls/agent-exchange-text.entit
 import { AgentStepEntity } from './visits/agent-step.entity';
 import { StepEventOutputEntity } from './documents/step-event-output.entity';
 import { ServerSettingEntity } from './accounts/server-setting.entity';
-import { ChatSpendEntity } from './kept-figures/tables/chat-spend.entity';
-import { FigureQuarterEntity } from './kept-figures/tables/figure-quarter.entity';
-import { FigureTotalEntity } from './kept-figures/tables/figure-total.entity';
+import { FigureQuarterEntity } from './kept-figures/figure-quarter.entity';
+import { FigureTotalEntity } from './kept-figures/figure-total.entity';
 import { CiJobEntity } from './checks-figures/ci-job.entity';
 import { ChecksReportEntity } from './checks-figures/checks-report.entity';
 import { ChecksBaselineEntity } from './checks-figures/checks-baseline.entity';
@@ -359,7 +358,6 @@ export const entities = [
   AgentStepEntity,
   StepEventOutputEntity,
   ServerSettingEntity,
-  ChatSpendEntity,
   FigureQuarterEntity,
   FigureTotalEntity,
   CiJobEntity,

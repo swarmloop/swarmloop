@@ -1,5 +1,5 @@
 import type { EntityManager } from 'typeorm';
-import { write } from '../database/raw-query';
+import { write } from '../../database/raw-query';
 
 /** Sets each planner turn's money and tokens to the sums of its call rows, and marks those rows kept. */
 export async function recountTurns(manager: EntityManager, turnKeys: string[] | 'all'): Promise<void> {

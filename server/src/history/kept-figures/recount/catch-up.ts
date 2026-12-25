@@ -3,10 +3,10 @@ import type { OnModuleInit } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import type { EntityManager } from 'typeorm';
-import { rows } from '../database/raw-query';
+import { rows } from '../../database/raw-query';
 import { recountRuns } from './run-recount';
 import { recountTurns } from './turn-recount';
-import { holdAttemptCalls, writeVisitSums } from './visit-sums';
+import { holdAttemptCalls, writeVisitSums } from '../visit-sums';
 
 /** How many rows one transaction of the pass counts. */
 const BATCH = 200;
