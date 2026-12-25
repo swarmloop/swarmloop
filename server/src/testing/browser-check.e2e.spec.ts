@@ -9,6 +9,9 @@ import type { Egress } from '../sandbox/containers/egress';
 import { RendererUnavailable } from '../sandbox/render/renderer-unavailable';
 import { RendererClient } from '../sandbox/render/renderer-client';
 import { FilesController } from '../api/files/files.controller';
+import { ReportPasses } from '../api/files/report-passes';
+import { AuthService } from '../auth/sessions/auth.service';
+import { Clock } from '../core/clock';
 import { RunFiles } from '../api/files/run-files';
 import { AttachmentStore } from '../history/files/attachment-store';
 import { DocumentRepository } from '../history/documents/document.repository';
@@ -102,7 +105,7 @@ describe('a browser check runs on the renderer with the app, keeps its files and
             const out = join(launch.mounts[0].hostPath, 'test-results');
             mkdirSync(out, { recursive: true });
             writeFileSync(join(out, 'home.png'), 'png');
-            writeFileSync(join(out, 'notes.txt'), 'text');
+            writeFileSync(join(out, 'tool.exe'), 'binary');
           }
           return docker.spawn(launch);
         },
@@ -149,7 +152,12 @@ describe('a browser check runs on the renderer with the app, keeps its files and
   const filesOf = (): Promise<RunFilesView> => {
     const app = flow.app.app;
     const runFiles = new RunFiles(app.get(AppConfig), app.get(RunRepository), app.get(AttachmentStore));
-    return new FilesController(app.get(AppConfig), runFiles).list(KEY);
+    return new FilesController(
+      app.get(AppConfig),
+      runFiles,
+      app.get(AuthService),
+      new ReportPasses(app.get(Clock)),
+    ).list(KEY);
   };
 
   it('gives the command its network and the two variables, keeps the images and lists them with the run', async () => {

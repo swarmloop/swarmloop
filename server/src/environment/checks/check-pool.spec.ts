@@ -1,3 +1,5 @@
+import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
 import { SERVER_PAUSE_NOTE } from '../../contract/states/server-pause';
@@ -6,6 +8,7 @@ import { ChecksStopped } from './check-pool';
 import type { BrowserRunner } from './browser/check-run';
 import { LiveHub } from '../../live/live.hub';
 import { RequiredCheckFailed } from '../project/environments';
+import { listRunCheckFiles } from '../../history/files/run-check-files';
 import { setup } from './check-pool.spec-helpers';
 
 // The folder work is real file I/O, which these specs' counted turns of the event loop do not wait for.
@@ -291,6 +294,103 @@ describe('CheckPool', () => {
     );
     await pool.runAll(input, 'a1', [repo]);
     expect(seen).toEqual(['check:r1:checks:undefined', 'check:r1:checks:running', 'check:r1:checks:passed']);
+  });
+
+  describe('a check that keeps a folder', () => {
+    const report = { run: 'npx report', artifacts: 'out' };
+    const write = (root: string, folder: string, names: string[]): void => {
+      mkdirSync(join(root, 'repo', folder), { recursive: true });
+      for (const name of names) writeFileSync(join(root, 'repo', folder, name), 'x');
+    };
+
+    it('keeps the folder a check that is not a browser check names, and names its files on its failure', async () => {
+      let written = () => undefined as void;
+      const { pool, input, repoOf, root, config } = setup({
+        exits: () => {
+          written();
+          return 1;
+        },
+      });
+      written = () => write(root, 'out', ['index.html', 'home.png', 'tool.exe']);
+      const repo = repoOf(['npx report'], [report]);
+      await pool.runAll(input, 'a1', [repo]);
+      expect(repo.results[0]?.files?.split('\n')).toEqual([
+        "Files of this check (2 kept, 1 other files not kept), in the run's images folder, mounted for implement at /work/brief/images:",
+        '/work/brief/images/check-files/1/repo/0/home.png',
+        '/work/brief/images/check-files/1/repo/0/index.html',
+      ]);
+      expect((await listRunCheckFiles(config, 'r1')).map((file) => [file.kind, file.name])).toEqual([
+        ['image', 'home.png'],
+        ['page', 'index.html'],
+      ]);
+      expect(existsSync(join(root, 'repo', 'out'))).toBe(false);
+    });
+
+    it('keeps the default folder of a browser check that names none, and its attempt, on its failure', async () => {
+      let written = () => undefined as void;
+      const browser: BrowserRunner = (_input, _repo, _entry, run) => run({ network: 'swarmloop-check-r1-1', env: [] });
+      const { pool, inputOf, repoOf, root } = setup({
+        browser,
+        exits: () => {
+          written();
+          return 1;
+        },
+      });
+      written = () => write(root, 'test-results', ['home.png']);
+      const repo = repoOf(['npx e2e run'], [{ run: 'npx e2e run', browser: true }]);
+      await pool.runAll({ ...inputOf('r1'), attempt: 4 }, 'a1', [repo]);
+      expect(repo.results[0]?.files).toContain('/work/brief/images/check-files/4/repo/0/home.png');
+    });
+
+    it('keeps no folder for a check that names none and is not a browser check', async () => {
+      let written = () => undefined as void;
+      const { pool, input, repoOf, root, config } = setup({
+        exits: () => {
+          written();
+          return 0;
+        },
+      });
+      written = () => write(root, 'test-results', ['home.png']);
+      const repo = repoOf(['npm test'], [{ run: 'npm test' }]);
+      await pool.runAll(input, 'a1', [repo]);
+      expect(await listRunCheckFiles(config, 'r1')).toEqual([]);
+      expect(existsSync(join(root, 'repo', 'test-results', 'home.png'))).toBe(true);
+      expect(repo.results[0]?.files).toBeUndefined();
+    });
+
+    it('lets any checks that name one folder take turns, holding no place while they wait', async () => {
+      let firstStarted = () => undefined as void;
+      let plainStarted = () => undefined as void;
+      let firstReleased = () => undefined as void;
+      const started = Promise.all([
+        new Promise<void>((resolve) => (firstStarted = resolve)),
+        new Promise<void>((resolve) => (plainStarted = resolve)),
+      ]);
+      const held = new Promise<void>((resolve) => (firstReleased = resolve));
+      const { pool, input, repoOf, spawned } = setup({
+        exits: () => 0,
+        limit: { value: 2 },
+        holdClose: (launch) => {
+          if (launch.project?.shell === 'npx report') {
+            firstStarted();
+            return held;
+          }
+          if (launch.project?.shell === 'npm test') plainStarted();
+          return undefined;
+        },
+      });
+      const repo = repoOf(
+        ['npx report', 'npx report other', 'npm test'],
+        [report, { ...report, run: 'npx report other' }, 'npm test'],
+      );
+      const finished = pool.runAll(input, 'a1', [repo]);
+      await started;
+      expect(spawned.map((launch) => launch.project?.shell)).toEqual(['npx report', 'npm test']);
+      firstReleased();
+      await finished;
+      expect(spawned.map((launch) => launch.project?.shell)).toEqual(['npx report', 'npm test', 'npx report other']);
+      expect(repo.rows.map((row) => row.status)).toEqual(['passed', 'passed', 'passed']);
+    });
   });
 
   describe('a browser check', () => {

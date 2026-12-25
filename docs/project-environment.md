@@ -21,7 +21,7 @@ Give one of these; swarmloop reads the first it finds on the committed branch:
    | `image` | The image to work in. Give this or `dockerfile`, not both. |
    | `dockerfile` | A file under `.swarmloop/` that builds the image, with `.swarmloop/` as its build context. |
    | `setup` | One command that installs dependencies. Optional. |
-   | `checks` | Commands the agent must run and see pass before it finishes. Optional. Each entry is a command string, or `{ "run", "name"?, "paths"?, "browser"?, "artifacts"?, "cores"?, "browserCores"? }`: `name` is the short name the dashboard shows, `paths` are git pathspecs relative to the repository, and a command with `paths` runs only when the run's change touches them or the last return named it. A command that passed earlier in the run on the same files under its `paths` is skipped with `passed on these files at <time>`; so is a command without `paths` that passed earlier in the run on the very same tree. `"browser": true` makes it a browser check (see below); `artifacts` is the folder it writes screenshots, videos and traces to, `test-results/` by default. `cores` is the cores the command uses, four when absent, and all of Docker's CPUs when it is more than Docker has. `browserCores` is the cores a browser check's browser uses on the renderer while it runs, two when absent, and only for a check with `"browser": true`. |
+   | `checks` | Commands the agent must run and see pass before it finishes. Optional. Each entry is a command string, or `{ "run", "name"?, "paths"?, "browser"?, "artifacts"?, "cores"?, "browserCores"? }`: `name` is the short name the dashboard shows, `paths` are git pathspecs relative to the repository, and a command with `paths` runs only when the run's change touches them or the last return named it. A command that passed earlier in the run on the same files under its `paths` is skipped with `passed on these files at <time>`; so is a command without `paths` that passed earlier in the run on the very same tree. `"browser": true` makes it a browser check (see below); `artifacts` is the folder it writes screenshots, videos, traces and reports to, `test-results/` by default for a browser check; any check may name one. `cores` is the cores the command uses, four when absent, and all of Docker's CPUs when it is more than Docker has. `browserCores` is the cores a browser check's browser uses on the renderer while it runs, two when absent, and only for a check with `"browser": true`. |
    | `docs` | Git pathspecs of the documentation files. Optional. |
    | `cache` | Absolute paths below `/home/sandbox/` that survive between runs, such as a package-manager cache. |
    | `network` | `registries` (default): the agent may install and upgrade packages itself. `setup`: only the setup reaches the registries, and the agent gets the model API alone. Choose `setup` when dependencies should change only by hand. Optional. |
@@ -150,7 +150,9 @@ It runs with the app served by `screens` and with swarmloop's browser attached, 
 It needs no browser of its own.
 The browser of a check or a capture reaches the app it serves on every port, a WebSocket included.
 It reaches other hosts only over HTTPS on port 443, or over plain HTTP.
-After each check, its `artifacts` folder is moved into the run, so the screenshots, videos and traces become files of the run.
+After each check, its `artifacts` folder is moved into the run, so the screenshots, videos, traces, HTML, JSON and text files become files of the run.
+A kept folder with an `index.html` at its root is a report: the run page opens it in an isolated frame and offers the folder as one archive.
+Checks that name the same folder take turns.
 
 - Playwright Test: a fixture attaches to the browser, and `baseURL` comes from the app address.
 

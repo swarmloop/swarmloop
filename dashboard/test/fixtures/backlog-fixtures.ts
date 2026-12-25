@@ -67,7 +67,8 @@ export function backlogView(overrides: Partial<BacklogView> = {}): BacklogView {
       ref: `M3.R${index + 1}`,
       text: `Requirement ${index + 1}`,
       status: index < 4 ? 'closed' : index === 4 ? 'ready' : 'open',
-      closedBy: index < 4 ? [{ slug: `task-${index + 1}`, title: `Task ${index + 1}` }] : [],
+      closedBy:
+        index < 4 ? [{ slug: `task-${index + 1}`, title: `Task ${index + 1}`, key: `run-task-${index + 1}` }] : [],
     }),
   );
   const tasks = overrides.tasks ?? [task()];
@@ -200,7 +201,7 @@ export function boardBacklog(): BacklogView {
       milestone: 1,
       text: `Requirement ${index + 1}`,
       status: index < 7 ? 'closed' : 'open',
-      closedBy: index < 7 ? [{ slug: 'f95', title: 'Task f95' }] : [],
+      closedBy: index < 7 ? [{ slug: 'f95', title: 'Task f95', key: 'run-working' }] : [],
     }),
   );
   return backlogView({

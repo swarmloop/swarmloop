@@ -3,7 +3,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { AppConfig } from '../../../config/env/env';
 import { testEnv } from '../../../config/env/env.spec-helpers';
-import { keepArtifacts } from './keep-artifacts';
+import { DEFAULT_CHECK_ARTIFACTS } from '../../image/manifest-types';
+import { keepArtifacts, keptFolderOf } from './keep-artifacts';
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), 'check-artifacts-'));
@@ -23,8 +24,8 @@ describe('keepArtifacts', () => {
     const { config, mount, put } = setup();
     put('test-results', 'home.png');
     put('test-results', 'trace.zip');
-    put('test-results', 'notes.txt');
-    const { kept, block } = await keepArtifacts(config, 'run-1', mount, undefined, at);
+    put('test-results', 'notes.exe');
+    const { kept, block } = await keepArtifacts(config, 'run-1', mount, DEFAULT_CHECK_ARTIFACTS, at);
     expect(kept.map((file) => file.name)).toEqual(['home.png', 'trace.zip']);
     expect(block.split('\n')).toEqual([
       "Files of this check (2 kept, 1 other files not kept), in the run's images folder, mounted for implement at /work/brief/images:",
@@ -42,8 +43,8 @@ describe('keepArtifacts', () => {
 
   it('has no block when the check kept nothing', async () => {
     const { config, mount, put } = setup();
-    put('test-results', 'notes.txt');
-    expect(await keepArtifacts(config, 'run-1', mount, undefined, at)).toEqual({ kept: [], block: '' });
+    put('test-results', 'notes.exe');
+    expect(await keepArtifacts(config, 'run-1', mount, DEFAULT_CHECK_ARTIFACTS, at)).toEqual({ kept: [], block: '' });
   });
 
   it('keeps nothing from a folder that is a link out of the worktree', async () => {
@@ -53,6 +54,17 @@ describe('keepArtifacts', () => {
     writeFileSync(join(outside, 'secret.png'), 'x');
     mkdirSync(mount.hostPath, { recursive: true });
     symlinkSync(outside, join(mount.hostPath, 'test-results'));
-    expect(await keepArtifacts(config, 'run-1', mount, undefined, at)).toEqual({ kept: [], block: '' });
+    expect(await keepArtifacts(config, 'run-1', mount, DEFAULT_CHECK_ARTIFACTS, at)).toEqual({ kept: [], block: '' });
+  });
+});
+
+describe('keptFolderOf', () => {
+  it('gives the folder a check names, the default for a browser check, and none otherwise', () => {
+    expect(keptFolderOf({ run: 'npx report', artifacts: 'out/report' })).toBe('out/report');
+    expect(keptFolderOf({ run: 'npx e2e', browser: true, artifacts: 'shots' })).toBe('shots');
+    expect(keptFolderOf({ run: 'npx e2e', browser: true })).toBe(DEFAULT_CHECK_ARTIFACTS);
+    expect(keptFolderOf({ run: 'npm test' })).toBeUndefined();
+    expect(keptFolderOf('npm test')).toBeUndefined();
+    expect(keptFolderOf(undefined)).toBeUndefined();
   });
 });

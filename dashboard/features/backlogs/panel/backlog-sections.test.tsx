@@ -43,8 +43,8 @@ describe('BacklogSections', () => {
         requirement({
           status: 'closed',
           closedBy: [
-            { slug: 'card-form', title: 'Card form' },
-            { slug: 'receipt', title: 'Receipt page' },
+            { slug: 'card-form', title: 'Card form', key: 'run-card' },
+            { slug: 'receipt', title: 'Receipt page', key: 'run-receipt' },
           ],
         }),
       ],
@@ -55,5 +55,38 @@ describe('BacklogSections', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Requirements (1)' }));
 
     expect(screen.getByText(/closed · closed by Card form, Receipt page/)).toBeInTheDocument();
+  });
+
+  it('links the newest report of the last closing task beside the Requirements heading, once', () => {
+    const closed = backlogView({
+      requirements: [
+        requirement({
+          ref: 'M3.R1',
+          status: 'closed',
+          closedBy: [
+            { slug: 'card-form', title: 'Card form', key: 'run-card' },
+            { slug: 'receipt', title: 'Receipt page', key: 'run-receipt' },
+          ],
+        }),
+        requirement({
+          ref: 'M3.R2',
+          status: 'closed',
+          closedBy: [{ slug: 'receipt', title: 'Receipt page', key: 'run-receipt' }],
+        }),
+      ],
+      tasks: [],
+    });
+    render(<BacklogSections view={closed} />);
+
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAccessibleName('Newest report of Receipt page');
+    expect(links[0]).toHaveAttribute('href', '/runs/run-receipt/reports');
+  });
+
+  it('shows no report link when no task closed a requirement', () => {
+    render(<BacklogSections view={view} />);
+
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });

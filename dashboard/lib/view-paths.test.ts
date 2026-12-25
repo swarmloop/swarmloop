@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   backlogChatPath,
   backlogTabOf,
+  reportOf,
+  reportPath,
   runPath,
   runViewOf,
   settingsPath,
@@ -44,6 +46,26 @@ describe('run paths', () => {
 describe('malformed paths', () => {
   it('keeps a segment with a bare % as written', () => {
     expect(runViewOf('/runs/k/100%')).toEqual({ step: '100%', attempt: null, check: null });
+  });
+});
+
+describe('report paths', () => {
+  it("builds and reads the path of a run's newest report and of one report", () => {
+    expect(reportPath('k')).toBe('/runs/k/reports');
+    expect(reportOf('/runs/k/reports')).toBe('newest');
+    const at = { attempt: 4, repo: 'org/web', index: 2 };
+    expect(reportPath('k', at)).toBe('/runs/k/reports/4/org%2Fweb/2');
+    expect(reportOf(reportPath('k', at))).toEqual(at);
+  });
+
+  it('reads a malformed report path as none', () => {
+    expect(reportOf('/runs/k')).toBeNull();
+    expect(reportOf('/runs/k/implement/2')).toBeNull();
+    expect(reportOf('/backlogs/k/reports')).toBeNull();
+    expect(reportOf('/runs/k/reports/x/web/1')).toBeNull();
+    expect(reportOf('/runs/k/reports/1/web')).toBeNull();
+    expect(reportOf('/runs/k/reports/1/web/y')).toBeNull();
+    expect(reportOf('/runs/k/reports/1/web/1/extra')).toBeNull();
   });
 });
 
