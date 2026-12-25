@@ -57,4 +57,15 @@ Rules for every change. Each is checked by a check or by a reviewer reading the 
 - Database changes are migrations, and a migration never edits an older one.
 - Code, comments and commit messages are in one language, English unless the requirements say otherwise.
 
+## (d) A project's services
+
+- When the project's `.swarmloop.json` has `services`, the project's test harness has one function for the call.
+- That function posts JSON to `$SWARMLOOP_SERVICES_URL/exec` with `{ service, args, input?, env?, timeoutMs? }` and reads back `{ stdout, stderr, exitCode, timedOut }`.
+- `args` is a list that runs with no shell, and `timeoutMs` is 1 to 600000 ms, 60000 by default.
+- A command that runs out of its time restarts the service and answers exit code 124 with `timedOut` true.
+- To restart a service, it posts `{ service }` to `$SWARMLOOP_SERVICES_URL/restart` and reads back `{ restarted: true }`; both bodies are those of contract `call-protocol`.
+- In the repository's own CI, where there is no server, the same compose file is started with `docker compose up --wait`, and that function uses `docker compose exec` and `docker compose restart`.
+- A test changes a service's code by editing `/swarmloop/services/<name>` and restarting the service.
+- A test moves the clock by writing `/swarmloop/clock/now` in libfaketime's form `@YYYY-MM-DD HH:MM:SS`.
+
 Every task after the base adds its own tests on top of it.
