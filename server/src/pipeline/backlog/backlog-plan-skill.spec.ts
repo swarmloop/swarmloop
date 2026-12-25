@@ -378,3 +378,16 @@ describe('the backlog-plan skill', () => {
     expect(skill).toContain('Accept it in that turn with `acceptMilestone`');
   });
 });
+
+describe('a rewrite backlog', () => {
+  it('proposes the four milestones of the rewrite method first, without being asked', () => {
+    const bullet = skill.split('\n').find((line) => line.includes('rewrite, port or upgrade a system')) ?? '';
+    expect(bullet).toContain('/work/brief/skills/plan/legacy-rewrite.md');
+    expect(bullet).toContain('the first proposal is the four milestones');
+    expect(bullet).toContain(
+      'without being asked, in their order, each after the one before, with `offerRun` on the first',
+    );
+    expect(bullet).toContain('Each milestone ends with its closing task');
+    expect(prompt).toContain('/work/brief/skills/plan/legacy-rewrite.md');
+  });
+});

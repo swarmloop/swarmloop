@@ -128,3 +128,24 @@ describe('code-review skills', () => {
     expect(text).not.toContain('Every other run');
   });
 });
+
+describe('the requirements reviewer, a rewrite and the way a look is compared', () => {
+  const text = skill('requirements');
+
+  it('reads the rewrite method and returns what it names, checking each reason against the legacy code', () => {
+    expect(text).toContain('read /work/brief/skills/plan/legacy-rewrite.md');
+    expect(text).toContain(
+      "Return a change that edits a golden, records a case the coverage list lacks, gives a reason (of a row or of a break) that does not hold against the legacy's code, or has a rule of the normaliser that hides a value that could be fixed or compared.",
+    );
+    expect(text).toContain("Check each such reason against the legacy's code and accept only those that hold.");
+  });
+
+  it('judges a screenshot of the same renderer by pixel compare at the tolerance and a reference drawn elsewhere by eye', () => {
+    const screens = text.split(/^## Screens$/m)[1] ?? '';
+    expect(screens).toContain("is judged by the project's pixel compare at `design.tolerance` of `.swarmloop.json`");
+    expect(screens).toContain('A reference drawn elsewhere is judged by eye as below.');
+    expect(screens).toContain('With `design.compare` set to `eye`, every look is judged by eye.');
+    expect(screens).toContain("The person's words set the way and the tolerance for one task.");
+    expect(screens.indexOf('pixel compare')).toBeLessThan(screens.indexOf('region by region'));
+  });
+});

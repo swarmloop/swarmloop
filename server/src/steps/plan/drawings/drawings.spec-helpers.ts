@@ -32,7 +32,7 @@ export const DRAWINGS_ENVIRONMENT: EnvironmentConfig = {
       { name: 'settings', path: '/settings', sizes: [{ width: 20, height: 10 }] },
     ],
   },
-  design: { rules: 'DESIGN.md', approval: 'person' },
+  design: { rules: 'DESIGN.md', approval: 'person', tolerance: 0.1 },
 };
 
 /** A render of one round against a temporary run root and the fake renderer; `remove` deletes the folder. */
