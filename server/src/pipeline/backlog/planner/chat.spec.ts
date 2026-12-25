@@ -88,19 +88,19 @@ describe('plannerChatFor', () => {
     expect((await ask(lastOf({ lastPromptTokens: 500_000 }), AGENT, 0.6)).resume).toBe(true);
   });
 
-  it('starts anew when the size of the model context is not known', async () => {
+  it('resumes its chat when the size of the model context is not known', async () => {
     await storeChat('codex');
     const agent: Agent = { runtime: 'codex', model: 'unknown-model' };
-    const last = lastOf({ runtime: 'codex', model: 'unknown-model', effort: null });
-    expect((await ask(last, agent)).reason).toBe('chat past its size limit');
+    const last = lastOf({ runtime: 'codex', model: 'unknown-model', effort: null, lastPromptTokens: 10_000_000 });
+    expect(await ask(last, agent)).toEqual({ chatKey: KEY, resume: true, reason: null });
   });
 
-  it('keeps its chat on a model whose context window the refresh stored, and renews it when none is stored', async () => {
+  it('keeps its chat on a model whose context window the refresh stored, and on one with no stored window', async () => {
     await storeChat();
     const agent: Agent = { runtime: 'claude', model: 'claude-opus-5-6', effort: 'high' };
     const last = lastOf({ model: 'claude-opus-5-6', lastPromptTokens: 499_999 });
     const stored = contextsOf({ 'claude-opus-5-6': 1_000_000 });
     expect(await ask(last, agent, 0.5, stored)).toEqual({ chatKey: KEY, resume: true, reason: null });
-    expect((await ask(last, agent, 0.5, contextsOf({}))).reason).toBe('chat past its size limit');
+    expect(await ask(last, agent, 0.5, contextsOf({}))).toEqual({ chatKey: KEY, resume: true, reason: null });
   });
 });
