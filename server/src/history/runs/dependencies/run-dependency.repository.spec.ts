@@ -20,12 +20,9 @@ describe('RunDependencyRepository', () => {
     await dependencies.replace(101, [102, 103]);
     await dependencies.replace(104, [102]);
 
-    expect(await dependencies.dependenciesOf([101, 104, 105])).toEqual(
-      new Map([
-        [101, [102, 103]],
-        [104, [102]],
-      ]),
-    );
+    expect((await dependencies.linksOf(101)).dependsOn).toEqual([102, 103]);
+    expect((await dependencies.linksOf(104)).dependsOn).toEqual([102]);
+    expect((await dependencies.linksOf(105)).dependsOn).toEqual([]);
     expect(await dependencies.dependentsOf([102, 103, 101])).toEqual(
       new Map([
         [102, [101, 104]],
@@ -47,7 +44,7 @@ describe('RunDependencyRepository', () => {
     await dependencies.replace(201, [202, 203]);
     await dependencies.replace(201, [203, 204, 204]);
 
-    expect((await dependencies.dependenciesOf([201])).get(201)).toEqual([203, 204]);
+    expect((await dependencies.linksOf(201)).dependsOn).toEqual([203, 204]);
     expect((await dependencies.dependentsOf([202])).size).toBe(0);
   });
 
@@ -57,12 +54,12 @@ describe('RunDependencyRepository', () => {
 
     await dependencies.removeRun(301);
 
-    expect((await dependencies.dependenciesOf([301, 303])).size).toBe(0);
+    expect((await dependencies.linksOf(301)).dependsOn).toEqual([]);
+    expect((await dependencies.linksOf(303)).dependsOn).toEqual([]);
     expect((await dependencies.dependentsOf([302, 301])).size).toBe(0);
   });
 
   it('reads nothing for no runs', async () => {
-    expect((await dependencies.dependenciesOf([])).size).toBe(0);
     expect((await dependencies.dependentsOf([])).size).toBe(0);
   });
 });

@@ -11,14 +11,6 @@ export function dependencies(manager: EntityManager): RunDependencyRepository {
   return new RunDependencyRepository(manager.getRepository(RunDependencyEntity));
 }
 
-/** The slugs of the tasks each of the runs depends on, by run id: the dependency rows, not the unresolved refs. */
-async function dependencySlugs(
-  manager: EntityManager,
-  rows: Pick<RunEntity, 'id' | 'taskId'>[],
-): Promise<Map<number, string[]>> {
-  return slugsOf(manager, rows, await dependencies(manager).dependenciesOf(rows.map((row) => row.id)));
-}
-
 /** The task slug of each run id in `ids`, looked up among `rows` and then in the store. */
 async function slugIndex(
   manager: EntityManager,
@@ -41,15 +33,6 @@ function slugsIn(
   slugs: Map<number, string>,
 ): Map<number, string[]> {
   return new Map(rows.map((row) => [row.id, (links.get(row.id) ?? []).flatMap((id) => slugs.get(id) ?? [])]));
-}
-
-/** The task slug of each run id in `links`, looked up among `rows` and then in the store. */
-async function slugsOf(
-  manager: EntityManager,
-  rows: Pick<RunEntity, 'id' | 'taskId'>[],
-  links: Map<number, number[]>,
-): Promise<Map<number, string[]>> {
-  return slugsIn(rows, links, await slugIndex(manager, rows, [...links.values()].flat()));
 }
 
 /**
