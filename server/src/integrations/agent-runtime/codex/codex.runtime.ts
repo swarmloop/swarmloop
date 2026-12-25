@@ -8,7 +8,7 @@ import type { StreamPiece } from '../runtime-stream';
 import { readCodexStreamLine } from './stream-line';
 import { codexEvent } from './log-events';
 import { AbstractAgentRuntime } from '../abstract-agent-runtime';
-import type { AgentPrintInput, EffortLaunch, PromptCache, EgressCredential, RuntimeKeys } from '../agent-runtime';
+import type { AgentPrintInput, EffortLaunch, EgressCredential, RuntimeKeys } from '../agent-runtime';
 import { CodexAuthStore, codexAuthDeps } from './auth';
 import { CodexConnection } from './connection';
 import { codexFinalUsage } from './final-usage';
@@ -24,19 +24,15 @@ export class CodexRuntime extends AbstractAgentRuntime {
   readonly command = 'codex' as const;
   readonly displayName = 'Codex';
   readonly planModeHasPlanTool = false;
-  // Not read for Codex 0.167.0 in this change: no helper is declared, and a print launch is as before.
+  // Codex has no read-only helper declared: a print launch runs on one model.
   readonly hasHelpers = false;
   readonly readsPaidUse = false;
   readonly priceSource = 'https://platform.openai.com/docs/pricing';
   readonly apiHosts = ['api.openai.com', 'auth.openai.com', '*.chatgpt.com'];
   readonly connection = new CodexConnection();
   readonly credentialNames = ['CODEX_AUTH', 'CODEX_API_KEY'];
-  promptCache(_model: string): PromptCache | null {
-    return null;
-  }
-  contextTokens(_model: string): number | null {
-    return null;
-  }
+  readonly contextSource = null;
+  readonly cacheMinutes = null;
 
   protected readonly limits = CODEX_LIMITS;
   protected readonly outages = CODEX_OUTAGES;
@@ -111,7 +107,7 @@ export class CodexRuntime extends AbstractAgentRuntime {
     };
   }
 
-  // Codex 0.167.0 loads AGENTS.md: https://developers.openai.com/codex/guides/agents-md
+  // Codex loads AGENTS.md: https://developers.openai.com/codex/guides/agents-md
   ownRuleFiles(): readonly string[] {
     return ['AGENTS.md'];
   }

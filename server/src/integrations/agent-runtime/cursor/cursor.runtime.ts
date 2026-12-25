@@ -6,7 +6,7 @@ import { readJsonStreamLine } from '../json-stream-line';
 import { claudeEvent } from '../json-stream-events';
 import type { StreamPiece } from '../runtime-stream';
 import { AbstractAgentRuntime } from '../abstract-agent-runtime';
-import type { AgentPrintInput, EffortLaunch, PromptCache, RuntimeKeys } from '../agent-runtime';
+import type { AgentPrintInput, EffortLaunch, RuntimeKeys } from '../agent-runtime';
 import { syncChatMode } from './chat-mode';
 import { CursorConnection } from './connection';
 import { cursorFinalUsage } from './final-usage';
@@ -19,19 +19,15 @@ export class CursorRuntime extends AbstractAgentRuntime {
   readonly command = 'agent' as const;
   readonly displayName = 'Cursor';
   readonly planModeHasPlanTool = true;
-  // Not read for Cursor CLI 2025.11.25 in this change: no helper is declared, and a print launch is as before.
+  // Cursor has no read-only helper declared: a print launch runs on one model.
   readonly hasHelpers = false;
   readonly readsPaidUse = false;
   readonly priceSource = 'https://cursor.com/docs/models-and-pricing.md';
   readonly apiHosts = ['*.cursor.sh', '*.cursor.com'];
   readonly connection = new CursorConnection();
   readonly credentialNames = ['CURSOR_API_KEY'];
-  promptCache(_model: string): PromptCache | null {
-    return null;
-  }
-  contextTokens(_model: string): number | null {
-    return null;
-  }
+  readonly contextSource = null;
+  readonly cacheMinutes = null;
 
   protected readonly limits = CURSOR_LIMITS;
   protected readonly outages = CURSOR_OUTAGES;
@@ -70,7 +66,7 @@ export class CursorRuntime extends AbstractAgentRuntime {
     syncChatMode(statePath, chatId, mode);
   }
 
-  // Cursor CLI 2025.11.25 loads AGENTS.md and CLAUDE.md: https://cursor.com/docs/cli/using#rules
+  // The Cursor CLI loads AGENTS.md and CLAUDE.md: https://cursor.com/docs/cli/using#rules
   ownRuleFiles(): readonly string[] {
     return ['AGENTS.md', 'CLAUDE.md'];
   }

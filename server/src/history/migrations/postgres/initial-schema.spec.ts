@@ -251,6 +251,7 @@ describe('the PostgreSQL initial schema', () => {
       'runs.subtasks_tokens',
       'runs.subtasks_usd',
       'runs.tunes_checks',
+      'runtime_models.contexts',
     ]);
     expect(missing).toEqual([]);
   });

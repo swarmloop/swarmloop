@@ -14,6 +14,7 @@ import { CheckCommandRepository } from '../history/commands/check-command.reposi
 import { CommandRepository } from '../history/commands/command.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
 import { RunRepository } from '../history/runs/run.repository';
+import { RuntimeModelsRepository } from '../history/catalogs/runtime-models.repository';
 import { writeRunState } from '../history/run-state';
 import { checkOutputPath } from '../core/output/check-output';
 import { ERROR_CODES } from '../contract/reasons/error-codes';
@@ -99,6 +100,14 @@ describe('a backlog of two repositories is planned, run and accepted through the
     project = remoteProject(url).project;
     flow.host.defaultBranchPasses();
     flow.backlog();
+    // The planner keeps its chat on a model whose context window the daily refresh stored.
+    await flow.app.app
+      .get(RuntimeModelsRepository)
+      .saveTry(
+        'claude',
+        { contexts: JSON.stringify({ 'claude-opus-5-5': 1_000_000 }), failure: null },
+        flow.app.clock.iso(),
+      );
   });
 
   afterEach(() => {
