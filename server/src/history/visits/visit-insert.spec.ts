@@ -2,6 +2,7 @@ import { DataSource } from 'typeorm';
 import { reportOf } from '../../testing/query-count.spec-helpers';
 import { judge } from '../database/query-budget';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
+import { DocumentRepository } from '../documents/document.repository';
 import { DocumentEntity, ResourceSampleEntity, RunEntity, StepStatEntity } from '../entities';
 import { quarterOf } from '../kept-figures/figure-writes';
 import { repositoryDatabase, repositoryPaidCall, repositoryVisit } from '../repository.spec-helpers';
@@ -29,14 +30,16 @@ function run(key: string, extra: Partial<RunEntity> = {}): Partial<RunEntity> {
 async function database() {
   const db = await repositoryDatabase();
   const data = db.app.get(DataSource);
-  const store = (saved: RunEntity, draft: Partial<VisitDraft>) =>
+  const store = (saved: RunEntity, draft: Partial<VisitDraft>, held?: RunEntity) =>
     data.transaction((manager) =>
       insertVisit(
         tablesOf(manager),
         db.app.get(AgentCallRepository),
+        db.app.get(DocumentRepository),
         saved,
         { ...repositoryVisit(), document: null, ...draft },
         null,
+        held,
       ),
     );
   return { db, data, store };
@@ -345,6 +348,15 @@ describe('insertVisit stores an ended visit', () => {
 
         counts.push(report.statements.length);
         expect(judge(report)).toEqual([]);
+        // The latest bodies are read once, joined to the run, inside the transaction.
+        const texts = report.statements.map(({ text }) => text);
+        const reads = texts.flatMap((text, index) =>
+          text.startsWith('SELECT') && text.includes('"documents"') ? [index] : [],
+        );
+        expect(reads).toHaveLength(1);
+        expect(texts[reads[0]]).toContain('"runs"');
+        expect(reads[0]).toBeGreaterThan(texts.findIndex((text) => /^\s*(BEGIN|START TRANSACTION)/i.test(text)));
+        expect(reads[0]).toBeLessThan(texts.findIndex((text) => /^\s*COMMIT\b/i.test(text)));
         const stored = await data.getRepository(ResourceSampleEntity).find({
           where: { stepStatId: result.stat.id },
           order: { id: 'ASC' },
@@ -363,6 +375,47 @@ describe('insertVisit stores an ended visit', () => {
       }
       expect(counts[0]).toBe(counts[1]);
       expect(counts[0]).toBeLessThanOrEqual(20);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('works the visit figures out of the run row the caller holds, without reading the run', async () => {
+    const { db, data, store } = await database();
+    try {
+      const [read, held] = await data
+        .getRepository(RunEntity)
+        .save([1, 2].map((backlogId) => run(`run-held-${backlogId}`, { backlogId }) as RunEntity));
+      const draft = { step: 'implement', durationMs: 1000, samples: samplesOf(3) };
+      await store(read, draft);
+      await store(held, draft);
+
+      const ofRun = async (saved: RunEntity, row?: RunEntity) => {
+        const { report } = await reportOf(VISIT_END, () => store(saved, { ...draft, durationMs: 2500 }, row));
+        const texts = report.statements.map(({ text }) => text);
+        const active = texts.findIndex((text) => text.startsWith('UPDATE "runs"') || text.startsWith('UPDATE runs'));
+        const [kept] = await data.query<{ active_ms: number; active_parts: unknown }[]>(
+          'SELECT active_ms, active_parts FROM runs WHERE id = $1',
+          [saved.id],
+        );
+        const totals = await data.query<{ active_ms: number }[]>(
+          'SELECT active_ms FROM figure_totals WHERE scope = $1',
+          [`backlog:${saved.backlogId}`],
+        );
+        return {
+          readsRun: texts.slice(0, active).some((text) => /SELECT[\s\S]*FROM "?runs"?/.test(text)),
+          kept,
+          totals,
+        };
+      };
+      const fromRead = await ofRun(read);
+      const fromHeld = await ofRun(held, await data.getRepository(RunEntity).findOneByOrFail({ id: held.id }));
+
+      expect(fromRead.readsRun).toBe(true);
+      expect(fromHeld.readsRun).toBe(false);
+      expect(fromHeld.kept).toEqual(fromRead.kept);
+      expect(fromHeld.totals).toEqual(fromRead.totals);
+      expect(fromHeld.kept.active_ms).toBe(3500);
     } finally {
       await db.close();
     }

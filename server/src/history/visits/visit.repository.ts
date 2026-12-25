@@ -7,17 +7,18 @@ import { inOperation } from '../../core/runtime/operation';
 import { LiveHub } from '../../live/live.hub';
 import { insertAcceptedCommand } from '../commands/accepted-command';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
+import { DocumentRepository } from '../documents/document.repository';
 import { AgentCallTextRepository } from '../agent-calls/agent-call-text.repository';
 import type { ExchangeLog } from '../agent-calls/agent-call';
 import { adoptRow, changedColumns } from '../runs/run-read';
 import { RunOpenItems } from '../runs/run-open-items';
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
-import { releasedColumns, STATE_READ_COLUMNS, stampWaitSince } from '../run-state';
+import { releasedColumns, stampWaitSince } from '../run-state';
 import { transaction } from '../database/transaction';
 import type { VisitDraft } from './visit';
 import { touchBacklog } from '../backlog/rows/change-times';
 import { isUniqueViolation } from '../database/driver-errors';
-import { insertVisit, nextAttempt, tablesOf } from './visit-insert';
+import { insertVisit, nextAttempt, runOf, tablesOf } from './visit-insert';
 import type { StoredVisit } from './visit-insert';
 import { StepStatEntity, ResourceSampleEntity, AgentExchangeEntity, DocumentEntity, RunEntity } from '../entities';
 
@@ -62,6 +63,7 @@ export class VisitRepository {
     @InjectRepository(DocumentEntity) private readonly documents: Repository<DocumentEntity>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly calls: AgentCallRepository,
+    private readonly latestDocuments: DocumentRepository,
     private readonly texts: AgentCallTextRepository,
     private readonly openItems: RunOpenItems,
     @Optional() private readonly live?: LiveHub,
@@ -69,7 +71,7 @@ export class VisitRepository {
 
   async finishVisit(run: RunEntity, visit: VisitDraft): Promise<StepStatEntity> {
     const { stat, documents } = await transaction(this.dataSource, (manager) =>
-      insertVisit(tablesOf(manager), this.calls, run, visit, null),
+      insertVisit(tablesOf(manager), this.calls, this.latestDocuments, run, visit, null),
     );
     this.announce(run, visit, stat, documents);
     return stat;
@@ -137,10 +139,6 @@ export class VisitRepository {
     command?: FinalizeCommand,
   ): Promise<Ended> {
     return transaction(this.dataSource, async (manager): Promise<Ended> => {
-      const earlier = attemptId ? await manager.getRepository(StepStatEntity).findOneBy({ attemptId }) : null;
-      if (earlier) {
-        return { stat: earlier };
-      }
       const { id } = run;
       stampWaitSince(run, visit.finishedAt);
       const before = await lockOutcome(manager, id);
@@ -156,9 +154,14 @@ export class VisitRepository {
           revision: () => 'revision + 1',
         })
         .where('id = :id AND active_attempt IS NOT DISTINCT FROM :attemptId', { id, attemptId })
+        .returning('*')
         .execute();
-      if (!moved.affected) return { stat: null };
-      if (before) await addOutcomeChange(manager, id, before);
+      const [record] = moved.raw as Record<string, unknown>[];
+      // The run did not move: the attempt is a repeat when its visit is stored, and stale when it is not.
+      if (!record)
+        return { stat: attemptId ? await manager.getRepository(StepStatEntity).findOneBy({ attemptId }) : null };
+      const written = runOf(manager, record);
+      if (before) await addOutcomeChange(manager, id, before, written);
       await touchBacklog(manager, run.backlogId, visit.finishedAt);
       if (command) {
         await insertAcceptedCommand(manager, {
@@ -169,13 +172,18 @@ export class VisitRepository {
           now: command.now,
         });
       }
-      const stored = await insertVisit(tablesOf(manager), this.calls, run, visit, attemptId);
-      // The hold writes only the state of the run, so only that is read again.
-      if (await this.openItems.hold(manager, { id })) {
-        const held = await manager.findOneOrFail(RunEntity, { where: { id }, select: [...STATE_READ_COLUMNS] });
-        Object.assign(stored.run, Object.fromEntries(STATE_READ_COLUMNS.map((column) => [column, held[column]])));
-      }
-      return { stat: stored.stat, stored };
+      const stored = await insertVisit(
+        tablesOf(manager),
+        this.calls,
+        this.latestDocuments,
+        run,
+        visit,
+        attemptId,
+        written,
+      );
+      // The hold writes only the state of the run, and hands back the row it wrote.
+      const held = await this.openItems.hold(manager, { id }, stored.run);
+      return { stat: stored.stat, stored: held ? { ...stored, run: held } : stored };
     }).catch(async (error: unknown) => {
       if (attemptId && isUniqueViolation(error)) {
         return { stat: await this.stepStats.findOneBy({ attemptId }) };

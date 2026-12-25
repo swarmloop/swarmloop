@@ -1,10 +1,11 @@
 import type { EntityManager, Repository } from 'typeorm';
 import { LIMIT_VISIT } from '../kept-figures/figure-writes';
 import type { AgentCallRepository } from '../agent-calls/agent-call.repository';
+import type { DocumentRepository } from '../documents/document.repository';
 import { summarizeSamples } from './visit';
 import type { VisitDraft } from './visit';
 import { holdAttemptCalls, keepVisitFigures, writeVisitSums } from '../kept-figures/visit-sums';
-import { rows } from '../database/raw-query';
+import type { HeldRun } from '../kept-figures/visit-sums';
 import { StepStatEntity, ResourceSampleEntity, DocumentEntity, RunEntity } from '../entities';
 
 interface VisitTables {
@@ -41,13 +42,18 @@ export async function nextAttempt(stepStats: Repository<StepStatEntity>, runId: 
   return Number(counted?.kept ?? 0) + 1;
 }
 
-/** Stores a visit; `stepStats` and the other tables belong to the transaction it runs in. */
+/**
+ * Stores a visit; `stepStats` and the other tables belong to the transaction it runs in. `held` is the run row as this
+ * transaction wrote it, when the caller has it: the visit's figures then read no run.
+ */
 export async function insertVisit(
   { stepStats, samples, documents }: VisitTables,
   calls: AgentCallRepository,
+  latest: Pick<DocumentRepository, 'latestBodiesOf'>,
   run: RunEntity,
   visit: VisitDraft,
   attemptId: string | null,
+  held?: HeldRun,
 ): Promise<StoredVisit> {
   const stats = summarizeSamples(visit.samples);
   const stat = await stepStats.save(
@@ -97,16 +103,19 @@ export async function insertVisit(
   await writeVisitSums(manager, [stat.id]);
   // The row now holds the sums of its calls, which the saved copy does not.
   const saved = await stepStats.findOneByOrFail({ id: stat.id });
-  const stored = await keepRunFigures(manager, saved, stats);
-  return { stat: saved, documents: await storeDocuments(documents, stat, visit), run: stored };
+  // The figures' write raises the run's peaks too, and gives back the run row it wrote.
+  const stored = runOf(manager, await keepVisitFigures(manager, saved, held));
+  return { stat: saved, documents: await storeDocuments(documents, latest, run.key, stat, visit), run: stored };
 }
 
 /**
  * Stores the documents of the visit that changed their kind's latest body, or that are kept on every visit, with one
- * read of the latest bodies and one insert. Returns the rows it stored, in draft order.
+ * read of the latest bodies, inside the visit's transaction, and one insert. Returns the rows it stored, in draft order.
  */
 async function storeDocuments(
   documents: Repository<DocumentEntity>,
+  latestBodies: Pick<DocumentRepository, 'latestBodiesOf'>,
+  runKey: string,
   stat: StepStatEntity,
   visit: VisitDraft,
 ): Promise<{ id: number; kind: string }[]> {
@@ -114,21 +123,10 @@ async function storeDocuments(
   if (drafts.length === 0) {
     return [];
   }
-  const latest = new Map(
-    (
-      await documents
-        .createQueryBuilder('document')
-        .distinctOn(['document.kind'])
-        .select('document.kind', 'kind')
-        .addSelect('document.body', 'body')
-        .where('document.runId = :runId AND document.kind IN (:...kinds)', {
-          runId: stat.runId,
-          kinds: [...new Set(drafts.map((draft) => draft.kind))],
-        })
-        .orderBy('document.kind')
-        .addOrderBy('document.id', 'DESC')
-        .getRawMany<{ kind: string; body: string }>()
-    ).map(({ kind, body }) => [kind, body]),
+  const latest = await latestBodies.latestBodiesOf(
+    runKey,
+    [...new Set(drafts.map((draft) => draft.kind))],
+    documents.manager,
   );
   const kept = drafts.filter((draft) => {
     const changed = draft.perVisit || latest.get(draft.kind) !== draft.body;
@@ -152,26 +150,8 @@ async function storeDocuments(
   return kept.map(({ kind }, index) => ({ id: Number(identifiers[index].id), kind }));
 }
 
-/** Keeps the visit's figures and raises the run's peaks to the visit's, in the visit's transaction. Returns the run row it wrote. */
-async function keepRunFigures(
-  manager: EntityManager,
-  stat: StepStatEntity,
-  peaks: { cpuPeak: number; memPeak: number },
-): Promise<RunEntity> {
-  await keepVisitFigures(manager, stat);
-  const [record] = await rows(
-    manager,
-    `UPDATE runs SET
-       cpu_peak = CASE WHEN cpu_peak > :cpuPeak THEN cpu_peak ELSE :cpuPeak END,
-       mem_peak = CASE WHEN mem_peak > :memPeak THEN mem_peak ELSE :memPeak END
-     WHERE id = :runId RETURNING *`,
-    { cpuPeak: peaks.cpuPeak, memPeak: peaks.memPeak, runId: stat.runId },
-  );
-  return runOf(manager, record);
-}
-
 /** The run entity of a stored row, with each column read as the driver reads it (JSON columns parsed, dates as text). */
-function runOf(manager: EntityManager, record: Record<string, unknown>): RunEntity {
+export function runOf(manager: EntityManager, record: Record<string, unknown>): RunEntity {
   const metadata = manager.connection.getMetadata(RunEntity);
   const run = metadata.create(manager.queryRunner) as RunEntity;
   for (const column of metadata.columns) {

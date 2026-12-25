@@ -259,6 +259,26 @@ describe('DocumentRepository', () => {
       ]);
       expect(documentReads(none.sources)).toHaveLength(0);
       expect(none.result.map((found) => found.size)).toEqual([0, 0]);
+
+      const inTransaction = await meter.measure(() =>
+        db.app.get(DataSource).transaction(async (manager) => {
+          await manager.getRepository(DocumentEntity).insert({
+            runId: first.id,
+            stepStatId: 0,
+            kind: 'handoff',
+            attempt: 1,
+            body: 'first, in the transaction',
+            path: '',
+            createdAt: first.createdAt,
+          });
+          return documents.latestBodiesOf('run-1', ['handoff', 'requirements'], manager);
+        }),
+      );
+      expect(documentReads(inTransaction.sources).filter((sql) => sql.startsWith('SELECT'))).toHaveLength(1);
+      expect(Object.fromEntries(inTransaction.result)).toEqual({
+        handoff: 'first, in the transaction',
+        requirements: 'first, requirements',
+      });
     } finally {
       await db.close();
     }

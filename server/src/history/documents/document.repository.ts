@@ -108,12 +108,15 @@ export class DocumentRepository {
     return (await this.latestOf(key, kind, beforeId))?.body ?? null;
   }
 
-  /** The body of the latest document of each of `kinds` of the run with this key, by kind, in one query. A kind with none has no entry. */
-  async latestBodiesOf(key: string, kinds: readonly string[]): Promise<Map<string, string>> {
+  /**
+   * The body of the latest document of each of `kinds` of the run with this key, by kind, in one query. A kind with none
+   * has no entry. With a `manager` the query runs in its transaction and sees what the transaction wrote.
+   */
+  async latestBodiesOf(key: string, kinds: readonly string[], manager?: EntityManager): Promise<Map<string, string>> {
     if (kinds.length === 0) {
       return new Map();
     }
-    const found: { kind: string; body: string }[] = await this.documents
+    const found: { kind: string; body: string }[] = await (manager?.getRepository(DocumentEntity) ?? this.documents)
       .createQueryBuilder('document')
       .innerJoin(RunEntity, 'run', 'run.id = document.runId')
       .distinctOn(['document.kind'])

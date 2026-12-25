@@ -12,6 +12,8 @@ import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { judge } from '../database/query-budget';
 import { reportOf } from '../../testing/query-count.spec-helpers';
 
+const VISIT_END = { kind: 'visit end', name: 'visit end' } as const;
+
 /** The statements that read the visit rows: other work of the database in the meantime is not the read under test. */
 function statReads(sources: string[]): string[] {
   return sources.filter((sql) => sql.includes('"step_stats"'));
@@ -67,13 +69,134 @@ describe('VisitRepository', () => {
       const run = await runs.begin('run-end', 'code-review');
       const documents = ['a', 'b', 'c'].map((kind) => ({ kind, fileName: '', body: `${kind} body` }));
 
-      const { report } = await reportOf({ kind: 'visit end', name: 'visit end' }, () =>
+      const { report } = await reportOf(VISIT_END, () =>
         db.app.get(VisitRepository).finalize(run.activeAttempt, run, { ...repositoryVisit(), documents }),
       );
 
       const commits = report.statements.map(({ text }) => /^\s*COMMIT\b/i.test(text));
       expect(commits.lastIndexOf(true)).toBe(report.statements.length - 1);
       expect(run).toEqual((await runs.findRun('run-end'))!);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('ends the visit of a backlog subtask within 20 queries whatever its samples, with the figures stored as before', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      const data = db.app.get(DataSource);
+      const counts: number[] = [];
+      for (const [index, sampleCount] of [1, 50].entries()) {
+        const [backlogId, milestoneId] = [10 + index, 20 + index];
+        const epic = await runs.openWaiting(`epic-${index}`, '/target');
+        await data.query('UPDATE runs SET backlog_id = $1, milestone_id = $2 WHERE id = $3', [
+          backlogId,
+          milestoneId,
+          epic.id,
+        ]);
+        await runs.openSubtask(`task-${index}`, epic.id, `task-${index}`);
+        const run = await runs.claim(`task-${index}`, 'implement');
+        const samples = Array.from({ length: sampleCount }, (_, at) => ({
+          ...repositoryVisit().samples[0],
+          sampledAt: `2026-01-01T00:00:${String(at).padStart(2, '0')}.000Z`,
+        }));
+        const documents = [{ kind: 'handoff', fileName: '', body: 'handoff body' }];
+        const visit = { ...repositoryVisit(), step: 'implement', durationMs: 1500, samples, documents };
+
+        const { report } = await reportOf(VISIT_END, () =>
+          db.app.get(VisitRepository).finalize(run.activeAttempt, run, visit),
+        );
+
+        counts.push(report.statements.length);
+        expect(judge(report)).toEqual([]);
+        expect(run).toEqual((await runs.findRun(run.key))!);
+        const [{ active_ms: activeMs }] = await data.query<{ active_ms: number }[]>(
+          'SELECT active_ms FROM runs WHERE id = $1',
+          [run.id],
+        );
+        expect(activeMs).toBe(1500);
+        const totals = await data.query<{ scope: string; active_ms: number }[]>(
+          'SELECT scope, active_ms FROM figure_totals WHERE scope IN ($1, $2, $3)',
+          ['all', `backlog:${backlogId}`, `milestone:${milestoneId}`],
+        );
+        expect(totals).toHaveLength(3);
+        // `all` also holds the visit of the run before it; the scopes of this run hold its visit alone.
+        for (const scope of [`backlog:${backlogId}`, `milestone:${milestoneId}`]) {
+          expect(totals.find((total) => total.scope === scope)?.active_ms).toBe(activeMs);
+        }
+        expect(totals.find(({ scope }) => scope === 'all')?.active_ms).toBe(1500 * (index + 1));
+        const [parent] = await data.query<{ subtasks_active_ms: number }[]>(
+          'SELECT subtasks_active_ms FROM runs WHERE id = $1',
+          [epic.id],
+        );
+        expect(parent.subtasks_active_ms).toBe(activeMs);
+        const [{ visits }] = await data.query<{ visits: number }[]>(
+          'SELECT SUM(visits) AS visits FROM figure_quarters WHERE backlog_id = $1',
+          [backlogId],
+        );
+        expect(Number(visits)).toBe(1);
+        const stored = await db.app.get(DocumentRepository).listDocuments(run.id);
+        expect(stored.map(({ kind }) => kind)).toEqual(['handoff']);
+      }
+      expect(counts[0]).toBe(counts[1]);
+      expect(counts[0]).toBeLessThanOrEqual(20);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('ends the visit that fails a top-level backlog run within 20 queries whatever its samples, with its outcome figures', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      const data = db.app.get(DataSource);
+      const counts: number[] = [];
+      for (const [index, sampleCount] of [1, 50].entries()) {
+        const [backlogId, milestoneId] = [30 + index, 40 + index];
+        const key = `failing-${index}`;
+        await runs.begin(key, 'implement');
+        await data.query('UPDATE runs SET backlog_id = $1, milestone_id = $2 WHERE key = $3', [
+          backlogId,
+          milestoneId,
+          key,
+        ]);
+        const run = (await runs.findRun(key))!;
+        const callIds = [await repositoryPaidCall(db.app, { runKey: key }, 0.5)];
+        const samples = Array.from({ length: sampleCount }, (_, at) => ({
+          ...repositoryVisit().samples[0],
+          sampledAt: `2026-01-01T00:00:${String(at).padStart(2, '0')}.000Z`,
+        }));
+        const visit = { ...repositoryVisit(), step: 'implement', samples, callIds };
+        writeRunState(run, { status: 'failed', at: visit.finishedAt });
+
+        const { report } = await reportOf(VISIT_END, () =>
+          db.app.get(VisitRepository).finalize(run.activeAttempt, run, visit),
+        );
+
+        counts.push(report.statements.length);
+        expect(judge(report)).toEqual([]);
+        expect(run).toEqual((await runs.findRun(key))!);
+        expect(run.status).toBe('failed');
+        const [quarter] = await data.query<{ failed: number; visits: number }[]>(
+          'SELECT SUM(failed) AS failed, SUM(visits) AS visits FROM figure_quarters WHERE backlog_id = $1',
+          [backlogId],
+        );
+        expect(Number(quarter.failed)).toBe(1);
+        expect(Number(quarter.visits)).toBe(1);
+        const totals = await data.query<{ scope: string; failed: number }[]>(
+          'SELECT scope, failed FROM figure_totals WHERE scope IN ($1, $2, $3)',
+          ['all', `backlog:${backlogId}`, `milestone:${milestoneId}`],
+        );
+        expect(totals).toHaveLength(3);
+        for (const scope of [`backlog:${backlogId}`, `milestone:${milestoneId}`]) {
+          expect(totals.find((total) => total.scope === scope)?.failed).toBe(1);
+        }
+        // `all` also holds the run before it.
+        expect(totals.find(({ scope }) => scope === 'all')?.failed).toBe(index + 1);
+      }
+      expect(counts[0]).toBe(counts[1]);
+      expect(counts[0]).toBeLessThanOrEqual(20);
     } finally {
       await db.close();
     }
@@ -124,7 +247,16 @@ describe('VisitRepository', () => {
         step: 'research',
         documents: [{ kind: 'questions', fileName: '', body: '- Which store?\n' }],
       };
-      await db.app.get(VisitRepository).finalize(run.activeAttempt, run, visit);
+      const { report } = await reportOf(VISIT_END, () =>
+        db.app.get(VisitRepository).finalize(run.activeAttempt, run, visit),
+      );
+      const sources = report.statements.map(({ text }) => text);
+      expect(sources.length).toBeLessThanOrEqual(20);
+      expect(judge(report)).toEqual([]);
+      // The state is the last write of the run, and the transaction reads no run after it.
+      const stateWrite = sources.map((sql) => /^UPDATE "runs" SET "state/.test(sql)).lastIndexOf(true);
+      expect(stateWrite).toBeGreaterThan(0);
+      expect(sources.slice(stateWrite + 1).filter((sql) => /FROM "?runs"?/.test(sql))).toEqual([]);
       const expected = { state: 'waiting', reason: { code: 'NEEDS_ANSWERS' } };
       expect(storedState((await runs.findRun('run-asks'))!)).toMatchObject(expected);
       expect(storedState(run)).toMatchObject(expected);
