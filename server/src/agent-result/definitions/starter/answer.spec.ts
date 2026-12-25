@@ -77,11 +77,12 @@ describe('starter fields', () => {
   it('are all optional and typed', () => {
     expect(schema.validate({}).error).toBeUndefined();
     const decisions: StarterDecision[] = [{ item: 'api', text: 'named x' }];
-    const outOfScope: OutOfScope[] = [{ what: 'the relaunch', needed: false }];
+    const outOfScope: OutOfScope[] = [{ what: 'the relaunch', needed: false, files: ['server/a.ts'] }];
     const given = { question: 'which?', decisions, outOfScope };
     expect(schema.validate(given).error).toBeUndefined();
     expect(schema.validate({ decisions: [{ item: 'api' }] }).error).toBeDefined();
     expect(schema.validate({ outOfScope: [{ what: 'x' }] }).error).toBeDefined();
+    expect(schema.validate({ outOfScope: [{ what: 'x', needed: false }] }).error).toBeDefined();
   });
 
   it.each([
@@ -95,5 +96,7 @@ describe('starter fields', () => {
     expect(prompt).toContain("the work of this task's own later steps (plan, implement, review) is never out of scope");
     expect(prompt).toContain('a step that cannot write never lists the writing');
     expect(prompt).toContain('true when this task cannot go on without that part');
+    expect(prompt).toContain('The files the left-out work changes');
+    expect(prompt).toContain('an entry with a file that another task of the epic lists is refused');
   });
 });

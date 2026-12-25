@@ -499,6 +499,13 @@ describe('sentence of a run whose open questions the backlog planner holds', () 
     );
   });
 
+  it("names the epic's planner for a part's questions", () => {
+    const part = { ...run, parentRunId: 1 } as RunEntity;
+    expect(sentence(part, [{ ...item, holder: 'planner' }], [], [], 3)).toBe(
+      "The epic's planner has the open questions. You can still answer them here.",
+    );
+  });
+
   it('asks for answers once one open question is for the person', () => {
     expect(
       sentence(

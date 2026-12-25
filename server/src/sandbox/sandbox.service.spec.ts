@@ -557,7 +557,7 @@ describe('SandboxService hand-over of a volume folder', () => {
     sandbox.useHandOver(async (path, uid) => {
       expect(started).toHaveLength(0);
       handed.push([path, uid]);
-      return [];
+      return 0;
     });
     sandbox.spawnDocker = (args) => {
       started.push(args);

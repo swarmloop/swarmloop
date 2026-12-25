@@ -79,7 +79,7 @@ export const REJECTED = Joi.array()
 /** Every field of an implement answer: the definition its stored kind is read with. */
 export const implementationAfterReview = defineResult(
   'implementation',
-  Joi.object({ ...keys, render: RENDER, rejected: REJECTED, ...starterKeys() }),
+  Joi.object({ ...keys, render: RENDER, rejected: REJECTED, ...starterKeys(true) }),
 );
 
 /**

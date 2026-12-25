@@ -4,7 +4,8 @@ import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { latest } from '../../history/documents/latest-document';
 import { renderQuestions } from '../../steps/research/record';
-import { answered, openQuestions, renderAnswers } from '../../steps/shared/questions/answers';
+import { closeQuestions } from '../../steps/shared/questions/answer-record';
+import { answered, openQuestions } from '../../steps/shared/questions/answers';
 import { questionTask } from '../../steps/shared/subtasks/subtask-question-line';
 import { OPEN_ITEM_KINDS, openItems } from '../../steps/shared/questions/open-items';
 
@@ -32,11 +33,12 @@ export async function closeSkippedQuestions(
 ): Promise<void> {
   const stored = await documents.latestDocuments([run.id], [...OPEN_ITEM_KINDS]);
   const open = openItems(run, stored, []).filter((item) => item.kind === 'question' && !item.answer.trim());
-  if (open.length > 0) {
-    const kept = [...answered(latest(stored, 'answers') ?? '')].filter(([, answer]) => answer.trim());
-    const closed = open.map((item): [string, string] => [item.id, reason]);
-    await documents.putDocument(run, 'answers', renderAnswers([...kept, ...closed]));
-  }
+  await closeQuestions(
+    documents,
+    run,
+    open.map((item) => item.id),
+    reason,
+  );
   const entries = [...(await chat.pendingQuestions(run.key)), ...(await chat.pendingEscalations(run.key))];
   await chat.markTaken(
     run.key,
@@ -75,10 +77,6 @@ export async function closeEpicQuestions(
   const lines = openQuestions(latest(stored, 'subtask_questions') ?? '', []);
   const open = lines.filter((line) => questionTask(line) === taskId && !given.some(([question]) => question === line));
   if (open.length === 0) return;
-  await documents.putDocument(
-    epic,
-    'answers',
-    renderAnswers([...given, ...open.map((line): [string, string] => [line, reason])]),
-  );
+  await closeQuestions(documents, epic, open, reason);
   await documents.putDocument(epic, 'subtask_questions', renderQuestions(lines.filter((line) => !open.includes(line))));
 }

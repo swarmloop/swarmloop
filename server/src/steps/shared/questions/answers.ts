@@ -1,6 +1,7 @@
 import type { AnswerSource } from '../../../contract/api';
 import { legacyQuestions } from '../../../agent-result/legacy/research';
 import { renderQuestions } from '../../research/record';
+import type { AnsweredQuestion } from './question-parts';
 
 /** A stored result that may have asked: the questions it rendered into the `questions` document. */
 interface Asked {
@@ -54,6 +55,15 @@ export function readAnswerHead(stored: string): { source: AnswerSource; body: st
     if (stored.startsWith(ANSWER_HEADS[source])) return { source, body: stored.slice(ANSWER_HEADS[source].length) };
   }
   return null;
+}
+
+/** The record without the planner's own `earlier` answer: asked again after it, the question was not settled, so it goes on to a person. */
+export function withoutPlannerAnswer(record: AnsweredQuestion[], earlier?: string | null): AnsweredQuestion[] {
+  if (!earlier) return record;
+  return record.filter((item) => {
+    const head = readAnswerHead(item.answer);
+    return !(head?.source === 'planner' && head.body.trim() === earlier.trim());
+  });
 }
 
 /** The `answers` document body for these `[question, answer]` pairs, one block per pair. */

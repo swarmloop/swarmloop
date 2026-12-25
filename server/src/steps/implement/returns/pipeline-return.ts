@@ -1,5 +1,6 @@
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import type { StepName } from '../../../contract/steps/steps';
+import { isSubtask } from '../../../contract/steps/subtask';
 import type { DocumentRepository } from '../../../history/documents/document.repository';
 import type { StepEventLog } from '../../../history/documents/step-event.log';
 import type { SandboxMount } from '../../../core/files/sandbox-mount';
@@ -14,6 +15,7 @@ import { pipelineRefRepos } from '../../pipeline/delivery/ref-repos';
 import { ARTIFACTS } from '../../contract/artifacts';
 import type { Issue, StepResult } from '../../contract/step-contract';
 import type { ModelStepContext } from '../../agent-step';
+import type { StarterExchange } from '../../shared/starters/starter-exchange';
 import { recordUnfixed, textDocument } from '../../shared/visits/handoff';
 import { correctedPlan, renderSummary } from '../../plan/record';
 
@@ -27,6 +29,8 @@ interface UnchangedReturn {
   documents: DocumentRepository;
   events: StepEventLog;
   step: StepName;
+  /** The visit's exchange: a part's repeated failure goes to its planner through it. */
+  exchange: StarterExchange;
   requirements: string;
   /** The checklist before this visit, and the corrected one the answers sent so far. */
   items: string[];
@@ -47,9 +51,15 @@ interface UnchangedReturn {
 /** The step stopped here, or goes on with the answer of the retry and the checklist the answers corrected so far. */
 type UnchangedOutcome = { stop: StepResult } | { value: ImplementationResult; plan: string[] | undefined };
 
+/** What a part asks its planner when a failed job repeats: the job, the agent's explanation and the rule that a file no task lists is the part's. */
+function unownedFailureQuestion(title: string, explanation: string): string {
+  return `${title} failed twice on the same commit and the agent changed nothing: ${explanation}. A failed job in a file that no task of the epic lists is given to this task: give it the file with changeTask files, and it fixes the cause there.`;
+}
+
 /**
- * A pipeline return the first answer left unchanged on disk: a failure that repeats on the same commit waits for a person, any
- * other gets one more turn, and when that leaves the files unchanged too, CI runs again on the same commit.
+ * A pipeline return the first answer left unchanged on disk: a failure that repeats on the same commit goes to the planner of a
+ * part and waits for a person in a top run, any other gets one more turn, and when that leaves the files unchanged too, CI runs
+ * again on the same commit.
  */
 export async function retryUnchangedPipeline(
   input: UnchangedReturn,
@@ -64,6 +74,16 @@ export async function retryUnchangedPipeline(
       return { stop: staleJump(ctx, stale) };
     }
     const explanation = await previousExplanation(input.events, ctx.opened.run.id, input.step);
+    if (isSubtask(ctx.opened.run)) {
+      const asked = await input.exchange.act(
+        ctx,
+        { question: unownedFailureQuestion(repeated.title, explanation) },
+        { step: input.step, route: 'chat', mayAsk: true, outputs: [] },
+      );
+      if (asked.wait) {
+        return { stop: asked.wait };
+      }
+    }
     const line = `${ctx.opened.startedAt} ${repeated.title} failed twice on the same commit and the agent changed nothing: ${explanation}. A person fixes it and presses Resume, or gives instructions and presses Replay.`;
     return {
       stop: { route: { to: 'wait', code: ERROR_CODES.PIPELINE_UNFIXED, reason: line }, summary: line, outputs: [] },

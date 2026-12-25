@@ -1,6 +1,7 @@
 import type { Clock } from '../../core/clock';
 import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
 import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
 import type { OpenedStep } from '../../steps/step-run';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
@@ -8,6 +9,7 @@ import { replyEscalation } from '../../steps/shared/planning/reply-escalation';
 import { planAnswersStep, planReadsAnswer } from '../../steps/plan/plan.prompts';
 import { planReplyFor, type PlanReplyResult } from '../../agent-result/definitions/plan/reply';
 import { resultPromptFor } from '../../agent-result/result-prompt';
+import { recordPlannerAnswer } from './approval-record';
 
 /** What the planner left of a step's question: an answer, an escalation for the person, or nothing usable. */
 type QuestionOutcome =
@@ -21,6 +23,7 @@ interface QuestionDeps {
   chat: PlanChatStore;
   conversation: PlanConversation;
   clock: Clock;
+  documents: DocumentRepository;
 }
 
 /** A visit of the plan step that no step holds: the run waits, so the visit is its own and starts now. */
@@ -45,7 +48,7 @@ const answerOnly = (question: PlanChatEntry) => (question.about === 'finding' ? 
 export const hasReply = (value: unknown): string[] =>
   (value as PlanReplyResult).reply.trim() ? [] : ['reply: give the answer'];
 
-/** The planner's answer to the step that asked, kept for the step to read once. */
+/** The planner's answer to the step that asked, kept for the step to read once and, as any answer, in the record of answers. */
 async function recordAnswer(
   deps: QuestionDeps,
   run: RunEntity,
@@ -65,6 +68,14 @@ async function recordAnswer(
     ...(reply.finding ? { finding: reply.finding } : {}),
     ...(instruction ? { instruction } : {}),
   });
+  if (question.from)
+    await recordPlannerAnswer(
+      deps.documents,
+      run,
+      { ...question, from: question.from },
+      reply.reply.trim(),
+      deps.clock.iso(),
+    );
 }
 
 /**

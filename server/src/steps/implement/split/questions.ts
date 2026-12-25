@@ -6,6 +6,7 @@ import { answered, openQuestions } from '../../shared/questions/answers';
 import { withDecision } from '../../shared/visits/handoff';
 import {
   askedParts,
+  askerOf,
   NO_PLANNER_WORDS,
   type PlannerLine,
   type StoredQuestion,
@@ -25,6 +26,9 @@ export function questionFor(taskId: string, question: string, askedAt: string, w
   return `Subtask ${taskId} asks: ${text} ${said} (asked ${askedAt})`;
 }
 
+/** `askerOf` only checks that a part's `parentRunId` is a number; the question here is always a part's, and 0 stands for its epic. */
+const PART_OF_AN_EPIC = 0;
+
 /**
  * The question of a subtask with its parts, stored next to the text. The line of the epic's planner, when it said
  * something, follows the question in the text; every planner's line is a side of the parts.
@@ -39,7 +43,12 @@ export function askedQuestion(
   const words = lines.find((line) => line.who === 'epic planner' && line.text !== NO_PLANNER_WORDS)?.text;
   return {
     question: questionFor(taskId, question, askedAt, words),
-    parts: askedParts(question, askedAt, { asker: `subtask:${taskId}`, ...shown }, lines),
+    parts: askedParts(
+      question,
+      askedAt,
+      { asker: askerOf({ key: taskId, taskId, parentRunId: PART_OF_AN_EPIC }, ''), ...shown },
+      lines,
+    ),
   };
 }
 
