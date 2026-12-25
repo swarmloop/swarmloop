@@ -89,6 +89,7 @@ describe('a check of a project with services runs beside them, calls one, and le
       repoFiles: manifest,
       sandboxCalls: {
         ...docker.calls,
+        memoryCap: async () => undefined,
         egress: () => egress,
         spawnDocker: docker.spawnDocker,
         spawn: (launch: SandboxLaunch) => {
@@ -99,7 +100,8 @@ describe('a check of a project with services runs beside them, calls one, and le
             stderr: new PassThrough(),
             containerName: 'swarmloop-services-check',
           });
-          callDb(doors[0]?.target ?? '').then(
+          // The agent of implement had its own services and door before the check; the check's is the one opened last.
+          callDb(doors.at(-1)?.target ?? '').then(
             (answer) => {
               child.stdout.write(answer.stdout);
               setImmediate(() => child.emit('close', answer.exitCode));
@@ -122,7 +124,6 @@ describe('a check of a project with services runs beside them, calls one, and le
     await approvedRun(flow, KEY, 'implement');
     await flow.person('resume');
 
-    const network = `swarmloop-check-${KEY}-1`;
     const run = await flow.app.app.get(RunRepository).findRun(KEY);
     const checks = JSON.parse((await flow.app.app.get(DocumentRepository).latestBody(KEY, 'checks')) ?? '{}') as {
       command: string;
@@ -133,11 +134,15 @@ describe('a check of a project with services runs beside them, calls one, and le
     expect(checks.tail).toContain('one row');
     expect(run?.currentStep).toBe('done');
     expect(launches).toHaveLength(1);
-    expect(launches[0]?.network).toBe(network);
+    const network = launches[0]?.network ?? '';
+    expect(network).toMatch(new RegExp(`^swarmloop-check-${KEY}-\\d+$`));
     expect(launches[0]?.project?.services?.env).toEqual([
       { name: 'SWARMLOOP_SERVICES_URL', value: `http://${EGRESS_ADDRESS}:9223` },
     ]);
-    expect(doors).toEqual([{ door: EGRESS_ADDRESS, target: expect.stringMatching(/^127\.0\.0\.1:\d+$/) as string }]);
+    expect(doors.at(-1)).toEqual({
+      door: EGRESS_ADDRESS,
+      target: expect.stringMatching(/^127\.0\.0\.1:\d+$/) as string,
+    });
     expect(docker.children.find((args) => args[0] === 'exec')).toEqual([
       'exec',
       '-i',
@@ -150,7 +155,7 @@ describe('a check of a project with services runs beside them, calls one, and le
     expect(docker.ran).toContainEqual(['volume', 'rm', namedVolume(network, 'pgdata')]);
     expect(docker.ran).toContainEqual(['network', 'rm', network]);
     expect(docker.volumes.size).toBe(0);
-    expect(released).toBe(1);
+    expect(released).toBe(doors.length);
     await assertInvariants(flow.app);
   });
 });
