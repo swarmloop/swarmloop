@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { REASON } from '../../contract/reasons/reason-words';
 import type { BacklogEventKind } from '../../contract/backlog/backlog';
@@ -17,7 +16,16 @@ import { taskRunState } from '../../steps/shared/subtasks/task-run-state';
 import { StopFacts } from '../planner/stops/stop-facts';
 import { StopHolder } from '../planner/stops/stop-holder';
 import { backlogProgress } from './progress';
-import { ObserveReads, bareTasks, chatEvents, filesKey, mainKeys, runEvent, type Look } from './observe-reads';
+import {
+  ObserveReads,
+  askedKey,
+  bareTasks,
+  chatEvents,
+  filesKey,
+  mainKeys,
+  runEvent,
+  type Look,
+} from './observe-reads';
 import { heldBack } from './scheduling/held-back';
 import { backlogTasks, type MainReading } from './scheduling/task-readiness';
 import type { PassRun, PassRuns } from './scheduling/tick/pass-runs';
@@ -62,7 +70,7 @@ export class BacklogEvents {
    */
   async observe(state: PassState, mains: Map<string, MainReading>): Promise<void> {
     const reads = await ObserveReads.read(
-      { backlogs: this.backlogs, chats: this.chats, visits: this.visits, host: this.host },
+      { backlogs: this.backlogs, chats: this.chats, visits: this.visits, host: this.host, holds: this.holds },
       state,
       mains,
     );
@@ -140,10 +148,8 @@ export class BacklogEvents {
   ): Promise<void> {
     if (run.status === 'waiting' && state.mayHold(run)) {
       const visit = reads.visitOf(run.id);
-      for (const { id, label } of await this.holds.held(run)) {
-        const hash = createHash('sha1').update(id).digest('hex').slice(0, 10);
-        const key = `asks-planner:${run.key}:${visit ?? 'none'}:${hash}`;
-        await this.backlogs.recordEvent(backlogId, key, 'run-asks-planner', {
+      for (const { id, label } of reads.heldOf(run.id)) {
+        await this.record(reads, backlogId, askedKey(run.key, visit, id), 'run-asks-planner', {
           slug,
           runKey: run.key,
           questionId: id,

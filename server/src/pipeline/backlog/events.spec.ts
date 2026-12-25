@@ -4,6 +4,7 @@ import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { ENVIRONMENT_BUILD } from '../../contract/states/environment-build';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
 import { repositoryVisit } from '../../history/repository.spec-helpers';
 import { VisitRepository } from '../../history/visits/visit.repository';
@@ -101,6 +102,41 @@ describe('BacklogEvents', () => {
       await h.tick();
 
       expect(await events(h, id, 'run-asks-planner')).toEqual([]);
+    }));
+
+  it('writes one run-asks-planner per held question of waiting runs and parts, and the same statements for one run as for three, with none to look a told key up', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const id = (await h.seedBacklog('one')).id as number;
+      const meter = meterDatabase(h.db.app.get(DataSource));
+      const documents = h.db.app.get(DocumentRepository);
+      const asking = async (slug: string, parent?: string) => {
+        const key = `${slug}-1`;
+        if (parent) await h.seedPart(parent, key, { status: 'waiting', currentStep: 'research' });
+        else {
+          await h.seedTask(id, slug, { runKey: key });
+          await h.seedDoneRun(key, []);
+          await h.moveRun(key, { status: 'waiting', currentStep: 'research' });
+        }
+        await documents.putDocument((await h.runs.findRun(key)) as RunEntity, 'questions', `- Which ${slug}?\n`);
+      };
+      await asking('a');
+      await h.tick();
+      await h.tick();
+      const one = await meter.measure(() => h.tick());
+
+      await asking('b');
+      await asking('c', 'a-1');
+      await h.tick();
+      await h.tick();
+      const three = await meter.measure(() => h.tick());
+
+      const asked = await events(h, id, 'run-asks-planner');
+      expect(asked.map((event) => event.facts.questionId).sort()).toEqual(['Which a?', 'Which b?', 'Which c?']);
+      expect(three.statements).toBe(one.statements);
+      expect(three.sources.filter((source) => source.includes('"backlog_events"') && source.includes('COUNT'))).toEqual(
+        [],
+      );
     }));
 
   it('writes run-needs-person once for a blocked run', () =>

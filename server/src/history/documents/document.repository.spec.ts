@@ -323,6 +323,36 @@ describe('DocumentRepository', () => {
     }
   });
 
+  it('reads the stored versions of a kind of many runs in one statement, the same as the single read', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const documents = db.app.get(DocumentRepository);
+      const runs = db.app.get(RunRepository);
+      const first = await runs.openWaiting('run-1', '/target');
+      const second = await runs.openWaiting('run-2', '/target');
+      const idle = await runs.openWaiting('run-3', '/target');
+      await documents.putDocument(first, 'subtasks', 'a');
+      await documents.putDocument(second, 'subtasks', 'b');
+      await documents.putDocument(first, 'subtasks', 'c');
+      await documents.putDocument(first, 'other', 'd');
+      const ids = [first.id, second.id, idle.id];
+      const many = await meterDatabase(db.app.get(DataSource)).measure(() =>
+        documents.revisionsOfKindOf(ids, 'subtasks'),
+      );
+      expect(documentReads(many.sources)).toHaveLength(1);
+      expect([...many.result.keys()]).toEqual(ids);
+      for (const id of ids) expect(many.result.get(id)).toEqual(await documents.revisionsOfKind(id, 'subtasks'));
+      expect(many.result.get(first.id)?.map((revision) => revision.body)).toEqual(['a', 'c']);
+      expect(many.result.get(idle.id)).toEqual([]);
+      const none = await meterDatabase(db.app.get(DataSource)).measure(() =>
+        documents.revisionsOfKindOf([], 'subtasks'),
+      );
+      expect(documentReads(none.sources)).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('reads the documents of a run by their ids, oldest first, and none of another run or of another id', async () => {
     const db = await repositoryDatabase();
     try {

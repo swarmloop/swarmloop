@@ -2,6 +2,9 @@ import { REASON } from '../../../contract/reasons/reason-words';
 import { storedState } from '../../../history/run-state';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { inOperation, onOperationEnd } from '../../../core/runtime/operation';
+import { DataSource } from 'typeorm';
+import type { RunEntity } from '../../../history/entities';
+import { measureStatements } from '../../../testing/query-count.spec-helpers';
 import { backlogHarness } from './backlog.spec-helpers';
 
 type Harness = Awaited<ReturnType<typeof backlogHarness>>;
@@ -339,6 +342,28 @@ describe('EpicMainMoves', () => {
       });
       await h.tick();
       expect(rebases(h)).toEqual([{ type: 'rebase', key, idempotencyKey: `epic-main-${key}-web@${head}` }]);
+    }));
+
+  it('decides two idle epics with one documents statement, and moves only the one it takes', () =>
+    withHarness(async (h) => {
+      const { key, backlogId } = await epicBetweenPasses(h);
+      const asking = {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: 'ASKS_PLANNER', message: 'asks' },
+      } as const;
+      await h.moveRun(key, asking);
+      await storeRun(h.runs, h.runs.newWaitingRun('b-run', null, 'ada'));
+      await h.seedTask(backlogId, 'b', { runKey: 'b-run' });
+      await h.markSplit('b-run');
+      await h.moveRun('b-run', asking);
+      const own = (await h.runs.findRun('b-run')) as RunEntity;
+      await h.documents.putDocument(own, 'return', 'fix it');
+      await h.documents.putDocument(own, 'epic_round', 'open\n');
+      const read = await h.passState();
+      const { counted } = await measureStatements(h.db.app.get(DataSource), () => h.epicMoves.run(read, new Map()));
+      expect(counted.filter(({ text }) => text.includes('"documents"'))).toHaveLength(1);
+      expect(rebases(h).map((sent) => sent.key)).toEqual([key]);
     }));
 
   it('leaves a running epic alone', () =>

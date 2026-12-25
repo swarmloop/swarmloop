@@ -2,7 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { outsideWaitOf } from '../../../contract/states/waits';
 import { Clock } from '../../../core/clock';
-import type { RunEntity } from '../../../history/entities';
+import { CommandRepository } from '../../../history/commands/command.repository';
+import type { CommandEntity, RunEntity } from '../../../history/entities';
 import { CommandService } from '../../commands/command.service';
 import { BacklogEvents } from '../events';
 
@@ -18,6 +19,25 @@ interface MainRebase {
   head: string;
 }
 
+/** What a caller that has read the run's commands and its backlog's flag already hands to `send`, so it reads neither. */
+interface SendReads {
+  /** The run's commands whose key starts with the key's own start, newest first, as `lastTriesOf` gives them. */
+  tried: readonly CommandEntity[];
+  /** Called right before the first write; false when the backlog may not be written, and then `send` writes nothing. */
+  gate: () => Promise<boolean>;
+}
+
+/**
+ * The newest command of the move `key` among the run's commands, newest first: the try after an outage when there is
+ * one, else the first. Null when the run has none, or when the newest one only starts with the key.
+ */
+export function lastTryOf(commands: readonly CommandEntity[], key: string): CommandEntity | null {
+  const after = commands.find((command) => command.idempotencyKey?.startsWith(`${key}-after-`));
+  if (after) return after;
+  const first = commands.find((command) => command.idempotencyKey?.startsWith(key));
+  return first?.idempotencyKey === key ? first : null;
+}
+
 /**
  * Sends a run the `rebase` command once per key. The last try is read from the stored command: one that failed for a
  * reason of its own is written as the rebase-refused event and not sent again; one that failed on a code host outage
@@ -29,24 +49,35 @@ export class MainRebaseSend {
 
   constructor(
     private readonly commands: CommandService,
+    private readonly commandRows: CommandRepository,
     private readonly events: BacklogEvents,
     private readonly clock: Clock,
   ) {}
 
-  /** Sends the command once per key; true when a new command was accepted, false when nothing went to the run. */
-  async send({ backlogId, task, run, key, payload, head }: MainRebase): Promise<boolean> {
-    const last = await this.lastTry(run, key);
+  /** The commands of each of the runs that a wake of the main wait names its tries by, newest first, in one query. */
+  lastTriesOf(runIds: readonly number[]): Promise<Map<number, CommandEntity[]>> {
+    return this.commandRows.latestByKeyPrefixOf(runIds, 'main-wait-');
+  }
+
+  /**
+   * Sends the command once per key; true when a new command was accepted, false when nothing went to the run. With
+   * `reads` the last try and the backlog's flag come from the caller, and the flag is asked right before the first write.
+   */
+  async send({ backlogId, task, run, key, payload, head }: MainRebase, reads?: SendReads): Promise<boolean> {
+    const last = reads ? lastTryOf(reads.tried, key) : await this.lastTry(run, key);
     let idempotencyKey = key;
     if (last) {
       if (last.state !== 'failed') return false;
       const { message, retryAt } = failureOf(last);
       if (retryAt === null) {
+        if (reads && !(await reads.gate())) return false;
         await this.events.rebaseRefused(backlogId, { task, head, message });
         return false;
       }
       if (Date.parse(retryAt) > this.clock.now()) return false;
       idempotencyKey = `${key}-after-${last.id}`;
     }
+    if (reads && !(await reads.gate())) return false;
     try {
       const { replayed } = await this.commands.accept('rebase', run.key, payload, { idempotencyKey });
       return !replayed;
@@ -61,9 +92,8 @@ export class MainRebaseSend {
   /** The newest command of this move: the try after an outage when there is one, else the first. */
   private async lastTry(run: RunEntity, key: string) {
     const after = await this.commands.latestByKeyPrefix(run.id, `${key}-after-`);
-    if (after) return after;
-    const first = await this.commands.latestByKeyPrefix(run.id, key);
-    return first?.idempotencyKey === key ? first : null;
+    const first = after ?? (await this.commands.latestByKeyPrefix(run.id, key));
+    return lastTryOf(first ? [first] : [], key);
   }
 }
 

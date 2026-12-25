@@ -1,9 +1,11 @@
+import { DataSource } from 'typeorm';
 import { nextTryAt } from '../../../contract/states/waits';
 import { REASON } from '../../../contract/reasons/reason-words';
 import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../../contract/states/environment-build';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { HOST_RETRY_MS } from '../../../integrations/http';
 import { storedState } from '../../../history/run-state';
+import { measureStatements } from '../../../testing/query-count.spec-helpers';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 import { backlogHarness } from './backlog.spec-helpers';
 import { MAIN_BUILD_RETRY_MS } from './environment-try';
@@ -250,6 +252,56 @@ describe('MainWaitWake', () => {
       expect(await messageOf(h, key)).toBe('old words');
     }));
 
+  describe('the runs of a pass', () => {
+    /** Three runs that wait for main, two in one backlog and one in another, all woken once main is green. */
+    async function threeWaiting(h: Harness) {
+      const { backlogId } = await waitingRun(h);
+      const other = await h.seedBacklog('two', { owner: 'ada', repositories: ['web'] });
+      const add = async (id: number, slug: string, key: string) => {
+        await storeRun(h.runs, h.runs.newWaitingRun(key, null, 'ada'));
+        await h.seedTask(id, slug, { runKey: key, repositories: ['web'] });
+        await h.moveRun(key, { status: 'waiting', currentStep: 'implement', reason: HELD });
+      };
+      await add(backlogId, 'b', 'b-run');
+      await add(other.id as number, 'c', 'c-run');
+      h.setMain('web');
+    }
+
+    const readsOf = (counted: { text: string }[], table: string) =>
+      counted.filter(({ text }) => text.includes(`FROM "${table}"`));
+
+    it('reads an idle epic held on a red main once for the epic main move and the main wake of one state', () =>
+      withHarness(async (h) => {
+        const { key } = await waitingRun(h);
+        await h.markSplit(key);
+        const read = await h.passState();
+        const { counted } = await measureStatements(h.db.app.get(DataSource), async () => {
+          await h.epicMoves.run(read, new Map());
+          await h.mainWake.run(read, new Map());
+        });
+        // The epic main move reads the epic's row and routing documents; the wake takes both from the state.
+        expect(counted.filter(({ text }) => text.includes('"RunEntity"."key" IN'))).toHaveLength(1);
+        expect(counted.filter(({ text }) => text.includes('MAX("document"."id")'))).toHaveLength(1);
+        expect(rebases(h)).toHaveLength(1);
+      }));
+
+    it('reads the rows and the environment builds of the runs it wakes once, and the pause flag only to write', () =>
+      withHarness(async (h) => {
+        await threeWaiting(h);
+        const data = h.db.app.get(DataSource);
+        const start = await h.passState();
+        const first = await measureStatements(data, () => h.mainWake.run(start, new Map()));
+        expect(rebases(h).map((sent) => sent.key)).toEqual(['a-run', 'b-run', 'c-run']);
+        expect(readsOf(first.counted, 'backlogs')).toHaveLength(2);
+        const read = await h.passState();
+        const again = await measureStatements(data, () => h.mainWake.run(read, new Map()));
+        expect(rebases(h)).toHaveLength(3);
+        expect(readsOf(again.counted, 'runs')).toHaveLength(1);
+        expect(readsOf(again.counted, 'documents')).toHaveLength(1);
+        expect(readsOf(again.counted, 'backlogs')).toEqual([]);
+      }));
+  });
+
   describe('a started run whose task depends on a task that is not settled', () => {
     /** A backlog with a green main, and the started task `s` whose run is working at implement. */
     async function startedRun(h: Harness) {
@@ -364,6 +416,17 @@ describe('MainWaitWake', () => {
     const retryAtOf = async (h: Harness, key: string) =>
       storedState((await h.runs.findRun(key)) as NonNullable<Awaited<ReturnType<Harness['runs']['findRun']>>>).reason
         ?.retryAt;
+
+    it('starts no try of main and takes no result for a backlog paused after the pass read it', () =>
+      withHarness(async (h) => {
+        const { key } = await brokenEnvironment(h, false);
+        const read = await h.passState();
+        await h.setPaused('one', true);
+        await h.mainWake.run(read, new Map());
+        expect(h.environment.reads).toEqual([]);
+        expect(wakes(h)).toEqual([]);
+        expect(await messageOf(h, key)).toBe(WORDS.message);
+      }));
 
     it('keeps waiting for the fix task, which starts itself, and is woken once it merged', () =>
       withHarness(async (h) => {

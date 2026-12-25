@@ -64,7 +64,13 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **A pass reads its state once.**
   A pass reads its state at its start, one statement for each kind of fact for all backlogs: the backlogs, their tasks with their dependencies, the runs of the tasks that are not settled, their parts, the milestones, and the latest documents the pass looks at.
   Every sub-pass takes them from that state, and a task a sub-pass saves goes into the state, so no sub-pass reads tasks, runs, milestones or dependencies again.
-  The whole row of a run that a sub-pass acts on is read only for the runs that need it, in one statement for all of them in a pass (the merge and the epic main moves) or right before the action (the main wake).
+  The whole row of a run that a sub-pass acts on is read only for the runs that need it, in one statement for all of them in a pass (the merge, the epic main moves and the main wake).
+  The main wake reads, once before its first wake, the rows of the runs it may wake, their environment builds and their last tries of a rebase, each in one statement for all of them.
+  The epic main moves read which epics the main move takes with one statement for the documents of all of them.
+  The rare epic whose routing needs the settle time of its parts has its parts and the versions of its task list read once each for all such epics, so the pass sends up to two more reads for them.
+  The main wake takes the answer for an epic from the epic main moves of the same state, and reads it again only for the epics the moves did not look at or after a re-read of the state.
+  The questions a waiting run holds are read once for all the waiting runs the pass looks at.
+  What decides a merge, a main move or a wake is still read fresh right before the action.
   The note the scheduler writes for a task is written over the task as stored now, and only while it is still the planned task the pass read with the note and the revision it read.
   The start refuses, inside its own transaction, a run whose task was skipped or merged since, or that has ended.
   After the merges and the moves the pass reads again only the backlogs they changed, and nothing when none changed; the main wake and the scheduler's own say and start take their state from that read.
@@ -74,6 +80,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **A paused backlog starts nothing and changes nothing.**
   A pass skips a backlog it read as paused.
   A backlog it read as open can be paused while the pass works, so every acting sub-pass (a task's merge, an epic's main move, a wake of a main wait, a hold of a person's block) reads the flag again right before its first change to that backlog and stops that backlog's work when it is paused.
+  A wake of a main wait reads it before it starts a try of main or takes a finished result, so a backlog paused since the pass read it starts no build.
   The scheduler reads it once for a backlog, right before it writes what the tasks wait for and starts them, and reads no flag for a backlog with nothing to say or start.
   The start reads the flag in the transaction that takes the run out of its planned wait (`RunRepository.changeUnlessBacklogPaused`), so a pause that landed before that write is always seen: the run stays planned, the note says nothing about a failure, no place is taken and nothing is submitted, and the first pass after the unpause starts the task.
 - **Remove.**
