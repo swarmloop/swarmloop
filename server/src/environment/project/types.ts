@@ -3,7 +3,7 @@ import type { CheckCommandEntity, RunEntity } from '../../history/entities';
 import type { SampleDraft } from '../../history/visits/visit';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { ProjectLaunch } from '../../sandbox/launch/launch';
-import type { EnvironmentConfig } from '../image/manifest-types';
+import type { EnvironmentConfig, ServicesConfig } from '../image/manifest-types';
 
 export type { ServicesConfig, ServiceUse } from '../image/manifest-types';
 
@@ -45,6 +45,8 @@ export interface PreparedEnvironment {
   record: EnvironmentRecord;
   /** The hosts of the checkout's remotes, for the ceiling of the manifest hosts. Absent when the manifest names none. */
   origins?: string[];
+  /** The services the checks start beside a command, and the tree or commit their paths and builds are read at. Absent when none are named. */
+  services?: { config: ServicesConfig; commit: string };
 }
 
 /** What the agent works in: the prepared environment, or only its record when the run is to fix an image that does not build. */

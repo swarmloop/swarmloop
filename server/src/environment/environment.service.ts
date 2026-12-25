@@ -48,6 +48,7 @@ export class EnvironmentService extends ProjectEnvironments {
       live,
       halted,
       services,
+      networks,
       browser:
         renderer && networks
           ? (input, repo, entry, run) =>
@@ -60,6 +61,7 @@ export class EnvironmentService extends ProjectEnvironments {
                   networks,
                   renderer,
                   halted,
+                  services,
                 },
                 input,
                 repo,

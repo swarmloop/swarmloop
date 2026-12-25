@@ -2,6 +2,8 @@ import type { AppConfig } from '../../../config/env/env';
 import type { Clock } from '../../../core/clock';
 import type { CheckCommandEntity } from '../../../history/entities';
 import type { CheckNetwork, CheckNetworks } from '../../../sandbox/containers/check-network';
+import type { ProjectLaunch } from '../../../sandbox/launch/launch';
+import type { CpuSlice } from '../../../sandbox/launch/types';
 import type { RendererClient } from '../../../sandbox/render/renderer-client';
 import type { SandboxService } from '../../../sandbox/sandbox.service';
 import type { ScreensConfig } from '../../image/manifest-types';
@@ -10,6 +12,9 @@ import { leaseHosts } from '../../screens/lease-hosts';
 import { repositoryScreens } from '../../screens/repository-screens';
 import { serveOn, type Served } from '../../screens/serve-container';
 import { signInOf } from '../../screens/sign-in';
+import { checkServicesInput, serviceNames } from '../../services/check-input';
+import { ServicesFailed } from '../../services/failed';
+import type { ProjectServices, ServicesScope } from '../../services/with-services';
 import type { ShellInput } from '../../project/shell-launch';
 import type { CheckedRepo, CheckOutcome, EnvironmentInput } from '../../project/types';
 import { withBrowserEndpoint } from './cdp-endpoint';
@@ -22,6 +27,8 @@ export interface BrowserCheckDeps {
   sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'assertReady' | 'stats'>;
   networks: Pick<CheckNetworks, 'withNetwork'>;
   renderer: Pick<RendererClient, 'openCheckBrowser' | 'stillDown'>;
+  /** Starts the project's services on the check's network, before its app. Without it the app is served alone. */
+  services?: Pick<ProjectServices, 'withServices'>;
   /** True for a run a person stopped. */
   halted: (key: string) => boolean;
 }
@@ -30,10 +37,14 @@ export interface BrowserCheckDeps {
 export interface BrowserEntry {
   row: CheckCommandEntity;
   artifacts?: string;
+  /** The cores of the check's place, which its services run on. */
+  cpuSlice?: CpuSlice | null;
 }
 
-/** What a browser check's command is given: its check network and the two variables of its browser and app. */
-export type BrowserLaunch = Required<Pick<ShellInput, 'network' | 'env'>>;
+/** What a browser check's command is given: its check network, the two variables of its browser and app, and its services. */
+export type BrowserLaunch = Required<Pick<ShellInput, 'network' | 'env'>> & {
+  services?: NonNullable<ProjectLaunch['services']>;
+};
 
 /** Runs a browser check: `run` launches its command with the extra input the browser needs. */
 export type BrowserRunner = (
@@ -44,7 +55,7 @@ export type BrowserRunner = (
 ) => Promise<CheckOutcome>;
 
 /**
- * The check network, the app `screens` serves on it, the browser context of its own on the renderer reached through the
+ * The check network, the services the project names and the app `screens` serves on it, the browser context of its own on the renderer reached through the
  * CDP door of that network, and the command. Each check has its own network, door and context, so checks do not meet.
  */
 async function inContext(
@@ -57,25 +68,52 @@ async function inContext(
 ): Promise<CheckOutcome> {
   const { row } = entry;
   const lease = leaseHosts(screens.hosts, repo.prepared.origins ?? []);
-  const served = await deps.networks.withNetwork(input.key, input.runtime, (network) =>
-    serveOn(
-      network,
-      {
-        root: deps.root,
-        clock: deps.clock,
-        sandbox: deps.sandbox,
-        input: { ...input, step: `${input.step}-${row.commandIndex}` },
-        launch: repo.prepared.launch,
-        mount: repo.mount,
-        screens,
-        round: row.attemptId,
-        index: row.commandIndex,
-        halted: deps.halted,
-      },
-      (app) => inBrowser(deps, input, repo, screens, { app, hosts: lease.allowed, network }, run),
-    ),
-  );
-  return served.ok ? served.value : { exitCode: 1, tail: [...lease.refused, served.log].join('\n') };
+  const beside = <T>(network: CheckNetwork, use: (scope: ServicesScope | undefined) => Promise<T>) =>
+    deps.services
+      ? deps.services.withServices(
+          {
+            ...checkServicesInput({
+              key: input.key,
+              step: input.step,
+              attemptId: row.attemptId,
+              prepared: repo.prepared,
+              mount: repo.mount,
+              cpuSlice: entry.cpuSlice ?? null,
+            }),
+            network,
+          },
+          use,
+        )
+      : use(undefined);
+  try {
+    const served = await deps.networks.withNetwork(input.key, input.runtime, (network) =>
+      beside(network, (scope) =>
+        serveOn(
+          network,
+          {
+            root: deps.root,
+            clock: deps.clock,
+            sandbox: deps.sandbox,
+            input: { ...input, step: `${input.step}-${row.commandIndex}` },
+            launch: repo.prepared.launch,
+            mount: repo.mount,
+            screens,
+            round: row.attemptId,
+            index: row.commandIndex,
+            halted: deps.halted,
+            services: scope ? serviceNames(repo.prepared) : undefined,
+          },
+          (app) => inBrowser(deps, input, repo, screens, { app, hosts: lease.allowed, network, scope }, run),
+        ),
+      ),
+    );
+    return served.ok ? served.value : { exitCode: 1, tail: [...lease.refused, served.log].join('\n') };
+  } catch (error) {
+    if (error instanceof ServicesFailed) {
+      return { exitCode: 1, tail: [...lease.refused, error.message].join('\n') };
+    }
+    throw error;
+  }
 }
 
 async function inBrowser(
@@ -83,10 +121,10 @@ async function inBrowser(
   input: EnvironmentInput,
   repo: CheckedRepo,
   screens: ScreensConfig,
-  at: { app: Served; hosts: string[]; network: CheckNetwork },
+  at: { app: Served; hosts: string[]; network: CheckNetwork; scope?: ServicesScope },
   run: (launch: BrowserLaunch) => Promise<CheckOutcome>,
 ): Promise<CheckOutcome> {
-  const { app, network } = at;
+  const { app, network, scope } = at;
   const signedIn = await signInOf(screens, { base: app.base, exec: app.exec, session: app.session });
   if (!signedIn.ok) {
     return { exitCode: 1, tail: [app.log(), signedIn.log].join('\n') };
@@ -98,7 +136,7 @@ async function inBrowser(
   const outcome = await deps.renderer.openCheckBrowser(
     {
       run: input.key,
-      hosts: [app.address, ...at.hosts],
+      hosts: [app.address, ...(scope?.addresses ?? []), ...at.hosts],
       fonts: fonts.files,
       ...(signedIn.form ? { signIn: signedIn.form } : {}),
       ...(signedIn.session ? { session: signedIn.session } : {}),
@@ -111,6 +149,7 @@ async function inBrowser(
             { name: 'SWARMLOOP_CDP_URL', value: cdpUrl },
             { name: 'SWARMLOOP_APP_URL', value: app.base },
           ],
+          ...(scope ? { services: scope.launch } : {}),
         }),
       ),
   );

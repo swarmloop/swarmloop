@@ -142,7 +142,7 @@ export function setupServing(options: ServingOptions = {}) {
   const network: CheckNetwork = {
     name: 'swarmloop-check-r1-1',
     egress: {} as Egress,
-    addressOf: () => Promise.resolve('10.9.0.7'),
+    addressOf: (container) => Promise.resolve(container === 'swarmloop-check-r1-1-web' ? '10.9.0.8' : '10.9.0.7'),
     egressAddress: () => Promise.resolve('10.9.0.3'),
   };
   const deps: ServeDeps = {

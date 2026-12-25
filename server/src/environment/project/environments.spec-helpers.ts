@@ -10,6 +10,7 @@ import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { copiedRepo, sharedRepo } from './repo.spec-helpers';
 import type { BrowserRunner } from '../checks/browser/check-run';
+import type { servicesFakes } from '../checks/check-pool.spec-helpers';
 import type { EnvironmentRecord } from './types';
 import { ENVIRONMENT, ProjectEnvironments } from './environments';
 
@@ -51,6 +52,8 @@ export function setup(
     machine?: { cpus: number; memoryBytes: number };
     /** Runs the browser checks, as the renderer and the check network do in the server. */
     browser?: BrowserRunner;
+    /** The network and the services the checks start beside a command, as fakes. */
+    beside?: Pick<ReturnType<typeof servicesFakes>, 'services' | 'networks'>;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-env-root-'));
@@ -192,6 +195,8 @@ export function setup(
     checkouts: { originOf: async () => options.origin ?? null },
     live,
     browser: options.browser,
+    services: options.beside?.services,
+    networks: options.beside?.networks,
   });
   const input = {
     run: {} as RunEntity,
