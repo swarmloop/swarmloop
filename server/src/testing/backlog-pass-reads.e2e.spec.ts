@@ -89,12 +89,12 @@ describe('one backlog pass sends the same queries whatever the number of open ta
     }
   }
 
-  it('counts the same statements with 2 open tasks of each backlog as with 20, inside the pass budget and with no finding', async () => {
-    await stored('open', 2, ['planned', 'open']);
+  it('counts the same statements with 5 open tasks of each backlog as with 50, inside the pass budget and with no finding', async () => {
+    await stored('open', 5, ['planned', 'open', 'merge-wait', 'main-wait', 'epic']);
     await stored('settled', 6, ['merged', 'skipped', 'skipped-unstarted']);
     const few = await countedPass();
 
-    await stored('more', 18, ['planned', 'open']);
+    await stored('more', 45, ['planned', 'open', 'merge-wait', 'main-wait', 'epic']);
     await stored('older', 127, ['merged', 'skipped']);
     const many = await countedPass();
 

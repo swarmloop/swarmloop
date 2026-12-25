@@ -159,26 +159,28 @@ export async function passTasks(
   return { tasks: rows.map((row) => toTask(row, depends.get(row.id) ?? [], chain.get(row.id) ?? [])), rows };
 }
 
-/** The runs, as a list reads them, of the given task keys in the backlogs in scope. */
+/**
+ * The runs, as a list reads them, of the given task keys in the backlogs in scope, and every part below them at any
+ * depth, in one statement: the parts come from a recursive read that starts at those runs.
+ */
 export async function passRuns(
   manager: EntityManager,
   keys: readonly string[],
   scope: PassScope,
 ): Promise<ListedRun[]> {
   if (keys.length === 0) return [];
-  return listedRuns(manager.getRepository(RunEntity), { key: In([...keys]), backlogId: inScope(scope) });
-}
-
-/** The runs below the given runs at any depth, in one recursive statement. */
-export async function passParts(manager: EntityManager, runIds: readonly number[]): Promise<ListedRun[]> {
-  if (runIds.length === 0) return [];
+  const seeds = scope === 'all' ? 'seed.backlog_id IS NOT NULL' : 'seed.backlog_id IN (:...scope)';
   const below = Raw(
     (id) => `${id} IN (WITH RECURSIVE tree(id) AS (
-      SELECT first.id FROM runs first WHERE first.parent_run_id IN (:...tops)
+      SELECT first.id FROM runs first JOIN runs seed ON seed.id = first.parent_run_id
+        WHERE seed.key IN (:...keys) AND ${seeds}
       UNION ALL
       SELECT part.id FROM runs part JOIN tree ON part.parent_run_id = tree.id
     ) SELECT id FROM tree)`,
-    { tops: [...runIds] },
+    scope === 'all' ? { keys: [...keys] } : { keys: [...keys], scope: [...scope] },
   );
-  return listedRuns(manager.getRepository(RunEntity), { id: below });
+  return listedRuns(manager.getRepository(RunEntity), [
+    { key: In([...keys]), backlogId: inScope(scope) },
+    { id: below },
+  ]);
 }

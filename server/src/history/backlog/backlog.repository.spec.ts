@@ -635,31 +635,33 @@ describe('BacklogRepository', () => {
         expect(some.sources).not.toEqual(all.sources);
       }));
 
-    it('reads the runs of the given tasks and every part below them in one statement each', () =>
+    it('reads the runs of the given tasks and every part below them in one statement', () =>
       withBacklogs(async (backlogs, db) => {
-        const { shop, blog } = await twoBacklogs(backlogs, db);
+        const { blog } = await twoBacklogs(backlogs, db);
         const meter = meterDatabase(db.app.get(DataSource));
         const runs = db.app.get(RunRepository);
 
-        const top = await meter.measure(() => backlogs.passRuns(['shop-a-1', 'blog-a-1', 'shop-c-1'], 'all'));
+        const all = await meter.measure(() => backlogs.passRuns(['shop-a-1', 'blog-a-1', 'shop-c-1'], 'all'));
         const own = await meter.measure(() => backlogs.passRuns(['shop-a-1', 'blog-a-1'], [blog]));
-        const ids = top.result.map((run) => run.id);
-        const parts = await meter.measure(() => backlogs.passParts(ids));
 
-        expect(top.statements).toBe(1);
-        expect(top.result.map((run) => run.key).sort()).toEqual(['blog-a-1', 'shop-a-1', 'shop-c-1']);
+        expect(all.statements).toBe(1);
+        expect(all.result.map((run) => run.key).sort()).toEqual([
+          'blog-a-1',
+          'part-1',
+          'part-2',
+          'part-3',
+          'shop-a-1',
+          'shop-c-1',
+        ]);
+        // Another backlog's task and the parts of a task outside the scope are not read.
         expect(own.result.map((run) => run.key)).toEqual(['blog-a-1']);
-        expect(top.sources).not.toEqual(own.sources);
-        expect(parts.statements).toBe(1);
-        const below = await runs.childRuns({ id: top.result.find((run) => run.key === 'shop-a-1')?.id as number });
-        expect(parts.result.map((run) => run.key).sort()).toEqual(['part-1', 'part-2', 'part-3']);
-        expect(below.map((run) => run.key)).toEqual(['part-1']);
-        expect(parts.result.find((run) => run.key === 'part-2')?.parentRunId).toBe(
-          parts.result.find((run) => run.key === 'part-1')?.id,
+        expect(all.sources).not.toEqual(own.sources);
+        const epic = all.result.find((run) => run.key === 'shop-a-1')?.id as number;
+        expect((await runs.childRuns({ id: epic })).map((run) => run.key)).toEqual(['part-1']);
+        expect(all.result.find((run) => run.key === 'part-2')?.parentRunId).toBe(
+          all.result.find((run) => run.key === 'part-1')?.id,
         );
-        expect(await backlogs.passParts([])).toEqual([]);
         expect(await backlogs.passRuns([], 'all')).toEqual([]);
-        expect(shop).not.toBe(blog);
       }));
 
     it('reads the backlogs, milestones, requirements and stored event keys of several backlogs at once', () =>

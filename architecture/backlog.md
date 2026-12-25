@@ -60,6 +60,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 - **A pass reads its state once.**
   A pass reads its state at its start, one statement for each kind of fact for all backlogs: the backlogs, their tasks with their dependencies, the runs of the tasks that are not settled, their parts, the milestones, and the latest documents the pass looks at.
   Every sub-pass takes them from that state, and a task a sub-pass saves goes into the state, so no sub-pass reads tasks, runs, milestones or dependencies again.
+  The whole row of a run that a sub-pass acts on is read only for the runs that need it, in one statement for all of them in a pass (the merge and the epic main moves) or right before the action (the main wake).
+  The note the scheduler writes for a task is written over the task as stored now, and only while it is still the planned task the pass read with the note and the revision it read.
+  The start refuses, inside its own transaction, a run whose task was skipped or merged since, or that has ended.
   After the merges and the moves the pass reads again only the backlogs they changed, and nothing when none changed; the main wake and the scheduler's own say and start take their state from that read.
   The other reads of a pass (the plan chats, the requirements, the latest visits, the newest main events and which event keys are stored) are one statement for each kind for all backlogs.
   What a pass reads costs what changed, never what is stored: it sends the same statements whatever the number of open or settled tasks.

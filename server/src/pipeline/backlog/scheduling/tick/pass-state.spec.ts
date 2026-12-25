@@ -14,6 +14,7 @@ async function twoBacklogs() {
   const db = await repositoryDatabase();
   const backlogs = db.app.get(BacklogRepository);
   const documents = db.app.get(DocumentRepository);
+  const repositories = { backlogs, documents };
   const shop = (await seedBacklog(backlogs, 'shop')).id as number;
   const blog = (await seedBacklog(backlogs, 'blog')).id as number;
   for (const [id, number] of [
@@ -49,17 +50,17 @@ async function twoBacklogs() {
   await documents.putDocument(epic, 'brief', 'a kind the pass does not look at');
   // The wait log of the saved runs reads in the background: it ends before a spec counts.
   await backgroundWork.settled();
-  return { db, backlogs, shop, blog, epic, part, meter: meterDatabase(manager.connection) };
+  return { db, backlogs, repositories, shop, blog, epic, part, meter: meterDatabase(manager.connection) };
 }
 
 describe('PassState', () => {
   it('reads two backlogs in one statement for each kind of fact, and holds what each task, run and part shows', async () => {
-    const { db, backlogs, shop, blog, epic, part, meter } = await twoBacklogs();
+    const { db, backlogs, repositories, shop, blog, epic, part, meter } = await twoBacklogs();
     try {
-      const { result: state, statements } = await meter.measure(() => PassState.read(backlogs));
+      const { result: state, statements } = await meter.measure(() => PassState.read(repositories));
 
-      // The backlogs, the tasks and their dependencies (two), the runs, the parts, the milestones and the latest documents.
-      expect(statements).toBe(7);
+      // The backlogs, the tasks and their dependencies (two), the runs with their parts, the milestones and the latest documents.
+      expect(statements).toBe(6);
       expect(state.backlogs().map((backlog) => backlog.id)).toEqual([shop, blog]);
       expect(state.tasksOf(shop)).toEqual(await backlogs.tasks(shop));
       expect(state.tasksOf(blog)).toEqual(await backlogs.tasks(blog));
@@ -84,11 +85,11 @@ describe('PassState', () => {
   });
 
   it('reads nothing again when no backlog changed, and only the changed backlog when one did', async () => {
-    const { db, backlogs, shop, blog, meter } = await twoBacklogs();
+    const { db, backlogs, repositories, shop, blog, meter } = await twoBacklogs();
     try {
-      const state = await PassState.read(backlogs);
+      const state = await PassState.read(repositories);
 
-      const unchanged = await meter.measure(() => state.reread(backlogs));
+      const unchanged = await meter.measure(() => state.reread(repositories));
       expect(unchanged.statements).toBe(0);
       expect(unchanged.result).toBe(state);
 
@@ -99,10 +100,10 @@ describe('PassState', () => {
       await backlogs.saveTask({ ...(await backlogs.tasks(blog))[0], note: 'a note saved in the pass' });
       await backlogs.saveTask({ ...(await backlogs.tasks(shop))[0], note: 'not read again' });
       await backgroundWork.settled();
-      const first = await meter.measure(() => state.reread(backlogs));
+      const first = await meter.measure(() => state.reread(repositories));
 
-      // The backlogs, tasks (two), runs, parts and milestones of the changed backlog; the documents are kept.
-      expect(first.statements).toBe(6);
+      // The backlogs, tasks (two), runs with their parts and milestones of the changed backlog; the documents are kept.
+      expect(first.statements).toBe(5);
       expect(first.result.backlogs().map((backlog) => backlog.id)).toEqual([shop, blog]);
       expect(first.result.tasksOf(blog)[0].note).toBe('a note saved in the pass');
       expect(first.result.tasksOf(shop)).toEqual(state.tasksOf(shop));
@@ -113,12 +114,12 @@ describe('PassState', () => {
   });
 
   it('never repeats a statement of its first read in the read of the changed backlogs', async () => {
-    const { db, backlogs, blog, meter } = await twoBacklogs();
+    const { db, repositories, blog, meter } = await twoBacklogs();
     try {
-      const first = await meter.measure(() => PassState.read(backlogs));
+      const first = await meter.measure(() => PassState.read(repositories));
       first.result.changed(blog);
 
-      const again = await meter.measure(() => first.result.reread(backlogs));
+      const again = await meter.measure(() => first.result.reread(repositories));
 
       expect(again.sources.filter((source) => first.sources.includes(source))).toEqual([]);
     } finally {
@@ -130,12 +131,13 @@ describe('PassState', () => {
     const db = await repositoryDatabase();
     try {
       const backlogs = db.app.get(BacklogRepository);
+      const repositories = { backlogs, documents: db.app.get(DocumentRepository) };
       const id = (await seedBacklog(backlogs)).id as number;
       await backlogs.saveTask(task(id, 'only', { depends: [], covers: [], merged: {}, status: 'waiting' }));
       await backgroundWork.settled();
       const meter = meterDatabase(db.app.get(DataSource));
 
-      const read = await meter.measure(() => PassState.read(backlogs));
+      const read = await meter.measure(() => PassState.read(repositories));
 
       // The backlogs, the tasks and their dependencies (two) and the milestones: no run, part or document is read.
       expect(read.statements).toBe(4);

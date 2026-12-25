@@ -29,18 +29,8 @@ import {
   type MilestoneRecord,
   type RequirementRecord,
 } from './writers';
-import {
-  passParts,
-  passRuns,
-  passTasks,
-  taskRunOn,
-  taskRunsOn,
-  tasksOn,
-  toTasks,
-  type PassScope,
-} from './rows/task-reads';
+import { passRuns, passTasks, taskRunOn, taskRunsOn, tasksOn, toTasks, type PassScope } from './rows/task-reads';
 import type { ListedRun } from '../runs/reads/listed-runs';
-import { passDocuments, type PassDocument } from './rows/pass-documents';
 import { transaction } from '../database/transaction';
 import { TaskWriteLog, touching, type TaskWriteListener } from './task-writes';
 
@@ -153,19 +143,9 @@ export class BacklogRepository implements BacklogWriters {
     return passTasks(this.dataSource.manager, scope);
   }
 
-  /** The runs, as a list reads them, of the given task keys in the backlogs in scope, in one statement. */
+  /** The runs, as a list reads them, of the given task keys in the backlogs in scope and every part below them, in one statement. */
   passRuns(keys: readonly string[], scope: PassScope): Promise<ListedRun[]> {
     return passRuns(this.dataSource.manager, keys, scope);
-  }
-
-  /** The runs below the given runs at any depth, in one statement. */
-  passParts(runIds: readonly number[]): Promise<ListedRun[]> {
-    return passParts(this.dataSource.manager, runIds);
-  }
-
-  /** The latest document of each kind of each of the runs, with the run's key, in one statement. */
-  passDocuments(runIds: readonly number[], kinds: readonly string[]): Promise<PassDocument[]> {
-    return passDocuments(this.dataSource.manager, runIds, kinds);
   }
 
   /** The task whose started run has this key; a task whose run is still planned has no run key. */

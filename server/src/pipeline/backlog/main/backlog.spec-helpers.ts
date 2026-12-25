@@ -256,7 +256,7 @@ export async function backlogHarness(parallel = 3) {
     },
   } as unknown as MergedFilesRecord;
   const landing = new MergeLanding(host, record);
-  const merge = new BacklogMerge(backlogs, runs, documents, repositoryOrigins, host, commands, events, landing);
+  const merge = new BacklogMerge(backlogs, runs, repositoryOrigins, host, commands, events, landing);
   const epics = { held: new Set<string>() };
   const rebases = new MainRebaseSend(commands, events, db.clock);
   const rebaser = {
@@ -287,7 +287,7 @@ export async function backlogHarness(parallel = 3) {
     },
   } as unknown as MainEnvironmentTry;
   const hold = new RedMainWait(backlogs, runs, host);
-  const mainWake = new MainWaitWake(backlogs, runs, host, hold, rebases, db.clock, mainEnvironment, rebaser);
+  const mainWake = new MainWaitWake(backlogs, runs, host, hold, rebases, db.clock, documents, mainEnvironment, rebaser);
   const personBlocks = new PersonBlockHold(backlogs, runs, hold, blockedParts);
   const starts: BacklogStart[] = [];
   const mode = { current: 'ok' as StartMode };
@@ -330,6 +330,7 @@ export async function backlogHarness(parallel = 3) {
       new OneActiveMilestone(backlogs),
       epicFiles,
       health,
+      documents,
     );
   let current = make();
 
@@ -364,7 +365,7 @@ export async function backlogHarness(parallel = 3) {
     /** Whether the last backlog pass failed. */
     health,
     /** What a pass reads of the stored backlogs, to hand to a sub-pass a spec calls on its own. */
-    passState: () => PassState.read(backlogs),
+    passState: () => PassState.read({ backlogs, documents }),
     /** The scheduler that tick() drives. */
     scheduler: () => current,
     /** A new scheduler over the same database, like a server that restarted. */

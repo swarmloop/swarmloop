@@ -1,4 +1,5 @@
 import { inOperation, onOperationEnd } from '../../../core/runtime/operation';
+import { countQueries } from '../../../testing/query-count.spec-helpers';
 import type { PipelineCheck } from '../../../integrations/code-host/code-host';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { backlogHarness } from './backlog.spec-helpers';
@@ -70,6 +71,76 @@ describe('BacklogMerge', () => {
       }
       expect(changed).toHaveLength(1);
       expect(changed[0]).toContain('web');
+    }));
+
+  /** A backlog with one task `a` whose run is done with a request on web, `iid` of it, and `repos` it publishes to. */
+  const waitingBacklog = async (h: Harness, name: string, iid: number) => {
+    const backlog = await h.seedBacklog(name);
+    const milestone = await h.seedMilestone(backlog.id as number, 1);
+    await h.seedTask(backlog.id as number, 'a', { milestoneId: milestone.id as number, runKey: `${name}-1` });
+    await h.seedDoneRun(`${name}-1`, [{ repo: 'web', iid }]);
+    h.fake.setGate('acme/web', iid, { draft: true });
+    return backlog.id as number;
+  };
+
+  it('reads each run and delivery of the tasks that wait with no read of its own: one more backlog adds only its flag', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const counted = async () => {
+        await h.tick();
+        await h.tick();
+        return countQueries(h.db.app, () => inOperation({ kind: 'pass', name: 'backlog pass' }, () => h.tick()));
+      };
+      await waitingBacklog(h, 'one', 5);
+      const one = await counted();
+      await waitingBacklog(h, 'two', 6);
+      await waitingBacklog(h, 'three', 7);
+      const three = await counted();
+
+      // The rows of the runs are one read, the delivery lists come with the pass state, and each backlog reads its flag.
+      expect(three.statements - one.statements).toBeLessThanOrEqual(2 * 2 + 6);
+      expect(three.sources.filter((source) => source.includes('"delivery"'))).toEqual([]);
+    }));
+
+  it('merges nothing of a backlog that was paused while an earlier backlog merged', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const first = await waitingBacklog(h, 'one', 5);
+      const second = await waitingBacklog(h, 'two', 6);
+      h.fake.setGate('acme/web', 5, { draft: false });
+      h.fake.setGate('acme/web', 6, { draft: false });
+      // The pause lands while the first backlog's request is merged.
+      const merge = h.fake.mergeMergeRequest.bind(h.fake);
+      jest.spyOn(h.fake, 'mergeMergeRequest').mockImplementationOnce(async (...args) => {
+        await h.setPaused('two', true);
+        return merge(...args);
+      });
+
+      await h.tick();
+
+      expect((await h.task(first, 'a')).status).toBe('merged');
+      expect(mergeCalls(h)).toHaveLength(1);
+      expect((await h.task(second, 'a')).status).not.toBe('merged');
+    }));
+
+  it('holds a later task of a repository behind a task that waits on its merge with nothing to say', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const backlog = await h.seedBacklog('one');
+      const id = backlog.id as number;
+      const milestone = (await h.seedMilestone(id, 1)).id as number;
+      // The first task is done with no merge request: once its note says so, it has nothing more to say.
+      await h.seedTask(id, 'a', { milestoneId: milestone, runKey: 'a-1' });
+      await h.seedDoneRun('a-1', []);
+      await h.seedTask(id, 'b', { milestoneId: milestone, runKey: 'b-1' });
+      await h.seedDoneRun('b-1', [{ repo: 'web', iid: 6 }]);
+      h.fake.setGate('acme/web', 6, { draft: false });
+      await h.tick();
+      await h.tick();
+
+      expect((await h.task(id, 'a')).note).toBe('its run is done without a merge request; needs a person');
+      expect((await h.task(id, 'b')).note).toBe('waits for a to merge first');
+      expect(mergeCalls(h)).toHaveLength(0);
     }));
 
   it('waits for a draft and for unknown mergeability', () =>

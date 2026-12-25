@@ -1,6 +1,7 @@
 import { REASON } from '../../../contract/reasons/reason-words';
 import { storedState } from '../../../history/run-state';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
+import { inOperation, onOperationEnd } from '../../../core/runtime/operation';
 import { backlogHarness } from './backlog.spec-helpers';
 
 type Harness = Awaited<ReturnType<typeof backlogHarness>>;
@@ -113,6 +114,23 @@ describe('EpicMainMoves', () => {
       ]);
       await h.tick();
       expect(rebases(h)).toHaveLength(1);
+    }));
+
+  it('notes the repository it moves an epic onto once the command is sent, and none for a head it already sent', () =>
+    withHarness(async (h) => {
+      await epicBetweenPasses(h);
+      const changed: string[][] = [];
+      const stop = onOperationEnd((report) => {
+        if (report.name === 'backlog pass') changed.push(report.changed);
+      });
+      try {
+        await inOperation({ kind: 'pass', name: 'backlog pass' }, () => h.tick());
+        await inOperation({ kind: 'pass', name: 'backlog pass' }, () => h.tick());
+      } finally {
+        stop();
+      }
+      expect(changed[0]).toContain('web');
+      expect(changed[1]).not.toContain('web');
     }));
 
   it.each([

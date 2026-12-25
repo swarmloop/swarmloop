@@ -91,7 +91,7 @@ export class BacklogEvents {
     const facts = new Map<string, TaskRunState>(look.started.map(({ run }) => [run.key, taskRunState(run)]));
     const tasks = backlogTasks(look.records, look.active, facts);
     for (const { record, run } of look.started) {
-      await this.observeHeld(backlogId, record.slug, run, look.runs, reads);
+      await this.observeHeld(backlogId, record.slug, run, look.runs, reads, state);
       await this.observeBroken(backlogId, record.slug, run, look.runs, state);
       await this.holdParts(run, look.runs);
       const event = runEvent(run, Boolean(state.bodyOf(run.key, MERGE_REQUEST)));
@@ -136,8 +136,9 @@ export class BacklogEvents {
     run: PassRun,
     runs: PassRuns,
     reads: ObserveReads,
+    state: PassState,
   ): Promise<void> {
-    if (run.status === 'waiting') {
+    if (run.status === 'waiting' && state.mayHold(run)) {
       const visit = reads.visitOf(run.id);
       for (const { id, label } of await this.holds.held(run)) {
         const hash = createHash('sha1').update(id).digest('hex').slice(0, 10);
@@ -150,7 +151,7 @@ export class BacklogEvents {
         });
       }
     }
-    for (const part of runs.partsOf(run)) await this.observeHeld(backlogId, slug, part, runs, reads);
+    for (const part of runs.partsOf(run)) await this.observeHeld(backlogId, slug, part, runs, reads, state);
   }
 
   /**

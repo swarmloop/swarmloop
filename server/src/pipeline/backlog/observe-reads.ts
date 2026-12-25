@@ -24,7 +24,7 @@ import type { PassRun, PassRuns } from './scheduling/tick/pass-runs';
 import type { PassState } from './scheduling/tick/pass-state';
 
 /** An event the look at a backlog may record, by the key it is written under. */
-export interface PendingEvent {
+interface PendingEvent {
   key: string;
   facts: Facts;
 }
@@ -132,7 +132,7 @@ function lookOf(state: PassState, backlog: BacklogRecord): Look {
 }
 
 /** What one look reads besides the pass state. */
-export interface ObserveSources {
+interface ObserveSources {
   backlogs: BacklogRepository;
   chats: PlanChatStore;
   visits: VisitRepository;
@@ -142,10 +142,10 @@ export interface ObserveSources {
 const NO_CHAT: PlanChatLog = { entries: [], revisions: [] };
 
 /** The ids of the runs that wait, among the runs of the tasks and the parts below them. */
-function waitingIds(look: Look): number[] {
+function waitingIds(look: Look, state: PassState): number[] {
   const ids: number[] = [];
   const walk = (run: PassRun): void => {
-    if (run.status === 'waiting') ids.push(run.id);
+    if (run.status === 'waiting' && state.mayHold(run)) ids.push(run.id);
     look.runs.partsOf(run).forEach(walk);
   };
   look.started.forEach(({ run }) => walk(run));
@@ -200,7 +200,7 @@ export class ObserveReads {
     }
     const chats = await sources.chats.readMany(looks.flatMap((look) => look.started.map(({ run }) => run)));
     const requirements = await sources.backlogs.requirementsOf(looks.map(({ backlog }) => backlog.id as number));
-    const visits = await sources.visits.latestVisits(looks.flatMap(waitingIds));
+    const visits = await sources.visits.latestVisits(looks.flatMap((look) => waitingIds(look, state)));
     const greens = looks.some((look) => look.repositories.some((repo) => mainKeys(repo, mains.get(repo)).green));
     const latest = new Map(
       (greens ? await sources.backlogs.latestMainEvents() : []).map((event) => [

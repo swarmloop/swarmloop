@@ -70,24 +70,25 @@ export class EpicMainMoves {
    * move, and a backlog that is paused then moves its epics no more.
    */
   async run(state: PassState, mains: Map<string, MainReading>): Promise<void> {
-    for (const backlog of state.backlogs().filter((found) => !found.paused)) {
+    const backlogs = state.backlogs().filter((found) => !found.paused);
+    const idle = new Map(
+      backlogs.map((backlog) => [backlog.id as number, this.idleEpics(state, backlog.id as number)]),
+    );
+    // Only an epic takes a main move, and `takesMain` reads its whole row: the rows of the idle epics are one read.
+    const keys = [...idle.values()].flat().map((task) => task.runKey as string);
+    const rows = new Map((keys.length > 0 ? await this.runs.listByKeys(keys) : []).map((row) => [row.key, row]));
+    for (const backlog of backlogs) {
       const id = backlog.id as number;
-      const records = state.tasksOf(id);
-      const tasks = backlogTasks(records, new Set(), new Map());
+      const tasks = backlogTasks(state.tasksOf(id), new Set(), new Map());
       const runs = state.runsOf(id);
       let opened = false;
-      for (const task of records) {
-        if (task.runKey === null || settled(task)) continue;
-        const shown = tasks.find((found) => found.id === task.slug) as BacklogTask;
-        if (dependencyWait(shown, tasks) !== null) continue;
-        const seen = runs.runOf(task.runKey);
-        // Only an epic takes a main move, and `takesMain` reads its whole row.
-        if (!seen || !isEpic(seen) || !subtasksIdle(runs.partsOf(seen))) continue;
-        const epic = await this.runs.findRun(task.runKey);
+      for (const task of idle.get(id) ?? []) {
+        const epic = rows.get(task.runKey as string);
         if (!epic || !(await this.rebaser.takesMain(epic))) continue;
+        const shown = tasks.find((found) => found.id === task.slug) as BacklogTask;
         await readMainsToWake(this.host, task.repositories, backlog.owner, mains);
         const heads = await this.newHeads(epic, task, mains);
-        const held = heads.length === 0 ? heldOnMain(seen, runs, state) : null;
+        const held = heads.length === 0 ? heldOnMain(runs.runOf(epic.key) as PassRun, runs, state) : null;
         const wakes = held !== null && taskWait(shown, tasks, mains) === null;
         if (heads.length === 0 && !wakes) continue;
         if (!opened && !(await this.backlogs.isOpen(id))) break;
@@ -98,6 +99,20 @@ export class EpicMainMoves {
         else await this.move(backlog, task, epic, heads);
       }
     }
+  }
+
+  /** The unsettled tasks of a backlog whose run is an epic with no dependency to wait for and no part that runs, as the pass read them. */
+  private idleEpics(state: PassState, backlogId: number): BacklogTaskRecord[] {
+    const tasks = backlogTasks(state.tasksOf(backlogId), new Set(), new Map());
+    const runs = state.runsOf(backlogId);
+    return state.tasksOf(backlogId).filter((task) => {
+      if (task.runKey === null || settled(task)) return false;
+      const shown = tasks.find((found) => found.id === task.slug) as BacklogTask;
+      const seen = runs.runOf(task.runKey);
+      return (
+        dependencyWait(shown, tasks) === null && seen !== undefined && isEpic(seen) && subtasksIdle(runs.partsOf(seen))
+      );
+    });
   }
 
   /**
@@ -135,9 +150,8 @@ export class EpicMainMoves {
   ) {
     const named = task.repositories.map((repository) => `${repository}@${headOf(mains.get(repository))}`);
     if (named.length === 0) return;
-    task.repositories.forEach(noteChanged);
     const since = storedState(held ?? epic).reason?.since ?? '';
-    await this.rebases.send({
+    const sent = await this.rebases.send({
       backlogId: backlog.id as number,
       task: task.slug,
       run: epic,
@@ -145,13 +159,14 @@ export class EpicMainMoves {
       payload: {},
       head: named.join(','),
     });
+    // Only a command that went to the epic changes the repositories it moved onto.
+    if (sent) task.repositories.forEach(noteChanged);
   }
 
   /** Sends the epic its main move once per head. */
   private async move(backlog: Backlog, task: BacklogTaskRecord, epic: RunEntity, heads: NewHead[]): Promise<void> {
     const named = heads.map(({ repository, head }) => `${repository}@${head}`);
-    heads.forEach(({ repository }) => noteChanged(repository));
-    await this.rebases.send({
+    const sent = await this.rebases.send({
       backlogId: backlog.id as number,
       task: task.slug,
       run: epic,
@@ -159,5 +174,6 @@ export class EpicMainMoves {
       payload: { main: heads.map(({ repository, head }) => `${repository} at ${head}`).join(', ') },
       head: named.join(','),
     });
+    if (sent) heads.forEach(({ repository }) => noteChanged(repository));
   }
 }

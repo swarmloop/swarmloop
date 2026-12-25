@@ -6,8 +6,12 @@ import { writeRunState } from '../history/run-state';
 import { LiveHub } from '../live/live.hub';
 import type { TestApp } from './test-app';
 
-/** How a stored task stands: its run is working, planned and not started, merged, skipped, or skipped before it started. */
-export type StoredKind = 'open' | 'planned' | 'merged' | 'skipped' | 'skipped-unstarted';
+/**
+ * How a stored task stands: its run is working, an epic that works, planned and not started, done and waiting on its
+ * merge with no merge request, held on the main wait, merged, skipped, or skipped before it started.
+ */
+export type StoredKind =
+  'open' | 'epic' | 'planned' | 'merge-wait' | 'main-wait' | 'merged' | 'skipped' | 'skipped-unstarted';
 
 /** A task stored as its run's row. */
 export interface StoredTask {
@@ -35,11 +39,27 @@ export async function insertTask(app: TestApp, task: StoredTask): Promise<void> 
     prompt: `Do ${slug}`,
     projects: renderProjects(['demo']),
     files: JSON.stringify([`src/${slug}.ts`]),
-    taskStatus: kind === 'merged' ? 'merged' : kind === 'open' || kind === 'planned' ? null : 'skipped',
+    taskStatus: ['merged', 'skipped', 'skipped-unstarted'].includes(kind)
+      ? kind === 'merged'
+        ? 'merged'
+        : 'skipped'
+      : null,
     merged: kind === 'merged' ? JSON.stringify({ demo: 'abc' }) : '{}',
   });
   if (kind === 'open') writeRunState(run, { status: 'running', currentStep: 'implement' });
   if (kind === 'planned') writeRunState(run, { status: 'waiting', reason: plannedReason('waiting for the backlog') });
+  if (kind === 'epic') {
+    writeRunState(run, { status: 'running', currentStep: 'implement' });
+    run.epicAt = MERGED_AT;
+  }
+  if (kind === 'main-wait') {
+    writeRunState(run, {
+      status: 'waiting',
+      currentStep: 'implement',
+      reason: { code: REASON.waitsForMain, message: 'waits for a green main of demo' },
+    });
+  }
+  if (kind === 'merge-wait') writeRunState(run, { status: 'done', currentStep: 'done', doneAt: MERGED_AT });
   if (kind === 'merged') writeRunState(run, { status: 'done', currentStep: 'done', doneAt: MERGED_AT, merge: SHIPPED });
   if (kind === 'skipped')
     writeRunState(run, { status: 'done', reason: { code: REASON.skipped, message: SKIPPED_NOTE } });

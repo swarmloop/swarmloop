@@ -429,7 +429,7 @@ describe('planner scenarios: scripted turn results', () => {
 
       expect((await harness.tasks(backlogId))[0].status).toBe('skipped');
       expect(storedState((await harness.runs.findRun('going-1')) as RunEntity).state).not.toBe('skipped');
-      await harness.taskRun.endSkipped(await PassState.read(harness.backlogs));
+      await harness.taskRun.endSkipped(await PassState.read({ backlogs: harness.backlogs, documents }));
 
       expect(harness.stops).toEqual([`stop going-1 by ${BACKLOG_PLANNER_ACTOR}`]);
       const ended = (await harness.runs.findRun('going-1')) as RunEntity;

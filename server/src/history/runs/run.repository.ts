@@ -45,6 +45,16 @@ async function backlogOpen(manager: EntityManager, run: RunEntity): Promise<bool
   return !backlog?.paused;
 }
 
+/**
+ * Whether a backlog's run may be taken now: its backlog is not paused and its task was not skipped or merged since the
+ * start read it, and the run has not ended. A run with no backlog may.
+ */
+async function startable(manager: EntityManager, run: RunEntity): Promise<boolean> {
+  if (run.backlogId === null) return true;
+  const settledTask = run.taskStatus === 'skipped' || run.taskStatus === 'merged';
+  return !settledTask && run.status !== 'done' && (await backlogOpen(manager, run));
+}
+
 @Injectable()
 export class RunRepository extends RunReads {
   private readonly changes = new KeyedQueue({ owner: 'RunRepository.changes' });
@@ -100,12 +110,12 @@ export class RunRepository extends RunReads {
   }
 
   /**
-   * `change` for a run of a backlog: the same write, except that a paused backlog changes nothing. The paused flag is
-   * read in the transaction that reads the run, so a pause that lands before the write is always seen, and one that
-   * lands later waits for it. Returns null, with nothing written, when the backlog is paused.
+   * `change` for a run of a backlog: the same write, except that a paused backlog, a skipped or merged task and an
+   * ended run change nothing. These are read in the transaction that reads the run, so a pause or a skip that lands
+   * before the write is always seen, and one that lands later waits for it. Returns null, with nothing written, then.
    */
   changeUnlessBacklogPaused(key: string, apply: (run: RunEntity) => void): Promise<RunEntity | null> {
-    return this.changes.run(key, () => this.write(key, apply, false, backlogOpen));
+    return this.changes.run(key, () => this.write(key, apply, false, startable));
   }
 
   /**

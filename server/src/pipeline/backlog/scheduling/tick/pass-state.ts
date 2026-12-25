@@ -1,6 +1,7 @@
 import { ENVIRONMENT_BUILD } from '../../../../contract/states/environment-build';
 import { SUBTASKS_KIND, settled } from '../../../../contract/steps/subtask';
 import type { BacklogRepository } from '../../../../history/backlog/backlog.repository';
+import type { DocumentRepository } from '../../../../history/documents/document.repository';
 import type { PassScope } from '../../../../history/backlog/rows/task-reads';
 import type { BacklogRecord, BacklogTaskRecord, MilestoneRecord } from '../../../../history/backlog/writers';
 import type { RunEntity } from '../../../../history/entities';
@@ -8,8 +9,24 @@ import { MERGE_REQUEST } from '../../../../history/documents/merge-request-block
 import { ARTIFACTS } from '../../../../steps/contract/artifacts';
 import { PassRuns, type PassRun } from './pass-runs';
 
+/** What a pass reads: the backlogs, with their runs, and the documents. */
+export interface PassRepositories {
+  backlogs: BacklogRepository;
+  documents: DocumentRepository;
+}
+
 /** The kinds of document the sub-passes of a pass look at, for the runs of the tasks the pass looks at and their parts. */
-const BODY_KINDS = [MERGE_REQUEST, ARTIFACTS.pipelineRef.kind, ENVIRONMENT_BUILD, SUBTASKS_KIND];
+/** The documents a run's open questions are read from; a run with none of them, outside research and plan, holds none. */
+const QUESTION_KINDS = ['questions', 'subtask_questions', 'review_questions', 'pending'];
+
+const BODY_KINDS = [
+  ...QUESTION_KINDS,
+  MERGE_REQUEST,
+  ARTIFACTS.pipelineRef.kind,
+  ARTIFACTS.delivery.kind,
+  ENVIRONMENT_BUILD,
+  SUBTASKS_KIND,
+];
 
 /** One backlog as a pass reads it. */
 interface BacklogView {
@@ -40,8 +57,10 @@ async function readViews(backlogs: BacklogRepository, scope: PassScope): Promise
   if (found.length === 0) return views;
   const { tasks, rows } = await backlogs.passTasks(scope);
   const keys = tasks.flatMap((task) => (looksAtRun(task) ? [task.runKey as string] : []));
-  const top = await backlogs.passRuns(keys, scope);
-  const parts = await backlogs.passParts(top.map((run) => run.id));
+  const read = await backlogs.passRuns(keys, scope);
+  const wanted = new Set(keys);
+  const top = read.filter((run) => wanted.has(run.key));
+  const parts = read.filter((run) => !wanted.has(run.key));
   const milestones = await backlogs.milestonesIn(scope);
   for (const backlog of found) {
     const id = backlog.id as number;
@@ -60,11 +79,11 @@ async function readViews(backlogs: BacklogRepository, scope: PassScope): Promise
 }
 
 /** The latest documents of the kinds the pass looks at, for every run the views read, in one statement. */
-async function readBodies(backlogs: BacklogRepository, views: Iterable<BacklogView>): Promise<Bodies> {
-  const ids = new Set<number>();
+async function readBodies(documents: DocumentRepository, views: Iterable<BacklogView>): Promise<Bodies> {
+  const keys = new Map<number, string>();
   for (const { tasks, runs } of views) {
     const collect = (run: PassRun): void => {
-      ids.add(run.id);
+      keys.set(run.id, run.key);
       runs.partsOf(run).forEach(collect);
     };
     for (const task of tasks) {
@@ -73,7 +92,8 @@ async function readBodies(backlogs: BacklogRepository, views: Iterable<BacklogVi
     }
   }
   const bodies = new Map<string, Map<string, string>>();
-  for (const { key, kind, body } of await backlogs.passDocuments([...ids], BODY_KINDS)) {
+  for (const { runId, kind, body } of await documents.latestDocuments([...keys.keys()], BODY_KINDS)) {
+    const key = keys.get(runId) as string;
     bodies.set(key, (bodies.get(key) ?? new Map<string, string>()).set(kind, body));
   }
   return bodies;
@@ -94,9 +114,9 @@ export class PassState {
   ) {}
 
   /** Reads the backlogs in scope; the documents are read with all backlogs only. */
-  static async read(backlogs: BacklogRepository, scope: PassScope = 'all'): Promise<PassState> {
-    const views = await readViews(backlogs, scope);
-    const bodies = scope === 'all' ? await readBodies(backlogs, views.values()) : new Map();
+  static async read(repositories: PassRepositories, scope: PassScope = 'all'): Promise<PassState> {
+    const views = await readViews(repositories.backlogs, scope);
+    const bodies = scope === 'all' ? await readBodies(repositories.documents, views.values()) : new Map();
     return new PassState(views, bodies);
   }
 
@@ -130,6 +150,15 @@ export class PassState {
     return this.bodies.get(runKey)?.get(kind) ?? null;
   }
 
+  /**
+   * Whether a run may hold an open question: it is at a step whose questions come from its results, or a document of
+   * the kinds that hold questions exists. A run that cannot is spared the read of its documents.
+   */
+  mayHold(run: Pick<PassRun, 'key' | 'currentStep'>): boolean {
+    if (run.currentStep === 'research' || run.currentStep === 'plan') return true;
+    return QUESTION_KINDS.some((kind) => this.bodyOf(run.key, kind) !== null);
+  }
+
   /** Puts a record a sub-pass saved in place of the one read, so the sub-passes after it see it. */
   saved(record: BacklogTaskRecord): void {
     const view = this.viewOf(record.backlogId);
@@ -145,10 +174,10 @@ export class PassState {
    * The state with the backlogs a sub-pass changed read again, and the documents kept. It reads the changed backlogs
    * only, and nothing when none changed.
    */
-  async reread(backlogs: BacklogRepository): Promise<PassState> {
+  async reread(repositories: PassRepositories): Promise<PassState> {
     if (this.changedIds.size === 0) return this;
     const fresh = await readViews(
-      backlogs,
+      repositories.backlogs,
       [...this.changedIds].sort((a, b) => a - b),
     );
     const views = new Map([...this.views].filter(([id]) => !this.changedIds.has(id)));
