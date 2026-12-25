@@ -9,6 +9,7 @@ import type { BacklogChange, LiveChange } from '../../live/change';
 import type { RangeRunFigures } from '../../history/kept-figures/units/unit-reads';
 import { AllTimeFactsService } from './all-time-facts';
 import { OverviewService } from './overview.service';
+import { HeldRange } from './held-range';
 import { figureKeysOf, mergeChanged } from './shown-changes';
 import { BacklogFacts } from './scopes/backlog-facts';
 import { movesUnits } from './scopes/fact-changes';
@@ -51,9 +52,7 @@ export class LivePush implements OnModuleDestroy {
    * What the database counted over the runs of each query's range, by query and range start: read again only when a run
    * that counts ended, moved or went, never for an estimate or the spend of a running run.
    */
-  private counted = new Map<string, RangeRunFigures>();
-  /** How many changes moved the counted runs: an answer that began before one keeps what it counted to itself. */
-  private moves = 0;
+  private readonly counted = new HeldRange<RangeRunFigures>(movesUnits);
 
   constructor(
     private readonly overview: OverviewService,
@@ -88,10 +87,7 @@ export class LivePush implements OnModuleDestroy {
     if (figureKeysOf(changes).length === 0 && !mergeChanged(changes) && backlogChanges.length === 0) {
       return;
     }
-    if (movesUnits(changes, backlogChanges)) {
-      this.moves += 1;
-      this.counted.clear();
-    }
+    this.counted.observe(changes, backlogChanges);
     await this.answerAll();
   }
 
@@ -126,10 +122,8 @@ export class LivePush implements OnModuleDestroy {
     }
     const facts = await this.backlogs.held();
     const allTime = await this.allTime.of();
-    const used = new Set<string>();
     for (const [first, ...rest] of groups.values()) {
       const { range, tz } = first.query;
-      used.add(this.countedKey(first.query));
       const figures = await this.overview.figuresOf(
         range,
         tz,
@@ -143,9 +137,7 @@ export class LivePush implements OnModuleDestroy {
         this.send(watching, answer);
       }
     }
-    for (const key of this.counted.keys()) {
-      if (!used.has(key)) this.counted.delete(key);
-    }
+    this.counted.endPass();
   }
 
   private countedKey(query: OverviewQuery): string {
@@ -159,13 +151,7 @@ export class LivePush implements OnModuleDestroy {
   private async countedFor(query: OverviewQuery): Promise<RangeRunFigures | undefined> {
     const since = this.overview.sinceOf(query.range, query.tz);
     if (since === null) return undefined;
-    const key = this.countedKey(query);
-    const held = this.counted.get(key);
-    if (held) return held;
-    const moves = this.moves;
-    const units = await this.overview.unitsSince(since);
-    if (moves === this.moves) this.counted.set(key, units);
-    return units;
+    return this.counted.of(this.countedKey(query), () => this.overview.unitsSince(since));
   }
 
   private send(watching: Watching, answer: OverviewView): void {

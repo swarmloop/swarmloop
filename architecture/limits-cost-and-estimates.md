@@ -50,7 +50,12 @@ Runs done before are filled in at start, in small batches with a pause between t
 Done lately, the backlog page and the estimate read the stored figures for a done run's merge request links, elapsed time, steps and waits; the run list does not read them.
 The estimate's table reads the newest finished runs of each kind once, at the first read, and then moves by each change of a done run the wait log sees: it takes the run into its kind's window, or out when it no longer counts, and never reads the database again.
 The step numbers are worked out again only when a run enters or leaves a window, and then the keeper works out the estimate of every run it follows again.
-The statistics read only kept numbers, through `FigureReads`: the quarter rows of their range, the runs' own rows (one row per run, for the runs, their medians and their lists) and the server stall rows.
+The statistics read only kept numbers, through `FigureReads`: the quarter rows of their range, the runs' own rows (one row per run, for the runs table and its lists) and the server stall rows.
+Their medians are not worked out from those rows: `StatsRepository.mediansOf` reads them from one database statement over the runs created in the range, found by the index of the top-level runs by their creation time, and returns one row for the range, one for each local day and one for each kind of unit.
+That statement builds on the one definition of a median in SQL (`exactMedianSql` in `unit-sql.ts`) and on the SQL forms of a planned, a merged and a skipped run.
+A watched Stats answer and the Overview hold what the database counted for a range in one `HeldRange`, and a live change drops it when a run that counts ended, moved or was taken back.
+For Stats a run counts as ended when its end time is written, because a run finishes with status done and no done time, and when a visit ends or a spend is written for a run its views show as done, because a visit end adds the active time and the returns of the run.
+The spend, the estimate or the state of a running run reads no median again.
 `FigureReads` holds each ended local day of a viewer's offset as its quarter rows summed by split: a copy of `figure_quarters` for each database connection.
 It reads the database only for today and the days it does not hold.
 The commit of any transaction that adds to a quarter drops every held day with that quarter in it, in every offset held, and not before.
