@@ -68,10 +68,11 @@ export interface BacklogMilestoneView {
 /** The milestone word a backlog read takes: a milestone's number, the tasks with no milestone (`items`) or every task (`all`). */
 export type BacklogShown = number | 'items' | 'all';
 
-/** A task that closed a requirement, by slug and title. */
+/** A task that closed a requirement, by slug and title, with the key of its run, where its kept reports are. */
 interface BacklogClosingTask {
   slug: string;
   title: string;
+  key: string;
 }
 
 interface BacklogRequirementView {

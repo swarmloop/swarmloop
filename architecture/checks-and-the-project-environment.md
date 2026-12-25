@@ -7,7 +7,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
 `.swarmloop.json` gives:
 - the image (a base image or a Dockerfile);
 - the setup command;
-- the checks, each with an optional name and the paths it covers, and `browser` and `artifacts` when it is a browser check;
+- the checks, each with an optional name and the paths it covers, and `browser` when it is a browser check, and `artifacts` when it leaves files;
 - `docs`, optional: git pathspecs of the documentation files;
 - the cache folders;
 - the network mode (`setup` keeps the agent off the registries);
@@ -80,8 +80,13 @@ It needs no browser of its own and no network but its own:
 - it runs on a check network of its own (`sandbox-and-network.md`), with the app that `screens` serves on that network (serve command, fixture data, sign-in), so two browser checks at once have two networks, two apps and two browser contexts;
 - it gets a browser context of its own on the one renderer (`RendererClient.openCheckBrowser`), isolated from every other check and capture, under a lease of the app's address and the `screens.hosts` that pass `PROJECT_HOSTS_ALLOW`;
 - its command gets `SWARMLOOP_CDP_URL`, the endpoint of that context through the CDP door of the egress proxy (`sandbox-and-network.md`), where each connection to it sees only its own pages of the context, and `SWARMLOOP_APP_URL`, the served app's base URL. swarmloop knows no test framework: the project's own one attaches to the browser over CDP;
-- when the command ends, its `artifacts` folder (`test-results/` by default, a path inside the repository like any check path) is moved into the run, whatever the result: images, videos and traces become files of the run, listed with it and shown under the check on the run page; any other file in the folder is counted and not kept.
-  Browser checks of one repository that name the same folder take turns, each waiting for its turn before it takes a check place, so a check that waits holds no place and never keeps or removes the files of another;
+- when the command ends, its `artifacts` folder (`test-results/` by default, a path inside the repository like any check path) is moved into the run, whatever the result.
+  Every check that names `artifacts` keeps its folder this way, and a browser check keeps the default folder when it names none; a check that names none and is not a browser check keeps nothing.
+  The kept kinds are images, videos and traces, HTML pages (`.html`, `.htm`), JSON (`.json`) and text (`.txt`, `.md`, `.log`, `.csv`).
+  They become files of the run, listed with it and shown under the check on the run page; any other file in the folder is counted and not kept, and a folder that leads out of the worktree keeps nothing.
+  A kept folder with an `index.html` at its root is a report: the run page names it under its check, opens it in an isolated frame and offers the folder as one archive (`what-a-person-sees.md`).
+  The core knows nothing of what a report says.
+  Checks of one repository that name the same folder take turns, each waiting for its turn before it takes a check place, so a check that waits holds no place and never keeps or removes the files of another;
 - a failing browser check returns to implement like any check, with its log followed by the list of its kept files, at the paths where implement finds them; a failed build, serve or sign-in is a failed check with its log;
 - the implement step does not run it again after a fix: the checks step, which alone gives it the renderer and the app, judges it;
 - is never a failure when the renderer cannot be reached, or goes away while the command runs: that is the renderer wait above, ended after every check has ended, and the checks step goes on waiting with its next try.

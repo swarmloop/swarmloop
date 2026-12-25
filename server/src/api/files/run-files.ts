@@ -5,7 +5,7 @@ import { AppConfig } from '../../config/env/env';
 import type { AttachmentRef } from '../../contract/documents/attachments';
 import { fileRoute, type RunFilesView, type RunImageView } from '../../contract/documents/run-files';
 import { AttachmentStore } from '../../history/files/attachment-store';
-import { listRunCheckFiles } from '../../history/files/run-check-files';
+import { listRunCheckFiles, reportsOf } from '../../history/files/run-check-files';
 import { listRunImages } from '../../history/files/run-image-list';
 import { attachmentsDir } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
@@ -52,10 +52,12 @@ export class RunFiles {
         .filter((ref) => fileKind(ref.name).type.startsWith('image/'))
         .map((ref) => this.attachedPicture(key, ref)),
     );
+    const checkFiles = await listRunCheckFiles(this.config, key);
     return {
       images: [...(await listRunImages(this.config, key)), ...attachedPictures],
       attachments: attached,
-      checkFiles: await listRunCheckFiles(this.config, key),
+      checkFiles,
+      reports: reportsOf(key, checkFiles),
     };
   }
 

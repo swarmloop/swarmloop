@@ -39,6 +39,13 @@ Its screens:
   the page read carries no conversation and, of the brief, only whether the run is planned: the Planner tab reads the conversation and the Brief & plan tab reads the brief, the plan and, for an epic, the decisions;
   there is no history of visits, documents and logs: each part of it is in the step it belongs to;
   the reference images, the pictures the plan drew and each round's screenshots as thumbnails next to the step that made them, and the run's attachments, each opening full size;
+  a check's kept files sit under the check: screenshots as thumbnails, videos in a player and traces as downloads, and the pages, data and text of a check with no report as links that open in a tab;
+  a kept folder with an `index.html` at its root is a report, and a line `Report` names it first under its check, with `Open report` and `Download archive`;
+  `Open report` opens the report page, `/runs/<key>/reports` for the newest report and `/runs/<key>/reports/<attempt>/<repo>/<index>` for one, which reads the run's own live files;
+  the report page has the way back to the run, the heading `Report`, the check's command, attempt and repository, `Download archive`, `Open alone` and the report in a frame that fills the rest of the page;
+  the page has no layout of its own for the report: it shows the report as its project made it, and a run with no report says `No report yet` and offers the run;
+  the frame is sandboxed without `allow-same-origin`, so the report's script runs in an origin of its own and reaches neither the dashboard, its login nor its API, and the page lets the frame show only the dashboard's own files;
+  `Open alone` opens the report in a tab of its own, where the browser prints it by the report's own print style, and swarmloop makes no PDF;
 - **Live messages of every page:** one rule holds for every page.
   A page reads over HTTP only when it opens, when a person opens a folded part (that part's own read), and after a reconnect.
   The socket keeps what a read gave current only with parts of that read's own answer: a `ViewPart` or `ListPart` of the same type, made by `live-parts.ts`.
@@ -93,6 +100,7 @@ Its screens:
   the page reads only the tasks of the milestone it shows, by the milestone word of its read (a number, `items` or `all`), each row with the slug it waits for, and the backlog's task count, which opens the Planner on the first visit of a backlog with no tasks;
   the task editor reads the task's files and the names of the other tasks when it opens, and a task outside the shown milestone is read through the task's own read;
   the Tasks tab holds the three sections Running, Up next (three shown, in order, put in order by dragging with mouse, touch or keyboard, with Run now or `waits for <slug>`) and Merged (five shown, latest first), every task, epic and subtask row opening its run, then the folded Requirements and the folded milestones' order, where queued and proposed milestones are put in order by dragging;
+  the Requirements heading carries one `newest report` link, to the newest report of the last task that closed a listed requirement, and none while no task closed one;
   the list on the left holds the backlog's milestones newest first, by number whatever their status, each with its status icon, and its `+ New` opens the Planner;
   picking a milestone in the list opens it without scrolling the list or the page, and the Planner chat's message box takes no focus on its own;
 - **Planner panel:** the backlog's chat and events, opened from the `Planner` button in the header on every screen as a drawer over the page, on one conversation; the chat's own read carries the backlog's latest events and the names of the tasks they and the messages name, so the panel never reads the task list, and a planner message sent live carries the names of the tasks it offers or proposes; a task's or a run's page adds that task to the message as a chip; the chat shows a turn at work and where each of the person's messages stands, and each decision as a small grey `planner decided:` line among the messages;
@@ -117,8 +125,14 @@ Below 900 px these screens use the layout of the shell: the board shows a task a
 **Files.**
 One route serves every picture and attachment: `GET /files/<owner>/<folder>/<name>`, behind the same login as every route, from the owner's `attachments` or `images` folder in its folder `data/runs/<owner>/`, beside its agent state, and nothing outside that folder.
 A run's owner is its own key, and a backlog task's is its own file owner.
-Raster images are shown in the page; every other file is a download.
+Raster images are shown in the page, and so are the HTML, JSON and text files a check kept in the run's `images` folder; every other file, and every attachment that is not a raster image, is a download.
+Every file the route sends carries a content security policy that sandboxes it to an origin of its own and lets it load only its own files and data, so a report opened outside the page's frame is isolated too.
 The run view carries the run's pictures and attachments, and the route `GET /runs/<key>/files` stays.
+It also carries the kept folders that are reports, the newest attempt first.
+A report's files load without the session, because the frame's origin of its own sends no session cookie.
+The route lets in a signed-in person, and the files of a check folder that person opened as a report: a signed-in request for a check folder's root `index.html` sets the `swarmloop_report` cookie (HttpOnly, Secure, SameSite=None, 12 hours), and that pass covers the files of that folder and no other file or route.
+A browser accepts that cookie on https and on localhost, so on a plain-http address that is neither the report page loads and its own pictures do not.
+`GET /runs/<key>/check-files/<attempt>/<repo>/<index>/archive`, behind the login, sends a kept check folder as one zip of every file it holds.
 The files of a message in the plan and backlog chats open through the same route, and the merge request links the run's pictures in a short Screens section.
 A run's files stay until retention removes its run folder, a merge freeing only its agent state, and a task's files stay as long as the task.
 
