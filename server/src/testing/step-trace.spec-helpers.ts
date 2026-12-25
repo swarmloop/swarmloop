@@ -1,4 +1,3 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { DataSource } from 'typeorm';
@@ -14,6 +13,8 @@ import {
   StepEventEntity,
   StepStatEntity,
 } from '../history/entities';
+
+import { expectJsonFile } from './golden-file.spec-helpers';
 
 export const GOLDEN_DIR = join(__dirname, 'golden');
 
@@ -219,14 +220,5 @@ function sorted(node: unknown): unknown {
 /** Compares a trace with `golden/<name>.json`. `UPDATE_GOLDEN=1` writes it, except when `CI` is set. The comparison ignores layout, so a prettier pass over the goldens is safe. */
 export function expectGolden(name: string, trace: unknown, dir: string = GOLDEN_DIR): void {
   const file = join(dir, `${name}.json`);
-  const actual = `${JSON.stringify(sorted(normalizeTrace(trace)), null, 2)}\n`;
-  if (process.env.UPDATE_GOLDEN === '1' && !process.env.CI) {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(file, actual);
-    return;
-  }
-  if (!existsSync(file)) {
-    throw new Error(`golden file ${file} is missing; run the spec with UPDATE_GOLDEN=1 outside CI`);
-  }
-  expect(JSON.parse(actual)).toEqual(JSON.parse(readFileSync(file, 'utf8')));
+  expectJsonFile(file, `${JSON.stringify(sorted(normalizeTrace(trace)), null, 2)}\n`);
 }

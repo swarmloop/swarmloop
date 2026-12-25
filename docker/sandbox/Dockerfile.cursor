@@ -8,32 +8,38 @@ RUN apt-get update \
   && mkdir -p /work \
   && chown sandbox:sandbox /work
 
-# The installer takes no version, so the versioned archive is downloaded directly. The launcher looks for node beside itself.
+# The version is read from the installer, which ADD downloads on every build: a new release changes the installer and
+# rebuilds the install, and nothing else. The versioned archive is then downloaded directly. The launcher looks for node beside itself.
 # /home/sandbox is a tmpfs at run time, so the install has to live outside it.
 # Everything the CLI needs lives under /opt/swarmloop, so swarmloop can mount it into a project image.
-ARG CURSOR_VERSION=2025.11.25-d5b3271
+# A CURSOR_VERSION build arg holds the CLI at a version.
+ARG CURSOR_VERSION=
+ADD https://cursor.com/install /tmp/cursor-install.sh
 RUN set -eu \
+  && version="${CURSOR_VERSION:-$(grep -o 'downloads.cursor.com/lab/[^/]*/' /tmp/cursor-install.sh | head -n 1 | cut -d / -f 3)}" \
+  && if [ -z "$version" ]; then echo 'Cursor CLI: no version could be read from the install script' >&2; exit 1; fi \
+  && printf '%s' "$version" > /tmp/cli-version \
   && case "$(uname -m)" in \
     x86_64) arch=x64 ;; \
     aarch64|arm64) arch=arm64 ;; \
     *) echo "unsupported CPU: $(uname -m)" >&2; exit 1 ;; \
   esac \
   && mkdir -p /opt/swarmloop/cursor-agent /opt/swarmloop/bin \
-  && curl -fsSL "https://downloads.cursor.com/lab/${CURSOR_VERSION}/linux/${arch}/agent-cli-package.tar.gz" \
+  && curl -fsSL "https://downloads.cursor.com/lab/${version}/linux/${arch}/agent-cli-package.tar.gz" \
     | tar -xz --strip-components=1 -C /opt/swarmloop/cursor-agent \
   && ln -sfn /opt/swarmloop/cursor-agent/cursor-agent /opt/swarmloop/bin/agent \
   && mkdir -p /opt/swarmloop/certs \
   && cp /etc/ssl/certs/ca-certificates.crt /opt/swarmloop/certs/ca-certificates.crt \
   && chmod -R a+rX /opt/swarmloop \
   && ln -sfn /opt/swarmloop/bin/agent /usr/local/bin/agent
-# The build fails when the installed CLI is not the pinned version.
-RUN /opt/swarmloop/bin/agent --version | grep -qF "$CURSOR_VERSION"
+# The build fails when the installed CLI is not the version read or held.
+RUN /opt/swarmloop/bin/agent --version | grep -qF "$(cat /tmp/cli-version)" || { echo "Cursor CLI: --version does not show $(cat /tmp/cli-version)" >&2; exit 1; } \
+  && rm -f /tmp/cursor-install.sh /tmp/cli-version
 ARG SOURCE_URL=unknown
 ARG REVISION=unknown
 ARG VERSION=dev
 LABEL org.opencontainers.image.source=$SOURCE_URL \
       org.opencontainers.image.revision=$REVISION \
-      org.opencontainers.image.version=$VERSION \
-      io.swarmloop.cli-version=$CURSOR_VERSION
+      org.opencontainers.image.version=$VERSION
 USER sandbox
 WORKDIR /work
