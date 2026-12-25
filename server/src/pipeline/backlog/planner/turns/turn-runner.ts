@@ -5,6 +5,7 @@ import type { AgentRunResult } from '../../../../agent/run/runner';
 import { RunStop } from '../../../../agent/run/stop';
 import { StepStopped } from '../../../../agent/run/step-stopped';
 import { backlogPlanAgents, type Agent } from '../../../../config/agents/agents';
+import { StoredModels } from '../../../../agent/models/stored-models';
 import { AppConfig } from '../../../../config/env/env';
 import type { StartBy } from '../../../../core/errors/pipeline-result';
 import { LiveHub } from '../../../../live/live.hub';
@@ -115,6 +116,7 @@ export class BacklogTurnRunner {
     private readonly calls: AgentCallRepository,
     private readonly ties: TurnTies,
     private readonly takes: TurnTakes,
+    private readonly models: StoredModels,
     @Optional() private readonly live?: LiveHub,
   ) {}
 
@@ -136,6 +138,7 @@ export class BacklogTurnRunner {
           root: root(this.config),
           steps: this.door.agentSteps,
           share: env.BACKLOG_CHAT_CONTEXT_SHARE,
+          models: this.models,
           calls: this.calls,
         },
         backlog.id as number,

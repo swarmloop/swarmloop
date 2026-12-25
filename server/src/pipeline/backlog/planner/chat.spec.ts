@@ -1,6 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { memoryStoredModels, seedContexts } from '../../../agent/models/stored-models.spec-helpers';
+import { FakeClock } from '../../../core/fake-clock.spec-helpers';
 import type { Agent } from '../../../config/agents/agents';
 import { sessionSlot } from '../../../agent/run/session';
 import { sessionHome } from '../../../history/accounts/session-group';
@@ -22,6 +24,13 @@ const lastOf = (over: Partial<Last> = {}): Last => ({
   ...over,
 });
 
+/** A store of context windows as a refresh stores them. */
+function contextsOf(contexts: Record<string, number>) {
+  const { stored, rows } = memoryStoredModels(new FakeClock());
+  seedContexts(rows, 'claude', contexts);
+  return stored;
+}
+
 describe('plannerChatFor', () => {
   let root: string;
   let steps: AgentStepRepository;
@@ -41,8 +50,12 @@ describe('plannerChatFor', () => {
       killReason: null,
     });
   }
-  const ask = (last: Last | null, agent: Agent = AGENT, share = 0.5) =>
-    plannerChatFor({ root, steps, share, calls: { lastCallOfChat: async () => last as never } }, 7, agent);
+  const ask = (
+    last: Last | null,
+    agent: Agent = AGENT,
+    share = 0.5,
+    models = contextsOf({ 'claude-opus-5-5': 1_000_000 }),
+  ) => plannerChatFor({ root, steps, share, models, calls: { lastCallOfChat: async () => last as never } }, 7, agent);
 
   it('resumes the stored chat of the backlog that the same agent last used and that is under its share', async () => {
     await storeChat();
@@ -80,5 +93,14 @@ describe('plannerChatFor', () => {
     const agent: Agent = { runtime: 'codex', model: 'unknown-model' };
     const last = lastOf({ runtime: 'codex', model: 'unknown-model', effort: null });
     expect((await ask(last, agent)).reason).toBe('chat past its size limit');
+  });
+
+  it('keeps its chat on a model whose context window the refresh stored, and renews it when none is stored', async () => {
+    await storeChat();
+    const agent: Agent = { runtime: 'claude', model: 'claude-opus-5-6', effort: 'high' };
+    const last = lastOf({ model: 'claude-opus-5-6', lastPromptTokens: 499_999 });
+    const stored = contextsOf({ 'claude-opus-5-6': 1_000_000 });
+    expect(await ask(last, agent, 0.5, stored)).toEqual({ chatKey: KEY, resume: true, reason: null });
+    expect((await ask(last, agent, 0.5, contextsOf({}))).reason).toBe('chat past its size limit');
   });
 });

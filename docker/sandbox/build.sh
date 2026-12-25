@@ -1,6 +1,7 @@
 #!/bin/sh
-# Builds the agent images. Docker reuses cached layers, so a plain run does not fetch a newer CLI or newer
-# CA certificates. Use --fresh for that: it pulls the base image again and rebuilds every layer.
+# Builds the agent images. A plain run gets the newest CLI: each Dockerfile downloads its version document again
+# and rebuilds the install only when it changed. Use --fresh to also pull the base image and the CA certificates
+# again, which rebuilds every layer. A CLAUDE_VERSION, CODEX_VERSION or CURSOR_VERSION in the env holds that CLI at a version.
 # The next to last image is the egress proxy, the only way out of a sandbox; the last is the renderer.
 set -eu
 dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
@@ -10,7 +11,7 @@ case "${1:-}" in
   --fresh) fresh="--pull --no-cache" ;;
   *) echo "usage: $0 [--fresh]" >&2; exit 1 ;;
 esac
-# Image labels. A CLAUDE_VERSION, CODEX_VERSION or CURSOR_VERSION in the env overrides the Dockerfile default.
+# Image labels. A CLAUDE_VERSION, CODEX_VERSION or CURSOR_VERSION in the env holds that CLI at a version; empty means the newest.
 revision="${REVISION:-$(git -C "$dir" rev-parse HEAD 2>/dev/null || echo unknown)}"
 labels="--build-arg REVISION=$revision --build-arg VERSION=${VERSION:-dev} --build-arg SOURCE_URL=${SOURCE_URL:-unknown}"
 for runtime in cursor claude codex; do

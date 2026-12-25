@@ -7,10 +7,19 @@ RUN apt-get update \
   && mkdir -p /work \
   && chown sandbox:sandbox /work
 
-ARG CLAUDE_VERSION=2.1.319
+# The newest version is read from the npm latest document, which ADD downloads on every build: a new release changes
+# the document and rebuilds the install, and nothing else. A CLAUDE_VERSION build arg holds the CLI at a version.
+ARG CLAUDE_VERSION=
+ADD https://registry.npmjs.org/@anthropic-ai/claude-code/latest /tmp/cli-latest.json
+# A URL ADD is root-only (mode 600), so the version is written where the sandbox user reads it.
+RUN set -eu \
+  && version="${CLAUDE_VERSION:-$(grep -o '"version":"[^"]*"' /tmp/cli-latest.json | head -n 1 | cut -d '"' -f 4)}" \
+  && if [ -z "$version" ]; then echo 'Claude Code: no version could be read from the npm latest document' >&2; exit 1; fi \
+  && printf '%s' "$version" > /tmp/cli-version \
+  && chmod 644 /tmp/cli-version
 USER sandbox
 ENV HOME=/home/sandbox
-RUN curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_VERSION"
+RUN curl -fsSL https://claude.ai/install.sh | bash -s "$(cat /tmp/cli-version)"
 USER root
 # /home/sandbox is a tmpfs at run time, so the install has to live outside it. No system language runtime.
 # Everything the CLI needs lives under /opt/swarmloop, so swarmloop can mount it into a project image.
@@ -24,14 +33,14 @@ RUN set -eu \
   && cp /etc/ssl/certs/ca-certificates.crt /opt/swarmloop/certs/ca-certificates.crt \
   && chmod -R a+rX /opt/swarmloop \
   && ln -sfn /opt/swarmloop/bin/claude /usr/local/bin/claude
-# The build fails when the installed CLI is not the pinned version.
-RUN claude --version | grep -qF "$CLAUDE_VERSION"
+# The build fails when the installed CLI is not the version read or held.
+RUN claude --version | grep -qF "$(cat /tmp/cli-version)" || { echo "Claude Code: --version does not show $(cat /tmp/cli-version)" >&2; exit 1; } \
+  && rm -f /tmp/cli-latest.json /tmp/cli-version
 ARG SOURCE_URL=unknown
 ARG REVISION=unknown
 ARG VERSION=dev
 LABEL org.opencontainers.image.source=$SOURCE_URL \
       org.opencontainers.image.revision=$REVISION \
-      org.opencontainers.image.version=$VERSION \
-      io.swarmloop.cli-version=$CLAUDE_VERSION
+      org.opencontainers.image.version=$VERSION
 USER sandbox
 WORKDIR /work

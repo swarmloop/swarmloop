@@ -1,4 +1,3 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
 import type { PlanChatEntry } from '../contract/backlog/plan-chat';
@@ -30,6 +29,7 @@ import {
   SUBTASK,
   type Scenario,
 } from './live-pages-scenario.spec-helpers';
+import { expectJsonFile } from './golden-file.spec-helpers';
 import { RouteReads } from './route-reads.spec-helpers';
 import { shownBacklog } from './shown-backlog.spec-helpers';
 import { TZ } from './shown-views.spec-helpers';
@@ -84,16 +84,7 @@ function sorted(node: unknown): unknown {
 /** Compares an answer with `golden/routes/<name>.json`; `UPDATE_GOLDEN=1` writes it, except when `CI` is set. */
 export function expectRecorded(name: string, answer: unknown): void {
   const file = join(ROUTES_DIR, `${name}.json`);
-  const actual = `${JSON.stringify(sorted(normalizeRoute(answer)), null, 2)}\n`;
-  if (process.env.UPDATE_GOLDEN === '1' && !process.env.CI) {
-    mkdirSync(ROUTES_DIR, { recursive: true });
-    writeFileSync(file, actual);
-    return;
-  }
-  if (!existsSync(file)) {
-    throw new Error(`golden file ${file} is missing; run the spec with UPDATE_GOLDEN=1 outside CI`);
-  }
-  expect(JSON.parse(actual)).toEqual(JSON.parse(readFileSync(file, 'utf8')));
+  expectJsonFile(file, `${JSON.stringify(sorted(normalizeRoute(answer)), null, 2)}\n`);
 }
 
 /** When a visit ran; the recorded scenario's visits all ran at `AT`. */

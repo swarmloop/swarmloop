@@ -26,6 +26,10 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A run's checks also run it, on the renderer of the run, as swarmloop's own browser check.
 - **A release** tags a version, builds the images, runs a smoke test and publishes.
   The smoke test runs each architecture (amd64, arm64) on its own native runner, with no emulation.
+- **The agent CLIs** are the newest ones at each build.
+  CI and a release build the agent images with the newest Claude Code, Codex and Cursor CLI read at build, and a repository variable holds one back.
+  `docker/sandbox/cli-launches.json` records every launch the runtimes build, and `cli-launches.spec.ts` keeps it equal to them.
+  The CI docker job and the release smoke on each architecture run every launch in its image and fail on an argument the CLI does not know.
 
 **How a test settles.**
 
