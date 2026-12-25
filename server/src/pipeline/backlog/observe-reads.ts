@@ -1,0 +1,239 @@
+import type { PlanChatLog } from '../../contract/backlog/plan-chat';
+import { settled } from '../../contract/steps/subtask';
+import type { RunState, StateReason } from '../../contract/states/run-state';
+import { waitsOnMerge } from '../../contract/states/waits';
+import { etaPhase } from '../../contract/views/eta';
+import type { BacklogRepository } from '../../history/backlog/backlog.repository';
+import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import type {
+  BacklogRecord,
+  BacklogTaskRecord,
+  Facts,
+  MilestoneRecord,
+  RequirementRecord,
+} from '../../history/backlog/writers';
+import { MERGE_REQUEST } from '../../history/documents/merge-request-blocks';
+import { storedState } from '../../history/run-state';
+import type { VisitRepository } from '../../history/visits/visit.repository';
+import type { RepositoryHost } from '../../steps/shared/git-work/repository-host';
+import { stopEventOf } from '../planner/stops/stop-facts';
+import { readMains } from './main/readings';
+import { mayStart, type MainReading } from './scheduling/task-readiness';
+import { isStarted } from './scheduling/task-rules';
+import type { PassRun, PassRuns } from './scheduling/tick/pass-runs';
+import type { PassState } from './scheduling/tick/pass-state';
+
+/** An event the look at a backlog may record, by the key it is written under. */
+interface PendingEvent {
+  key: string;
+  facts: Facts;
+}
+
+/** Whether a run waits for someone to act on it: a person, or the planner that holds it (a failed run included). */
+function waitsForSomeone(state: RunState, reason: StateReason | null | undefined): boolean {
+  const phase = etaPhase(state, reason);
+  return phase === 'person' || phase === 'held';
+}
+
+/**
+ * What a started task's run asks the planner for: a run that waits for someone is told once per wait, and a run that
+ * waits on its merge with no merge request is told once. Null for a run that asks nothing.
+ */
+export function runEvent(
+  run: PassRun,
+  hasRequest: boolean,
+): { kind: 'needs-person' | 'no-request'; key: string } | null {
+  const { state, reason } = storedState(run);
+  if (waitsForSomeone(state, reason)) {
+    return { kind: 'needs-person', key: `needs-person:${run.key}:${stopEventOf(run)}` };
+  }
+  if (waitsOnMerge(state, reason) && !hasRequest) return { kind: 'no-request', key: `no-request:${run.key}` };
+  return null;
+}
+
+/**
+ * A person's message to the planner of a run and the planner's reply are one event, once per reply, so every level
+ * above learns what was said below. What was said to a subtask's planner and its reply is one event for the parent run.
+ */
+export function chatEvents(slug: string, runKey: string, log: PlanChatLog): PendingEvent[] {
+  const events: PendingEvent[] = [];
+  let said: string[] = [];
+  for (const entry of log.entries) {
+    const key = `run-chat:${runKey}:${entry.key}`;
+    if (entry.kind === 'info') {
+      events.push({ key, facts: { slug, runKey, message: entry.text, reply: entry.reply ?? '' } });
+      continue;
+    }
+    if (entry.kind !== undefined) continue;
+    if (entry.role === 'person') {
+      said.push(entry.text);
+      continue;
+    }
+    events.push({ key, facts: { slug, runKey, message: said.join('\n\n'), reply: entry.text } });
+    said = [];
+  }
+  return events;
+}
+
+/** The repositories of a backlog whose main one look reads: those of its unsettled tasks, none while it is paused. */
+function mainRepositories(backlog: BacklogRecord, open: BacklogTaskRecord[]): string[] {
+  const touched = new Set(open.flatMap((task) => task.repositories));
+  return backlog.paused ? [] : backlog.repositories.filter((repository) => touched.has(repository));
+}
+
+/** The key a red main is told under (once per head), and the key of the green after it, which only follows a red. */
+export function mainKeys(repository: string, reading: MainReading | undefined): { red?: string; green?: string } {
+  if (reading?.state === 'red') return { red: `main-red:${repository}:${reading.head ?? 'unknown'}` };
+  if (reading?.state === 'green' && reading.head) return { green: `main-green:${repository}:${reading.head}` };
+  return {};
+}
+
+/** The slugs of the tasks that may start, are not started and name no files, in order; the planner is asked to name them. */
+export function bareTasks(open: BacklogTaskRecord[], active: ReadonlySet<number>): string[] {
+  return open
+    .filter((task) => !isStarted(task) && task.files.length === 0 && mayStart(task, active))
+    .map((task) => task.slug)
+    .sort();
+}
+
+/** The key of the event that asks the planner to name the files of the tasks listed. */
+export function filesKey(bare: string[]): string {
+  return `tasks-need-files:${bare.join(',')}`;
+}
+
+/** One backlog as one look at it sees it, from the pass state. */
+export interface Look {
+  backlog: BacklogRecord;
+  records: BacklogTaskRecord[];
+  /** The tasks that are not settled. */
+  open: BacklogTaskRecord[];
+  /** The open tasks that have a run the pass read, with that run. */
+  started: { record: BacklogTaskRecord; run: PassRun }[];
+  runs: PassRuns;
+  milestones: MilestoneRecord[];
+  /** The ids of the active milestones. */
+  active: Set<number>;
+  /** The repositories whose main the look reads. */
+  repositories: string[];
+}
+
+function lookOf(state: PassState, backlog: BacklogRecord): Look {
+  const id = backlog.id as number;
+  const records = state.tasksOf(id);
+  const runs = state.runsOf(id);
+  const milestones = state.milestonesOf(id);
+  const open = records.filter((task) => !settled(task));
+  const started = open.flatMap((record) => {
+    const run = record.runKey === null ? undefined : runs.runOf(record.runKey);
+    return run ? [{ record, run }] : [];
+  });
+  const active = new Set(milestones.filter((found) => found.status === 'active').map((found) => found.id as number));
+  return { backlog, records, open, started, runs, milestones, active, repositories: mainRepositories(backlog, open) };
+}
+
+/** What one look reads besides the pass state. */
+interface ObserveSources {
+  backlogs: BacklogRepository;
+  chats: PlanChatStore;
+  visits: VisitRepository;
+  host: RepositoryHost;
+}
+
+const NO_CHAT: PlanChatLog = { entries: [], revisions: [] };
+
+/** The ids of the runs that wait, among the runs of the tasks and the parts below them. */
+function waitingIds(look: Look, state: PassState): number[] {
+  const ids: number[] = [];
+  const walk = (run: PassRun): void => {
+    if (run.status === 'waiting' && state.mayHold(run)) ids.push(run.id);
+    look.runs.partsOf(run).forEach(walk);
+  };
+  look.started.forEach(({ run }) => walk(run));
+  return ids;
+}
+
+/** The event keys one look may record, by backlog; a stored key makes the work for it unneeded. */
+function candidateKeys(
+  looks: Look[],
+  state: PassState,
+  mains: ReadonlyMap<string, MainReading>,
+  chats: ReadonlyMap<string, PlanChatLog>,
+  latest: ReadonlyMap<string, 'main-red' | 'main-green'>,
+): { backlogId: number; key: string }[] {
+  return looks.flatMap((look) => {
+    const backlogId = look.backlog.id as number;
+    const keys = look.started.flatMap(({ record, run }) => {
+      const asked = runEvent(run, Boolean(state.bodyOf(run.key, MERGE_REQUEST)));
+      const said = chatEvents(record.slug, run.key, chats.get(run.key) ?? NO_CHAT).map(({ key }) => key);
+      return asked ? [asked.key, ...said] : said;
+    });
+    for (const repository of look.repositories) {
+      const { red, green } = mainKeys(repository, mains.get(repository));
+      if (red) keys.push(red);
+      if (green && latest.get(`${backlogId}\n${repository}`) === 'main-red') keys.push(green);
+    }
+    const bare = bareTasks(look.open, look.active);
+    if (bare.length > 0) keys.push(filesKey(bare));
+    return keys.map((key) => ({ backlogId, key }));
+  });
+}
+
+/**
+ * What one look at every backlog reads once, for all backlogs together: the mains, the plan chats of the open task
+ * runs, the requirements, the latest visits of the runs that wait, the newest main events and which of the event keys
+ * the look may record are stored already.
+ */
+export class ObserveReads {
+  private constructor(
+    readonly looks: Look[],
+    private readonly chats: ReadonlyMap<string, PlanChatLog>,
+    private readonly requirements: ReadonlyMap<number, RequirementRecord[]>,
+    private readonly visits: ReadonlyMap<number, number>,
+    private readonly latest: ReadonlyMap<string, 'main-red' | 'main-green'>,
+    private readonly known: ReadonlyMap<number, ReadonlySet<string>>,
+  ) {}
+
+  static async read(sources: ObserveSources, state: PassState, mains: Map<string, MainReading>): Promise<ObserveReads> {
+    const looks = state.backlogs().map((backlog) => lookOf(state, backlog));
+    for (const { backlog, repositories } of looks) {
+      await readMains(sources.host, repositories, backlog.owner, mains);
+    }
+    const chats = await sources.chats.readMany(looks.flatMap((look) => look.started.map(({ run }) => run)));
+    const requirements = await sources.backlogs.requirementsOf(looks.map(({ backlog }) => backlog.id as number));
+    const visits = await sources.visits.latestVisits(looks.flatMap((look) => waitingIds(look, state)));
+    const greens = looks.some((look) => look.repositories.some((repo) => mainKeys(repo, mains.get(repo)).green));
+    const latest = new Map(
+      (greens ? await sources.backlogs.latestMainEvents() : []).map((event) => [
+        `${event.backlogId}\n${event.repository}`,
+        event.kind,
+      ]),
+    );
+    const pairs = candidateKeys(looks, state, mains, chats, latest);
+    const known = await sources.backlogs.knownEventKeys(pairs);
+    const visitIds = new Map([...visits].map(([runId, visit]) => [runId, visit.id]));
+    return new ObserveReads(looks, chats, requirements, visitIds, latest, known);
+  }
+
+  chatOf(runKey: string): PlanChatLog {
+    return this.chats.get(runKey) ?? NO_CHAT;
+  }
+
+  requirementsOf(backlogId: number): RequirementRecord[] {
+    return this.requirements.get(backlogId) ?? [];
+  }
+
+  /** The id of the latest visit of a run, or undefined when it has none. */
+  visitOf(runId: number): number | undefined {
+    return this.visits.get(runId);
+  }
+
+  /** The kind of the newest main event of a repository of a backlog, or null when there is none. */
+  latestMain(backlogId: number, repository: string): 'main-red' | 'main-green' | null {
+    return this.latest.get(`${backlogId}\n${repository}`) ?? null;
+  }
+
+  /** Whether the event key is stored already. */
+  isKnown(backlogId: number, key: string): boolean {
+    return this.known.get(backlogId)?.has(key) ?? false;
+  }
+}

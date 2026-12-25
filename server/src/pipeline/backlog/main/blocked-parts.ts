@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { blockedOnPerson, waitsOnLimit } from '../../../contract/states/waits';
 import type { RunEntity } from '../../../history/entities';
 import { DocumentRepository } from '../../../history/documents/document.repository';
-import { storedState } from '../../../history/run-state';
+import { storedState, type StoredRow } from '../../../history/run-state';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { StartGate } from '../../commands/start-gate';
 
@@ -10,7 +10,7 @@ import { StartGate } from '../../commands/start-gate';
 const EPIC_HELD_PARTS = 'epic_held_parts';
 
 /** Whether a part waits for a person to clear a block: it failed, or it is blocked on a person and not on a limit. */
-function partBlocked(run: RunEntity): boolean {
+function partBlocked(run: StoredRow): boolean {
   const { state, reason } = storedState(run);
   return state === 'failed' || (blockedOnPerson(state, reason) && !waitsOnLimit(state, reason));
 }
@@ -30,7 +30,7 @@ export class BlockedParts {
   ) {}
 
   /** Records the blocked parts among `parts` for the epic's wait that began at `since`. */
-  async record(epic: RunEntity, since: string, parts: RunEntity[]): Promise<void> {
+  async record(epic: RunEntity, since: string, parts: (StoredRow & Pick<RunEntity, 'key'>)[]): Promise<void> {
     const keys = parts.filter(partBlocked).map((part) => part.key);
     await this.documents.putDocument(epic, EPIC_HELD_PARTS, keys.length === 0 ? '' : [since, ...keys].join('\n'));
   }

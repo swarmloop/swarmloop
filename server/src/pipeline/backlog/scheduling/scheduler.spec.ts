@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm';
+import { meterDatabase } from '../../../api/database-meter.spec-helpers';
 import { REASON, SKIPPED_NOTE } from '../../../contract/states/run-state';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
@@ -407,6 +409,88 @@ describe('BacklogScheduler', () => {
       expect(h.started()).toEqual([]);
       expect(h.fake.calls).toEqual([]);
     }));
+
+  it('reads the pause flag of a backlog only when it has a note to write or a task to start', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      await h.seedTask(id, 'a', { milestoneId, runKey: 'a-1' });
+      await h.tick();
+      const meter = meterDatabase(h.db.app.get(DataSource));
+      const flagReads = (sources: string[]) =>
+        sources.filter((text) => /FROM "backlogs" "BacklogEntity" WHERE .*"BacklogEntity"."id" = \$1/s.test(text))
+          .length;
+
+      const quiet = await meter.measure(() => h.tick());
+      await h.seedTask(id, 'b', { milestoneId });
+      const acting = await meter.measure(() => h.tick());
+
+      expect(flagReads(quiet.sources)).toBe(0);
+      expect(flagReads(acting.sources)).toBeGreaterThan(0);
+      expect(h.starts.map((start) => start.key)).toContain((await h.task(id, 'b')).key);
+    }));
+
+  describe('a task changed after the pass read it', () => {
+    /** What a person's change of the task's files does: it claims the task's revision, then saves the change. */
+    async function change(h: Harness, id: number, patch: { files?: string[] }) {
+      const current = await h.task(id, 'a');
+      await h.backlogs.claimTask(current.id as number, current.revision as number);
+      await h.backlogs.saveTask({ ...current, ...patch });
+    }
+
+    it('starts no task that a person skipped after the pass read it, and keeps the skip', () =>
+      withHarness(async (h) => {
+        const { id, milestoneId } = await activeBacklog(h);
+        await h.seedTask(id, 'a', { milestoneId });
+        const stop = h.scheduler().afterEvents(async () => void (await h.actions.skipTask('ada', 'one', 'a')));
+        await h.tick();
+        stop();
+
+        expect(h.started()).toEqual([]);
+        expect(await h.task(id, 'a')).toMatchObject({ status: 'skipped', runKey: null });
+      }));
+
+    it("starts no task that the planner's turn skipped after the pass read it, and keeps the skip", () =>
+      withHarness(async (h) => {
+        const { id, milestoneId } = await activeBacklog(h);
+        await h.seedTask(id, 'a', { milestoneId });
+        // A turn skips inside its own transaction; the run stays planned until a later pass ends it.
+        const skipInTurn = () =>
+          h.backlogs.transaction(async (writers) => {
+            await h.actions.skipTask('ada', 'one', 'a', { turn: 'turn-1', writers, afterCommit: [] });
+          });
+        const stop = h.scheduler().afterEvents(skipInTurn);
+        await h.tick();
+        stop();
+
+        expect(h.started()).toEqual([]);
+        expect(await h.task(id, 'a')).toMatchObject({ status: 'skipped' });
+      }, 0));
+
+    it('writes no note over a skip a person saved after the pass read the task', () =>
+      withHarness(async (h) => {
+        const { id, milestoneId } = await activeBacklog(h);
+        await h.seedTask(id, 'a', { milestoneId });
+        const stop = h.scheduler().afterEvents(async () => void (await h.actions.skipTask('ada', 'one', 'a')));
+        // No place is free, so the pass has a note to write for the task.
+        await h.tick();
+        stop();
+
+        expect(h.started()).toEqual([]);
+        expect(await h.task(id, 'a')).toMatchObject({ status: 'skipped', note: '' });
+      }, 0));
+
+    it('writes no note over the files a person saved after the pass read the task', () =>
+      withHarness(async (h) => {
+        const { id, milestoneId } = await activeBacklog(h);
+        await h.seedTask(id, 'a', { milestoneId });
+        const stop = h.scheduler().afterEvents(() => change(h, id, { files: ['edited.ts'] }));
+        // No place is free, so the pass has a note to write for the task.
+        await h.tick();
+        stop();
+
+        expect(await h.task(id, 'a')).toMatchObject({ files: ['edited.ts'] });
+      }, 0));
+  });
 
   describe('a backlog paused after the pass read the backlogs', () => {
     it('starts nothing for a backlog that a listener pauses after the pass read it, and leaves the task planned with no note', () =>

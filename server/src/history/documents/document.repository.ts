@@ -159,8 +159,8 @@ export class DocumentRepository {
     return new Map(found.map(({ kind, id }) => [kind, Number(id)]));
   }
 
-  /** The latest document of each of `kinds` for each of the runs, in two reads whatever the number of runs. */
-  async latestDocuments(runIds: number[], kinds: string[]): Promise<DocumentEntity[]> {
+  /** The latest document of each of `kinds` for each of the runs, in one statement whatever the number of runs. */
+  async latestDocuments(runIds: readonly number[], kinds: readonly string[]): Promise<DocumentEntity[]> {
     return latestDocumentsOf(this.documents, runIds, kinds);
   }
 
