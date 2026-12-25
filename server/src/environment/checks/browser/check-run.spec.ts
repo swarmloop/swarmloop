@@ -9,6 +9,8 @@ import type { CheckNetwork } from '../../../sandbox/containers/check-network';
 import type { Egress } from '../../../sandbox/containers/egress';
 import { RendererUnavailable } from '../../../sandbox/render/renderer-unavailable';
 import { git } from '../../../testing/git-fixture';
+import { ServicesFailed } from '../../services/failed';
+import type { ServicesScope } from '../../services/with-services';
 import type { ScreensConfig } from '../../image/manifest-types';
 import type { ServeDeps, Served } from '../../screens/serve-container';
 import type { CheckedRepo, CheckOutcome, EnvironmentInput } from '../../project/types';
@@ -44,11 +46,25 @@ const screens: ScreensConfig = {
   hosts: ['fonts.example.com', 'localhost'],
 };
 
-function setup(options: { down?: string | null; renderer?: 'down' } = {}) {
+const launchOfServices = {
+  hosts: ['db', '10.1.1.1'],
+  env: [{ name: 'SWARMLOOP_SERVICES_URL', value: 'http://10.1.1.1:9223' }],
+  volumes: [],
+};
+
+function setup(
+  options: {
+    down?: string | null;
+    renderer?: 'down';
+    /** The project names the service `db` in its head: it starts at these addresses, or fails with this error. */
+    services?: { addresses: string[]; failure?: ServicesFailed };
+  } = {},
+) {
   const root = mkdtempSync(join(tmpdir(), 'browser-check-'));
   const doors: { door: string; target: string; released: boolean }[] = [];
   const contexts: { request: Parameters<BrowserCheckDeps['renderer']['openCheckBrowser']>[0]; target: string }[] = [];
   const networks: string[] = [];
+  const started: Parameters<NonNullable<BrowserCheckDeps['services']>['withServices']>[0][] = [];
   mkdirSync(join(root, 'web'));
   git(join(root, 'web'), ['init', '-q']);
   const egress = {
@@ -80,6 +96,18 @@ function setup(options: { down?: string | null; renderer?: 'down' } = {}) {
           egressAddress: async () => `10.1.${number}.1`,
         };
         return use(network);
+      },
+    },
+    services: options.services && {
+      withServices: async <T>(
+        input: (typeof started)[number],
+        use: (scope: ServicesScope | undefined) => Promise<T>,
+      ) => {
+        started.push(input);
+        if (options.services?.failure) {
+          throw options.services.failure;
+        }
+        return use({ addresses: options.services?.addresses ?? [], launch: launchOfServices });
       },
     },
     renderer: {
@@ -122,6 +150,9 @@ function setup(options: { down?: string | null; renderer?: 'down' } = {}) {
         launch: { image: 'img' },
         record: { repo: 'web', config: { checks: [], ...(base ? { screens: base } : {}) } },
         origins: [],
+        ...(options.services
+          ? { services: { config: { compose: 'compose.yaml', use: { db: {} } }, commit: 'c'.repeat(40) } }
+          : {}),
       },
       fingerprint: 'f',
       rows: [row],
@@ -136,7 +167,7 @@ function setup(options: { down?: string | null; renderer?: 'down' } = {}) {
     mkdirSync(join(root, 'web', 'test-results'), { recursive: true });
     writeFileSync(join(root, 'web', 'test-results', name), 'x');
   };
-  return { deps, repo, input, entryOf, doors, contexts, networks, put };
+  return { deps, repo, input, entryOf, doors, contexts, networks, put, started };
 }
 
 const passed: CheckOutcome = { exitCode: 0, tail: 'ok' };
@@ -165,6 +196,72 @@ describe('runBrowserCheck', () => {
     ]);
     expect(contexts).toHaveLength(1);
     expect(result).toEqual(passed);
+  });
+
+  describe("with the project's services", () => {
+    const services = { addresses: ['10.1.1.5'] };
+
+    it('starts them on the network of the check, at its cores, and serves the app beside them', async () => {
+      const { deps, repo, input, entryOf, started } = setup({ services });
+      const cpuSlice = { cores: [2, 3] };
+      await runBrowserCheck(deps, input, repo(), { ...entryOf(), cpuSlice }, async () => passed);
+      expect(started).toHaveLength(1);
+      expect(started[0]).toMatchObject({
+        key: 'r1',
+        step: 'checks',
+        attemptId: 'att-1',
+        services: { compose: 'compose.yaml', use: { db: {} } },
+        repo: { commit: 'c'.repeat(40) },
+        served: { cpuSlice },
+        network: { name: 'swarmloop-check-r1-1' },
+      });
+      expect(served[0]?.services).toEqual(['db']);
+    });
+
+    it('leases the addresses of the services to the browser after the app', async () => {
+      const { deps, repo, input, entryOf, contexts } = setup({ services });
+      await runBrowserCheck(deps, input, repo(), entryOf(), async () => passed);
+      expect(contexts[0].request.hosts.slice(0, 2)).toEqual(['10.1.1.2', '10.1.1.5']);
+      expect(contexts[0].request.hosts).toContain('fonts.example.com');
+    });
+
+    it('keeps the browser door, the network and the two variables, and adds the services to the launch', async () => {
+      const { deps, repo, input, entryOf } = setup({ services });
+      const launches: unknown[] = [];
+      await runBrowserCheck(deps, input, repo(), entryOf(), async (launch) => {
+        launches.push(launch);
+        return passed;
+      });
+      expect(launches).toEqual([
+        {
+          network: 'swarmloop-check-r1-1',
+          env: [
+            { name: 'SWARMLOOP_CDP_URL', value: 'http://10.1.1.1:9222' },
+            { name: 'SWARMLOOP_APP_URL', value: 'http://10.1.1.2:3000/' },
+          ],
+          services: launchOfServices,
+        },
+      ]);
+    });
+
+    it('is a failed check with the message of a service that does not start, and opens no browser', async () => {
+      const failure = new ServicesFailed('service db did not start:\nboom');
+      const { deps, repo, input, entryOf, contexts } = setup({ services: { ...services, failure } });
+      const run = jest.fn();
+      const result = await runBrowserCheck(deps, input, repo(), entryOf(), run);
+      expect(result.exitCode).toBe(1);
+      expect(result.tail).toContain('service db did not start:\nboom');
+      expect(run).not.toHaveBeenCalled();
+      expect(contexts).toEqual([]);
+      expect(served).toEqual([]);
+    });
+
+    it('serves the app alone when the project names none', async () => {
+      const { deps, repo, input, entryOf, started } = setup();
+      await runBrowserCheck(deps, input, repo(), entryOf(), async () => passed);
+      expect(started).toEqual([]);
+      expect(served[0]?.services).toBeUndefined();
+    });
   });
 
   it('leases the app and the allowed screens hosts to the browser', async () => {

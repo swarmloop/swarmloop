@@ -9,8 +9,10 @@ import type { ContainerGate } from '../../sandbox/containers/container-gate';
 import { heldSpawn } from '../../sandbox/containers/container-gate.spec-helpers';
 import type { SandboxLaunch } from '../../sandbox/launch/launch';
 import { CheckPool } from './check-pool';
+import type { CheckNetwork } from '../../sandbox/containers/check-network';
 import type { CheckedRepo, EnvironmentInput } from '../project/types';
-import type { CheckEntry } from '../image/manifest-types';
+import type { CheckEntry, ServicesConfig } from '../image/manifest-types';
+import type { ServicesInput, ServicesScope } from '../services/with-services';
 import type { BrowserRunner } from './browser/check-run';
 import type { LiveHub } from '../../live/live.hub';
 import { AppConfig } from '../../config/env/env';
@@ -18,6 +20,51 @@ import { testEnv } from '../../config/env/env.spec-helpers';
 import { SandboxService } from '../../sandbox/sandbox.service';
 
 const GB = 1024 ** 3;
+
+export const SERVICES_SCOPE: ServicesScope = {
+  addresses: ['10.0.0.5'],
+  launch: {
+    hosts: ['db', '10.0.0.1'],
+    env: [{ name: 'SWARMLOOP_SERVICES_URL', value: 'http://10.0.0.1:9223' }],
+    volumes: [],
+  },
+};
+
+type PoolDeps = ConstructorParameters<typeof CheckPool>[0];
+
+/**
+ * The network and the services of a check, as fakes that record what they were asked for and the order of their
+ * start and end; the services fail with `failure` when it is set.
+ */
+export function servicesFakes(failure?: Error) {
+  const events: string[] = [];
+  const started: (ServicesInput & { network: CheckNetwork })[] = [];
+  const services: NonNullable<PoolDeps['services']> = {
+    withServices: async <T>(input: (typeof started)[number], use: (scope: ServicesScope | undefined) => Promise<T>) => {
+      started.push(input);
+      events.push('services up');
+      if (failure) {
+        throw failure;
+      }
+      try {
+        return await use(SERVICES_SCOPE);
+      } finally {
+        events.push('services down');
+      }
+    },
+  };
+  const networks: NonNullable<PoolDeps['networks']> = {
+    withNetwork: async <T>(_key: string, _runtime: string, use: (network: CheckNetwork) => Promise<T>) => {
+      events.push('network up');
+      try {
+        return await use({ name: 'swarmloop-check-r1-1' } as CheckNetwork);
+      } finally {
+        events.push('network down');
+      }
+    },
+  };
+  return { services, networks, events, started };
+}
 
 /**
  * The real sandbox hold code on a docker fake: 8 CPUs, and a renderer at its address on the render network that starts on
@@ -67,6 +114,8 @@ export function setup(options: {
   holdClose?: (launch: SandboxLaunch) => Promise<void> | undefined;
   /** Runs a browser check, as the environment does with the renderer. */
   browser?: BrowserRunner;
+  services?: PoolDeps['services'];
+  networks?: PoolDeps['networks'];
 }) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-pool-'));
   const spawned: SandboxLaunch[] = [];
@@ -132,6 +181,8 @@ export function setup(options: {
     commands,
     live,
     browser: options.browser,
+    services: options.services,
+    networks: options.networks,
     shell: () => ({
       root,
       clock,
@@ -149,11 +200,15 @@ export function setup(options: {
       runtime: 'codex' as const,
     }) as EnvironmentInput;
   const input = inputOf('r1');
-  const repoOf = (names: string[], checks: CheckEntry[] = names): CheckedRepo => {
+  const repoOf = (names: string[], checks: CheckEntry[] = names, services?: ServicesConfig): CheckedRepo => {
     const rows = names.map((name, index) => ({ commandIndex: index, command: name, name }) as CheckCommandEntity);
     return {
       mount: { hostPath: join(root, 'repo'), containerPath: '/work' },
-      prepared: { launch: { image: 'img' }, record: { repo: 'repo', config: { checks } } },
+      prepared: {
+        launch: { image: 'img' },
+        record: { repo: 'repo', config: { checks } },
+        ...(services ? { services: { config: services, commit: 'c'.repeat(40) } } : {}),
+      },
       fingerprint: 'f',
       rows,
       results: [],

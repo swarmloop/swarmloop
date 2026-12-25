@@ -11,6 +11,7 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { RunEntity } from '../../history/entities';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { LiveHub } from '../../live/live.hub';
+import type { CheckNetworks } from '../../sandbox/containers/check-network';
 import type { ProjectLaunch } from '../../sandbox/launch/launch';
 import { agentImage } from '../../sandbox/launch/launch';
 import type { SandboxService } from '../../sandbox/sandbox.service';
@@ -38,6 +39,8 @@ export interface EnvironmentDeps {
   browser?: BrowserRunner;
   /** Starts a project's services beside a check, a capture or the agent. */
   services?: Pick<ProjectServices, 'withServices'>;
+  /** The check network a check with services runs on. */
+  networks?: Pick<CheckNetworks, 'withNetwork'>;
 }
 
 /** The setup of a project's environment ended with an exit code that is not 0. */
@@ -224,7 +227,14 @@ export class ProjectPreparation {
     if (record.setup && record.setup.exitCode !== 0) {
       throw new SetupFailed(record.repo, record.setup.exitCode, record.setup.tail);
     }
-    return { launch, record: { ...record, image }, origins };
+    const { services } = source.config;
+    const named = services !== undefined && Object.keys(services.use).length > 0;
+    return {
+      launch,
+      record: { ...record, image },
+      origins,
+      ...(named && source.ref ? { services: { config: services, commit: source.ref } } : {}),
+    };
   }
 
   protected shellDeps(): ShellDeps {

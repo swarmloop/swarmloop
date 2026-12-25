@@ -6,7 +6,8 @@ import { ChecksStopped } from './check-pool';
 import type { BrowserRunner } from './browser/check-run';
 import { LiveHub } from '../../live/live.hub';
 import { RequiredCheckFailed } from '../project/environments';
-import { setup } from './check-pool.spec-helpers';
+import { ServicesFailed } from '../services/failed';
+import { SERVICES_SCOPE, servicesFakes, setup } from './check-pool.spec-helpers';
 
 // The folder work is real file I/O, which these specs' counted turns of the event loop do not wait for.
 jest.mock('../../sandbox/mounts/run-tmp', () => ({
@@ -480,6 +481,71 @@ describe('CheckPool', () => {
       await pool.runAll(input, 'a1', [repoOf(['npm test'], [{ run: 'npm test', paths: ['src'] }])]);
       expect(browser).not.toHaveBeenCalled();
       expect(spawned).toHaveLength(1);
+    });
+  });
+
+  describe('a check of a project with services', () => {
+    const services = { compose: 'compose.yaml', use: { db: {} } };
+
+    it('runs its command inside its own network and services, joined to that network with their launch', async () => {
+      const fakes = servicesFakes();
+      const { pool, input, repoOf, spawned } = setup({
+        exits: () => 0,
+        ...fakes,
+        holdClose: () => void fakes.events.push('command'),
+      });
+      const repo = repoOf(['npm test'], undefined, services);
+      await pool.runAll(input, 'a1', [repo]);
+      expect(fakes.events).toEqual(['network up', 'services up', 'command', 'services down', 'network down']);
+      expect(fakes.started[0]).toMatchObject({
+        key: 'r1',
+        step: 'checks',
+        attemptId: 'a1',
+        services,
+        repo: { path: repo.mount.hostPath, commit: 'c'.repeat(40) },
+        network: { name: 'swarmloop-check-r1-1' },
+      });
+      expect(spawned[0]).toMatchObject({
+        network: 'swarmloop-check-r1-1',
+        project: { image: 'img', shell: 'npm test', services: SERVICES_SCOPE.launch },
+      });
+      expect(repo.results[0]).toMatchObject({ exitCode: 0 });
+    });
+
+    it('runs a check of a project without services as any check, and opens no network', async () => {
+      const fakes = servicesFakes();
+      const { pool, input, repoOf, spawned } = setup({ exits: () => 0, ...fakes });
+      await pool.runAll(input, 'a1', [repoOf(['npm test'])]);
+      expect(fakes.events).toEqual([]);
+      expect(spawned[0]?.network).toBeUndefined();
+      expect(spawned[0]?.env).toBeUndefined();
+      expect(spawned[0]?.project?.services).toBeUndefined();
+    });
+
+    it('is a failed row with the message of a service that does not start, and the next row fails or passes on its own', async () => {
+      const fakes = servicesFakes(new ServicesFailed('service db did not start:\nboom'));
+      const { pool, input, repoOf, spawned, checkDocuments } = setup({ exits: () => 0, ...fakes });
+      const repo = repoOf(['npm test', 'npm run lint'], undefined, services);
+      await pool.runAll(input, 'a1', [repo]);
+      expect(repo.results).toEqual([
+        { exitCode: 1, tail: 'service db did not start:\nboom' },
+        { exitCode: 1, tail: 'service db did not start:\nboom' },
+      ]);
+      expect(repo.rows.map((row) => row.status)).toEqual(['failed', 'failed']);
+      expect(checkDocuments()[0]).toMatchObject({
+        command: 'npm test',
+        exitCode: 1,
+        tail: 'service db did not start:\nboom',
+      });
+      expect(spawned).toEqual([]);
+    });
+
+    it('lets a docker outage through as it is, and marks the row failed', async () => {
+      const outage = new SwarmloopError('docker is not running');
+      const { pool, input, repoOf } = setup({ exits: () => 0, ...servicesFakes(outage) });
+      const repo = repoOf(['npm test'], undefined, services);
+      await expect(pool.runAll(input, 'a1', [repo])).rejects.toBe(outage);
+      expect(repo.rows[0]?.status).toBe('failed');
     });
   });
 });
