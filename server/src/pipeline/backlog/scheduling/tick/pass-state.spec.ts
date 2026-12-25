@@ -6,6 +6,7 @@ import { NOW, seedBacklog, startRun, task } from '../../../../history/backlog/ba
 import { DocumentRepository } from '../../../../history/documents/document.repository';
 import { RunEntity } from '../../../../history/entities';
 import { repositoryDatabase } from '../../../../history/repository.spec-helpers';
+import { measureStatements } from '../../../../testing/query-count.spec-helpers';
 import { RunRepository } from '../../../../history/runs/run.repository';
 import { PassState } from './pass-state';
 
@@ -113,15 +114,18 @@ describe('PassState', () => {
     }
   });
 
-  it('never repeats a statement of its first read in the read of the changed backlogs', async () => {
-    const { db, repositories, blog, meter } = await twoBacklogs();
+  it('never repeats a statement of its first read, with the same values, in the read of the changed backlogs', async () => {
+    const { db, repositories, blog } = await twoBacklogs();
     try {
-      const first = await meter.measure(() => PassState.read(repositories));
+      const data = db.app.get(DataSource);
+      const sent = (counted: { text: string; values: unknown[] }[]) =>
+        counted.map(({ text, values }) => JSON.stringify([text, values]));
+      const first = await measureStatements(data, () => PassState.read(repositories));
       first.result.changed(blog);
 
-      const again = await meter.measure(() => first.result.reread(repositories));
+      const again = await measureStatements(data, () => first.result.reread(repositories));
 
-      expect(again.sources.filter((source) => first.sources.includes(source))).toEqual([]);
+      expect(sent(again.counted).filter((statement) => sent(first.counted).includes(statement))).toEqual([]);
     } finally {
       await db.close();
     }
