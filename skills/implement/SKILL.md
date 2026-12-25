@@ -15,6 +15,11 @@ Do not add a second way, a new state or a new kind of run for one case.
 A change to a rule or to the design of a mechanism updates that mechanism's architecture file (`ARCHITECTURE.md` or the process file its index links) in the same change.
 A change that carries out a rule as written touches no architecture file.
 
+A request, a status change and a background job each send a few exact queries, inside the project's query budget when it has one.
+They read only the rows and columns they use, by an index.
+No query is sent twice with the same values, and none once for each item of a list.
+A value is stored in one place, and a sum kept beside it has one writer.
+
 A project base task follows /work/brief/skills/implement/project-base.md.
 
 In your result give `change`: the type, an optional scope and an imperative subject of what you changed. Give `gitRules` only for a branch, commit or title rule you met in the repository (its contributing guide, a lint config, a host refusal) that `.swarmloop.json` lacks, as a template for each name; otherwise leave it out.
