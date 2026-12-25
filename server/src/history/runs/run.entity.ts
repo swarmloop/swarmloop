@@ -40,6 +40,11 @@ export const KEPT_RUN_FIELDS = [
 @Index('IDX_runs_open_tasks', ['backlogId'], {
   where: `"task_status" IS NULL OR "task_status" NOT IN ('merged', 'skipped')`,
 })
+@Index('IDX_runs_workspace_kept', ['createdAt', 'id'], { where: `"workspace" IS NULL` })
+@Index('IDX_runs_files_kept', ['createdAt', 'id'], { where: `"files_removed_at" IS NULL` })
+@Index('IDX_runs_wakeable', ['createdAt', 'id'], {
+  where: `"status" = 'waiting' OR ("status" <> 'running' AND "state" IS NULL) OR ("status" <> 'running' AND "state" <> 'done')`,
+})
 @Index('IDX_runs_backlog_task', ['backlogId', 'taskId'], { unique: true, where: '"backlog_id" IS NOT NULL' })
 export class RunEntity {
   @PrimaryGeneratedColumn()

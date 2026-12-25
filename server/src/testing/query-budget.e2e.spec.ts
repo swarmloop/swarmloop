@@ -1,5 +1,8 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
+import { DocumentEntity } from '../history/entities';
+import { latestNonEmptyOfKind } from '../history/documents/latest-document';
+import { RunRepository } from '../history/runs/run.repository';
 import { passRegister } from '../core/runtime/pass-register';
 import { LivePush } from '../api/overview/live-push';
 import { BacklogFacts } from '../api/overview/scopes/backlog-facts';
@@ -7,7 +10,7 @@ import { RunListRows } from '../api/run-queries/run-list/rows';
 import { LiveWatches } from '../live/watch-registry';
 import { DONE_RUN, RUNNING_RUN } from './live-pages-scenario.spec-helpers';
 import { OVERVIEW_TZ, requestsOf, watchQueriesOf } from './query-budget-operations.spec-helpers';
-import { seedBudgetDatabase, type BudgetSize } from './query-budget.spec-helpers';
+import { HISTORY_RUN, seedBudgetDatabase, type BudgetSize } from './query-budget.spec-helpers';
 import { countQueries, plannedStatements } from './query-count.spec-helpers';
 import { onOperationEnd, type OperationReport } from '../core/runtime/operation';
 import { fakeBatchTimer, HeldRunPage } from './live-clients.spec-helpers';
@@ -16,6 +19,13 @@ import { fakeHour } from './page-load.spec-helpers';
 import { STOPPED_RUN } from './query-budget-operations.spec-helpers';
 import { markTestStart } from './settle-wait';
 import { createTestApp } from './test-app';
+
+/** What one statement did on one database: the rows its scans visited and the blocks it read, with the levels its index seeks descended. */
+interface Plan {
+  visited: number;
+  blocks: number;
+  descended: number;
+}
 
 /** What one operation did on one database. */
 interface Measure {
@@ -28,8 +38,8 @@ interface Measure {
   scanned: string[];
   /** The indexes the plans read (large database only). */
   indexes: string[];
-  /** The rows the scans of each statement visit when it runs, by statement text. */
-  visited: Map<string, number>;
+  /** What each statement did when it ran, by statement text. */
+  plans: Map<string, Plan>;
   /** Whether it counted the merged runs: a statement over the units. */
   countsUnits: boolean;
   /** Whether any statement counted the units over every run: the read with no range and no milestone named. */
@@ -38,6 +48,8 @@ interface Measure {
 
 interface Measured {
   measures: Map<string, Measure>;
+  /** The plans of two reads that prove the blocks rule both ways, by the name of the read. */
+  probes: Map<string, Map<string, Plan>>;
   /** The operations the app has and the spec holds no data for. */
   missing: string[];
   tables: Map<string, number>;
@@ -65,6 +77,10 @@ async function tableCounts(source: DataSource): Promise<Map<string, number>> {
   return counts;
 }
 
+function plansOf({ visited, blocks, descended }: Plan): Plan {
+  return { visited, blocks, descended };
+}
+
 /** Boots an app with the size of history, runs every operation of it once and measures the statements it sent. */
 async function measureAll(size: BudgetSize): Promise<Measured> {
   const app = await createTestApp({ fullApi: true });
@@ -72,6 +88,7 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
     const { calls, scenario } = await seedBudgetDatabase(app, size);
     const source = app.app.get(DataSource);
     const measures = new Map<string, Measure>();
+    const probes = new Map<string, Map<string, Plan>>();
     const missing: string[] = [];
 
     const measure = async (name: string, work: () => Promise<unknown>): Promise<void> => {
@@ -92,7 +109,7 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
         scans,
         scanned,
         indexes: planned.flatMap((one) => one.indexes),
-        visited: new Map(planned.map((one) => [one.text, one.visited])),
+        plans: new Map(planned.map((one) => [one.text, plansOf(one)])),
         countsUnits: counted.sources.some((text) => text.includes('unit_values')),
         readsEveryRun: counted.sources.some((text) => text.includes('in_range AS (SELECT id FROM runs)')),
       });
@@ -178,10 +195,22 @@ async function measureAll(size: BudgetSize): Promise<Measured> {
 
     // A pass is counted when it looks at a database it has already worked through: what it found to do is done by the first ones.
     for (const name of passRegister.names()) {
-      for (let again = 0; again < 2; again++) await passRegister.run(name);
+      for (let again = 0; again < 2; again++) {
+        await passRegister.run(name);
+        // What a pass wakes (the planner of a backlog) finishes before the next look, so the database it leaves is the same on both sizes.
+        await app.settled();
+      }
       await measure(name, () => passRegister.run(name));
     }
-    return { measures, missing, tables: await tableCounts(source) };
+    const plansWhile = async (work: () => Promise<unknown>) =>
+      new Map((await plannedStatements(app.app, work)).planned.map((one) => [one.text, plansOf(one)]));
+    // A read of a whole index, and a seek: the first fails the blocks rule and the second passes it.
+    probes.set(
+      'a kind no document has',
+      await plansWhile(() => latestNonEmptyOfKind(source.getRepository(DocumentEntity), 'no-such-kind')),
+    );
+    probes.set('a run by its key', await plansWhile(() => app.app.get(RunRepository).findRun(HISTORY_RUN)));
+    return { measures, probes, missing, tables: await tableCounts(source) };
   } finally {
     await app.close();
   }
@@ -201,17 +230,68 @@ const LISTED_ANSWERS: Record<string, string> = {
   'GET /stats (a week)': 'the answer is the table of the runs of the range, which the person sorts in the page',
 };
 
-/** The operations whose all-time reads must visit the same rows on both databases: `GET /overview`, `GET /backlog-figures`, the Overview push and the live backlog facts. */
-const ALL_TIME_READS = ['GET /overview', 'GET /backlog-figures', 'live figures', 'live overview', 'held facts'];
-
 /** The statements that read a range by design: what a person asks of a week is the runs of that week, which the seed does on one day. */
 const RANGE_READS = ['in_range AS', 'tops AS'];
+
+const SET_UP =
+  "Set up by a person or by the server's connections, a row for each setting, person, login or checkout; use does not write it.";
+const SCENARIO_SHAPE = 'A row for each backlog, milestone or scope of the scenario, which both sizes share.';
+const NOT_WRITTEN = 'Nothing writes it now: it keeps what an earlier server wrote, so a live server does not grow it.';
+
+/** The tables that hold as many rows on the large database as on the small one, each with the reason it does not grow. A table not listed here must grow. */
+const FIXED_TABLES: Record<string, string> = {
+  ...Object.fromEntries(
+    ['checkouts', 'connections', 'credential_cooldowns', 'host_apps', 'integration_secrets', 'migrations', 'people']
+      .concat(['personal_tokens', 'remote_lists', 'runtime_models', 'server_settings', 'sessions', 'user_settings'])
+      .map((table) => [table, SET_UP]),
+  ),
+  ...Object.fromEntries(
+    ['backlogs', 'backlog_milestones', 'backlog_requirements', 'backlog_message_totals', 'figure_totals']
+      .concat(['checks_baselines'])
+      .concat(['checks_pending_runs'])
+      .map((table) => [table, SCENARIO_SHAPE]),
+  ),
+  chat_spend: NOT_WRITTEN,
+};
 
 /** A merged task of the accepted milestone, which the large database holds many of. */
 const SETTLED_RUN = 'PROJ-1000';
 
-/** Whether the statement is one the rows-visited comparison leaves out: a read of a range. */
+/** Whether the statement is one the comparison of what statements read leaves out: a read of a range. */
 const isExempt = (text: string): boolean => RANGE_READS.some((marker) => text.includes(marker));
+
+/**
+ * The statements of `large` that read more than the same statement of `small`, by `more`, as `from -> to`: those of an
+ * operation that lists what grows and those that read a range by design are left out.
+ */
+function statementsReadingMore(
+  large: Map<string, Measure>,
+  small: Map<string, Measure>,
+  more: (big: Plan, little: Plan) => [number, number] | null,
+): string[] {
+  const found: string[] = [];
+  for (const [name, measure] of large) {
+    if (name in LISTED_ANSWERS) continue;
+    for (const [text, plan] of measure.plans) {
+      const before = small.get(name)?.plans.get(text);
+      const change = before === undefined || isExempt(text) ? null : more(plan, before);
+      if (change) found.push(`${name}: ${change[1]} -> ${change[0]}: ${text.slice(0, 160)}`);
+    }
+  }
+  return found;
+}
+
+/** The blocks a statement read, less the levels its seeks descended, and never under 4: what a seek reads besides the height of a tree. */
+const FLOOR_BLOCKS = 4;
+const TENFOLD = 10;
+const blocksBesidesLevels = (plan: Plan): number => Math.max(FLOOR_BLOCKS, plan.blocks - plan.descended);
+
+/** A statement that reads ten times the blocks on the large database that it reads on the small one: a read that grows with what is stored. */
+function readsTenfold(big: Plan, little: Plan): [number, number] | null {
+  return blocksBesidesLevels(big) >= TENFOLD * blocksBesidesLevels(little)
+    ? [blocksBesidesLevels(big), blocksBesidesLevels(little)]
+    : null;
+}
 
 /** The measures of one live change laid over what is held. */
 const CHANGES = [
@@ -285,18 +365,25 @@ describe('every operation has a budget that holds on a small and on a large data
     );
   });
 
-  it('visits no more rows on the large database than on the small one in the all-time reads of the Overview and the backlog facts', () => {
-    const more: string[] = [];
-    for (const [name, measure] of large.measures) {
-      if (name in LISTED_ANSWERS || !ALL_TIME_READS.some((read) => name.startsWith(read))) continue;
-      for (const [text, visited] of measure.visited) {
-        const before = small.measures.get(name)?.visited.get(text);
-        if (before === undefined || visited <= before) continue;
-        if (isExempt(text)) continue;
-        more.push(`${name}: ${before} -> ${visited}: ${text.slice(0, 160)}`);
-      }
-    }
+  it('visits no more rows on the large database than on the small one in any operation, except the answers that list what grows', () => {
+    const more = statementsReadingMore(large.measures, small.measures, (big, little) =>
+      big.visited > little.visited ? [big.visited, little.visited] : null,
+    );
     expect(more).toEqual([]);
+  });
+
+  it('reads under ten times the blocks on the large database that it reads on the small one in any operation, besides the levels its seeks descend', () => {
+    expect(statementsReadingMore(large.measures, small.measures, readsTenfold)).toEqual([]);
+  });
+
+  it('fails the blocks rule for a read of a whole index and passes it for a seek', () => {
+    const rule = (name: string) => {
+      const measure = (probes: Measured['probes']): Map<string, Measure> =>
+        new Map([[name, { plans: probes.get(name) } as Measure]]);
+      return statementsReadingMore(measure(large.probes), measure(small.probes), readsTenfold);
+    };
+    expect(rule('a kind no document has')).toHaveLength(1);
+    expect(rule('a run by its key')).toEqual([]);
   });
 
   it('sends the same reads for a run that ends or is taken back in an accepted milestone as in an active one, on both databases', () => {
@@ -310,9 +397,9 @@ describe('every operation has a budget that holds on a small and on a large data
       expect(statements('live overview (a run taken back in an accepted milestone)')).toBe(pushed);
     }
     const total = (measured: Measured, name: string) =>
-      [...(measured.measures.get(name)?.visited ?? [])]
+      [...(measured.measures.get(name)?.plans ?? [])]
         .filter(([text]) => !isExempt(text))
-        .reduce((sum, [, rows]) => sum + rows, 0);
+        .reduce((sum, [, plan]) => sum + plan.visited, 0);
     for (const name of CHANGES.filter((one) => one.includes('accepted milestone'))) {
       expect([name, total(large, name) <= total(small, name)]).toEqual([name, true]);
     }
@@ -322,11 +409,9 @@ describe('every operation has a budget that holds on a small and on a large data
     const growing = [...large.tables]
       .filter(([name, count]) => count > (small.tables.get(name) ?? 0))
       .map(([name]) => name);
-    expect(growing).toEqual(
-      expect.arrayContaining([
-        ...['runs', 'step_stats', 'agent_exchanges', 'documents', 'step_events', 'commands'],
-        ...['run_dependencies', 'run_waits', 'agent_steps', 'backlog_decisions', 'figure_quarters'],
-      ]),
+    // A table grows unless it is listed here with the reason it does not: a new table is checked until someone says why not.
+    expect([...large.tables.keys()].filter((name) => !growing.includes(name)).sort()).toEqual(
+      Object.keys(FIXED_TABLES).sort(),
     );
     const scanned = [...large.measures].flatMap(([name, measure]) =>
       measure.scans.filter((table) => growing.includes(table)).map((table) => `${name} scans ${table}`),

@@ -1,6 +1,8 @@
 import { Logger } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
+import { SystemClock, type Clock } from '../../core/clock';
 import { currentOperations, onOperationEnd, recordStatement, type OperationReport } from '../../core/runtime/operation';
+import { BudgetWarnings } from './budget-warnings';
 import { budgetOf, judge, type BudgetFinding } from './query-budget';
 
 interface PoolClient {
@@ -32,6 +34,8 @@ const logger = new Logger('QueryCount');
 const counters = new WeakMap<object, QueryCounter>();
 const wrapped = new WeakSet<object>();
 let judging = false;
+/** The record of the pool installed last: the one clock that decides which breaches are written. */
+let warnings = new BudgetWarnings(new SystemClock());
 
 /** The SQL text of a `query` call: its first argument is the text or a config object with `text`. */
 function sourceOf(first: unknown): string {
@@ -109,11 +113,12 @@ function findingText(finding: BudgetFinding): string {
   return `${finding.rule}, ${finding.count} times: ${finding.text}`;
 }
 
-/** The warning of an operation over its budget: its counts and the statement texts, never a value. */
-function warnOf(report: OperationReport, findings: BudgetFinding[]): string {
+/** The warning of an operation over its budget: its counts and the statement texts, never a value. `since` counts the breaches since its last line. */
+function warnOf(report: OperationReport, findings: BudgetFinding[], since: number): string {
   const limit = budgetOf(report);
   return [
     `Operation "${report.name}" (${report.kind}) sent ${report.statements.length} queries, limit ${limit ?? 'none'}.`,
+    ...(since > 0 ? [`Breaches since the last line: ${since}.`] : []),
     ...findings.map((finding) => `Finding: ${findingText(finding)}`),
     'Statements:',
     ...statementTexts(report),
@@ -122,17 +127,21 @@ function warnOf(report: OperationReport, findings: BudgetFinding[]): string {
 
 function judgeEnded(report: OperationReport): void {
   const findings = judge(report);
-  if (findings.length > 0) logger.warn(warnOf(report, findings));
+  if (findings.length === 0) return;
+  const since = warnings.take(report.name, findings);
+  if (since !== null) logger.warn(warnOf(report, findings, since));
 }
 
 /**
  * Counts every statement of every client of the data source's pool under the operations open when it was sent, and
- * judges each operation when it ends. Once for each pool: a second call returns the counter the first one made.
+ * judges each operation when it ends, and writes a breach once an hour for each operation and its findings by the clock
+ * of the pool installed last. Once for each pool: a second call returns the counter the first one made.
  */
-export function installQueryCount(dataSource: DataSource): QueryCounter {
+export function installQueryCount(dataSource: DataSource, clock: Clock = new SystemClock()): QueryCounter {
   const pool = (dataSource.driver as unknown as { master: Pool }).master;
   const known = counters.get(pool);
   if (known) return known;
+  warnings = new BudgetWarnings(clock);
   if (!judging) {
     judging = true;
     onOperationEnd(judgeEnded);

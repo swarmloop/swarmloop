@@ -11,7 +11,7 @@ import {
   MilestoneEntity,
   RequirementEntity,
 } from './backlog/backlog.entities';
-import { BacklogMessageEntity, BacklogTurnEntity } from './backlog/planner.entities';
+import { BacklogMessageEntity, BacklogMessageTotalEntity, BacklogTurnEntity } from './backlog/planner.entities';
 import { CredentialCooldownEntity } from './waits/credential-cooldown.entity';
 import { PersonEntity, PersonalTokenEntity } from './accounts/people-entities';
 import { RemoteListEntity, RuntimeModelEntity } from './catalogs/tables';
@@ -44,6 +44,7 @@ export { AgentExchangeEntity } from './agent-calls/agent-exchange.entity';
 @Index('IDX_documents_step_stat_id', ['stepStatId'])
 @Index('IDX_documents_run_id', ['runId'])
 @Index('IDX_documents_run_kind_id', ['runId', 'kind', 'id'])
+@Index('IDX_documents_stop_cleanup', ['runId', 'id'], { where: `"kind" = 'stop_cleanup'` })
 export class DocumentEntity {
   @PrimaryGeneratedColumn()
   id!: number;
@@ -277,6 +278,9 @@ export class CheckCommandEntity {
 @Index('IDX_commands_run_idempotency', ['runId', 'idempotencyKey'], { unique: true })
 @Index('IDX_commands_scope_idempotency', ['scope', 'idempotencyKey'], { unique: true })
 @Index('IDX_commands_run_state', ['runId', 'state'])
+@Index('IDX_commands_accepted', ['createdAt'], { where: `"state" = 'accepted'` })
+@Index('IDX_commands_executing', ['createdAt'], { where: `"state" = 'executing'` })
+@Index('IDX_commands_stops', ['runId'], { where: `"type" = 'stop' AND "state" IN ('accepted', 'executing')` })
 export class CommandEntity {
   @PrimaryColumn()
   id!: string;
@@ -346,6 +350,7 @@ export const entities = [
   DecisionEntity,
   BacklogEventEntity,
   BacklogMessageEntity,
+  BacklogMessageTotalEntity,
   BacklogTurnEntity,
   PersonEntity,
   PersonalTokenEntity,

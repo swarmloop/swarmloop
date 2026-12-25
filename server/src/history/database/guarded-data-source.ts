@@ -20,7 +20,7 @@ export class GuardedDataSource extends DataSource {
   /** Opens the database, then counts the queries of every client of its pool: the server, the CLI and the tests all start here. */
   override async initialize(): Promise<this> {
     await super.initialize();
-    installQueryCount(this);
+    installQueryCount(this, this.clock);
     return this;
   }
 

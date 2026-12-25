@@ -20,6 +20,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The move runs before the run-files pass, which then stores an old install's session and output files in the database.
 - **What is written once:** documents, events and stalls are appended and never rewritten.
   A newer document of a kind supersedes the older one.
+  The number of messages of a backlog's chat is kept in `backlog_message_totals`, changed only by `changeMessageTotal`, in the transaction of the write that adds or removes a message, so the chat page says how many older messages it leaves out without counting them.
 - **A write of a run** sets only the columns its writer changed, so a copy read earlier never sets back a change made since; after the write the copy is the stored row.
 - **A change of a run's row** goes through one door, `RunRepository.change`.
   It writes the columns its apply changed only while each still holds the value read (c01's record, `history/runs/run-read.ts`, through `history/runs/conditional-write.ts`).
@@ -41,7 +42,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The backlog pass has a number of its own, 25 plus the same 2 for each change: it reads each kind of fact once, and with every case active (a green main, waiting runs with held questions, epics on a main move, runs woken from the main wait) that is more kinds than 15.
   A request that is not a GET has no count limit.
   In every operation no statement is sent twice with the same values, and no statement text is sent 3 or more times with different values, which is one query for each item of a list; the statements of a transaction's own control are left out of these two rules.
-  `judge` gives the findings of an operation's report, and the counter logs one warning for an operation that has any, with its counts and its statement texts and never a value.
+  `judge` gives the findings of an operation's report.
+  The counter writes a breach once an hour for each operation and its findings, counted by the clock of the database that installed it, with the count of breaches since its last line.
+  A breach with other findings is written at once as its own line, and a line holds the counts and the statement texts and never a value.
   `QUERY_BUDGET_EXCEPTIONS` lists the operations whose work follows what a code host answers, each with its reason, and a spec pins its length so CI fails when it grows.
   Specs count through `countQueries` and `measureStatements` (`server/src/testing/query-count.spec-helpers.ts`), and `meterDatabase` reads the same counter.
 - **The disk guard** stops a step from starting on a disk it may fill.

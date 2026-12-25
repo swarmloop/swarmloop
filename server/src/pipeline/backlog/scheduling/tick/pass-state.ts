@@ -50,18 +50,21 @@ function looksAtRun(task: BacklogTaskRecord): boolean {
   return !settled(task) || (task.status === 'merged' && !task.repositories.every((repo) => repo in task.merged));
 }
 
-/** Reads the backlogs in scope with their tasks, the runs of the unsettled tasks, their parts and the milestones: one statement for each kind of fact. */
+/** Reads the backlogs in scope with their milestones, tasks, the runs of the unsettled tasks and their parts: one statement for each kind of fact. */
 async function readViews(backlogs: BacklogRepository, scope: PassScope): Promise<Map<number, BacklogView>> {
   const found = scope === 'all' ? await backlogs.listBacklogs() : await backlogs.backlogsOf(scope);
   const views = new Map<number, BacklogView>();
   if (found.length === 0) return views;
-  const { tasks, rows } = await backlogs.passTasks(scope);
+  const milestones = await backlogs.milestonesIn(scope);
+  const openMilestones = [...milestones.values()].flatMap((list) =>
+    list.filter((milestone) => milestone.status !== 'accepted').map((milestone) => milestone.id as number),
+  );
+  const { tasks, rows } = await backlogs.passTasks(scope, openMilestones);
   const keys = tasks.flatMap((task) => (looksAtRun(task) ? [task.runKey as string] : []));
   const read = await backlogs.passRuns(keys, scope);
   const wanted = new Set(keys);
   const top = read.filter((run) => wanted.has(run.key));
   const parts = read.filter((run) => !wanted.has(run.key));
-  const milestones = await backlogs.milestonesIn(scope);
   for (const backlog of found) {
     const id = backlog.id as number;
     views.set(id, {

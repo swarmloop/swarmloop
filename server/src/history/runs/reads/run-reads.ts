@@ -1,5 +1,5 @@
 import { In } from 'typeorm';
-import type { DataSource, FindOptionsWhere, Repository } from 'typeorm';
+import type { DataSource, FindOptionsSelect, FindOptionsWhere, Repository } from 'typeorm';
 import type { RunBacklog } from '../../../contract/backlog/backlog';
 import type { RunEntity } from '../../entities';
 import { mergedRunSql } from '../../run-state';
@@ -113,9 +113,12 @@ export class RunReads {
     return found.map(({ id }) => id);
   }
 
-  /** The runs that match `where`, newest first; an array of filters matches a run that fits any of them. */
-  async listRuns(where?: FindOptionsWhere<RunEntity> | FindOptionsWhere<RunEntity>[]): Promise<RunEntity[]> {
-    return listRuns(this.runs, where);
+  /** The runs that match `where`, newest first; an array of filters matches a run that fits any of them. With `select` only those columns are read. */
+  async listRuns(
+    where?: FindOptionsWhere<RunEntity> | FindOptionsWhere<RunEntity>[],
+    select?: FindOptionsSelect<RunEntity>,
+  ): Promise<RunEntity[]> {
+    return listRuns(this.runs, where, select);
   }
 
   /** The runs that match `where`, newest first, with the head of the prompt and not the prompt: what a list shows. */
