@@ -42,6 +42,7 @@ import { atBranchHeads } from './delivery/branch-heads';
 import { runChangedFiles, type ChangedDeps } from './report/changed-files';
 import type { StartedAttempt } from '../shared/ci-outage/rerun-jobs';
 import { FlakyRecorder } from '../shared/reports/flaky-recorder';
+import { ciJobsRun, keepCiJobs } from './report/ci-jobs';
 import { finish } from './report/result';
 import { infraRoute } from './ci/infra';
 import { readFailures } from './ci/host';
@@ -293,6 +294,8 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
       // A reason with no re-run left this visit's log in place, so the failure is not an earlier one.
       return red(this.redDeps, ctx, env, seen, host, { failures, rerun: why !== null });
     }
+    // The jobs of the CI before the re-run are the loss a flaky job costs, and the re-run reads only the newest.
+    await keepCiJobs(this.ciJobs, ciJobsRun({ root: root(this.config), origins: this.checkouts }, ctx), seen);
     const watched = await this.watch(ctx, scope.records, env, host, undefined, started);
     return this.route(ctx, env, scope, watched.seen, watched.verdict, host, reruns, true);
   }

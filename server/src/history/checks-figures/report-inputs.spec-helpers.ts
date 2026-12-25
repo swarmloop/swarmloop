@@ -1,6 +1,7 @@
 import type { TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
+import { DocumentRepository } from '../documents/document.repository';
 import { EventRepository } from '../documents/event.repository';
 import { CheckCommandEntity, RunEntity } from '../entities';
 import type { VisitDraft } from '../visits/visit';
@@ -14,23 +15,36 @@ export const REPORT_AT = '2026-12-20T10:00:00.000Z';
 /** The merge outcome of a run whose merge request was merged. A done run without one was skipped. */
 export const MERGED_OUTCOME = JSON.stringify({ merged: { web: { sha: 'abc', by: null, at: REPORT_AT, url: null } } });
 
-/** Saves a run of the repository folder 'web' that is done at the time, as the merge watch leaves it. */
-export function seedDoneRun(app: TestingModule, key: string, doneAt: string, extra: Partial<RunEntity> = {}) {
-  return app
-    .get(DataSource)
-    .getRepository(RunEntity)
-    .save({
-      key,
-      status: 'done',
-      state: 'done',
-      doneAt,
-      currentStep: 'pipeline',
-      runtime: 'claude',
-      codeHost: '',
-      createdAt: REPORT_AT,
-      updatedAt: REPORT_AT,
-      ...extra,
-    } as Partial<RunEntity> as RunEntity);
+/**
+ * Saves a run of the repository folder 'web' that is done at the time, as the merge watch leaves it, and written then.
+ * A run with a `done_at` is on the list of runs the checks report pass has not looked at, as the write that sets it puts it.
+ */
+export async function seedDoneRun(app: TestingModule, key: string, doneAt: string, extra: Partial<RunEntity> = {}) {
+  const data = app.get(DataSource);
+  const run = await data.getRepository(RunEntity).save({
+    key,
+    status: 'done',
+    state: 'done',
+    doneAt,
+    currentStep: 'pipeline',
+    runtime: 'claude',
+    codeHost: '',
+    createdAt: REPORT_AT,
+    updatedAt: doneAt,
+    ...extra,
+  } as Partial<RunEntity> as RunEntity);
+  if (run.doneAt !== null) {
+    await data.query('INSERT INTO checks_pending_runs (run_id, created_at) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+      run.id,
+      run.updatedAt,
+    ]);
+  }
+  return run;
+}
+
+/** Writes the run's delivery list: one line `<repository> <state>` for each repository it publishes or reads. */
+export function seedDelivery(app: TestingModule, run: RunEntity, lines: string[]) {
+  return app.get(DocumentRepository).putDocument(run, 'delivery', `${lines.join('\n')}\n`);
 }
 
 /** Stores one visit of the step with its time, its attempt and its samples, through the one writer of visits. */

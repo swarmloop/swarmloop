@@ -346,6 +346,7 @@ export async function backlogHarness(parallel = 3) {
         db.app.get(ChecksBaselineRepository),
         new ChecksReportBuilder(db.app.get(ChecksReportInputs), db.app.get(ChecksReportRepository), db.clock),
         db.clock,
+        db.app.get(DocumentRepository),
       ),
     );
   let current = make();

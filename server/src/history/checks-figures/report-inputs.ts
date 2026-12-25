@@ -16,6 +16,15 @@ export interface FinishedReportRun {
   ciMs: number;
 }
 
+/** A finished run on the list the checks report pass has not looked at, with a pair it is a finished run of, if any. */
+export interface PendingRun {
+  runId: number;
+  runKey: string;
+  doneAt: string;
+  backlogId: number | null;
+  repository: string | null;
+}
+
 /** One finished check command of a checks visit. */
 export interface CheckRow {
   runId: number;
@@ -96,9 +105,19 @@ function readSteps(text: string | null): CiStepRow[] | null {
   return text === null ? null : (JSON.parse(text) as CiStepRow[]);
 }
 
-/** The SQL condition on `runs` that holds for a finished run of the repository: done, with check or CI rows of it. */
-function finishedRunSql(repositoryExpr: string): string {
-  return `${doneRunSql('runs')} AND done_at IS NOT NULL
+/** The SQL condition on `runs` for a run of the backlog: the run of one of its tasks, or a part of such a run. */
+function backlogRunSql(backlogExpr: string): string {
+  return `(runs.backlog_id = ${backlogExpr}
+           OR runs.parent_run_id IN (SELECT task.id FROM runs task WHERE task.backlog_id = ${backlogExpr}))`;
+}
+
+/**
+ * The SQL condition on `runs` that holds for a finished run of the repository for the backlog: done, one of the
+ * backlog's own runs, with check or CI rows of it. Whether the run publishes the repository is the delivery list's to
+ * say, and the caller reads it with the one rule for it.
+ */
+function finishedRunSql(backlogExpr: string, repositoryExpr: string): string {
+  return `${doneRunSql('runs')} AND done_at IS NOT NULL AND ${backlogRunSql(backlogExpr)}
          AND (EXISTS (SELECT 1 FROM check_commands c WHERE c.run_id = runs.id AND c.repo = ${repositoryExpr})
            OR EXISTS (SELECT 1 FROM ci_jobs j WHERE j.run_id = runs.id AND j.repository = ${repositoryExpr}))`;
 }
@@ -109,39 +128,39 @@ export class ChecksReportInputs {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
   /**
-   * The done runs that have check or CI rows of the repository, newest first. A repository the backlog's runs only read
-   * has none. With `after`, only the runs done after that time.
+   * The done runs of the backlog that have check or CI rows of the repository, newest first, from the `offset`th.
+   * Which of them publish the repository is the delivery list's to say, and the caller keeps those.
    */
-  finishedRuns(repository: string, limit: number, after?: string): Promise<FinishedReportRun[]> {
+  finishedRuns(backlogId: number, repository: string, limit: number, offset = 0): Promise<FinishedReportRun[]> {
     return rows<FinishedReportRun>(
       this.dataSource,
       `SELECT id, key, done_at AS "doneAt", checks_ms AS "checksMs", ci_ms AS "ciMs" FROM runs
-       WHERE ${finishedRunSql(':repository')}
-         ${after === undefined ? '' : 'AND done_at > :after'}
+       WHERE ${finishedRunSql(':backlogId', ':repository')}
        ORDER BY done_at DESC, id DESC
-       LIMIT :limit`,
-      { repository, limit, after },
+       LIMIT :limit OFFSET :offset`,
+      { backlogId, repository, limit, offset },
     );
   }
 
   /**
-   * Of these pairs of a backlog and a repository, the ones the checks report pass has not looked at since a run finished:
-   * the newest finished run of the repository differs from the key the pair's baseline took in, or the pair has no
-   * baseline. A repository with no finished run is never returned. One query for every pair.
+   * The runs on the list of finished runs the checks report pass has not looked at, each with the pairs of a backlog and
+   * a repository it is a finished run of (a run of no pair comes once, with no backlog and no repository). One query for
+   * every pair, which reads only the list, so a pass with nothing new reads no old run.
    */
-  async newlyFinished(
-    pairs: { backlogId: number; repository: string }[],
-  ): Promise<{ backlogId: number; repository: string; runKey: string }[]> {
-    if (pairs.length === 0) return [];
-    return rows<{ backlogId: number; repository: string; runKey: string }>(
+  async newlyFinished(pairs: { backlogId: number; repository: string }[]): Promise<PendingRun[]> {
+    const listed = pairs.length > 0;
+    return rows<PendingRun>(
       this.dataSource,
-      `SELECT p.backlog_id AS "backlogId", p.repository, newest.key AS "runKey"
-       FROM unnest(ARRAY[:...backlogIds]::integer[], ARRAY[:...repositories]::text[]) AS p(backlog_id, repository)
-       CROSS JOIN LATERAL (
-         SELECT key FROM runs WHERE ${finishedRunSql('p.repository')} ORDER BY done_at DESC, id DESC LIMIT 1
-       ) newest
-       LEFT JOIN checks_baselines b ON b.backlog_id = p.backlog_id AND b.repository = p.repository
-       WHERE b.id IS NULL OR b.last_run_key IS DISTINCT FROM newest.key`,
+      `SELECT pending.run_id AS "runId", runs.key AS "runKey", runs.done_at AS "doneAt",
+              p.backlog_id AS "backlogId", p.repository AS repository
+       FROM checks_pending_runs pending
+       JOIN runs ON runs.id = pending.run_id
+       LEFT JOIN unnest(${listed ? 'ARRAY[:...backlogIds]' : 'ARRAY[]'}::integer[], ${listed ? 'ARRAY[:...repositories]' : 'ARRAY[]'}::text[])
+         AS p(backlog_id, repository)
+         ON ${doneRunSql('runs')} AND runs.done_at IS NOT NULL AND ${backlogRunSql('p.backlog_id')}
+            AND (EXISTS (SELECT 1 FROM check_commands c WHERE c.run_id = runs.id AND c.repo = p.repository)
+              OR EXISTS (SELECT 1 FROM ci_jobs j WHERE j.run_id = runs.id AND j.repository = p.repository))
+       ORDER BY pending.run_id`,
       { backlogIds: pairs.map((pair) => pair.backlogId), repositories: pairs.map((pair) => pair.repository) },
     );
   }
@@ -174,18 +193,17 @@ export class ChecksReportInputs {
     return { checks, samples, visits, loops, flaky, jobs };
   }
 
-  /** The task of the newest done run of the backlog that tunes the repository's checks and was done after `from` and up to `to`. */
-  async tuningMergedBetween(backlogId: number, repository: string, from: string, to: string): Promise<string | null> {
-    const [run] = await rows<{ taskId: string }>(
+  /** The task and the time of the newest merged run of the backlog that tunes the repository's checks; null when none merged. */
+  async lastTuningMerge(backlogId: number, repository: string): Promise<{ taskId: string; doneAt: string } | null> {
+    const [run] = await rows<{ taskId: string; doneAt: string }>(
       this.dataSource,
-      `SELECT task_id AS "taskId" FROM runs
+      `SELECT task_id AS "taskId", done_at AS "doneAt" FROM runs
        WHERE backlog_id = :backlogId AND tunes_checks = :repository AND ${mergedRunSql('runs')}
-         AND done_at > :from AND done_at <= :to
        ORDER BY done_at DESC, id DESC
        LIMIT 1`,
-      { backlogId, repository, from, to },
+      { backlogId, repository },
     );
-    return run?.taskId ?? null;
+    return run ?? null;
   }
 
   private checkRows(ids: number[], repository: string): Promise<CheckRow[]> {

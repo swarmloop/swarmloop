@@ -181,4 +181,23 @@ describe('RunRemoval', () => {
       await db.close();
     }
   });
+
+  it('remove deletes the pending row of the run and leaves that of another run', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const removed = await seed(db, 'run-1');
+      const kept = await seed(db, 'run-2');
+      const data = db.app.get(DataSource);
+      for (const run of [removed, kept]) {
+        await data.query(`INSERT INTO checks_pending_runs (run_id, created_at) VALUES ($1, '2026-12-20T10:00:00.000Z')`, [
+          run.id,
+        ]);
+      }
+      await db.app.get(RunRemoval).remove(removed);
+      const rows: Array<{ run_id: number }> = await data.query('SELECT run_id FROM checks_pending_runs');
+      expect(rows.map((row) => Number(row.run_id))).toEqual([kept.id]);
+    } finally {
+      await db.close();
+    }
+  });
 });

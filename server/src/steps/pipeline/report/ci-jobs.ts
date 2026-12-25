@@ -56,7 +56,7 @@ export async function keepCiJobs(repo: CiJobRepository, run: CiJobsRun, seen: Se
         pipelineId: item.id,
         attempt: attemptOf(item),
         jobId: check.jobId ?? check.id,
-        name: check.name,
+        name: check.jobName ?? check.name,
         result: check.status,
         durationMs: check.durationMs,
         queuedMs: check.queuedMs ?? null,

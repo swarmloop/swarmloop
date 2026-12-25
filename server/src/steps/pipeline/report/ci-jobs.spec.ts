@@ -135,4 +135,29 @@ describe('keepCiJobs', () => {
       await db.close();
     }
   });
+
+  it('names a job by the name its host lists it under, which is the check name when the adapter gives no other', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const data = db.app.get(DataSource);
+      const saved = await data.getRepository(RunEntity).save({
+        key: 'ci-names',
+        status: 'running',
+        currentStep: 'pipeline',
+        runtime: 'claude',
+        codeHost: '',
+        createdAt: AT,
+        updatedAt: AT,
+      } as Partial<RunEntity> as RunEntity);
+      const run: CiJobsRun = { id: saved.id, at: AT, repositoryOf: () => Promise.resolve('web') };
+      await keepCiJobs(db.app.get(CiJobRepository), run, [
+        record('org/web', 7, 'aaa', [check(1, 'ci / unit', { jobName: 'unit' })], [1]),
+        record('org/api', 8, 'bbb', [check(2, 'ci / unit')], [1, 1]),
+      ]);
+      const rows: Row[] = await data.query('SELECT * FROM ci_jobs ORDER BY job_id');
+      expect(rows.map((row) => row.name)).toEqual(['unit', 'ci / unit']);
+    } finally {
+      await db.close();
+    }
+  });
 });

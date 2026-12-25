@@ -182,8 +182,16 @@ async function readPostgres(dataSource: DataSource): Promise<Schema> {
   };
 }
 
-/** The tables the kept-figures and checks-report migrations add: no SQLite table of them exists. */
-const KEPT_TABLES = ['chat_spend', 'figure_quarters', 'figure_totals', 'ci_jobs', 'checks_reports', 'checks_baselines'];
+/** The tables the kept-figures, checks-report and checks-pending-runs migrations add: no SQLite table of them exists. */
+const KEPT_TABLES = [
+  'chat_spend',
+  'figure_quarters',
+  'figure_totals',
+  'ci_jobs',
+  'checks_reports',
+  'checks_baselines',
+  'checks_pending_runs',
+];
 
 function withoutKeptTables(schema: Schema): Schema {
   const own = (name: string): boolean =>

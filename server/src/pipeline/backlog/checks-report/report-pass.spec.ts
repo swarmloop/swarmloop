@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { DataSource } from 'typeorm';
 import { PostgresQueryRunner } from 'typeorm/driver/postgres/PostgresQueryRunner';
 import { CI_LAST_JOB_FILE } from '../../../core/files/brief-folders';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
@@ -10,12 +11,14 @@ import { ChecksReportInputs } from '../../../history/checks-figures/report-input
 import {
   MERGED_OUTCOME,
   seedCheck,
+  seedDelivery,
   seedDoneRun,
   seedJob,
   seedReturn,
   seedSample,
   seedVisit,
 } from '../../../history/checks-figures/report-inputs.spec-helpers';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { attachmentsDir } from '../../../history/files/run-paths';
 import { plannerFacts } from '../planner/planner-facts.spec-helpers';
@@ -54,6 +57,7 @@ async function withPass(
       h.app.get(ChecksBaselineRepository),
       builder,
       h.clock,
+      h.app.get(DocumentRepository),
     );
     await body(h, pass, saved.id as number);
   } finally {
@@ -61,13 +65,23 @@ async function withPass(
   }
 }
 
-/** One finished run of `repository` that spent `minutes` in checks and CI together, an hour after the one before it. */
-async function finish(h: Harness, index: number, minutes: number, repository = 'web', prefix = 'run') {
+/** One finished run of `repository` for the first backlog that has it, that spent `minutes` in checks and CI together, an hour after the one before it. */
+async function finish(
+  h: Harness,
+  index: number,
+  minutes: number,
+  repository = 'web',
+  prefix = 'run',
+  backlogId?: number,
+) {
   const key = `${prefix}-${String(index).padStart(3, '0')}`;
   h.clock.advance(HOUR);
   const doneAt = h.clock.iso();
   const half = (minutes * MINUTE) / 2;
-  const run = await seedDoneRun(h.app, key, doneAt, { checksMs: half, ciMs: half });
+  const owner = (await h.app.get(BacklogRepository).listBacklogs()).find((backlog) =>
+    backlog.repositories.includes(repository),
+  );
+  const run = await seedDoneRun(h.app, key, doneAt, { backlogId: backlogId ?? owner?.id, checksMs: half, ciMs: half });
   await seedCheck(h.app, run, `${key}-attempt`, { repo: repository });
   return run;
 }
@@ -115,6 +129,14 @@ const keysOf = async (h: Harness, backlogId: number) =>
 /** The events the slower trigger sent. */
 async function slowerEvents(h: Harness, backlogId: number) {
   return (await reportEvents(h, backlogId)).filter((event) => event.eventKey.includes(':slower:'));
+}
+
+/** How many runs are on the list of finished runs the pass has not looked at. */
+async function pendingCount(h: Harness): Promise<number> {
+  const [row] = await h.app
+    .get(DataSource)
+    .query<{ total: string }[]>('SELECT COUNT(*) AS total FROM checks_pending_runs');
+  return Number(row?.total);
 }
 
 const baselineOf = (h: Harness, backlogId: number, repository = 'web') =>
@@ -215,6 +237,30 @@ describe('ChecksReportPass', () => {
       expect((await reportEvents(h, id)).every((event) => event.facts.repository === 'web')).toBe(true);
     }));
 
+  it('gives a repository the backlog only reads no report when another backlog writes it', () =>
+    withPass(async (h, pass, id) => {
+      const beta = await h.app.get(BacklogRepository).saveBacklog({
+        name: 'beta',
+        owner: 'ada',
+        repositories: ['docs'],
+        mergeMode: 'green',
+        paused: false,
+        createdAt: h.clock.iso(),
+      });
+      for (let index = 1; index <= 6; index++) {
+        const own = await finish(h, index, 10);
+        await seedCheck(h.app, own, `${own.key}-docs`, { repo: 'docs', commandIndex: 1 });
+        await seedDelivery(h.app, own, ['web published org/web', 'docs read']);
+        const other = await finish(h, index, 10, 'docs', 'docs', beta.id);
+        await seedDelivery(h.app, other, ['docs published org/docs']);
+        await runPass(h, pass);
+      }
+
+      expect(await baselineOf(h, id, 'docs')).toBeNull();
+      expect((await reportEvents(h, id)).map((event) => event.facts.repository)).toEqual(['web']);
+      expect((await reportEvents(h, beta.id as number)).map((event) => event.facts.repository)).toEqual(['docs']);
+    }));
+
   it('gives a backlog that is paused nothing', () =>
     withPass(async (h, pass, id) => {
       await finishWithPass(h, pass, 1, 20, 10);
@@ -295,6 +341,36 @@ describe('the count triggers on stored runs', () => {
       expect(report).toMatchObject({ runs: 20, tuningBetween: 'tune-web', previous: { runs: 20 } });
     }));
 
+  it('sends the report due at a run whose done_at is older than the runs already handled, as the merge watch stamps it', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 4, 10);
+      const stamped = new Date(Date.parse(h.clock.iso()) - 5 * HOUR).toISOString();
+      h.clock.advance(HOUR);
+      const run = await seedDoneRun(h.app, 'run-005', stamped, { backlogId: id, updatedAt: h.clock.iso() });
+      await seedCheck(h.app, run, 'run-005-attempt', {});
+
+      await runPass(h, pass);
+
+      expect(await keysOf(h, id)).toEqual(['checks-report:web:runs:run-004']);
+      const stored = await h.app.get(ChecksReportRepository).byKey(id, 'checks-report:web:runs:run-004');
+      expect(JSON.parse(stored?.report ?? '{}')).toMatchObject({ runs: 5 });
+    }));
+
+  it('sends the report due at a new run when an older run it took in is written again first, and empties the list', () =>
+    withPass(async (h, pass, id) => {
+      await finishWithPass(h, pass, 1, 4, 10);
+      await finish(h, 5, 10);
+      h.clock.advance(MINUTE);
+      await h.app.get(DataSource).query(`UPDATE runs SET updated_at = $1 WHERE key = 'run-001'`, [h.clock.iso()]);
+      await seedDoneRun(h.app, 'no-pair', h.clock.iso(), { backlogId: id });
+      expect(await pendingCount(h)).toBe(2);
+
+      await runPass(h, pass);
+
+      expect(await keysOf(h, id)).toEqual(['checks-report:web:runs:run-005']);
+      expect(await pendingCount(h)).toBe(0);
+    }));
+
   it('records the event of a stored report whose event was lost, once', () =>
     withPass(async (h, pass, id) => {
       await finishWithPass(h, pass, 1, 4, 10);
@@ -305,7 +381,8 @@ describe('the count triggers on stored runs', () => {
         h.app.get(ChecksReportRepository),
         h.clock,
       );
-      await builder.build(id, 'web', key);
+      const runs = await h.app.get(ChecksReportInputs).finishedRuns(id, 'web', 20);
+      await builder.build(id, 'web', key, { runs, before: null, tuningBetween: null });
       expect(await reportEvents(h, id)).toEqual([]);
 
       await runPass(h, pass);
@@ -343,30 +420,56 @@ describe('the count triggers on stored runs', () => {
 });
 
 describe('the pairs the pass looks at', () => {
-  it.each([2, 8])('sends one query and records no event for a pass with no new run, for %i backlogs', (count) =>
-    withPass(async (h, pass, id) => {
-      const backlogs = h.app.get(BacklogRepository);
-      for (let index = 1; index < count; index++) {
-        await backlogs.saveBacklog({
-          name: `backlog-${index}`,
-          owner: 'ada',
-          repositories: ['web', 'docs'],
-          mergeMode: 'green',
-          paused: false,
-          createdAt: h.clock.iso(),
-        });
-      }
-      for (let index = 1; index <= 6; index++) await finish(h, index, 10);
-      await runPass(h, pass);
-      const events = await reportEvents(h, id);
-      const listed = await backlogs.listBacklogs();
+  it.each([
+    [2, 6],
+    [8, 6],
+    [2, 100],
+  ])(
+    'sends one query and records no event for a pass with no new run, for %i backlogs and %i stored runs',
+    (count, stored) =>
+      withPass(async (h, pass, id) => {
+        const backlogs = h.app.get(BacklogRepository);
+        for (let index = 1; index < count; index++) {
+          await backlogs.saveBacklog({
+            name: `backlog-${index}`,
+            owner: 'ada',
+            repositories: ['web', 'docs'],
+            mergeMode: 'green',
+            paused: false,
+            createdAt: h.clock.iso(),
+          });
+        }
+        for (let index = 1; index <= stored; index++) await finish(h, index, 10);
+        await runPass(h, pass);
+        const events = await reportEvents(h, id);
+        const listed = await backlogs.listBacklogs();
 
-      const statements = await statementsDuring(() => pass.run(listed));
+        const statements = await statementsDuring(() => pass.run(listed));
 
-      expect(statements).toHaveLength(1);
-      expect(await reportEvents(h, id)).toEqual(events);
-    }),
+        expect(statements).toHaveLength(1);
+        expect(await reportEvents(h, id)).toEqual(events);
+      }),
   );
+
+  it('sends the same number of queries for a pair looked at after a merge, whatever the number of held runs', async () => {
+    const counts: number[] = [];
+    for (const held of [24, 44]) {
+      await withPass(async (h, pass, id) => {
+        await finishWithPass(h, pass, 1, held, 10);
+        await seedDoneRun(h.app, 'tune-run', h.clock.iso(), {
+          backlogId: id,
+          taskId: 'tune-web',
+          tunesChecks: 'web',
+          mergeOutcome: MERGED_OUTCOME,
+        });
+        await finish(h, held + 1, 10);
+        h.clock.advance(MINUTE);
+        const listed = await h.app.get(BacklogRepository).listBacklogs();
+        counts.push((await statementsDuring(() => pass.run(listed))).length);
+      });
+    }
+    expect(counts[0]).toBe(counts[1]);
+  });
 
   it('looks only at the repository with a newly finished run', () =>
     withPass(async (h, pass, id) => {
@@ -424,11 +527,13 @@ describe('the pairs the pass looks at', () => {
       record.mockRestore();
       expect(await baselineOf(h, id)).toMatchObject({ lastRunKey: 'run-004' });
       expect(await keysOf(h, id)).toEqual([]);
+      expect(await pendingCount(h)).toBeGreaterThan(0);
 
       await runPass(h, pass);
 
       expect(await keysOf(h, id)).toEqual([key]);
       expect(await baselineOf(h, id)).toMatchObject({ lastRunKey: 'run-005' });
+      expect(await pendingCount(h)).toBe(0);
     }));
 });
 
