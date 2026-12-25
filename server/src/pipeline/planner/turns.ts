@@ -23,7 +23,8 @@ import {
   releaseAsked,
 } from './escalation';
 import type { QuestionHolds } from '../../steps/shared/questions/question-holds';
-import { answered, renderAnswers } from '../../steps/shared/questions/answers';
+import { answered } from '../../steps/shared/questions/answers';
+import { giveBackAnswers } from '../../steps/shared/questions/answer-record';
 import { askPlanner, readPersonAnswer } from './question';
 import type { PlanReplyResult } from '../../agent-result/definitions/plan/reply';
 import { HeldTurn, pendingStops } from './stops/held-turn';
@@ -136,7 +137,7 @@ export class PlannerTurns implements OnModuleDestroy {
     this.offer(key, { id: question.key, at: question.at, text: question.text });
     if (!this.begin(key)) return false;
     try {
-      const deps = { chat: this.chat, conversation: this.conversation, clock: this.clock };
+      const deps = { chat: this.chat, conversation: this.conversation, clock: this.clock, documents: this.documents };
       const outcome = await askPlanner(deps, run, question);
       if (outcome.kind === 'answered') declined.delete(question.key);
       else if (outcome.kind === 'escalated') await this.escalate(run, outcome.escalation);
@@ -178,7 +179,7 @@ export class PlannerTurns implements OnModuleDestroy {
    * The question goes to the person: it waits in the run's questions, and the run waits for the answer without the step.
    * A subtask never asks a person: the entry stays pending for the planner of its parent, which asks whoever started the run.
    */
-  async escalate(run: RunEntity, escalation: PlanChatEntry): Promise<void> {
+  async escalate(run: RunEntity, escalation: PlanChatEntry, earlierAnswer?: string | null): Promise<void> {
     if (isSubtask(run)) {
       const message = asksParentReason(escalation.from ?? 'a step');
       const waiting = await this.runs?.findRun(run.key);
@@ -187,7 +188,7 @@ export class PlannerTurns implements OnModuleDestroy {
       return;
     }
     if (!this.documents) return;
-    const put = await escalateToPerson(this.documents, run, escalation);
+    const put = await escalateToPerson(this.documents, run, escalation, undefined, earlierAnswer);
     // A question the person answered before is not asked again: its stored answer is the answer of this entry.
     if (put.kind === 'answered') await this.giveStored(run, escalation, put.answer);
     else if (this.runs) await releaseAsked(this.runs, this.holds, run.key);
@@ -195,7 +196,8 @@ export class PlannerTurns implements OnModuleDestroy {
 
   /**
    * The door refused the planner's turn on this question for the input of its last turn, so the question goes up as
-   * itself: its escalation takes the refusal, and the question is taken. The answer comes back to the step that asked.
+   * itself: its escalation is the question alone, with the planner's earlier answer next to it for the person, and the
+   * question is taken. The answer comes back to the step that asked.
    */
   private async escalateRefused(
     deps: { chat: PlanChatStore; clock: Clock },
@@ -203,18 +205,16 @@ export class PlannerTurns implements OnModuleDestroy {
     question: PlanChatEntry,
   ): Promise<void> {
     const { entries } = await deps.chat.read(run.key);
-    const escalation = refusedEscalation(entries, question, deps.clock.iso());
+    const { escalation, earlierAnswer } = refusedEscalation(entries, question, deps.clock.iso());
     await deps.chat.appendEntry(run.key, escalation);
     await deps.chat.markTaken(run.key, [question.key]);
-    await this.escalate(run, escalation);
+    await this.escalate(run, escalation, earlierAnswer);
   }
 
   /** Writes the answer given before under the line of the escalation, which stays pending, so the planner reads it as the person's. */
   private async giveStored(run: RunEntity, escalation: PlanChatEntry, answer: string): Promise<void> {
-    const body = (await this.documents?.latestBody(run.key, ARTIFACTS.answers.kind)) ?? '';
-    const given = answered(body);
-    given.set(escalationLine(escalation), answer);
-    await this.documents?.putDocument(run, ARTIFACTS.answers.kind, renderAnswers([...given.entries()]));
+    if (!this.documents) return;
+    await giveBackAnswers(this.documents, run, [[escalationLine(escalation), answer]]);
     this.offer(run.key, { id: escalation.key, at: escalation.at, text: escalation.text });
   }
 
@@ -275,7 +275,7 @@ export class PlannerTurns implements OnModuleDestroy {
       const asked = escalation.key.slice('escalate-'.length);
       const { entries } = await this.chat.read(key);
       const question = entries.find((entry) => entry.key === asked) ?? { ...escalation, key: asked, text: '' };
-      const deps = { chat: this.chat, conversation: this.conversation, clock: this.clock };
+      const deps = { chat: this.chat, conversation: this.conversation, clock: this.clock, documents: this.documents };
       const outcome = await readPersonAnswer(deps, run, escalation, question, person);
       if (outcome.kind !== 'answered') {
         this.logger.warn(

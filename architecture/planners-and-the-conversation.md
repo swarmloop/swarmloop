@@ -30,6 +30,18 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   For a part and for a run with no backlog it is a chat entry of the kind `stop`; for a backlog task's run it is the backlog event `run-needs-person`, with the same facts.
 - **The holder acts on every run it holds, its parts included, with one set of actions:** resume, replay with an instruction, amend the plan (name a file, change an item), skip, answer, or a fix task.
   A part's questions, hand-backs and `PIPELINE_UNFIXED` stay with the question chain of rule 8, not with this stop event.
+- **Every answer a run gets is kept in one record.**
+  One function, `recordAnswers` (`steps/shared/questions/answer-record.ts`), writes a planner's answer and a person's answer alike: the run's `answers` document and one `answered_questions` entry with its asker, its question, its answer and its time.
+  A planner's answer to a step's question, at the run's own planner or at an epic's, goes through it too, so the step is told that answer when it asks the same line again.
+  An answer found in the record and given back is written to the answers document only, so the record keeps the time of the answer.
+  A close, a skip or a replay, is not an answer: `closeQuestions` writes only the answers document, so a replayed run asks its questions again.
+- **One asked-again rule holds for every ask of every step.**
+  In each launch the starter exchange (`StarterExchange.check`) checks every line the step asks (its question, its needs, and its hand-backs) against that record, a part's together with its epic's entries under its asker.
+  A top run's research and plan launches run the same `askedAgain` (`steps/shared/questions/question-parts.ts`) on its `questions`.
+  A line answered before goes back to the agent in the same launch with its answer, "<line> was answered: <answer>; go on with it and leave it out", so it never becomes a wait.
+- **A part's asks are its planner's.**
+  Every open item of a part goes to its epic's planner, whatever its answer and whether a backlog started the epic, and reaches a person only when a planner passes it on.
+  A failed job in a file that no task of the epic lists goes to the part through that planner, and a part's `outOfScope` names files and never another task's work ([epics](epics.md)).
 - **A planner that cannot clear a stop passes it on with its reason.**
   Only then does the run read *needs you*.
   A person holds a stop only for `SPEND_LIMIT`, a picture OK that the person approves, and a pass-on with the planner's reason.

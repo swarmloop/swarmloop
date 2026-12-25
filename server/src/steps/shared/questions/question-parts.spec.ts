@@ -9,6 +9,7 @@ import {
   type AnsweredQuestion,
   type PlannerLine,
   askedAgain,
+  askerOf,
 } from './question-parts';
 
 const ASKED_AT = '2026-11-15T07:11:43.444Z';
@@ -121,12 +122,32 @@ describe('question parts', () => {
     expect(readAnsweredQuestions('')).toEqual([]);
   });
 
-  it('names the answer of a question the asker was answered before, and nothing for the others', () => {
+  it('names the answer of a line the asker was answered before, and nothing for the others', () => {
     const record: AnsweredQuestion[] = [{ asker: 'plan', decide: 'Which  one?', answer: 'This', at: ASKED_AT }];
 
     expect(askedAgain(['Which one?', 'Which other?'], record, 'plan')).toEqual([
-      'questions: the person already answered "Which one?" with "This"; decide with that answer',
+      'Which one? was answered: This; go on with it and leave it out',
     ]);
     expect(askedAgain(['Which one?'], record, 'research')).toEqual([]);
+  });
+});
+
+describe('askerOf', () => {
+  it('names a subtask by its task, whatever the step', () => {
+    const part = { key: 'RUN-7', taskId: 'a2', parentRunId: 1 };
+
+    expect(askerOf(part, 'plan')).toBe('subtask:a2');
+    expect(askerOf(part, 'implement')).toBe('subtask:a2');
+  });
+
+  it('names a subtask with no task by its key', () => {
+    expect(askerOf({ key: 'RUN-7', taskId: null, parentRunId: 1 }, 'plan')).toBe('subtask:RUN-7');
+  });
+
+  it('names the step of a top run, reviewers included', () => {
+    const top = { key: 'RUN-7', taskId: null, parentRunId: null };
+
+    expect(askerOf(top, 'plan')).toBe('plan');
+    expect(askerOf(top, 'code-review-security')).toBe('code-review-security');
   });
 });

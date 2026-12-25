@@ -350,7 +350,7 @@ describe('runs api', () => {
       const reading = (state: string | undefined, code: string | undefined) => [state, code];
       expect(shown.map((item) => reading(item.run?.state, item.run?.stateReason?.code))).toEqual([
         reading('working', undefined),
-        reading('waiting', 'NEEDS_ANSWERS'),
+        reading('waiting', 'ASKS_PLANNER'),
       ]);
       for (const item of shown) {
         const row = listed.find((run) => run.key === item.run?.key);

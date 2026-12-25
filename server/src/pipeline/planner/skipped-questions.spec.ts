@@ -48,6 +48,7 @@ describe('closeSkippedQuestions', () => {
       await close();
 
       expect(await items()).toEqual(['first? => yes', `second? => ${REASON}`]);
+      expect(await documents.latestBody(run.key, 'answered_questions')).toBeNull();
     } finally {
       await db.close();
     }
@@ -171,6 +172,9 @@ describe('closeOpenQuestions', () => {
       expect(answered((await documents.latestBody(part.key, 'answers')) ?? '').get('first?')).toBe(REASON);
       expect(await chat.pendingEscalations(part.key)).toEqual([]);
       expect(answered((await documents.latestBody(parent.key, 'answers')) ?? '').get(asked)).toBe(REASON);
+      // A close is not an answer, so a replayed run asks again.
+      expect(await documents.latestBody(part.key, 'answered_questions')).toBeNull();
+      expect(await documents.latestBody(parent.key, 'answered_questions')).toBeNull();
     } finally {
       await db.close();
     }

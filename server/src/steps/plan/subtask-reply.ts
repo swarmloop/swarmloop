@@ -67,7 +67,7 @@ export async function handUpReply(
   const { wait } = await deps.exchange.act(
     ctx,
     { ...reply, question },
-    { step: 'plan', route: 'document', answered: false, mayAsk: true, outputs },
+    { step: 'plan', route: 'document', mayAsk: true, outputs },
   );
   return wait;
 }

@@ -41,7 +41,7 @@ export const implementationImprove = defineResult('implementation_improve', base
 /** Every field of an improve answer: the definition its stored kind is read with. */
 export const implementationImproveAfterReview = defineResult(
   'implementation_improve',
-  Joi.object({ ...keys, rejected: REJECTED, ...starterKeys() }),
+  Joi.object({ ...keys, rejected: REJECTED, ...starterKeys(true) }),
 );
 
 /**

@@ -23,6 +23,8 @@ export interface StateFacts {
   needsAnswers?: boolean;
   /** An open question waits for the planner of the backlog, not yet for a person. */
   asksPlanner?: boolean;
+  /** The open items the planner holds are the epic planner's: the run is a part. */
+  epicPlanner?: boolean;
   /** What the agent starts of a running run wait for before their first output: a free place or the server's pause. */
   startWait?: StateReason;
 }
@@ -119,7 +121,8 @@ function unfinishedState(run: StateRow, stored: StateReason | null, facts: State
   if (stored && keepsOwnWait(stored.code)) return { state: 'waiting', reason: stored };
   if (facts.needsAnswers) return { state: 'waiting', reason: reasonOf(NEEDS_ANSWERS, 'waiting for a person') };
   if (facts.asksPlanner) {
-    return { state: 'waiting', reason: reasonOf(REASON.asksPlanner, 'waiting for the backlog planner') };
+    const words = facts.epicPlanner ? "waiting for the epic's planner" : 'waiting for the backlog planner';
+    return { state: 'waiting', reason: reasonOf(REASON.asksPlanner, words) };
   }
   if (isReturned(run)) return { state: 'waiting', reason: reasonOf(REASON.returned, 'returned to implement') };
   return { state: 'waiting', reason: null };
@@ -241,7 +244,7 @@ export const OPEN_ITEM_COLUMNS: readonly (keyof RunEntity)[] = ['state', 'stateR
  */
 export function writeOpenItemState(
   run: StateRow & Pick<RunEntity, 'state' | 'stateReason'>,
-  facts: Pick<StateFacts, 'needsAnswers' | 'asksPlanner'>,
+  facts: Pick<StateFacts, 'needsAnswers' | 'asksPlanner' | 'epicPlanner'>,
 ): void {
   if (keepsWrittenState(run)) return;
   const derived = deriveState(run, facts);

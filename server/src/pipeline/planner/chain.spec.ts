@@ -8,7 +8,7 @@ import { handoffText } from '../../steps/shared/visits/handoff';
 import { holdServices, seedBacklogTask } from '../../steps/shared/questions/question-holds.spec-helpers';
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import type { Escalated } from '../../steps/shared/subtasks/subtask-ops';
-import type { PlannerLine } from '../../steps/shared/questions/question-parts';
+import { readAnsweredQuestions, type PlannerLine } from '../../steps/shared/questions/question-parts';
 import { PlannerChain } from './chain';
 
 const AT = '2026-01-01T00:00:00.000Z';
@@ -81,6 +81,34 @@ describe('PlannerChain', () => {
 
       expect(first).toEqual({ asked: 'epic-planner', level: 1, answer: 'First decision.' });
       expect(again).toEqual({ asked: 'starter', level: 2, answer: null, lines: [] });
+    } finally {
+      await h.db.close();
+    }
+  });
+
+  it("records the answer of the part's own planner under the part's asker", async () => {
+    const h = await setup();
+    try {
+      h.turns.push({ reply: 'Keep it in b.' });
+      await h.chain.askUp(h.task, question, 0);
+
+      const record = readAnsweredQuestions((await h.documents.latestBody(h.task.key, 'answered_questions')) ?? '');
+      expect(record.map(({ asker, decide, answer }) => [asker, decide, answer])).toEqual([
+        ['subtask:a', question.text, 'The planner decided: Keep it in b.'],
+      ]);
+    } finally {
+      await h.db.close();
+    }
+  });
+
+  it("does not give back the own planner's answer as the person's when the question is asked again", async () => {
+    const h = await setup();
+    try {
+      h.turns.push({ reply: 'Keep it in b.' });
+      await h.chain.askUp(h.alone, question, 0);
+      const again = await h.chain.askUp(h.alone, question, 0);
+
+      expect(again).toMatchObject({ asked: 'starter', answer: null });
     } finally {
       await h.db.close();
     }
@@ -199,6 +227,22 @@ describe('PlannerChain', () => {
 
       expect(again).toEqual({ asked: 'starter', level: 2, answer: 'Retry twice.' });
       expect(h.sides).toHaveLength(1);
+    } finally {
+      await h.db.close();
+    }
+  });
+
+  it("returns an answer recorded in the part's own record, matched on the question's own text", async () => {
+    const h = await setup();
+    try {
+      h.epicAnswers.push(null);
+      const record = [{ asker: 'subtask:a', decide: question.text, answer: 'Retry twice.', at: AT }];
+      await h.documents.putDocument(h.task, 'answered_questions', JSON.stringify(record));
+
+      const asked = await h.chain.askUp(h.task, question, 1);
+
+      expect(asked).toEqual({ asked: 'starter', level: 2, answer: 'Retry twice.' });
+      expect(h.sides).toHaveLength(0);
     } finally {
       await h.db.close();
     }

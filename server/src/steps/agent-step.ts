@@ -28,7 +28,7 @@ import { HOST_VISIT, isModelOutage } from './shared/limits/model-host-unavailabl
 import { recordHandoff } from './shared/visits/handoff';
 import { modelVisit } from './shared/prompts/model-visit';
 import { StarterBriefing } from './shared/starters/starter-briefing';
-import { readAnsweredQuestions, type AnsweredQuestion } from './shared/questions/question-parts';
+import { readExchangeFacts, type ExchangeFacts } from './shared/starters/exchange-facts';
 import type { StepName } from '../contract/steps/steps';
 import { artifact, firstLine } from './contract/artifact';
 import type { Artifact } from './contract/artifact';
@@ -95,20 +95,21 @@ export abstract class AgentStep<S extends InputSpec = InputSpec> extends BaseSte
     await this.briefing.close();
   }
 
+  /** The run above this one, or null when it has none. */
+  protected async parentRun(run: RunEntity): Promise<RunEntity | null> {
+    const parentId = run.parentRunId;
+    return typeof parentId === 'number' ? this.runs.findById(parentId) : null;
+  }
+
   /** The newest body of a kind in the parent of a subtask, or null when the run has no parent or the parent has none. */
   protected async parentDocument(run: RunEntity, kind: string): Promise<string | null> {
-    const parentId = run.parentRunId;
-    const parent = typeof parentId === 'number' ? await this.runs.findById(parentId) : null;
+    const parent = await this.parentRun(run);
     return parent ? this.documents.latestBody(parent.key, kind) : null;
   }
 
-  /**
-   * The questions the person answered on the run, so the step does not put one of them again. The record is written
-   * with the `answers` the step already read, so a run without answers has none and nothing is read.
-   */
-  protected async answeredQuestions(run: RunEntity, answers: string): Promise<AnsweredQuestion[]> {
-    if (!answers.trim()) return [];
-    return readAnsweredQuestions((await this.documents.latestBody(run.key, ARTIFACTS.answeredQuestions.kind)) ?? '');
+  /** What the starter exchange checks a result against, read once for a launch. */
+  protected async exchangeFacts(run: RunEntity): Promise<ExchangeFacts> {
+    return readExchangeFacts(this.documents, run, await this.parentRun(run));
   }
 
   /** The runtime, model, mode, time limit and session policy of this step, known before it runs. */

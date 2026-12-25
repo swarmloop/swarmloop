@@ -7,21 +7,22 @@ import type { HandOverMessage, HandOverRequest } from './hand-over-thread';
 /** Reuses a hand-over until Git rewrites the index, the directory is replaced, or the container user changes. */
 export class SandboxOwnership {
   private readonly completed = new Map<string, string>();
-  private readonly pending = new Map<string, Promise<string[]>>();
+  private readonly pending = new Map<string, Promise<number>>();
 
   constructor(private readonly hand: typeof handToSandbox = handToSandbox) {}
 
-  async prepare(mounts: SandboxMount[], uid: number): Promise<string[]> {
-    const handed: string[] = [];
+  /** The number of entries it handed over. */
+  async prepare(mounts: SandboxMount[], uid: number): Promise<number> {
+    let handed = 0;
     for (const mount of mounts) {
       if (!mount.readonly && mount.volumeSubpath) {
-        handed.push(...(await this.prepareTree(mount.hostPath, uid)));
+        handed += await this.prepareTree(mount.hostPath, uid);
       }
     }
     return handed;
   }
 
-  private async prepareTree(path: string, uid: number): Promise<string[]> {
+  private async prepareTree(path: string, uid: number): Promise<number> {
     while (this.pending.has(path)) {
       await this.pending.get(path);
     }
@@ -34,10 +35,10 @@ export class SandboxOwnership {
     }
   }
 
-  private async handIfChanged(path: string, uid: number): Promise<string[]> {
+  private async handIfChanged(path: string, uid: number): Promise<number> {
     const stamp = await ownershipStamp(path, uid);
     if (this.completed.get(path) === stamp) {
-      return [];
+      return 0;
     }
     const handed = await this.hand(path, uid);
     this.completed.set(path, await ownershipStamp(path, uid));
@@ -69,17 +70,17 @@ function startHandOverThread(request: HandOverRequest): Worker {
 /**
  * Gives every entry of the tree that the uid does not own to that uid in a worker thread, so a container running as it
  * can write and the server's main loop is not held. Symlinks are handed over but never followed.
- * Returns the paths it handed over, and the thread has ended when it returns.
+ * Returns how many entries it handed over, and the thread has ended when it returns.
  */
 export async function handToSandbox(
   path: string,
   uid: number,
   start: (request: HandOverRequest) => Worker = startHandOverThread,
-): Promise<string[]> {
+): Promise<number> {
   const thread = start({ path, uid });
   let ending = false;
   try {
-    return await new Promise<string[]>((resolve, reject) => {
+    return await new Promise<number>((resolve, reject) => {
       thread.on('message', (message: HandOverMessage) =>
         'error' in message ? reject(new Error(message.error)) : resolve(message.handed),
       );

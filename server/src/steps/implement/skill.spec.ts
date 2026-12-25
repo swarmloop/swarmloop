@@ -4,9 +4,12 @@ import { join } from 'path';
 const raw = readFileSync(join(__dirname, '../../../../skills/implement/SKILL.md'), 'utf8');
 
 describe('the implement skill', () => {
-  it('leaves a red outside the task own files alone and sends it up as a need that names no task', () => {
-    expect(raw).toContain('is not changed. Name it in `cause` and send it up as a `needs:` entry that names no task');
-    expect(raw).toContain('in a run that is not a subtask too');
+  it('leaves a red outside the task own files alone and lets only a run that is not a subtask send it up as a need that names no task', () => {
+    expect(raw).toContain('is not changed. Name it in `cause`.');
+    expect(raw).toContain(
+      'Only a run that is not a subtask sends it up as a `needs:` entry that names no task and names the file',
+    );
+    expect(raw).not.toContain('in a run that is not a subtask too');
     expect(raw).not.toContain('sends no `needs`');
   });
 

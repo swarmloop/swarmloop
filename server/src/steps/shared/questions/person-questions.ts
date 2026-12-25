@@ -17,7 +17,7 @@ export function partsOfOpen(parts: StoredQuestion[], lines: string[]): StoredQue
 }
 
 /**
- * The one writer of a question for a person. A question that its asker and decision text were answered before gives
+ * The one writer of a question for a person. A question that its asker and decision text a person answered before gives
  * that answer and adds nothing, and so are its images: the same words over other images are another question. Any other is added once to the open lines, and the parts are the stored ones, except an
  * earlier entry of the same question, plus the ask.
  */
