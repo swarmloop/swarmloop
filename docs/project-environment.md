@@ -29,6 +29,7 @@ Give one of these; swarmloop reads the first it finds on the committed branch:
    | `git` | The project's rules for branch names, commit messages and merge request titles. Optional. |
    | `screens` | The screens of the project, how to serve them and how to sign in. See [Screens and design](#screens-and-design). Optional. |
    | `design` | The project's design rules and who approves a picture of a page. See [Screens and design](#screens-and-design). Optional. |
+   | `services` | The project's own containers (a database, a cache, a legacy system) that run beside its checks, its screens and the implementing agent: `compose` names the repository's compose file and `use` the services to start, with their extras. See [Services](#services). Optional. |
 
 2. `.devcontainer/devcontainer.json`, if the project already has one: `image`, or `build.dockerfile` with `build.context`, and `onCreateCommand`, `updateContentCommand` and `postCreateCommand` as the setup.
    Add the checks as `"customizations": { "swarmloop": { "checks": ["npm test"] } }`, and `"network": "setup"` there too if you want it. `features` and Docker Compose are not supported yet: put those tools in the Dockerfile.
@@ -91,6 +92,7 @@ Every model step and every check runs in a fresh container that the server start
   Never root: a launch as root is refused.
   All Linux capabilities are dropped, `no-new-privileges` is set, the root filesystem is read-only and the container gets at most 256 processes.
   There is no Docker socket, so it cannot start another container.
+  A service of `services` is the one container that keeps its image's user; see [Services](#services).
   The sandboxes share the host kernel: with gVisor installed on the Docker host, `SANDBOX_DOCKER_RUNTIME=runsc` gives each one a kernel of its own, so a kernel bug does not reach the host.
 - **Network.**
   A step that names no hosts runs with `--network none`.
@@ -175,3 +177,79 @@ After each check, its `artifacts` folder is moved into the run, so the screensho
   Commit the cache folder; the check runs no model.
 
 A browser check that passes on one run and fails on another is named flaky in the run.
+
+## Services
+
+A project's database, cache or legacy system runs in containers of its own, beside its checks, its browser checks, its screens captures and the implementing agent.
+The services are described in the repository's own compose file.
+`services.compose` names that file, and it is a separate thing from a devcontainer.
+
+```json
+{
+  "services": {
+    "compose": "compose.yaml",
+    "use": { "legacy": { "code": "/var/www", "clock": true }, "db": {} }
+  }
+}
+```
+
+The server reads the file with `docker-compose config` in a container with no network, and starts only the services named in `use`.
+`use` adds what compose has no word for: `code`, the path at which the service sees its throwaway copy, `clock`, which gives the service the clock file, and `repository` with `commit` for a system of another repository.
+
+When they start and end:
+
+- The services start before each check, browser check, screens capture and implementing agent, on a network of that step or check, under their names.
+- They are removed when it ends, also when it fails.
+
+What the server takes from the compose file:
+
+- `image` or `build`, `environment`, `command`, `entrypoint`, `user` and `working_dir`.
+- The order of `depends_on`.
+- Readiness: a healthcheck that is healthy, else a container port of `ports` or `expose` that answers, else running and not exited.
+- A bind mount of the repository, which comes from the commit under test.
+- Named volumes, which are new for each step or check.
+
+What the server leaves out:
+
+- Published host ports, networks, `restart`, `container_name` and `profiles`.
+
+What the server refuses, naming the service and the key:
+
+- A mount outside the repository and the Docker socket.
+- `privileged`, `cap_add`, `devices`, `network_mode`, `pid` and `ipc`.
+- `secrets` and `configs` outside the repository.
+- A variable with neither a value nor a default.
+
+How a service runs:
+
+- It keeps its image's own user, root included, and its own entrypoint.
+- It has no added capability, no host path, no Docker socket, no credential and no route out.
+- It runs under a process cap and on the cores and memory of what it serves.
+
+### The call
+
+The project's container gets `SWARMLOOP_SERVICES_URL`.
+One call runs a command in a service or restarts it, and the project's test harness has one function for it.
+
+- `POST /exec` takes `{ service, args, input?, env?, timeoutMs? }` and answers `{ stdout, stderr, exitCode, timedOut }`.
+  `timeoutMs` is 1 to 600000 ms, 60000 by default.
+  The arguments run with no shell, so nothing is quoted or expanded.
+  Each output is cut at 16 MiB, with a last line that says how much is left out.
+- A command that runs out of its time restarts the service and answers exit code 124 with `the command ran out of its <n> s limit; service <name> was restarted`.
+- `POST /restart` takes `{ service }` and answers `{ restarted: true }`.
+- Refusals: 403 for a caller that is not the egress proxy, 404 for another path, 404 for a service that is not in this step or check, 400 naming the field, 413 for a body over 16 MiB, and 502 when docker fails.
+
+In the repository's own CI there is no server.
+There the same compose file is started with `docker compose up --wait`, and the function uses `docker compose exec` and `docker compose restart`.
+
+### The copy
+
+A service with `code` has a new copy of its code for each step and check, readable and writable by all.
+The service sees it at its `code` path, and the project's container sees it at `/swarmloop/services/<name>`.
+A test changes a service's code by editing the copy and restarting the service.
+
+### The clock
+
+`/swarmloop/clock/now` starts at `SWARMLOOP_NOW`, in the form `@YYYY-MM-DD HH:MM:SS`.
+The project's container writes it, and a service with `clock` reads it through libfaketime, with no change to its image.
+A program that does not take its time from the C library is not moved by it: a Go program, or a legacy that takes its time from its database.
