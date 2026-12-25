@@ -131,7 +131,7 @@ function closedBy(
   if (requirement.status !== 'closed') return [];
   return tasks
     .filter((task) => task.status === 'merged' && task.covers.includes(requirement.ref))
-    .map((task) => ({ slug: task.slug, title: task.title }));
+    .map((task) => ({ slug: task.slug, title: task.title, key: task.key }));
 }
 
 /** The requirements of a backlog as the page lists them, each with the merged tasks that closed it. */

@@ -1,3 +1,4 @@
+import type { AppConfig } from '../../config/env/env';
 import type { Clock } from '../../core/clock';
 import { checkOutputPath } from '../../core/output/check-output';
 import { STOP_NOTE } from '../../contract/states/run-state';
@@ -16,11 +17,13 @@ import { runShell, type ShellDeps } from '../project/run-shell';
 import type { ShellInput } from '../project/shell-launch';
 import type { BrowserEntry, BrowserRunner } from './browser/check-run';
 import { ArtifactTurns } from './browser/folder-turns';
-import { artifactsPath } from './browser/keep-artifacts';
+import { artifactsPath, keepArtifacts, keptFolderOf } from './browser/keep-artifacts';
 
 const GB = 1024 ** 3;
 
 interface CheckPoolDeps {
+  /** Where a check's kept folder goes: into the run. */
+  config: AppConfig;
   checksParallel: () => number;
   /** Reads the cores Docker has, so the cores a command takes are known before it takes a place. */
   readCores?: () => Promise<{ cpus: number } | undefined>;
@@ -96,7 +99,7 @@ export class ChecksStopped extends SwarmloopError {
 export class CheckPool {
   private readonly slots: CheckSlots;
   private readonly capacity: CheckCapacity;
-  /** Browser checks that write to one artifacts folder take turns, so one never keeps or removes the files of another. */
+  /** Checks that write to one artifacts folder take turns, so one never keeps or removes the files of another. */
   private readonly turns = new ArtifactTurns();
 
   constructor(private readonly deps: CheckPoolDeps) {
@@ -208,12 +211,12 @@ export class CheckPool {
         (place, cpuSlice) => this.runInPlace(input, attemptId, repo, row, place, cpuSlice),
         ready,
       );
-    const entry = this.browserEntry(repo, row);
-    if (!entry) return inPlace();
-    // A browser check waits in the line for its repository's other checks and its folder turn, and holds no place meanwhile.
-    const folderTurn = this.turns.take(artifactsPath(repo.mount, entry.artifacts));
+    const folder = keptFolderOf(entryOf(repo, row));
+    if (folder === undefined) return inPlace();
+    // A check that keeps a folder waits in the line for its turn on it, and a browser check also for its repository's other checks. It holds no place meanwhile.
+    const folderTurn = this.turns.take(artifactsPath(repo.mount, folder));
     try {
-      return await inPlace(Promise.all([othersEnded, folderTurn]));
+      return await inPlace(Promise.all([this.browserEntry(repo, row) ? othersEnded : undefined, folderTurn]));
     } finally {
       (await folderTurn)();
     }
@@ -277,7 +280,10 @@ export class CheckPool {
     return result;
   }
 
-  /** Launches the command of a row: a browser check with its browser and app, any other as it is. */
+  /**
+   * Launches the command of a row: a browser check with its browser and app, any other as it is. Then keeps the check's
+   * folder, also when the command throws, and names its files on the outcome.
+   */
   private async launch(
     input: EnvironmentInput,
     attemptId: string,
@@ -304,7 +310,26 @@ export class CheckPool {
         cpuSlice,
       );
     const entry = browser ? browserEntryOf(repo, row) : undefined;
-    return browser && entry ? browser(input, repo, entry, once) : once();
+    const keep = async (): Promise<string> => {
+      const folder = keptFolderOf(entryOf(repo, row));
+      if (folder === undefined) return '';
+      const at = {
+        attempt: input.attempt ?? 1,
+        repo: repo.prepared.record.repo,
+        index: row.commandIndex,
+        command: row.command,
+      };
+      return (await keepArtifacts(this.deps.config, input.key, repo.mount, folder, at)).block;
+    };
+    let outcome: CheckOutcome;
+    try {
+      outcome = await (browser && entry ? browser(input, repo, entry, once) : once());
+    } catch (error) {
+      await keep().catch(() => undefined);
+      throw error;
+    }
+    const block = await keep();
+    return block ? { ...outcome, files: block } : outcome;
   }
 
   private async mark(

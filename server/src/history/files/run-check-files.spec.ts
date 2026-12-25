@@ -3,7 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
-import { keepCheckFiles, listRunCheckFiles } from './run-check-files';
+import { checkFolderFiles, keepCheckFiles, listRunCheckFiles, reportsOf } from './run-check-files';
 import { checkFilesDir } from './run-paths';
 
 function setup() {
@@ -25,7 +25,7 @@ describe('keepCheckFiles', () => {
     put('home.png');
     put('run/video.WEBM');
     put('trace.zip');
-    put('log.txt');
+    put('tool.exe');
     symlinkSync(join(folder, 'home.png'), join(folder, 'link.png'));
     const result = await keepCheckFiles(config, 'run-1', at, folder);
     expect(result.kept.map((file) => [file.kind, file.name, file.path])).toEqual([
@@ -35,7 +35,33 @@ describe('keepCheckFiles', () => {
     ]);
     expect(result.skipped).toBe(1);
     expect(existsSync(folder)).toBe(false);
-    expect(existsSync(join(checkFilesDir(config, 'run-1'), '1', 'web', '0', 'log.txt'))).toBe(false);
+    expect(existsSync(join(checkFilesDir(config, 'run-1'), '1', 'web', '0', 'tool.exe'))).toBe(false);
+  });
+
+  it('keeps HTML, JSON and text files beside the images and counts the rest', async () => {
+    const { config, folder, put } = setup();
+    put('shot.png');
+    put('index.html');
+    put('old/page.htm');
+    put('data.json');
+    put('notes.txt');
+    put('README.md');
+    put('run.log');
+    put('rows.csv');
+    put('script.js');
+    put('style.css');
+    const result = await keepCheckFiles(config, 'run-1', at, folder);
+    expect(result.kept.map((file) => [file.kind, file.name])).toEqual([
+      ['text', 'README.md'],
+      ['data', 'data.json'],
+      ['page', 'index.html'],
+      ['text', 'notes.txt'],
+      ['page', 'old/page.htm'],
+      ['text', 'rows.csv'],
+      ['text', 'run.log'],
+      ['image', 'shot.png'],
+    ]);
+    expect(result.skipped).toBe(2);
   });
 
   it('keeps nothing for a missing folder', async () => {
@@ -67,6 +93,7 @@ describe('listRunCheckFiles', () => {
       {
         attempt: 1,
         repo: 'org/web',
+        index: 1,
         command: 'second',
         kind: 'image',
         name: 'a.png',
@@ -75,6 +102,7 @@ describe('listRunCheckFiles', () => {
       {
         attempt: 1,
         repo: 'web',
+        index: 0,
         command: 'earlier',
         kind: 'video',
         name: 'c.mp4',
@@ -83,6 +111,7 @@ describe('listRunCheckFiles', () => {
       {
         attempt: 2,
         repo: 'web',
+        index: 0,
         command: 'first',
         kind: 'trace',
         name: 'b.zip',
@@ -104,5 +133,61 @@ describe('listRunCheckFiles', () => {
   it('lists nothing for a run without check files', async () => {
     const { config } = setup();
     expect(await listRunCheckFiles(config, 'run-1')).toEqual([]);
+  });
+});
+
+describe('reportsOf', () => {
+  it('reads a kept folder with index.html at its root as a report, and a folder without one as none', async () => {
+    const { config, folder, put } = setup();
+    put('index.html');
+    put('picture.png');
+    await keepCheckFiles(config, 'run-1', { ...at, repo: 'org/web', index: 1, command: 'report' }, folder);
+    put('page/index.html');
+    put('home.png');
+    await keepCheckFiles(config, 'run-1', { ...at, index: 2, command: 'nested' }, folder);
+    put('index.html');
+    await keepCheckFiles(config, 'run-1', { ...at, attempt: 2, index: 0, command: 'newest' }, folder);
+    put('index.html');
+    await keepCheckFiles(config, 'run-1', { ...at, attempt: 2, index: 3, command: 'later' }, folder);
+    const files = await listRunCheckFiles(config, 'run-1');
+    expect(reportsOf('run-1', files)).toEqual([
+      {
+        attempt: 2,
+        repo: 'web',
+        index: 3,
+        command: 'later',
+        path: '/files/run-1/images/check-files/2/web/3/index.html',
+        archive: '/runs/run-1/check-files/2/web/3/archive',
+      },
+      {
+        attempt: 2,
+        repo: 'web',
+        index: 0,
+        command: 'newest',
+        path: '/files/run-1/images/check-files/2/web/0/index.html',
+        archive: '/runs/run-1/check-files/2/web/0/archive',
+      },
+      {
+        attempt: 1,
+        repo: 'org/web',
+        index: 1,
+        command: 'report',
+        path: '/files/run-1/images/check-files/1/org%252Fweb/1/index.html',
+        archive: '/runs/run-1/check-files/1/org%2Fweb/1/archive',
+      },
+    ]);
+  });
+});
+
+describe('checkFolderFiles', () => {
+  it('names every file one kept folder holds, and none for a folder that is not there', async () => {
+    const { config, folder, put } = setup();
+    put('index.html');
+    put('img/a.png');
+    await keepCheckFiles(config, 'run-1', at, folder);
+    const files = await checkFolderFiles(config, 'run-1', at);
+    expect(files.map((file) => file.name)).toEqual(['img/a.png', 'index.html']);
+    expect(files[0].path).toBe(join(checkFilesDir(config, 'run-1'), '1', 'web', '0', 'img', 'a.png'));
+    expect(await checkFolderFiles(config, 'run-1', { ...at, index: 9 })).toEqual([]);
   });
 });

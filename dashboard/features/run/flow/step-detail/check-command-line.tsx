@@ -116,7 +116,13 @@ export function CheckCommandLine({
           </Box>
           <CommandOutput runKey={runKey} command={command} />
           {visit ? (
-            <CheckFiles files={files} attempt={visit.attempt} repo={command.repo} command={command.command} />
+            <CheckFiles
+              files={files}
+              runKey={runKey}
+              attempt={visit.attempt}
+              repo={command.repo}
+              command={command.command}
+            />
           ) : null}
           <CommandChart visit={visit} command={command} />
         </Box>

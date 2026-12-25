@@ -1,11 +1,12 @@
 import type { ColorScheme } from '../../contract/documents/run-files';
 
-/** The folder, relative to the repository, where a browser check writes its screenshots, videos and traces. @public */
+/** The folder, relative to the repository, where a browser check that names none writes its screenshots, videos and traces. @public */
 export const DEFAULT_CHECK_ARTIFACTS = 'test-results/';
 
 /**
  * A check: a command string, or the command with a short name and the git pathspecs it covers. A `browser` check
- * gets the renderer's browser and the app `screens` serves, and its `artifacts` folder is kept with the run.
+ * gets the renderer's browser and the app `screens` serves. Any check may name an `artifacts` folder, which is kept with the run;
+ * a browser check that names none keeps the default one.
  * `cores` is the cores its command uses, and `browserCores` the cores its browser uses on the renderer while it runs.
  */
 export type CheckEntry =

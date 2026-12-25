@@ -11,6 +11,7 @@ import type { ConversationView } from '@contract/backlog/plan-chat';
 import type { RunBriefView } from '@contract/views/run-brief';
 import type { StepEventPage } from '@contract/steps/step-events';
 import { STEPS } from '@contract/steps/steps';
+import { REPORT_POLICY, type RunFilesView } from '@contract/documents/run-files';
 import { answer } from './fixture-api';
 import { LISTED_BACKLOG_NAMES, MERGED_EPIC_SLUG } from './fixtures/backlog-fixtures';
 import { reviewLog } from './fixtures/review-log';
@@ -311,6 +312,25 @@ describe('the fixture API', () => {
   it('answers the files and the settings of the pages', async () => {
     expect((await answer('/runs/run-working/files')).body).toMatchObject({ images: expect.any(Array) });
     expect((await answer('/settings')).body).toMatchObject({ runtimes: expect.any(Array) });
+  });
+
+  it('answers the report the browser check kept: listed with its files, its page and its folder under the policy', async () => {
+    const files = (await answer('/runs/run-working/files')).body as RunFilesView;
+    expect(files.reports).toEqual([expect.objectContaining({ attempt: 4, repo: 'swarmloop', index: 2 })]);
+    expect(files.checkFiles.filter((file) => file.kind === 'image')).toHaveLength(2);
+    expect(files.checkFiles.filter((file) => file.index === 2)).toHaveLength(12);
+
+    const page = await answer(files.reports[0].path);
+    expect(page.status).toBe(200);
+    expect(page.body).toContain('<h1>Test report</h1>');
+    expect(page.headers).toMatchObject({
+      'Content-Security-Policy': REPORT_POLICY,
+      'Content-Type': 'text/html; charset=utf-8',
+    });
+    const picture = await answer(files.reports[0].path.replace('index.html', 'own.png'));
+    expect([picture.status, picture.headers?.['Content-Security-Policy']]).toEqual([200, REPORT_POLICY]);
+    const archive = await answer(files.reports[0].archive);
+    expect([archive.status, archive.headers?.['Content-Type']]).toEqual([200, 'application/zip']);
   });
 
   it('answers the conversation, the brief and the stored documents of the run', async () => {

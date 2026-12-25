@@ -39,6 +39,8 @@ async function fixtures() {
 export interface Answer {
   status: number;
   body: unknown;
+  /** Headers that replace the ones the body's type gives. */
+  headers?: Record<string, string>;
 }
 
 /** Loads the fixtures of every page, so that the answers after it do not wait for a module to load. */
@@ -212,6 +214,7 @@ async function runAnswer(pathname: string, search: URLSearchParams): Promise<Ans
   const run = await import('./fixtures/run-fixtures');
   const steps = await import('./fixtures/run-steps');
   const epic = await import('./fixtures/epic-fixtures');
+  const report = await import('./fixtures/report-fixture');
   const key = [run.RUN_KEY, epic.EPIC_KEY, ...run.LISTED_RUN_KEYS, ...run.ACTIVE_RUN_KEYS].find((one) =>
     [`/runs/${one}`, `/files/${one}`].some((base) => pathname === base || pathname.startsWith(`${base}/`)),
   );
@@ -220,6 +223,8 @@ async function runAnswer(pathname: string, search: URLSearchParams): Promise<Ans
   if (pathname === prefix) return ok(key === epic.EPIC_KEY ? epic.epicFlow(key) : run.runFlow(key));
   if (pathname === `${prefix}/events`) return ok(steps.runEvents(search.get('step')));
   if (pathname === `${prefix}/files`) return ok(run.runFiles());
+  const kept = key === run.RUN_KEY ? report.reportAnswer(key, pathname, run.RUN_IMAGE) : undefined;
+  if (kept !== undefined) return kept;
   if (pathname.startsWith(`/files/${key}/`) && pathname.endsWith('.png')) return ok(run.RUN_IMAGE);
   if (pathname === `${prefix}/conversation`) return ok(run.runConversation());
   if (pathname === `${prefix}/brief`) return ok(key === epic.EPIC_KEY ? epic.epicBrief(key) : run.runBrief(key));
@@ -270,9 +275,9 @@ function contentTypeOf(body: unknown): string {
 export function start(port: number = DEFAULT_PORT, host: string = LOCALHOST): Server {
   const server = createServer((request, response) => {
     answer(request.url ?? '/', request.method).then(
-      ({ status, body }) => {
+      ({ status, body, headers }) => {
         const type = contentTypeOf(body);
-        response.writeHead(status, { 'Content-Type': type });
+        response.writeHead(status, { 'Content-Type': type, ...headers });
         response.end(type === 'application/json' ? JSON.stringify(body) : (body as string | Buffer));
       },
       () => {

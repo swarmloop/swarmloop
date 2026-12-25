@@ -8,6 +8,7 @@ import { commandEvents, stepEvent } from './step-events';
 const CHECK_COMMANDS: CheckCommandView[] = [
   { name: 'typecheck', command: 'npm run typecheck', exitCode: 0, status: 'passed' as const },
   { name: 'lint', command: 'npx eslint .', exitCode: 0, status: 'passed' as const },
+  { name: 'browser', command: 'npm run test:browser', exitCode: 0, status: 'passed' as const },
 ].map((check, index) => ({
   attempt: 'attempt-1',
   index,
@@ -58,6 +59,18 @@ function implementVisits(): StepView['visits'] {
   return [...earlier, running];
 }
 
+/** The four attempts of checks: three earlier ones, and the fourth, whose commands the fixture lists. */
+function checksVisits(): StepView['visits'] {
+  return [1, 2, 3, 4].map((attempt) =>
+    visitView({
+      id: attempt,
+      attempt,
+      preparedMs: 4_000,
+      attemptId: attempt === 4 ? 'attempt-1' : `attempt-earlier-${attempt}`,
+    }),
+  );
+}
+
 /** What a step is: implement runs the agent of the picture, the others run no agent. */
 function descriptorOf(name: string): StepView['descriptor'] {
   if (name !== 'implement') return { name, kind: 'server' };
@@ -76,7 +89,7 @@ export function runStep(name: string): StepView | undefined {
       ? {
           commands: CHECK_COMMANDS,
           eventsCursor: 9,
-          visits: [visitView({ preparedMs: 4_000, attemptId: 'attempt-1' })],
+          visits: checksVisits(),
         }
       : {};
   const visits = name === 'implement' ? { visits: implementVisits() } : {};

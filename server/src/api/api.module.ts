@@ -18,6 +18,7 @@ import { CommandHandlers } from './run-commands/command-handlers';
 import { PlanChatController } from './backlogs/plan-chat.controller';
 import { UploadsController } from './uploads.controller';
 import { FilesController } from './files/files.controller';
+import { ReportPasses } from './files/report-passes';
 import { RunFiles } from './files/run-files';
 import { PlanChatService } from './backlogs/plan-chat.service';
 import { BacklogChatController } from './backlogs/backlog-chat.controller';
@@ -101,6 +102,7 @@ import { RequestTiming } from './request/timing';
     LivePush,
     RunQueriesService,
     RunFiles,
+    ReportPasses,
     RunListRows,
     RunCommandsService,
     RunAnswersService,

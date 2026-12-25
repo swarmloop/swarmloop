@@ -12,18 +12,28 @@ import { AuthService } from '../../auth/sessions/auth.service';
 import { SessionService } from '../../auth/sessions/session.service';
 import { AppConfig } from '../../config/env/env';
 import { testEnv } from '../../config/env/env.spec-helpers';
+import { REPORT_POLICY, type RunFilesView } from '../../contract/documents/run-files';
 import { Clock, SystemClock } from '../../core/clock';
 import { AttachmentStore } from '../../history/files/attachment-store';
+import { keepCheckFiles } from '../../history/files/run-check-files';
 import { attachmentsDir, imagesDir } from '../../history/files/run-paths';
 import { RunRepository } from '../../history/runs/run.repository';
 import { checkInput } from '../../core/input/check-input';
 import { FilesController, fileName } from './files.controller';
+import { ReportPasses } from './report-passes';
 import { RunFiles } from './run-files';
+import { unzip } from './zip-archive.spec-helpers';
 
 interface Answer {
   status: number;
   headers: Record<string, string | string[] | undefined>;
   body: Buffer;
+}
+
+/** The id of the report pass a response sets, as the cookie a browser sends back. */
+function passOf(answer: Answer): string {
+  const set = [answer.headers['set-cookie']].flat().find((cookie) => cookie?.startsWith('swarmloop_report='));
+  return (set ?? '').split(';')[0];
 }
 
 function get(port: number, path: string, cookie = 'in'): Promise<Answer> {
@@ -60,12 +70,25 @@ describe('the files routes', () => {
     put(imagesDir(config, 'proj-1'), 'checks/1/home-1440x900-light.png', 'screenshot bytes');
     put(imagesDir(config, 'proj-1'), 'check-files/1/web/0/run.webm', 'video bytes');
     put(imagesDir(config, 'proj-1'), 'check-files/1/web/0/trace.zip', 'zip bytes');
+    const keep = async (index: number, files: Record<string, string>): Promise<void> => {
+      const folder = join(root, 'kept', String(index));
+      for (const [name, content] of Object.entries(files)) put(folder, name, content);
+      await keepCheckFiles(config, 'proj-1', { attempt: 2, repo: 'web', index, command: 'npx report' }, folder);
+    };
+    await keep(0, {
+      'index.html': '<h1>report</h1>',
+      'data.json': '{"rows":3}',
+      'notes.txt': 'plain notes',
+      'img/shot.png': 'picture bytes',
+    });
+    await keep(1, { 'index.html': '<h1>other</h1>' });
     put(join(root, 'secret'), 'token.txt', 'secret');
     symlinkSync(join(root, 'secret', 'token.txt'), join(attachmentsDir(config, 'proj-1'), 'link.txt'));
     const module = await Test.createTestingModule({
       controllers: [FilesController],
       providers: [
         RunFiles,
+        ReportPasses,
         AttachmentStore,
         { provide: AppConfig, useValue: config },
         { provide: Clock, useClass: SystemClock },
@@ -79,7 +102,12 @@ describe('the files routes', () => {
           provide: AuthService,
           useValue: {
             check: (credentials: { cookie?: string }) =>
-              Promise.resolve({ allowed: credentials.cookie === 'in', actor: 'ann', via: 'session', session: null }),
+              Promise.resolve({
+                allowed: credentials.cookie?.startsWith('in') ?? false,
+                actor: 'ann',
+                via: 'session',
+                session: null,
+              }),
           },
         },
       ],
@@ -134,6 +162,109 @@ describe('the files routes', () => {
       'attachment',
     ]);
     expect(text.body.toString()).toBe('plain notes');
+  });
+
+  it("serves a check's HTML, JSON and text inline with the sandbox policy, and every other file with it too", async () => {
+    const base = '/files/proj-1/images/check-files/2/web/0';
+    const served = await Promise.all(
+      ['index.html', 'data.json', 'notes.txt', 'img/shot.png'].map((name) => get(port, `${base}/${name}`)),
+    );
+    expect(served.map((answer) => [answer.headers['content-type'], answer.headers['content-disposition']])).toEqual([
+      ['text/html; charset=utf-8', 'inline'],
+      ['application/json; charset=utf-8', 'inline'],
+      ['text/plain; charset=utf-8', 'inline'],
+      ['image/png', 'inline'],
+    ]);
+    const trace = await get(port, '/files/proj-1/images/check-files/1/web/0/trace.zip');
+    const attachment = await get(port, '/files/proj-1/attachments/notes.txt');
+    for (const answer of [...served, trace, attachment]) {
+      expect(answer.headers['content-security-policy']).toBe(REPORT_POLICY);
+    }
+    expect(attachment.headers['content-disposition']).toBe('attachment');
+  });
+
+  it('lets the files of a report in by the pass its index.html gave, and no other file', async () => {
+    const base = '/files/proj-1/images/check-files/2/web';
+    const page = await get(port, `${base}/0/index.html`);
+    const set = String([page.headers['set-cookie']].flat()[0]);
+    expect(set).toMatch(
+      /^swarmloop_report=[\w-]+; Max-Age=43200; Path=\/; Expires=.*; HttpOnly; Secure; SameSite=None$/,
+    );
+    expect(passOf(await get(port, `${base}/0/data.json`))).toBe('');
+    const pass = passOf(page);
+    const allowed = await Promise.all(
+      ['0/img/shot.png', '0/data.json', '0/index.html'].map((name) => get(port, `${base}/${name}`, pass)),
+    );
+    expect(allowed.map((answer) => answer.status)).toEqual([200, 200, 200]);
+    expect(allowed[0].body.toString()).toBe('picture bytes');
+    const refused = await Promise.all(
+      [
+        `${base}/1/index.html`,
+        '/files/proj-1/images/checks/1/home-1440x900-light.png',
+        '/files/proj-1/images/check-files/1/web/0/run.webm',
+        '/files/proj-1/attachments/notes.txt',
+        '/files/proj-9/images/check-files/2/web/0/index.html',
+        '/runs/proj-1/files',
+        '/runs/proj-1/check-files/2/web/0/archive',
+      ].map((path) => get(port, path, pass)),
+    );
+    expect(refused.map((answer) => answer.status)).toEqual([401, 401, 401, 401, 401, 401, 401]);
+    const escaped = await get(port, `${base}/0/%2e%2e/1/index.html`, pass);
+    expect(escaped.status).toBe(404);
+    expect((await get(port, `${base}/0/data.json`, 'out')).status).toBe(401);
+  });
+
+  it("keeps a check's report and serves it whole: listed as a report, its index.html with the policy and the pass, its picture by the pass alone, its folder as one zip of every kept file", async () => {
+    const listed = JSON.parse((await get(port, '/runs/proj-1/files')).body.toString()) as RunFilesView;
+    expect(
+      listed.reports.map((report) => [report.attempt, report.index, report.command, report.path, report.archive]),
+    ).toEqual([
+      [
+        2,
+        1,
+        'npx report',
+        '/files/proj-1/images/check-files/2/web/1/index.html',
+        '/runs/proj-1/check-files/2/web/1/archive',
+      ],
+      [
+        2,
+        0,
+        'npx report',
+        '/files/proj-1/images/check-files/2/web/0/index.html',
+        '/runs/proj-1/check-files/2/web/0/archive',
+      ],
+    ]);
+    const report = listed.reports[1];
+    const page = await get(port, report.path);
+    expect([page.status, page.headers['content-security-policy'], page.body.toString()]).toEqual([
+      200,
+      REPORT_POLICY,
+      '<h1>report</h1>',
+    ]);
+    const picture = listed.checkFiles.find((file) => file.name === 'img/shot.png' && file.index === 0)!;
+    expect((await get(port, picture.path, passOf(page))).body.toString()).toBe('picture bytes');
+    expect((await get(port, picture.path, 'out')).status).toBe(401);
+    const archive = await get(port, report.archive);
+    expect([archive.status, archive.headers['content-type'], archive.headers['content-disposition']]).toEqual([
+      200,
+      'application/zip',
+      'attachment; filename="proj-1-check-0-files.zip"',
+    ]);
+    expect(unzip(archive.body).map((file) => [file.name, file.data.toString(), file.crcMatches])).toEqual([
+      ['data.json', '{"rows":3}', true],
+      ['img/shot.png', 'picture bytes', true],
+      ['index.html', '<h1>report</h1>', true],
+      ['notes.txt', 'plain notes', true],
+    ]);
+  });
+
+  it.each([
+    ['no login', '/runs/proj-1/check-files/2/web/0/archive', 'out', 401],
+    ['a check that kept nothing', '/runs/proj-1/check-files/2/web/7/archive', 'in', 404],
+    ['a run that is not there', '/runs/proj-9/check-files/2/web/0/archive', 'in', 404],
+    ['a repository named by dots', '/runs/proj-1/check-files/2/%2e%2e/0/archive', 'in', 400],
+  ])('answers the archive of %s with %s', async (_what, path, cookie, status) => {
+    expect((await get(port, path, cookie)).status).toBe(status);
   });
 
   it('answers 401 without a session or token, for a file and for the list', async () => {

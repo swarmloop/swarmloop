@@ -48,6 +48,29 @@ export const runViewOf = (pathname: string): RunView => {
   return { step, attempt: number, check: number === null ? null : (check ?? null) };
 };
 
+/** One check's report, as the report page names it. */
+export interface ReportAt {
+  attempt: number;
+  repo: string;
+  index: number;
+}
+
+/** The path of a run's report page: the newest report, or the one of a check's attempt, repository and index. */
+export const reportPath = (key: string, report?: ReportAt): Route =>
+  report === undefined
+    ? build('runs', key, 'reports')
+    : build('runs', key, 'reports', String(report.attempt), report.repo, String(report.index));
+
+/** The report a path names: `newest` for the report page alone, the check it names, or null when it names no report. */
+export const reportOf = (pathname: string): ReportAt | 'newest' | null => {
+  const [page, , word, attempt, repo, index, ...rest] = segmentsOf(pathname);
+  if (page !== 'runs' || word !== 'reports') return null;
+  if (attempt === undefined) return 'newest';
+  const [at, position] = [attemptOf(attempt), attemptOf(index)];
+  if (at === null || repo === undefined || position === null || rest.length > 0) return null;
+  return { attempt: at, repo, index: position };
+};
+
 const RUN_TABS = ['subtasks', 'status', 'output', 'planner', 'brief'] as const;
 
 /** A tab of the step panel on the run page. */

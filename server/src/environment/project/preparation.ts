@@ -1,5 +1,5 @@
 import { basename } from 'path';
-import type { SwarmloopEnv } from '../../config/env/env';
+import type { AppConfig, SwarmloopEnv } from '../../config/env/env';
 import { resolveRepoRoot } from '../../config/env/repo-root';
 import type { Clock } from '../../core/clock';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
@@ -25,6 +25,8 @@ import { runShell, type ShellDeps } from './run-shell';
 import type { AgentEnvironment, EnvironmentInput, EnvironmentRecord, PreparedEnvironment } from './types';
 
 export interface EnvironmentDeps {
+  /** Where the folder a check keeps goes: into the run. */
+  config: AppConfig;
   env: () => Pick<SwarmloopEnv, 'SWARMLOOP_ROOT' | 'CHECKS_PARALLEL' | 'SWARMLOOP_BUILD_REVISION'>;
   clock: Clock;
   sandbox: Pick<SandboxService, 'run' | 'spawn' | 'kill' | 'withDaemonPaths' | 'stats' | 'machine' | 'holdCores'>;
