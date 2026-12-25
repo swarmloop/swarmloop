@@ -118,7 +118,17 @@ export class Egress {
   async openCdpDoor(door: { door: string; target: string }): Promise<{ release: () => void }> {
     await this.ensure();
     await this.dropStale();
-    return writeDoorFile(this.files(), door.door, door.target, this.deps.now(), POLICY_TTL_MS);
+    return writeDoorFile(this.files(), 'cdp-', door.door, door.target, this.deps.now(), POLICY_TTL_MS);
+  }
+
+  /**
+   * The call door of one step's or check's network: the proxy's address on it (`door`) leads to the handler of that
+   * call's services at the given address, written as host:port, until released or expired.
+   */
+  async openServiceDoor(door: { door: string; target: string }): Promise<{ release: () => void }> {
+    await this.ensure();
+    await this.dropStale();
+    return writeDoorFile(this.files(), 'call-', door.door, door.target, this.deps.now(), POLICY_TTL_MS);
   }
 
   /**

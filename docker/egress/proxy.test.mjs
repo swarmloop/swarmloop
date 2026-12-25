@@ -476,7 +476,7 @@ test('a WebSocket upgrade to the model API carries the real key and then raw byt
 });
 
 /** A door on every loopback address, and a browser stand-in that answers requests and upgrades with what it saw. */
-async function doorFixture(files) {
+async function doorFixture(files, options = {}) {
   const dir = policies(null);
   const seen = [];
   const browser = http.createServer((req, res) => {
@@ -493,7 +493,7 @@ async function doorFixture(files) {
     const body = typeof door === 'function' ? door(browserPort) : door;
     writeFileSync(join(dir, `${address}.json`), JSON.stringify(body));
   }
-  const door = createDoorServer({ policyDir: dir });
+  const door = createDoorServer({ policyDir: dir, prefix: options.prefix });
   await new Promise((done) => door.listen(0, '0.0.0.0', done));
   return {
     seen,
@@ -572,6 +572,48 @@ test('a door refuses another local address, a missing or expired file and a leas
     assert.equal((await doorUpgrade(fixture.port, '127.0.0.2')).status, 403);
     assert.equal((await doorGet(fixture.port, '127.0.0.3')).status, 403);
     assert.equal((await doorGet(fixture.port, '127.0.0.4')).status, 403);
+    assert.deepEqual(fixture.seen, []);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('a call door forwards a request at its address to the target of its call- file', async () => {
+  const fixture = await doorFixture({ 'call-127.0.0.1': open() }, { prefix: 'call-' });
+  try {
+    assert.deepEqual(await doorGet(fixture.port, '127.0.0.1'), { status: 200, text: 'browser' });
+    assert.deepEqual(
+      fixture.seen.map((item) => [item.url, item.host, item.custom]),
+      [['/json/version', `127.0.0.1:${fixture.port}`, 'kept']],
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
+test('a call door refuses another address, a cdp- file and an expired file', async () => {
+  const fixture = await doorFixture(
+    {
+      'call-127.0.0.1': open(),
+      'cdp-127.0.0.3': open(),
+      'call-127.0.0.4': (browserPort) => ({ target: `127.0.0.1:${browserPort}`, expiresAt: Date.now() - 1 }),
+    },
+    { prefix: 'call-' },
+  );
+  try {
+    assert.equal((await doorGet(fixture.port, '127.0.0.2')).status, 403);
+    assert.equal((await doorGet(fixture.port, '127.0.0.3')).status, 403);
+    assert.equal((await doorGet(fixture.port, '127.0.0.4')).status, 403);
+    assert.deepEqual(fixture.seen, []);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('the CDP door does not read a call- file', async () => {
+  const fixture = await doorFixture({ 'call-127.0.0.1': open() });
+  try {
+    assert.equal((await doorGet(fixture.port, '127.0.0.1')).status, 403);
     assert.deepEqual(fixture.seen, []);
   } finally {
     fixture.close();
