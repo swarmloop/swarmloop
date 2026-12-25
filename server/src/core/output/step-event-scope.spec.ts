@@ -2,7 +2,14 @@ import type { StepEventDraft } from '../../contract/steps/step-events';
 import { enteredBefore } from './entered-marks';
 import { FakeClock } from '../fake-clock.spec-helpers';
 import { currentOperations, onOperationEnd, recordStatement, type OperationReport } from '../runtime/operation';
-import { recordStepEvent, recordStepEvents, runInStepScope, startCommandSpan, withScopeStep } from './step-event-scope';
+import {
+  holdStepEvent,
+  recordStepEvent,
+  recordStepEvents,
+  runInStepScope,
+  startCommandSpan,
+  withScopeStep,
+} from './step-event-scope';
 
 function scope(runId: number, events: StepEventDraft[]) {
   return {
@@ -94,6 +101,31 @@ describe('step event scope', () => {
       return Promise.resolve();
     });
     expect(single.map((event) => 'summary' in event && event.summary)).toEqual(['one', 'two']);
+  });
+
+  it('writes a held event in front of the next write, and at the end of the step when nothing else is recorded', async () => {
+    const started = { kind: 'attempt.started' as const, stepKind: 'server' as const, agent: null };
+    const finished = { kind: 'attempt.finished' as const, route: 'ok' as const, summary: 'done' };
+    const batches: string[][] = [];
+    const sinkAll = (events: StepEventDraft[]) => {
+      batches.push(events.map((event) => event.kind));
+      return Promise.resolve();
+    };
+    await runInStepScope({ ...scope(7, []), sinkAll }, () => {
+      holdStepEvent(started);
+      recordStepEvents([finished, finished]);
+      recordStepEvent(finished);
+      return Promise.resolve();
+    });
+    await runInStepScope({ ...scope(7, []), sinkAll }, () => {
+      holdStepEvent(started);
+      return Promise.resolve();
+    });
+    expect(batches).toEqual([
+      ['attempt.started', 'attempt.finished', 'attempt.finished'],
+      ['attempt.finished'],
+      ['attempt.started'],
+    ]);
   });
 
   it('hands the output of a tool call to the sink beside its event, in recording order', async () => {

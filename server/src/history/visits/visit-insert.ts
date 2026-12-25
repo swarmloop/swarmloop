@@ -1,4 +1,5 @@
 import type { EntityManager, Repository } from 'typeorm';
+import { runOf } from '../runs/run-read';
 import { LIMIT_VISIT } from '../kept-figures/figure-writes';
 import type { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import type { DocumentRepository } from '../documents/document.repository';
@@ -6,7 +7,8 @@ import { summarizeSamples } from './visit';
 import type { VisitDraft } from './visit';
 import { holdAttemptCalls, keepVisitFigures, writeVisitSums } from '../kept-figures/visit-sums';
 import type { HeldRun } from '../kept-figures/visit-sums';
-import { StepStatEntity, ResourceSampleEntity, DocumentEntity, RunEntity } from '../entities';
+import { StepStatEntity, ResourceSampleEntity, DocumentEntity } from '../entities';
+import type { RunEntity } from '../entities';
 
 interface VisitTables {
   stepStats: Repository<StepStatEntity>;
@@ -148,14 +150,4 @@ async function storeDocuments(
     })),
   );
   return kept.map(({ kind }, index) => ({ id: Number(identifiers[index].id), kind }));
-}
-
-/** The run entity of a stored row, with each column read as the driver reads it (JSON columns parsed, dates as text). */
-export function runOf(manager: EntityManager, record: Record<string, unknown>): RunEntity {
-  const metadata = manager.connection.getMetadata(RunEntity);
-  const run = metadata.create(manager.queryRunner) as RunEntity;
-  for (const column of metadata.columns) {
-    column.setEntityValue(run, manager.connection.driver.prepareHydratedValue(record[column.databaseName], column));
-  }
-  return run;
 }

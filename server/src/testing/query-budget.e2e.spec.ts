@@ -337,6 +337,8 @@ describe('every operation has a budget that holds on a small and on a large data
 
 /** What the stop of a waiting run costs on a database of the size, with a Backlog page, a run page and the Overview open or with none open. */
 async function stopCost(size: BudgetSize, pagesOpen: boolean) {
+  // The waits count from here, and a test of this file boots two apps one after the other.
+  markTestStart(140_000);
   fakeBatchTimer();
   fakeHour();
   const app = await createTestApp({ socket: true });

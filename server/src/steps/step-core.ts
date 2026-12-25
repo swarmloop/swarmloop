@@ -13,7 +13,7 @@ import { visitStatus } from '../core/errors/pipeline-result';
 import type { StepName } from '../contract/steps/steps';
 import type { AttemptFacts } from '../contract/steps/step-events';
 import type { LimitState } from '../contract/states/run-state';
-import { recordStepEvent, runActivity, runInStepScope } from '../core/output/step-event-scope';
+import { holdStepEvent, recordStepEvent, runActivity, runInStepScope } from '../core/output/step-event-scope';
 import type { RunEntity } from '../history/entities';
 import type { OpenedStep } from '../steps/step-run';
 import { closeStep, openStep, preparedMs } from '../steps/step-run';
@@ -156,7 +156,7 @@ export abstract class StepCore implements Step {
         sinkAll: stepEventsSink(log),
       },
       () => {
-        recordStepEvent({
+        holdStepEvent({
           kind: 'attempt.started',
           stepKind: this.usesModel ? 'agent' : 'server',
           agent: this.agentProfile(),

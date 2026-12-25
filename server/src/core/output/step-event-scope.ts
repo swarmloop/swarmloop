@@ -10,6 +10,8 @@ import { inOperation } from '../runtime/operation';
 /** Where the events of one attempt go. Writes run one after the other, in the order they were recorded. */
 interface Sequence {
   tail: Promise<void>;
+  /** Events held back to be written in front of the next write, so the start of a step and its first events share one. */
+  held: StepEventDraft[];
 }
 
 interface StepEventScope {
@@ -39,12 +41,13 @@ export async function runInStepScope<T>(
   run: () => Promise<T>,
 ): Promise<T> {
   markEntered(`step ${scope.step}`);
-  const sequence: Sequence = { tail: Promise.resolve() };
+  const sequence: Sequence = { tail: Promise.resolve(), held: [] };
   const own = { ...scope, sequence, activitySpanId: null };
   return inOperation({ kind: 'step', name: `step ${scope.step}` }, async () => {
     try {
       return await storage.run(own, run);
     } finally {
+      store(own, sequence.held.splice(0));
       await sequence.tail;
     }
   });
@@ -103,17 +106,27 @@ export function recordStepEvent(body: StepEventBody, output?: string): void {
     return;
   }
   const event = draftOf(scope, body);
+  if (output === undefined) {
+    store(scope, [...scope.sequence.held.splice(0), event]);
+    return;
+  }
+  store(scope, scope.sequence.held.splice(0));
   scope.sequence.tail = scope.sequence.tail.then(() => scope.sink(event, output));
+}
+
+/** Holds an event of the current step to be written in front of the next event, or when the step ends. */
+export function holdStepEvent(body: StepEventBody): void {
+  const scope = storage.getStore();
+  if (scope) {
+    scope.sequence.held.push(draftOf(scope, body));
+  }
 }
 
 /** Records events of the current step that belong together, in their order, stored with one write when the scope can. */
 export function recordStepEvents(bodies: StepEventBody[]): void {
   const scope = storage.getStore();
   if (scope) {
-    store(
-      scope,
-      bodies.map((body) => draftOf(scope, body)),
-    );
+    store(scope, [...scope.sequence.held.splice(0), ...bodies.map((body) => draftOf(scope, body))]);
   }
 }
 

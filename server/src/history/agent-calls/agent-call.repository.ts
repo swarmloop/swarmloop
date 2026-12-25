@@ -4,6 +4,8 @@ import { DataSource, EntityManager, Not } from 'typeorm';
 import { KeyedQueue } from '../../core/runtime/keyed-queue';
 import { rows, write } from '../database/raw-query';
 import { transaction } from '../database/transaction';
+import { addOutcomeChange } from '../kept-figures/run-outcome';
+import { runOf } from '../runs/run-read';
 import { addToParent, addToTotals, runScope, scopesOf } from '../kept-figures/figure-writes';
 import { AgentExchangeEntity } from './agent-exchange.entity';
 import type {
@@ -153,17 +155,19 @@ export class AgentCallRepository {
 
   /** The run's own figures, then its epic's and its scopes'. */
   private async keepRunFigures(manager: EntityManager, runKey: string, usd: number, tokens: number): Promise<void> {
-    const [run] = await rows<{ id: number; parentRunId: number | null }>(
+    const [record] = await rows<Record<string, unknown>>(
       manager,
-      `UPDATE runs SET spent_usd = spent_usd + :usd, tokens = tokens + :tokens WHERE key = :runKey
-       RETURNING id, parent_run_id AS "parentRunId"`,
+      `UPDATE runs SET spent_usd = spent_usd + :usd, tokens = tokens + :tokens WHERE key = :runKey RETURNING *`,
       { usd, tokens, runKey },
     );
-    if (!run) return;
+    if (!record) return;
+    const run = runOf(manager, record);
     if (run.parentRunId !== null) {
       await addToParent(manager, run.parentRunId, { usd, tokens, returns: 0, activeMs: 0 });
     }
     await addToTotals(manager, (await runScope(manager, run.id)).scopes, { taskUsd: usd, tokens });
+    // A run that is done or failed already counted its spend; what it spends later moves what its outcome counts.
+    await addOutcomeChange(manager, run.id, { spentUsd: run.spentUsd - usd }, run);
   }
 
   /** The turn's own figures, then its backlog's and milestone's. */

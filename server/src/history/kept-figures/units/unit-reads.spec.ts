@@ -398,6 +398,22 @@ describe('the kept medians', () => {
     }));
 });
 
+describe('the kept figures of a merged run', () => {
+  it('follow the spend and the active time it gets after its merge', () =>
+    withDb(async (db) => {
+      const data = db.app.get(DataSource);
+      const totals = async () => (await db.app.get(FigureReads).totals(['all']))[0];
+      const merged = await save(db, { activeMs: 0, spentUsd: 0 });
+      await data.transaction((manager) => addOutcomeChange(manager, merged.id, OPEN));
+      expect(await totals()).toMatchObject({ mergedTaskUsd: 0, taskMedianMs: null });
+
+      await data.query('UPDATE runs SET spent_usd = 2, active_ms = 3000 WHERE id = $1', [merged.id]);
+      await data.transaction((manager) => addOutcomeChange(manager, merged.id, { spentUsd: 0, activeMs: 0 }));
+
+      expect(await totals()).toMatchObject({ mergedTaskUsd: 2, taskMedianMs: 3000, taskMedianCents: 200 });
+    }));
+});
+
 describe('the kept figures of a milestone', () => {
   it('are what a read of a range that holds every run counts, and follow a merge and its take-back', () =>
     withDb(async (db, reads) => {

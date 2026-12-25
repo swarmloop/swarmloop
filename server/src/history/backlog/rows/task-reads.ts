@@ -50,8 +50,8 @@ async function edgesNaming(
     .createQueryBuilder(RunDependencyEntity, 'dependency')
     .where(
       withDependents
-        ? 'dependency.runId IN (:...ids) OR dependency.dependsOnRunId IN (:...ids)'
-        : 'dependency.runId IN (:...ids)',
+        ? 'dependency.runId = ANY(:ids) OR dependency.dependsOnRunId = ANY(:ids)'
+        : 'dependency.runId = ANY(:ids)',
       { ids },
     )
     .orderBy('dependency.dependsOnRunId', 'ASC')

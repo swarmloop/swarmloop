@@ -58,19 +58,21 @@ const OPEN_RUN = {
 
 /** Stores a run as the server leaves it: finished and merged, working, or planned; a merge is kept as its writer keeps it. */
 export async function seedRun(data: DataSource, seed: Seed): Promise<RunEntity> {
+  // A merge kept later is stored when it is kept: until then the run is open, and what it spends counts as an open run's.
+  const merged = seed.mergedAt && !seed.keepLater ? seed.mergedAt : undefined;
   const run = await data.getRepository(RunEntity).save({
     key: seed.key,
     title: `Title of ${seed.key}`,
-    status: seed.mergedAt ? 'done' : 'running',
-    currentStep: seed.mergedAt ? 'done' : 'implement',
+    status: merged ? 'done' : 'running',
+    currentStep: merged ? 'done' : 'implement',
     runtime: 'claude',
     codeHost: '',
     createdAt: seed.createdAt,
-    updatedAt: seed.mergedAt ?? seed.createdAt,
-    doneAt: seed.mergedAt ?? null,
-    state: seed.state ?? (seed.mergedAt ? 'done' : 'working'),
+    updatedAt: merged ?? seed.createdAt,
+    doneAt: merged ?? null,
+    state: seed.state ?? (merged ? 'done' : 'working'),
     stateReason: seed.stateReason ?? null,
-    mergeOutcome: seed.mergedAt ? MERGED_AT(seed.mergedAt) : null,
+    mergeOutcome: merged ? MERGED_AT(merged) : null,
     parentRunId: seed.parent ?? null,
     ...(seed.task && {
       backlogId: seed.task.backlogId,
@@ -80,13 +82,31 @@ export async function seedRun(data: DataSource, seed: Seed): Promise<RunEntity> 
       dependsRefs: JSON.stringify(seed.task.depends ?? []),
     }),
   } as Partial<RunEntity>);
-  if (seed.mergedAt && !seed.keepLater) await keepMerge(data, run);
+  if (seed.mergedAt && seed.keepLater) later.set(run.id, seed.mergedAt);
+  if (merged) await keepMerge(data, run);
   return run;
 }
 
-/** Keeps what the merge of a stored run adds to the figures, as the writer of its ending keeps it. */
+/** The merge times of the runs seeded with `keepLater`, by run id. */
+const later = new Map<number, string>();
+
+/** Merges a run seeded with `keepLater`, and keeps what the merge of a stored run adds to the figures, as the writer of its ending keeps it. */
 export function keepMerge(data: DataSource, run: RunEntity): Promise<void> {
-  return data.transaction((manager) => addOutcomeChange(manager, run.id, OPEN_RUN));
+  return data.transaction(async (manager) => {
+    const mergedAt = later.get(run.id);
+    if (mergedAt) {
+      await manager.getRepository(RunEntity).update(run.id, {
+        status: 'done',
+        currentStep: 'done',
+        updatedAt: mergedAt,
+        doneAt: mergedAt,
+        state: 'done',
+        mergeOutcome: MERGED_AT(mergedAt),
+      });
+      later.delete(run.id);
+    }
+    await addOutcomeChange(manager, run.id, OPEN_RUN);
+  });
 }
 
 /** A planned run: a backlog task that has not started. */

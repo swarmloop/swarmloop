@@ -110,7 +110,7 @@ describe('runs api', () => {
       const off = hub.onChanged((change) => seen.push(change));
       await runs.remove(run);
       off();
-      expect(seen).toEqual([{ kind: 'removed', key: 'PROJ-20' }]);
+      expect(seen).toEqual([{ kind: 'removed', key: 'PROJ-20', scope: [{ backlogId: null, milestoneId: null }] }]);
       expect(hub.spendOf('PROJ-20')).toBeUndefined();
       expect(await runs.findRun('PROJ-20')).toBeNull();
       expect(await documents.listDocuments(run.id)).toEqual([]);

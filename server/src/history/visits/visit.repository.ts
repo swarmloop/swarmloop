@@ -10,7 +10,7 @@ import { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import { DocumentRepository } from '../documents/document.repository';
 import { AgentCallTextRepository } from '../agent-calls/agent-call-text.repository';
 import type { ExchangeLog } from '../agent-calls/agent-call';
-import { adoptRow, changedColumns } from '../runs/run-read';
+import { adoptRow, changedColumns, runOf } from '../runs/run-read';
 import { RunOpenItems } from '../runs/run-open-items';
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
 import { releasedColumns, stampWaitSince } from '../run-state';
@@ -18,7 +18,7 @@ import { transaction } from '../database/transaction';
 import type { VisitDraft } from './visit';
 import { touchBacklog } from '../backlog/rows/change-times';
 import { isUniqueViolation } from '../database/driver-errors';
-import { insertVisit, nextAttempt, runOf, tablesOf } from './visit-insert';
+import { insertVisit, nextAttempt, tablesOf } from './visit-insert';
 import type { StoredVisit } from './visit-insert';
 import { StepStatEntity, ResourceSampleEntity, AgentExchangeEntity, DocumentEntity, RunEntity } from '../entities';
 
@@ -70,9 +70,13 @@ export class VisitRepository {
   ) {}
 
   async finishVisit(run: RunEntity, visit: VisitDraft): Promise<StepStatEntity> {
-    const { stat, documents } = await transaction(this.dataSource, (manager) =>
-      insertVisit(tablesOf(manager), this.calls, this.latestDocuments, run, visit, null),
-    );
+    const { stat, documents } = await transaction(this.dataSource, async (manager) => {
+      // A visit of a run that is done or failed moves its active time, which what its outcome counted is worked out from.
+      const before = await lockOutcome(manager, run.id);
+      const stored = await insertVisit(tablesOf(manager), this.calls, this.latestDocuments, run, visit, null);
+      if (before) await addOutcomeChange(manager, run.id, before, stored.run);
+      return stored;
+    });
     this.announce(run, visit, stat, documents);
     return stat;
   }
@@ -161,7 +165,6 @@ export class VisitRepository {
       if (!record)
         return { stat: attemptId ? await manager.getRepository(StepStatEntity).findOneBy({ attemptId }) : null };
       const written = runOf(manager, record);
-      if (before) await addOutcomeChange(manager, id, before, written);
       await touchBacklog(manager, run.backlogId, visit.finishedAt);
       if (command) {
         await insertAcceptedCommand(manager, {
@@ -181,6 +184,8 @@ export class VisitRepository {
         attemptId,
         written,
       );
+      // The visit's own write moved the run's active time, so the outcome is worked out from the row it gave back.
+      if (before) await addOutcomeChange(manager, id, before, stored.run);
       // The hold writes only the state of the run, and hands back the row it wrote.
       const held = await this.openItems.hold(manager, { id }, stored.run);
       return { stat: stored.stat, stored: held ? { ...stored, run: held } : stored };

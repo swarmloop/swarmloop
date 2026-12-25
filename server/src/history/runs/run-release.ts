@@ -5,8 +5,7 @@ import { touchBacklog } from '../backlog/rows/change-times';
 import { transaction } from '../database/transaction';
 import { RunEntity } from '../entities';
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
-import { runOf } from '../visits/visit-insert';
-import { adoptRow, changedColumns } from './run-read';
+import { adoptRow, changedColumns, runOf } from './run-read';
 import type { RunOpenItems } from './run-open-items';
 
 /** What a release changes: the state, and the step start time and the merge's requirements when it sets them. */

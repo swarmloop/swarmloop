@@ -13,6 +13,7 @@ import { TurnPlacedFigures1801300000000 } from '../history/migrations/postgres/1
 import { ReturnKinds1801400000000 } from '../history/migrations/postgres/1801400000000-return-kinds';
 import { ShareCounts1801500000000 } from '../history/migrations/postgres/1801500000000-share-counts';
 import { CountedAgentVisits1801600000000 } from '../history/migrations/postgres/1801600000000-counted-agent-visits';
+import { KeptMedians1802100000000 } from '../history/migrations/postgres/1802100000000-kept-medians';
 import { repositoryVisit } from '../history/repository.spec-helpers';
 import { readOutcome } from '../history/run-state';
 import { RunRepository } from '../history/runs/run.repository';
@@ -132,6 +133,7 @@ async function fillFromRows(app: TestApp): Promise<void> {
     new ReturnKinds1801400000000(),
     new ShareCounts1801500000000(),
     new CountedAgentVisits1801600000000(),
+    new KeptMedians1802100000000(),
   ]) {
     const runner = data.createQueryRunner();
     try {

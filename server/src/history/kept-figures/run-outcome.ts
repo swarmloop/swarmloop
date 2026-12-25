@@ -15,10 +15,18 @@ import {
   type TOTAL_NUMBERS,
 } from './figure-writes';
 
-/** The columns of a run row that decide what its outcome adds to the kept figures. */
+/** The columns of a run row that decide what its outcome adds to the kept figures, and what its units are worth. */
 export type OutcomeColumns = Pick<
   RunEntity,
-  'status' | 'state' | 'mergeOutcome' | 'doneAt' | 'endedAt' | 'requirementsMet' | 'requirementsTotal'
+  | 'status'
+  | 'state'
+  | 'mergeOutcome'
+  | 'doneAt'
+  | 'endedAt'
+  | 'requirementsMet'
+  | 'requirementsTotal'
+  | 'spentUsd'
+  | 'activeMs'
 >;
 
 /** The names of the `OutcomeColumns`. */
@@ -30,6 +38,8 @@ export const OUTCOME_COLUMNS = [
   'endedAt',
   'requirementsMet',
   'requirementsTotal',
+  'spentUsd',
+  'activeMs',
 ] as const satisfies readonly (keyof OutcomeColumns)[];
 
 type QuarterNumbers = Partial<Record<(typeof QUARTER_NUMBERS)[number], number>>;
@@ -45,7 +55,6 @@ type OutcomeRow = OutcomeColumns &
     | 'parentRunId'
     | 'backlogId'
     | 'milestoneId'
-    | 'spentUsd'
     | 'subtasksUsd'
     | 'returns'
     | 'subtasksReturns'
@@ -71,11 +80,12 @@ const returnsOf = (row: OutcomeRow): number => row.returns + row.subtasksReturns
 
 /**
  * Whether the change of the outcome from `old` to `now` moves what the kept medians are made of: a run that is merged now
- * or was before, or the done time of a run that was merged and still is. A run that reaches done before its merge is
- * not counted yet.
+ * or was before, or the done time, spend or active time of a run that was merged and still is. A run that reaches done
+ * before its merge is not counted yet.
  */
 const movesMedians = (now: OutcomeRow, old: OutcomeRow): boolean =>
-  isMerged(now) !== isMerged(old) || (isMerged(now) && now.doneAt !== old.doneAt);
+  isMerged(now) !== isMerged(old) ||
+  (isMerged(now) && (now.doneAt !== old.doneAt || now.spentUsd !== old.spentUsd || now.activeMs !== old.activeMs));
 
 /** Works the units of the milestone the run counts in out again; `except` is the run on its way out. */
 async function refreshMilestoneOf(manager: EntityManager, row: OutcomeRow, except?: number): Promise<void> {
