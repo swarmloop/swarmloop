@@ -21,7 +21,7 @@ import { flagError } from '../commands/flag-error';
 import { STOP_CLEANUP } from '../commands/stopped-cleanup';
 import { closeStopped, stepElapsed, stopReaches, stoppedReason } from '../commands/stop-close';
 import type { Reconciler } from '../reconciler/reconciler';
-import type { RunDriver } from './run-driver';
+import type { RunDriver } from './driving/run-driver';
 import type { StartGate } from '../commands/start-gate';
 import type { RunInstructions } from './run-instructions';
 import type { StepName } from '../../contract/steps/steps';

@@ -23,7 +23,10 @@ interface QuestionDeps {
   clock: Clock;
 }
 
-/** A visit of the plan step that no step holds: the run waits, so the visit is its own and starts now. */
+/**
+ * A visit of the plan step that no step holds: the run waits, so the visit is its own and starts now.
+ * It holds no visits of the run: nothing a planner turn runs reads them.
+ */
 export function openedFor(run: RunEntity, clock: Clock): OpenedStep {
   return {
     run: { ...run, stepStartedAt: null },
@@ -33,6 +36,7 @@ export function openedFor(run: RunEntity, clock: Clock): OpenedStep {
     previousStatus: run.status,
     started: clock.now(),
     startedAt: clock.iso(),
+    stats: [],
   };
 }
 
