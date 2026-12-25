@@ -165,7 +165,7 @@ describe('the run list follows a run to the end', () => {
       attachments: [],
       manual: false,
       fixesMain: null,
-      fixesFlaky: null,
+      tunesChecks: null,
       status: 'pending',
       runKey: null,
       note: '',

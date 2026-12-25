@@ -121,6 +121,18 @@ export interface PipelineCheck {
    * Count a check on its own when `counts && !workflow`; list it as failing or pending when `counts`.
    */
   counts: boolean;
+  /** The name the job has in the run's list of jobs, which a return and a flaky pass name it by. An adapter fills it when that differs from `name`. */
+  jobName?: string;
+  /** The id of the job that `readJobTrace` takes. An adapter fills it when the host gives it. */
+  jobId?: number;
+  /** The time the job waited for a runner. An adapter fills it when the host gives it. */
+  queuedMs?: number;
+  /** When the job started, as an ISO time. An adapter fills it when the host gives it. */
+  startedAt?: string;
+  /** When the job ended, as an ISO time. An adapter fills it when the host gives it. */
+  endedAt?: string;
+  /** The job's steps, where the host lists them. `setUp` marks a set-up step. An adapter fills it when the host gives it. */
+  steps?: { name: string; ms: number; setUp: boolean; result: string }[];
 }
 
 /** One CI run of a host: a workflow run or a pipeline. */

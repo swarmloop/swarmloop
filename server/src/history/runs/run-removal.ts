@@ -10,6 +10,8 @@ import { write } from '../database/raw-query';
 import { transaction } from '../database/transaction';
 import { takeBackRun } from '../kept-figures/run-takeback';
 import { removeTreeAsync, root } from '../files/run-paths';
+import { CiJobEntity } from '../checks-figures/ci-job.entity';
+import { ChecksPendingRunEntity } from '../checks-figures/checks-pending-run.entity';
 import { RunWaitEntity } from '../waits/run-wait.entity';
 import { RunDependencyRepository } from './dependencies/run-dependency.repository';
 import {
@@ -89,6 +91,8 @@ export class RunRemoval {
       await manager.delete(PasteEntity, { runKey: run.key });
       await manager.delete(CommandEntity, { runId: run.id });
       await manager.delete(CheckCommandEntity, { runId: run.id });
+      await manager.delete(CiJobEntity, { runId: run.id });
+      await manager.delete(ChecksPendingRunEntity, { runId: run.id });
       await manager.delete(RunWaitEntity, { runId: run.id });
       await manager.delete(RunEntity, { id: run.id });
     });

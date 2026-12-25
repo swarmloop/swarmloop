@@ -71,7 +71,7 @@ describe('checks step', () => {
   describe('a browser check that failed and then passed', () => {
     const flaky = [{ repo: 'billing-api', test: 'e2e', failedLog: 'red', passedLog: 'green' }];
 
-    it('is recorded through the one recorder and the run goes on, with one flaky-check event for a backlog run', async () => {
+    it('is recorded through the one recorder and the run goes on, with no backlog event for a backlog run', async () => {
       const { app, runs } = await booted('PROJ-210');
       try {
         const backlogId = await seedBacklogTask(app, 'PROJ-210');
@@ -80,12 +80,7 @@ describe('checks step', () => {
           .mockResolvedValue({ passed: 1, total: 1, flaky });
         await app.get(PipelineService).step('checks', 'PROJ-210');
         expect(await app.get(DocumentRepository).latestBody('PROJ-210', 'flaky')).toBe('flaky: e2e');
-        expect(await app.get(BacklogRepository).events(backlogId, 10)).toMatchObject([
-          {
-            kind: 'flaky-check',
-            facts: { project: 'billing-api', check: 'e2e', runKey: 'PROJ-210', fixesFlaky: 'billing-api: e2e' },
-          },
-        ]);
+        expect(await app.get(BacklogRepository).events(backlogId, 10)).toEqual([]);
         expect((await runs.findRun('PROJ-210'))?.currentStep).toBe('code-review');
         expect((await runs.findRun('PROJ-210'))?.attemptsChecks).toBe(0);
         expect(check).toHaveBeenCalledTimes(1);

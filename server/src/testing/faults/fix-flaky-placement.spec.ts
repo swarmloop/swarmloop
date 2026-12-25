@@ -11,7 +11,7 @@ const FIX = {
   proof: ['fix-e2e.spec.ts'],
   covers: ['M1.R1'],
   depends: [] as string[],
-  fixesFlaky: 'demo: unit',
+  tunesChecks: 'demo',
 };
 
 const PLAIN = {

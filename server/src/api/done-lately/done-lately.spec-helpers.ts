@@ -109,7 +109,7 @@ export async function seedAcceptedMilestone(
       attachments: [],
       manual: false,
       fixesMain: null,
-      fixesFlaky: null,
+      tunesChecks: null,
       status: 'merged',
       runKey,
       note: '',

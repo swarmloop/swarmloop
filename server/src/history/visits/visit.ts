@@ -4,8 +4,23 @@ export interface SampleDraft {
   sampledAt: string;
   cpuPercent: number;
   rssBytes: number;
-  /** What was sampled: `agent`, `setup`, the index of a check command, or `server` for the server process. */
+  /**
+   * What was sampled: `agent`, `setup`, the index of a check command, `renderer:<index>` for the browser's renderer of a
+   * check command, or `server` for the server process.
+   */
   source: string;
+}
+
+const RENDERER_PREFIX = 'renderer:';
+
+/** The source of the samples of the browser's renderer while the check command at the index holds cores for it. */
+export function rendererSampleSource(commandIndex: number): string {
+  return `${RENDERER_PREFIX}${commandIndex}`;
+}
+
+/** Whether a sample's source names the browser's renderer of a check command. */
+export function isRendererSample(source: string | null): boolean {
+  return source?.startsWith(RENDERER_PREFIX) ?? false;
 }
 
 export function sampleSelf(sampledAt: string): SampleDraft {
@@ -60,12 +75,14 @@ export interface VisitDraft {
   checkedCommits?: Record<string, string>;
 }
 
-export function summarizeSamples(samples: SampleDraft[]): {
+/** The visit's CPU and memory figures. The renderer's samples are stored with the visit but are not part of them. */
+export function summarizeSamples(allSamples: SampleDraft[]): {
   cpuAvg: number;
   cpuPeak: number;
   memAvg: number;
   memPeak: number;
 } {
+  const samples = allSamples.filter((sample) => !isRendererSample(sample.source));
   if (samples.length === 0) {
     return { cpuAvg: 0, cpuPeak: 0, memAvg: 0, memPeak: 0 };
   }

@@ -90,7 +90,7 @@ It needs no browser of its own and no network but its own:
 - a failing browser check returns to implement like any check, with its log followed by the list of its kept files, at the paths where implement finds them; a failed build, serve or sign-in is a failed check with its log;
 - the implement step does not run it again after a fix: the checks step, which alone gives it the renderer and the app, judges it;
 - is never a failure when the renderer cannot be reached, or goes away while the command runs: that is the renderer wait above, ended after every check has ended, and the checks step goes on waiting with its next try.
-  A browser check that fails and then passes on the same tree under the same server revision is recorded as flaky by the one flaky recorder, never stops the run and goes to the backlog planner (see [backlog](backlog.md)); it is never run again to pass.
+  A browser check that fails and then passes on the same tree under the same server revision is recorded as flaky by the one flaky recorder, never stops the run and reaches the backlog planner in the checks report (see [backlog](backlog.md)); it is never run again to pass.
   A failure on an older server and a pass after the server changed are no flaky pair, and are not one repeated failure either: the checks fingerprint holds the server's revision.
 
 A change to the environment files (`.swarmloop.json`, `.swarmloop/`, the devcontainer) is proven by building its image from the head and running the setup in it, before it can merge:
@@ -110,6 +110,9 @@ A command starts when its cores are free among Docker's CPUs and fewer than `CHE
 The checks never hold more cores than Docker has.
 A browser check's place also holds `browserCores` (two when it names none) for its browser on the renderer, for as long as the check runs, so no other check takes them and no agent or setup that starts meanwhile is given them; one that already runs keeps its cores at its lower weight.
 The renderer's browser runs on the cores the running browser checks hold, set before the check's browser work starts and given back when it ends, and on all of Docker's cores when none is held.
+Each check command records when it waited for a place, when it started and the cores it holds with its browser's, so the checks report can say what a check holds against what it uses.
+While a browser check holds cores for its browser, the renderer's CPU is sampled like a command's and stored with the visit under a source of its own, `renderer:<command index>`.
+The visit's figures and the run page leave those samples out.
 A screens capture holds no place and renders on the renderer's cores as they are.
 A capture that runs while a browser check holds cores renders on those cores, which on 8 CPUs with the default 4 + 2 cores is 2 of 8, since only one such check fits at a time, instead of all of Docker's cores.
 With no browser check running it has all of them.

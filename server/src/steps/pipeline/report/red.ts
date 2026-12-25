@@ -1,4 +1,5 @@
 import { type AppConfig, type SwarmloopEnv } from '../../../config/env/env';
+import type { CiJobRepository } from '../../../history/checks-figures/ci-job.repository';
 import type { EventRepository } from '../../../history/documents/event.repository';
 import type { VisitRepository } from '../../../history/visits/visit.repository';
 import { root } from '../../../history/files/run-paths';
@@ -11,6 +12,7 @@ import { ARTIFACTS } from '../../contract/artifacts';
 import { readFailures } from '../ci/host';
 import { pipelineReturn } from '../ci/only';
 import { REASON } from '../../../contract/states/run-state';
+import { ciJobsRun, keepCiJobs } from './ci-jobs';
 import { stopEnd, finish } from './result';
 import { noteSkippedByPaths } from '../ci/skipped';
 import { defaultBranchTests, type DefaultBranchDeps } from './default-branch-tests';
@@ -22,6 +24,7 @@ export interface RedDeps {
   environments: EnvironmentService;
   events: EventRepository;
   visits: VisitRepository;
+  ciJobs: CiJobRepository;
   config: AppConfig;
   defaultBranch: DefaultBranchDeps;
 }
@@ -44,6 +47,8 @@ export async function red(
 ): Promise<StepResult> {
   const { opened } = ctx;
   const { note = '', traces = true, rerun = false } = options;
+  const changes = { root: deps.defaultBranch.root, origins: { originOf: deps.defaultBranch.originOf } };
+  await keepCiJobs(deps.ciJobs, ciJobsRun(changes, ctx), seen);
   // A run swarmloop canceled itself (it comes with a note) has canceled jobs that are its failure; otherwise only failed jobs are.
   const counted = note ? ['failed', 'canceled', 'timed_out'] : ['failed'];
   const failures = options.failures ?? (traces ? await readFailures(seen, host, counted) : []);

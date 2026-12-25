@@ -10,12 +10,14 @@ import type { RunStop } from '../../../agent/run/stop';
 import type { RunRebase } from '../../run-rebase';
 import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
+import type { CiJobRepository } from '../../../history/checks-figures/ci-job.repository';
 import type { FlakyRecorder } from '../../shared/reports/flaky-recorder';
 import { backToReview, staleGates } from '../delivery/stale-gates';
 import { markReady } from '../delivery/draft';
 import { missingPipeline, missingRuns } from './missing-pipeline';
 import { noCiLines, withNoCiCode, type CiScope } from './no-ci';
 import { renderNone, renderPass, verdictOf, type Seen } from '../report/report';
+import { ciJobsRun, keepCiJobs } from '../report/ci-jobs';
 import { flakyOnPass } from '../report/flaky-tests';
 import { finish } from '../report/result';
 import { report } from '../report/red';
@@ -30,6 +32,7 @@ export interface SettleDeps {
   checkouts: CheckoutRepository;
   documents: DocumentRepository;
   flaky: FlakyRecorder;
+  ciJobs: CiJobRepository;
   registry: CodeHostRegistry;
   root: string;
 }
@@ -86,6 +89,7 @@ export async function settle(
   const warnings = seen.flatMap((item) =>
     item.jobs.filter((job) => job.status === 'failed' && job.allowFailure).map((job) => `${item.project} ${job.name}`),
   );
+  await keepCiJobs(deps.ciJobs, ciJobsRun({ root: deps.root, origins: deps.checkouts }, ctx), seen);
   await flakyOnPass(
     { documents: deps.documents, flaky: deps.flaky, root: deps.root, origins: deps.checkouts },
     ctx,

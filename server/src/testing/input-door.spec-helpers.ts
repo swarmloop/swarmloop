@@ -112,7 +112,7 @@ export const FULL_TASK: AddTaskBody = {
   proof: ['a.spec.ts'],
   manual: false,
   fixesMain: null,
-  fixesFlaky: null,
+  tunesChecks: null,
   milestone: null,
   attachments: [],
 };

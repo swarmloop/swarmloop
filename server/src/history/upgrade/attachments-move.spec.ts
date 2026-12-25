@@ -55,7 +55,7 @@ describe('AttachmentsMove', () => {
       attachments: [],
       manual: false,
       fixesMain: null,
-      fixesFlaky: null,
+      tunesChecks: null,
       status: 'pending',
       runKey: null,
       note: '',

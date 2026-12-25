@@ -6,6 +6,8 @@ import { storedState } from '../../../history/run-state';
 import { OPEN_ITEM_KINDS, openItems } from '../../../steps/shared/questions/open-items';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
 import { backgroundWork } from '../../../core/runtime/background-work';
+import { ChecksBaselineRepository } from '../../../history/checks-figures/checks-baseline.repository';
+import { seedCheck, seedDoneRun } from '../../../history/checks-figures/report-inputs.spec-helpers';
 import { backlogHarness } from '../main/backlog.spec-helpers';
 
 type Harness = Awaited<ReturnType<typeof backlogHarness>>;
@@ -29,6 +31,40 @@ async function activeBacklog(harness: Harness, name = 'one', owner = 'ada') {
 }
 
 describe('BacklogScheduler', () => {
+  it('sends the checks report of a repository whose checks and CI became twice as slow', () =>
+    withHarness(async (h) => {
+      const { id } = await activeBacklog(h);
+      for (let index = 1; index <= 20; index++) {
+        const run = await seedDoneRun(
+          h.db.app,
+          `run-${index}`,
+          `2025-12-01T${String(index).padStart(2, '0')}:00:00.000Z`,
+          {
+            backlogId: id,
+            checksMs: 900_000,
+            ciMs: 900_000,
+          },
+        );
+        await seedCheck(h.db.app, run, `attempt-${index}`, {});
+      }
+      await h.db.app.get(ChecksBaselineRepository).save({
+        backlogId: id,
+        repository: 'web',
+        lowestMs: 600_000,
+        sinceTask: null,
+        lastRunKey: 'run-0',
+        slowerKey: null,
+        updatedAt: '2025-11-30T00:00:00.000Z',
+      });
+
+      await h.tick();
+      h.db.clock.advance(60_000);
+      await h.tick();
+
+      const events = (await h.backlogs.events(id, 20)).filter((event) => event.kind === 'checks-report');
+      expect(events.map((event) => event.eventKey)).toEqual(['checks-report:web:slower:run-20']);
+    }));
+
   it('a tick ends as skipped the waiting run of a task saved skipped before, and closes its question', () =>
     withHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);

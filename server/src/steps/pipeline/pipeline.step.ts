@@ -6,6 +6,7 @@ import { backToReview, staleGates } from './delivery/stale-gates';
 import { type SwarmloopEnv } from '../../config/env/env';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
+import { CiJobRepository } from '../../history/checks-figures/ci-job.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { root } from '../../history/files/run-paths';
 import { AwakeTime } from '../../core/runtime/awake-time';
@@ -41,6 +42,7 @@ import { atBranchHeads } from './delivery/branch-heads';
 import { runChangedFiles, type ChangedDeps } from './report/changed-files';
 import type { StartedAttempt } from '../shared/ci-outage/rerun-jobs';
 import { FlakyRecorder } from '../shared/reports/flaky-recorder';
+import { ciJobsRun, keepCiJobs } from './report/ci-jobs';
 import { finish } from './report/result';
 import { infraRoute } from './ci/infra';
 import { readFailures } from './ci/host';
@@ -86,6 +88,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
     private readonly environments: EnvironmentService,
     private readonly flaky: FlakyRecorder,
     private readonly checkouts: CheckoutRepository,
+    private readonly ciJobs: CiJobRepository,
   ) {
     super(kernel);
   }
@@ -95,6 +98,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
       environments: this.environments,
       events: this.events,
       visits: this.kernel.visits,
+      ciJobs: this.ciJobs,
       config: this.config,
       defaultBranch: {
         runs: this.runs,
@@ -121,6 +125,7 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
       checkouts: this.checkouts,
       documents: this.kernel.documents,
       flaky: this.flaky,
+      ciJobs: this.ciJobs,
       registry: this.registry,
       root: root(this.config),
     };
@@ -289,6 +294,8 @@ export class PipelineStep extends BaseStep<typeof INPUTS> {
       // A reason with no re-run left this visit's log in place, so the failure is not an earlier one.
       return red(this.redDeps, ctx, env, seen, host, { failures, rerun: why !== null });
     }
+    // The jobs of the CI before the re-run are the loss a flaky job costs, and the re-run reads only the newest.
+    await keepCiJobs(this.ciJobs, ciJobsRun({ root: root(this.config), origins: this.checkouts }, ctx), seen);
     const watched = await this.watch(ctx, scope.records, env, host, undefined, started);
     return this.route(ctx, env, scope, watched.seen, watched.verdict, host, reruns, true);
   }

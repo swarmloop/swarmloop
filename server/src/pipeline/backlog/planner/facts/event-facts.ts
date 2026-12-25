@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { AttachmentStore } from '../../../../history/files/attachment-store';
 import { BacklogRepository } from '../../../../history/backlog/backlog.repository';
 import type { BacklogEventRecord, Facts } from '../../../../history/backlog/writers';
-import { FlakyTestRepository } from '../../../../history/stats/flaky-test.repository';
+import { ChecksReportRepository } from '../../../../history/checks-figures/checks-report.repository';
 import { DocumentRepository } from '../../../../history/documents/document.repository';
 import { ARTIFACTS } from '../../../../steps/contract/artifacts';
 import { latestReview } from '../../../../agent-result/stored-review';
@@ -14,6 +14,8 @@ import { redact } from '../../../../config/env/redact';
 import { wholeJobTrace } from '../../../../steps/pipeline/report/job-trace';
 import { RepositoryHost } from '../../../../steps/shared/git-work/repository-host';
 import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../../../contract/states/environment-build';
+import type { ChecksReport } from '../../checks-report/report-figures';
+import { reportText } from '../../checks-report/report-text';
 import { RunFacts, type LabelledText } from './run-facts';
 import { LOG_LINES, tail } from './log-tail';
 
@@ -46,7 +48,7 @@ export class EventFacts {
     private readonly host: RepositoryHost,
     private readonly runFacts: RunFacts,
     private readonly files: AttachmentStore,
-    private readonly flaky: FlakyTestRepository,
+    private readonly reports: ChecksReportRepository,
   ) {
     this.marks = new MergeMarks(documents);
   }
@@ -72,7 +74,7 @@ export class EventFacts {
       if (event.kind === 'environment-broken') {
         return { ...event.facts, ...(await this.buildOutput(turnKey, event.facts.runKey)) };
       }
-      if (event.kind === 'flaky-check') return { ...event.facts, ...(await this.flakyLogs(turnKey, event.facts)) };
+      if (event.kind === 'checks-report') return { ...event.facts, ...(await this.checksReport(event, turnKey)) };
       return event.facts;
     } catch (error) {
       return { ...event.facts, note: `its facts could not be read: ${reasonOf(error)}` };
@@ -162,16 +164,6 @@ export class EventFacts {
     return { output: await this.cut(turnKey, `${runKey}-environment-build.txt`, output) };
   }
 
-  /** The failed and the passing log of a flaky check, read from its record, each cut by `tail` with its whole text in the turn's folder. */
-  private async flakyLogs(turnKey: string, facts: Facts): Promise<Facts> {
-    const logs = await this.flaky.logsOf(facts.runKey, facts.project, facts.check);
-    if (!logs) return { note: 'the record of the check holds no logs' };
-    return {
-      failedLog: await this.cut(turnKey, `${facts.runKey}-flaky-failed.txt`, logs.failedLog),
-      passedLog: await this.cut(turnKey, `${facts.runKey}-flaky-passed.txt`, logs.passedLog),
-    };
-  }
-
   /** The end of the failed step of main's failed job, with how many lines are left out; the whole log goes into the turn's folder and, for the fix task's run, into its own files. */
   private async failedJob(owner: string, repository: string | undefined, turnKey: string): Promise<Facts> {
     if (!repository) return {};
@@ -188,6 +180,27 @@ export class EventFacts {
       job: job.name,
       log: (left > 0 ? [`${left} of the log's ${total} lines are left out; ${where}`, ...kept] : kept).join('\n'),
       fixTask: `the run of the task that fixes this main gets this whole log as ${TURN_FILES}/${MAIN_FAILED_JOB_FILE}`,
+    };
+  }
+
+  /** The first lines of the stored report of the event with how many lines are left out; the whole report goes into the turn's folder. */
+  private async checksReport(event: BacklogEventRecord, turnKey: string): Promise<Facts> {
+    const { repository, report: key } = event.facts;
+    const stored = key ? await this.reports.byKey(event.backlogId, key) : null;
+    if (!stored) return { note: 'the report of this event is not stored' };
+    const lines = reportText(JSON.parse(stored.report) as ChecksReport)
+      .trimEnd()
+      .split('\n');
+    const file = `${repository}-checks-report.md`;
+    await this.files.write(turnKey, file, lines.join('\n'));
+    const kept = lines.slice(0, LOG_LINES);
+    const left = lines.length - kept.length;
+    const where = `the whole report is in ${TURN_FILES}/${file}.`;
+    return {
+      head: (left > 0 ? [`${left} of the report's ${lines.length} lines are left out; ${where}`, ...kept] : kept).join(
+        '\n',
+      ),
+      file: `${TURN_FILES}/${file}`,
     };
   }
 }

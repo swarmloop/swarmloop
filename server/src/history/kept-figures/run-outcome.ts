@@ -2,6 +2,7 @@ import type { EntityManager } from 'typeorm';
 import { mergedRunSql, readOutcome, skippedRunSql } from '../run-state';
 import { rows, write } from '../database/raw-query';
 import { RunEntity } from '../entities';
+import { addPendingRun } from '../checks-figures/pending-runs';
 import {
   addToQuarter,
   addToTotals,
@@ -184,6 +185,8 @@ export async function addOutcomeChange(
     OUTCOME_COLUMNS.flatMap((column) => (before[column] === undefined ? [] : [[column, before[column]]])),
   );
   if (!now || Object.entries(known).every(([column, value]) => value === now[column as keyof OutcomeColumns])) return;
+  // The one write that sets `done_at` also puts the run on the list the checks report pass has not looked at.
+  if (known.doneAt === null && now.doneAt !== null) await addPendingRun(manager, runId, now.updatedAt);
   const old: OutcomeRow = { ...now, ...known };
   // A move between states that neither count adds nothing: the family and the scope are not read for it.
   if (!isEnded(now) && !isEnded(old)) return;
