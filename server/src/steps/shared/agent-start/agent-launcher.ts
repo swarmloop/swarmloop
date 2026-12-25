@@ -325,7 +325,7 @@ export class AgentLauncher {
       resultName: request.result?.name,
       answered: this.answered(request),
       project: request.project,
-      withoutPlace: plannerCall(request),
+      withoutPlace: plannerCall(request) || request.placeHeld === true,
     };
   }
 

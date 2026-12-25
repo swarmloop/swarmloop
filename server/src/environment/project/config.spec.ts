@@ -89,6 +89,23 @@ describe('fromSwarmloop', () => {
     expect(fromSwarmloop(JSON.stringify(base))).not.toHaveProperty('docs');
   });
 
+  it('reads services as given, and has no key without them', () => {
+    const base = { version: 1, image: 'a', checks: ['npm test'] };
+    const services = {
+      compose: 'compose.yaml',
+      use: { db: {}, legacy: { code: '/var/www', clock: true, repository: 'legacy', commit: 'a'.repeat(40) } },
+    };
+    expect(fromSwarmloop(JSON.stringify({ ...base, services })).services).toEqual(services);
+    expect(fromSwarmloop(JSON.stringify(base))).not.toHaveProperty('services');
+  });
+
+  it('refuses services with an empty use', () => {
+    const services = { compose: 'compose.yaml', use: {} };
+    expect(() => fromSwarmloop(JSON.stringify({ version: 1, image: 'a', services }))).toThrow(
+      /^\.swarmloop\.json: .*use/,
+    );
+  });
+
   it.each([
     ['not an array', 'docs/', '"docs" must be an array'],
     ['an empty array', [], '"docs" must contain at least 1 items'],

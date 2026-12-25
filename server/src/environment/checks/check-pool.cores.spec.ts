@@ -1,7 +1,8 @@
 import type { BrowserRunner } from './browser/check-run';
 import { coreListText } from '../../sandbox/limits/core-slices';
 import { rendererSamples } from './browser/renderer-samples';
-import { rendererSandbox, setup } from './check-pool.spec-helpers';
+import { CHECK_CPU_SHARES } from '../../sandbox/launch/launch';
+import { rendererSandbox, servicesFakes, setup } from './check-pool.spec-helpers';
 
 // The folder work is real file I/O, which these specs' counted turns of the event loop do not wait for.
 jest.mock('../../sandbox/mounts/run-tmp', () => ({
@@ -54,6 +55,20 @@ describe('CheckPool', () => {
         'node a.js': { cores: [0] },
         'node b.js': { cores: [0, 1, 2, 3, 4, 5, 6, 7] },
       });
+    });
+
+    it('serves the services of a check on the cores of its place, at the weight of a check', async () => {
+      const fakes = servicesFakes();
+      const { pool, input, repoOf, spawned } = setup({
+        exits: () => 0,
+        readCores: eight,
+        limit: { value: 1 },
+        ...fakes,
+      });
+      const services = { compose: 'compose.yaml', use: { db: {} } };
+      await pool.runAll(input, 'a1', [repoOf(['npm test'], undefined, services)]);
+      expect(fakes.started[0]?.served).toEqual({ cpuSlice: { cores: [0, 1, 2, 3] }, cpuShares: CHECK_CPU_SHARES });
+      expect(spawned[0]?.cpuSlice).toEqual(fakes.started[0]?.served.cpuSlice);
     });
 
     it('holds the browser cores of a browser check until it ends and gives its command the others', async () => {

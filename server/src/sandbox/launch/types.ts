@@ -71,4 +71,15 @@ export interface ProjectLaunch {
   caches: SandboxMount[];
   /** A shell command to run instead of the agent CLI, for the setup of the environment. */
   shell?: string;
+  /** The project's services beside this container. */
+  services?: {
+    /** Set only for an agent step, which also has an egress address; a check keeps its network in SandboxLaunch.network. */
+    network?: string;
+    /** The services' names and the call door's address, for NO_PROXY. */
+    hosts: string[];
+    /** SWARMLOOP_SERVICES_URL only. */
+    env: { name: string; value: string }[];
+    /** The copy and clock volumes, writable, at the fixed /swarmloop/ paths. */
+    volumes: { volume: string; containerPath: string }[];
+  };
 }

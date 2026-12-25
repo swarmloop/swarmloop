@@ -47,6 +47,32 @@ describe('checksDefinition', () => {
     expect(source.ref).not.toBe('base-ref');
   });
 
+  describe('services', () => {
+    const services = { compose: 'compose.yaml', use: { db: {} } };
+
+    it('takes the services the head names, over the base ones, and reads them at the head tree', async () => {
+      const { repo, mount, record } = runOn(
+        manifestFile({ ...base, services: { compose: 'old.yaml', use: { old: {} } } }),
+      );
+      writeFiles(repo, manifestFile({ ...base, services }));
+      const source = await checksDefinition(mount, record, null);
+      expect(source.config.services).toEqual(services);
+      expect(source.ref).not.toBe('base-ref');
+    });
+
+    it('gives the checks no services when the head drops them', async () => {
+      const { repo, mount, record } = runOn(manifestFile({ ...base, services }));
+      writeFiles(repo, manifestFile(base));
+      expect((await checksDefinition(mount, record, null)).config.services).toBeUndefined();
+    });
+
+    it('keeps the base services when the head names no environment', async () => {
+      const { repo, mount, record } = runOn(manifestFile({ ...base, services }));
+      writeFiles(repo, manifestFile({ version: 1, git: { target: 'main' } }));
+      expect((await checksDefinition(mount, record, null)).config.services).toEqual(services);
+    });
+  });
+
   it('drops the image the head replaced with a Dockerfile', async () => {
     const { repo, mount, record } = runOn(manifestFile(base));
     writeFiles(repo, {
@@ -132,6 +158,13 @@ describe('checksDefinition of a base with no environment', () => {
       checks: [],
     });
     expect(source?.ref).toMatch(/^[0-9a-f]{40}/);
+  });
+
+  it('takes the services the head names', async () => {
+    const { repo, mount } = runOn(none);
+    const services = { compose: 'compose.yaml', use: { db: {} } };
+    writeFiles(repo, { ...headEnvironment, ...manifestFile({ version: 1, image: 'node:24', services }) });
+    expect((await checksDefinition(mount, null, null))?.config.services).toEqual(services);
   });
 
   it('throws HeadEnvironmentUnreadable for a head manifest that is not valid', async () => {

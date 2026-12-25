@@ -2,8 +2,6 @@ import type { AppConfig } from '../../config/env/env';
 import type { Clock } from '../../core/clock';
 import type { ImplementationResult } from '../../agent-result/definitions/implementation/implementation';
 import { root } from '../../history/files/run-paths';
-import type { StepName } from '../../contract/steps/steps';
-import type { EnvironmentService } from '../../environment/environment.service';
 import { withEnvironment } from '../../environment/project/note';
 import { assertUncommitted } from '../../git/worktree-git';
 import type { DocumentRepository } from '../../history/documents/document.repository';
@@ -19,17 +17,15 @@ import { answerRenders } from './screen-renders';
 import type { ScreenCapture } from '../shared/screens/screen-capture';
 import { unchangedSinceChecks } from './returns/unchanged-tree';
 import type { AgentStepRepository } from '../../history/visits/agent-step.repository';
-import { openWorkplace } from './state/workplace';
+import type { OpenWorkplace } from './state/workplace';
 
 /** What the first launch of a visit needs from its step. */
-interface VisitLaunchDeps {
+export interface VisitLaunchDeps {
   config: AppConfig;
   clock: Clock;
-  environments: EnvironmentService;
   documents: DocumentRepository;
   planChat: PlanChatStore | undefined;
   agentSteps: AgentStepRepository;
-  step: StepName;
   /** What the starter exchange checks a result against, read once for the visit. */
   facts: ExchangeFacts;
   capture: ScreenCapture | undefined;
@@ -41,16 +37,10 @@ export async function launchFirst(
   ctx: ModelStepContext,
   start: VisitStart,
   prompt: VisitPrompt,
+  workplace: OpenWorkplace,
 ): Promise<FirstLaunch> {
-  const { key, mounts, runtime, branch } = start;
-  const { answer, ask, fullFor, full, added, continued, basePrompt } = prompt;
-  const workplace = await openWorkplace(deps.environments, ctx, deps.step, {
-    mounts,
-    runtime,
-    branch,
-    basePrompt,
-    documents: deps.documents,
-  });
+  const { key, mounts, branch } = start;
+  const { answer, ask, fullFor, full, added, continued } = prompt;
   const { executionRules } = workplace;
   // A visit that carries the planner's answer to its own question decides the rest itself: a new choice is an assumption.
   const mayQuestion =

@@ -393,6 +393,11 @@ jobs:
           path: /tmp/docker-layers/renderer
           key: docker-layers-renderer-${{ runner.os }}-${{ github.sha }}
           restore-keys: docker-layers-renderer-${{ runner.os }}-
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/docker-layers/service-tools
+          key: docker-layers-service-tools-${{ runner.os }}-${{ github.sha }}
+          restore-keys: docker-layers-service-tools-${{ runner.os }}-
       - name: Build all images from the PR
         env:
           CLAUDE_VERSION: ${{ vars.CLAUDE_VERSION }}
@@ -422,6 +427,7 @@ jobs:
           done
           build egress docker/egress
           build renderer docker/renderer
+          build service-tools docker/service-tools
       - name: Run every agent launch in its image
         run: node scripts/check-cli-launches.mjs local ci
       - name: Start compose.yml in an empty directory
@@ -489,7 +495,7 @@ jobs:
           };
 
           const plain = resolve({});
-          const contexts = { 'agent-cursor': 'docker/sandbox', 'agent-claude': 'docker/sandbox', 'agent-codex': 'docker/sandbox', egress: 'docker/egress', renderer: 'docker/renderer', server: '', dashboard: '' };
+          const contexts = { 'agent-cursor': 'docker/sandbox', 'agent-claude': 'docker/sandbox', 'agent-codex': 'docker/sandbox', egress: 'docker/egress', renderer: 'docker/renderer', 'service-tools': 'docker/service-tools', server: '', dashboard: '' };
           for (const [service, folder] of Object.entries(contexts)) {
             check(plain.services[service]?.build?.context === path.join(root, folder).replace(/\/$/, ''), service + ' does not build from its folder');
           }

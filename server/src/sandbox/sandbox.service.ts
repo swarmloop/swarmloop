@@ -18,7 +18,7 @@ import { workRootsAt } from './mounts/allowed-path';
 import { emptyWorkPath } from './mounts/empty-work-mount';
 import { Egress, egressMode } from './containers/egress';
 import { imageMissing } from './images/image-resolver';
-import { withEgress } from './containers/egress-launch';
+import { withEgress } from './containers/proxy/egress-launch';
 import { gitMetadataDir, projectGitMounts } from './mounts/project-git';
 import { defaultDocker } from './containers/default-docker';
 import type { DockerMachine } from './containers/docker-machine';
@@ -98,6 +98,11 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
   /** The kept answer of `machine()`; no docker call. */
   knownMachine(): DockerMachine | undefined {
     return this.limits.knownMachine();
+  }
+
+  /** The memory cap every container gets: Docker's memory less the reserve. */
+  memoryCap(): Promise<number | undefined> {
+    return this.limits.containerCap();
   }
 
   /** Keeps cores from the agent and setup containers that start after this call and runs the renderer on them, until the returned function gives them back. */
@@ -236,9 +241,13 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
     return this.docker(args, timeoutMs);
   }
 
-  /** Starts a docker command that streams its output. The caller builds and checks the args. */
-  spawnDocker(args: string[]): SandboxChild {
-    const stdin = args.slice(0, args.indexOf('--name')).includes('-i') ? 'pipe' : 'ignore';
+  /**
+   * Starts a docker command that streams its output. The caller builds and checks the args.
+   * Stdin is a pipe for a launch with `-i` before `--name`, and for a command the caller asks it for (`docker cp -`).
+   */
+  spawnDocker(args: string[], options: { stdin?: boolean } = {}): SandboxChild {
+    const interactive = options.stdin === true || args.slice(0, args.indexOf('--name')).includes('-i');
+    const stdin = interactive ? 'pipe' : 'ignore';
     const child = spawn('docker', args, { stdio: [stdin, 'pipe', 'pipe'] }) as SandboxChild;
     child.containerName = args[args.indexOf('--name') + 1] ?? '';
     return child;

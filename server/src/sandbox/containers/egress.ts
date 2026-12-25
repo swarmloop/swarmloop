@@ -3,27 +3,26 @@ import { chownSync, mkdirSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { SandboxMount } from '../../core/files/sandbox-mount';
-import { sandboxMount } from '../launch/checks';
 import { imageMissing, imageName } from '../images/image-resolver';
 import { dropExpired, removePolicyFile, writeAddressLease, writeDoorFile, type LeaseFiles } from './leases/lease-files';
 import { RenderLeases } from './leases/render-leases';
 import { networkContainers } from './network-containers';
+import {
+  ARGS_LABEL,
+  EGRESS_CONTAINER,
+  EGRESS_IP,
+  EGRESS_NETWORK,
+  LEASE_PORT_FIRST,
+  LEASE_PORT_LAST,
+  RENDER_PROXY_IP,
+  proxyRunArgs,
+} from './proxy/run-args';
 
-/** The internal network every sandbox lives on. It has no route out: the egress proxy is the only way. */
-export const EGRESS_NETWORK = 'swarmloop-sandbox';
+export { EGRESS_CONTAINER, EGRESS_IP, EGRESS_NETWORK, RENDER_PROXY_IP } from './proxy/run-args';
+
 export const EGRESS_SUBNET = '198.18.0.0/16';
-export const EGRESS_IP = '198.18.0.2';
-export const EGRESS_CONTAINER = 'swarmloop-egress';
-const EGRESS_PROXY = `http://${EGRESS_IP}:3128`;
-/**
- * The internal network the renderer shares with the server (compose.yml names it and the two addresses). The proxy
- * joins it at the address below, so the renderer's only way out is the proxy.
- */
+/** The internal network the renderer shares with the server (compose.yml names it and the two addresses). */
 export const RENDER_NETWORK = 'swarmloop-render';
-export const RENDER_PROXY_IP = '198.19.0.2';
-/** The ports of the proxy that name a render lease, each held by one lease at a time. */
-const LEASE_PORT_FIRST = 3200;
-const LEASE_PORT_LAST = 3231;
 const LEASE_PORTS = Array.from({ length: LEASE_PORT_LAST - LEASE_PORT_FIRST + 1 }, (_, at) => LEASE_PORT_FIRST + at);
 /** The model API on the proxy. A CLI pointed here sends a placeholder key; the proxy sends the real one. */
 export const EGRESS_API = `http://${EGRESS_IP}:3129`;
@@ -33,8 +32,6 @@ export const CDP_DOOR_PORT = 9222;
 const POLICY_TTL_MS = 26 * 60 * 60_000;
 /** Time between writing a policy and its container joining the network, with room for a slow image pull. */
 const POLICY_GRACE_MS = 10 * 60_000;
-/** The label that holds the arguments a proxy was started with. */
-const ARGS_LABEL = 'swarmloop.args';
 
 type EgressMode = 'proxy' | 'open';
 
@@ -58,28 +55,6 @@ type Docker = (args: string[], timeoutMs?: number) => Promise<string>;
 
 export function egressMode(value: string | undefined): EgressMode {
   return value === 'open' ? 'open' : 'proxy';
-}
-
-/** Proxy settings for every common tool. JVM builds read them from JAVA_TOOL_OPTIONS. */
-export function egressEnv(): { name: string; value: string }[] {
-  const noProxy = `localhost,127.0.0.1,::1,${EGRESS_IP}`;
-  const jvm = [
-    `-Dhttp.proxyHost=${EGRESS_IP}`,
-    '-Dhttp.proxyPort=3128',
-    `-Dhttps.proxyHost=${EGRESS_IP}`,
-    '-Dhttps.proxyPort=3128',
-    `-Dhttp.nonProxyHosts=localhost|127.0.0.1|${EGRESS_IP}`,
-  ].join(' ');
-  return [
-    { name: 'HTTPS_PROXY', value: EGRESS_PROXY },
-    { name: 'HTTP_PROXY', value: EGRESS_PROXY },
-    { name: 'https_proxy', value: EGRESS_PROXY },
-    { name: 'http_proxy', value: EGRESS_PROXY },
-    { name: 'NO_PROXY', value: noProxy },
-    { name: 'no_proxy', value: noProxy },
-    { name: 'NODE_USE_ENV_PROXY', value: '1' },
-    { name: 'JAVA_TOOL_OPTIONS', value: jvm },
-  ];
 }
 
 export function isLeaseIp(ip: string): boolean {
@@ -143,7 +118,17 @@ export class Egress {
   async openCdpDoor(door: { door: string; target: string }): Promise<{ release: () => void }> {
     await this.ensure();
     await this.dropStale();
-    return writeDoorFile(this.files(), door.door, door.target, this.deps.now(), POLICY_TTL_MS);
+    return writeDoorFile(this.files(), 'cdp-', door.door, door.target, this.deps.now(), POLICY_TTL_MS);
+  }
+
+  /**
+   * The call door of one step's or check's network: the proxy's address on it (`door`) leads to the handler of that
+   * call's services at the given address, written as host:port, until released or expired.
+   */
+  async openServiceDoor(door: { door: string; target: string }): Promise<{ release: () => void }> {
+    await this.ensure();
+    await this.dropStale();
+    return writeDoorFile(this.files(), 'call-', door.door, door.target, this.deps.now(), POLICY_TTL_MS);
   }
 
   /**
@@ -324,52 +309,6 @@ export class Egress {
       );
     }
   }
-}
-
-/**
- * The `docker run` arguments of the proxy and their label. The label holds the image id and every argument but
- * itself, so a running proxy is the one this server would start exactly when its label equals this one.
- */
-function proxyRunArgs(start: { image: string; imageId: string; user: number; policies: SandboxMount }): {
-  args: string[];
-  label: string;
-} {
-  const options = [
-    'run',
-    '-d',
-    '--name',
-    EGRESS_CONTAINER,
-    '--restart',
-    'unless-stopped',
-    '--user',
-    `${start.user}:${start.user}`,
-    '--read-only',
-    '--cap-drop',
-    'ALL',
-    '--security-opt',
-    'no-new-privileges',
-    '--pids-limit',
-    '256',
-    '--memory',
-    '512m',
-    '--log-opt',
-    'max-size=10m',
-    '--log-opt',
-    'max-file=3',
-    '-e',
-    `EGRESS_LEASE_PORTS=${LEASE_PORT_FIRST}-${LEASE_PORT_LAST}`,
-    '-e',
-    `EGRESS_RENDER_ADDRESS=${RENDER_PROXY_IP}`,
-    // The proxy writes the request log of a port lease next to its policy, so the mount is writable.
-    '--mount',
-    sandboxMount(start.policies),
-    '--network',
-    EGRESS_NETWORK,
-    '--ip',
-    EGRESS_IP,
-  ];
-  const label = JSON.stringify([start.imageId, ...options, start.image]);
-  return { args: [...options, '--label', `${ARGS_LABEL}=${label}`, start.image], label };
 }
 
 /** `docker inspect --format` with several `json` values separated by spaces. */
