@@ -48,7 +48,7 @@ describe('AgentLauncher runtime of the agent', () => {
     const launcher = new AgentLauncher(
       runner as never,
       new RunStop(),
-      memoryAgentSteps([{ key: 'run', step: 'review', chat: { runtime: 'cursor', chatId: 'chat-1', usd: 0 } }]),
+      memoryAgentSteps([{ key: 'run', step: 'review', chat: { runtime: 'cursor', chatId: 'chat-1' } }]),
     );
     const launch = (runtime: 'cursor' | 'claude') =>
       runInStepScope(scope, () =>
@@ -97,7 +97,7 @@ describe('AgentLauncher runtime of the agent', () => {
     const launcher = new AgentLauncher(
       runner as never,
       new RunStop(),
-      memoryAgentSteps([{ key: 'run', step: 'review', chat: { runtime: 'cursor', chatId: 'chat-1', usd: 0 } }]),
+      memoryAgentSteps([{ key: 'run', step: 'review', chat: { runtime: 'cursor', chatId: 'chat-1' } }]),
     );
     const request = {
       root,

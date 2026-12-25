@@ -32,8 +32,14 @@ export class PartNeedsHold {
   async holdOnNeeds(key: string, by: StartBy): Promise<string | null> {
     const run = await this.runs.findRun(key);
     if (!run || run.parentRunId === null) return null;
-    const needs = storedNeeds((await this.documents.latestBody(run.key, ARTIFACTS.needs.kind)) ?? '', []);
-    if (needs.length === 0 || !(await this.waitsForSiblings(run, needs))) return null;
+    const documents = await this.documents.latestDocuments(
+      [run.id, run.parentRunId],
+      [ARTIFACTS.needs.kind, SUBTASKS_KIND],
+    );
+    const bodyOf = (runId: number, kind: string): string | null =>
+      documents.find((document) => document.runId === runId && document.kind === kind)?.body ?? null;
+    const needs = storedNeeds(bodyOf(run.id, ARTIFACTS.needs.kind) ?? '', []);
+    if (needs.length === 0 || !this.waitsForSiblings(run, needs, bodyOf(run.parentRunId, SUBTASKS_KIND))) return null;
     if (by === 'person') {
       await this.documents.putDocument(run, ARTIFACTS.needs.kind, '');
       return null;
@@ -43,11 +49,9 @@ export class PartNeedsHold {
     return message;
   }
 
-  /** Whether the needs of the part leave it waiting for siblings, by its epic's task list. */
-  private async waitsForSiblings(part: RunEntity, needs: Need[]): Promise<boolean> {
-    const epic = part.parentRunId === null ? null : await this.runs.findById(part.parentRunId);
-    if (!epic) return false;
-    const tasks = parseSubtasks(await this.documents.latestBody(epic.key, SUBTASKS_KIND));
+  /** Whether the needs of the part leave it waiting for siblings, by the task list of its epic. A missing list holds nothing. */
+  private waitsForSiblings(part: RunEntity, needs: Need[], tasksBody: string | null): boolean {
+    const tasks = parseSubtasks(tasksBody);
     const task = tasks.find((item) => item.id === part.taskId);
     return task !== undefined && waitsForSiblings(task, needs, tasks);
   }

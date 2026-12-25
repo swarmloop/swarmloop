@@ -508,7 +508,7 @@ describe('AgentLaunch credential of a launch', () => {
       {} as never,
       undefined,
       { runtimeCredential } as never,
-      { findRun } as never,
+      { findRun, startedByOf: async () => new Map() } as never,
     );
     return { found: launch.credentialOf('run-1', 'claude', login), runtimeCredential, findRun };
   }

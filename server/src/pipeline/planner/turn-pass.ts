@@ -7,7 +7,8 @@ import type { StepName } from '../../contract/steps/steps';
 import type { RunRepository } from '../../history/runs/run.repository';
 import type { AgentDoor } from '../../steps/shared/agent-start/agent-door';
 import type { ChainRefusal } from '../../steps/shared/agent-start/start-refused';
-import type { HopGate } from '../lifecycle/hop-gate';
+import type { HopGate } from '../lifecycle/driving/hop-gate';
+import type { HopRun } from '../lifecycle/driving/hop-run';
 import type { PlannerTurns } from './turns';
 
 /** What the pass leaves the drive: the step to go on from, the options of a start a planner made possible, or the end. */
@@ -25,12 +26,12 @@ export class PlannerTurnPass {
     private readonly runs: RunRepository,
     private readonly turns: PlannerTurns | undefined,
     private readonly door: AgentDoor,
-    private readonly hop: HopGate,
+    private readonly gate: HopGate,
     private readonly planStep: (key: string) => Promise<PipelineResult>,
   ) {}
 
-  async run(key: string, declined: Set<string>): Promise<TurnPassResult> {
-    const run = await this.runs.findRun(key);
+  async run(key: string, declined: Set<string>, hop: HopRun): Promise<TurnPassResult> {
+    const run = await hop.row();
     const turns = this.turns;
     if (!run || !turns) return null;
     // An escalation the plan step's own visit wrote waits at the step the drive would run next.
@@ -43,17 +44,17 @@ export class PlannerTurnPass {
           else if (next === 'answer') await turns.settle(key, declined);
           else await turns.hold(key, declined);
         } catch (error) {
-          if (isHostOutage(error)) return this.hostDown(key, error);
+          if (isHostOutage(error)) return this.hostDown(error, hop);
           throw error;
         }
         const refusal = this.door.takeRefusal(key);
-        if (refusal && next !== 'question') return this.refused(key, refusal);
+        if (refusal && next !== 'question') return this.refused(key, refusal, hop);
         continue;
       }
       const outcome = await turns.take(key, () => this.planStep(key), declined);
       if (outcome === 'none') return null;
       if (outcome === 'changed') {
-        const fresh = await this.runs.findRun(key);
+        const fresh = await hop.fresh();
         if (fresh) await this.runs.release(fresh, { status: 'waiting', currentStep: 'plan-improve' });
         // A reply that escalates leaves the run waiting for the answer, not on its way to plan-improve.
         if (await turns.raise(run)) return null;
@@ -65,8 +66,8 @@ export class PlannerTurnPass {
   }
 
   /** The model host did not answer: the run waits for its next try, the question stays pending for the host resume. */
-  private async hostDown(key: string, error: HostUnavailable): Promise<TurnPassResult> {
-    const run = await this.runs.findRun(key);
+  private async hostDown(error: HostUnavailable, hop: HopRun): Promise<TurnPassResult> {
+    const run = await hop.fresh();
     if (run?.status === 'waiting') {
       await this.runs.release(run, {
         status: 'waiting',
@@ -78,8 +79,8 @@ export class PlannerTurnPass {
   }
 
   /** The run waits with the same-input reason, and the chain is asked at the refusal's level. */
-  private async refused(key: string, refusal: ChainRefusal): Promise<TurnPassResult> {
-    const run = await this.runs.findRun(key);
+  private async refused(key: string, refusal: ChainRefusal, hop: HopRun): Promise<TurnPassResult> {
+    const run = await hop.fresh();
     if (run?.status === 'waiting') {
       await this.runs.release(run, {
         status: 'waiting',
@@ -87,6 +88,6 @@ export class PlannerTurnPass {
         stepStartedAt: null,
       });
     }
-    return this.hop.askChain(key, refusal);
+    return this.gate.askChain(key, refusal, hop);
   }
 }

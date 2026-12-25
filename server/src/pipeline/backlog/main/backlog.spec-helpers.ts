@@ -58,6 +58,7 @@ import type { ModuleRef } from '@nestjs/core';
 import type { AgentDoor } from '../../../steps/shared/agent-start/agent-door';
 import type { RunGuards } from '../../lifecycle/run-guards';
 import { StartGate } from '../../commands/start-gate';
+import type { CommandRepository } from '../../../history/commands/command.repository';
 import { BlockedParts } from './blocked-parts';
 import { EpicMainMoves } from './epic-main-moves';
 import { PersonBlockHold } from './person-block-hold';
@@ -67,11 +68,12 @@ import { MainWaitWake } from './wait-wake';
 import { RedMainWait } from './red-main-wait';
 import type { MainHeld } from './held';
 import type { RunRebase } from '../../../steps/run-rebase';
-import { takesMain } from '../../../steps/shared/epics/epic-between-passes';
+import { takesMainOf } from '../../../steps/shared/epics/epic-between-passes';
 import type { RunEntity } from '../../../history/entities';
 import { EpicFiles } from '../scheduling/epic-files';
 import { OneActiveMilestone } from '../scheduling/one-active-milestone';
 import { BacklogScheduler } from '../scheduling/scheduler';
+import { PassState } from '../scheduling/tick/pass-state';
 import { BacklogPassHealth } from '../scheduling/pass-health';
 import { BacklogStartPort, type BacklogStart } from '../scheduling/start-port';
 
@@ -143,7 +145,6 @@ function actionParts(
     },
   } as unknown as CommandService;
   const taskRun = new TaskRunSkip(
-    backlogs,
     db.app.get(RunRepository),
     db.app.get(DocumentRepository),
     db.app.get(PlanChatStore),
@@ -169,7 +170,7 @@ function actionParts(
     stops,
     taskRun,
     files,
-    epicFiles: new EpicFiles(backlogs, db.app.get(DocumentRepository), support, moves),
+    epicFiles: new EpicFiles(backlogs, support, moves),
     actions: new BacklogActions(
       backlogs,
       queries,
@@ -233,6 +234,17 @@ export async function backlogHarness(parallel = 3) {
       [...stored].reverse().find((command) => command.runId === runId && command.idempotencyKey.startsWith(prefix)) ??
       null,
   } as unknown as CommandService;
+  const commandRows = {
+    latestByKeyPrefixOf: async (runIds: number[], prefix: string) =>
+      new Map(
+        runIds.map((runId) => [
+          runId,
+          [...stored]
+            .reverse()
+            .filter((command) => command.runId === runId && command.idempotencyKey.startsWith(prefix)),
+        ]),
+      ),
+  } as unknown as CommandRepository;
   const runFacts = new RunFacts(
     runs,
     documents,
@@ -244,9 +256,7 @@ export async function backlogHarness(parallel = 3) {
   const holder = new StopHolder(db.app.get(PlanChatStore), runs, backlogs, stopFacts, db.clock);
   const events = new BacklogEvents(
     backlogs,
-    runs,
     db.app.get(VisitRepository),
-    documents,
     host,
     db.app.get(PlanChatStore),
     holdServices(db.app, db.clock).holds,
@@ -263,12 +273,11 @@ export async function backlogHarness(parallel = 3) {
     },
   } as unknown as MergedFilesRecord;
   const landing = new MergeLanding(host, record);
-  const merge = new BacklogMerge(backlogs, runs, documents, repositoryOrigins, host, commands, events, landing);
-  const epics = { idle: true, held: new Set<string>() };
-  const rebases = new MainRebaseSend(commands, events, db.clock);
+  const merge = new BacklogMerge(backlogs, runs, repositoryOrigins, host, commands, events, landing);
+  const epics = { held: new Set<string>() };
+  const rebases = new MainRebaseSend(commands, commandRows, events, db.clock);
   const rebaser = {
-    subtasksIdle: async () => epics.idle,
-    takesMain: (epic: RunEntity) => takesMain(documents, runs, epic),
+    takesMainOf: (epics: RunEntity[]) => takesMainOf(documents, runs, epics),
   } as unknown as RunRebase;
   const blockedParts = new BlockedParts(
     documents,
@@ -284,7 +293,6 @@ export async function backlogHarness(parallel = 3) {
     } as unknown as MainHeld,
     host,
     rebases,
-    documents,
     blockedParts,
   );
   // No docker and no git: whether the environment of main builds is what a spec says; `running` is a try with no result yet.
@@ -312,7 +320,11 @@ export async function backlogHarness(parallel = 3) {
       await backlogs.saveBacklog({ ...(backlog as NonNullable<typeof backlog>), paused: true });
     }
     // The start command takes the planned run: it leaves its wait for the backlog, unless the backlog is paused.
-    const claimed = await runs.changeUnlessBacklogPaused(start.key, (run) => writeRunState(run, { status: 'waiting' }));
+    const claimed = await runs.changeUnlessBacklogPaused(
+      start.key,
+      (run) => writeRunState(run, { status: 'waiting' }),
+      start.revision,
+    );
     if (!claimed) return 'paused';
     starts.push(start);
     if (mode.current === 'timeout') throw new Error('start request timed out');
@@ -348,6 +360,7 @@ export async function backlogHarness(parallel = 3) {
         db.clock,
         db.app.get(DocumentRepository),
       ),
+      documents,
     );
   let current = make();
 
@@ -381,6 +394,8 @@ export async function backlogHarness(parallel = 3) {
     payloads,
     /** Whether the last backlog pass failed. */
     health,
+    /** What a pass reads of the stored backlogs, to hand to a sub-pass a spec calls on its own. */
+    passState: () => PassState.read({ backlogs, documents }),
     /** The scheduler that tick() drives. */
     scheduler: () => current,
     /** A new scheduler over the same database, like a server that restarted. */
@@ -408,7 +423,7 @@ export async function backlogHarness(parallel = 3) {
       // The branch has CI, but its new head has no pipeline yet.
       if (style === 'no-pipeline') fake.setHead(project, `${fake.headOf(project)}-next`);
     },
-    /** What the epics' worktrees hold: whether their subtasks are idle, and the `<repo>@<head>` they already contain. */
+    /** What the epics' worktrees hold: the `<repo>@<head>` they already contain. */
     epics,
     /** Whether the environment of every main builds, whether its try still runs, and the repositories the passes asked for. */
     environment,

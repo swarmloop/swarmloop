@@ -26,15 +26,22 @@ export function milestoneCost(totals: CostTotals | undefined): MilestoneCost {
   return { usd: wholeMicros(tasksUsd + plannerUsd), tasksUsd, plannerUsd };
 }
 
+/** The kept totals rows of milestone scopes, as `FigureReads.totals` reads them. */
+export type MilestoneTotals = Awaited<ReturnType<FigureReads['totals']>>;
+
+/** The cost of each of the milestones by id, from the totals rows of their scopes. */
+export function costsOfTotals(totals: MilestoneTotals, milestoneIds: readonly number[]): Map<number, MilestoneCost> {
+  const byScope = new Map(totals.map((row) => [row.scope, row]));
+  return new Map(milestoneIds.map((id) => [id, milestoneCost(byScope.get(milestoneScope(id)))]));
+}
+
 /** The cost of each of the milestones by id, from one read of their kept totals; no read for none. */
 export async function milestoneCosts(
   reads: FigureReads,
   milestoneIds: readonly number[],
 ): Promise<Map<number, MilestoneCost>> {
   if (milestoneIds.length === 0) return new Map();
-  const totals = await reads.totals(milestoneIds.map(milestoneScope));
-  const byScope = new Map(totals.map((row) => [row.scope, row]));
-  return new Map(milestoneIds.map((id) => [id, milestoneCost(byScope.get(milestoneScope(id)))]));
+  return costsOfTotals(await reads.totals(milestoneIds.map(milestoneScope)), milestoneIds);
 }
 
 /** A task as the milestone's time left reads it: its slug, status and dependencies, and its run once it has started. */

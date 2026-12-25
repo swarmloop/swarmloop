@@ -39,6 +39,11 @@ export function storedEta(column: string | null, now: number): RunEta | undefine
   }
 }
 
+/** The text a run's `eta` column stores for an estimate; null for none. */
+export function etaColumn(eta: RunEta | null): string | null {
+  return eta === null ? null : JSON.stringify(eta);
+}
+
 /** The kind of an estimate: none, timed, or the reason it has no time. */
 function etaKind(eta: RunEta | null): string {
   if (eta === null) return 'none';
@@ -71,23 +76,28 @@ export class RunEtaStore {
     private readonly runs: RunRepository,
   ) {}
 
-  /** The run's columns, its waits and its first entry into its current step; null when the run is gone. */
-  async factsOf(runId: number): Promise<EtaFacts | null> {
-    const run = await this.dataSource.getRepository(RunEntity).findOne({
-      select: {
-        id: true,
-        key: true,
-        status: true,
-        state: true,
-        stateReason: true,
-        currentStep: true,
-        stepStartedAt: true,
-        parentRunId: true,
-        epicAt: true,
-        eta: true,
-      },
-      where: { id: runId },
-    });
+  /**
+   * The run's columns, its waits and its first entry into its current step; null when the run is gone. A caller that
+   * has the run's row, with its estimate as stored, gives it, and the run is not read again.
+   */
+  async factsOf(runId: number, heard?: EtaRun): Promise<EtaFacts | null> {
+    const run =
+      heard ??
+      (await this.dataSource.getRepository(RunEntity).findOne({
+        select: {
+          id: true,
+          key: true,
+          status: true,
+          state: true,
+          stateReason: true,
+          currentStep: true,
+          stepStartedAt: true,
+          parentRunId: true,
+          epicAt: true,
+          eta: true,
+        },
+        where: { id: runId },
+      }));
     if (!run) return null;
     const waits = (await waitsOfRuns(this.dataSource.manager, [run.id])).get(run.id) ?? [];
     return {
@@ -103,9 +113,7 @@ export class RunEtaStore {
    */
   async keep(run: Pick<EtaRun, 'id' | 'key' | 'eta'>, eta: RunEta | null): Promise<boolean> {
     if (sameAsStored(run.eta, eta)) return false;
-    await this.dataSource
-      .getRepository(RunEntity)
-      .update({ id: run.id }, { eta: eta === null ? null : JSON.stringify(eta) });
+    await this.dataSource.getRepository(RunEntity).update({ id: run.id }, { eta: etaColumn(eta) });
     this.runs.notify(run.key, ['eta']);
     return true;
   }

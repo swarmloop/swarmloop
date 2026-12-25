@@ -10,9 +10,11 @@ const SESSION = {
   resumed: true,
   completed: false,
   killReason: 'time limit',
-  usd: 1.5,
   resultName: 'plan',
 };
+
+/** A session file written before the column went: it still holds the spend of the chat, which is not imported. */
+const FILE = JSON.stringify({ ...SESSION, usd: 1.5 });
 
 describe('StateImport', () => {
   let db: Awaited<ReturnType<typeof repositoryDatabase>>;
@@ -34,31 +36,31 @@ describe('StateImport', () => {
     listedFile(legacyFile(db, `${key}-${step}-launches.txt`, '1\n'.repeat(lines)), { kind: 'launches', key, step });
 
   it('stores a session on the row of its chat key and session home', async () => {
-    const file = session('run-1', 'implement', JSON.stringify(SESSION));
+    const file = session('run-1', 'implement', FILE);
     expect(await upgrade.run([file])).toEqual([file]);
     expect(await steps.session('run-1', 'implement')).toEqual(SESSION);
   });
 
   it('stores the session of research and plan on the one home they share', async () => {
-    await upgrade.run([session('run-1', 'research', JSON.stringify(SESSION))]);
+    await upgrade.run([session('run-1', 'research', FILE)]);
     expect((await steps.session('run-1', 'plan'))?.chatId).toBe('chat-1');
   });
 
   it('sets the launch count to the lines of the file', async () => {
     const file = launches('run-1', 'implement', 3);
     expect(await upgrade.run([file])).toEqual([file]);
-    expect(await steps.launches('run-1', 'implement')).toBe(3);
+    expect((await steps.launchesOf('run-1')).get('implement') ?? 0).toBe(3);
   });
 
   it('reads a planner chat, which has no run row', async () => {
-    const file = session('backlog-1-planner', 'chat', JSON.stringify(SESSION));
+    const file = session('backlog-1-planner', 'chat', FILE);
     expect(await upgrade.run([file])).toEqual([file]);
     expect((await steps.session('backlog-1-planner', 'chat'))?.chatId).toBe('chat-1');
   });
 
   it('reads the run of a past retention too', async () => {
     await seedFinishedRun(db, 'run-old', 400);
-    const old = listedFile(legacyFile(db, 'run-old-plan-session.json', JSON.stringify(SESSION)), {
+    const old = listedFile(legacyFile(db, 'run-old-plan-session.json', FILE), {
       kind: 'session',
       key: 'run-old',
       step: 'plan',
@@ -76,17 +78,17 @@ describe('StateImport', () => {
   });
 
   it('does not read the files of a run with no row', async () => {
-    const orphan = session('gone', 'plan', JSON.stringify(SESSION), { orphan: true });
+    const orphan = session('gone', 'plan', FILE, { orphan: true });
     expect(await upgrade.run([orphan])).toEqual([]);
     expect(await steps.session('gone', 'plan')).toBeNull();
   });
 
   it('changes nothing when it runs again, and keeps a session already stored', async () => {
-    const files = [session('run-1', 'plan', JSON.stringify(SESSION)), launches('run-1', 'plan', 2)];
+    const files = [session('run-1', 'plan', FILE), launches('run-1', 'plan', 2)];
     await upgrade.run(files);
     await steps.saveSession('run-1', 'plan', { ...SESSION, chatId: 'chat-2' });
     expect(await upgrade.run(files)).toEqual(files);
     expect((await steps.session('run-1', 'plan'))?.chatId).toBe('chat-2');
-    expect(await steps.launches('run-1', 'plan')).toBe(2);
+    expect((await steps.launchesOf('run-1')).get('plan') ?? 0).toBe(2);
   });
 });

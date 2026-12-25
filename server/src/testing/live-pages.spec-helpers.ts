@@ -161,8 +161,11 @@ class BacklogPage extends OpenPage {
         ...Object.entries(held.descriptions).filter(([slug]) => !gone.has(slug)),
         ...items.descriptions.map((detail) => [detail.slug, detail.description] as const),
       ]);
+      const lastHeld = held.decisions.at(-1)?.id ?? 0;
       const decisions =
-        held.decisions.length < items.decisionCount ? [...held.decisions, ...items.decisions] : held.decisions;
+        items.lastDecisionId !== null && items.lastDecisionId > lastHeld
+          ? [...held.decisions, ...items.decisions.filter((decision) => decision.id > lastHeld)]
+          : held.decisions;
       const view = applyItems(held.view, items);
       // An epic's lines the page holds apply the lines the event carries; an epic it does not hold yet reads them when it opens.
       const subtaskLines: Record<string, BacklogSubtaskView[]> = {};

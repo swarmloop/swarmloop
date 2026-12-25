@@ -9,6 +9,7 @@ import { AgentCallTextRepository } from '../agent-calls/agent-call-text.reposito
 import { write } from '../database/raw-query';
 import { transaction } from '../database/transaction';
 import { takeBackRun } from '../kept-figures/run-takeback';
+import { UnitReads } from '../kept-figures/units/unit-reads';
 import { removeTreeAsync, root } from '../files/run-paths';
 import { CiJobEntity } from '../checks-figures/ci-job.entity';
 import { ChecksPendingRunEntity } from '../checks-figures/checks-pending-run.entity';
@@ -37,6 +38,7 @@ export class RunRemoval {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly callTexts: AgentCallTextRepository,
     private readonly dependencies: RunDependencyRepository,
+    private readonly units: UnitReads,
     @Optional() private readonly live?: LiveHub,
   ) {}
 
@@ -77,6 +79,7 @@ export class RunRemoval {
     }
     await this.removeDetails(run);
     await this.dependencies.removeRun(run.id);
+    const scope = await this.units.scopesOf([run.key]);
     await transaction(this.dataSource, async (manager) => {
       await takeBackRun(manager, run.id);
       const stats = await manager.find(StepStatEntity, { where: { runId: run.id }, select: { id: true } });
@@ -97,6 +100,6 @@ export class RunRemoval {
       await manager.delete(RunEntity, { id: run.id });
     });
     this.live?.clearSpend(run.key);
-    this.live?.changed({ kind: 'removed', key: run.key });
+    this.live?.changed({ kind: 'removed', key: run.key, scope });
   }
 }

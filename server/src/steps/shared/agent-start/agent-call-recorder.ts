@@ -5,7 +5,6 @@ import { backgroundWork, type WorkOwner } from '../../../core/runtime/background
 import type { AgentCallRow, CallStart, OpenScope, Tie } from '../../../history/agent-calls/agent-call';
 import { AgentCallRepository } from '../../../history/agent-calls/agent-call.repository';
 import { BacklogChatRepository } from '../../../history/backlog/chat.repository';
-import { FigureReads } from '../../../history/kept-figures/figure-reads';
 import { RunRepository } from '../../../history/runs/run.repository';
 import type { AgentLaunchRequest } from './agent-launch-request';
 import { CallContexts } from './call-context';
@@ -39,7 +38,6 @@ export class AgentCallRecorder {
     private readonly calls: AgentCallRepository,
     private readonly runs: RunRepository,
     private readonly chat: BacklogChatRepository,
-    private readonly figures: FigureReads,
     private readonly contexts: CallContexts,
     private readonly clock: Clock,
   ) {}
@@ -57,7 +55,7 @@ export class AgentCallRecorder {
       startReason: opening.followUp ? 'follow-up' : opening.replacesId !== undefined ? 'failover' : context.startReason,
     });
     await Promise.all([...this.open.values()].map((work) => work.settled()));
-    const before = await this.spendBefore(context, opening.chatId, last);
+    const before = await this.spendBefore(context, last);
     const id = await this.calls.open(draft);
     // The ties its events name are known before the call runs, so a call that dies keeps them.
     if (request.call?.ties) {
@@ -133,20 +131,12 @@ export class AgentCallRecorder {
     return (await this.chat.findTurn(key))?.usd ?? 0;
   }
 
-  private async spendBefore(
-    context: CallContext,
-    chatId: string | null,
-    last: AgentCallRow | null,
-  ): Promise<SpendBefore> {
-    const turn = context.owner === 'turn';
-    const [spentUsd, chatSpentUsd] = await Promise.all([
-      turn ? this.turnSpend(context.key) : this.runSpend(context.key),
-      chatId === null ? 0 : this.figures.chatSpend(chatId),
-    ]);
+  private async spendBefore(context: CallContext, last: AgentCallRow | null): Promise<SpendBefore> {
+    const spentUsd = await (context.owner === 'turn' ? this.turnSpend(context.key) : this.runSpend(context.key));
     const reported =
       last && last.reportedUsd !== null && last.reportedTokensIn !== null && last.reportedTokensOut !== null
         ? { usd: last.reportedUsd, tokensIn: last.reportedTokensIn, tokensOut: last.reportedTokensOut }
         : NO_USAGE;
-    return { spentUsd, chatSpentUsd, prior: reported };
+    return { spentUsd, prior: reported };
   }
 }

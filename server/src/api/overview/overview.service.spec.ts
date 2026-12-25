@@ -16,13 +16,12 @@ import { Clock } from '../../core/clock';
 import { REBASE_COUNTER } from '../../history/visits/loop-detail';
 import { RunListRows } from '../run-queries/run-list/rows';
 import { seededBoot } from '../runs-boot.spec-helpers';
+import { countQueries, operationEnded } from '../../testing/query-count.spec-helpers';
+import { createTestApp } from '../../testing/test-app';
 import { meterDatabase, type DatabaseMeter } from '../database-meter.spec-helpers';
 import { StatsReport } from '../stats/report';
-import { rangeStart } from '../stats/stats';
 import { AllTimeFactsService } from './all-time-facts';
 import { OverviewController } from './overview.controller';
-import { runsInRange } from './overview.service';
-import { RANGE_DAYS } from './period/period';
 import {
   NOW,
   WARSAW,
@@ -36,6 +35,7 @@ import {
   seedTurn,
   sendBack,
   spend,
+  type SeedApp,
 } from './overview.spec-helpers';
 
 type App = Awaited<ReturnType<typeof seededBoot>>;
@@ -54,7 +54,7 @@ async function withApp(body: (app: App) => Promise<void>): Promise<void> {
  * `slow` is merged on 9 Nov with a return from the checks; `epic` merged today with two merged tasks; `live` works now.
  * A planner turn of the milestone ended today and another one before the week.
  */
-async function seedFixture(app: App): Promise<void> {
+async function seedFixture(app: SeedApp): Promise<void> {
   const data = app.get(DataSource);
   const { backlogId, milestoneId } = await seedMilestone(app);
   const task = (slug: string, position: number, depends: string[] = []) => ({
@@ -305,8 +305,8 @@ describe('OverviewService scopes', () => {
         const { view } = await rows.read();
         const service = overviewOn(app);
         const facts = await backlogFactsOn(app, new FakeClock(NOW)).reread();
-        const figures = await service.figuresOf('all', WARSAW, facts);
-        const allTime = await new AllTimeFactsService(app.get(FigureReads)).of(facts.runs);
+        const allTime = await new AllTimeFactsService(app.get(FigureReads)).of();
+        const figures = await service.figuresOf('all', WARSAW, facts, view, service.keptUnits(allTime, facts));
         const answer = figures.answer(view, allTime, facts, NOW);
         expect(answer.scopes).toHaveLength(3);
         expect(answer).toEqual(await service.answer(view, 'all', WARSAW));
@@ -537,50 +537,13 @@ describe('OverviewService', () => {
         const { view } = await rows.read();
         const service = overviewOn(app);
         const facts = await backlogFactsOn(app, new FakeClock(NOW)).reread();
-        const figures = await service.figuresOf('week', WARSAW, facts);
-        const answer = figures.answer(
-          view,
-          await new AllTimeFactsService(app.get(FigureReads)).of(facts.runs),
-          facts,
-          NOW,
-        );
+        const since = service.sinceOf('week', WARSAW) as string;
+        const figures = await service.figuresOf('week', WARSAW, facts, view, await service.unitsSince(since));
+        const answer = figures.answer(view, await new AllTimeFactsService(app.get(FigureReads)).of(), facts, NOW);
         expect(answer).toEqual(await service.answer(view, 'week', WARSAW));
       } finally {
         rows.onModuleDestroy();
       }
-    }));
-
-  it('takes the runs of each range from the held rows as the run rows of that range read them', () =>
-    withApp(async (app) => {
-      await seedFixture(app);
-      const reads = app.get(FigureReads);
-      const { runs } = await backlogFactsOn(app, new FakeClock(NOW)).reread();
-
-      for (const range of ['day', 'week', '30d', 'all'] as const) {
-        const since = rangeStart(NOW, { days: RANGE_DAYS[range], tzOffset: WARSAW });
-        expect(runsInRange(runs, since)).toEqual(await reads.runRows(since));
-      }
-      // A subtask created and done before the day is in it, because its epic was done in it.
-      const since = rangeStart(NOW, { days: RANGE_DAYS.day, tzOffset: WARSAW });
-      const keys = runsInRange(runs, since).map(({ key }) => key);
-      expect(keys).toContain('epic-a');
-      expect(keys).not.toContain('slow');
-    }));
-
-  it('takes the runs of one backlog from the held rows as the run rows of that backlog read them', () =>
-    withApp(async (app) => {
-      await seedScopes(app);
-      const reads = app.get(FigureReads);
-      const { runs } = await backlogFactsOn(app, new FakeClock(NOW)).reread();
-      const backlogs = await app.get(BacklogRepository).listBacklogs();
-
-      for (const { id } of backlogs) {
-        expect(runsInRange(runs, null, [id as number])).toEqual(
-          await reads.runRows(null, { backlogIds: [id as number] }),
-        );
-      }
-      expect(runsInRange(runs, null, [])).toEqual([]);
-      expect(runsInRange(runs, null, [backlogs[0].id as number]).length).toBeLessThan(runs.length);
     }));
 
   describe('under the meter', () => {
@@ -588,6 +551,8 @@ describe('OverviewService', () => {
       sources.filter((source) => new RegExp(`\\b(FROM|JOIN)\\s+["\`]?${table}["\`]?\\b`, 'i').test(source));
     // The statement that selects the runs' own kept figures, one row per run.
     const runRows = (sources: string[]): string[] => sources.filter((source) => /\bsubtasks_usd AS\b/.test(source));
+    // The statements that count the merged runs: the held facts' for every milestone, and the range's.
+    const counting = (sources: string[]): string[] => sources.filter((source) => /\bunit_values\b/.test(source));
 
     async function measured(app: App, meter: DatabaseMeter, range: OverviewRange) {
       const rows = app.get(RunListRows);
@@ -600,7 +565,7 @@ describe('OverviewService', () => {
       }
     }
 
-    it('reads only kept numbers: the quarter rows, the totals and one row per run, and the statements stay fixed as runs grow', () =>
+    it('reads only kept numbers: the quarter rows, the totals and what the database counts of the runs, and the statements stay fixed as runs grow', () =>
       withApp(async (app) => {
         await seedFixture(app);
         const meter = meterDatabase(app.get(DataSource));
@@ -623,8 +588,9 @@ describe('OverviewService', () => {
             expect(reads(sources, table)).toEqual([]);
           }
           expect(reads(sources, 'figure_quarters').length).toBeGreaterThan(0);
-          // The block costs' and the held backlog facts' (every run): each one statement. The range's runs and the all-time facts' are taken from the held rows.
-          expect(runRows(sources)).toHaveLength(2);
+          // No run's row comes back, and the held backlog facts count no unit: only the range's units are counted, in one statement.
+          expect(runRows(sources)).toEqual([]);
+          expect(counting(sources)).toHaveLength(1);
         }
         expect(after.statements).toBe(before.statements);
         expect(after.result.period.usd).toBe(before.result.period.usd);
@@ -663,4 +629,33 @@ describe('OverviewController', () => {
   it('answers the range and the offset it is given', async () => {
     expect(await controller().answer({ range: 'week', tz: 0 })).toMatchObject({ range: 'week' });
   });
+});
+
+describe('GET /overview', () => {
+  it.each(['day', 'week'] as const)(
+    'answers the %s range in its own request operation, inside the page budget, with no finding',
+    async (range) => {
+      const app = await createTestApp();
+      try {
+        app.clock.advance(NOW - app.clock.now());
+        await seedFixture(app.app);
+        const { cookie } = await app.sessionCookie('test-admin');
+        const get = () => fetch(`${app.url}/overview?range=${range}&tz=${WARSAW}`, { headers: { cookie } });
+        await get();
+
+        const ended = operationEnded('GET /overview');
+        const counted = await countQueries(app.app, async () => {
+          const answer = await get();
+          return { answer, report: await ended };
+        });
+
+        const shown = (await counted.result.answer.json()) as OverviewView;
+        expect(shown.period.usd).toBeGreaterThan(0);
+        expect(counted.result.report.statements.length).toBeLessThanOrEqual(15);
+        expect(counted.findings).toEqual([]);
+      } finally {
+        await app.close();
+      }
+    },
+  );
 });

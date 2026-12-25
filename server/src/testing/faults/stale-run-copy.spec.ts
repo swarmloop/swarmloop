@@ -16,7 +16,7 @@ describe('a step that holds a copy of its run', () => {
       const flows = db.app.get(FlowRepository);
       const key = 'run-stale';
       await storeRun(runs, runs.newWaitingRun(key, null, LEGACY_MACHINE));
-      const opened = await openStep(runs, db.clock, key, 'research');
+      const opened = await openStep(runs, db.app.get(VisitRepository), db.clock, key, 'research');
 
       await runs.recordTitle((await runs.findRun(key))!, 'A title');
       await runs.bumpGeneration(key);
@@ -35,6 +35,7 @@ describe('a step that holds a copy of its run', () => {
         root: db.root,
         clock: db.clock,
         run: opened.run,
+        stats: opened.stats,
         attemptId: opened.attemptId,
         previousStep: opened.previousStep,
         previousStatus: opened.previousStatus,

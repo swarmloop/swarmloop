@@ -17,6 +17,7 @@ import type { VisitRepository } from '../../history/visits/visit.repository';
 import type { AppConfig } from '../../config/env/env';
 import { returnKinds } from '../../steps/shared/visits/handoff';
 import type { RunReport } from '../../steps/shared/reports/run-report';
+import type { HeldRun } from '../../steps/shared/reports/report-facts';
 import { withReturnNotes } from '../run-view/visits/documents';
 import type { ReviewerSteps } from '../run-view/visits/reviewer-steps';
 import { commandViewsOf, reviewChecks } from '../run-view/visits/visit-parts';
@@ -99,43 +100,75 @@ export function visitSourcesOf(sources: StepDetailSources, kept: StepSources): S
 }
 
 /** The visits of a step built again from the rows it keeps: the stored ones and the one running now. */
-export async function withVisits(sources: StepDetailSources, kept: StepSources): Promise<StepSources> {
+export async function withVisits(
+  sources: StepDetailSources,
+  kept: StepSources,
+  /** The run's visit rows, when the caller has read them: the last one ends where the running visit's wait begins. */
+  runStats?: StepStatEntity[],
+): Promise<StepSources> {
   if (isReviewStep(kept.name)) {
-    const built = await sources.reviewers.visitsOf(kept.run, kept.name, kept.documents, kept.stats);
+    const built = await sources.reviewers.visitsOf(
+      kept.run,
+      kept.name,
+      kept.documents,
+      kept.stats,
+      runStats && (runStats.at(-1) ?? null),
+    );
     const running = built.at(-1)?.id === -1 ? (built.pop() ?? null) : null;
     return { ...kept, visits: built, running };
   }
   return {
     ...kept,
     visits: await storedStepVisits(sources.visitDeps, visitSourcesOf(sources, kept)),
-    running: await runningStepVisit(sources.visitDeps, kept.run, kept.name, kept.stats),
+    running: await runningStepVisit(
+      sources.visitDeps,
+      kept.run,
+      kept.name,
+      kept.stats,
+      runStats && (runStats.at(-1) ?? null),
+    ),
   };
 }
 
-/** The report of the code review's page; none for another step. */
-export async function reportOf(sources: StepDetailSources, run: RunEntity, name: string): Promise<string | null> {
-  return name === 'code-review' ? sources.runReport.renderForPage(run) : null;
+/** The report of the code review's page; none for another step. `held` is what the page has read of the run. */
+export async function reportOf(
+  sources: StepDetailSources,
+  run: RunEntity,
+  name: string,
+  held?: HeldRun,
+): Promise<string | null> {
+  return name === 'code-review' ? sources.runReport.renderForPage(run, held) : null;
 }
 
 /** Reads everything the page of a step is built from. */
 export async function readStepSources(sources: StepDetailSources, key: string, name: string): Promise<StepSources> {
   const run = await requireRun(sources.runs, key);
-  const documents = await sources.documents.documentsOfKinds(run.id, stepKinds(name));
-  const stats = (await sources.visits.listStats(run.id)).filter((stat) => isOfStep(name, stat));
+  const runStats = await sources.visits.listStats(run.id);
+  // The code review's page shows the report of the whole run, so it reads the run's documents once for both.
+  const all = name === 'code-review' ? await sources.documents.listDocuments(run.id) : null;
+  const wanted = new Set(stepKinds(name));
+  const documents = all
+    ? all.filter(({ kind }) => wanted.has(kind))
+    : await sources.documents.documentsOfKinds(run.id, [...wanted]);
+  const stats = runStats.filter((stat) => isOfStep(name, stat));
   const ids = isReviewStep(name) ? [] : stats.map((stat) => stat.id);
-  return withVisits(sources, {
-    run,
-    name,
-    stats,
-    documents,
-    exchanges: await sources.visits.exchangeLog(ids),
-    samples: await sources.visits.listSamples(ids),
-    commands: name === 'checks' ? await sources.checkCommands.list(run.id) : [],
-    visits: [],
-    running: null,
-    report: await reportOf(sources, run, name),
-    meta: await sources.meta(run, name),
-  });
+  return withVisits(
+    sources,
+    {
+      run,
+      name,
+      stats,
+      documents,
+      exchanges: await sources.visits.exchangeLog(ids),
+      samples: await sources.visits.listSamples(ids),
+      commands: name === 'checks' ? await sources.checkCommands.list(run.id) : [],
+      visits: [],
+      running: null,
+      report: await reportOf(sources, run, name, all ? { documents: all, stats: runStats } : undefined),
+      meta: await sources.meta(run, name),
+    },
+    runStats,
+  );
 }
 
 /** The page of one step of a run: its visits, and the commands, checks and report of the steps that have them. */

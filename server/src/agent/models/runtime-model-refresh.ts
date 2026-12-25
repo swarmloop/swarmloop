@@ -29,8 +29,9 @@ export class RuntimeModelRefresh {
    * read never keeps the server from starting for a day.
    */
   async refreshDue(): Promise<void> {
+    const stored = new Map((await this.rows.findMany(RUNTIME_NAMES)).map((row) => [row.runtime, row]));
     for (const name of RUNTIME_NAMES) {
-      const row = await this.rows.find(name);
+      const row = stored.get(name);
       const listMissing = (row?.modelList ?? '').trim() === '' && this.readsList(name);
       if (listMissing || refreshDue(row?.triedAt ?? null, this.clock.now())) {
         await this.refresh(name);

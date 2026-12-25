@@ -5,7 +5,7 @@ import { REASON } from '../../contract/states/run-state';
 import { isPlanned } from '../../contract/states/planned';
 import { Clock } from '../../core/clock';
 import { isHostOutage } from '../../core/errors/swarmloop-error';
-import type { RunEntity } from '../../history/entities';
+import type { DocumentEntity, RunEntity } from '../../history/entities';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { MERGE_WATCH_COUNTER } from '../../history/visits/loop-detail';
@@ -17,11 +17,37 @@ import { MergeRequestLookup } from '../../steps/merge-request/lookup';
 import { requirementsFact } from '../../steps/shared/requirement-reads/requirements-fact';
 import { parseMergeRequests } from '../../steps/merge-request/record';
 import { deliveryOf, stillPublishing } from '../../steps/contract/delivery-list';
-import { storedDelivery } from './run-delivery';
+import { parsedDelivery } from './run-delivery';
 
 const DAY_MS = 86_400_000;
 /** How long a done run waits for its merge request to be merged or closed. */
 const WAIT_DAYS = 30;
+
+/** The requirements a run met and all of them. */
+type RequirementsFact = { met: number; total: number };
+
+/** The bodies one pass reads for all its runs at once, by run key. */
+interface PassBodies {
+  /** The latest merge request record of each run that has one. */
+  requests: ReadonlyMap<string, string>;
+  /** The latest delivery list of each run that has a merge request record. */
+  deliveries: ReadonlyMap<string, string>;
+}
+
+/** What the pass found for one run to write: the release the run gets, and the history line of a run that was not done. */
+interface Settlement {
+  run: RunEntity;
+  release: { doneAt: string; merge?: MergeOutcome; reason?: { code: string; message: string } };
+  line?: string;
+}
+
+/** What looking at one run gave: a write for it, and whether the code host did not answer. */
+interface Watched {
+  settlement: Settlement | null;
+  hostDown: boolean;
+}
+
+const NOTHING: Watched = { settlement: null, hostDown: false };
 
 /** The commit page beside a request's page: `…/pull/7` and `…/-/merge_requests/7` have `…/commit/<sha>` and `…/-/commit/<sha>`. */
 function commitUrl(requestUrl: string, sha: string | null): string | null {
@@ -29,15 +55,32 @@ function commitUrl(requestUrl: string, sha: string | null): string | null {
   return sha && match ? `${match[1]}${match[2] ?? ''}/commit/${sha}` : null;
 }
 
+const REQUIREMENT_KINDS = [ARTIFACTS.requirementList.kind, ...reviewKinds('requirements')];
+
+/** The requirements the run's requirements review marks met and all of them in its stored documents, or null when it has no marks. */
+function requirementsOfDocuments(stored: DocumentEntity[]): RequirementsFact | null {
+  const marks = storedReview('requirements', stored)?.requirements;
+  return marks && marks.length > 0 ? requirementsFact(stored, marks) : null;
+}
+
 /** The requirements the run's requirements review marks met and all of them, or null when the run has no marks. */
 export async function mergeRequirements(
   documents: DocumentRepository,
   runId: number,
-): Promise<{ met: number; total: number } | null> {
-  const kinds = [ARTIFACTS.requirementList.kind, ...reviewKinds('requirements')];
-  const stored = await documents.documentsOfKinds(runId, kinds);
-  const marks = storedReview('requirements', stored)?.requirements;
-  return marks && marks.length > 0 ? requirementsFact(stored, marks) : null;
+): Promise<RequirementsFact | null> {
+  return requirementsOfDocuments(await documents.documentsOfKinds(runId, REQUIREMENT_KINDS));
+}
+
+/** The newest requirement documents of each of the runs, by run id, in one read. A run with none has no entry. */
+async function requirementDocumentsOf(
+  documents: DocumentRepository,
+  runIds: number[],
+): Promise<Map<number, DocumentEntity[]>> {
+  const byRun = new Map<number, DocumentEntity[]>();
+  for (const document of await documents.latestDocuments(runIds, REQUIREMENT_KINDS)) {
+    byRun.set(document.runId, [...(byRun.get(document.runId) ?? []), document]);
+  }
+  return byRun;
 }
 
 /**
@@ -58,17 +101,70 @@ export class MergeWatch {
     private readonly clock: Clock,
   ) {}
 
-  /** One pass over the runs that are not working and whose merge requests have not ended. A host that does not answer ends the pass: the next one tries again. */
+  /**
+   * One pass over the runs that are not working and whose merge requests have not ended. It reads the records of all
+   * its runs at once, asks the code host run by run, and then writes what it found. A host that does not answer ends
+   * the asking: the next pass tries again.
+   */
   async run(): Promise<void> {
-    for (const run of await this.runs.listRuns({ status: Not('running'), mergeOutcome: IsNull() })) {
+    const listed = await this.runs.listRuns({ status: Not('running'), mergeOutcome: IsNull() });
+    const watched = listed.filter((run) => {
       // A subtask its epic closed keeps its reason: its closed merge requests do not make it `closed`.
       const { state, reason, outcome } = storedState(run);
-      if (outcome === 'skipped') continue;
       // A planned run has not started: it has no merge request to watch.
-      if (isPlanned(state, reason)) continue;
+      return outcome !== 'skipped' && !isPlanned(state, reason);
+    });
+    await this.apply(await this.settle(watched, await this.bodiesOf(watched)));
+  }
+
+  /** A run that waited more than 30 days is not read again: its note is stored or its watching stopped. */
+  private expired(run: RunEntity): boolean {
+    const since = run.status === 'done' ? (run.doneAt ?? run.updatedAt) : run.updatedAt;
+    return this.clock.now() - Date.parse(since) > WAIT_DAYS * DAY_MS;
+  }
+
+  private async bodiesOf(runs: readonly RunEntity[]): Promise<PassBodies> {
+    const keys = runs.filter((run) => !this.expired(run)).map((run) => run.key);
+    const requests = await this.documents.latestBodyOfRuns(keys, 'merge_request');
+    const withRequest = keys.filter((key) => requests.get(key));
+    return { requests, deliveries: await this.documents.latestBodyOfRuns(withRequest, ARTIFACTS.delivery.kind) };
+  }
+
+  /** Asks the host about each run and gathers what to write. It stops after the run whose host did not answer. */
+  private async settle(runs: readonly RunEntity[], bodies: PassBodies): Promise<Settlement[]> {
+    const settled: Settlement[] = [];
+    for (const run of runs) {
       try {
-        const hostDown = await (run.status === 'done' ? this.watch(run) : this.watchUnfinished(run));
-        if (hostDown) return;
+        const found = await (run.status === 'done' ? this.watch(run, bodies) : this.watchUnfinished(run, bodies));
+        if (found.settlement) settled.push(found.settlement);
+        if (found.hostDown) break;
+      } catch (error) {
+        this.logger.warn(`merge watch of ${run.key} failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return settled;
+  }
+
+  /**
+   * Writes what the pass found, in the order of the runs. The documents of every merged run are read once, and each
+   * run's requirements are worked out in its own try, so a run whose review cannot be read does not stop the others.
+   */
+  private async apply(settled: readonly Settlement[]): Promise<void> {
+    const isMerged = ({ release }: Settlement): boolean => release.merge !== undefined && 'merged' in release.merge;
+    const stored = await requirementDocumentsOf(
+      this.documents,
+      settled.filter(isMerged).map(({ run }) => run.id),
+    );
+    for (const found of settled) {
+      const { run, release, line } = found;
+      try {
+        const requirements = isMerged(found)
+          ? (requirementsOfDocuments(stored.get(run.id) ?? []) ?? undefined)
+          : undefined;
+        const released = await this.runs.release(run, { status: 'done', ...release, requirements });
+        if (line !== undefined && released.status === 'done') {
+          await this.events.recordLoop(run, MERGE_WATCH_COUNTER, 0, line);
+        }
       } catch (error) {
         this.logger.warn(`merge watch of ${run.key} failed: ${error instanceof Error ? error.message : String(error)}`);
       }
@@ -76,82 +172,60 @@ export class MergeWatch {
   }
 
   /** `doneAt` is stored the first time the run is seen: a done run is rarely written again, so its `updatedAt` is close to it. */
-  private async watch(run: RunEntity): Promise<boolean> {
+  private async watch(run: RunEntity, bodies: PassBodies): Promise<Watched> {
     const doneAt = run.doneAt ?? run.updatedAt;
-    if (this.clock.now() - Date.parse(doneAt) > WAIT_DAYS * DAY_MS) {
-      await this.note(run, doneAt, {
-        code: REASON.mergeWatchStopped,
-        message: `The merge request was not merged or closed in ${WAIT_DAYS} days: swarmloop stopped watching it.`,
-      });
-      return false;
+    if (this.expired(run)) {
+      return {
+        settlement: this.note(run, doneAt, {
+          code: REASON.mergeWatchStopped,
+          message: `The merge request was not merged or closed in ${WAIT_DAYS} days: swarmloop stopped watching it.`,
+        }),
+        hostDown: false,
+      };
     }
-    const body = await this.documents.latestBody(run.key, 'merge_request');
-    if (!body || (await this.stillPublishing(run))) return false;
+    const body = bodies.requests.get(run.key);
+    if (!body || this.stillPublishing(run, bodies)) return NOTHING;
     let merge: MergeOutcome | null;
     try {
       merge = await this.read(run, parseMergeRequests(body));
     } catch (error) {
-      await this.note(run, doneAt, {
-        code: REASON.mergeWatchUnavailable,
-        message: `The code host cannot be read, so the merge request is not watched: ${error instanceof Error ? error.message : String(error)}`,
-      });
-      return isHostOutage(error);
+      return {
+        settlement: this.note(run, doneAt, {
+          code: REASON.mergeWatchUnavailable,
+          message: `The code host cannot be read, so the merge request is not watched: ${error instanceof Error ? error.message : String(error)}`,
+        }),
+        hostDown: isHostOutage(error),
+      };
     }
-    if (merge) {
-      await this.runs.release(run, {
-        status: 'done',
-        doneAt,
-        merge,
-        requirements: await this.requirementsOf(run, merge),
-      });
-    } else if (run.doneAt !== doneAt || run.stateReason) {
-      await this.runs.release(run, { status: 'done', doneAt });
-    }
-    return false;
+    if (merge) return { settlement: { run, release: { doneAt, merge } }, hostDown: false };
+    return run.doneAt !== doneAt || run.stateReason
+      ? { settlement: { run, release: { doneAt } }, hostDown: false }
+      : NOTHING;
   }
 
   /**
    * A run that is not done is left as it is, and changes only when every request has ended: the outcome is written
    * with the run's state and the history line. A host that cannot be read, or a run not touched for 30 days, writes nothing.
-   * True when the host did not answer.
    */
-  private async watchUnfinished(run: RunEntity): Promise<boolean> {
-    if (this.clock.now() - Date.parse(run.updatedAt) > WAIT_DAYS * DAY_MS) return false;
-    const body = await this.documents.latestBody(run.key, 'merge_request');
-    if (!body || (await this.stillPublishing(run))) return false;
+  private async watchUnfinished(run: RunEntity, bodies: PassBodies): Promise<Watched> {
+    if (this.expired(run)) return NOTHING;
+    const body = bodies.requests.get(run.key);
+    if (!body || this.stillPublishing(run, bodies)) return NOTHING;
     let merge: MergeOutcome | null;
     try {
       merge = await this.read(run, parseMergeRequests(body), false);
     } catch (error) {
-      return isHostOutage(error);
+      return { settlement: null, hostDown: isHostOutage(error) };
     }
-    if (!merge) return false;
-    const before = run.state;
-    const requirements = await this.requirementsOf(run, merge);
-    const released = await this.runs.release(run, { status: 'done', doneAt: this.clock.iso(), merge, requirements });
-    if (released.status !== 'done') return false;
+    if (!merge) return NOTHING;
     const ended = 'merged' in merge ? 'merged' : 'closed';
-    const host = this.lookup.label(run.codeHost);
-    await this.events.recordLoop(
-      run,
-      MERGE_WATCH_COUNTER,
-      0,
-      `The merge request was ${ended} on ${host} while the run was ${before}; the run is done.`,
-    );
-    return false;
-  }
-
-  /** The requirements the run met, to be stored in the write that makes it merged; none for a closed run. */
-  private async requirementsOf(
-    run: RunEntity,
-    merge: MergeOutcome,
-  ): Promise<{ met: number; total: number } | undefined> {
-    return 'merged' in merge ? ((await mergeRequirements(this.documents, run.id)) ?? undefined) : undefined;
+    const line = `The merge request was ${ended} on ${this.lookup.label(run.codeHost)} while the run was ${run.state}; the run is done.`;
+    return { settlement: { run, release: { doneAt: this.clock.iso(), merge }, line }, hostDown: false };
   }
 
   /** A repository with work that has no request yet: the run delivers nothing complete, so no outcome can be settled. */
-  private async stillPublishing(run: RunEntity): Promise<boolean> {
-    return stillPublishing(deliveryOf(await storedDelivery(this.documents, run.key), [])).length > 0;
+  private stillPublishing(run: RunEntity, bodies: PassBodies): boolean {
+    return stillPublishing(deliveryOf(parsedDelivery(bodies.deliveries.get(run.key)), [])).length > 0;
   }
 
   /** Null while a request is open. A request closed unmerged settles the run at once, unless `settleAtOnce` is off. */
@@ -175,9 +249,9 @@ export class MergeWatch {
     return open ? null : (closed ?? { merged });
   }
 
-  /** Stores the note once: a pass that finds the same note writes nothing. */
-  private async note(run: RunEntity, doneAt: string, reason: { code: string; message: string }): Promise<void> {
-    if (run.doneAt === doneAt && storedState(run).reason?.code === reason.code) return;
-    await this.runs.release(run, { status: 'done', doneAt, reason });
+  /** The note to store once: a pass that finds the same note stored writes nothing. */
+  private note(run: RunEntity, doneAt: string, reason: { code: string; message: string }): Settlement | null {
+    if (run.doneAt === doneAt && storedState(run).reason?.code === reason.code) return null;
+    return { run, release: { doneAt, reason } };
   }
 }

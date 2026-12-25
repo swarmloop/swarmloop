@@ -5,7 +5,6 @@ import {
   Delete,
   ForbiddenException,
   Get,
-  Headers,
   HttpCode,
   NotFoundException,
   Param,
@@ -20,10 +19,18 @@ import type {
   UseTokenBody,
 } from '../../contract/people/people';
 import { input } from '../../core/input/pipe';
-import { Actor, ActorVia } from '../guard/actor.decorator';
+import { Actor, ActorToken, ActorVia } from '../guard/actor.decorator';
 import { createTokenBody, tokenIdParam, useTokenBody } from '../route-inputs';
-import { bearerOf, type Via } from '../sessions/auth.service';
+import type { Via } from '../sessions/auth.service';
 import { PersonalTokens } from './personal-tokens.service';
+
+/** The token the request came in by, which the guard read; it is gone when the request came in by no live token. */
+function ownToken(token: CurrentTokenView | null): CurrentTokenView {
+  if (!token) {
+    throw new NotFoundException('this token is no longer valid');
+  }
+  return token;
+}
 
 /** Only a signed-in browser session makes a token: no token can make another, and no route makes one without a person. */
 function sessionPerson(actor: string | null, via: Via | null): string {
@@ -72,13 +79,13 @@ export class TokensController {
   }
 
   @Get('current')
-  async current(
+  current(
     @Actor() actor: string | null,
     @ActorVia() via: Via | null,
-    @Headers('authorization') authorization?: string,
-  ): Promise<CurrentTokenView> {
+    @ActorToken() token: CurrentTokenView | null,
+  ): CurrentTokenView {
     tokenPerson(actor, via);
-    return this.ownToken(authorization);
+    return ownToken(token);
   }
 
   @Delete('current')
@@ -86,23 +93,15 @@ export class TokensController {
   async revokeCurrent(
     @Actor() actor: string | null,
     @ActorVia() via: Via | null,
-    @Headers('authorization') authorization?: string,
+    @ActorToken() token: CurrentTokenView | null,
   ): Promise<void> {
     const login = tokenPerson(actor, via);
-    await this.tokens.revoke(login, (await this.ownToken(authorization)).id);
+    await this.tokens.revoke(login, ownToken(token).id);
   }
 
   @Delete(':id')
   @HttpCode(204)
   async revoke(@Actor() actor: string | null, @Param('id', input(tokenIdParam)) id: number): Promise<void> {
     await this.tokens.revoke(actor ?? '', id);
-  }
-
-  private async ownToken(authorization: string | undefined): Promise<CurrentTokenView> {
-    const current = await this.tokens.currentOf(bearerOf(authorization) ?? '');
-    if (!current) {
-      throw new NotFoundException('this token is no longer valid');
-    }
-    return current;
   }
 }

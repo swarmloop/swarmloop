@@ -1,3 +1,4 @@
+import { countStatuses } from '../../../contract/steps/status-counts';
 import type { SubtaskStatus } from '../../../contract/steps/subtask';
 import { blockOf, sumBlocks } from './block';
 import { emptySum, MICRO, type MilestoneSum } from './milestone-sums';
@@ -27,7 +28,7 @@ function sumOf(extra: Partial<MilestoneSum> = {}): MilestoneSum {
 
 function block(statuses: SubtaskStatus[], sum = sumOf(), plannerUsd = 1.5) {
   const cost = { usd: 10 + plannerUsd, tasksUsd: 10, plannerUsd };
-  return blockOf({ statuses, sum, time: TIME, cost, repositories: 2 });
+  return blockOf({ counts: countStatuses(statuses), sum, time: TIME, cost, repositories: 2 });
 }
 
 describe('blockOf', () => {

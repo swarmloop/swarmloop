@@ -5,20 +5,20 @@ import { statusOf } from '../../../history/backlog/task-rows';
 import { settled } from '../../../contract/steps/subtask';
 import type { RunDependencyChip } from '../../../contract/views/run-brief';
 
-async function chipsOf(runs: RunRepository, ids: readonly number[] | undefined): Promise<RunDependencyChip[]> {
-  const found = await runs.taskStateRows(ids ?? []);
-  return found.map((run) => ({ key: run.key, slug: run.taskId ?? '', merged: settled({ status: statusOf(run) }) }));
-}
-
-/** The runs `run` waits for and the runs that wait for it, as chips, in run id order. */
+/** The runs `run` waits for and the runs that wait for it, as chips, in run id order, from one read of the links and one of the runs. */
 export async function dependencyChips(
   dependencies: RunDependencyRepository,
   runs: RunRepository,
   run: RunRow,
 ): Promise<{ dependsOn: RunDependencyChip[]; neededBy: RunDependencyChip[] }> {
-  const [dependsOn, neededBy] = await Promise.all([
-    dependencies.dependenciesOf([run.id]),
-    dependencies.dependentsOf([run.id]),
-  ]);
-  return { dependsOn: await chipsOf(runs, dependsOn.get(run.id)), neededBy: await chipsOf(runs, neededBy.get(run.id)) };
+  const links = await dependencies.linksOf(run.id);
+  const found = new Map(
+    (await runs.taskStateRows([...links.dependsOn, ...links.neededBy])).map((row) => [row.id, row]),
+  );
+  const chipsOf = (ids: readonly number[]): RunDependencyChip[] =>
+    ids.flatMap((id) => {
+      const chip = found.get(id);
+      return chip ? [{ key: chip.key, slug: chip.taskId ?? '', merged: settled({ status: statusOf(chip) }) }] : [];
+    });
+  return { dependsOn: chipsOf(links.dependsOn), neededBy: chipsOf(links.neededBy) };
 }

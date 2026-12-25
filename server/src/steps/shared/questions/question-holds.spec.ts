@@ -1,4 +1,6 @@
+import { DataSource } from 'typeorm';
 import { DocumentRepository } from '../../../history/documents/document.repository';
+import { measureStatements } from '../../../testing/query-count.spec-helpers';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { repositoryDatabase } from '../../../history/repository.spec-helpers';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -9,6 +11,9 @@ import { holdServices, seedBacklogTask } from './question-holds.spec-helpers';
 import { storeRun } from '../../../testing/store-run.spec-helpers';
 
 const QUESTION = 'Which store?';
+
+/** The statements that read the documents table: other work of the database in the meantime is not the read under test. */
+const documentReads = (counted: { text: string }[]) => counted.filter(({ text }) => text.includes('"documents"'));
 
 async function setup() {
   const db = await repositoryDatabase();
@@ -83,6 +88,33 @@ describe('QuestionHolds', () => {
           },
         },
       ]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives what held gives for each of many runs in one statement, and sends none for no runs', async () => {
+    const { db, holds, documents, asking } = await setup();
+    try {
+      const epic = await asking('epic-1');
+      await seedBacklogTask(db.app, 'epic-1');
+      const part = await asking('sub-1', epic);
+      const passed = await asking('passed-1');
+      await documents.putDocument(
+        passed,
+        ARTIFACTS.passedOn.kind,
+        ARTIFACTS.passedOn.format([{ question: QUESTION, line: 'Only you can choose.', at: 'now' }]),
+      );
+      const runs = [epic, part, passed];
+      const { result, counted } = await measureStatements(db.app.get(DataSource), () => holds.heldOf(runs));
+      expect(documentReads(counted)).toHaveLength(1);
+      expect([...result.keys()]).toEqual(runs.map((run) => run.id));
+      expect(result.get(epic.id)?.map((item) => item.id)).toEqual([QUESTION]);
+      expect(result.get(part.id)?.map((item) => item.id)).toEqual([QUESTION]);
+      expect(result.get(passed.id)).toEqual([]);
+      for (const run of [epic, part]) expect(result.get(run.id)).toEqual(await holds.held(run));
+      const none = await measureStatements(db.app.get(DataSource), () => holds.heldOf([]));
+      expect([none.result.size, documentReads(none.counted).length]).toEqual([0, 0]);
     } finally {
       await db.close();
     }

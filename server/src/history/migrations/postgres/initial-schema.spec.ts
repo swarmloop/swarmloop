@@ -204,6 +204,22 @@ function withoutKeptTables(schema: Schema): Schema {
   };
 }
 
+/** The indexes later PostgreSQL migrations add, in the form `postgresIndex` writes: no SQLite index of them exists. */
+const LATER_INDEXES = [
+  'IDX_backlog_decisions_backlog_id backlog_decisions(backlog_id,id) unique=false where=',
+  'IDX_commands_run_state commands(run_id,state) unique=false where=',
+  'IDX_runs_status runs(status) unique=false where=',
+  'IDX_runs_state runs(state) unique=false where=',
+  'IDX_runs_milestone_id runs(milestone_id) unique=false where=',
+  'IDX_runs_created_at runs(created_at) unique=false where=',
+  'IDX_runs_done_at runs(done_at) unique=false where=',
+  "IDX_runs_last_merge runs(backlog_id,done_at) unique=false where=task_status = 'merged' AND parent_run_id IS NULL AND done_at IS NOT NULL",
+  "IDX_runs_settled_loose runs(backlog_id,task_status,created_at) unique=false where=milestone_id IS NULL AND task_status = ANY ARRAY['merged', 'skipped']",
+  'IDX_runs_settled_created runs(backlog_id,milestone_id,task_status,created_at) unique=false where=',
+  'IDX_runs_settled_done runs(backlog_id,milestone_id,task_status,done_at) unique=false where=',
+  "IDX_runs_open_tasks runs(backlog_id) unique=false where=task_status IS NULL OR task_status <> ALL ARRAY['merged', 'skipped']",
+];
+
 describe('the PostgreSQL initial schema', () => {
   let directory: string;
   let database: PostgresDatabase;
@@ -273,7 +289,7 @@ describe('the PostgreSQL initial schema', () => {
 
   it('has the same primary keys and indexes', () => {
     expect([...postgres.primaryKeys].sort()).toEqual([...sqlite.primaryKeys].sort());
-    expect([...postgres.indexes].sort()).toEqual([...sqlite.indexes].sort());
+    expect([...postgres.indexes].sort()).toEqual([...sqlite.indexes, ...LATER_INDEXES].sort());
   });
 
   it('has the foreign keys of the SQLite schema as NOT VALID, with their ON DELETE', () => {

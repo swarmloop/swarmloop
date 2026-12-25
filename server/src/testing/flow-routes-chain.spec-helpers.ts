@@ -7,7 +7,8 @@ import { PlanChatStore } from '../history/backlog/plan-chat.store';
 import { repositoryDatabase } from '../history/repository.spec-helpers';
 import { RunRepository } from '../history/runs/run.repository';
 import { storedState } from '../history/run-state';
-import { HopGate } from '../pipeline/lifecycle/hop-gate';
+import { HopGate } from '../pipeline/lifecycle/driving/hop-gate';
+import { HopRun } from '../pipeline/lifecycle/driving/hop-run';
 import { PlannerChain } from '../pipeline/planner/chain';
 import type { SubtaskPort } from '../pipeline/subtasks/port';
 import { mayAsk } from '../steps/implement/asking/question';
@@ -82,9 +83,9 @@ export async function observeChain(): Promise<ObservedChain> {
       startLevel: 0,
       message: 'Not started again.',
     });
-    const again = await gate.askChain('ALONE-1', refusal('first'));
+    const again = await gate.askChain('ALONE-1', refusal('first'), new HopRun(runs, 'ALONE-1'));
     turns.push(null);
-    const ends = await gate.askChain('ALONE-1', refusal('second'));
+    const ends = await gate.askChain('ALONE-1', refusal('second'), new HopRun(runs, 'ALONE-1'));
     const place = { root: '', env: {} as never, steps: memoryAgentSteps() };
     const asks = await mayAsk({ ...task, currentStep: 'code-review' }, {} as PlanChatStore, place);
     return {

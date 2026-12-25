@@ -164,6 +164,7 @@ export interface BacklogTaskName {
 }
 
 export interface BacklogDecisionView {
+  id: number;
   text: string;
   who: string;
   at: string;
@@ -190,8 +191,8 @@ export interface BacklogView {
   shown: BacklogShown | null;
   /** How many tasks the backlog has, whatever milestone is shown. */
   taskCount: number;
-  /** How many decisions it has; the list is read when its section opens. */
-  decisionCount: number;
+  /** The id of its newest decision, null when it has none; the list is read when its section opens. */
+  lastDecisionId: number | null;
 }
 
 /** What the list route answers for one backlog: a few aggregate figures, never the whole view. */

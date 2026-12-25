@@ -45,7 +45,6 @@ describe('code-review step after an interruption', () => {
       resumed: false,
       completed,
       killReason: completed ? null : 'time',
-      usd: 1,
     });
     await seed(app, key);
     const runs = app.get(RunRepository);

@@ -84,12 +84,23 @@ export class ConnectionsService {
     return (await this.rows.countBy({ status: 'ok' })) > 0;
   }
 
-  /** True when the person is connected somewhere and none of their connections needs a reconnect. */
-  async isHealthy(login: string): Promise<boolean> {
-    return (
-      (await this.rows.countBy({ login, status: 'ok' })) > 0 &&
-      (await this.rows.countBy({ login, status: 'broken' })) === 0
-    );
+  /** The logins among these that are connected somewhere with none of their connections needing a reconnect, from one grouped count. */
+  async healthyAmong(logins: readonly string[]): Promise<Set<string>> {
+    if (logins.length === 0) {
+      return new Set();
+    }
+    const counts = await this.rows
+      .createQueryBuilder('connection')
+      .select('connection.login', 'login')
+      .addSelect('connection.status', 'status')
+      .addSelect('COUNT(*)', 'total')
+      .where('connection.login IN (:...logins)', { logins: [...logins] })
+      .groupBy('connection.login')
+      .addGroupBy('connection.status')
+      .getRawMany<{ login: string; status: string; total: string }>();
+    const ok = new Set(counts.filter((count) => count.status === 'ok').map((count) => count.login));
+    const broken = new Set(counts.filter((count) => count.status === 'broken').map((count) => count.login));
+    return new Set([...ok].filter((login) => !broken.has(login)));
   }
 
   async disconnect(host: ProviderName, login: string): Promise<void> {
@@ -109,11 +120,12 @@ export class ConnectionsService {
   /** The access token of a person on a host, refreshed when it is about to end. Null when the person has no connection. Only the code-host layer reads it. */
   async tokenFor(host: ProviderName, login: string): Promise<string | null> {
     const row = await this.rows.findOneBy({ id: idOf(host, login) });
-    if (!row) {
-      return null;
-    }
+    return row ? this.tokenOf(row) : null;
+  }
+
+  private async tokenOf(row: ConnectionEntity): Promise<string> {
     if (row.status === 'broken') {
-      throw this.authError(host);
+      throw this.authError(row.host);
     }
     if (row.expiresAt !== null && Date.parse(row.expiresAt) - this.clock.now() < REFRESH_AHEAD_MS) {
       return this.refresh(row);
@@ -127,25 +139,36 @@ export class ConnectionsService {
     return row?.installationId ? { id: row.installationId, selection: row.selection ?? 'all' } : null;
   }
 
-  /** The `owner/name` of the repositories of the installation the person's token can see. */
-  async repositories(login: string): Promise<string[]> {
-    const host = this.installHost();
-    const found = host ? await this.installation(host, login) : null;
-    const token = host && found ? await this.tokenFor(host, login) : null;
-    if (!host || !found || !token) {
+  /**
+   * What the Connections page shows of a person's connection to a host: its health and, on a host with installations,
+   * the `owner/name` of the repositories of the installation the person's token can see, from one read of the row.
+   * A failing host leaves the repositories empty.
+   */
+  async shown(host: ProviderName, login: string): Promise<{ health: ConnectionHealth; repositories: string[] } | null> {
+    const row = await this.rows.findOneBy({ id: idOf(host, login) });
+    if (!row) {
+      return null;
+    }
+    const repositories = this.endpoints(host).installs ? await this.repositoriesOf(host, row).catch(() => []) : [];
+    return { health: this.healthOf(row), repositories };
+  }
+
+  private async repositoriesOf(host: ProviderName, row: ConnectionEntity): Promise<string[]> {
+    const token = row.installationId ? await this.tokenOf(row) : null;
+    if (!token) {
       return [];
     }
     const api = this.endpoints(host).api;
     const names: string[] = [];
     for (let page = 1; ; page++) {
       const body = await this.send(
-        `${api}/user/installations/${found.id}/repositories?per_page=100&page=${page}`,
+        `${api}/user/installations/${row.installationId}/repositories?per_page=100&page=${page}`,
         host,
         token,
       );
-      const rows = (body as { repositories?: { full_name?: string }[] }).repositories ?? [];
-      names.push(...rows.flatMap((row) => (row.full_name ? [row.full_name] : [])));
-      if (rows.length < 100) {
+      const listed = (body as { repositories?: { full_name?: string }[] }).repositories ?? [];
+      names.push(...listed.flatMap((repository) => (repository.full_name ? [repository.full_name] : [])));
+      if (listed.length < 100) {
         return names;
       }
     }

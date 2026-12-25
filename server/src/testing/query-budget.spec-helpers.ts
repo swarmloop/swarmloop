@@ -1,0 +1,225 @@
+import { DataSource } from 'typeorm';
+import { refreshSettledCounts } from '../history/kept-figures/units/settled-counts';
+import { writeRunState } from '../history/run-state';
+import { RunRepository } from '../history/runs/run.repository';
+import { addFigureHistory, addRecordedHistory } from './recorded-routes.spec-helpers';
+import { addDay, FEW, FIGURE_DAY, MANY, type FigureHistory } from './figure-history.spec-helpers';
+import { buildScenario, type Scenario } from './live-pages-scenario.spec-helpers';
+import { insertTask, storedQuietly } from './stored-tasks.spec-helpers';
+import { storeRun } from './store-run.spec-helpers';
+import type { TestApp } from './test-app';
+
+/** How big a database the budget spec seeds: the same scenario on a small and on a large amount of history. */
+export type BudgetSize = 'small' | 'large';
+
+/** The run that holds the seeded visits and calls: a finished run no page of the spec reads, so its rows grow no answer. */
+export const HISTORY_RUN = 'HIST-1';
+
+/** The visits and agent calls of the history run, by size. The large size is the 50,000 rows the plans are read on. */
+const VISITS: Record<BudgetSize, number> = { small: 20, large: 50_000 };
+
+const AT = '2026-10-01T10:00:00.000Z';
+
+/** The visits of the history run and one agent call for each, written by two statements with `generate_series`. */
+async function addVisits(app: TestApp, count: number): Promise<void> {
+  const runs = app.app.get(RunRepository);
+  const run = runs.newWaitingRun(HISTORY_RUN, null);
+  writeRunState(run, { status: 'done', currentStep: 'done' });
+  run.workspace = 'removed';
+  await storeRun(runs, run);
+  // What hears the stored run works it out before its rows are added, so it never reads the rows still being written.
+  await app.settled();
+  const source = app.app.get(DataSource);
+  await source.query(
+    `INSERT INTO step_stats (run_id, step, attempt, runtime, model, started_at, finished_at, duration_ms, status, usd, tokens_in, tokens_out, kept)
+     SELECT $1, 'implement', 1, 'claude', 'claude-opus-5-5', $2::text, $2::text, 1000, 'done', 0.01, 100, 10, 1
+     FROM generate_series(1, $3)`,
+    [(await runs.findRun(HISTORY_RUN))!.id, AT, count],
+  );
+  await source.query(
+    `INSERT INTO agent_exchanges (step_stat_id, model, started_at, finished_at, duration_ms, run_key, step, kind, kept)
+     SELECT id, model, started_at, finished_at, duration_ms, $1, step, 'call', 1 FROM step_stats WHERE run_id = $2`,
+    [HISTORY_RUN, (await runs.findRun(HISTORY_RUN))!.id],
+  );
+}
+
+/**
+ * The rows the history run's visits leave in the other tables that grow with use: documents, step events, commands,
+ * dependencies, waits and agent launches of the run, and decisions of a paused backlog of their own, one set-based insert each. The scenario's backlog and its planner stay as they are.
+ */
+async function addHistoryRows(app: TestApp, count: number): Promise<void> {
+  const source = app.app.get(DataSource);
+  const id = (await app.app.get(RunRepository).findRun(HISTORY_RUN))!.id;
+  const [{ id: backlogId }] = await source.query<{ id: number }[]>(
+    `INSERT INTO backlogs (name, owner, repositories, merge_mode, paused, created_at)
+     VALUES ('history', 'person', '[]', 'ok', true, $1::text) RETURNING id`,
+    [AT],
+  );
+  const series = 'FROM generate_series(1, $3::int) n';
+  const statements: [string, unknown[]][] = [
+    [
+      `INSERT INTO documents (run_id, step_stat_id, kind, attempt, body, path, created_at)
+       SELECT run_id, id, 'implement-notes', 1, 'notes', 'notes.md', $2::text FROM step_stats WHERE run_id = $1`,
+      [id, AT],
+    ],
+    [
+      `INSERT INTO step_events (run_id, attempt_id, step, seq, kind, payload, occurred_at, recorded_at)
+       SELECT $1, 'attempt-history', 'implement', n, 'attempt.started', '{}', $2::text, $2::text ${series}`,
+      [id, AT, count],
+    ],
+    [
+      `INSERT INTO commands (id, run_id, type, payload, idempotency_key, state, created_at, updated_at)
+       SELECT 'history-' || n, $1, 'noop', '{}', 'history-' || n, 'done', $2::text, $2::text ${series}`,
+      [id, AT, count],
+    ],
+    [
+      `INSERT INTO run_dependencies (run_id, depends_on_run_id, chained)
+       SELECT $1, 1000000 + n, false FROM generate_series(1, $2::int) n`,
+      [id, count],
+    ],
+    [
+      `INSERT INTO run_waits (run_id, kind, code, started_at, ended_at)
+       SELECT $1, 'person', NULL, $2::text, $2::text ${series}`,
+      [id, AT, count],
+    ],
+    [
+      `INSERT INTO agent_steps (owner_key, step, launches, updated_at)
+       SELECT $1::text, 'history-' || n, 1, $2::text ${series}`,
+      [HISTORY_RUN, AT, count],
+    ],
+    [
+      `INSERT INTO backlog_decisions (backlog_id, text, who, created_at)
+       SELECT $1, 'history', 'person', $2::text FROM generate_series(1, $3::int) n`,
+      [backlogId, AT, count],
+    ],
+  ];
+  for (const [text, values] of statements) await source.query(text, values);
+}
+
+/** The runs of the tasks the figure history adds: finished history, so their folders and heavy rows are freed as housekeeping leaves them. */
+async function settleHistoryRuns(app: TestApp): Promise<void> {
+  await app.app
+    .get(DataSource)
+    .query(`UPDATE runs SET workspace = 'removed', files_removed_at = $1::text WHERE key ~ '^PROJ-[12][0-9]{3}$'`, [
+      AT,
+    ]);
+}
+
+/** The scenario's own tasks: one accepted, three active and one proposed. */
+const SCENARIO_TASKS = 5;
+/** The first run key of the tasks the history adds to the scenario's own. */
+const FIRST_KEY = 1000;
+const DAY_MS = 24 * 3_600_000;
+
+/**
+ * Copies the rows of `table` that `template` selects, `count` times, in one statement: every column but the id is
+ * taken from the template row, except those `changes` gives an expression of the copy's number `n`.
+ */
+async function copyRows(
+  source: DataSource,
+  table: string,
+  template: string,
+  changes: Record<string, string>,
+  count: number,
+): Promise<void> {
+  if (count <= 0) return;
+  const columns = (
+    await source.query<{ column_name: string }[]>(
+      `SELECT column_name FROM information_schema.columns WHERE table_name = $1 AND column_name <> 'id' ORDER BY ordinal_position`,
+      [table],
+    )
+  ).map((column) => column.column_name);
+  await source.query(
+    `INSERT INTO ${table} (${columns.map((column) => `"${column}"`).join(', ')})
+     SELECT ${columns.map((column) => changes[column] ?? `t."${column}"`).join(', ')}
+     FROM ${table} t, generate_series(1, $1::int) n WHERE ${template}`,
+    [count],
+  );
+}
+
+/** A kind of settled task the history adds to the accepted milestone: its slug, the first run key and how the run ended. */
+interface SettledKind {
+  kind: 'merged' | 'skipped';
+  firstKey: number;
+}
+
+const MERGED: SettledKind = { kind: 'merged', firstKey: FIRST_KEY };
+/** The skipped tasks keep keys of their own, so the merged ones stay the keys the runs of the history are settled by. */
+const SKIPPED: SettledKind = { kind: 'skipped', firstKey: 2000 };
+
+/** The tasks of one kind the accepted milestone is short of: one by the writers, and the others copied from its row in one statement. */
+async function addSettledTasks(app: TestApp, scenario: Scenario, count: number, one: SettledKind): Promise<void> {
+  const { kind, firstKey } = one;
+  await storedQuietly(app, () =>
+    insertTask(app, {
+      backlogId: scenario.backlogId,
+      milestoneId: scenario.acceptedMilestoneId,
+      slug: `${kind}-0`,
+      key: `PROJ-${firstKey}`,
+      position: 2,
+      kind,
+    }),
+  );
+  await copyRows(
+    app.app.get(DataSource),
+    'runs',
+    `t.key = 'PROJ-${firstKey}'`,
+    {
+      key: `'PROJ-' || (${firstKey} + n)`,
+      task_id: `'${kind}-' || n`,
+      position: 't.position + n',
+      title: `'Task ${kind}-' || n`,
+      prompt: `'Do ${kind}-' || n`,
+      files: `'["src/${kind}-' || n || '.ts"]'`,
+    },
+    count - 1,
+  );
+}
+
+/** The quarter rows of the past days: the first day by the writers, the others copied from its rows one day back each, in one statement. */
+async function addFigureDays(app: TestApp, scenario: Scenario, days: number): Promise<void> {
+  if (days <= 0) return;
+  const first = new Date(Date.parse(FIGURE_DAY.slice(0, 10)) - DAY_MS).toISOString().slice(0, 10);
+  const source = app.app.get(DataSource);
+  await source.transaction((manager) => addDay(scenario, manager, first));
+  await copyRows(
+    source,
+    'figure_quarters',
+    `t.at LIKE '${first}T%'`,
+    { at: `to_char((t.at::timestamptz - n * interval '1 day') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')` },
+    days - 1,
+  );
+}
+
+/** The scenario's backlog grown to the tasks and past days of figures of the size, with a few set-based statements. The clock stands on FIGURE_DAY. */
+async function buildHistory(app: TestApp, size: FigureHistory): Promise<Scenario> {
+  app.clock.advance(Date.parse(FIGURE_DAY) - app.clock.now());
+  const scenario = await buildScenario(app);
+  await addSettledTasks(app, scenario, Math.max(1, size.tasks - SCENARIO_TASKS), MERGED);
+  await addSettledTasks(app, scenario, Math.max(1, size.tasks - SCENARIO_TASKS), SKIPPED);
+  await app.app.get(DataSource).transaction((manager) => refreshSettledCounts(manager));
+  await addFigureDays(app, scenario, size.days);
+  await app.settled();
+  return scenario;
+}
+
+/**
+ * The recorded scenario and the figure history on a backlog of the size, and the history run with its visits and calls.
+ * Every table that grows with use holds many rows on the large size and a few on the small one, and the scenario's own
+ * runs, the pages' answers, are the same on both.
+ */
+export async function seedBudgetDatabase(
+  app: TestApp,
+  size: BudgetSize,
+): Promise<{ scenario: Scenario; calls: Record<string, number[]> }> {
+  const scenario = await buildHistory(app, size === 'small' ? FEW : MANY);
+  await settleHistoryRuns(app);
+  const calls = await addRecordedHistory(app);
+  await addFigureHistory(app, scenario);
+  await addVisits(app, VISITS[size]);
+  await addHistoryRows(app, VISITS[size]);
+  await app.settled();
+  // A database that has run for a while has been vacuumed and has its statistics (the server does both on its own): the plans the proof reads are those it plans with.
+  await app.app.get(DataSource).query('VACUUM (ANALYZE)');
+  return { scenario, calls };
+}

@@ -5,7 +5,6 @@ import type { AddressInfo } from 'net';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { PhaseTimes, SLOW_MS } from '../../core/output/phase-times';
 import type { BacklogActions } from '../../pipeline/backlog/actions/actions';
-import type { RunDependencyRepository } from '../../history/runs/dependencies/run-dependency.repository';
 import type { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { BacklogQueries } from '../../pipeline/backlog/queries';
 import type { TaskFigures } from '../../pipeline/backlog/task-figures';
@@ -24,7 +23,7 @@ const PART = {
   milestones: { changed: [{ number: 1 }], removed: [], order: ['1'] },
   subtasks: {},
   decisions: [],
-  decisionCount: 0,
+  lastDecisionId: null,
   events: [{ kind: 'action', facts: { action: 'change task', task: 'one' } }],
   descriptions: [],
   briefs: {},
@@ -67,7 +66,7 @@ function controller() {
       files: [`${slug}.ts`],
     }),
     taskNames: async () => [{ slug: 'one', title: 'One', milestone: 1, status: 'waiting', runKey: null }],
-    decisions: async () => [{ text: 'Use SQLite', who: 'bob', at: 'then' }],
+    decisions: async () => [{ id: 5, text: 'Use SQLite', who: 'bob', at: 'then' }],
     subtaskLines: async (_name: string, slug: string) => [{ runKey: `${slug}-a` }],
   };
   return {
@@ -143,7 +142,7 @@ describe('BacklogsController', () => {
     expect(await routes.taskNames('shop')).toEqual([
       { slug: 'one', title: 'One', milestone: 1, status: 'waiting', runKey: null },
     ]);
-    expect(await routes.decisions('shop')).toEqual([{ text: 'Use SQLite', who: 'bob', at: 'then' }]);
+    expect(await routes.decisions('shop')).toEqual([{ id: 5, text: 'Use SQLite', who: 'bob', at: 'then' }]);
     expect(await routes.subtaskLines('shop', 'one')).toEqual([{ runKey: 'one-a' }]);
   });
 
@@ -224,7 +223,8 @@ function queriesOver(
     },
     taskSlugs: async () => tasks.map((candidate) => candidate.slug),
     tasks: async () => tasks,
-    decisions: async () => [{ text: 'Use SQLite', who: 'bob', createdAt: 'then' }],
+    decisions: async () => [{ id: 5, text: 'Use SQLite', who: 'bob', createdAt: 'then' }],
+    lastDecisionId: async () => 5,
     events: async () => [],
   };
   const kept = { totals: async () => [] };
@@ -237,7 +237,6 @@ function queriesOver(
     kept as unknown as FigureReads,
     figures as unknown as TaskFigures,
     {} as unknown as BacklogSummaries,
-    { dependentsOf: async () => new Map() } as unknown as RunDependencyRepository,
   );
 }
 
@@ -278,7 +277,7 @@ describe('BacklogQueries view', () => {
     expect(view.tasks[0]).not.toHaveProperty('description');
     expect(view.tasks[0]).not.toHaveProperty('subtasks');
     expect(view).not.toHaveProperty('decisions');
-    expect(view.decisionCount).toBe(1);
+    expect(view.lastDecisionId).toBe(5);
   });
 
   it('answers the detail of a task, the decisions and the subtask lines of a task with a run', async () => {
@@ -289,7 +288,7 @@ describe('BacklogQueries view', () => {
       description: 'about a',
       task: { slug: 'a', milestone: 3, waitsFor: null },
     });
-    expect(await queries.decisions('shop')).toEqual([{ text: 'Use SQLite', who: 'bob', at: 'then' }]);
+    expect(await queries.decisions('shop')).toEqual([{ id: 5, text: 'Use SQLite', who: 'bob', at: 'then' }]);
     expect(await queries.subtaskLines('shop', 'a')).toMatchObject([{ runKey: 'run-1-a' }]);
     expect(await queries.subtaskLines('shop', 'b')).toEqual([]);
     await expect(queries.taskDetail('shop', 'missing')).rejects.toThrow('no task missing');

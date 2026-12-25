@@ -1,11 +1,11 @@
 import type { DataSource, Repository } from 'typeorm';
 import type { Clock } from '../../core/clock';
-import { stateColumns, type RunStateChange } from '../run-state';
+import { inStatusChange, stateColumns, type RunStateChange } from '../run-state';
 import { touchBacklog } from '../backlog/rows/change-times';
 import { transaction } from '../database/transaction';
 import { RunEntity } from '../entities';
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
-import { adoptRow, changedColumns } from './run-read';
+import { adoptRow, changedColumns, runOf } from './run-read';
 import type { RunOpenItems } from './run-open-items';
 
 /** What a release changes: the state, and the step start time and the merge's requirements when it sets them. */
@@ -20,7 +20,7 @@ interface ReleaseDeps {
   runs: Repository<RunEntity>;
   clock: Clock;
   openItems: RunOpenItems;
-  notify: (key: string, columns: readonly string[]) => void;
+  notify: (key: string, columns: readonly string[], row: RunEntity) => void;
 }
 
 /**
@@ -43,23 +43,27 @@ export async function releaseRun(deps: ReleaseDeps, run: RunEntity, change: Rele
     updatedAt: at,
     revision: () => 'revision + 1',
   };
-  await transaction(deps.dataSource, async (manager) => {
-    const before = await lockOutcome(manager, run.id);
-    const released = await manager
-      .getRepository(RunEntity)
-      .createQueryBuilder()
-      .update()
-      .set(columns)
-      .where('id = :id AND active_attempt IS NOT DISTINCT FROM :attempt', { id: run.id, attempt })
-      .execute();
-    if (released.affected) {
-      await touchBacklog(manager, run.backlogId, at);
-      if (before) await addOutcomeChange(manager, run.id, before);
-    }
-    await deps.openItems.hold(manager, { id: run.id });
-  });
-  adoptRow(run, await deps.runs.findOneByOrFail({ id: run.id }));
-  deps.notify(run.key, Object.keys(columns));
+  const stored = await inStatusChange(run.key, () =>
+    transaction(deps.dataSource, async (manager) => {
+      const before = await lockOutcome(manager, run.id);
+      const released = await manager
+        .getRepository(RunEntity)
+        .createQueryBuilder()
+        .update()
+        .set(columns)
+        .where('id = :id AND active_attempt IS NOT DISTINCT FROM :attempt', { id: run.id, attempt })
+        .returning('*')
+        .execute();
+      const row = released.affected ? runOf(manager, (released.raw as Record<string, unknown>[])[0]) : undefined;
+      if (row) {
+        await touchBacklog(manager, run.backlogId, at);
+        if (before) await addOutcomeChange(manager, run.id, before, row);
+      }
+      return (await deps.openItems.hold(manager, { id: run.id }, row)) ?? row;
+    }),
+  );
+  adoptRow(run, stored ?? (await deps.runs.findOneByOrFail({ id: run.id })));
+  deps.notify(run.key, Object.keys(columns), run);
   return run;
 }
 

@@ -10,15 +10,7 @@ import { RunEntity } from '../entities';
 import { HistoryModule } from '../history.module';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import { FigureReads } from './figure-reads';
-import {
-  addChatSpend,
-  addToParent,
-  addToQuarter,
-  addToTotals,
-  NO_SPLIT,
-  PLANNER_STEP,
-  quarterOf,
-} from './figure-writes';
+import { addToParent, addToQuarter, addToTotals, NO_SPLIT, PLANNER_STEP, quarterOf } from './figure-writes';
 
 /** Times on both sides of 18:30 UTC (the local midnight at +5:30) and of midnight UTC, on three days. */
 const TIMES = [
@@ -112,7 +104,7 @@ describe('FigureReads.quarters', () => {
   });
 });
 
-describe('FigureReads totals, chat spend and run rows', () => {
+describe('FigureReads totals and run rows', () => {
   it('give what was added', async () => {
     const { db, data, reads } = await database();
     try {
@@ -133,15 +125,12 @@ describe('FigureReads totals, chat spend and run rows', () => {
       await data.transaction(async (manager) => {
         await addToTotals(manager, ['all', 'backlog:1'], { taskUsd: 2, merged: 1 });
         await addToParent(manager, parent.id, { usd: 1.5, tokens: 3, returns: 1, activeMs: 40 });
-        await addChatSpend(manager, 'chat-1', 0.75);
       });
 
       await expect(reads.totals(['backlog:1', 'milestone:9'])).resolves.toEqual([
         expect.objectContaining({ scope: 'backlog:1', taskUsd: 2, merged: 1, plannerUsd: 0, priciestEpicKey: null }),
       ]);
       await expect(reads.totals([])).resolves.toEqual([]);
-      await expect(reads.chatSpend('chat-1')).resolves.toBe(0.75);
-      await expect(reads.chatSpend('none')).resolves.toBe(0);
       const since = await reads.runRows('2026-11-01T00:00:00.000Z');
       expect(since.map((row) => row.key)).toEqual(['parent', 'recent']);
       expect(since[0]).toMatchObject({
@@ -204,25 +193,13 @@ describe('FigureReads run rows of a backlog', () => {
         { ...base, key: 'waiting', ...at('2026-11-05'), status: 'waiting', state: 'waiting', stateReason: null },
       ]);
 
-      const found = await reads.runRows(null, { keys: ['planned', 'waiting', 'elsewhere'] });
+      const found = (await reads.runRows(null)).filter(({ key }) => ['planned', 'waiting', 'elsewhere'].includes(key));
 
       expect(found.map((row) => [row.key, row.planned])).toEqual([
         ['elsewhere', 0],
         ['planned', 1],
         ['waiting', 0],
       ]);
-    } finally {
-      await db.close();
-    }
-  });
-
-  it('leaves the runs of other backlogs out', async () => {
-    const { db, reads } = await seeded();
-    try {
-      const found = await reads.runRows(null, { backlogIds: [2] });
-
-      expect(found.map((row) => row.key)).toEqual(['elsewhere']);
-      await expect(reads.runRows(null, { backlogIds: [] })).resolves.toEqual([]);
     } finally {
       await db.close();
     }

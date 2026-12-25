@@ -304,15 +304,15 @@ describe('useLiveBridge', () => {
   it('hands each backlog event to a subscriber in the order it arrived, even when several come in one render', () => {
     const heard: string[] = [];
     function Subscriber() {
-      useBacklogEvents((entry) => heard.push(`${entry.backlog}:${entry.items?.decisionCount ?? 'none'}`));
+      useBacklogEvents((entry) => heard.push(`${entry.backlog}:${entry.items?.lastDecisionId ?? 'none'}`));
       return null;
     }
     render(<Subscriber />, { wrapper: LiveBridgeProvider });
 
     act(() => {
-      receive('backlog', { backlog: 'shop', items: { decisionCount: 1 } });
+      receive('backlog', { backlog: 'shop', items: { lastDecisionId: 1 } });
       receive('backlog', { backlog: 'api' });
-      receive('backlog', { backlog: 'shop', items: { decisionCount: 2 } });
+      receive('backlog', { backlog: 'shop', items: { lastDecisionId: 2 } });
     });
 
     expect(heard).toEqual(['shop:1', 'api:none', 'shop:2']);

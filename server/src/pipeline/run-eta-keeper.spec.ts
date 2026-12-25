@@ -17,6 +17,7 @@ import { RunRepository } from '../history/runs/run.repository';
 import type { EtaHistoryRepository, FinishedRun } from '../history/stats/eta-history.repository';
 import { VisitRepository } from '../history/visits/visit.repository';
 import { LiveHub } from '../live/live.hub';
+import { measureStatements } from '../testing/query-count.spec-helpers';
 import { StepStatEntity } from '../history/stats/step-stat.entity';
 import { RunWaitEntity } from '../history/waits/run-wait.entity';
 import { EtaSummary } from './eta-summary';
@@ -88,10 +89,8 @@ async function setup(samples: number[] = [10, 20, 30]) {
     if (change.kind === 'run') notices.push({ key: change.key, columns: [...change.columns] });
   });
   /** Hears a run as the wait log hears it, after its change is stored, without waiting for the keeper. */
-  const fire = async (id: number) => {
-    const row = await source.getRepository(RunEntity).findOneByOrFail({ id });
-    listeners.forEach((listener) => listener(row, null));
-  };
+  const fireRow = (row: SeenRun) => listeners.forEach((listener) => listener(row, null));
+  const fire = async (id: number) => fireRow(await source.getRepository(RunEntity).findOneByOrFail({ id }));
   const hearId = async (id: number) => {
     await fire(id);
     await backgroundWork.settled();
@@ -178,6 +177,7 @@ async function setup(samples: number[] = [10, 20, 30]) {
     storedOf,
     heard,
     fire,
+    fireRow,
     hearDone,
     at,
   };
@@ -193,6 +193,35 @@ describe('RunEtaKeeper', () => {
       await working();
 
       expect(await stored()).toEqual({ leftMs: 20 * MIN, doneAt: at(20) });
+      await keeper.onModuleDestroy();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('works the same estimate out from the row it heard, reading the run by id no more', async () => {
+    const { db, source, run, keeper, fireRow, stored, at } = await setup();
+    try {
+      const { state, stateReason } = stateColumns(run, { status: 'running' });
+      await source
+        .getRepository(RunEntity)
+        .update(
+          { id: run.id },
+          { status: 'running', state, stateReason, currentStep: 'implement', stepStartedAt: db.clock.iso() },
+        );
+      const row = await source.getRepository(RunEntity).findOneByOrFail({ id: run.id });
+
+      const { counted } = await measureStatements(source, async () => {
+        fireRow(row);
+        await backgroundWork.settled();
+      });
+
+      expect(await stored()).toEqual({ leftMs: 20 * MIN, doneAt: at(20) });
+      expect(
+        counted.filter((statement) =>
+          /FROM "runs" "RunEntity" WHERE \(\("RunEntity"."id" = \$1\)\)/.test(statement.text),
+        ),
+      ).toEqual([]);
       await keeper.onModuleDestroy();
     } finally {
       await db.close();
