@@ -4,6 +4,7 @@ import type { AttachmentRef } from '../../../contract/documents/attachments';
 import { BacklogMessageEntity, BacklogTurnEntity } from '../planner.entities';
 import { insertedOnce } from '../../database/transaction';
 import { noteMessage } from './change-times';
+import { changeMessageTotal } from './message-total';
 import { saveRow } from './save-row';
 
 export interface BacklogMessageRecord {
@@ -76,15 +77,15 @@ interface MessageWriters {
 export function messageWritersOn(manager: EntityManager): MessageWriters {
   return {
     async addMessage(record: BacklogMessageRecord): Promise<boolean> {
-      const added = await insertedOnce(manager, (inner) =>
-        inner.insert(BacklogMessageEntity, {
+      return insertedOnce(manager, async (inner) => {
+        await inner.insert(BacklogMessageEntity, {
           ...record,
           attachments: JSON.stringify(record.attachments),
           offers: JSON.stringify(record.offers),
-        }),
-      );
-      if (added) await noteMessage(manager, record.backlogId, record.createdAt);
-      return added;
+        });
+        await noteMessage(inner, record.backlogId, record.createdAt);
+        await changeMessageTotal(inner, record.backlogId, 1);
+      });
     },
     async saveTurn(record: BacklogTurnRecord): Promise<BacklogTurnRecord> {
       // A field a turn does not set yet stays out of the insert, so the column keeps its default.

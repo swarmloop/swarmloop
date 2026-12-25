@@ -191,6 +191,7 @@ const KEPT_TABLES = [
   'checks_reports',
   'checks_baselines',
   'checks_pending_runs',
+  'backlog_message_totals',
 ];
 
 function withoutKeptTables(schema: Schema): Schema {
@@ -225,6 +226,9 @@ const LATER_INDEXES = [
   "IDX_commands_accepted commands(created_at) unique=false where=state= 'accepted'",
   "IDX_commands_executing commands(created_at) unique=false where=state= 'executing'",
   "IDX_commands_stops commands(run_id) unique=false where=type= 'stop' AND state= ANY ARRAY['accepted', 'executing'][]",
+  'IDX_runs_workspace_kept runs(created_at,id) unique=false where=workspace IS NULL',
+  'IDX_runs_files_kept runs(created_at,id) unique=false where=files_removed_at IS NULL',
+  "IDX_runs_wakeable runs(created_at,id) unique=false where=status= 'waiting' OR status<> 'running' AND state IS NULL OR status<> 'running' AND state <> 'done'",
   "IDX_documents_stop_cleanup documents(run_id,id) unique=false where=kind= 'stop_cleanup'",
 ];
 

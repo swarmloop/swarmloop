@@ -20,6 +20,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The move runs before the run-files pass, which then stores an old install's session and output files in the database.
 - **What is written once:** documents, events and stalls are appended and never rewritten.
   A newer document of a kind supersedes the older one.
+  The number of messages of a backlog's chat is kept in `backlog_message_totals`, changed only by `changeMessageTotal`, in the transaction of the write that adds or removes a message, so the chat page says how many older messages it leaves out without counting them.
 - **A write of a run** sets only the columns its writer changed, so a copy read earlier never sets back a change made since; after the write the copy is the stored row.
 - **A change of a run's row** goes through one door, `RunRepository.change`.
   It writes the columns its apply changed only while each still holds the value read (c01's record, `history/runs/run-read.ts`, through `history/runs/conditional-write.ts`).

@@ -7,6 +7,7 @@ import { Clock } from '../../core/clock';
 import type { TurnStatus } from '../../contract/backlog/chat';
 import { BacklogEventEntity } from './backlog.entities';
 import { BacklogMessageEntity, BacklogTurnEntity } from './planner.entities';
+import { messageTotalOf } from './rows/message-total';
 import { toMessage, toTurn, type BacklogMessageRecord, type BacklogTurnRecord } from './rows/message-writers';
 import { messageWritersOn } from './rows/message-writers';
 import { toEvent, type BacklogEventRecord } from './writers';
@@ -104,7 +105,7 @@ export class BacklogChatRepository {
       order: { id: 'DESC' },
       take: count,
     });
-    const total = await manager.count(BacklogMessageEntity, { where: { backlogId } });
+    const total = await messageTotalOf(manager, backlogId);
     return { messages: rows.reverse().map(toMessage), older: total - rows.length };
   }
 

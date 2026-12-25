@@ -15,6 +15,9 @@ export type BudgetSize = 'small' | 'large';
 /** The run that holds the seeded visits and calls: a finished run no page of the spec reads, so its rows grow no answer. */
 export const HISTORY_RUN = 'HIST-1';
 
+/** The most messages the chat page lists, and the most events: a list with a fixed end, which the small database must fill as the large one does. */
+const PAGE_ROWS = 100;
+
 /** The visits and agent calls of the history run, by size. The large size is the 50,000 rows the plans are read on. */
 const VISITS: Record<BudgetSize, number> = { small: 20, large: 50_000 };
 
@@ -44,8 +47,9 @@ async function addVisits(app: TestApp, count: number): Promise<void> {
 }
 
 /**
- * The rows the history run's visits leave in the other tables that grow with use: documents of the kinds a run writes, step events, ended commands,
- * dependencies, waits and agent launches of the run, and decisions of a paused backlog of their own, one set-based insert each. The scenario's backlog and its planner stay as they are.
+ * The rows the history run's visits leave in the other tables that grow with use: documents of the kinds a run writes, step events and their outputs, ended commands,
+ * dependencies, waits, agent launches, check commands, CI jobs, flows, loop events, visit starts, pastes, flaky tests, resource samples and agent texts of the run, the checks reports,
+ * server stalls and slow requests, and decisions of a paused backlog of their own, one set-based insert each. The scenario's backlog and its planner stay as they are.
  */
 async function addHistoryRows(app: TestApp, count: number): Promise<void> {
   const source = app.app.get(DataSource);
@@ -56,6 +60,8 @@ async function addHistoryRows(app: TestApp, count: number): Promise<void> {
     [AT],
   );
   const series = 'FROM generate_series(1, $3::int) n';
+  // For the statements that take no time: the count is their second value.
+  const counted = 'FROM generate_series(1, $2::int) n';
   const statements: [string, unknown[]][] = [
     [
       `INSERT INTO documents (run_id, step_stat_id, kind, attempt, body, path, created_at)
@@ -100,6 +106,62 @@ async function addHistoryRows(app: TestApp, count: number): Promise<void> {
       [HISTORY_RUN, AT, count],
     ],
     [
+      `INSERT INTO agent_exchange_texts (id, request_text, response_text)
+       SELECT id, 'request', 'response' FROM agent_exchanges WHERE run_key = $1`,
+      [HISTORY_RUN],
+    ],
+    [
+      `INSERT INTO resource_samples (step_stat_id, sampled_at, cpu_percent, rss_bytes)
+       SELECT id, $2::text, 1, 1000 FROM step_stats WHERE run_id = $1`,
+      [id, AT],
+    ],
+    [`INSERT INTO step_event_outputs (event_id, text) SELECT id, 'output' FROM step_events WHERE run_id = $1`, [id]],
+    [
+      `INSERT INTO check_commands (run_id, attempt_id, repo, command, command_index, status, skipped)
+       SELECT $1, 'attempt-history', 'repo', 'history-' || n, n, 'passed', 0 ${counted}`,
+      [id, count],
+    ],
+    [
+      `INSERT INTO ci_jobs (run_id, repository, project, sha, pipeline_id, job_id, name, result, duration_ms, created_at)
+       SELECT $1, 'repo', 'project', 'sha', n, n, 'job-' || n, 'passed', 1000, $2::text ${series}`,
+      [id, AT, count],
+    ],
+    [`INSERT INTO flows (run_id, phases, created_at) SELECT $1, '[]', $2::text ${series}`, [id, AT, count]],
+    [
+      `INSERT INTO loop_events (run_id, counter, attempt, reason, created_at, kept)
+       SELECT $1, 'review', n, 'history', $2::text, 1 ${series}`,
+      [id, AT, count],
+    ],
+    [
+      `INSERT INTO visit_starts (run_id, step, attempt_id, started_by, created_at)
+       SELECT $1, 'implement', 'attempt-' || n, 'person', $2::text ${series}`,
+      [id, AT, count],
+    ],
+    [
+      `INSERT INTO pastes (run_key, url, body) SELECT $1::text, 'https://paste.invalid/' || n, 'history' ${counted}`,
+      [HISTORY_RUN, count],
+    ],
+    [
+      `INSERT INTO flaky_tests (run_id, project, test, ref, failed_log, passed_log, created_at)
+       SELECT $1::text, 'project', 'test-' || n, 'main', 'failed', 'passed', $2::text ${series}`,
+      [HISTORY_RUN, AT, count],
+    ],
+    [
+      `INSERT INTO checks_reports (backlog_id, repository, event_key, report, created_at)
+       SELECT $1, 'repo', 'history-' || n, '{}', $2::text ${series}`,
+      [backlogId, AT, count],
+    ],
+    [
+      `INSERT INTO server_stalls (started_at, duration_ms, kind, running_agents, running_checks, running_setups, cpu_percent, memory_bytes)
+       SELECT $1::text, 1000, 'loop', 0, 0, 0, 1, 1000 ${counted}`,
+      [AT, count],
+    ],
+    [
+      `INSERT INTO slow_requests (route, count, total_ms, longest_ms, last_at)
+       SELECT 'GET /history-' || n, 1, 1000, 1000, $1::text ${counted}`,
+      [AT, count],
+    ],
+    [
       `INSERT INTO backlog_decisions (backlog_id, text, who, created_at)
        SELECT $1, 'history', 'person', $2::text FROM generate_series(1, $3::int) n`,
       [backlogId, AT, count],
@@ -113,7 +175,9 @@ async function addHistoryRows(app: TestApp, count: number): Promise<void> {
  * merged tasks and the messages they took, the records of actions no turn takes, and the planner's own messages. Every
  * row is closed, so what the passes find open is the same on both sizes.
  */
-async function addPlannerHistory(app: TestApp, scenario: Scenario, count: number): Promise<void> {
+async function addPlannerHistory(app: TestApp, scenario: Scenario, size: number): Promise<void> {
+  // The chat page lists the last PAGE_ROWS messages and events: both sizes hold more than a page, so both read the same rows.
+  const count = Math.max(size, PAGE_ROWS);
   const source = app.app.get(DataSource);
   const series = 'FROM generate_series(1, $3::int) n';
   const statements: [string, unknown[]][] = [
@@ -141,6 +205,13 @@ async function addPlannerHistory(app: TestApp, scenario: Scenario, count: number
       `INSERT INTO backlog_messages (backlog_id, message_key, author, text, turn, created_at)
        SELECT $1, 'history-planner-' || n, 'planner', 'history', 'history-turn-' || n, $2::text ${series}`,
       [scenario.backlogId, AT, count],
+    ],
+    // The rows above skip the writer that keeps the message total, so the total is set from the messages the backlog holds.
+    [
+      `INSERT INTO backlog_message_totals (backlog_id, total)
+       SELECT backlog_id, COUNT(*) FROM backlog_messages WHERE backlog_id = $1 GROUP BY backlog_id
+       ON CONFLICT (backlog_id) DO UPDATE SET total = EXCLUDED.total`,
+      [scenario.backlogId],
     ],
   ];
   for (const [text, values] of statements) await source.query(text, values);

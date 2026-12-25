@@ -174,6 +174,7 @@ describe('query count', () => {
       await second.initialize();
       try {
         await busy('GET /busy');
+        await busy('GET /busy');
         expect(warn).toHaveBeenCalledTimes(2);
       } finally {
         await second.destroy();

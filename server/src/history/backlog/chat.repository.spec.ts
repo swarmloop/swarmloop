@@ -2,6 +2,8 @@ import { DataSource } from 'typeorm';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { measureStatements } from '../../testing/query-count.spec-helpers';
 import { queryPlan } from '../database/query-plan.spec-helpers';
+import { BacklogMessageEntity } from './planner.entities';
+import { changeMessageTotal } from './rows/message-total';
 import { FigureReads } from '../kept-figures/figure-reads';
 import { plannerDatabase } from '../../pipeline/backlog/planner/planner.spec-helpers';
 
@@ -427,6 +429,36 @@ describe('BacklogChatRepository', () => {
         'IDX_backlog_messages_waiting',
       ]);
       expect(waiting.flatMap((plan) => plan.sequentialScans)).toEqual([]);
+    }));
+
+  it('says how many older messages it leaves out from the kept total, after messages are added and after one is removed', () =>
+    withPlanner(async (db) => {
+      const id = await db.addBacklog();
+      const other = await db.addBacklog('other');
+      for (const text of ['one', 'two', 'three', 'four']) await db.addMessage(id, text);
+      await db.addMessage(other, 'elsewhere');
+      expect(await db.chat.lastMessages(id, 3)).toMatchObject({ older: 1 });
+      expect((await db.chat.lastMessages(id, 3)).messages.map((message) => message.text)).toEqual([
+        'two',
+        'three',
+        'four',
+      ]);
+
+      await db.addMessage(id, 'five');
+      expect((await db.chat.lastMessages(id, 3)).older).toBe(2);
+
+      const dataSource = db.app.get(DataSource);
+      await dataSource.transaction(async (manager) => {
+        await manager.delete(BacklogMessageEntity, {
+          backlogId: id,
+          messageKey: (await db.chat.lastMessages(id, 5)).messages[0].messageKey,
+        });
+        await changeMessageTotal(manager, id, -1);
+      });
+      expect(await db.chat.lastMessages(id, 3)).toMatchObject({ older: 1 });
+      expect((await db.chat.lastMessages(id, 9)).older).toBe(0);
+      expect((await db.chat.lastMessages(other, 3)).older).toBe(0);
+      expect(await db.chat.lastMessages(await db.addBacklog('quiet'), 3)).toEqual({ messages: [], older: 0 });
     }));
 
   it('lets reads inside a transaction see its writes', () =>

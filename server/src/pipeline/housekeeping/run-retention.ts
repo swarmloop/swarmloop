@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { In, IsNull } from 'typeorm';
+import { In, IsNull, type FindOptionsSelect } from 'typeorm';
 import { AppConfig } from '../../config/env/env';
 import { Clock } from '../../core/clock';
 import { runFolder } from '../../core/files/run-folder';
@@ -15,6 +15,25 @@ const DAY_MS = 86_400_000;
 
 /** The states a run can be finished in: done, a wait on its merge or on a person, and a stopped or failed subtask of a finished epic. */
 const FINISHABLE_STATES = ['done', 'waiting', 'stopped', 'failed'];
+
+/** The columns the retention reads of a run: what `held`, `runFinish` and the cleaning use, and the two that tell what is freed. */
+const RETENTION_COLUMNS: FindOptionsSelect<RunEntity> = {
+  id: true,
+  key: true,
+  createdAt: true,
+  updatedAt: true,
+  doneAt: true,
+  status: true,
+  state: true,
+  stateReason: true,
+  mergeOutcome: true,
+  parentRunId: true,
+  ownerPid: true,
+  ownerInstance: true,
+  activeAttempt: true,
+  workspace: true,
+  filesRemovedAt: true,
+};
 
 /** What one pass does for a run: whether its run folder and heavy rows go. */
 interface Pass {
@@ -67,7 +86,7 @@ export class RunRetention {
   /** Frees the workspace of every merged, closed or skipped run that still has one, by a read of those runs only. Lists the runs it freed. */
   async freeSettled(): Promise<string[]> {
     const freed: string[] = [];
-    for (const run of await this.runs.listRuns({ state: 'done', workspace: IsNull() })) {
+    for (const run of await this.runs.listRuns({ state: 'done', workspace: IsNull() }, RETENTION_COLUMNS)) {
       if (!this.runs.held(run) && runFinish(run, new Map())?.settled && (await this.clean(run, false))) {
         freed.push(run.key);
       }
@@ -136,6 +155,7 @@ export class RunRetention {
             { state, filesRemovedAt: IsNull() },
           ]
         : { state, workspace: IsNull() },
+      RETENTION_COLUMNS,
     );
     return this.withParents(new Map(rows.map((row) => [row.id, row])));
   }
@@ -145,7 +165,7 @@ export class RunRetention {
     const asked = new Set<number>();
     for (let ids = unreadParents(byId, asked); ids.length > 0; ids = unreadParents(byId, asked)) {
       ids.forEach((id) => asked.add(id));
-      (await this.runs.listRuns({ id: In(ids) })).forEach((row) => byId.set(row.id, row));
+      (await this.runs.listRuns({ id: In(ids) }, RETENTION_COLUMNS)).forEach((row) => byId.set(row.id, row));
     }
     return byId;
   }

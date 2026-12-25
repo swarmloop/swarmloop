@@ -11,7 +11,7 @@ import {
   MilestoneEntity,
   RequirementEntity,
 } from './backlog/backlog.entities';
-import { BacklogMessageEntity, BacklogTurnEntity } from './backlog/planner.entities';
+import { BacklogMessageEntity, BacklogMessageTotalEntity, BacklogTurnEntity } from './backlog/planner.entities';
 import { CredentialCooldownEntity } from './waits/credential-cooldown.entity';
 import { PersonEntity, PersonalTokenEntity } from './accounts/people-entities';
 import { RemoteListEntity, RuntimeModelEntity } from './catalogs/tables';
@@ -350,6 +350,7 @@ export const entities = [
   DecisionEntity,
   BacklogEventEntity,
   BacklogMessageEntity,
+  BacklogMessageTotalEntity,
   BacklogTurnEntity,
   PersonEntity,
   PersonalTokenEntity,

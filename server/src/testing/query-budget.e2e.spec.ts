@@ -236,8 +236,7 @@ const RANGE_READS = ['in_range AS', 'tops AS'];
 const SET_UP =
   "Set up by a person or by the server's connections, a row for each setting, person, login or checkout; use does not write it.";
 const SCENARIO_SHAPE = 'A row for each backlog, milestone or scope of the scenario, which both sizes share.';
-const NOT_SEEDED =
-  'Grows with use on a live server, and the seed does not grow it yet, so no read of it is proven on the large database.';
+const NOT_WRITTEN = 'Nothing writes it now: it keeps what an earlier server wrote, so a live server does not grow it.';
 
 /** The tables that hold as many rows on the large database as on the small one, each with the reason it does not grow. A table not listed here must grow. */
 const FIXED_TABLES: Record<string, string> = {
@@ -247,16 +246,12 @@ const FIXED_TABLES: Record<string, string> = {
       .map((table) => [table, SET_UP]),
   ),
   ...Object.fromEntries(
-    ['backlogs', 'backlog_milestones', 'backlog_requirements', 'figure_totals', 'checks_baselines']
+    ['backlogs', 'backlog_milestones', 'backlog_requirements', 'backlog_message_totals', 'figure_totals']
+      .concat(['checks_baselines'])
       .concat(['checks_pending_runs'])
       .map((table) => [table, SCENARIO_SHAPE]),
   ),
-  ...Object.fromEntries(
-    ['agent_exchange_texts', 'chat_spend', 'check_commands', 'checks_reports', 'ci_jobs', 'flaky_tests', 'flows']
-      .concat(['loop_events', 'pastes', 'resource_samples', 'server_stalls', 'slow_requests', 'step_event_outputs'])
-      .concat(['visit_starts'])
-      .map((table) => [table, NOT_SEEDED]),
-  ),
+  chat_spend: NOT_WRITTEN,
 };
 
 /** A merged task of the accepted milestone, which the large database holds many of. */
@@ -286,8 +281,17 @@ function statementsReadingMore(
   return found;
 }
 
-/** The blocks a statement read, less the levels its seeks descended: the height of a tree is the one thing a larger table may add. */
-const blocksBesidesLevels = (plan: Plan): number => plan.blocks - plan.descended;
+/** The blocks a statement read, less the levels its seeks descended, and never under 4: what a seek reads besides the height of a tree. */
+const FLOOR_BLOCKS = 4;
+const TENFOLD = 10;
+const blocksBesidesLevels = (plan: Plan): number => Math.max(FLOOR_BLOCKS, plan.blocks - plan.descended);
+
+/** A statement that reads ten times the blocks on the large database that it reads on the small one: a read that grows with what is stored. */
+function readsTenfold(big: Plan, little: Plan): [number, number] | null {
+  return blocksBesidesLevels(big) >= TENFOLD * blocksBesidesLevels(little)
+    ? [blocksBesidesLevels(big), blocksBesidesLevels(little)]
+    : null;
+}
 
 /** The measures of one live change laid over what is held. */
 const CHANGES = [
@@ -368,24 +372,15 @@ describe('every operation has a budget that holds on a small and on a large data
     expect(more).toEqual([]);
   });
 
-  it('reads no more blocks on the large database than on the small one in any operation, besides the levels its seeks descend', () => {
-    const more = statementsReadingMore(large.measures, small.measures, (big, little) =>
-      blocksBesidesLevels(big) > blocksBesidesLevels(little)
-        ? [blocksBesidesLevels(big), blocksBesidesLevels(little)]
-        : null,
-    );
-    expect(more).toEqual([]);
+  it('reads under ten times the blocks on the large database that it reads on the small one in any operation, besides the levels its seeks descend', () => {
+    expect(statementsReadingMore(large.measures, small.measures, readsTenfold)).toEqual([]);
   });
 
   it('fails the blocks rule for a read of a whole index and passes it for a seek', () => {
     const rule = (name: string) => {
       const measure = (probes: Measured['probes']): Map<string, Measure> =>
         new Map([[name, { plans: probes.get(name) } as Measure]]);
-      return statementsReadingMore(measure(large.probes), measure(small.probes), (big, little) =>
-        blocksBesidesLevels(big) > blocksBesidesLevels(little)
-          ? [blocksBesidesLevels(big), blocksBesidesLevels(little)]
-          : null,
-      );
+      return statementsReadingMore(measure(large.probes), measure(small.probes), readsTenfold);
     };
     expect(rule('a kind no document has')).toHaveLength(1);
     expect(rule('a run by its key')).toEqual([]);

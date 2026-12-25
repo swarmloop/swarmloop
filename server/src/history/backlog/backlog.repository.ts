@@ -140,9 +140,15 @@ export class BacklogRepository implements BacklogWriters {
     return taskRunOn(this.dataSource.manager, backlogId, slug);
   }
 
-  /** The tasks of the backlogs in scope in backlog and plan order with their dependencies, and their run rows, in two statements. */
-  passTasks(scope: PassScope): Promise<{ tasks: BacklogTaskRecord[]; rows: RunEntity[] }> {
-    return passTasks(this.dataSource.manager, scope);
+  /**
+   * The tasks of the backlogs in scope in backlog and plan order with their dependencies, and their run rows, in two
+   * statements. `openMilestones` are the ids of the milestones that are not accepted, whose settled tasks it reads too.
+   */
+  passTasks(
+    scope: PassScope,
+    openMilestones: readonly number[],
+  ): Promise<{ tasks: BacklogTaskRecord[]; rows: RunEntity[] }> {
+    return passTasks(this.dataSource.manager, scope, openMilestones);
   }
 
   /** The runs, as a list reads them, of the given task keys in the backlogs in scope and every part below them, in one statement. */
