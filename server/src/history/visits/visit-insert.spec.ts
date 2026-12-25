@@ -1,12 +1,15 @@
 import { DataSource } from 'typeorm';
+import { reportOf } from '../../testing/query-count.spec-helpers';
+import { judge } from '../database/query-budget';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
-import { RunEntity, StepStatEntity } from '../entities';
+import { DocumentEntity, ResourceSampleEntity, RunEntity, StepStatEntity } from '../entities';
 import { quarterOf } from '../kept-figures/figure-writes';
 import { repositoryDatabase, repositoryPaidCall, repositoryVisit } from '../repository.spec-helpers';
 import { activeDurationMs, toDurationParts } from '../runs/reads/active-duration';
-import type { VisitDraft } from './visit';
-import { insertVisit, LIMIT_VISIT, tablesOf } from './visit-insert';
+import type { DocumentDraft, SampleDraft, VisitDraft } from './visit';
+import { insertVisit, LIMIT_VISIT, nextAttempt, tablesOf } from './visit-insert';
 
+const VISIT_END = { kind: 'visit end', name: 'visit end' } as const;
 const WAVE_START = '2026-01-01T00:00:00.000Z';
 
 function run(key: string, extra: Partial<RunEntity> = {}): Partial<RunEntity> {
@@ -299,6 +302,112 @@ describe('insertVisit kept figures', () => {
         expect(after.get(scope)?.activeMs).toBe((before.get(scope)?.activeMs ?? 0) + 1000);
         expect(after.get(scope)?.money).toEqual(before.get(scope)?.money ?? [0, 0, 0]);
       }
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+function samplesOf(count: number): SampleDraft[] {
+  return Array.from({ length: count }, (_, index) => ({
+    sampledAt: `2026-01-01T00:00:${String(index).padStart(2, '0')}.000Z`,
+    cpuPercent: index + 0.5,
+    rssBytes: 1000 + index,
+    source: index % 2 === 0 ? 'agent' : 'container',
+  }));
+}
+
+const FIRST_DOCUMENTS: DocumentDraft[] = [
+  { kind: 'a', fileName: '', body: 'a first' },
+  { kind: 'b', fileName: '', body: 'b same' },
+  { kind: 'c', fileName: '', body: 'c same', perVisit: true },
+];
+
+const NEXT_DOCUMENTS: DocumentDraft[] = [
+  { kind: 'a', fileName: '', body: 'a changed' },
+  { kind: 'b', fileName: '', body: 'b same' },
+  { kind: 'c', fileName: '', body: 'c same', perVisit: true },
+];
+
+describe('insertVisit stores an ended visit', () => {
+  it('sends the same statements, within 20 and with no finding, for 1 and for 50 samples', async () => {
+    const { db, data, store } = await database();
+    try {
+      const counts: number[] = [];
+      for (const count of [1, 50]) {
+        const saved = await data.getRepository(RunEntity).save(run(`run-end-${count}`) as RunEntity);
+        await store(saved, { step: 'implement', samples: samplesOf(1), documents: FIRST_DOCUMENTS });
+
+        const samples = samplesOf(count);
+        const { result, report } = await reportOf(VISIT_END, () =>
+          store(saved, { step: 'implement', samples, documents: NEXT_DOCUMENTS }),
+        );
+
+        counts.push(report.statements.length);
+        expect(judge(report)).toEqual([]);
+        const stored = await data.getRepository(ResourceSampleEntity).find({
+          where: { stepStatId: result.stat.id },
+          order: { id: 'ASC' },
+        });
+        expect(
+          stored.map(({ sampledAt, cpuPercent, rssBytes, source }) => ({ sampledAt, cpuPercent, rssBytes, source })),
+        ).toEqual(samples);
+        const documents = await data
+          .getRepository(DocumentEntity)
+          .find({ where: { stepStatId: result.stat.id }, order: { id: 'ASC' } });
+        expect(documents.map(({ kind, body, attempt, createdAt }) => [kind, body, attempt, createdAt])).toEqual([
+          ['a', 'a changed', 2, result.stat.finishedAt],
+          ['c', 'c same', 2, result.stat.finishedAt],
+        ]);
+        expect(result.documents).toEqual(documents.map(({ id, kind }) => ({ id, kind })));
+      }
+      expect(counts[0]).toBe(counts[1]);
+      expect(counts[0]).toBeLessThanOrEqual(20);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('compares a second draft of one kind with the first one of the visit, as separate drafts would be', async () => {
+    const { db, data, store } = await database();
+    try {
+      const saved = await data.getRepository(RunEntity).save(run('run-same-kind') as RunEntity);
+      await store(saved, { documents: [{ kind: 'a', fileName: '', body: 'one' }] });
+
+      const { result } = await reportOf(VISIT_END, () =>
+        store(saved, {
+          documents: [
+            { kind: 'a', fileName: '', body: 'two' },
+            { kind: 'a', fileName: '', body: 'two' },
+            { kind: 'a', fileName: '', body: 'one' },
+          ],
+        }),
+      );
+
+      const bodies = await data
+        .getRepository(DocumentEntity)
+        .find({ where: { stepStatId: result.stat.id }, order: { id: 'ASC' } });
+      expect(bodies.map(({ body }) => body)).toEqual(['two', 'one']);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('numbers the attempts of a step with one query, leaving a provider limit out', async () => {
+    const { db, data, store } = await database();
+    try {
+      const saved = await data.getRepository(RunEntity).save(run('run-attempts') as RunEntity);
+      const attempts: number[] = [];
+      for (const draft of [{}, LIMIT_VISIT, { status: 'interrupted', killReason: null }, {}]) {
+        attempts.push((await store(saved, { step: 'implement', ...draft })).stat.attempt);
+      }
+      expect(attempts).toEqual([1, 2, 2, 3]);
+
+      const { result, report } = await reportOf(VISIT_END, () =>
+        nextAttempt(data.getRepository(StepStatEntity), saved.id, 'implement'),
+      );
+      expect(result).toBe(4);
+      expect(report.statements).toHaveLength(1);
     } finally {
       await db.close();
     }

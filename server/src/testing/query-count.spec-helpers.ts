@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { onOperationEnd } from '../core/runtime/operation';
+import { inOperation, onOperationEnd } from '../core/runtime/operation';
+import type { OperationKind, OperationReport } from '../core/runtime/operation';
 import { judge, type BudgetFinding } from '../history/database/query-budget';
 import { installQueryCount, type CountedStatement } from '../history/database/query-count';
 
@@ -46,6 +47,23 @@ export async function countQueries<T>(
     const { result, counted } = await measureStatements(app.get(DataSource, { strict: false }), fn);
     const rows = counted.reduce((sum, statement) => sum + statement.rows, 0);
     return { result, statements: counted.length, rows, sources: counted.map((statement) => statement.text), findings };
+  } finally {
+    stop();
+  }
+}
+
+/** Runs `work` inside an operation of its own and gives back its result and the report that operation ended with. */
+export async function reportOf<T>(
+  spec: { kind: OperationKind; name: string },
+  work: () => Promise<T>,
+): Promise<{ result: T; report: OperationReport }> {
+  let report: OperationReport | undefined;
+  const stop = onOperationEnd((ended) => {
+    if (ended.kind === spec.kind && ended.name === spec.name) report = ended;
+  });
+  try {
+    const result = await inOperation(spec, work);
+    return { result, report: report! };
   } finally {
     stop();
   }

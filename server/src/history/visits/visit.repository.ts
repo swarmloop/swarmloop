@@ -3,6 +3,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import type { CommandType } from '../../contract/commands/command';
 import type { InterruptionNote } from '../../contract/states/interruption';
+import { inOperation } from '../../core/runtime/operation';
 import { LiveHub } from '../../live/live.hub';
 import { insertAcceptedCommand } from '../commands/accepted-command';
 import { AgentCallRepository } from '../agent-calls/agent-call.repository';
@@ -11,12 +12,13 @@ import type { ExchangeLog } from '../agent-calls/agent-call';
 import { adoptRow, changedColumns } from '../runs/run-read';
 import { RunOpenItems } from '../runs/run-open-items';
 import { addOutcomeChange, lockOutcome } from '../kept-figures/run-outcome';
-import { releasedColumns, stampWaitSince } from '../run-state';
+import { releasedColumns, STATE_READ_COLUMNS, stampWaitSince } from '../run-state';
 import { transaction } from '../database/transaction';
 import type { VisitDraft } from './visit';
 import { touchBacklog } from '../backlog/rows/change-times';
 import { isUniqueViolation } from '../database/driver-errors';
 import { insertVisit, nextAttempt, tablesOf } from './visit-insert';
+import type { StoredVisit } from './visit-insert';
 import { StepStatEntity, ResourceSampleEntity, AgentExchangeEntity, DocumentEntity, RunEntity } from '../entities';
 
 export { LIMIT_VISIT } from './visit-insert';
@@ -33,6 +35,12 @@ export function knownAttempts(activeAttempt: string | null, stats: readonly { at
     ids.add(activeAttempt);
   }
   return [...ids];
+}
+
+/** How a finalize ended: the visit it holds, null for a stale attempt, and what it stored when it stored the visit. */
+interface Ended {
+  stat: StepStatEntity | null;
+  stored?: StoredVisit;
 }
 
 /** A command that is accepted in the transaction that stores the visit. */
@@ -60,10 +68,10 @@ export class VisitRepository {
   ) {}
 
   async finishVisit(run: RunEntity, visit: VisitDraft): Promise<StepStatEntity> {
-    const stat = await transaction(this.dataSource, (manager) =>
+    const { stat, documents } = await transaction(this.dataSource, (manager) =>
       insertVisit(tablesOf(manager), this.calls, run, visit, null),
     );
-    await this.announce(run, visit, stat);
+    this.announce(run, visit, stat, documents);
     return stat;
   }
 
@@ -71,25 +79,20 @@ export class VisitRepository {
    * Tells the live side of the visit, with the id of its row, and of each document it stored, with the id of its row.
    * A kind the visit drafted but stored no row of, and a visit that stored nothing (a stale attempt), name no id.
    */
-  private async announce(run: RunEntity, visit: VisitDraft, stat: StepStatEntity | null): Promise<void> {
-    if (!this.live) {
-      return;
-    }
+  private announce(
+    run: RunEntity,
+    visit: VisitDraft,
+    stat: StepStatEntity | null,
+    stored: readonly { id: number; kind: string }[],
+  ): void {
     const drafts = visit.documents ?? (visit.document ? [visit.document] : []);
-    const stored = stat
-      ? await this.documents.find({
-          select: { id: true, kind: true },
-          where: { stepStatId: stat.id },
-          order: { id: 'ASC' },
-        })
-      : [];
     for (const kind of new Set(drafts.map((draft) => draft.kind))) {
       const own = stored.filter((row) => row.kind === kind);
       for (const { id } of own.length > 0 ? own : [{ id: undefined }]) {
-        this.live.changed({ kind: 'document', key: run.key, document: kind, id });
+        this.live?.changed({ kind: 'document', key: run.key, document: kind, id });
       }
     }
-    this.live.changed({ kind: 'visit', key: run.key, step: visit.step, id: stat?.id });
+    this.live?.changed({ kind: 'visit', key: run.key, step: visit.step, id: stat?.id });
   }
 
   /**
@@ -103,10 +106,40 @@ export class VisitRepository {
     visit: VisitDraft,
     command?: FinalizeCommand,
   ): Promise<StepStatEntity | null> {
-    const stat = await transaction(this.dataSource, async (manager) => {
-      const stored = attemptId ? await manager.getRepository(StepStatEntity).findOneBy({ attemptId }) : null;
-      if (stored) {
-        return stored;
+    return inOperation({ kind: 'visit end', name: 'visit end' }, async () => {
+      const { stat, stored } = await this.storeEnd(attemptId, run, visit, command);
+      if (!stat) {
+        this.logger.warn(`stale attempt ${attemptId} of ${run.key}`);
+      }
+      // Only a visit stored in this call has its run row and its documents from the write; any other wrote nothing.
+      adoptRow(run, stored?.run ?? (await this.dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id })));
+      this.announce(run, visit, stat, stored?.documents ?? (await this.documentsOf(stat)));
+      return stat;
+    });
+  }
+
+  /** The documents a visit stored earlier, read only when the live side is there to hear of them. */
+  private async documentsOf(stat: StepStatEntity | null): Promise<{ id: number; kind: string }[]> {
+    if (!stat || !this.live) {
+      return [];
+    }
+    return this.documents.find({
+      select: { id: true, kind: true },
+      where: { stepStatId: stat.id },
+      order: { id: 'ASC' },
+    });
+  }
+
+  private storeEnd(
+    attemptId: string | null,
+    run: RunEntity,
+    visit: VisitDraft,
+    command?: FinalizeCommand,
+  ): Promise<Ended> {
+    return transaction(this.dataSource, async (manager): Promise<Ended> => {
+      const earlier = attemptId ? await manager.getRepository(StepStatEntity).findOneBy({ attemptId }) : null;
+      if (earlier) {
+        return { stat: earlier };
       }
       const { id } = run;
       stampWaitSince(run, visit.finishedAt);
@@ -124,7 +157,7 @@ export class VisitRepository {
         })
         .where('id = :id AND active_attempt IS NOT DISTINCT FROM :attemptId', { id, attemptId })
         .execute();
-      if (!moved.affected) return null;
+      if (!moved.affected) return { stat: null };
       if (before) await addOutcomeChange(manager, id, before);
       await touchBacklog(manager, run.backlogId, visit.finishedAt);
       if (command) {
@@ -136,21 +169,19 @@ export class VisitRepository {
           now: command.now,
         });
       }
-      const inserted = await insertVisit(tablesOf(manager), this.calls, run, visit, attemptId);
-      await this.openItems.hold(manager, { id });
-      return inserted;
+      const stored = await insertVisit(tablesOf(manager), this.calls, run, visit, attemptId);
+      // The hold writes only the state of the run, so only that is read again.
+      if (await this.openItems.hold(manager, { id })) {
+        const held = await manager.findOneOrFail(RunEntity, { where: { id }, select: [...STATE_READ_COLUMNS] });
+        Object.assign(stored.run, Object.fromEntries(STATE_READ_COLUMNS.map((column) => [column, held[column]])));
+      }
+      return { stat: stored.stat, stored };
     }).catch(async (error: unknown) => {
       if (attemptId && isUniqueViolation(error)) {
-        return this.stepStats.findOneBy({ attemptId });
+        return { stat: await this.stepStats.findOneBy({ attemptId }) };
       }
       throw error;
     });
-    if (!stat) {
-      this.logger.warn(`stale attempt ${attemptId} of ${run.key}`);
-    }
-    adoptRow(run, await this.dataSource.getRepository(RunEntity).findOneByOrFail({ id: run.id }));
-    await this.announce(run, visit, stat);
-    return stat;
   }
 
   /**

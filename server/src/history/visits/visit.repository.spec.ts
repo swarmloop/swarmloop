@@ -9,6 +9,8 @@ import { DataSource } from 'typeorm';
 import type { LiveChange } from '../../live/change';
 import { LiveHub } from '../../live/live.hub';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
+import { judge } from '../database/query-budget';
+import { reportOf } from '../../testing/query-count.spec-helpers';
 
 /** The statements that read the visit rows: other work of the database in the meantime is not the read under test. */
 function statReads(sources: string[]): string[] {
@@ -58,6 +60,41 @@ describe('VisitRepository', () => {
     }
   });
 
+  it('ends a visit in an operation of its own that sends nothing after its commit and leaves the run as stored', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const runs = db.app.get(RunRepository);
+      const run = await runs.begin('run-end', 'code-review');
+      const documents = ['a', 'b', 'c'].map((kind) => ({ kind, fileName: '', body: `${kind} body` }));
+
+      const { report } = await reportOf({ kind: 'visit end', name: 'visit end' }, () =>
+        db.app.get(VisitRepository).finalize(run.activeAttempt, run, { ...repositoryVisit(), documents }),
+      );
+
+      const commits = report.statements.map(({ text }) => /^\s*COMMIT\b/i.test(text));
+      expect(commits.lastIndexOf(true)).toBe(report.statements.length - 1);
+      expect(run).toEqual((await runs.findRun('run-end'))!);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('leaves what a finalize sends to its own budget when a step runs it', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const run = await db.app.get(RunRepository).begin('run-in-step', 'code-review');
+      const { report } = await reportOf({ kind: 'step', name: 'step code-review' }, () =>
+        db.app.get(VisitRepository).finalize(run.activeAttempt, run, repositoryVisit()),
+      );
+
+      expect(report.statements.length).toBeGreaterThan(0);
+      expect(report.statements.every(({ judgedApart }) => judgedApart)).toBe(true);
+      expect(judge(report)).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('keeps a per-visit record on each visit when their contents are identical', async () => {
     const db = await repositoryDatabase();
     try {
@@ -88,10 +125,10 @@ describe('VisitRepository', () => {
         documents: [{ kind: 'questions', fileName: '', body: '- Which store?\n' }],
       };
       await db.app.get(VisitRepository).finalize(run.activeAttempt, run, visit);
-      expect(storedState((await runs.findRun('run-asks'))!)).toMatchObject({
-        state: 'waiting',
-        reason: { code: 'NEEDS_ANSWERS' },
-      });
+      const expected = { state: 'waiting', reason: { code: 'NEEDS_ANSWERS' } };
+      expect(storedState((await runs.findRun('run-asks'))!)).toMatchObject(expected);
+      expect(storedState(run)).toMatchObject(expected);
+      expect(run).toEqual((await runs.findRun('run-asks'))!);
     } finally {
       await db.close();
     }
