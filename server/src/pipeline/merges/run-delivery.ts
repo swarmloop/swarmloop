@@ -8,12 +8,7 @@ export function parsedDelivery(body: string | null | undefined): DeliveryEntry[]
   return body?.trim() ? parseDelivery(body) : null;
 }
 
-/** The delivery list stored for a run, for a reader outside the steps. Null for a run made before the list existed: read it with `deliveryOf`. */
-export async function storedDelivery(documents: DocumentRepository, key: string): Promise<DeliveryEntry[] | null> {
-  return parsedDelivery(await documents.latestBody(key, ARTIFACTS.delivery.kind));
-}
-
-/** The delivery list stored for each of the runs, by run id, in one read whatever the number of runs. Null as `storedDelivery` gives it. */
+/** The delivery list stored for each of the runs, by run id, in one read whatever the number of runs. Null as `parsedDelivery` gives it. */
 export async function storedDeliveries(
   documents: DocumentRepository,
   runIds: number[],

@@ -50,24 +50,12 @@
   "flows": [],
   "git": {
     "clone": {
-      "refs": [
-        "refs/heads/feature/PROJ-301-ship-the-field",
-        "refs/heads/main",
-        "refs/remotes/origin/main"
-      ],
-      "subjects": [
-        "billing-api"
-      ]
+      "refs": ["refs/heads/feature/PROJ-301-ship-the-field", "refs/heads/main", "refs/remotes/origin/main"],
+      "subjects": ["billing-api"]
     },
     "worktree": {
-      "refs": [
-        "refs/heads/feature/PROJ-301-ship-the-field",
-        "refs/heads/main",
-        "refs/remotes/origin/main"
-      ],
-      "subjects": [
-        "billing-api"
-      ]
+      "refs": ["refs/heads/feature/PROJ-301-ship-the-field", "refs/heads/main", "refs/remotes/origin/main"],
+      "subjects": ["billing-api"]
     }
   },
   "loopEvents": [],
