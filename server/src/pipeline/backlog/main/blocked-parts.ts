@@ -49,7 +49,11 @@ export class BlockedParts {
       await this.documents.putDocument(epic, EPIC_HELD_PARTS, '');
       return false;
     }
-    for (const part of (await this.runs.childRuns(epic)).filter((child) => keys.has(child.key) && partBlocked(child))) {
+    const rows = new Map((await this.runs.listByKeys([...keys])).map((row) => [row.key, row]));
+    const blocked = [...keys]
+      .flatMap((key) => rows.get(key) ?? [])
+      .filter((child) => child.parentRunId === epic.id && partBlocked(child));
+    for (const part of blocked) {
       try {
         await this.gate.resume(part, { by: 'person', event: `epic-held-${epic.key}-${since}-${part.key}` });
       } catch (error) {

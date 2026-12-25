@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { QuestionParts } from '../../contract/api';
 import type { Clock } from '../../core/clock';
-import type { PlanChatEntry } from '../../contract/backlog/plan-chat';
+import type { PlanChatEntry, PlanChatLog } from '../../contract/backlog/plan-chat';
 import { parseSubtasks, SUBTASKS_KIND, CONTRACT_KIND, type Subtask } from '../../contract/steps/subtask';
 import type { DocumentRepository } from '../../history/documents/document.repository';
 import type { RunEntity } from '../../history/entities';
-import type { PlanChatStore } from '../../history/backlog/plan-chat.store';
+import { pendingQuestionsOf, type PlanChatStore } from '../../history/backlog/plan-chat.store';
 import type { RunRepository } from '../../history/runs/run.repository';
 import { epicsAbove } from '../../history/runs/subtasks/epics-above';
 import { ARTIFACTS } from '../../steps/contract/artifacts';
@@ -75,6 +75,11 @@ function entryKey(question: ChainQuestion): string {
 /** The key of the escalation the run's own planner writes for a question of the chain. */
 function escalationKey(question: ChainQuestion): string {
   return `escalate-${entryKey(question)}`;
+}
+
+/** The question the chain left open in a read plan chat for its planner, or null. */
+export function openChainQuestion(log: Pick<PlanChatLog, 'entries'>): PlanChatEntry | null {
+  return pendingQuestionsOf(log).find((entry) => entry.key.startsWith(ENTRY_PREFIX)) ?? null;
 }
 
 /** What one level gave: an answer, an escalation that goes straight to the person with the planner's words if it has them, or nothing usable. */
@@ -168,12 +173,6 @@ export class PlannerChain {
     const handoff = await this.documents.latestBody(run.key, ARTIFACTS.handoff.kind);
     await this.documents.putDocument(run, ARTIFACTS.handoff.kind, mergeHandoff(handoff, question.from, answer));
     return answer;
-  }
-
-  /** The question the chain left open in the run's plan chat for its planner, or null. */
-  async openQuestion(run: RunEntity): Promise<PlanChatEntry | null> {
-    const open = await this.chat.pendingQuestions(run.key);
-    return open.find((entry) => entry.key.startsWith(ENTRY_PREFIX)) ?? null;
   }
 
   private async own(run: RunEntity, question: ChainQuestion): Promise<Reply> {

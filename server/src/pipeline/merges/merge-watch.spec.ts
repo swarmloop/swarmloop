@@ -8,6 +8,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { REASON } from '../../contract/states/run-state';
 import { HostUnavailable } from '../../core/errors/swarmloop-error';
+import { backgroundWork } from '../../core/runtime/background-work';
+import { inOperation } from '../../core/runtime/operation';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { EventRepository } from '../../history/documents/event.repository';
 import { RunEntity } from '../../history/entities';
@@ -16,6 +18,7 @@ import { storedState, writeRunState } from '../../history/run-state';
 import { MergeRequestLookup } from '../../steps/merge-request/lookup';
 import { renderMergeRequest } from '../../steps/merge-request/record';
 import { boot } from '../../steps/prepare/prepare.step.spec-helpers';
+import { countQueries } from '../../testing/query-count.spec-helpers';
 import { MergeWatch } from './merge-watch';
 import { ageRun, DAY_MS, seedRun } from '../lifecycle/workspace.spec-helpers';
 
@@ -92,18 +95,15 @@ describe('MergeWatch', () => {
     });
   });
 
-  /** A done run whose requirements review marks one of its two requirements met. */
-  async function reviewedRun(key: string): Promise<void> {
-    await doneRun(key, ['acme/demo']);
+  /** A done run whose requirements review marks `met` of its two requirements met. */
+  async function reviewedRun(key: string, met = 1, project = 'acme/demo'): Promise<void> {
+    await doneRun(key, [project]);
     const documents = app.get(DocumentRepository);
     const list = [
       { id: 'R1', text: 'one' },
       { id: 'R2', text: 'two' },
     ];
-    const marks = [
-      { id: 'R1', status: 'met', note: 'a' },
-      { id: 'R2', status: 'missing', note: 'b' },
-    ];
+    const marks = list.map(({ id }, index) => ({ id, status: index < met ? 'met' : 'missing', note: id }));
     await documents.putDocument(await find(key), 'requirement_list', JSON.stringify(list));
     const review = { decision: 'ok', review: 'text', summary: [], requirements: marks };
     await documents.putDocument(await find(key), 'review_requirements_result', JSON.stringify(review));
@@ -114,6 +114,21 @@ describe('MergeWatch', () => {
     answers.set('acme/demo#1', merged('someone-else'));
     await app.get(MergeWatch).run();
     expect(await find('PROJ-M')).toMatchObject({ requirementsMet: 1, requirementsTotal: 2 });
+  });
+
+  it('settles the other runs when one merged run has a requirements review that cannot be read', async () => {
+    await reviewedRun('PROJ-BAD');
+    await app
+      .get(DocumentRepository)
+      .putDocument(await find('PROJ-BAD'), 'review_requirements_result', '{"decision":"?"}');
+    await reviewedRun('PROJ-GOOD');
+    answers.set('acme/demo#1', merged('someone-else'));
+
+    await app.get(MergeWatch).run();
+
+    expect(storedState(await find('PROJ-GOOD')).outcome).toBe('merged');
+    expect(await find('PROJ-GOOD')).toMatchObject({ requirementsMet: 1, requirementsTotal: 2 });
+    expect(storedState(await find('PROJ-BAD')).outcome).toBeNull();
   });
 
   it('stores no requirements for a run that was closed', async () => {
@@ -378,5 +393,61 @@ describe('MergeWatch', () => {
     const run = await find('PROJ-16');
     expect([run.status, storedState(run).outcome, run.mergeOutcome]).toEqual(['waiting', null, null]);
     expect(reads).toBe(0);
+  });
+
+  describe('counting its pass', () => {
+    const pass = () =>
+      countQueries(app, () => inOperation({ kind: 'pass', name: 'merge watch' }, () => app.get(MergeWatch).run()));
+    const documentReads = (sources: string[]) =>
+      sources.filter((text) => text.startsWith('SELECT') && text.includes('"documents"')).length;
+
+    /**
+     * A done run with an open merge request and a delivery list, so the pass reads both and asks the host. Its done time
+     * is stored and it has no reason, so the pass has nothing to write for it.
+     */
+    async function openRun(key: string): Promise<void> {
+      await doneRun(key, ['acme/demo']);
+      await table().update({ key }, { doneAt: new Date().toISOString(), stateReason: null });
+      await app.get(DocumentRepository).putDocument(await find(key), 'delivery', 'demo published acme/demo\n');
+    }
+
+    it('sends the same statements for 3 and for 30 runs whose merge requests are open', async () => {
+      answers.set('acme/demo#1', { state: 'open' });
+      for (let at = 0; at < 3; at++) await openRun(`OPEN-${at}`);
+      await backgroundWork.settled();
+      const few = await pass();
+      for (let at = 3; at < 30; at++) await openRun(`OPEN-${at}`);
+      await backgroundWork.settled();
+      const many = await pass();
+
+      expect(few.statements).toBeGreaterThan(0);
+      expect(many.statements).toBe(few.statements);
+      expect(many.statements).toBeLessThanOrEqual(15);
+      expect(few.findings).toEqual([]);
+      expect(many.findings).toEqual([]);
+    });
+
+    it('reads the documents of 2 merged runs and of 5 merged runs in as many statements, each run keeping its own requirements', async () => {
+      answers.set('acme/demo#1', merged('queue'));
+      answers.set('acme/closed#1', { state: 'closed', by: null, at: '2026-05-01T10:00:00Z' });
+      const settle = async (prefix: string, count: number) => {
+        await reviewedRun(`${prefix}-closed`, 1, 'acme/closed');
+        for (let at = 0; at < count; at++) await reviewedRun(`${prefix}-${at}`, 1 + (at % 2));
+        return pass();
+      };
+      const two = await settle('TWO', 2);
+      const five = await settle('FIVE', 5);
+
+      for (const [prefix, count] of [
+        ['TWO', 2],
+        ['FIVE', 5],
+      ] as const) {
+        for (let at = 0; at < count; at++) {
+          expect(await find(`${prefix}-${at}`)).toMatchObject({ requirementsMet: 1 + (at % 2), requirementsTotal: 2 });
+        }
+        expect(await find(`${prefix}-closed`)).toMatchObject({ requirementsMet: null, requirementsTotal: null });
+      }
+      expect(documentReads(five.sources)).toBe(documentReads(two.sources));
+    });
   });
 });
