@@ -11,7 +11,7 @@ import { rawEnv } from '../../config/env/process-env';
 import { sandboxNetworkName } from './hosts';
 import { imageName } from '../images/image-resolver';
 import { assertTmp, sandboxMount } from './checks';
-import { CLI_ROOT, egressProxyArgs, projectImageArgs } from './args';
+import { CLI_ROOT, egressProxyArgs, projectImageArgs, servicesVolumeArgs } from './args';
 import { coreListText } from '../limits/core-slices';
 import type { SandboxLaunch } from './types';
 
@@ -19,7 +19,7 @@ import type { SandboxMount } from '../../core/files/sandbox-mount';
 export type { ManifestHosts, ProjectLaunch, SandboxLaunch } from './types';
 export { CLI_ROOT } from './args';
 /** Test runners and JVM builds start many threads, and every thread counts. Still a ceiling against a fork bomb. */
-const PROJECT_PIDS = '1024';
+export const PROJECT_PIDS = '1024';
 /**
  * Agents run their commands in a login shell (`bash -lc`), and /etc/profile of Debian and Ubuntu images sets PATH
  * anew, which drops the CLI directory and its `rg`. The home profile runs after it and puts the sandbox PATH back.
@@ -49,7 +49,7 @@ export function stepContainers(base: string, names: readonly string[]): string[]
 }
 
 /** The labels every run container carries, so a Stop finds it without guessing from its name. */
-function runLabels(launch: Pick<SandboxLaunch, 'runKey' | 'step' | 'attemptId'>): string[] {
+export function runLabels(launch: Pick<SandboxLaunch, 'runKey' | 'step' | 'attemptId'>): string[] {
   return [
     '--label',
     `swarmloop.run=${launch.runKey}`,
@@ -279,6 +279,7 @@ export function sandboxArgs(launch: SandboxLaunch, home = homedir(), engine = sa
   for (const mount of launch.mounts) {
     args.push('--mount', sandboxMount(mount));
   }
+  args.push(...servicesVolumeArgs(launch));
   args.push(...commandArgs(launch));
   return args;
 }

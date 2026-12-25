@@ -1,3 +1,4 @@
+import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import type { SandboxLaunch } from './types';
 import { sandboxMount } from './checks';
 import { EGRESS_IP, EGRESS_NETWORK } from '../containers/egress';
@@ -30,12 +31,45 @@ export function projectImageArgs(args: string[], launch: SandboxLaunch): void {
   }
 }
 
+/**
+ * True when a volume name and a container path hold only characters that cannot end a field of a `--mount` text.
+ * Docker reads `--mount` as comma-separated `key=value` fields and the last of a repeated key wins, so a comma
+ * in a path could turn a volume mount into a bind mount of a host path.
+ */
+export function isSafeVolumeMount(volume: string, containerPath: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(volume) && /^\/[A-Za-z0-9_.@+/-]*$/.test(containerPath);
+}
+
+/** The `--mount` text of a services volume. A name can be longer than sandboxMount takes, so it has its own check. */
+export function serviceVolumeMount(volume: string, containerPath: string, readonly: boolean): string {
+  if (!isSafeVolumeMount(volume, containerPath)) {
+    throw new SwarmloopError('sandbox mount is not allowed');
+  }
+  return `type=volume,src=${volume},dst=${containerPath},readonly=${readonly}`;
+}
+
+/** The mounts of a project container's services volumes: the throwaway copies and the clock file, writable. */
+export function servicesVolumeArgs(launch: SandboxLaunch): string[] {
+  return (launch.project?.services?.volumes ?? []).flatMap((item) => [
+    '--mount',
+    serviceVolumeMount(item.volume, item.containerPath, false),
+  ]);
+}
+
+/** An agent step's two networks: the egress one with its address and DNS, then the services network. Docker needs `name=,ip=`. */
+function egressNetworkArgs(ip: string, servicesNetwork: string | undefined): string[] {
+  // Names are resolved by the proxy. Docker before 25.0.5 forwards DNS from internal networks (CVE-2024-29018),
+  // so the resolver is the proxy's address, where nothing answers on port 53: a lookup fails at once on any engine.
+  if (servicesNetwork === undefined) {
+    return ['--network', EGRESS_NETWORK, '--ip', ip, '--dns', EGRESS_IP];
+  }
+  return ['--network', `name=${EGRESS_NETWORK},ip=${ip}`, '--dns', EGRESS_IP, '--network', servicesNetwork];
+}
+
 export function egressProxyArgs(args: string[], launch: SandboxLaunch, network: string | null): void {
   if (launch.egress) {
-    // Names are resolved by the proxy. Docker before 25.0.5 forwards DNS from internal networks (CVE-2024-29018),
-    // so the resolver is the proxy's address, where nothing answers on port 53: a lookup fails at once on any engine.
-    args.push('--network', EGRESS_NETWORK, '--ip', launch.egress.ip, '--dns', EGRESS_IP);
-    for (const item of egressEnv()) {
+    args.push(...egressNetworkArgs(launch.egress.ip, launch.project?.services?.network));
+    for (const item of egressEnv(launch.project?.services?.hosts ?? [])) {
       args.push('--env', `${item.name}=${item.value}`);
     }
   } else if (launch.network !== undefined) {
