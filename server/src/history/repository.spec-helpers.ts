@@ -4,7 +4,7 @@ import { Test } from '@nestjs/testing';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { AppConfig } from '../config/env/env';
+import { AppConfig, type SwarmloopEnv } from '../config/env/env';
 import { testEnv } from '../config/env/env.spec-helpers';
 import { Clock } from '../core/clock';
 import { FakeClock } from '../core/fake-clock.spec-helpers';
@@ -14,11 +14,11 @@ import { closeMigratedDatabase, seedMigratedDatabase } from '../testing/migrated
 import type { VisitDraft } from './visits/visit';
 import { AgentCallRepository } from './agent-calls/agent-call.repository';
 
-export async function repositoryDatabase() {
+export async function repositoryDatabase(env: Partial<SwarmloopEnv> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-repository-'));
   await seedMigratedDatabase(root);
   const clock = new FakeClock();
-  const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: root }));
+  const config = new AppConfig(testEnv({ SWARMLOOP_ROOT: root, ...env }));
 
   @Global()
   @Module({

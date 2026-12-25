@@ -127,17 +127,17 @@ function serviceMountArgs(service: ServicePlan, ctx: ServiceRunContext): string[
 }
 
 /**
- * The `docker run` arguments of a project's service. It keeps its image's own user (root included), its own entrypoint
- * and a writable root filesystem, because an ordinary database or web server image does not start otherwise; only what
- * compose sets (user, working directory, entrypoint, healthcheck) replaces them. Its limits
+ * The arguments of a project's service after the docker verb. It keeps its image's own user (root included), its own
+ * entrypoint and a writable root filesystem, because an ordinary database or web server image does not start
+ * otherwise; only what compose sets (user, working directory, entrypoint, healthcheck) replaces them. Its limits
  * are what it is not given: no capability, no privileged mode, no host path, no Docker socket, no proxy or credential
  * env and no network but its own, under a process cap and the cores, weight and memory of what it serves.
+ * The run and the create form are this one list, so a refusal of the one holds for the other.
  */
-export function serviceRunArgs(service: ServicePlan, ctx: ServiceRunContext): string[] {
+function serviceArgs(verb: ['run', '-d'] | ['create'], service: ServicePlan, ctx: ServiceRunContext): string[] {
   const { cpuSlice, cpuShares, memoryCapBytes } = ctx.served;
   return [
-    'run',
-    '-d',
+    ...verb,
     '--name',
     serviceContainer(ctx.network, service.name),
     '--network-alias',
@@ -163,4 +163,14 @@ export function serviceRunArgs(service: ServicePlan, ctx: ServiceRunContext): st
     ...(service.entrypoint?.slice(1) ?? []),
     ...(service.command ?? []),
   ];
+}
+
+/** The `docker run -d` arguments of a project's service. */
+export function serviceRunArgs(service: ServicePlan, ctx: ServiceRunContext): string[] {
+  return serviceArgs(['run', '-d'], service, ctx);
+}
+
+/** The `docker create` arguments of a project's service: the run form, started later with `docker start`. */
+export function serviceCreateArgs(service: ServicePlan, ctx: ServiceRunContext): string[] {
+  return serviceArgs(['create'], service, ctx);
 }

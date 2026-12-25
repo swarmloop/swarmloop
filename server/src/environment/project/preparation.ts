@@ -20,6 +20,7 @@ import { ENVIRONMENT, readRecord } from '../checks/repo-pass';
 import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../contract/states/environment-build';
 import { ImageBuildFailed, imagePath, resolveProjectImage } from '../image/project-image';
 import { isEnvironmentFile, originHosts, readEnvironmentConfig } from './config';
+import type { ProjectServices } from '../services/with-services';
 import { ProjectLaunches } from './launches';
 import { runShell, type ShellDeps } from './run-shell';
 import type { AgentEnvironment, EnvironmentInput, EnvironmentRecord, PreparedEnvironment } from './types';
@@ -35,6 +36,8 @@ export interface EnvironmentDeps {
   halted?: (key: string) => boolean;
   /** Runs a browser check with its browser and app. */
   browser?: BrowserRunner;
+  /** Starts a project's services beside a check, a capture or the agent. */
+  services?: Pick<ProjectServices, 'withServices'>;
 }
 
 /** The setup of a project's environment ended with an exit code that is not 0. */

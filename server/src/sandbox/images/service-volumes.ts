@@ -1,9 +1,9 @@
 import { Logger } from '@nestjs/common';
-import type { Readable, Writable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
+import type { Readable } from 'node:stream';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { clockText, clockVolume, servicesLabel } from '../launch/service-names';
 import type { DockerRunner } from '../sandbox.service';
+import { feedTar, TarFeedTimeout, type TarChild } from './tar-feed';
 
 const FILL_TIMEOUT_MS = 5 * 60_000;
 const STDERR_TAIL_CHARS = 2000;
@@ -12,18 +12,9 @@ function fillContainer(volume: string): string {
   return `${volume}-fill`;
 }
 
-/** What fillFromTar needs of a docker child: SandboxService.spawnDocker's child has all of it. */
-export interface VolumeFillChild {
-  stdin: Writable | null;
-  stderr: Readable | null;
-  kill(): unknown;
-  once(event: 'close', listener: (code: number | null) => void): unknown;
-  once(event: 'error', listener: (error: Error) => void): unknown;
-}
-
 interface ServiceVolumesDeps {
   docker: DockerRunner;
-  spawn: (args: string[]) => VolumeFillChild;
+  spawn: (args: string[]) => TarChild;
   /** The service-tools image: it fills the clock volume and extracts a tar. */
   toolsImage: string;
 }
@@ -86,28 +77,22 @@ export class ServiceVolumes {
       '-c',
       'tar -x -C /out && chmod -R a+rwX /out',
     ]);
-    const stdin = child.stdin;
-    if (!stdin) {
-      throw this.failure(`volume ${volume}`, 'the fill container has no input');
-    }
-    let stderr = '';
-    child.stderr?.on('data', (chunk: Buffer | string) => {
-      stderr += chunk.toString();
+    const fed = await feedTar(child, tar, FILL_TIMEOUT_MS, () =>
+      this.deps.docker(['rm', '-f', fillContainer(volume)]),
+    ).catch((error: unknown) => {
+      if (error instanceof TarFeedTimeout) {
+        throw this.failure(
+          `volume ${volume}`,
+          `the fill did not end within ${FILL_TIMEOUT_MS / 60_000} minutes and was stopped`,
+        );
+      }
+      throw this.failure(`volume ${volume}`, error instanceof Error ? error.message : String(error));
     });
-    const piped = pipeline(tar, stdin).then(
-      () => undefined,
-      (error: unknown) => error,
-    );
-    const code = await this.exitOf(volume, child);
-    if (code !== 0) {
-      throw this.failure(`volume ${volume}`, `the fill ended with exit code ${code ?? 'none'}`, stderr);
+    if (fed.code !== 0) {
+      throw this.failure(`volume ${volume}`, `the fill ended with exit code ${fed.code ?? 'none'}`, fed.stderr);
     }
-    const pipeError = await piped;
-    if (pipeError) {
-      throw this.failure(
-        `volume ${volume}`,
-        `the tar stream failed: ${pipeError instanceof Error ? pipeError.message : 'unknown'}`,
-      );
+    if (fed.pipeError) {
+      throw this.failure(`volume ${volume}`, `the tar stream failed: ${fed.pipeError.message}`);
     }
   }
 
@@ -160,38 +145,6 @@ export class ServiceVolumes {
       'sh',
       argument,
     ];
-  }
-
-  /**
-   * The exit code of the child. At the limit the docker client is killed and the fill container is removed, so it
-   * does not keep the volume in use, and the call rejects: a stuck fill never hangs.
-   */
-  private exitOf(volume: string, child: VolumeFillChild): Promise<number | null> {
-    return new Promise((resolve, reject) => {
-      let stopped = false;
-      const timer = setTimeout(() => {
-        stopped = true;
-        child.kill();
-        const timedOut = this.failure(
-          `volume ${volume}`,
-          `the fill did not end within ${FILL_TIMEOUT_MS / 60_000} minutes and was stopped`,
-        );
-        this.deps.docker(['rm', '-f', fillContainer(volume)]).then(
-          () => reject(timedOut),
-          () => reject(timedOut),
-        );
-      }, FILL_TIMEOUT_MS);
-      child.once('error', (error) => {
-        clearTimeout(timer);
-        reject(this.failure(`volume ${volume}`, error.message));
-      });
-      child.once('close', (code) => {
-        clearTimeout(timer);
-        if (!stopped) {
-          resolve(code);
-        }
-      });
-    });
   }
 
   private async docker(subject: string, args: string[], timeoutMs?: number): Promise<string> {
