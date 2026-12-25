@@ -43,6 +43,8 @@ export interface EnvironmentConfig {
   screens?: ScreensConfig;
   /** The design rules and the approval of pictures, with defaults filled. */
   design?: DesignConfig;
+  /** The project's own containers (a database, a cache, a legacy) that run beside its checks and its agent. */
+  services?: ServicesConfig;
 }
 
 export interface ScreenSize {
@@ -69,6 +71,25 @@ export interface ScreensConfig {
   hosts?: string[];
   /** The colour schemes every page and drawing is drawn in. Absent: `light` only. */
   schemes?: ColorScheme[];
+}
+
+/** What a service of the compose file takes from `.swarmloop.json`: a throwaway copy of its code, the clock, and the repository and commit its build is read in. */
+export interface ServiceUse {
+  /** The absolute path at which the service sees its throwaway copy. */
+  code?: string;
+  /** The service takes the clock file. */
+  clock?: boolean;
+  /** The checkout name of the repository the build is read in; comes with `commit`. */
+  repository?: string;
+  /** The 40-hex commit of that repository; comes with `repository`. */
+  commit?: string;
+}
+
+/** The project's services: the repository's own compose file, and the services of it that run, by name. */
+export interface ServicesConfig {
+  /** A repository-relative path of the compose file. */
+  compose: string;
+  use: Record<string, ServiceUse>;
 }
 
 export interface DesignConfig {

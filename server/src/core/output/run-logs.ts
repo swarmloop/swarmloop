@@ -1,4 +1,5 @@
 import { mkdirSync } from 'fs';
+import { writeFile } from 'fs/promises';
 import { basename, resolve, sep } from 'path';
 import { runLogsFolder } from '../files/run-folder';
 import type { SandboxMount } from '../files/sandbox-mount';
@@ -72,4 +73,26 @@ export function markedTail(
   return omitted <= 0
     ? kept
     : `… ${omitted} earlier lines not shown; the whole output: ${runLogContainerPath(file)}\n${kept}`;
+}
+
+const KEPT_LINES = 60;
+const KEPT_CHARS = 2000;
+
+/** Keeps the tail of a finished output that is named `what`, and writes the whole of it to the run log file of that name when part is left out. */
+export type TailKeeper = (what: string, text: string) => Promise<string>;
+
+/**
+ * The end of a finished output that is handed to an agent. When part of it is left out, the whole is written to `file`
+ * before this returns, and the tail starts with a line that says how much is left out and where the whole is.
+ */
+export async function keptTail(text: string, file: string): Promise<string> {
+  const lines = text.split('\n');
+  const kept = markedTail(lines, lines.length, KEPT_LINES, KEPT_CHARS, file);
+  if (kept === text) {
+    return text;
+  }
+  await writeFile(file, text);
+  return kept.startsWith('… ')
+    ? kept
+    : `… part of a line not shown; the whole output: ${runLogContainerPath(file)}\n${kept}`;
 }

@@ -3,7 +3,9 @@ import { SwarmloopError } from '../../core/errors/swarmloop-error';
 import { CHECK_NETWORK_PATTERN, CheckNetworks } from './check-network';
 import { EGRESS_CONTAINER, type Egress } from './egress';
 
-function setup(options: { egress?: boolean; listed?: string; down?: boolean } = {}) {
+function setup(
+  options: { egress?: boolean; listed?: string; down?: boolean; containers?: string; volumes?: string } = {},
+) {
   const calls: string[][] = [];
   const events: string[] = [];
   const docker = jest.fn((args: string[]) => {
@@ -11,6 +13,12 @@ function setup(options: { egress?: boolean; listed?: string; down?: boolean } = 
     events.push(args.slice(0, 2).join(' '));
     if (args[0] === 'network' && args[1] === 'ls') {
       return Promise.resolve(options.listed ?? '');
+    }
+    if (args[0] === 'ps') {
+      return Promise.resolve(options.containers ?? '');
+    }
+    if (args[0] === 'volume' && args[1] === 'ls') {
+      return Promise.resolve(options.volumes ?? '');
     }
     if (args[0] === 'inspect') {
       return Promise.resolve('10.9.0.7\n');
@@ -109,6 +117,78 @@ describe('CheckNetworks', () => {
     expect(removed.slice(0, 2)).toEqual(['swarmloop-check-run-1-9', second]);
     expect(removed.indexOf(firstName)).toBe(removed.length - 1);
     expect(calls.filter((call) => call[1] === 'disconnect' && call[3] === firstName)).toHaveLength(1);
+  });
+
+  describe('a services network', () => {
+    const PREFIX = 'swarmloop-services-';
+    const label = (network: string) => network;
+
+    it('is named with the prefix, and a sweep touches only that prefix', async () => {
+      const { networks, calls } = setup({
+        listed: 'swarmloop-services-run-1-implement-3\nswarmloop-check-run-1-implement-3\n',
+      });
+      const name = await networks.withNetwork(
+        'run-1-implement',
+        'codex',
+        (network) => Promise.resolve(network.name),
+        PREFIX,
+      );
+      expect(name).toMatch(/^swarmloop-services-run-1-implement-\d+$/);
+      const removed = calls.filter((call) => call[1] === 'rm').map((call) => call[2]);
+      expect(removed[0]).toBe('swarmloop-services-run-1-implement-3');
+      expect(removed).not.toContain('swarmloop-check-run-1-implement-3');
+    });
+
+    it('removes the labelled containers, then the volumes, then the network of a leftover', async () => {
+      const dead = 'swarmloop-services-run-1-implement-3';
+      const { networks, calls } = setup({
+        listed: dead,
+        containers: `${dead}-db\t${label(dead)}\n${dead}-app\t${label(dead)}\n`,
+        volumes: `${dead}-clock\t${label(dead)}\n`,
+      });
+      await networks.withNetwork('run-1-implement', 'codex', () => Promise.resolve(), PREFIX);
+      const steps = calls.map((call) => call.join(' '));
+      const at = (text: string) => steps.findIndex((step) => step === text);
+      expect(at(`rm -f ${dead}-db`)).toBeGreaterThanOrEqual(0);
+      expect(at(`rm -f ${dead}-app`)).toBeGreaterThanOrEqual(0);
+      expect(at(`volume rm ${dead}-clock`)).toBeGreaterThan(at(`rm -f ${dead}-app`));
+      expect(at(`network rm ${dead}`)).toBeGreaterThan(at(`volume rm ${dead}-clock`));
+    });
+
+    it('removes the volumes of a leftover whose network is gone', async () => {
+      const dead = 'swarmloop-services-run-1-implement-3';
+      const { networks, calls } = setup({ volumes: `${dead}-clock\t${dead}\n` });
+      await networks.withNetwork('run-1-implement', 'codex', () => Promise.resolve(), PREFIX);
+      expect(calls).toContainEqual(['volume', 'rm', `${dead}-clock`]);
+    });
+
+    it('keeps the containers and volumes of another key and of a network that a call still uses', async () => {
+      const other = 'swarmloop-services-run-2-implement-3';
+      const { networks, calls, docker } = setup({
+        containers: `${other}-db\t${other}\n`,
+        volumes: `${other}-clock\t${other}\n`,
+      });
+      let live = '';
+      await networks.withNetwork(
+        'run-1-implement',
+        'codex',
+        async (first) => {
+          live = first.name;
+          docker.mockImplementation((args: string[]) => {
+            calls.push(args);
+            if (args[0] === 'ps') return Promise.resolve(`${live}-db\t${live}\n${other}-db\t${other}\n`);
+            if (args[0] === 'volume' && args[1] === 'ls') return Promise.resolve(`${live}-clock\t${live}\n`);
+            return Promise.resolve('');
+          });
+          await networks.withNetwork('run-1-implement', 'codex', () => Promise.resolve(), PREFIX);
+        },
+        PREFIX,
+      );
+      const removed = calls.filter((call) => call[0] === 'rm' || call[1] === 'rm').map((call) => call.join(' '));
+      expect(removed.filter((call) => call.includes(other))).toEqual([]);
+      expect(removed).not.toContain(`rm -f ${live}-db`);
+      expect(removed).not.toContain(`volume rm ${live}-clock`);
+    });
   });
 
   it('gives each call a network of its own', async () => {

@@ -1,10 +1,10 @@
 import {
   CLAUDE_KEY_PLACEHOLDER,
   CLAUDE_OAUTH_PLACEHOLDER,
-} from '../../integrations/agent-runtime/claude/claude.runtime';
-import { CODEX_KEY_PLACEHOLDER } from '../../integrations/agent-runtime/codex/codex.runtime';
-import type { EgressPolicy } from './egress';
-import { EGRESS_API } from './egress';
+} from '../../../integrations/agent-runtime/claude/claude.runtime';
+import { CODEX_KEY_PLACEHOLDER } from '../../../integrations/agent-runtime/codex/codex.runtime';
+import type { EgressPolicy } from '../egress';
+import { EGRESS_API } from '../egress';
 import { withEgress } from './egress-launch';
 
 function fakeEgress() {

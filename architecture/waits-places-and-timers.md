@@ -42,6 +42,7 @@ Rule 10.
   Every other wait, `failed` and `stopped` hold none.
   A new task starts while fewer than `BACKLOG_PARALLEL` tasks hold a place, and a run that goes on from a wait is never held back by the count.
 - **An agent place** (`AGENTS_PARALLEL`) is taken by every agent container except the planner's.
+  A step that runs its agent beside the project's services takes it once, for the services and for every launch of the step's agent work.
   The planner's calls are a backlog planner turn and a reply or merge look of the run planner.
   They wait only for the server's pause, so a planner that directs the agents never waits behind them.
 - **No task waits for a task that cannot move by itself.**

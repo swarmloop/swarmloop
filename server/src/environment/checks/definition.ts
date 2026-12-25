@@ -21,10 +21,12 @@ export class HeadEnvironmentUnreadable extends SwarmloopError {
 
 /**
  * The image the checks run in. The head is the worktree's content tree, uncommitted edits included. Only the image, the
- * Dockerfile and its context come from the head; commands, setup, hosts, network and caches stay the run's own, so the
- * head can never widen what the project is allowed to run or reach. A head that names no environment keeps the base's.
- * A base with no environment (`record` null) has none of those to keep: the head's image, setup and caches are the
- * source, with no hosts, no network and no checks, and null when the head names no environment either.
+ * Dockerfile and its context, and the services come from the head; commands, setup, hosts, network and caches stay the
+ * run's own, so the head can never widen what the project is allowed to run or reach. The compose file of the services
+ * is read from the check's own tree, so a run that changes it or `services` starts them from its head. A head that
+ * names no environment keeps the base's. A base with no environment (`record` null) has none of those to keep: the
+ * head's image, setup, caches and services are the source, with no hosts, no network and no checks, and null when the
+ * head names no environment either.
  */
 export function checksDefinition(
   mount: SandboxMount,
@@ -51,11 +53,17 @@ export async function checksDefinition(
     return record && { config: record.config, ref: record.ref };
   }
   if (!record) {
-    const { source, image, dockerfile, context, setup, cache } = head;
-    return { config: { source, image, dockerfile, context, setup, cache, checks: [] }, ref: captured.tree };
+    const { source, image, dockerfile, context, setup, cache, services } = head;
+    return { config: { source, image, dockerfile, context, setup, cache, services, checks: [] }, ref: captured.tree };
   }
   return {
-    config: { ...record.config, image: head.image, dockerfile: head.dockerfile, context: head.context },
+    config: {
+      ...record.config,
+      image: head.image,
+      dockerfile: head.dockerfile,
+      context: head.context,
+      services: head.services,
+    },
     ref: captured.tree,
   };
 }

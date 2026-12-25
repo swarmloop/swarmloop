@@ -85,22 +85,29 @@ export function writeAddressLease(
   throw new SwarmloopError('no free sandbox address');
 }
 
+/** The two doors of the proxy: `cdp-` leads to a check's browser, `call-` to the handler of a network's services. */
+type DoorPrefix = 'cdp-' | 'call-';
+
+const DOOR_PREFIXES: readonly DoorPrefix[] = ['cdp-', 'call-'];
+
 /**
- * The door of a check network: `cdp-<door>.json` names the browser that the proxy's address on that network leads to.
+ * The door of a network: `<prefix><door>.json` names the target (the browser for `cdp-`, the services' handler for
+ * `call-`) that the proxy's address on that network leads to.
  * An address can come back (Docker reuses subnets, a dead server leaves its file), so a file of the same door is replaced.
  */
 export function writeDoorFile(
   files: LeaseFiles,
+  prefix: DoorPrefix,
   door: string,
   target: string,
   now: number,
   ttlMs: number,
 ): { release: () => void } {
-  const file = join(files.dir, `cdp-${door}.json`);
+  const file = join(files.dir, `${prefix}${door}.json`);
   removePolicyFile(file);
   const body = `${JSON.stringify({ target, expiresAt: now + ttlMs })}\n`;
   if (!writePolicyFile(file, body, files.reader, files.own)) {
-    throw new SwarmloopError('the browser door already exists');
+    throw new SwarmloopError(`the door ${prefix}${door} already exists`);
   }
   return { release: () => removePolicyFile(file) };
 }
@@ -137,9 +144,9 @@ export function dropExpired(dir: string, now: number, ttlMs: number, graceMs: nu
   return idle;
 }
 
-/** A door file names a browser, not a container, and ends at `expiresAt`. */
+/** A door file names a browser or a handler, not a container, and ends at `expiresAt`. */
 function isDoorFile(name: string): boolean {
-  return name.startsWith('cdp-');
+  return DOOR_PREFIXES.some((prefix) => name.startsWith(prefix));
 }
 
 /** Only a policy named for an address can be idle; a port lease or a door has no container address. */

@@ -1,16 +1,20 @@
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { Clock } from '../../core/clock';
 import type { DocumentRepository } from '../../history/documents/document.repository';
+import { git } from '../../git/git';
 import { captureTree } from '../../git/worktree-tree';
 import { checksImageId } from './fingerprint';
 import { checkRun } from '../project/config';
-import type { CheckEntry } from '../image/manifest-types';
+import type { CheckEntry, ServicesConfig } from '../image/manifest-types';
 import type { CheckedRepo, EnvironmentInput, PreparedEnvironment } from '../project/types';
 
 /** One document per repository: the last pass of each of its commands, by command text. */
 const COMMAND_PASSES = 'command_passes';
 
-/** What one command passed on: the tree its visit started on and everything else that could change its answer. */
+/** The services a command runs beside this visit: their config and the git object of the compose file at the visit's tree. Null when the repository names none. */
+type PassServices = { config: ServicesConfig; compose: string } | null;
+
+/** What one command passed on: the tree its visit started on and everything else that could change its answer, its services included. */
 export interface CommandPass {
   tree: string;
   generation: number | undefined;
@@ -18,6 +22,8 @@ export interface CommandPass {
   check: CheckEntry;
   setup: string | undefined;
   hosts: unknown;
+  /** Absent in a pass stored before services joined the comparison: such a pass never counts. */
+  services?: PassServices;
   at: string;
 }
 
@@ -25,6 +31,7 @@ export interface CommandPass {
 export interface VisitStart {
   tree: string;
   imageId: string;
+  services: PassServices;
 }
 
 interface PassDeps {
@@ -32,7 +39,7 @@ interface PassDeps {
   documents: Pick<DocumentRepository, 'latestBody' | 'putDocument'>;
 }
 
-/** The tree and the image id this visit starts on. Null when either cannot be read: nothing is then skipped or kept. */
+/** The tree, the image id and the services (config and compose file object) this visit starts on. Null when any cannot be read: nothing is then skipped or kept. */
 export async function visitStart(
   mount: SandboxMount,
   prepared: PreparedEnvironment,
@@ -40,10 +47,23 @@ export async function visitStart(
 ): Promise<VisitStart | null> {
   try {
     const captured = await captureTree(mount.hostPath);
-    return captured ? { tree: captured.tree, imageId: await checksImageId(docker, prepared.launch.image) } : null;
+    if (!captured) {
+      return null;
+    }
+    const imageId = await checksImageId(docker, prepared.launch.image);
+    return { tree: captured.tree, imageId, services: await servicesAt(mount, captured.tree, prepared) };
   } catch {
     return null;
   }
+}
+
+async function servicesAt(mount: SandboxMount, tree: string, prepared: PreparedEnvironment): Promise<PassServices> {
+  if (!prepared.services) {
+    return null;
+  }
+  const { config } = prepared.services;
+  const compose = await git(['-C', mount.hostPath, 'rev-parse', `${tree}:${config.compose}`]);
+  return { config, compose };
 }
 
 export async function readPasses(
@@ -70,6 +90,7 @@ function passFor(
     check: entry,
     setup: record.setup?.command,
     hosts: record.config.hosts,
+    services: start.services,
     at,
   };
 }

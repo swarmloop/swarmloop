@@ -146,6 +146,18 @@ describe('AgentLauncher start wait', () => {
       await launched;
     });
 
+    it('runs a step launch whose place is held, and its relaunch after a failed first launch, without a place', async () => {
+      const { gate, launcher, waited } = setup();
+      const release = await busy(gate);
+      const held = launchOf('held', 'implement');
+      held.request.placeHeld = true;
+      await expect(launcher.launch(held.request)).rejects.toThrow('docker is down');
+      await launcher.launch(held.request);
+      expect(waited).toEqual([]);
+      expect(held.written).toEqual([]);
+      release();
+    });
+
     it('still holds a planner start while the server is paused, and runs it after resume', async () => {
       const { gate, launcher } = setup(false);
       await busy(gate);

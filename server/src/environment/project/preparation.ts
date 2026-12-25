@@ -11,6 +11,7 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { RunEntity } from '../../history/entities';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { LiveHub } from '../../live/live.hub';
+import type { CheckNetworks } from '../../sandbox/containers/check-network';
 import type { ProjectLaunch } from '../../sandbox/launch/launch';
 import { agentImage } from '../../sandbox/launch/launch';
 import type { SandboxService } from '../../sandbox/sandbox.service';
@@ -20,9 +21,15 @@ import { ENVIRONMENT, readRecord } from '../checks/repo-pass';
 import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../contract/states/environment-build';
 import { ImageBuildFailed, imagePath, resolveProjectImage } from '../image/project-image';
 import { isEnvironmentFile, originHosts, readEnvironmentConfig } from './config';
+import type { ProjectServices } from '../services/with-services';
 import { ProjectLaunches } from './launches';
 import { runShell, type ShellDeps } from './run-shell';
 import type { AgentEnvironment, EnvironmentInput, EnvironmentRecord, PreparedEnvironment } from './types';
+
+/** The mount of the repository the environment is read from: the one named for it, else the first. */
+export function environmentMount(mounts: SandboxMount[], repo: string): SandboxMount | undefined {
+  return mounts.find((item) => basename(item.hostPath) === repo) ?? mounts[0];
+}
 
 export interface EnvironmentDeps {
   /** Where the folder a check keeps goes: into the run. */
@@ -40,6 +47,10 @@ export interface EnvironmentDeps {
   halted?: (key: string) => boolean;
   /** Runs a browser check with its browser and app. */
   browser?: BrowserRunner;
+  /** Starts a project's services beside a check, a capture or the agent. */
+  services?: Pick<ProjectServices, 'withServices'>;
+  /** The check network a check with services runs on. */
+  networks?: Pick<CheckNetworks, 'withNetwork'>;
 }
 
 /** The setup of a project's environment ended with an exit code that is not 0. */
@@ -172,7 +183,7 @@ export class ProjectPreparation {
     if (!record) {
       return null;
     }
-    const mount = input.mounts.find((item) => basename(item.hostPath) === record.repo) ?? input.mounts[0];
+    const mount = environmentMount(input.mounts, record.repo);
     return mount ? { record, mount } : null;
   }
 
@@ -226,7 +237,14 @@ export class ProjectPreparation {
     if (record.setup && record.setup.exitCode !== 0) {
       throw new SetupFailed(record.repo, record.setup.exitCode, record.setup.tail);
     }
-    return { launch, record: { ...record, image }, origins };
+    const { services } = source.config;
+    const named = services !== undefined && Object.keys(services.use).length > 0;
+    return {
+      launch,
+      record: { ...record, image },
+      origins,
+      ...(named && source.ref ? { services: { config: services, commit: source.ref } } : {}),
+    };
   }
 
   protected shellDeps(): ShellDeps {

@@ -55,6 +55,20 @@ describe('CheckoutRepository', () => {
     }
   });
 
+  it('finds the folder of a checkout by name: under the checkouts root, as stored when absolute, null when unknown', async () => {
+    const db = await repositoryDatabase({ CHECKOUTS_ROOT: '/srv/checkouts' });
+    try {
+      const checkouts = db.app.get(CheckoutRepository);
+      await checkouts.saveCheckout('legacy', 'legacy-app');
+      await checkouts.saveCheckout('elsewhere', '/data/elsewhere');
+      expect(await checkouts.pathOf('legacy')).toBe('/srv/checkouts/legacy-app');
+      expect(await checkouts.pathOf('elsewhere')).toBe('/data/elsewhere');
+      expect(await checkouts.pathOf('unknown')).toBeNull();
+    } finally {
+      await db.close();
+    }
+  });
+
   it('stores the state with a paste: a pending paste waits for a person until it is saved', async () => {
     const db = await repositoryDatabase();
     try {
