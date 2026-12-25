@@ -369,8 +369,8 @@ describe('RunListRows', () => {
           // The old assertion (0, or 1) passed only because the old SQLite meter wrapped prepare, and TypeORM's runner caches prepared statements by text, so a statement
           // already run before the meter was not counted; with the cache bypassed on the code before the switch (4b56a035)
           // the same reads appear: the new child's plan and requirements and its
-          // parent's plan are the three reads, and a stored plan is one read more. No other run's document is read.
-          expect(update.sources.filter((source) => source.includes('"documents"'))).toHaveLength(plan ? 4 : 3);
+          // parent's plan are the three reads, each one statement whether or not a document is stored. No other run's document is read.
+          expect(update.sources.filter((source) => source.includes('"documents"'))).toHaveLength(3);
         }),
     );
 
