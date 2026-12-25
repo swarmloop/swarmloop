@@ -43,7 +43,7 @@ export async function resolveProjectImage(
   docker: DockerRunner,
   repoPath: string,
   project: string,
-  config: EnvironmentConfig,
+  config: Pick<EnvironmentConfig, 'image' | 'dockerfile' | 'context'>,
   ref = 'HEAD',
 ): Promise<string> {
   if (config.image) {

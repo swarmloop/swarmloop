@@ -9,5 +9,5 @@ COPY proxy.mjs policies.mjs door.mjs /app/
 # Any user reads them: the proxy runs as whoever owns the policy files.
 RUN chmod 0444 /app/proxy.mjs /app/policies.mjs /app/door.mjs
 USER node
-EXPOSE 3128 3129 9222
+EXPOSE 3128 3129 9222 9223
 ENTRYPOINT ["node", "/app/proxy.mjs"]

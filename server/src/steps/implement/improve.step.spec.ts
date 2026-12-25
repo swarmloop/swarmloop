@@ -13,6 +13,7 @@ import { DocumentRepository } from '../../history/documents/document.repository'
 import type { AgentRunInput } from '../../agent/run/runner';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { EnvironmentService } from '../../environment/environment.service';
+import { ServicesFailed } from '../../environment/services/failed';
 import { RequiredCheckFailed, RequiredCheckRepeated } from '../../environment/project/environments';
 import { resultAnswer } from '../../testing/result-answer';
 import { implementImproveFollowUp } from './implement.prompts';
@@ -485,6 +486,65 @@ describe('implement-improve step', () => {
     expect(input.project).toBeUndefined();
     expect(input.prompt).not.toContain('# Project environment');
     expect(input.prompt).not.toContain('swarmloop-verify');
+  });
+});
+
+describe('implement-improve step beside the services of the project', () => {
+  const services = { compose: 'compose.yaml', use: { db: {} } };
+  const network = 'swarmloop-services-PROJ-194-implement-improve-1';
+  const scope = {
+    addresses: ['10.0.0.2'],
+    launch: {
+      network,
+      hosts: ['db'],
+      env: [{ name: 'SWARMLOOP_SERVICES_URL', value: 'http://10.0.0.2:9223' }],
+      volumes: [],
+    },
+  };
+
+  function withServices(app: Awaited<ReturnType<typeof boot>>) {
+    jest.spyOn(app.get(EnvironmentService), 'prepare').mockResolvedValue({
+      launch: { image: 'test-image', cliVolume: 'test-cli', path: '/usr/bin', certFile: false, caches: [] },
+      record: { repo: 'billing-api', config: { source: '.swarmloop.json', cache: [], checks: [], services } },
+    });
+    return jest.spyOn(app.get(EnvironmentService).services!, 'withAgentServices');
+  }
+
+  it('gives the agent the services network and the one place the step holds, and ends the services with the step', async () => {
+    once.tree('PROJ-194', 'billing-api');
+    const agent = jest.fn().mockResolvedValue(result(reply));
+    const app = once.app();
+    once.use(agent);
+    let up = false;
+    withServices(app).mockImplementation(async (_input, use) => {
+      up = true;
+      try {
+        return await use(scope);
+      } finally {
+        up = false;
+      }
+    });
+    await seed(app, 'PROJ-194');
+    const done = await app.get(PipelineService).step('implement-improve', 'PROJ-194');
+    expect(done.exitCode).toBe(0);
+    const input = agent.mock.calls[0]?.[0] as AgentRunInput;
+    expect(input.project?.services).toMatchObject({ network, env: [{ name: 'SWARMLOOP_SERVICES_URL' }] });
+    expect(input.withoutPlace).toBe(true);
+    expect(up).toBe(false);
+  });
+
+  it('ends the step as failed with the log of a service that does not start', async () => {
+    once.tree('PROJ-195', 'billing-api');
+    const agent = jest.fn().mockResolvedValue(result(reply));
+    const app = once.app();
+    once.use(agent);
+    withServices(app).mockRejectedValue(new ServicesFailed('service db did not start:\nport 5432 is in use'));
+    await seed(app, 'PROJ-195');
+    const done = await app.get(PipelineService).step('implement-improve', 'PROJ-195');
+    expect(done.exitCode).toBe(1);
+    expect(done.message).toContain('service db did not start:\nport 5432 is in use');
+    expect((await app.get(RunRepository).findRun('PROJ-195'))?.status).toBe('failed');
+    expect(agent).not.toHaveBeenCalled();
   });
 });
 

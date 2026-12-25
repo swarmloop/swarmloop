@@ -8,7 +8,13 @@ import type { DocumentRepository } from '../../history/documents/document.reposi
 import type { CheckCommandEntity } from '../../history/entities';
 import type { SampleDraft } from '../../history/visits/visit';
 import type { LiveHub } from '../../live/live.hub';
-import type { CheckedRepo, CheckOutcome, CheckResult, EnvironmentInput } from '../project/types';
+import type { SandboxMount } from '../../core/files/sandbox-mount';
+import type { CheckNetworks } from '../../sandbox/containers/check-network';
+import type { ProjectLaunch } from '../../sandbox/launch/launch';
+import type { CheckedRepo, CheckOutcome, CheckResult, EnvironmentInput, PreparedEnvironment } from '../project/types';
+import { checkServicesInput } from '../services/check-input';
+import { ServicesFailed } from '../services/failed';
+import type { ProjectServices } from '../services/with-services';
 import { CheckSlots } from './check-slots';
 import { CheckCapacity } from './check-capacity';
 import type { CpuSlice } from '../../sandbox/launch/types';
@@ -16,7 +22,7 @@ import { checkCores, checkRun } from '../project/config';
 import type { CheckEntry } from '../image/manifest-types';
 import { runShell, type ShellDeps } from '../project/run-shell';
 import type { ShellInput } from '../project/shell-launch';
-import type { BrowserEntry, BrowserRunner } from './browser/check-run';
+import type { BrowserEntry, BrowserLaunch, BrowserRunner } from './browser/check-run';
 import { ArtifactTurns } from './browser/folder-turns';
 import { artifactsPath, keepArtifacts, keptFolderOf } from './browser/keep-artifacts';
 
@@ -40,6 +46,16 @@ interface CheckPoolDeps {
   shell: () => ShellDeps;
   /** Runs a browser check with the browser and the app it needs. Without it a browser check runs as any check. */
   browser?: BrowserRunner;
+  /** Starts the project's services beside a check command that has them. Without it, or without `networks`, a check runs as any check. */
+  services?: Pick<ProjectServices, 'withServices'>;
+  /** The check network a command with services joins. */
+  networks?: Pick<CheckNetworks, 'withNetwork'>;
+}
+
+/** What a command runs beside: the check network its services are on, and the launch of its services. */
+interface BesideServices {
+  network: string;
+  services: NonNullable<ProjectLaunch['services']>;
 }
 
 /** The entry of the project's config that a row runs. */
@@ -162,6 +178,38 @@ export class CheckPool {
   private async sampleRenderer(input: EnvironmentInput, commandIndex?: number): Promise<(() => void) | undefined> {
     if (commandIndex === undefined || !input.samples) return undefined;
     return this.deps.sampleRenderer?.(input.samples, commandIndex);
+  }
+
+  /**
+   * Runs `run` with the services the check's prepared environment names started on a check network of its own, inside
+   * the place the caller holds: the check and its services are one start and the services take no cores of their own.
+   * Without services it calls `run()` and opens no network. A service that does not start is a failed command with its
+   * message, as a command that exits with a code is.
+   */
+  async besideServices(
+    input: EnvironmentInput,
+    attemptId: string,
+    at: { prepared: PreparedEnvironment; mount: SandboxMount; cpuSlice?: CpuSlice | null },
+    run: (on?: BesideServices) => Promise<CheckOutcome>,
+  ): Promise<CheckOutcome> {
+    const { services, networks } = this.deps;
+    if (!at.prepared.services || !services || !networks) {
+      return run();
+    }
+    const { key, step } = input;
+    try {
+      return await networks.withNetwork(key, input.runtime, (network) =>
+        services.withServices(
+          { ...checkServicesInput({ key, step, attemptId, ...at, cpuSlice: at.cpuSlice ?? null }), network },
+          (scope) => run(scope && { network: network.name, services: scope.launch }),
+        ),
+      );
+    } catch (error) {
+      if (error instanceof ServicesFailed) {
+        return { exitCode: 1, tail: error.message };
+      }
+      throw error;
+    }
   }
 
   /**
@@ -337,11 +385,14 @@ export class CheckPool {
       name: row.name ?? row.command,
       file: checkOutputPath(shell().root, input.key, input.step, attemptId, row.commandIndex),
     };
-    const once = (launch?: Pick<ShellInput, 'network' | 'env'>) =>
+    const once = ({
+      services,
+      ...launch
+    }: Pick<ShellInput, 'network' | 'env'> & Pick<BrowserLaunch, 'services'> = {}) =>
       runOnceMore(
         shell(),
         { ...input, ...launch },
-        repo.prepared.launch,
+        services ? { ...repo.prepared.launch, services } : repo.prepared.launch,
         row.command,
         repo.mount,
         check,
@@ -362,7 +413,11 @@ export class CheckPool {
     };
     let outcome: CheckOutcome;
     try {
-      outcome = await (browser && entry ? browser(input, repo, entry, once) : once());
+      outcome = await (browser && entry
+        ? browser(input, repo, { ...entry, cpuSlice }, once)
+        : this.besideServices(input, attemptId, { prepared: repo.prepared, mount: repo.mount, cpuSlice }, (on) =>
+            once(on && { network: on.network, services: on.services }),
+          ));
     } catch (error) {
       await keep().catch(() => undefined);
       throw error;

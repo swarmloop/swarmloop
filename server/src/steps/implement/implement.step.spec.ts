@@ -407,12 +407,99 @@ describe('implement step', () => {
     expect((await app.get(RunRepository).findRun('PROJ-67'))?.agentCalls).toBe(1);
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
     expect(input.mounts.map((mount) => mount.containerPath)).toEqual(['/work/api', '/work/web']);
+    expect(input.project?.services).toBeUndefined();
+    expect(input.withoutPlace).toBe(false);
     const documents = app.get<Repository<DocumentEntity>>(getRepositoryToken(DocumentEntity));
     const notes = await documents.find({
       where: { kind: 'implementation', runId: (await app.get(RunRepository).findRun('PROJ-67'))!.id },
     });
     expect(notes[0]?.body).toContain('- api field');
     expect(notes[0]?.body).toContain('- web button');
+  });
+
+  it('runs the agent beside the services of the project, in the one place its step holds', async () => {
+    const worktree = once.tree('PROJ-684', 'billing-api');
+    const agent = jest.fn().mockResolvedValue(result(reply));
+    const app = once.app();
+    once.use(agent);
+    const services = { compose: 'compose.yaml', use: { db: {} } };
+    jest.spyOn(app.get(EnvironmentService), 'prepare').mockResolvedValue({
+      launch: { image: 'test-image', cliVolume: 'test-cli', path: '/usr/bin', certFile: false, caches: [] },
+      record: { repo: 'billing-api', config: { source: '.swarmloop.json', cache: [], checks: [], services } },
+    });
+    const network = 'swarmloop-services-PROJ-684-implement-1';
+    let up = false;
+    const started = jest
+      .spyOn(app.get(EnvironmentService).services!, 'withAgentServices')
+      .mockImplementation(async (_input, use) => {
+        up = true;
+        try {
+          return await use({
+            addresses: ['10.0.0.2'],
+            launch: {
+              network,
+              hosts: ['db'],
+              env: [{ name: 'SWARMLOOP_SERVICES_URL', value: 'http://10.0.0.2:9223' }],
+              volumes: [],
+            },
+          });
+        } finally {
+          up = false;
+        }
+      });
+    await seed(app, 'PROJ-684', 'approve');
+    const done = await app.get(PipelineService).step('implement', 'PROJ-684');
+    expect(done.exitCode).toBe(0);
+    const input = agent.mock.calls[0]?.[0] as AgentRunInput;
+    expect(input.project?.services).toMatchObject({ network, env: [{ name: 'SWARMLOOP_SERVICES_URL' }] });
+    expect(input.withoutPlace).toBe(true);
+    expect(started.mock.calls[0]?.[0]).toMatchObject({
+      key: 'PROJ-684',
+      step: 'implement',
+      services,
+      repo: { path: worktree, commit: git(worktree, ['rev-parse', 'HEAD']) },
+    });
+    expect(up).toBe(false);
+  });
+
+  it('gives the follow-up after checks that stay red the same services and the one place of the step', async () => {
+    const worktree = once.tree('PROJ-685', 'billing-api');
+    const failed = { repo: 'billing-api', command: 'npm run typecheck', tail: 'Cannot find module' };
+    let calls = 0;
+    const agent = jest.fn(async () => {
+      calls += 1;
+      writeFileSync(join(worktree, `fixed-${calls}.ts`), 'export const fixed = true;\n');
+      return result(reply);
+    });
+    const app = once.app();
+    once.use(agent);
+    const services = { compose: 'compose.yaml', use: { db: {} } };
+    jest.spyOn(app.get(EnvironmentService), 'prepare').mockResolvedValue({
+      launch: { image: 'test-image', cliVolume: 'test-cli', path: '/usr/bin', certFile: false, caches: [] },
+      record: { repo: 'billing-api', config: { source: '.swarmloop.json', cache: [], checks: [], services } },
+    });
+    jest.spyOn(app.get(EnvironmentService), 'rerun').mockResolvedValueOnce([failed]).mockResolvedValue([]);
+    const network = 'swarmloop-services-PROJ-685-implement-1';
+    jest
+      .spyOn(app.get(EnvironmentService).services!, 'withAgentServices')
+      .mockImplementation((_input, use) =>
+        use({ addresses: [], launch: { network, hosts: ['db'], env: [], volumes: [] } }),
+      );
+    await seed(app, 'PROJ-685', 'approve');
+    const seeded = (await app.get(RunRepository).findRun('PROJ-685'))!;
+    const documents = app.get(DocumentRepository);
+    await documents.putDocument(seeded, 'return', '## checks\nbilling-api: required check failed\n');
+    const issue = { id: 'checks-1', source: 'checks', title: 'typecheck', body: failed.tail, failed: [failed] };
+    await documents.putDocument(seeded, 'issues', JSON.stringify([issue]));
+    const done = await app.get(PipelineService).step('implement', 'PROJ-685');
+    expect(done.exitCode).toBe(0);
+    expect(agent).toHaveBeenCalledTimes(2);
+    const inputs = agent.mock.calls.map((call) => (call as unknown as [AgentRunInput])[0]);
+    expect(inputs[1].prompt).toContain('npm run typecheck');
+    for (const input of inputs) {
+      expect(input.project?.services).toMatchObject({ network });
+      expect(input.withoutPlace).toBe(true);
+    }
   });
 
   it('puts why it returned into the agent prompt', async () => {

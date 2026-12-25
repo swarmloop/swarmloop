@@ -2,6 +2,8 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, stat
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { SwarmloopError } from '../../core/errors/swarmloop-error';
+import { callDoorFile } from '../launch/service-names';
+import { egressEnv } from './proxy/egress-env';
 import {
   CDP_DOOR_PORT,
   EGRESS_CONTAINER,
@@ -11,7 +13,6 @@ import {
   RENDER_NETWORK,
   RENDER_PROXY_IP,
   Egress,
-  egressEnv,
   egressMode,
   isLeaseIp,
 } from './egress';
@@ -576,6 +577,40 @@ describe('Egress', () => {
     tick(26 * 60 * 60_000 - 11 * 60_000 + 1);
     await egress.lease({ hosts: [] });
     expect(readdirSync(policyDir).filter((name) => name.startsWith('cdp-'))).toEqual(['cdp-172.30.0.4.json']);
+  });
+
+  it('writes the call door of a network with its target and expiry, and release removes it', async () => {
+    const { egress, policyDir } = setup({ image: 'sha256:abc' });
+    const door = await egress.openServiceDoor({ door: '172.30.0.3', target: '198.19.0.4:41000' });
+    const file = join(policyDir, callDoorFile('172.30.0.3'));
+    expect(readdirSync(policyDir)).toEqual([callDoorFile('172.30.0.3')]);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      target: '198.19.0.4:41000',
+      expiresAt: 1_000 + 26 * 60 * 60_000,
+    });
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    door.release();
+    expect(readdirSync(policyDir)).toEqual([]);
+  });
+
+  it('keeps the browser door and the call door of one address side by side', async () => {
+    const { egress, policyDir } = setup({ image: 'sha256:abc' });
+    await egress.openCdpDoor({ door: '172.30.0.3', target: '198.19.0.4:41000' });
+    await egress.openServiceDoor({ door: '172.30.0.3', target: '198.19.0.4:42000' });
+    expect(readdirSync(policyDir).sort()).toEqual(['call-172.30.0.3.json', 'cdp-172.30.0.3.json']);
+    expect(JSON.parse(readFileSync(join(policyDir, 'cdp-172.30.0.3.json'), 'utf8')).target).toBe('198.19.0.4:41000');
+    expect(JSON.parse(readFileSync(join(policyDir, 'call-172.30.0.3.json'), 'utf8')).target).toBe('198.19.0.4:42000');
+  });
+
+  it('drops an expired call door file and keeps a live one, however old', async () => {
+    const { egress, policyDir, tick } = setup({ image: 'sha256:abc' });
+    await egress.openServiceDoor({ door: '172.30.0.3', target: 'a:1' });
+    tick(11 * 60_000);
+    await egress.openServiceDoor({ door: '172.30.0.4', target: 'a:2' });
+    expect(readdirSync(policyDir).sort()).toEqual(['call-172.30.0.3.json', 'call-172.30.0.4.json']);
+    tick(26 * 60 * 60_000 - 11 * 60_000 + 1);
+    await egress.lease({ hosts: [] });
+    expect(readdirSync(policyDir).filter((name) => name.startsWith('call-'))).toEqual(['call-172.30.0.4.json']);
   });
 
   it('drops a policy that a crashed server left behind once it has expired', async () => {

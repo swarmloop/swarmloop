@@ -4,6 +4,8 @@
 //
 // :3128  forward proxy. CONNECT host:443 (and plain http:// requests) only to the hosts of the policy.
 // :3129  model API. Requests are sent to the policy's upstream with the real key in place of the placeholder.
+// :9222  the CDP door, and :9223 the call door (door.mjs): each forwards a request at the proxy's address on a network
+//        only to the target the server wrote for that address.
 // lease ports (EGRESS_LEASE_PORTS, a first-last range)  the same proxy for the renderer: each port is one render lease,
 //        taken only on the render address (EGRESS_RENDER_ADDRESS), with the policy of the lease that holds the port. A
 //        plain http request for a font file of that lease is answered from the copy the server made beside the policy.
@@ -13,7 +15,7 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import os from 'node:os';
-import { CDP_DOOR_PORT, createDoorServer } from './door.mjs';
+import { CDP_DOOR_PORT, SERVICE_DOOR_PORT, createDoorServer } from './door.mjs';
 import { POLICY_DIR, allowed, fontOf, log, policyFor, record, resolvePolicy } from './policies.mjs';
 
 const PROXY_PORT = Number(process.env.EGRESS_PROXY_PORT ?? 3128);
@@ -367,6 +369,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   createProxyServer().listen(PROXY_PORT, '0.0.0.0', () => log('listening', { port: PROXY_PORT }));
   createApiServer().listen(API_PORT, '0.0.0.0', () => log('listening', { port: API_PORT }));
   createDoorServer().listen(CDP_DOOR_PORT, '0.0.0.0', () => log('listening', { port: CDP_DOOR_PORT }));
+  createDoorServer({ prefix: 'call-' }).listen(SERVICE_DOOR_PORT, '0.0.0.0', () =>
+    log('listening', { port: SERVICE_DOOR_PORT }),
+  );
   const lease = { renderAddress: process.env.EGRESS_RENDER_ADDRESS };
   for (const port of leasePortsFrom(process.env.EGRESS_LEASE_PORTS)) {
     createProxyServer({ lease }).listen(port, '0.0.0.0', () => log('listening', { port }));

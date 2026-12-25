@@ -65,6 +65,7 @@ import { LimitRelease } from '../steps/shared/limits/limit-release';
 import { StepKernel } from '../steps/step-kernel';
 import { StepRegistry } from '../steps/step.registry';
 import { EnvironmentService } from '../environment/environment.service';
+import { ProjectServices } from '../environment/services/with-services';
 import { DiskGuard } from './housekeeping/disk-guard';
 import { Housekeeping } from './housekeeping/housekeeping';
 import { RunFolders } from './lifecycle/run-folders';
@@ -275,6 +276,7 @@ import { MergeRequestDrafts } from '../steps/merge-request/draft';
     { provide: RunRebaseEnvironment, useExisting: EnvironmentService },
     { provide: MainImageBuild, useExisting: EnvironmentService },
     EnvironmentService,
+    ProjectServices,
     { provide: HaltedRuns, useExisting: RunStop },
     { provide: SCREEN_CAPTURE, useClass: CaptureService },
   ],

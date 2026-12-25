@@ -34,6 +34,9 @@ import { firstPass, gitRulesNoteOutputs, renderCause, renderImplementation, with
 import { ARTIFACTS } from '../contract/artifacts';
 import { designRulesOf } from '../shared/git-work/project-rules';
 import { fullPromptBuilder, receivedOf } from './visit-prompt';
+import { withStepServices } from './state/services-launch';
+import { LiveHub } from '../../live/live.hub';
+import { StartWaits } from '../shared/agent-start/start-waits';
 
 const INPUTS = {
   requirements: REQUIREMENTS_INPUT,
@@ -69,6 +72,8 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     private readonly runNames: RunNames,
     private readonly gitRules: GitRulesWriter,
     @Optional() private readonly planChat?: PlanChatStore,
+    @Optional() private readonly live?: LiveHub,
+    @Optional() private readonly startWaits?: StartWaits,
   ) {
     super(kernel, sandbox, door);
   }
@@ -124,26 +129,35 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
     const added = await ctx.reread(ARTIFACTS.addedRepos);
     const files = await plannedFiles(this.documents, key);
     const place = { run: ctx.opened.run, key, step: this.name, mounts, runtime, samples: ctx.samples, files };
-    const { prompt, project, allowHosts, manifestHosts, executionRules } = await agentWorkplace(
-      this.environments,
-      place,
-      withAddedRepos(continued?.chatId ? followUp : full, added),
-    );
+    const { prompt, project, allowHosts, manifestHosts, executionRules, services, servicesWorktree } =
+      await agentWorkplace(this.environments, place, withAddedRepos(continued?.chatId ? followUp : full, added));
     const exchange = new StarterExchange(this.planChat, this.clock);
     const facts = await this.exchangeFacts(ctx.opened.run);
-    const agentResult = await ctx.launch({
-      prompt,
-      mounts,
-      allowHosts,
-      manifestHosts,
-      project,
-      projectFor: projectFor(this.environments, place),
-      briefFor: (other) => withEnvironment(withAddedRepos(fullFor(other), added), executionRules),
-      result: ask.definition,
-      briefing: { continued: continued !== null },
-      check: (value) => exchange.check(ctx.opened.run, value as ImplementationImproveResult, facts, this.name),
-      freshPrompt: continued?.chatId ? withEnvironment(withAddedRepos(full, added), executionRules) : undefined,
-    });
+    const beside = {
+      services: this.environments.services,
+      sandbox: this.sandbox,
+      live: this.live,
+      startWaits: this.startWaits,
+    };
+    const agentResult = await withStepServices(
+      beside,
+      ctx,
+      { step: this.name, runtime, workplace: { services, servicesWorktree, heads } },
+      (inner) =>
+        inner.launch({
+          prompt,
+          mounts,
+          allowHosts,
+          manifestHosts,
+          project,
+          projectFor: projectFor(this.environments, place),
+          briefFor: (other) => withEnvironment(withAddedRepos(fullFor(other), added), executionRules),
+          result: ask.definition,
+          briefing: { continued: continued !== null },
+          check: (value) => exchange.check(ctx.opened.run, value as ImplementationImproveResult, facts, this.name),
+          freshPrompt: continued?.chatId ? withEnvironment(withAddedRepos(full, added), executionRules) : undefined,
+        }),
+    );
     await assertUncommitted(mounts, branch, heads);
     await takeAnswer(this.planChat, key, answer);
     const value = agentResult.resultValue as ImplementationImproveResult;

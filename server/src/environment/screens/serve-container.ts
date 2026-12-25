@@ -3,6 +3,7 @@ import { runLogPath } from '../../core/output/run-logs';
 import { delay } from '../../core/runtime/delay';
 import { dockerFailure, type CheckNetwork } from '../../sandbox/containers/check-network';
 import { agentStateDir, sandboxUserId } from '../../sandbox/launch/launch';
+import { serviceContainer } from '../../sandbox/launch/service-names';
 import { steadyServeEnv } from '../../sandbox/render/steady-page';
 import { prepareRunTmp, runTmpDir } from '../../sandbox/mounts/run-tmp';
 import type { SandboxService } from '../../sandbox/sandbox.service';
@@ -33,6 +34,8 @@ export interface ServeDeps extends ServeBuildDeps {
   sandbox: Pick<SandboxService, 'spawn' | 'run' | 'kill' | 'assertReady' | 'stats'>;
   /** Waits between two asks; the clock's own time decides when to stop. */
   pause?: (ms: number) => Promise<void>;
+  /** The names of the project's services running beside the app: `screens.url` may name one, which then answers instead of the serve container. */
+  services?: readonly string[];
 }
 
 /** The app, served on the check network. */
@@ -57,6 +60,12 @@ function baseOn(url: string, address: string): string {
 
 function lines(text: string): string[] {
   return text === '' ? [] : text.replace(/\n$/, '').split('\n');
+}
+
+/** The container whose address answers for `screens.url`: the service its host names, else the serve container. */
+function answeringContainer(deps: ServeDeps, network: CheckNetwork, serveContainer: string): string {
+  const host = new URL(deps.screens.url).hostname;
+  return deps.services?.includes(host) ? serviceContainer(network.name, host) : serveContainer;
 }
 
 /** What a docker command that failed says: its exit code, when it has one, and its message. */
@@ -146,7 +155,8 @@ export async function serveOn<T>(
     return { exitCode: done.exitCode, tail: log.tailOf(done.lines) };
   };
   try {
-    const ready = await untilAnswering({ ...deps, name, network, exited: () => exited, log });
+    const answers = answeringContainer(deps, network, name);
+    const ready = await untilAnswering({ ...deps, name, answers, network, exited: () => exited, log });
     if (!ready.ok) {
       if (start.error) {
         throw await dockerFailure(dockerAnswers, `docker run ${deps.launch.image}`, start.error);
@@ -176,13 +186,16 @@ export async function serveOn<T>(
 }
 
 interface Waiting extends ServeDeps {
+  /** The serve container, which asks. */
   name: string;
+  /** The container whose address it asks for. */
+  answers: string;
   network: CheckNetwork;
   exited: () => number | null;
   log: ServeLog;
 }
 
-/** Asks the app once from inside the container, on the container's own address: null when it answered, else why not. */
+/** Asks the app once from inside the serve container, on the address of what answers: null when it answered, else why not. */
 async function asked(w: Waiting, address: string): Promise<string | null> {
   const url = baseOn(w.screens.url, address);
   try {
@@ -194,7 +207,7 @@ async function asked(w: Waiting, address: string): Promise<string | null> {
   }
 }
 
-/** Asks the app on the container's address until it answers, the serve command exits, or the wait is over. */
+/** Asks the app on the address of what answers until it answers, the serve command exits, or the wait is over. */
 async function untilAnswering(w: Waiting): Promise<{ ok: true; address: string } | { ok: false; log: string }> {
   const pause = w.pause ?? delay;
   const deadline = w.clock.now() + READY_WAIT_MS;
@@ -202,7 +215,7 @@ async function untilAnswering(w: Waiting): Promise<{ ok: true; address: string }
   let last = 'the container had no address yet';
   for (;;) {
     tried += 1;
-    const address = await w.network.addressOf(w.name).catch(() => null);
+    const address = await w.network.addressOf(w.answers).catch(() => null);
     const failure = address === null ? null : await asked(w, address);
     if (address !== null && failure === null) {
       return { ok: true, address };
