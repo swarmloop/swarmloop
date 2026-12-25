@@ -25,6 +25,7 @@ import {
   spend,
 } from '../overview.spec-helpers';
 import { BacklogFacts } from './backlog-facts';
+import { milestoneCostsOf } from './fact-changes';
 
 type App = Awaited<ReturnType<typeof seededBoot>>;
 
@@ -157,7 +158,9 @@ describe('BacklogFacts.apply', () => {
         const held = await stub.facts.apply([run('a-part', 'spentUsd', 'activeMs')], []);
 
         expect(held.runs.find(({ key }) => key === 'a-part')?.spentUsd).toBe(1.75);
-        expect(held).toEqual({ ...before, runs: held.runs, costs: held.costs });
+        expect(held).toEqual({ ...before, runs: held.runs, costs: held.costs, totals: held.totals });
+        // The kept costs are worked out from the totals rows it holds.
+        expect(milestoneCostsOf(held.totals, held.milestones)).toEqual(held.costs);
       }));
   });
 

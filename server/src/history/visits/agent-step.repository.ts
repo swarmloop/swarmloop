@@ -51,9 +51,10 @@ export class AgentStepRepository {
     );
   }
 
-  /** How many launches `step` of the run `key` has had. */
-  async launches(key: string, step: string): Promise<number> {
-    return (await this.rows.findOneBy({ ownerKey: key, step }))?.launches ?? 0;
+  /** How many launches each step of the run `key` has had, in one statement; a step with no row is absent. */
+  async launchesOf(key: string): Promise<Map<string, number>> {
+    const found = await this.rows.find({ where: { ownerKey: key }, select: { step: true, launches: true } });
+    return new Map(found.map(({ step, launches }) => [step, launches]));
   }
 
   /** The session of a chat and session home, or null when none is stored. */

@@ -80,10 +80,11 @@ export class OverviewFigures {
     return run ? run.returns + run.subtasksReturns : 0;
   }
 
-  /** What the blocks' costs are read for: this range and its task rows. */
+  /** What the blocks' costs are read for: this range, its task rows and runs, and its quarter rows when they are by day. */
   get costRange(): CostRange {
-    const { since, to, tzOffset } = this.query;
-    return { since, to, tzOffset, tasks: this.reading.tasks };
+    const { range, since, to, tzOffset } = this.query;
+    const { tasks, runs, quarters } = this.reading;
+    return { since, to, tzOffset, tasks, runs, ...(range === 'day' ? {} : { quarters }) };
   }
 
   /** The scopes of the answer: the milestones' blocks from the sums, the one estimate from the facts. */

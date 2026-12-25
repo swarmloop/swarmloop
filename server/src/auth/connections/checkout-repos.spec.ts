@@ -2,7 +2,10 @@ import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { AppConfig } from '../../config/env/env';
-import type { CheckoutRepository } from '../../history/accounts/checkout.repository';
+import { DataSource } from 'typeorm';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
+import { CheckoutRepository } from '../../history/accounts/checkout.repository';
+import { repositoryDatabase } from '../../history/repository.spec-helpers';
 import { git } from '../../testing/git-fixture';
 import { CheckoutRepos } from './checkout-repos';
 
@@ -41,7 +44,10 @@ describe('CheckoutRepos', () => {
         },
       } as unknown as AppConfig,
       clock,
-      { originOf: async (name: string) => stored.get(name) ?? null } as unknown as CheckoutRepository,
+      {
+        originsOf: async (names: string[]) =>
+          new Map(names.flatMap((name) => (stored.has(name) ? [[name, stored.get(name)]] : []))),
+      } as unknown as CheckoutRepository,
     );
   const repos = (env: Record<string, unknown> = {}) => reader(env).list();
 
@@ -64,6 +70,32 @@ describe('CheckoutRepos', () => {
     expect(await reading.list()).toHaveLength(1);
     now = 60_000;
     expect(await reading.list()).toHaveLength(2);
+  });
+
+  it('reads the origins of all checkouts in one statement', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const repository = db.app.get(CheckoutRepository);
+      const origins = ['site', 'api', 'tool'];
+      for (const name of origins) {
+        checkout(name);
+        await repository.saveCheckout(name, '', `https://github.com/acme/${name}.git`);
+      }
+      const reading = new CheckoutRepos(
+        {
+          env: { SWARMLOOP_ROOT: base, CHECKOUTS_ROOT: join(base, 'checkouts'), SWARMLOOP_REPOS: [] },
+        } as unknown as AppConfig,
+        clock,
+        repository,
+      );
+
+      const read = await meterDatabase(db.app.get(DataSource)).measure(() => reading.list());
+
+      expect(read.result.map(({ name }) => name).sort()).toEqual([...origins].sort());
+      expect(read.sources.filter((source) => source.includes('"checkouts"'))).toHaveLength(1);
+    } finally {
+      await db.close();
+    }
   });
 
   it('is narrowed by SWARMLOOP_REPOS', async () => {

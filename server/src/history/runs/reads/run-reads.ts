@@ -1,5 +1,6 @@
 import { In } from 'typeorm';
 import type { DataSource, FindOptionsWhere, Repository } from 'typeorm';
+import type { RunBacklog } from '../../../contract/backlog/backlog';
 import type { RunEntity } from '../../entities';
 import { mergedRunSql } from '../../run-state';
 import { rows } from '../../database/raw-query';
@@ -8,7 +9,7 @@ import type { SubtaskLine } from '../subtasks/line';
 import { subtaskFingerprint } from '../subtasks/fingerprint';
 import type { SubtaskOrders } from '../subtasks/subtask-orders';
 import { listDoneEpicsWithOpenSubtasks } from '../subtasks/open-epics';
-import { listedRuns, type ListedRun } from './listed-runs';
+import { listedRuns, type ListedRun, type RunRow } from './listed-runs';
 import { listByKeys, listRuns, taskStateRows, type TaskStateChipRow } from './run-lists';
 
 /** The reads of the run rows: what `RunRepository` extends, so that its writes stay in its own file. */
@@ -25,6 +26,32 @@ export class RunReads {
 
   async findById(id: number): Promise<RunEntity | null> {
     return this.runs.findOne({ where: { id } });
+  }
+
+  /**
+   * Where the run comes from: its backlog, the number of its milestone and its task, read in one statement by the ids
+   * the row holds. Nothing is read for a run with no backlog, and none is given for a backlog that is gone.
+   */
+  async labelOf(
+    run: Pick<RunRow, 'backlogId' | 'milestoneId' | 'taskId' | 'fixesMain'>,
+  ): Promise<RunBacklog | undefined> {
+    if (run.backlogId === null) {
+      return undefined;
+    }
+    const [found] = await rows<{ name: string; milestone: number | null }>(
+      this.dataSource,
+      `SELECT backlog.name AS name, milestone.number AS milestone FROM backlogs backlog
+       LEFT JOIN backlog_milestones milestone ON milestone.id = :milestoneId WHERE backlog.id = :backlogId`,
+      { backlogId: run.backlogId, milestoneId: run.milestoneId },
+    );
+    return found === undefined
+      ? undefined
+      : {
+          name: found.name,
+          milestone: found.milestone,
+          task: run.taskId as string,
+          ...(run.fixesMain === null ? {} : { fixesMain: run.fixesMain }),
+        };
   }
 
   /** The subtask lines of each of the epics, read in one statement, in the task order of each epic's `subtasks` document. */

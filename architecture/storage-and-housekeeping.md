@@ -30,7 +30,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   An operation (`core/runtime/operation.ts`, one async context) is one of six kinds: a request, a live answer, a background pass, a change of a run's status, the end of a visit and a step.
   An operation started inside another counts every statement to itself and to every open operation around it, and an operation that has ended counts nothing more, also in a timer it left behind.
   A request starts in `RequestOperation` (`api/request/operation.ts`), which `ApiModule.configure` applies to every route and which names the operation `<METHOD> <route pattern>` once routing has resolved.
-  A live answer starts in `LiveWatches.send`, named `live <watch name>`, and a socket message of the gateway starts one named `live watch`, `live overview` or `live stats`.
+  A live answer starts in `LiveWatches.send`, named `live <watch name>`, and a socket message of the gateway starts one named `live watch`, `live overview` or `live stats`, and a socket's first reads (`handleConnection`) run in one named `live connect`.
   A pass owner registers `{ name, run }` in the pass register (`core/runtime/pass-register.ts`) in its constructor: `backlog pass`, `reconciler pass`, `housekeeping prune`, `housekeeping free runs` and `readiness rebuild`.
   Its timer runs the pass through the register, which keeps the pass inside a pass operation until the work it started has ended, and the register lists the passes by name.
   A step starts in `runInStepScope`, named `step <step name>`, and lasts until its events are written.

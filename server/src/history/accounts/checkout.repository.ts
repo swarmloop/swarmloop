@@ -1,6 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { LiveHub } from '../../live/live.hub';
 import { CheckoutEntity, PasteEntity } from '../entities';
 import { RunOpenItems } from '../runs/run-open-items';
@@ -35,6 +35,15 @@ export class CheckoutRepository {
   /** The stored origin url of a checkout: null with no row or none stored yet, '' for a checkout with no origin remote. */
   async originOf(name: string): Promise<string | null> {
     return (await this.checkouts.findOne({ where: { name } }))?.origin ?? null;
+  }
+
+  /** The stored origin of each of `names` in one read; a name with no row has no entry, and no names send nothing. */
+  async originsOf(names: string[]): Promise<Map<string, string | null>> {
+    if (names.length === 0) {
+      return new Map();
+    }
+    const found = await this.checkouts.find({ where: { name: In(names) }, select: { name: true, origin: true } });
+    return new Map(found.map((checkout) => [checkout.name, checkout.origin]));
   }
 
   async listPastes(runKey: string): Promise<PasteEntity[]> {

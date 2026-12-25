@@ -147,8 +147,11 @@ describe('DocumentRepository', () => {
       await documents.putDocument(second, 'error', 'second error');
       await documents.putDocument(other, 'subtasks', 'not asked run');
 
-      const found = await documents.latestDocuments([first.id, second.id], ['subtasks', 'error']);
+      const meter = meterDatabase(db.app.get(DataSource));
+      const read = await meter.measure(() => documents.latestDocuments([first.id, second.id], ['subtasks', 'error']));
+      const found = read.result;
 
+      expect(documentReads(read.sources)).toHaveLength(1);
       expect(found.map(({ runId, kind, body }) => [runId, kind, body])).toEqual([
         [first.id, 'subtasks', 'new plan'],
         [first.id, 'error', 'first error'],
@@ -157,7 +160,8 @@ describe('DocumentRepository', () => {
       // More runs than the 999 variables an older SQLite takes in one statement.
       const many = [first.id, ...Array.from({ length: 1500 }, (_, n) => 10_000 + n)];
       expect((await documents.latestDocuments(many, ['subtasks'])).map(({ body }) => body)).toEqual(['new plan']);
-      expect(await documents.latestDocuments([], ['subtasks'])).toEqual([]);
+      const none = await meter.measure(() => documents.latestDocuments([], ['subtasks']));
+      expect([none.result, documentReads(none.sources)]).toEqual([[], []]);
       expect(await documents.latestDocuments([other.id], ['error'])).toEqual([]);
     } finally {
       await db.close();

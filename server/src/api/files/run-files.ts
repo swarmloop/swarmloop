@@ -43,8 +43,8 @@ export class RunFiles {
     private readonly attachments: AttachmentStore,
   ) {}
 
-  async view(key: string): Promise<RunFilesView> {
-    await requireListedRun(this.runs, key);
+  /** The files of a run that is known to exist: a page that has read the run asks for them without reading it again. */
+  async filesOf(key: string): Promise<RunFilesView> {
     const refs = await this.attachmentRefs(key);
     const attached = withFilePaths(key, refs);
     const attachedPictures = await Promise.all(
@@ -59,6 +59,12 @@ export class RunFiles {
       checkFiles,
       reports: reportsOf(key, checkFiles),
     };
+  }
+
+  /** The files of the run `key`, or a refusal when the run is not listed. */
+  async view(key: string): Promise<RunFilesView> {
+    await requireListedRun(this.runs, key);
+    return this.filesOf(key);
   }
 
   private async attachmentRefs(key: string): Promise<AttachmentRef[]> {

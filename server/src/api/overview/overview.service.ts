@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import type { OverviewRange, OverviewView, RunsView } from '../../contract/api';
 import { Clock } from '../../core/clock';
 import { FigureReads, type RunFiguresRow } from '../../history/kept-figures/figure-reads';
-import { milestoneScope } from '../../history/kept-figures/figure-writes';
 import { localDay } from '../done-lately/local-day';
 import { rangeStart } from '../stats/stats';
 import { AllTimeFactsService } from './all-time-facts';
@@ -76,20 +75,21 @@ export class OverviewService {
 
   /**
    * The figures of the backlogs' scopes and milestone blocks, for the backlogs with these ids or every one: the held
-   * runs' own rows and the milestones' kept totals, and no quarter row, because nothing there is cut by the day.
+   * runs' own rows and the milestones' kept totals that the facts hold, and no quarter row, because nothing there is cut by the day.
    */
-  async backlogFiguresOf(
-    facts: Pick<HeldBacklogFacts, 'tasks' | 'milestones' | 'runs'>,
+  backlogFiguresOf(
+    facts: Pick<HeldBacklogFacts, 'tasks' | 'milestones' | 'runs' | 'totals'>,
     backlogIds?: readonly number[],
-  ): Promise<OverviewFigures> {
-    const milestoneIds = facts.milestones.map(({ id }) => id);
-    const totals = await this.reads.totals(milestoneIds.map(milestoneScope));
+  ): OverviewFigures {
     const reading = {
       first: { firstRunAt: null, plannerAt: null },
       quarters: [],
       runs: runsInRange(facts.runs, null, backlogIds),
       tasks: facts.tasks,
-      milestoneKinds: kindsOfTotals(totals, milestoneIds),
+      milestoneKinds: kindsOfTotals(
+        facts.totals,
+        facts.milestones.map(({ id }) => id),
+      ),
     };
     return OverviewFigures.of(reading, { range: 'all', tzOffset: 0 }, this.clock.now());
   }

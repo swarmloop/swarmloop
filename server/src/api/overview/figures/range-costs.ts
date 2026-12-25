@@ -1,26 +1,30 @@
 import type { MilestoneStatus } from '../../../contract/backlog/backlog';
-import type { FigureReads } from '../../../history/kept-figures/figure-reads';
+import type { FigureReads, QuarterRow, RunFiguresRow } from '../../../history/kept-figures/figure-reads';
 import { PLANNER_STEP } from '../../../history/kept-figures/figure-writes';
 import { inMilestone, type StatsTaskRow } from '../../../history/stats/milestone-tasks';
 import { milestoneCost, type MilestoneCost } from '../../../pipeline/backlog/milestone-cost';
 import { localDay } from '../../done-lately/local-day';
 
-/** What a milestone's cost is read for: the range's start (null for all time), the last local day, the viewer's offset and the task rows. */
+/**
+ * What a milestone's cost is read for: the range's start (null for all time), the last local day, the viewer's offset,
+ * the task rows and the range's runs, as the figures hold them. A range the figures read by day also brings its quarter
+ * rows, so they are not read again; a range read by hour leaves them out.
+ */
 export interface CostRange {
   since: string | null;
   to: string;
   tzOffset: number;
   tasks: StatsTaskRow[];
+  runs: readonly RunFiguresRow[];
+  quarters?: readonly QuarterRow[];
 }
-
-type RunRows = Awaited<ReturnType<FigureReads['runRows']>>;
 
 /**
  * The tasks' spend of each milestone over the range, from the runs' own kept figures: a run created or done in the
  * range counts its own spend, and a top-level run done in the range its subtasks' too, so a subtask of such a run is not
  * counted twice. A subtask goes to the milestone of its top-level run.
  */
-function taskSpendOf(runs: RunRows, since: string, tasks: StatsTaskRow[]): Map<number, number> {
+function taskSpendOf(runs: readonly RunFiguresRow[], since: string, tasks: StatsTaskRow[]): Map<number, number> {
   const taskById = new Map(tasks.filter(inMilestone).map((task) => [task.id, task]));
   const spend = new Map<number, number>();
   const add = (milestoneId: number, usd: number): void =>
@@ -42,15 +46,12 @@ function taskSpendOf(runs: RunRows, since: string, tasks: StatsTaskRow[]): Map<n
  */
 export async function costsInRange(
   reads: FigureReads,
-  { since, to, tzOffset, tasks }: CostRange,
+  { since, to, tzOffset, tasks, runs, quarters: held }: CostRange,
   milestones: readonly { id: number; status: MilestoneStatus }[],
   kept: ReadonlyMap<number, MilestoneCost>,
 ): Promise<ReadonlyMap<number, MilestoneCost>> {
   if (since === null) return kept;
-  const [runs, quarters] = await Promise.all([
-    reads.runRows(since),
-    reads.quarters({ from: localDay(since, tzOffset), to, tzOffset, unit: 'day' }),
-  ]);
+  const quarters = held ?? (await reads.quarters({ from: localDay(since, tzOffset), to, tzOffset, unit: 'day' }));
   const taskSpend = taskSpendOf(runs, since, tasks);
   const planned = new Map<number, number>();
   for (const { step, milestoneId, usd } of quarters) {

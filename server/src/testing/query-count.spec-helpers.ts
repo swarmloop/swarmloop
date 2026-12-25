@@ -68,3 +68,18 @@ export async function reportOf<T>(
     stop();
   }
 }
+
+/**
+ * Resolves with the report of the first operation named `name` that ends, and then stops listening. A request ends on
+ * its response's close, which can come after the client has its answer, so a spec calls this before it sends the request
+ * and awaits it inside the `fn` of `countQueries`.
+ */
+export function operationEnded(name: string): Promise<OperationReport> {
+  return new Promise((resolve) => {
+    const stop = onOperationEnd((report) => {
+      if (report.name !== name) return;
+      stop();
+      resolve(report);
+    });
+  });
+}

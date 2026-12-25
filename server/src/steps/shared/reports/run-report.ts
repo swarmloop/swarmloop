@@ -5,11 +5,12 @@ import { Clock } from '../../../core/clock';
 import { CheckCommandRepository } from '../../../history/commands/check-command.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
+import { latest } from '../../../history/documents/latest-document';
 import { FlowRepository } from '../../../history/documents/flow.repository';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { VisitRepository } from '../../../history/visits/visit.repository';
 import { ARTIFACTS } from '../../contract/artifacts';
-import { pageVerdict, readReportFacts, type ReportFactsDeps, type RoundReview } from './report-facts';
+import { pageVerdict, readReportFacts, type HeldRun, type ReportFactsDeps, type RoundReview } from './report-facts';
 import { renderRunReport } from './report-text';
 import { readStored } from './report-stored';
 
@@ -41,9 +42,10 @@ export class RunReport {
     return renderRunReport(await readReportFacts(this.deps(), run, round), parts);
   }
 
-  /** The latest stored parts of the run. Null when it has none, or they are of the old shape. */
-  private async storedParts(run: RunEntity): Promise<ReviewReportResult | null> {
-    const body = await this.documents.latestBody(run.key, ARTIFACTS.reviewReportResult.kind);
+  /** The latest stored parts of the run, from its documents when the caller has them. Null when it has none, or they are of the old shape. */
+  private async storedParts(run: RunEntity, held?: HeldRun): Promise<ReviewReportResult | null> {
+    const kind = ARTIFACTS.reviewReportResult.kind;
+    const body = held ? latest(held.documents, kind) : await this.documents.latestBody(run.key, kind);
     const parts = body ? readStored(() => ARTIFACTS.reviewReportResult.parse(body)) : null;
     return parts && !isLegacyReport(parts) ? parts : null;
   }
@@ -54,11 +56,14 @@ export class RunReport {
     return parts ? this.renderParts(run, parts) : null;
   }
 
-  /** The same report for the run page: headed `Merged` or `Closed without a merge` once the run's outcome says so. */
-  async renderForPage(run: RunEntity): Promise<string | null> {
-    const parts = await this.storedParts(run);
+  /**
+   * The same report for the run page: headed `Merged` or `Closed without a merge` once the run's outcome says so. The
+   * page gives the run's documents and visits it has read, and they are not read again.
+   */
+  async renderForPage(run: RunEntity, held?: HeldRun): Promise<string | null> {
+    const parts = await this.storedParts(run, held);
     if (!parts) return null;
-    const facts = await readReportFacts(this.deps(), run, []);
+    const facts = await readReportFacts(this.deps(), run, [], held);
     return renderRunReport({ ...facts, verdict: pageVerdict(run, facts.verdict) }, parts);
   }
 }

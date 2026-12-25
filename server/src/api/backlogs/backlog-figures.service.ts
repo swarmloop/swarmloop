@@ -54,12 +54,8 @@ export class BacklogFiguresService {
    * The figures of the backlogs of `facts`, from its run rows and the run list `runs`; `backlogIds` names the backlogs
    * of `facts` to read, every one when it is left out.
    */
-  private async figuresOf(
-    facts: HeldBacklogFacts,
-    runs: RunsView,
-    backlogIds?: readonly number[],
-  ): Promise<BacklogFiguresView> {
-    const kept = await this.overview.backlogFiguresOf(facts, backlogIds);
+  private figuresOf(facts: HeldBacklogFacts, runs: RunsView, backlogIds?: readonly number[]): BacklogFiguresView {
+    const kept = this.overview.backlogFiguresOf(facts, backlogIds);
     const now = this.clock.now();
     const scopes = kept.scopesOf(runs, facts, now, facts.costs);
     const milestones = kept.milestonesOf(runs, facts);
@@ -104,7 +100,7 @@ export class BacklogFiguresService {
     const wanted = records.filter(({ name, id }) => named.has(id as number) || !heldNames.has(name));
     const ids = wanted.map(({ id }) => id as number);
     const { view: runs } = await this.rows.read();
-    const read = await this.figuresOf(scopedTo(facts, wanted), runs, ids);
+    const read = this.figuresOf(scopedTo(facts, wanted), runs, ids);
     const readByName = new Map(read.backlogs.map((figures) => [figures.backlog, figures]));
     const heldByName = new Map(held.backlogs.map((figures) => [figures.backlog, figures]));
     const backlogs = records.flatMap(({ name }) => readByName.get(name) ?? heldByName.get(name) ?? []);

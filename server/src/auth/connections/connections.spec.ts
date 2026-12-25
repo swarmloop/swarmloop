@@ -11,6 +11,7 @@ import { CodeHostRegistry } from '../../integrations/code-host/code-host.registr
 import { RemoteRepositories } from '../../steps/prepare/remote-repositories.service';
 import { FAKE_MODEL_KEY } from '../../testing/env.spec-helpers';
 import { git } from '../../testing/git-fixture';
+import { countQueries, operationEnded } from '../../testing/query-count.spec-helpers';
 import { createTestApp, type TestApp } from '../../testing/test-app';
 import { redirectOf } from '../sessions/login-problem.spec-helpers';
 import { GithubAppService } from '../../integrations/code-host/github/app.service';
@@ -183,14 +184,10 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
     expect((await github(await signIn('bob')))?.repositories).toHaveLength(150);
   });
 
-  it('names the checkouts that neither the installation nor the server token reaches, and says nothing when all are reached', async () => {
+  /** Restarts the app on a checkouts folder that holds one git checkout, with its stored origin, for each name. */
+  async function appWithCheckouts(projects: Record<string, string>): Promise<string> {
     await app.close();
     const checkouts = mkdtempSync(join(tmpdir(), 'swarmloop-connections-checkouts-'));
-    const checkout = async (name: string, project: string) => {
-      mkdirSync(join(checkouts, name), { recursive: true });
-      git(join(checkouts, name), ['init', '-q']);
-      await app.app.get(CheckoutRepository).saveCheckout(name, '', `${fake.url}/${project}.git`);
-    };
     app = await createTestApp({
       env: {
         GITHUB_BASE_URL: fake.url,
@@ -200,10 +197,17 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
         CHECKOUTS_ROOT: checkouts,
       },
     });
+    for (const [name, project] of Object.entries(projects)) {
+      mkdirSync(join(checkouts, name), { recursive: true });
+      git(join(checkouts, name), ['init', '-q']);
+      await app.app.get(CheckoutRepository).saveCheckout(name, '', `${fake.url}/${project}.git`);
+    }
+    return checkouts;
+  }
+
+  it('names the checkouts that neither the installation nor the server token reaches, and says nothing when all are reached', async () => {
+    const checkouts = await appWithCheckouts({ a: 'acme/site', b: 'Zed/api', c: 'alice/site' });
     try {
-      await checkout('a', 'acme/site');
-      await checkout('b', 'Zed/api');
-      await checkout('c', 'alice/site');
       fake.hidden.add('env-token:Zed/api');
       await makeApp();
       const alice = await signIn('alice');
@@ -212,6 +216,30 @@ describe('connect GitHub: the app from a manifest, and the tokens of each person
       fake.hidden.clear();
       app.clock.advance(60_000);
       expect((await github(alice))?.unreachable).toEqual([]);
+    } finally {
+      rmSync(checkouts, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the origins of all checkouts in one statement, inside the read budget of GET /connections', async () => {
+    const checkouts = await appWithCheckouts({ a: 'acme/site', b: 'Zed/api', c: 'alice/site' });
+    try {
+      fake.hidden.add('env-token:Zed/api');
+      fake.hidden.add('env-token:acme/site');
+      await makeApp();
+      const alice = await signIn('alice');
+      await github(alice);
+      // The origins are reused for 30 s, so the counted request comes after they have run out.
+      app.clock.advance(60_000);
+      const ended = operationEnded('GET /connections');
+      const counted = await countQueries(app.app, async () => {
+        const shown = await github(alice);
+        return { shown, report: await ended };
+      });
+      expect(counted.result.report.statements.length).toBeLessThanOrEqual(8);
+      expect(counted.findings).toEqual([]);
+      expect(counted.sources.filter((sql) => sql.includes('"checkouts"'))).toHaveLength(1);
+      expect(counted.result.shown?.unreachable).toEqual(['acme/site', 'Zed/api']);
     } finally {
       rmSync(checkouts, { recursive: true, force: true });
     }

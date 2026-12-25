@@ -49,7 +49,7 @@ describe('StateImport', () => {
   it('sets the launch count to the lines of the file', async () => {
     const file = launches('run-1', 'implement', 3);
     expect(await upgrade.run([file])).toEqual([file]);
-    expect(await steps.launches('run-1', 'implement')).toBe(3);
+    expect((await steps.launchesOf('run-1')).get('implement') ?? 0).toBe(3);
   });
 
   it('reads a planner chat, which has no run row', async () => {
@@ -89,6 +89,6 @@ describe('StateImport', () => {
     await steps.saveSession('run-1', 'plan', { ...SESSION, chatId: 'chat-2' });
     expect(await upgrade.run(files)).toEqual(files);
     expect((await steps.session('run-1', 'plan'))?.chatId).toBe('chat-2');
-    expect(await steps.launches('run-1', 'plan')).toBe(2);
+    expect((await steps.launchesOf('run-1')).get('plan') ?? 0).toBe(2);
   });
 });

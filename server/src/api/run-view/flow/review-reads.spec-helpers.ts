@@ -22,7 +22,7 @@ export class StoredReviews implements FlowReads {
     return this.held.get(`${step}/${attempt}`) ?? {};
   }
 
-  readonly events: FlowReads['events'] & Pick<StepEventLog, 'agentText'> = {
+  readonly events: FlowReads['events'] & Pick<StepEventLog, 'agentText' | 'agentTextsOf'> = {
     launchState: async (_run, step, attempt) => {
       const stored = this.of(step, attempt);
       return stored.ended ? 'ended' : stored.launched ? 'launched' : 'none';
@@ -37,6 +37,12 @@ export class StoredReviews implements FlowReads {
         ),
       ),
     agentText: async (_run, step, attempt) => this.of(step, attempt).said ?? [],
+    agentTextsOf: async (_run, step, attempts) =>
+      new Map(
+        attempts.flatMap((attempt) =>
+          (this.of(step, attempt).said ?? []).length > 0 ? [[attempt, this.of(step, attempt).said ?? []]] : [],
+        ),
+      ),
   };
 
   readonly calls: FlowReads['calls'] = {
