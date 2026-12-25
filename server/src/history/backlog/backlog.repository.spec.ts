@@ -700,9 +700,12 @@ describe('BacklogRepository', () => {
       withBacklogs(async (backlogs, db) => {
         const { shop, blog } = await twoBacklogs(backlogs, db);
         const meter = meterDatabase(db.app.get(DataSource));
+        const open = [...(await backlogs.milestonesIn('all')).values()].flatMap((list) =>
+          list.map((one) => one.id as number),
+        );
 
-        const all = await meter.measure(() => backlogs.passTasks('all'));
-        const some = await meter.measure(() => backlogs.passTasks([blog]));
+        const all = await meter.measure(() => backlogs.passTasks('all', open));
+        const some = await meter.measure(() => backlogs.passTasks([blog], open));
 
         expect(all.statements).toBe(2);
         expect(all.result.tasks).toEqual([...(await backlogs.tasks(shop)), ...(await backlogs.tasks(blog))]);
@@ -715,7 +718,7 @@ describe('BacklogRepository', () => {
           depends: ['blog-a', 'shop-a'],
         });
         expect(some.result.tasks).toEqual(await backlogs.tasks(blog));
-        expect(await backlogs.passTasks([])).toEqual({ tasks: [], rows: [] });
+        expect(await backlogs.passTasks([], open)).toEqual({ tasks: [], rows: [] });
         expect(some.sources).not.toEqual(all.sources);
       }));
 

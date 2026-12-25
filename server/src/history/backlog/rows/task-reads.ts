@@ -153,19 +153,16 @@ export function inScope(scope: PassScope): FindOptionsWhere<RunEntity>['backlogI
 
 /**
  * The tasks a pass needs, as a `where` of the run rows: those not merged or skipped, and the merged and skipped ones of
- * a milestone that is not accepted or of no milestone, which the pass counts for the requirements and the milestone's
- * work. A task of an accepted milestone is closed for good, so the history of a backlog is no part of the read.
+ * a milestone that is not accepted (`openMilestones` names them, from the scope, so that arm goes by the milestone index) or of no
+ * milestone, which the pass counts for the requirements and the milestone's work. A task of an accepted milestone is
+ * closed for good, so the history of a backlog is no part of the read.
  */
-function openTasks(scope: PassScope): FindOptionsWhere<RunEntity>[] {
+function openTasks(scope: PassScope, openMilestones: readonly number[]): FindOptionsWhere<RunEntity>[] {
   const backlogId = inScope(scope);
   const closed = In(['merged', 'skipped']);
   return [
     { backlogId, taskStatus: Raw((status) => `(${status} IS NULL OR ${status} NOT IN ('merged', 'skipped'))`) },
-    {
-      backlogId,
-      taskStatus: closed,
-      milestoneId: Raw((id) => `${id} IN (SELECT id FROM backlog_milestones WHERE status <> 'accepted')`),
-    },
+    { taskStatus: closed, milestoneId: In([...openMilestones]) },
     { backlogId, taskStatus: closed, milestoneId: IsNull() },
   ];
 }
@@ -179,9 +176,10 @@ function openTasks(scope: PassScope): FindOptionsWhere<RunEntity>[] {
 export async function passTasks(
   manager: EntityManager,
   scope: PassScope,
+  openMilestones: readonly number[],
 ): Promise<{ tasks: BacklogTaskRecord[]; rows: RunEntity[] }> {
   if (scope !== 'all' && scope.length === 0) return { tasks: [], rows: [] };
-  const found = await manager.find(RunEntity, { select: TASK_RUN_COLUMNS, where: openTasks(scope) });
+  const found = await manager.find(RunEntity, { select: TASK_RUN_COLUMNS, where: openTasks(scope, openMilestones) });
   const edges = await edgesNaming(manager, found, false);
   const held = new Set(found.map((row) => row.id));
   const named = [...new Set(edges.map((edge) => edge.dependsOnRunId))].filter((id) => !held.has(id));
@@ -195,7 +193,7 @@ export async function passTasks(
 
 /**
  * The runs, as a list reads them, of the given task keys in the backlogs in scope, and every part below them at any
- * depth, in one statement: the parts come from a recursive read that starts at those runs.
+ * depth, in one statement: one recursive read starts at those runs and goes down, so the read goes by the run ids it finds.
  */
 export async function passRuns(
   manager: EntityManager,
@@ -204,17 +202,13 @@ export async function passRuns(
 ): Promise<ListedRun[]> {
   if (keys.length === 0) return [];
   const seeds = scope === 'all' ? 'seed.backlog_id IS NOT NULL' : 'seed.backlog_id IN (:...scope)';
-  const below = Raw(
+  const tree = Raw(
     (id) => `${id} IN (WITH RECURSIVE tree(id) AS (
-      SELECT first.id FROM runs first JOIN runs seed ON seed.id = first.parent_run_id
-        WHERE seed.key IN (:...keys) AND ${seeds}
+      SELECT seed.id FROM runs seed WHERE seed.key IN (:...keys) AND ${seeds}
       UNION ALL
       SELECT part.id FROM runs part JOIN tree ON part.parent_run_id = tree.id
     ) SELECT id FROM tree)`,
     scope === 'all' ? { keys: [...keys] } : { keys: [...keys], scope: [...scope] },
   );
-  return listedRuns(manager.getRepository(RunEntity), [
-    { key: In([...keys]), backlogId: inScope(scope) },
-    { id: below },
-  ]);
+  return listedRuns(manager.getRepository(RunEntity), { id: tree });
 }

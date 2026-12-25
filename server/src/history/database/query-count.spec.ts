@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Logger } from '@nestjs/common';
 import { EntitySchema } from 'typeorm';
+import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import { currentOperations, inOperation, onOperationEnd, type OperationReport } from '../../core/runtime/operation';
 import { migratedDatabase, type PostgresDatabase } from '../../testing/postgres-database.spec-helpers';
 import { countQueries } from '../../testing/query-count.spec-helpers';
@@ -23,12 +24,14 @@ const itemTable = new EntitySchema<Item>({
 describe('query count', () => {
   let database: PostgresDatabase;
   let dataSource: GuardedDataSource;
+  let clock: FakeClock;
   let reports: OperationReport[];
   let stop: () => void;
 
   beforeEach(async () => {
     database = await migratedDatabase();
-    dataSource = new GuardedDataSource({ ...database.options, entities: [itemTable] }, '/unused');
+    clock = new FakeClock();
+    dataSource = new GuardedDataSource({ ...database.options, entities: [itemTable] }, '/unused', clock);
     await dataSource.initialize();
     await dataSource.query('CREATE TABLE item (id bigint PRIMARY KEY, name text NOT NULL)');
     await dataSource.query("INSERT INTO item (id, name) VALUES (1, 'a'), (2, 'b'), (3, 'c')");
@@ -110,6 +113,73 @@ describe('query count', () => {
     expect(message).toContain('9 queries, limit 8');
     expect(message).toContain('SELECT name FROM item WHERE name = $1');
     expect(message).not.toContain('secret-value');
+  });
+
+  describe('a repeated breach', () => {
+    const HOUR = 60 * 60 * 1000;
+
+    /** An operation of 9 statements, the first of them a read of `name`. */
+    async function busy(operation: string, name = 'secret-value'): Promise<void> {
+      await inOperation({ kind: 'request', name: operation }, async () => {
+        await rows(dataSource, 'SELECT name FROM item WHERE name = :name', { name });
+        for (let index = 0; index < 8; index += 1) {
+          await dataSource.query(`SELECT ${index} AS n`);
+        }
+      });
+    }
+
+    it('writes the first breach at once and counts a repeat of the same findings within the hour', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      await busy('GET /busy');
+      clock.advance(HOUR - 1);
+      await busy('GET /busy', 'other-secret');
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).not.toContain('Breaches since');
+    });
+
+    it('writes the first repeat after the hour once, with how many breaches happened since the last line', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      await busy('GET /busy');
+      await busy('GET /busy');
+      clock.advance(HOUR / 2);
+      await busy('GET /busy');
+      clock.advance(HOUR / 2);
+      await busy('GET /busy');
+      await busy('GET /busy');
+      expect(warn).toHaveBeenCalledTimes(2);
+      const message = String(warn.mock.calls[1][0]);
+      expect(message).toContain('Breaches since the last line: 3.');
+      expect(message).toContain('SELECT name FROM item WHERE name = $1');
+      expect(message).not.toContain('secret-value');
+    });
+
+    it('writes a breach with other findings at once, as its own line', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      await busy('GET /busy');
+      await inOperation({ kind: 'request', name: 'GET /busy' }, async () => {
+        for (let index = 0; index < 9; index += 1) {
+          await dataSource.query('SELECT 1');
+        }
+      });
+      await busy('GET /other');
+      expect(warn).toHaveBeenCalledTimes(3);
+      expect(String(warn.mock.calls[1][0])).toContain('same query twice');
+    });
+
+    it('is judged by the clock of the pool installed last', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      await busy('GET /busy');
+      const later = new FakeClock();
+      const second = new GuardedDataSource({ ...database.options, entities: [itemTable] }, '/unused', later);
+      await second.initialize();
+      try {
+        await busy('GET /busy');
+        await busy('GET /busy');
+        expect(warn).toHaveBeenCalledTimes(2);
+      } finally {
+        await second.destroy();
+      }
+    });
   });
 
   it('logs nothing for an operation inside its budget', async () => {

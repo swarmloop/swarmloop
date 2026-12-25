@@ -402,7 +402,9 @@ export function heldPlaces(manager: EntityManager): Promise<number> {
     .createQueryBuilder(RunEntity, 'run')
     .where('run.backlogId IS NOT NULL')
     .andWhere(
-      `(${stepRunsSql('run')} OR EXISTS (SELECT 1 FROM runs sub WHERE sub.parent_run_id = run.id AND ${stepRunsSql('sub')}))`,
+      `run.id IN (
+         SELECT going.id FROM runs going WHERE ${stepRunsSql('going')}
+         UNION SELECT going.parent_run_id FROM runs going WHERE going.parent_run_id IS NOT NULL AND ${stepRunsSql('going')})`,
     )
     .getCount();
 }
