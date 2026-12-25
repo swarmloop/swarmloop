@@ -234,16 +234,22 @@ export async function returnedNotes(documents: DocumentRepository, runId: number
   return composedReturn(await documents.listDocuments(runId));
 }
 
+/** The document read the latest return notes of a run take. */
+export type ReturnedNotesReads = Pick<DocumentRepository, 'latestDocuments'>;
+
 /**
  * The same notes as `returnedNotes`, read from the newest document of each of `returnKinds()`, so a caller that asks
  * often does not load every stored version of the run.
  */
-export async function latestReturnedNotes(documents: DocumentRepository, runId: number): Promise<string | null> {
+export async function latestReturnedNotes(documents: ReturnedNotesReads, runId: number): Promise<string | null> {
   return composedReturn(await documents.latestDocuments([runId], returnKinds()));
 }
 
+/** The document read the newest return id of a run takes. */
+export type NewestReturnReads = Pick<DocumentRepository, 'latestIds'>;
+
 /** The id of the newest return the run holds: the code review's return notes, or the issues of a failed check or pipeline. */
-export async function newestReturn(documents: DocumentRepository, runId: number): Promise<number> {
+export async function newestReturn(documents: NewestReturnReads, runId: number): Promise<number> {
   const kinds = [ARTIFACTS.return.kind, ARTIFACTS.issues.kind];
   return Math.max(0, ...(await documents.latestIds(runId, kinds)).values());
 }
