@@ -1,13 +1,14 @@
-import type { StepName } from '../../contract/steps/steps';
-import type { StepOptions } from '../../core/errors/pipeline-result';
-import { ERROR_CODES } from '../../contract/reasons/error-codes';
-import { isHostOutage } from '../../core/errors/swarmloop-error';
-import type { RunRepository } from '../../history/runs/run.repository';
-import type { AdmittedStart, AgentDoor } from '../../steps/shared/agent-start/agent-door';
-import type { ChainRefusal } from '../../steps/shared/agent-start/start-refused';
-import type { RunGuards } from './run-guards';
-import type { StartGate } from '../commands/start-gate';
-import type { SubtaskPort } from '../subtasks/port';
+import type { StepName } from '../../../contract/steps/steps';
+import type { StepOptions } from '../../../core/errors/pipeline-result';
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
+import { isHostOutage } from '../../../core/errors/swarmloop-error';
+import type { RunRepository } from '../../../history/runs/run.repository';
+import type { AdmittedStart, AgentDoor } from '../../../steps/shared/agent-start/agent-door';
+import type { ChainRefusal } from '../../../steps/shared/agent-start/start-refused';
+import type { RunGuards } from '../run-guards';
+import type { HopRun } from './hop-run';
+import type { StartGate } from '../../commands/start-gate';
+import type { SubtaskPort } from '../../subtasks/port';
 
 /** What the driver does with a refused start once the chain was asked. */
 type Asked = { again: StepOptions } | { message: string };
@@ -31,6 +32,7 @@ export class HopGate {
     key: string,
     step: StepName,
     options: StepOptions,
+    hop: HopRun,
   ): Promise<{ start: AdmittedStart } | { again: StepOptions } | { message: string }> {
     const admission = await this.gate.admit(key, step, options);
     if (admission.kind === 'blocked') return { message: admission.message };
@@ -38,12 +40,12 @@ export class HopGate {
       const unfit = await this.guards.workspaceStop(key, step);
       return unfit ? { message: unfit } : { start: admission.start };
     }
-    return this.askChain(key, admission);
+    return this.askChain(key, admission, hop);
   }
 
   /** Asks the planners' chain the question of a refused start: it goes on from the answer, or ends with the line. */
-  async askChain(key: string, refusal: ChainRefusal): Promise<Asked> {
-    const run = await this.runs.findRun(key);
+  async askChain(key: string, refusal: ChainRefusal, hop: HopRun): Promise<Asked> {
+    const run = await hop.row();
     let asked;
     try {
       asked = run ? await this.subtasks?.askUp(run, refusal.question, refusal.startLevel) : undefined;
@@ -51,7 +53,7 @@ export class HopGate {
       // A model host that does not answer is no reply: the run waits for the host with its next try, and the resume
       // asks the chain again.
       if (!isHostOutage(error)) throw error;
-      const waiting = await this.runs.findRun(key);
+      const waiting = await hop.fresh();
       if (waiting?.status === 'waiting') {
         await this.runs.release(waiting, {
           status: 'waiting',

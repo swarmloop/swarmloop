@@ -35,6 +35,11 @@ import { stampGate, worktreesFingerprint } from './shared/visits/gate';
 /** The steps a run is at once its review has passed. */
 const PAST_REVIEW: readonly string[] = ['commit', 'merge-request', 'pipeline'];
 
+/** True when no part of an epic runs, a part that is held being one that runs; an epic with no parts is idle. */
+export function subtasksIdle(parts: readonly Pick<RunEntity, 'status'>[]): boolean {
+  return !parts.some((part) => part.status === 'running');
+}
+
 export abstract class RunRebaseEnvironment {
   abstract refreshAfterRebase(
     run: RunEntity,
@@ -236,9 +241,7 @@ export class RunRebase {
 
   /** True when no subtask of the run runs or is held; a run with no subtasks is idle. */
   async subtasksIdle(run: RunEntity): Promise<boolean> {
-    if (!isEpic(run)) return true;
-    const children = await this.runs.childRuns(run);
-    return !children.some((child) => child.status === 'running' || this.runs.held(child));
+    return !isEpic(run) || subtasksIdle(await this.runs.childRuns(run));
   }
 
   /** The worktree heads of a run, as `<repo>@<sha>` sorted and joined: the tip the subtasks of an epic move onto. */

@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { FigureReads } from '../kept-figures/figure-reads';
 import { plannerDatabase } from '../../pipeline/backlog/planner/planner.spec-helpers';
 
@@ -341,14 +342,40 @@ describe('BacklogChatRepository', () => {
       const id = await db.addBacklog();
       await db.addEvent(id, 'task-merged:a', 'task-merged', { slug: 'a' });
       await db.addEvent(id, 'task-merged:b', 'task-merged', { slug: 'b' });
-      expect(await db.chat.unhandledMergedSlugs(id)).toEqual(['a', 'b']);
+      expect((await db.chat.unhandledMergedSlugsOf([id])).get(id)).toEqual(['a', 'b']);
 
       await db.chat.takeInto(id, 'turn-1');
       const saved = await db.chat.saveTurn(turn(id, 'turn-1', 'applied'));
-      expect(await db.chat.unhandledMergedSlugs(id)).toEqual(['a', 'b']);
+      expect((await db.chat.unhandledMergedSlugsOf([id])).get(id)).toEqual(['a', 'b']);
 
       await db.chat.saveTurn({ ...saved, status: 'done' });
-      expect(await db.chat.unhandledMergedSlugs(id)).toEqual([]);
+      expect((await db.chat.unhandledMergedSlugsOf([id])).get(id)).toEqual([]);
+    }));
+
+  it('gives the unhandled merged slugs of each backlog from two statements', () =>
+    withPlanner(async (db) => {
+      const first = await db.addBacklog('first');
+      const second = await db.addBacklog('second');
+      const idle = await db.addBacklog('idle');
+      await db.addEvent(first, 'task-merged:a', 'task-merged', { slug: 'a' });
+      await db.chat.takeInto(first, 'turn-1');
+      await db.chat.saveTurn(turn(first, 'turn-1', 'applied'));
+      await db.addEvent(first, 'task-merged:c', 'task-merged', { slug: 'c' });
+      await db.addEvent(second, 'task-merged:b', 'task-merged', { slug: 'b' });
+      // A done turn of the other backlog handles nothing of the first.
+      await db.chat.takeInto(second, 'turn-2');
+      await db.chat.saveTurn(turn(second, 'turn-2', 'done'));
+
+      const { result, statements } = await meterDatabase(db.app.get(DataSource)).measure(() =>
+        db.chat.unhandledMergedSlugsOf([first, second, idle]),
+      );
+
+      expect(statements).toBe(2);
+      expect([...result]).toEqual([
+        [first, ['a', 'c']],
+        [second, []],
+        [idle, []],
+      ]);
     }));
 
   it('lets reads inside a transaction see its writes', () =>

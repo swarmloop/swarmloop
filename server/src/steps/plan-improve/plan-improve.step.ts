@@ -23,7 +23,6 @@ import { appendImpact, appendMechanisms, withHandoff, withImpact, withMechanisms
 import { PLAN_EXECUTION_RULE, skillPrompt } from '../shared/prompts/skill-prompt';
 import { appendAgents, plannerAgentsSection } from '../shared/planning/planner-agents';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
-import { storedPlan } from '../step';
 import { renderSummary, withPlan } from '../plan/record';
 import {
   buildGraph,
@@ -42,7 +41,8 @@ import {
   type PlanImproveResult,
 } from '../../agent-result/definitions/plan/improve';
 import { resultPromptFor } from '../../agent-result/result-prompt';
-import { currentPlan } from '../shared/planning/current-plan';
+import { currentPlan, holdsPlan, PLAN_KINDS } from '../shared/planning/current-plan';
+import type { HeldInputs } from '../contract/input-reader';
 import { renderKeep } from '../shared/prompts/keep-lines';
 import { storedImpact, storedMechanisms } from '../shared/requirement-reads/research-reads';
 import { mechanismErrors } from '../shared/planning/answer-checks/mechanism-errors';
@@ -108,8 +108,12 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     };
   }
 
-  override missingInput(key: string): Promise<string | null> {
-    return storedPlan(this.documents, key);
+  protected override checkedKinds(): string[] {
+    return PLAN_KINDS;
+  }
+
+  protected override missingIn(held: HeldInputs): string | null {
+    return holdsPlan((kind) => held.body(kind)) ? null : 'plan';
   }
 
   protected async produce(input: StepInput<typeof INPUTS>, ctx: ModelStepContext): Promise<StepResult> {
@@ -167,7 +171,7 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
     const mechanismsText = storedMechanisms(researched, await ctx.reread(ARTIFACTS.mechanisms));
     // A plan amended after implement started may not split, as a subtask's plan may not.
     const base = splitLimits(ctx.opened.run, this.config.env);
-    const limits = (await planAmended(this.documents, this.visits, ctx.opened.run))
+    const limits = (await planAmended(this.documents, this.visits, ctx.opened.stats, ctx.opened.run))
       ? { ...base, maySplit: false }
       : base;
     const tasks = limits.maySplit ? ((await ctx.reread(ARTIFACTS.subtasks)) ?? []) : [];

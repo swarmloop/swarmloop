@@ -8,6 +8,11 @@ Each item is the smallest change that does the work. Keep to the structure and p
 
 Work follows an event: a value is worked out and stored only when something happened, and a write repeats nothing already stored.
 A change reads and writes only what it touches: its cost follows what changed, not how much is stored.
+A request, a status change and a background job each send a few exact queries, inside the project's query budget when it has one.
+They read only the rows and columns they use, by an index.
+No query is sent twice with the same values, and none once for each item of a list.
+A value is stored in one place, and a sum kept beside it has one writer.
+Each item that adds or changes a request, a status change or a background job names the queries it sends: what each one reads, by which index, and how many, a number that does not grow with the data.
 
 The prompt holds an `Agents` section: the agents that will plan, build and review this work. Size the work so those agents do it well in one pass: less per checklist item for a weaker agent, more for a stronger one.
 

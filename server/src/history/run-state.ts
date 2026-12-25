@@ -1,3 +1,4 @@
+import { inOperation, noteChanged } from '../core/runtime/operation';
 import { SERVER_INSTANCE } from '../core/runtime/server-instance';
 import { NEEDS_ANSWERS, REASON } from '../contract/states/run-state';
 import type { MergeOutcome, RunOutcome, RunState, StateReason } from '../contract/states/run-state';
@@ -359,13 +360,23 @@ export function stampEndedAt(run: Pick<RunEntity, 'status' | 'endedAt'>, at: str
   if (!run.endedAt) run.endedAt = endedAtOf(null, { status: run.status, at });
 }
 
-/** Moves a run to a state in memory. Persist it with `change`, `claim` or `finalize`. */
+/** Moves a run to a state in memory, and notes it as changed in the operations open. Persist it with `change`, `claim` or `finalize`. */
 export function writeRunState(
   run: Omit<StateColumns, 'mergeOutcome' | 'doneAt' | 'endedAt'> &
-    Partial<Pick<StateColumns, 'mergeOutcome' | 'doneAt' | 'endedAt'>>,
+    Partial<Pick<StateColumns, 'mergeOutcome' | 'doneAt' | 'endedAt'>> &
+    Pick<RunEntity, 'key'>,
   change: RunStateChange,
 ): void {
   Object.assign(run, stateColumns(run, change));
+  noteChanged(run.key);
+}
+
+/** Runs the write of a change of the status of run `runKey`, and everything it causes, as one operation with its own query budget. */
+export function inStatusChange<T>(runKey: string, fn: () => Promise<T>): Promise<T> {
+  return inOperation({ kind: 'status change', name: 'status change' }, () => {
+    noteChanged(runKey);
+    return fn();
+  });
 }
 
 /** Marks the run as an epic from `at`, in memory. Persist it with `change`. */

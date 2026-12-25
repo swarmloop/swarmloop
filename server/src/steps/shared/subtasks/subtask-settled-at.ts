@@ -3,10 +3,13 @@ import type { DocumentRepository } from '../../../history/documents/document.rep
 import type { RunEntity } from '../../../history/entities';
 import type { RunRepository } from '../../../history/runs/run.repository';
 
+/** The document reads the settle time of a task takes. */
+type SettledAtReads = Pick<DocumentRepository, 'latestBody' | 'revisionsOfKind'>;
+
 /** The ISO time a task of the parent was merged or skipped, or null when it is not settled or the time is not known. */
 export async function settledAt(
   runs: Pick<RunRepository, 'findSubtask'>,
-  documents: DocumentRepository,
+  documents: SettledAtReads,
   parent: RunEntity,
   taskId: string,
 ): Promise<string | null> {

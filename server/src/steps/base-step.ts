@@ -7,6 +7,7 @@ import { ARTIFACTS } from './contract/artifacts';
 import { outputDrafts } from './contract/output-writer';
 import { routeToEnd } from './contract/route';
 import { assertRoute } from './contract/returns';
+import { declaredKinds, type HeldInputs } from './contract/input-reader';
 import type { InputSpec, StepDescriptor, StepInput, StepResult } from './contract/step-contract';
 import type { StepSnapshot } from './step';
 import { StepCore } from './step-core';
@@ -30,8 +31,19 @@ export abstract class BaseStep<S extends InputSpec = InputSpec> extends StepCore
     };
   }
 
-  missingInput(key: string, _options?: StepOptions): Promise<string | null> {
-    return this.reader.missing(key, this.inputs, 'start');
+  /** The kind a start lacks, answered from one read of the run and the documents the check looks at. */
+  async missingInput(key: string, options: StepOptions = {}): Promise<string | null> {
+    return this.missingIn(await this.reader.hold(this.runs, key, this.checkedKinds()), options);
+  }
+
+  /** The kinds the start check reads: by default the inputs a start needs, late or not. */
+  protected checkedKinds(): string[] {
+    return declaredKinds(this.inputs, (entry) => entry.need === 'start');
+  }
+
+  /** The kind a start lacks, from what was read for it. A step with another start check overrides it with `checkedKinds`. */
+  protected missingIn(held: HeldInputs, _options: StepOptions): string | null | Promise<string | null> {
+    return held.missing(this.inputs, 'start');
   }
 
   execute(key: string, options: StepOptions = {}, snapshot?: StepSnapshot): Promise<PipelineResult> {
@@ -39,7 +51,7 @@ export abstract class BaseStep<S extends InputSpec = InputSpec> extends StepCore
       key,
       async (ctx) => {
         await this.ready(ctx);
-        const input = await this.reader.read(key, this.inputs);
+        const input = await this.inputsOf(ctx);
         await recordInputs(
           this.documents,
           this.kernel.stepEvents,
@@ -54,6 +66,15 @@ export abstract class BaseStep<S extends InputSpec = InputSpec> extends StepCore
       snapshot,
       options,
     );
+  }
+
+  /** The inputs of the visit: every declared input that is not late, read in one query for the run the step holds. */
+  protected async inputsOf(ctx: StepContext): Promise<StepInput<S>> {
+    const held = await this.reader.holdOf(
+      ctx.opened.run,
+      declaredKinds(this.inputs, (entry) => !entry.late),
+    );
+    return held.inputs(this.inputs);
   }
 
   /** Runs before the inputs are read. A step overrides it to check what it needs from the machine. */

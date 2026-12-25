@@ -5,6 +5,7 @@ import type { StepEvent, StepEventBody, StepEventDraft } from '../../contract/st
 import { isReadOnlyGit } from '../../contract/documents/git-reads';
 import { markEntered } from './entered-marks';
 import type { Clock } from '../clock';
+import { inOperation } from '../runtime/operation';
 
 /** Where the events of one attempt go. Writes run one after the other, in the order they were recorded. */
 interface Sequence {
@@ -27,18 +28,23 @@ interface StepEventScope {
 
 const storage = new AsyncLocalStorage<StepEventScope>();
 
-/** Runs `run` inside a scope and waits for its events to be written. The log gives them their `seq`. */
+/**
+ * Runs `run` inside a scope and waits for its events to be written. The log gives them their `seq`. The step is an
+ * operation that counts its queries, the writing of its events included.
+ */
 export async function runInStepScope<T>(
   scope: Omit<StepEventScope, 'sequence' | 'activitySpanId'>,
   run: () => Promise<T>,
 ): Promise<T> {
   markEntered(`step ${scope.step}`);
   const sequence: Sequence = { tail: Promise.resolve() };
-  try {
-    return await storage.run({ ...scope, sequence, activitySpanId: null }, run);
-  } finally {
-    await sequence.tail;
-  }
+  return inOperation({ kind: 'step', name: `step ${scope.step}` }, async () => {
+    try {
+      return await storage.run({ ...scope, sequence, activitySpanId: null }, run);
+    } finally {
+      await sequence.tail;
+    }
+  });
 }
 
 /**

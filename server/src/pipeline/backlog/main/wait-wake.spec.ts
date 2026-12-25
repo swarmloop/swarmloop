@@ -132,7 +132,7 @@ describe('MainWaitWake', () => {
       const { key } = await waitingRun(h);
       h.setMain('web', 'no-pipeline');
       const head = h.fake.headOf('acme/web');
-      await h.mainWake.run(await h.backlogs.listBacklogs(), new Map([['web', { state: 'pending' }]]));
+      await h.mainWake.run(await h.passState(), new Map([['web', { state: 'pending' }]]));
       const since = await sinceOf(h, key);
       expect(rebases(h)).toEqual([{ type: 'rebase', key, idempotencyKey: `main-wait-${key}-${since}-web@${head}` }]);
     }));
@@ -233,7 +233,7 @@ describe('MainWaitWake', () => {
     withHarness(async (h) => {
       const { key } = await waitingRun(h);
       h.setMain('web');
-      const read = await h.backlogs.listBacklogs();
+      const read = await h.passState();
       await h.setPaused('one', true);
       await h.mainWake.run(read, new Map());
       expect(rebases(h)).toEqual([]);
@@ -244,7 +244,7 @@ describe('MainWaitWake', () => {
     withHarness(async (h) => {
       const { key } = await waitingRun(h);
       await h.moveRun(key, { status: 'waiting', currentStep: 'implement', reason: { ...HELD, message: 'old words' } });
-      const read = await h.backlogs.listBacklogs();
+      const read = await h.passState();
       await h.setPaused('one', true);
       await h.mainWake.run(read, new Map());
       expect(await messageOf(h, key)).toBe('old words');

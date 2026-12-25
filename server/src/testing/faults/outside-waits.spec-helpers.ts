@@ -60,7 +60,7 @@ export async function reconcilerWorld(renderer?: RendererProbe) {
     {} as never,
     { hasFreeSpace: async () => outside.disk } as never,
     {} as never,
-    { listStats: async () => [] } as never,
+    { statsOfRuns: async (ids: number[]) => new Map(ids.map((id) => [id, []])) } as never,
     {} as never,
     {} as never,
     new StartGate({ accept } as never, {} as never, {} as never, door),

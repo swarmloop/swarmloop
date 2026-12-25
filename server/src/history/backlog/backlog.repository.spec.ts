@@ -5,6 +5,8 @@ import { REASON } from '../../contract/reasons/reason-words';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
 import { RunEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
+import type { BacklogRepository } from './backlog.repository';
+import type { repositoryDatabase } from '../repository.spec-helpers';
 import { NOW, seedBacklog, startRun, task, withBacklogs } from './backlog.repository.spec-helpers';
 
 describe('BacklogRepository', () => {
@@ -443,20 +445,6 @@ describe('BacklogRepository', () => {
       ]);
     }));
 
-  it('reads the newest main event of a repository and nothing for another', () =>
-    withBacklogs(async (backlogs) => {
-      const id = (await seedBacklog(backlogs)).id as number;
-      expect(await backlogs.latestMainEvent(id, 'web')).toBeNull();
-
-      await backlogs.recordEvent(id, 'main-red:web:a1', 'main-red', {});
-      await backlogs.recordEvent(id, 'main-red:server:b1', 'main-red', {});
-      expect(await backlogs.latestMainEvent(id, 'web')).toBe('main-red');
-
-      await backlogs.recordEvent(id, 'main-green:web:a2', 'main-green', {});
-      expect(await backlogs.latestMainEvent(id, 'web')).toBe('main-green');
-      expect(await backlogs.latestMainEvent(id, 'server')).toBe('main-red');
-    }));
-
   it('reads the newest main event of each repository of each backlog, and nothing for a backlog with none', () =>
     withBacklogs(async (backlogs) => {
       const shop = (await seedBacklog(backlogs, 'shop')).id as number;
@@ -591,12 +579,127 @@ describe('BacklogRepository', () => {
       expect(await backlogs.acceptedAmong('missing', [1])).toEqual([]);
     }));
 
-  it('does not let a wildcard character in a repository name match another repository', () =>
-    withBacklogs(async (backlogs) => {
-      const id = (await seedBacklog(backlogs)).id as number;
-      await backlogs.recordEvent(id, 'main-red:web-1:a1', 'main-red', {});
+  describe('the reads of a pass', () => {
+    /** Two backlogs with milestones, requirements, tasks that depend on each other, a chained edge and an epic with nested parts. */
+    async function twoBacklogs(backlogs: BacklogRepository, db: Awaited<ReturnType<typeof repositoryDatabase>>) {
+      const shop = (await seedBacklog(backlogs, 'shop')).id as number;
+      const blog = (await seedBacklog(backlogs, 'blog')).id as number;
+      const milestone = (backlogId: number, number: number) =>
+        backlogs.saveMilestone({ backlogId, number, title: `T${number}`, goal: '', status: 'active', createdAt: NOW });
+      const [shopOne, shopTwo, blogOne] = [
+        await milestone(shop, 1),
+        await milestone(shop, 2),
+        await milestone(blog, 1),
+      ];
+      await backlogs.saveRequirement({ milestoneId: shopTwo.id as number, ref: 'M2.R1', text: 'b', status: 'open' });
+      await backlogs.saveRequirement({ milestoneId: blogOne.id as number, ref: 'M1.R1', text: 'c', status: 'open' });
+      await backlogs.saveRequirement({ milestoneId: shopOne.id as number, ref: 'M1.R1', text: 'a', status: 'open' });
+      const own = { depends: [] as string[], covers: [] as string[], merged: {}, status: 'waiting' as const };
+      await backlogs.saveTask(task(shop, 'shop-a', { ...own, position: 1 }));
+      await backlogs.saveTask(task(shop, 'shop-b', { ...own, depends: ['shop-a'], chained: ['shop-a'], position: 2 }));
+      await backlogs.saveTask(task(shop, 'shop-c', { ...own, depends: ['shop-a', 'shop-b'], position: 3 }));
+      await backlogs.saveTask(task(blog, 'blog-a', { ...own, position: 1 }));
+      await backlogs.saveTask(task(blog, 'blog-b', { ...own, depends: ['blog-a', 'shop-a'], position: 2 }));
+      await startRun(db, 'shop-a-1');
+      await startRun(db, 'blog-a-1');
+      const manager = db.app.get(DataSource).manager;
+      const epic = (await db.app.get(RunRepository).findRun('shop-a-1')) as RunEntity;
+      const copy = (key: string, parentRunId: number | null): Promise<RunEntity> =>
+        manager.save(RunEntity, { ...epic, id: undefined, key, backlogId: null, taskId: null, parentRunId });
+      const subtask = await copy('part-1', epic.id);
+      await copy('part-2', subtask.id);
+      await copy('part-3', subtask.id);
+      return { shop, blog };
+    }
 
-      expect(await backlogs.latestMainEvent(id, 'web_1')).toBeNull();
-      expect(await backlogs.latestMainEvent(id, '%')).toBeNull();
-    }));
+    it('reads the tasks of all backlogs in two statements, as tasks(id) gives them for each', () =>
+      withBacklogs(async (backlogs, db) => {
+        const { shop, blog } = await twoBacklogs(backlogs, db);
+        const meter = meterDatabase(db.app.get(DataSource));
+
+        const all = await meter.measure(() => backlogs.passTasks('all'));
+        const some = await meter.measure(() => backlogs.passTasks([blog]));
+
+        expect(all.statements).toBe(2);
+        expect(all.result.tasks).toEqual([...(await backlogs.tasks(shop)), ...(await backlogs.tasks(blog))]);
+        expect(all.result.rows.map((row) => row.key)).toEqual(all.result.tasks.map((found) => found.key));
+        expect(all.result.tasks.find((found) => found.slug === 'shop-b')).toMatchObject({
+          depends: ['shop-a'],
+          chained: ['shop-a'],
+        });
+        expect(all.result.tasks.find((found) => found.slug === 'blog-b')).toMatchObject({
+          depends: ['blog-a', 'shop-a'],
+        });
+        expect(some.result.tasks).toEqual(await backlogs.tasks(blog));
+        expect(await backlogs.passTasks([])).toEqual({ tasks: [], rows: [] });
+        expect(some.sources).not.toEqual(all.sources);
+      }));
+
+    it('reads the runs of the given tasks and every part below them in one statement', () =>
+      withBacklogs(async (backlogs, db) => {
+        const { blog } = await twoBacklogs(backlogs, db);
+        const meter = meterDatabase(db.app.get(DataSource));
+        const runs = db.app.get(RunRepository);
+
+        const all = await meter.measure(() => backlogs.passRuns(['shop-a-1', 'blog-a-1', 'shop-c-1'], 'all'));
+        const own = await meter.measure(() => backlogs.passRuns(['shop-a-1', 'blog-a-1'], [blog]));
+
+        expect(all.statements).toBe(1);
+        expect(all.result.map((run) => run.key).sort()).toEqual([
+          'blog-a-1',
+          'part-1',
+          'part-2',
+          'part-3',
+          'shop-a-1',
+          'shop-c-1',
+        ]);
+        // Another backlog's task and the parts of a task outside the scope are not read.
+        expect(own.result.map((run) => run.key)).toEqual(['blog-a-1']);
+        expect(all.sources).not.toEqual(own.sources);
+        const epic = all.result.find((run) => run.key === 'shop-a-1')?.id as number;
+        expect((await runs.childRuns({ id: epic })).map((run) => run.key)).toEqual(['part-1']);
+        expect(all.result.find((run) => run.key === 'part-2')?.parentRunId).toBe(
+          all.result.find((run) => run.key === 'part-1')?.id,
+        );
+        expect(await backlogs.passRuns([], 'all')).toEqual([]);
+      }));
+
+    it('reads the backlogs, milestones, requirements and stored event keys of several backlogs at once', () =>
+      withBacklogs(async (backlogs, db) => {
+        const { shop, blog } = await twoBacklogs(backlogs, db);
+        await backlogs.recordEvent(shop, 'k1', 'main-red', {});
+        await backlogs.recordEvent(blog, 'k2', 'main-red', {});
+        const meter = meterDatabase(db.app.get(DataSource));
+
+        const found = await meter.measure(() => backlogs.backlogsOf([blog, shop]));
+        const milestones = await meter.measure(() => backlogs.milestonesIn('all'));
+        const requirements = await meter.measure(() => backlogs.requirementsOf([shop, blog]));
+        const known = await meter.measure(() =>
+          backlogs.knownEventKeys([
+            { backlogId: shop, key: 'k1' },
+            { backlogId: shop, key: 'k2' },
+            { backlogId: blog, key: 'k2' },
+            { backlogId: blog, key: 'k3' },
+          ]),
+        );
+
+        expect([found.statements, milestones.statements, requirements.statements, known.statements]).toEqual([
+          1, 1, 1, 1,
+        ]);
+        expect(found.result.map((backlog) => backlog.id)).toEqual([shop, blog]);
+        expect(milestones.result.get(shop)).toEqual(await backlogs.milestones(shop));
+        expect(milestones.result.get(blog)).toEqual(await backlogs.milestones(blog));
+        expect((await backlogs.milestonesIn([blog])).get(shop)).toBeUndefined();
+        expect(requirements.result.get(shop)).toEqual(await backlogs.requirements(shop));
+        expect(requirements.result.get(blog)).toEqual(await backlogs.requirements(blog));
+        expect(known.result).toEqual(
+          new Map([
+            [shop, new Set(['k1'])],
+            [blog, new Set(['k2'])],
+          ]),
+        );
+        expect(await backlogs.backlogsOf([])).toEqual([]);
+        expect((await backlogs.knownEventKeys([])).size).toBe(0);
+      }));
+  });
 });

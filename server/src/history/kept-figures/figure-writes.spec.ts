@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { measureStatements } from '../../testing/query-count.spec-helpers';
 import { RunEntity } from '../entities';
 import { repositoryDatabase } from '../repository.spec-helpers';
 import {
@@ -12,6 +13,7 @@ import {
   quarterOf,
   returnFigures,
   runScope,
+  scopeOfRow,
   scopesOf,
 } from './figure-writes';
 
@@ -101,28 +103,32 @@ describe('the add helpers', () => {
     }
   });
 
-  it('add to the totals of every scope, and keep the priciest epic that costs more', async () => {
+  it('add to the totals of every scope in one statement, and keep the priciest epic that costs more', async () => {
     const { db, data } = await database();
     try {
-      const scopes = ['all', 'backlog:1'];
-      await data.transaction(async (manager) => {
-        await addToTotals(manager, scopes, {
-          taskUsd: 2,
-          tokens: 10,
-          returns: { review: 1 },
-          priciestEpic: { key: 'A', usd: 5 },
-        });
-        await addToTotals(manager, scopes, {
-          taskUsd: 2,
-          tokens: 10,
-          returns: { review: 1, pipeline: 1 },
-          priciestEpic: { key: 'B', usd: 9 },
-        });
-        await addToTotals(manager, ['all'], { epicsMerged: 1, priciestEpic: { key: 'C', usd: 7 } });
-      });
+      const scopes = ['all', 'backlog:1', 'milestone:2'];
+      const { counted } = await measureStatements(data, () =>
+        data.transaction(async (manager) => {
+          await addToTotals(manager, scopes, {
+            taskUsd: 2,
+            tokens: 10,
+            returns: { review: 1 },
+            priciestEpic: { key: 'A', usd: 5 },
+          });
+          await addToTotals(manager, scopes, {
+            taskUsd: 2,
+            tokens: 10,
+            returns: { review: 1, pipeline: 1 },
+            priciestEpic: { key: 'B', usd: 9 },
+          });
+          await addToTotals(manager, ['all'], { epicsMerged: 1, priciestEpic: { key: 'C', usd: 7 } });
+          await addToTotals(manager, [], { taskUsd: 1 });
+        }),
+      );
+      expect(counted.filter(({ text }) => text.includes('figure_totals'))).toHaveLength(3);
 
       const found = await data.query<Record<string, unknown>[]>('SELECT * FROM figure_totals ORDER BY scope');
-      expect(found).toHaveLength(2);
+      expect(found).toHaveLength(3);
       expect(found[0]).toMatchObject({
         scope: 'all',
         task_usd: 4,
@@ -132,7 +138,13 @@ describe('the add helpers', () => {
         priciest_epic_key: 'B',
         returns: { review: 2, pipeline: 1 },
       });
-      expect(found[1]).toMatchObject({ scope: 'backlog:1', task_usd: 4, priciest_epic_key: 'B' });
+      expect(found[1]).toMatchObject({
+        scope: 'backlog:1',
+        task_usd: 4,
+        priciest_epic_key: 'B',
+        returns: found[0].returns,
+      });
+      expect(found[2]).toMatchObject({ scope: 'milestone:2', task_usd: 4, tokens: 20, priciest_epic_usd: 9 });
     } finally {
       await db.close();
     }
@@ -225,6 +237,41 @@ describe('runScope', () => {
           scopes: ['all'],
         });
       });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives the scopes of a row the caller holds, and reads only for a subtask', async () => {
+    const { db, data } = await database();
+    try {
+      const [inMilestone, loose, bare] = await data
+        .getRepository(RunEntity)
+        .save([
+          run('in-milestone', { backlogId: 4, milestoneId: 9 }),
+          run('loose', { backlogId: 4, milestoneId: null }),
+          run('bare'),
+        ]);
+      const [child] = await data.getRepository(RunEntity).save([run('child', { parentRunId: inMilestone.id })]);
+
+      const { result, counted } = await measureStatements(data, () =>
+        data.transaction((manager) => Promise.all([inMilestone, loose, bare].map((held) => scopeOfRow(manager, held)))),
+      );
+      expect(counted.filter(({ text }) => text.includes('top.'))).toHaveLength(0);
+      expect(result).toEqual([
+        { backlogId: 4, milestoneId: 9, scopes: ['all', 'backlog:4', 'milestone:9'] },
+        { backlogId: 4, milestoneId: null, scopes: ['all', 'backlog:4', 'items:4'] },
+        { backlogId: null, milestoneId: null, scopes: ['all'] },
+      ]);
+
+      const { counted: subtask } = await measureStatements(data, () =>
+        data.transaction(async (manager) => {
+          await expect(scopeOfRow(manager, child)).resolves.toMatchObject({
+            scopes: ['all', 'backlog:4', 'milestone:9'],
+          });
+        }),
+      );
+      expect(subtask.filter(({ text }) => text.includes('top.'))).toHaveLength(1);
     } finally {
       await db.close();
     }

@@ -30,6 +30,7 @@ import { FakeClock } from '../core/fake-clock.spec-helpers';
 import { StepEventLog } from '../history/documents/step-event.log';
 import { storedState, writeRunState } from '../history/run-state';
 import { storeRun } from '../testing/store-run.spec-helpers';
+import { reportOf } from '../testing/query-count.spec-helpers';
 
 const STUB_INPUTS = {
   repos: { artifact: ARTIFACTS.repos, need: 'start', late: true },
@@ -250,11 +251,15 @@ describe('base step', () => {
     }
   });
 
-  it('reports the required document kind when it is absent', async () => {
+  it('reports the required document kind when it is absent, from one read of the run and one of the documents', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-base-missing-'));
     const app = await boot(root);
     try {
-      expect(await app.get(StubStep).missingInput('BASE-4')).toBe('repos');
+      const { result, report } = await reportOf({ kind: 'step', name: 'step branch' }, () =>
+        app.get(StubStep).missingInput('BASE-4'),
+      );
+      expect(result).toBe('repos');
+      expect(report.statements).toHaveLength(2);
     } finally {
       await app.close();
     }

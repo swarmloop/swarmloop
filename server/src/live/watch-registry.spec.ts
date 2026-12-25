@@ -1,3 +1,4 @@
+import { currentOperations, onOperationEnd, recordStatement, type OperationReport } from '../core/runtime/operation';
 import { emptyChange, type LiveChange, type WatchChange } from './change';
 import { LiveWatches, type WatchDefinition, type WatchSocket } from './watch-registry';
 
@@ -570,5 +571,38 @@ describe('LiveWatches', () => {
     watches.define('step', counter({ value: 1 }));
     expect(await watches.watch('zz', 'step', {})).toBe(false);
     expect(sent).toEqual([]);
+  });
+
+  it('lists the defined names in the order they were defined', () => {
+    const { watches } = setup();
+    watches.define('runs', counter({ value: 1 }));
+    watches.define('step', counter({ value: 1 }));
+    watches.define('runs', counter({ value: 2 }));
+    expect(watches.names()).toEqual(['runs', 'step']);
+  });
+
+  it('counts the statements of a first and of a next call in an operation named for the watch', async () => {
+    const { watches, join } = setup();
+    const reports: OperationReport[] = [];
+    const stop = onOperationEnd((report) => reports.push(report));
+    const record = (text: string): void => recordStatement(currentOperations(), { text, values: [], rows: 1 });
+    watches.define('brief', {
+      first: () => {
+        record('SELECT first');
+        return Promise.resolve({ part: {}, state: 0 });
+      },
+      next: () => {
+        record('SELECT next');
+        return Promise.resolve({ part: {}, state: 1 });
+      },
+    });
+    join('a', null);
+    await watches.watch('a', 'brief', {});
+    await watches.refresh('brief');
+    stop();
+    expect(reports.map((report) => [report.kind, report.name, report.statements.map((one) => one.text)])).toEqual([
+      ['live', 'live brief', ['SELECT first']],
+      ['live', 'live brief', ['SELECT next']],
+    ]);
   });
 });

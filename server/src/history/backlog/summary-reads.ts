@@ -10,7 +10,7 @@ import { joinedText } from '../database/sql-dialect';
 import type { StatsTaskRow } from '../stats/milestone-tasks';
 import { MilestoneEntity } from './backlog.entities';
 import { isStartedRun, statusOf } from './task-rows';
-import { dependencySlugs } from './writers';
+import { dependencySlugs } from './rows/task-reads';
 
 /** A milestone as the list shows it. */
 export interface MilestoneRow {

@@ -135,7 +135,7 @@ export abstract class StepCore implements Step {
     snapshot?: StepSnapshot,
     options: StepOptions = {},
   ): Promise<PipelineResult> {
-    const opened = await openStep(this.runs, this.clock, key, this.name);
+    const opened = await openStep(this.runs, this.visits, this.clock, key, this.name);
     await options.opened?.();
     return this.recordsEvents
       ? this.inEventScope(opened, () => this.attempt(opened, key, body, snapshot, options))
@@ -252,7 +252,7 @@ export abstract class StepCore implements Step {
       samples: [sampleSelf(finishedAt)],
       document: null,
       resumed: false,
-      preparedMs: await preparedMs(this.visits, opened.run.id, opened.startedAt),
+      preparedMs: preparedMs(opened.stats, opened.startedAt),
       ...input.visit,
     };
     if (input.handoff !== undefined) {
@@ -266,6 +266,7 @@ export abstract class StepCore implements Step {
       root: root(this.config),
       clock: this.clock,
       run: opened.run,
+      stats: opened.stats,
       attemptId: opened.attemptId,
       previousStep: opened.previousStep,
       previousStatus: opened.previousStatus,

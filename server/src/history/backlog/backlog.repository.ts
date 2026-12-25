@@ -14,10 +14,6 @@ import * as reads from './record-reads';
 import type { LastMerge, LatestMainEvent, MilestoneOfBacklog } from './record-reads';
 import {
   freeKey,
-  taskRunOn,
-  taskRunsOn,
-  tasksOn,
-  toTasks,
   writersOn,
   type PlannedRun,
   type BacklogEventRecord,
@@ -33,6 +29,8 @@ import {
   type MilestoneRecord,
   type RequirementRecord,
 } from './writers';
+import { passRuns, passTasks, taskRunOn, taskRunsOn, tasksOn, toTasks, type PassScope } from './rows/task-reads';
+import type { ListedRun } from '../runs/reads/listed-runs';
 import { transaction } from '../database/transaction';
 import { TaskWriteLog, touching, type TaskWriteListener } from './task-writes';
 
@@ -81,6 +79,11 @@ export class BacklogRepository implements BacklogWriters {
     return reads.findBacklog(this.dataSource.manager, name);
   }
 
+  /** The backlogs with these ids in id order, in one statement. */
+  backlogsOf(ids: readonly number[]): Promise<BacklogRecord[]> {
+    return reads.backlogsOf(this.dataSource.manager, ids);
+  }
+
   /** Whether the backlog exists and is not paused, as stored now: the read a step makes right before it changes something. */
   isOpen(id: number): Promise<boolean> {
     return reads.isOpen(this.dataSource.manager, id);
@@ -88,6 +91,16 @@ export class BacklogRepository implements BacklogWriters {
 
   milestones(backlogId: number): Promise<MilestoneRecord[]> {
     return reads.milestones(this.dataSource.manager, backlogId);
+  }
+
+  /** The milestones of the backlogs in scope by backlog id, in one statement. */
+  milestonesIn(scope: PassScope): Promise<Map<number, MilestoneRecord[]>> {
+    return reads.milestonesIn(this.dataSource.manager, scope);
+  }
+
+  /** The requirements of the backlogs by backlog id, in one statement. */
+  requirementsOf(backlogIds: readonly number[]): Promise<Map<number, RequirementRecord[]>> {
+    return reads.requirementsOf(this.dataSource.manager, backlogIds);
   }
 
   requirements(backlogId: number): Promise<RequirementRecord[]> {
@@ -123,6 +136,16 @@ export class BacklogRepository implements BacklogWriters {
   /** One task of a backlog by its slug with its run row; null when the backlog holds none. */
   taskRun(backlogId: number, slug: string): Promise<{ task: BacklogTaskRecord; run: RunEntity } | null> {
     return taskRunOn(this.dataSource.manager, backlogId, slug);
+  }
+
+  /** The tasks of the backlogs in scope in backlog and plan order with their dependencies, and their run rows, in two statements. */
+  passTasks(scope: PassScope): Promise<{ tasks: BacklogTaskRecord[]; rows: RunEntity[] }> {
+    return passTasks(this.dataSource.manager, scope);
+  }
+
+  /** The runs, as a list reads them, of the given task keys in the backlogs in scope and every part below them, in one statement. */
+  passRuns(keys: readonly string[], scope: PassScope): Promise<ListedRun[]> {
+    return passRuns(this.dataSource.manager, keys, scope);
   }
 
   /** The task whose started run has this key; a task whose run is still planned has no run key. */
@@ -197,9 +220,9 @@ export class BacklogRepository implements BacklogWriters {
     return reads.hasEvent(this.dataSource.manager, backlogId, key);
   }
 
-  /** The kind of the newest main event of a repository in a backlog, or null when there is none. */
-  latestMainEvent(backlogId: number, repository: string): Promise<'main-red' | 'main-green' | null> {
-    return reads.latestMainEvent(this.dataSource.manager, backlogId, repository);
+  /** Which of the event keys each backlog has stored, by backlog id, in one statement. */
+  knownEventKeys(pairs: readonly { backlogId: number; key: string }[]): Promise<Map<number, Set<string>>> {
+    return reads.knownEventKeys(this.dataSource.manager, pairs);
   }
 
   /** The newest main event of each repository of each backlog, in one statement. */

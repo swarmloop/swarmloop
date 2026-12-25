@@ -1,4 +1,6 @@
 import { repositoryDatabase } from '../repository.spec-helpers';
+import { DataSource } from 'typeorm';
+import { AgentStepEntity } from './agent-step.entity';
 import { AgentStepRepository, type StoredSession } from './agent-step.repository';
 
 const session: StoredSession = {
@@ -8,7 +10,6 @@ const session: StoredSession = {
   resumed: true,
   completed: false,
   killReason: 'time limit',
-  usd: 1.5,
   resultName: 'plan',
 };
 
@@ -62,10 +63,20 @@ describe('AgentStepRepository', () => {
       ...session,
       chatId: 'chat-2',
       killReason: null,
-      usd: null,
       resultName: null,
     });
-    expect(await steps.session('run-1', 'plan')).toMatchObject({ chatId: 'chat-2', killReason: null, usd: null });
+    expect(await steps.session('run-1', 'plan')).toMatchObject({ chatId: 'chat-2', killReason: null });
+  });
+
+  it('a saved session leaves usd null', async () => {
+    await steps.saveSession('run-1', 'plan', session);
+    await steps.saveSession('run-1', 'plan', { ...session, chatId: 'chat-2' });
+    const row = await database.app
+      .get(DataSource)
+      .getRepository(AgentStepEntity)
+      .findOneByOrFail({ ownerKey: 'run-1', step: 'plan' });
+    expect(row.chatId).toBe('chat-2');
+    expect(row.usd).toBeNull();
   });
 
   it('shares one session row between steps of one home', async () => {

@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { passRegister, type RegisteredPass } from '../core/runtime/pass-register';
 
 /**
  * The timer that rebuilds a report while somebody watches it: it starts with the first watch, rebuilds every period,
@@ -7,12 +8,18 @@ import { Logger } from '@nestjs/common';
 export class RebuildTimer {
   private readonly logger = new Logger(RebuildTimer.name);
   private timer: ReturnType<typeof setInterval> | null = null;
+  private readonly pass: RegisteredPass;
 
   constructor(
     private readonly periodMs: number,
     private readonly watching: () => boolean,
-    private readonly rebuild: () => Promise<unknown>,
-  ) {}
+    rebuild: () => Promise<unknown>,
+  ) {
+    this.pass = passRegister.register({
+      name: 'readiness rebuild',
+      run: () => rebuild().catch((error) => this.logger.warn(`readiness rebuild failed: ${String(error)}`)),
+    });
+  }
 
   start(): void {
     if (this.timer) {
@@ -34,6 +41,6 @@ export class RebuildTimer {
       this.stop();
       return;
     }
-    this.rebuild().catch((error) => this.logger.warn(`readiness rebuild failed: ${String(error)}`));
+    void this.pass.run();
   }
 }

@@ -1,6 +1,7 @@
 import type { StepEventDraft } from '../../contract/steps/step-events';
 import { enteredBefore } from './entered-marks';
 import { FakeClock } from '../fake-clock.spec-helpers';
+import { currentOperations, onOperationEnd, recordStatement, type OperationReport } from '../runtime/operation';
 import { recordStepEvent, runInStepScope, startCommandSpan, withScopeStep } from './step-event-scope';
 
 function scope(runId: number, events: StepEventDraft[]) {
@@ -23,6 +24,24 @@ describe('step event scope', () => {
     expect(() =>
       startCommandSpan({ actor: 'server', repo: '', cwd: '/', executable: 'git', args: [] })({ exitCode: 0 }),
     ).not.toThrow();
+  });
+
+  it('counts the statements of a step, and of the events it writes, in an operation named for the step', async () => {
+    const reports: OperationReport[] = [];
+    const stop = onOperationEnd((report) => reports.push(report));
+    const written = scope(9, []);
+    written.sink = () => {
+      recordStatement(currentOperations(), { text: 'INSERT INTO step_events', values: [], rows: 0 });
+      return Promise.resolve();
+    };
+    await runInStepScope(written, () => {
+      recordStatement(currentOperations(), { text: 'SELECT own', values: [], rows: 1 });
+      recordStepEvent({ kind: 'attempt.finished', route: 'ok', summary: 'done' });
+      return Promise.resolve();
+    });
+    stop();
+    expect(reports.map((report) => [report.kind, report.name])).toEqual([['step', 'step commit']]);
+    expect(reports[0].statements.map((one) => one.text)).toEqual(['SELECT own', 'INSERT INTO step_events']);
   });
 
   it('marks the step it runs as the last entered callback', async () => {

@@ -33,25 +33,28 @@ export class MainRebaseSend {
     private readonly clock: Clock,
   ) {}
 
-  async send({ backlogId, task, run, key, payload, head }: MainRebase): Promise<void> {
+  /** Sends the command once per key; true when a new command was accepted, false when nothing went to the run. */
+  async send({ backlogId, task, run, key, payload, head }: MainRebase): Promise<boolean> {
     const last = await this.lastTry(run, key);
     let idempotencyKey = key;
     if (last) {
-      if (last.state !== 'failed') return;
+      if (last.state !== 'failed') return false;
       const { message, retryAt } = failureOf(last);
       if (retryAt === null) {
         await this.events.rebaseRefused(backlogId, { task, head, message });
-        return;
+        return false;
       }
-      if (Date.parse(retryAt) > this.clock.now()) return;
+      if (Date.parse(retryAt) > this.clock.now()) return false;
       idempotencyKey = `${key}-after-${last.id}`;
     }
     try {
-      await this.commands.accept('rebase', run.key, payload, { idempotencyKey });
+      const { replayed } = await this.commands.accept('rebase', run.key, payload, { idempotencyKey });
+      return !replayed;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`${run.key} did not take main: ${message}`);
       await this.events.rebaseRefused(backlogId, { task, head, message });
+      return false;
     }
   }
 

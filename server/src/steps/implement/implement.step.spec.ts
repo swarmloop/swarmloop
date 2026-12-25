@@ -224,7 +224,6 @@ describe('implement step', () => {
     await seedSession(app.get(AgentStepRepository), 'PROJ-69', 'implement', {
       runtime: 'cursor',
       chatId: 'plan-chat',
-      usd: 1.2,
     });
     await seed(app, 'PROJ-69', 'approve');
     const done = await app.get(PipelineService).step('implement', 'PROJ-69');
@@ -246,7 +245,6 @@ describe('implement step', () => {
     await seedSession(app.get(AgentStepRepository), 'PROJ-691', 'implement', {
       runtime: 'cursor',
       chatId: 'plan-chat',
-      usd: 1.2,
     });
     await seed(app, 'PROJ-691', 'approve');
     const pipeline = app.get(PipelineService);
@@ -280,7 +278,6 @@ describe('implement step', () => {
     await seedSession(app.get(AgentStepRepository), 'PROJ-95', 'implement', {
       runtime: 'cursor',
       chatId: 'plan-chat',
-      usd: 1.2,
     });
     await seed(app, 'PROJ-95', 'approve');
     const run = (await app.get(RunRepository).findRun('PROJ-95'))!;
@@ -302,7 +299,6 @@ describe('implement step', () => {
     await seedSession(app.get(AgentStepRepository), 'PROJ-68', 'plan', {
       runtime: 'cursor',
       chatId: 'plan-chat',
-      usd: 1.2,
     });
     await seed(app, 'PROJ-68', 'approve');
     const done = await app.get(PipelineService).step('implement', 'PROJ-68');

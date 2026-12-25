@@ -1,5 +1,5 @@
 import { drive } from './run-driver.spec-helpers';
-import { expectGolden } from '../../testing/step-trace.spec-helpers';
+import { expectGolden } from '../../../testing/step-trace.spec-helpers';
 
 /** The runtime of a run is its first implement agent. */
 const IMPLEMENT_AGENT = { AGENTS_IMPLEMENT: 'cursor:grok-4.7' };

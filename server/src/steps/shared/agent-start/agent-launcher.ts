@@ -4,7 +4,7 @@ import { helperFor } from '../../../config/agents/agents';
 import { AppConfig } from '../../../config/env/env';
 import { redact } from '../../../config/env/redact';
 import { AGENT_RUNNER } from '../../../agent/run/runner';
-import { chatStateRemoved, sessionSlot } from '../../../agent/run/session';
+import { chatStateRemoved, sessionOf, sessionSlot } from '../../../agent/run/session';
 import { LoopDetector } from '../../../agent/limits/loop-detector';
 import type { AgentProcessRunner, AgentRunInput as RunnerInput, AgentRunResult } from '../../../agent/run/runner';
 import { RunStop } from '../../../agent/run/stop';
@@ -213,7 +213,8 @@ export class AgentLauncher {
       home,
       runtime: request.runtime,
     });
-    const stored = await sessionFile.read();
+    const row = await this.agentSteps.session(chat, home);
+    const stored = sessionOf(row, request.runtime);
     const removed = chatStateRemoved(request.root, chat, session, stored);
     const chatId = request.resume === false || removed ? null : (stored?.chatId ?? null);
     const launch = {
@@ -223,7 +224,7 @@ export class AgentLauncher {
       chatId,
       resumed: chatId !== null,
     };
-    recordStart(request, launch, (await this.agentSteps.session(chat, home)) !== null, removed);
+    recordStart(request, launch, row !== null, removed);
     const call = await this.calls?.begin(request, { chatId, ...link });
     const feed = new AgentWorkFeed(
       [request.workspace, ...request.mounts.map((mount) => mount.containerPath)],

@@ -72,6 +72,7 @@ import type { RunEntity } from '../../../history/entities';
 import { EpicFiles } from '../scheduling/epic-files';
 import { OneActiveMilestone } from '../scheduling/one-active-milestone';
 import { BacklogScheduler } from '../scheduling/scheduler';
+import { PassState } from '../scheduling/tick/pass-state';
 import { BacklogPassHealth } from '../scheduling/pass-health';
 import { BacklogStartPort, type BacklogStart } from '../scheduling/start-port';
 
@@ -143,7 +144,6 @@ function actionParts(
     },
   } as unknown as CommandService;
   const taskRun = new TaskRunSkip(
-    backlogs,
     db.app.get(RunRepository),
     db.app.get(DocumentRepository),
     db.app.get(PlanChatStore),
@@ -169,7 +169,7 @@ function actionParts(
     stops,
     taskRun,
     files,
-    epicFiles: new EpicFiles(backlogs, db.app.get(DocumentRepository), support, moves),
+    epicFiles: new EpicFiles(backlogs, support, moves),
     actions: new BacklogActions(
       backlogs,
       queries,
@@ -244,9 +244,7 @@ export async function backlogHarness(parallel = 3) {
   const holder = new StopHolder(db.app.get(PlanChatStore), runs, backlogs, stopFacts, db.clock);
   const events = new BacklogEvents(
     backlogs,
-    runs,
     db.app.get(VisitRepository),
-    documents,
     host,
     db.app.get(PlanChatStore),
     holdServices(db.app, db.clock).holds,
@@ -263,11 +261,10 @@ export async function backlogHarness(parallel = 3) {
     },
   } as unknown as MergedFilesRecord;
   const landing = new MergeLanding(host, record);
-  const merge = new BacklogMerge(backlogs, runs, documents, repositoryOrigins, host, commands, events, landing);
-  const epics = { idle: true, held: new Set<string>() };
+  const merge = new BacklogMerge(backlogs, runs, repositoryOrigins, host, commands, events, landing);
+  const epics = { held: new Set<string>() };
   const rebases = new MainRebaseSend(commands, events, db.clock);
   const rebaser = {
-    subtasksIdle: async () => epics.idle,
     takesMain: (epic: RunEntity) => takesMain(documents, runs, epic),
   } as unknown as RunRebase;
   const blockedParts = new BlockedParts(
@@ -284,7 +281,6 @@ export async function backlogHarness(parallel = 3) {
     } as unknown as MainHeld,
     host,
     rebases,
-    documents,
     blockedParts,
   );
   // No docker and no git: whether the environment of main builds is what a spec says; `running` is a try with no result yet.
@@ -348,6 +344,7 @@ export async function backlogHarness(parallel = 3) {
         db.clock,
         db.app.get(DocumentRepository),
       ),
+      documents,
     );
   let current = make();
 
@@ -381,6 +378,8 @@ export async function backlogHarness(parallel = 3) {
     payloads,
     /** Whether the last backlog pass failed. */
     health,
+    /** What a pass reads of the stored backlogs, to hand to a sub-pass a spec calls on its own. */
+    passState: () => PassState.read({ backlogs, documents }),
     /** The scheduler that tick() drives. */
     scheduler: () => current,
     /** A new scheduler over the same database, like a server that restarted. */
@@ -408,7 +407,7 @@ export async function backlogHarness(parallel = 3) {
       // The branch has CI, but its new head has no pipeline yet.
       if (style === 'no-pipeline') fake.setHead(project, `${fake.headOf(project)}-next`);
     },
-    /** What the epics' worktrees hold: whether their subtasks are idle, and the `<repo>@<head>` they already contain. */
+    /** What the epics' worktrees hold: the `<repo>@<head>` they already contain. */
     epics,
     /** Whether the environment of every main builds, whether its try still runs, and the repositories the passes asked for. */
     environment,

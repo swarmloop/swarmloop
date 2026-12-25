@@ -13,8 +13,8 @@ interface RunFigures {
 }
 
 /**
- * The cost and the returns of runs. A run that is done has them stored on its row, and they are taken from there; a run
- * that is not done takes them from the money and returns kept on its row.
+ * The cost and the returns of runs, taken from the money and returns kept on each run's row. The merge request link
+ * comes from the final figures stored with a done run.
  */
 @Injectable()
 export class DoneFigures {
@@ -28,17 +28,14 @@ export class DoneFigures {
     const answer = new Map<string, RunFigures>();
     const rows = await timed(phases, 'done lately runs', () => this.runs.listRuns({ key: In(keys) }));
     const stored = await timed(phases, 'done lately figures', () => this.figures.of(rows));
-    for (const [key, { usd, returns, mergeRequests }] of stored) {
-      answer.set(key, { usd, returns, mergeRequest: mergeRequests[0] ?? null });
-    }
-    const open = keys.filter((key) => !stored.has(key));
     const byKey = new Map(rows.map((row) => [row.key, row]));
-    for (const key of open)
+    for (const key of keys) {
       answer.set(key, {
         usd: byKey.get(key)?.spentUsd ?? 0,
         returns: byKey.get(key)?.returns ?? 0,
-        mergeRequest: null,
+        mergeRequest: stored.get(key)?.mergeRequests[0] ?? null,
       });
+    }
     return answer;
   }
 }

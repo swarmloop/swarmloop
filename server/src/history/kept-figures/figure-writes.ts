@@ -1,6 +1,7 @@
 import type { EntityManager } from 'typeorm';
 import { ERROR_CODES } from '../../contract/reasons/error-codes';
 import { rows, write } from '../database/raw-query';
+import type { RunEntity } from '../entities';
 import { readLoopDetail } from '../visits/loop-detail';
 import { noteQuarter } from './quarter-commits';
 
@@ -116,8 +117,8 @@ function mergedCounts(table: string, column: string): string {
 
 interface Row {
   table: string;
-  /** The columns the upsert finds the row by, with their values. */
-  key: Record<string, string | number | null>;
+  /** The columns the upsert finds the rows by, with their values: one entry for each row. */
+  keys: Record<string, string | number | null>[];
   conflict: string;
   numbers: Record<string, number>;
   counts: Record<string, Counts>;
@@ -126,39 +127,42 @@ interface Row {
   update?: string[];
 }
 
-/** Inserts a row, or adds what it carries to the one with the same key. */
+/** Inserts the rows in one statement, or adds what they carry to the rows with the same key. No row sends nothing. */
 async function addRow(manager: EntityManager, row: Row): Promise<void> {
+  if (row.keys.length === 0) return;
   const { table } = row;
   const numbers = Object.entries(row.numbers);
   const counts = Object.entries(row.counts);
   const set = Object.entries(row.set ?? {});
-  const keyColumns = Object.keys(row.key);
+  const keyColumns = Object.keys(row.keys[0]);
   const columns = [
     ...keyColumns,
     ...numbers.map(([name]) => snake(name)),
     ...counts.map(([name]) => snake(name)),
     ...set.map(([name]) => name),
   ];
-  const values = [
-    ...keyColumns.map((name) => `:key_${name}`),
+  const tuples = row.keys.map((_, index) => [
+    ...keyColumns.map((name) => `:key${index}_${name}`),
     ...numbers.map(([name]) => `:number_${name}`),
     ...counts.map(([name]) => `CAST(:count_${name} AS jsonb)`),
     ...set.map(([name]) => `:set_${name}`),
-  ];
+  ]);
   const sums = [
     ...numbers.map(([name]) => `${snake(name)} = ${table}.${snake(name)} + excluded.${snake(name)}`),
     ...counts.map(([name]) => `${snake(name)} = ${mergedCounts(table, snake(name))}`),
     ...(row.update ?? []),
   ];
   const params = {
-    ...Object.fromEntries(Object.entries(row.key).map(([name, value]) => [`key_${name}`, value])),
+    ...Object.fromEntries(
+      row.keys.flatMap((key, index) => Object.entries(key).map(([name, value]) => [`key${index}_${name}`, value])),
+    ),
     ...Object.fromEntries(numbers.map(([name, value]) => [`number_${name}`, value])),
     ...Object.fromEntries(counts.map(([name, value]) => [`count_${name}`, JSON.stringify(value)])),
     ...Object.fromEntries(set.map(([name, value]) => [`set_${name}`, value])),
   };
   await write(
     manager,
-    `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${values.join(', ')})
+    `INSERT INTO ${table} (${columns.join(', ')}) VALUES ${tuples.map((tuple) => `(${tuple.join(', ')})`).join(', ')}
      ON CONFLICT ${row.conflict} ${sums.length === 0 ? 'DO NOTHING' : `DO UPDATE SET ${sums.join(', ')}`}`,
     params,
   );
@@ -178,15 +182,17 @@ export async function addToQuarter(
 ): Promise<void> {
   await addRow(manager, {
     table: 'figure_quarters',
-    key: {
-      at: quarterOf(at),
-      backlog_id: split.backlogId,
-      milestone_id: split.milestoneId,
-      step: split.step,
-      runtime: split.runtime,
-      model: split.model,
-      effort: split.effort,
-    },
+    keys: [
+      {
+        at: quarterOf(at),
+        backlog_id: split.backlogId,
+        milestone_id: split.milestoneId,
+        step: split.step,
+        runtime: split.runtime,
+        model: split.model,
+        effort: split.effort,
+      },
+    ],
     conflict: '(at, backlog_id, milestone_id, step, runtime, model, effort)',
     numbers: picked<string, number>(figures, QUARTER_NUMBERS),
     counts: picked<string, Counts>(figures, QUARTER_COUNTS),
@@ -200,20 +206,18 @@ const KEEP_PRICIEST = (column: string): string => `${column} = CASE
     AND (figure_totals.priciest_epic_key IS NULL OR excluded.priciest_epic_usd > figure_totals.priciest_epic_usd)
   THEN excluded.${column} ELSE figure_totals.${column} END`;
 
-/** Adds figures to the totals of each scope, in the caller's transaction. */
+/** Adds figures to the totals of every scope, in one statement and in the caller's transaction. */
 export async function addToTotals(manager: EntityManager, scopes: string[], figures: TotalFigures): Promise<void> {
   const { priciestEpic } = figures;
-  for (const scope of scopes) {
-    await addRow(manager, {
-      table: 'figure_totals',
-      key: { scope },
-      conflict: '(scope)',
-      numbers: picked<string, number>(figures, TOTAL_NUMBERS),
-      counts: picked<string, Counts>(figures, ['returns', 'kinds']),
-      set: priciestEpic ? { priciest_epic_usd: priciestEpic.usd, priciest_epic_key: priciestEpic.key } : undefined,
-      update: priciestEpic ? [KEEP_PRICIEST('priciest_epic_usd'), KEEP_PRICIEST('priciest_epic_key')] : undefined,
-    });
-  }
+  await addRow(manager, {
+    table: 'figure_totals',
+    keys: scopes.map((scope) => ({ scope })),
+    conflict: '(scope)',
+    numbers: picked<string, number>(figures, TOTAL_NUMBERS),
+    counts: picked<string, Counts>(figures, ['returns', 'kinds']),
+    set: priciestEpic ? { priciest_epic_usd: priciestEpic.usd, priciest_epic_key: priciestEpic.key } : undefined,
+    update: priciestEpic ? [KEEP_PRICIEST('priciest_epic_usd'), KEEP_PRICIEST('priciest_epic_key')] : undefined,
+  });
 }
 
 /** What an epic's row keeps of its subtasks: added to by the writers of their rows. */
@@ -281,6 +285,14 @@ export async function runScope(manager: EntityManager, runId: number): Promise<R
     { runId },
   );
   return scopeOfRun(top?.backlogId ?? null, top?.milestoneId ?? null);
+}
+
+/** The scopes of a run row the caller holds: a top-level run gives them from the row, a subtask reads its top-level run. */
+export async function scopeOfRow(
+  manager: EntityManager,
+  row: Pick<RunEntity, 'id' | 'parentRunId' | 'backlogId' | 'milestoneId'>,
+): Promise<RunScope> {
+  return row.parentRunId === null ? scopeOfRun(row.backlogId, row.milestoneId) : runScope(manager, row.id);
 }
 
 /** How a visit that ended on a provider limit is recorded. */

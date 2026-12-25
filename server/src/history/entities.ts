@@ -277,6 +277,7 @@ export class CheckCommandEntity {
 @Entity('commands')
 @Index('IDX_commands_run_idempotency', ['runId', 'idempotencyKey'], { unique: true })
 @Index('IDX_commands_scope_idempotency', ['scope', 'idempotencyKey'], { unique: true })
+@Index('IDX_commands_run_state', ['runId', 'state'])
 export class CommandEntity {
   @PrimaryColumn()
   id!: string;

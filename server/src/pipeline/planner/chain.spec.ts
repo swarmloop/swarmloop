@@ -9,7 +9,7 @@ import { holdServices, seedBacklogTask } from '../../steps/shared/questions/ques
 import type { PlanConversation } from '../../steps/shared/planning/plan-conversation';
 import type { Escalated } from '../../steps/shared/subtasks/subtask-ops';
 import { readAnsweredQuestions, type PlannerLine } from '../../steps/shared/questions/question-parts';
-import { PlannerChain } from './chain';
+import { openChainQuestion, PlannerChain } from './chain';
 
 const AT = '2026-01-01T00:00:00.000Z';
 const question = { from: 'implement', text: 'a needs b: which retry policy wins' };
@@ -66,7 +66,7 @@ describe('PlannerChain', () => {
 
       expect(asked).toEqual({ asked: 'run-planner', level: 0, answer: 'Keep it in b.' });
       expect((await h.runs.findRun('ALONE-1'))?.status).toBe('waiting');
-      expect(await h.chain.openQuestion(h.alone)).toBeNull();
+      expect(openChainQuestion(await h.chat.read(h.alone.key))).toBeNull();
     } finally {
       await h.db.close();
     }
