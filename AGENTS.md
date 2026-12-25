@@ -36,6 +36,10 @@ The lint config, `scripts/structure-rules.json` and `.github/workflows/ci.yml` e
 - A stored value is worked out and written only when something happened, and time that passes is counted by the one who shows it; a repeating timer only looks at what sends no event (a code host, a container, the disk, the end of a limit), and a look that finds nothing new writes nothing and tells nobody.
 - The cost of a change follows what changed, not how much is stored: a loop does not send one query for each item, and what ended is not read again.
 - A request, a change of a run's status and a background pass each send a few exact queries, inside the budget of `server/src/history/database/query-budget.ts`.
+  A number in the budget file is a signal that an operation grew, not a requirement.
+  A change that needs more queries while every strict rule holds raises its operation's number in the same change, with a reason that names what the added queries read and why a query already sent does not hold it, and the new number is the count measured.
+  Raising a number this way is not a loosened assertion and needs no question to a person or a planner.
+  The strict rules never move: no query twice with the same values, none once for each item, the same count and rows on a small and a large database, no full read of a growing table, and no read over every run.
   They read only the rows and columns they use, by an index.
   No query is sent twice with the same values, and none once for each item of a list.
   A value is stored in one place, and a sum kept beside it has one writer.

@@ -1,3 +1,4 @@
+import { DataSource } from 'typeorm';
 import { BacklogRepository } from '../backlog/backlog.repository';
 import { task } from '../backlog/backlog.repository.spec-helpers';
 import { repositoryDatabase } from '../repository.spec-helpers';
@@ -22,7 +23,7 @@ const THIRD = '2026-12-22T10:00:00.000Z';
 const OWN = (taskId: string) => ({ backlogId: 1, taskId });
 
 describe('ChecksReportInputs', () => {
-  it('lists only the done runs of the backlog and its parts that have check or CI rows of the repository, newest first, cut by limit', async () => {
+  it('lists only the done runs of the backlog and its parts that have check or CI rows of the repository, newest first', async () => {
     const db = await repositoryDatabase();
     try {
       const inputs = db.app.get(ChecksReportInputs);
@@ -41,11 +42,35 @@ describe('ChecksReportInputs', () => {
       await seedCheck(db.app, part, 'a4', {});
       await seedCheck(db.app, elsewhere, 'a5', {});
       await seedCheck(db.app, standalone, 'a6', {});
-      const found = await inputs.finishedRuns(1, 'web', 10);
+      const found = await inputs.finishedRuns(1, 'web');
       expect(found.map((run) => run.key)).toEqual(['part', 'ci-only', 'checked']);
       expect(found[1]).toEqual({ id: ciOnly.id, key: 'ci-only', doneAt: SECOND, checksMs: 0, ciMs: 0 });
-      expect((await inputs.finishedRuns(1, 'web', 1)).map((run) => run.key)).toEqual(['part']);
-      expect((await inputs.finishedRuns(2, 'web', 10)).map((run) => run.key)).toEqual(['elsewhere']);
+      expect((await inputs.finishedRuns(2, 'web')).map((run) => run.key)).toEqual(['elsewhere']);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the newest 100 finished runs of the pair and no more, however many it has', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const data = db.app.get(DataSource);
+      await data.query(
+        `INSERT INTO runs (key, status, state, done_at, current_step, runtime, code_host, created_at, updated_at, backlog_id)
+           SELECT 'bulk-' || lpad(n::text, 4, '0'), 'done', 'done', $1::text || lpad(n::text, 4, '0'), 'pipeline', 'claude', '', $1::text, $1::text, 1
+           FROM generate_series(1, 130) n`,
+        ['2026-12-20T10:'],
+      );
+      await data.query(
+        `INSERT INTO check_commands (run_id, attempt_id, repo, command, name, command_index, status, skipped, exit_code, cores, browser_cores)
+           SELECT id, key, 'web', 'npm test', 'test', 0, 'passed', 0, 0, 4, 0 FROM runs WHERE key LIKE 'bulk-%'`,
+      );
+
+      const found = await db.app.get(ChecksReportInputs).finishedRuns(1, 'web');
+
+      expect(found).toHaveLength(100);
+      expect(found[0].key).toBe('bulk-0130');
+      expect(found[99].key).toBe('bulk-0031');
     } finally {
       await db.close();
     }
@@ -60,9 +85,9 @@ describe('ChecksReportInputs', () => {
       const writes = await seedDoneRun(db.app, 'writes', SECOND, { backlogId: 2, taskId: 'one' });
       await seedCheck(db.app, writes, 'a3', { repo: 'docs' });
 
-      expect(await inputs.finishedRuns(1, 'docs', 20)).toEqual([]);
-      expect((await inputs.finishedRuns(1, 'api', 20)).map((run) => run.key)).toEqual(['reads-only']);
-      expect((await inputs.finishedRuns(2, 'docs', 20)).map((run) => run.key)).toEqual(['writes']);
+      expect(await inputs.finishedRuns(1, 'docs')).toEqual([]);
+      expect((await inputs.finishedRuns(1, 'api')).map((run) => run.key)).toEqual(['reads-only']);
+      expect((await inputs.finishedRuns(2, 'docs')).map((run) => run.key)).toEqual(['writes']);
       expect(await inputs.rowsOf([], 'docs')).toEqual({
         checks: [],
         samples: [],
@@ -71,20 +96,6 @@ describe('ChecksReportInputs', () => {
         flaky: [],
         jobs: [],
       });
-    } finally {
-      await db.close();
-    }
-  });
-
-  it('reads the runs from the offset', async () => {
-    const db = await repositoryDatabase();
-    try {
-      const inputs = db.app.get(ChecksReportInputs);
-      for (const [index, at] of [FIRST, SECOND, THIRD].entries()) {
-        const run = await seedDoneRun(db.app, `run-${index}`, at, OWN(`task-${index}`));
-        await seedCheck(db.app, run, `a-${index}`, {});
-      }
-      expect((await inputs.finishedRuns(1, 'web', 2, 1)).map((run) => run.key)).toEqual(['run-1', 'run-0']);
     } finally {
       await db.close();
     }
