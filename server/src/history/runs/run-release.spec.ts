@@ -44,6 +44,42 @@ describe('the outcome figures of a run write', () => {
 
   const merge = { status: 'done', doneAt: DONE_AT, merge: { merged: {} } } as const;
 
+  it('puts a run on the list of runs the checks report pass has not looked at in the write that sets its done_at, once', async () => {
+    const { db, data, runs, save } = await open();
+    try {
+      const copy = (await runs.findById((await save('listed')).id))!;
+      const pending = () => data.query<{ run_id: string; created_at: string }[]>('SELECT run_id, created_at FROM checks_pending_runs');
+      await runs.release(copy, { status: 'waiting' });
+      expect(await pending()).toEqual([]);
+
+      await runs.release(copy, merge);
+      const listed = await pending();
+      expect(listed.map((row) => Number(row.run_id))).toEqual([copy.id]);
+
+      await runs.release(copy, { status: 'done', doneAt: DONE_AT, merge: { merged: {} }, requirements: { met: 1, total: 1 } });
+      expect(await pending()).toEqual(listed);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('puts a part of a backlog run on that list, and a run of no backlog never', async () => {
+    const { db, data, runs, save } = await open();
+    try {
+      const top = await save('top');
+      const part = await save('part', { parentRunId: top.id, backlogId: null, milestoneId: null });
+      const alone = await save('alone', { backlogId: null, milestoneId: null });
+      const standaloneChild = await save('standalone-child', { parentRunId: alone.id, backlogId: null, milestoneId: null });
+      for (const run of [part, alone, standaloneChild]) {
+        await runs.release((await runs.findById(run.id))!, { status: 'done', doneAt: DONE_AT });
+      }
+      const listed = await data.query<{ run_id: string }[]>('SELECT run_id FROM checks_pending_runs');
+      expect(listed.map((row) => Number(row.run_id))).toEqual([part.id]);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('adds a merged run to its quarter row and to the totals of its scopes once, with its requirements', async () => {
     const { db, data, runs, save, quarters, totals } = await open();
     try {

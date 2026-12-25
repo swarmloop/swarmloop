@@ -31,6 +31,8 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   It runs once per commit and failed jobs, read from the latest failed pipeline log (`pipeline_log`, with each job's pipeline id): a new commit or other failed jobs run once more.
   A pass is recorded flaky by the one flaky recorder, and the run goes on.
   Each job of a finished CI is kept with the run (`ci_jobs`): its name, result and minutes, its wait for a runner, its start and end, and the minutes of each of its steps where the host lists steps, set-up steps apart from the job's own.
+  A job is named as its host lists it for the step's returns and flaky passes (a GitHub adapter gives `jobName` for a commit with one workflow run, where the list has no workflow name), so the report finds its returns and its passes on a re-run.
+  The CI is kept each time the step reads it finished: before its failed jobs run once more, when it is red, whether its logs can be read or not, and when it is green.
   Both code host adapters fill them, and the checks report of the repository reads them.
   A second failure returns the run to implement with the trace, as below.
   A Resume by a person or a planner of a run whose last CI run failed starts that run's failed jobs again on the same commit, instead of reading the old result.

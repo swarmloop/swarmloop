@@ -127,6 +127,7 @@ function checkRun(row: GithubCheckRun, runs: GithubRun[]): PipelineCheck {
     annotations: [],
     workflow: workflow !== undefined,
     counts: workflow !== undefined || !UNCOUNTED_APPS.includes(row.app?.slug ?? ''),
+    ...(workflow && runs.length === 1 ? { jobName: row.name ?? '' } : {}),
   };
 }
 

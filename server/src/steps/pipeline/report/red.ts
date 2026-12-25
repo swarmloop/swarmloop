@@ -47,6 +47,8 @@ export async function red(
 ): Promise<StepResult> {
   const { opened } = ctx;
   const { note = '', traces = true, rerun = false } = options;
+  const changes = { root: deps.defaultBranch.root, origins: { originOf: deps.defaultBranch.originOf } };
+  await keepCiJobs(deps.ciJobs, ciJobsRun(changes, ctx), seen);
   // A run swarmloop canceled itself (it comes with a note) has canceled jobs that are its failure; otherwise only failed jobs are.
   const counted = note ? ['failed', 'canceled', 'timed_out'] : ['failed'];
   const failures = options.failures ?? (traces ? await readFailures(seen, host, counted) : []);
@@ -78,8 +80,6 @@ export async function red(
     root(deps.config),
     deps.defaultBranch,
   );
-  const changes = { root: deps.defaultBranch.root, origins: { originOf: deps.defaultBranch.originOf } };
-  await keepCiJobs(deps.ciJobs, ciJobsRun(changes, ctx), seen);
   await deps.events.recordLoop(opened.run, 'pipeline', opened.run.attemptsPipeline, reason, detail);
   const issues = failureIssues(failures, body);
   return finish('waiting', report(opened, 'pipeline failed', body), 'waiting', body, issues);

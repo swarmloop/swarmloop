@@ -1,8 +1,8 @@
 import { DataSource } from 'typeorm';
+import type { ChecksReportEntity } from '../../../history/checks-figures/checks-report.entity';
 import { ChecksReportRepository } from '../../../history/checks-figures/checks-report.repository';
 import { ChecksReportInputs } from '../../../history/checks-figures/report-inputs';
 import {
-  MERGED_OUTCOME,
   seedCheck,
   seedDoneRun,
   seedFlaky,
@@ -19,7 +19,7 @@ type Database = Awaited<ReturnType<typeof repositoryDatabase>>;
 
 /** A done run of 'web' with its browser check, its three visits, a return, a pass after a failure and a CI job. */
 async function seedWebRun(db: Database, key: string, doneAt: string) {
-  const run = await seedDoneRun(db.app, key, doneAt);
+  const run = await seedDoneRun(db.app, key, doneAt, { backlogId: 1, taskId: key });
   await seedCheck(db.app, run, `${key}-attempt`, { name: 'browser', command: 'npm run browser', browserCores: 2 });
   const samples = [seedSample('0', 100), seedSample('renderer:0', 200)];
   await seedVisit(db.app, run, 'checks', 600_000, `${key}-attempt`, samples);
@@ -29,6 +29,11 @@ async function seedWebRun(db: Database, key: string, doneAt: string) {
   await seedFlaky(db.app, key, 'web', 'browser');
   await seedJob(db.app, run, {});
   return run;
+}
+
+/** What the pass holds when it asks for a report: the finished runs of the backlog, and the report before and the task between, if any. */
+async function heldOf(db: Database, before: ChecksReportEntity | null = null, tuningBetween: string | null = null) {
+  return { runs: await db.app.get(ChecksReportInputs).finishedRuns(1, 'web', 20), before, tuningBetween };
 }
 
 function builderOf(db: Database): ChecksReportBuilder {
@@ -48,7 +53,7 @@ describe('ChecksReportBuilder', () => {
     try {
       await seedWebRun(db, 'run-1', '2026-12-20T10:00:00.000Z');
       await seedWebRun(db, 'run-2', '2026-12-21T10:00:00.000Z');
-      const report = await builderOf(db).build(1, 'web', 'checks-report:web:milestone:1');
+      const report = await builderOf(db).build(1, 'web', 'checks-report:web:milestone:1', await heldOf(db));
       expect(report).toMatchObject({
         repository: 'web',
         runs: 2,
@@ -72,10 +77,10 @@ describe('ChecksReportBuilder', () => {
     try {
       await seedWebRun(db, 'run-1', '2026-12-20T10:00:00.000Z');
       const builder = builderOf(db);
-      const first = await builder.build(1, 'web', 'checks-report:web:milestone:1');
+      const first = await builder.build(1, 'web', 'checks-report:web:milestone:1', await heldOf(db));
       await seedWebRun(db, 'run-2', '2026-12-21T10:00:00.000Z');
       db.clock.advance(60_000);
-      expect(await builder.build(1, 'web', 'checks-report:web:milestone:1')).toEqual(first);
+      expect(await builder.build(1, 'web', 'checks-report:web:milestone:1', await heldOf(db))).toEqual(first);
       expect(first.runs).toBe(1);
       expect(await storedReports(db)).toBe(1);
     } finally {
@@ -83,21 +88,21 @@ describe('ChecksReportBuilder', () => {
     }
   });
 
-  it('gives a report after the first the figures before it and the tuning task merged between the two', async () => {
+  it('gives a report after the first the figures before it and the tuning task it is told was merged between the two', async () => {
     const db = await repositoryDatabase();
     try {
       await seedWebRun(db, 'run-1', '2026-12-20T10:00:00.000Z');
       const builder = builderOf(db);
-      const first = await builder.build(1, 'web', 'checks-report:web:milestone:1');
-      await seedDoneRun(db.app, 'tune', '2026-01-01T00:00:30.000Z', {
-        backlogId: 1,
-        taskId: 'tune-web',
-        tunesChecks: 'web',
-        mergeOutcome: MERGED_OUTCOME,
-      });
+      const first = await builder.build(1, 'web', 'checks-report:web:runs:run-1', await heldOf(db));
       await seedWebRun(db, 'run-2', '2026-12-21T10:00:00.000Z');
       db.clock.advance(60_000);
-      const second = await builder.build(1, 'web', 'checks-report:web:after:tune-web');
+      const before = await db.app.get(ChecksReportRepository).latestBefore(1, 'web', db.clock.iso());
+      const second = await builder.build(
+        1,
+        'web',
+        'checks-report:web:runs:run-2',
+        await heldOf(db, before, 'tune-web'),
+      );
       expect(second.runs).toBe(2);
       expect(second.tuningBetween).toBe('tune-web');
       expect(second.previous).toEqual({ ...first, previous: undefined, tuningBetween: undefined });
@@ -113,7 +118,7 @@ describe('ChecksReportBuilder', () => {
       for (let day = 1; day <= 7; day++) {
         await seedWebRun(db, `run-${day}`, `2026-12-0${day}T10:00:00.000Z`);
       }
-      const report = await builderOf(db).build(1, 'web', 'checks-report:web:runs:run-7');
+      const report = await builderOf(db).build(1, 'web', 'checks-report:web:runs:run-7', await heldOf(db));
       expect(report.runs).toBe(7);
       expect(reportText(report).split('\n')[0]).toContain('over the last 7 finished runs');
     } finally {

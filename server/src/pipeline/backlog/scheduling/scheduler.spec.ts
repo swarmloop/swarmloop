@@ -40,6 +40,7 @@ describe('BacklogScheduler', () => {
           `run-${index}`,
           `2025-12-01T${String(index).padStart(2, '0')}:00:00.000Z`,
           {
+            backlogId: id,
             checksMs: 900_000,
             ciMs: 900_000,
           },
@@ -53,7 +54,7 @@ describe('BacklogScheduler', () => {
         sinceTask: null,
         lastRunKey: 'run-0',
         slowerKey: null,
-        updatedAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2025-11-30T00:00:00.000Z',
       });
 
       await h.tick();

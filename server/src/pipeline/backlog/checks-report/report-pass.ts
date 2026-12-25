@@ -2,11 +2,17 @@ import { Injectable } from '@nestjs/common';
 import { Clock } from '../../../core/clock';
 import { median } from '../../../eta/median';
 import { BacklogRepository } from '../../../history/backlog/backlog.repository';
+import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { ChecksBaselineEntity } from '../../../history/checks-figures/checks-baseline.entity';
 import { ChecksBaselineRepository } from '../../../history/checks-figures/checks-baseline.repository';
 import { ChecksReportRepository } from '../../../history/checks-figures/checks-report.repository';
-import { ChecksReportInputs } from '../../../history/checks-figures/report-inputs';
-import { ChecksReportBuilder } from './report-builder';
+import {
+  ChecksReportInputs,
+  type FinishedReportRun,
+  type PendingRun,
+} from '../../../history/checks-figures/report-inputs';
+import { publishesRepository, storedDeliveries } from '../../merges/run-delivery';
+import { ChecksReportBuilder, type HeldFigures } from './report-builder';
 
 type Backlog = Awaited<ReturnType<BacklogRepository['listBacklogs']>>[number];
 
@@ -16,14 +22,23 @@ const SLOWER_RUNS = 20;
 const REPORT_EVERY_FEW = 5;
 /** The report comes after this many finished runs once a repository has more than this many. */
 const REPORT_EVERY_MANY = 20;
+/** The finished runs one look reads: a full window, and as many before it to tell which step the count is at. */
+const HELD_RUNS = 2 * REPORT_EVERY_MANY;
+/** The finished runs read at a time while the ones that publish the repository are looked for. */
+const RUN_PAGE = HELD_RUNS;
 
 type StoredReport = Awaited<ReturnType<ChecksReportRepository['latestBefore']>>;
 
 /** What a pair's baseline keeps besides the newest run it looked at. */
 type Figures = Pick<ChecksBaselineEntity, 'lowestMs' | 'sinceTask' | 'slowerKey'>;
 
-/** A pair of a backlog and a repository with a run finished since its last look, and the newest finished run. */
-type Looked = Awaited<ReturnType<ChecksReportInputs['newlyFinished']>>[number];
+/** A pair of a backlog and a repository with a finished run it publishes that the pass has not looked at, and the newest such run. */
+interface Looked {
+  backlogId: number;
+  repository: string;
+  runKey: string;
+  doneAt: string;
+}
 
 /** The figures a pair's baseline already keeps: the ones a pass that sends nothing and computes nothing leaves as they are. */
 function keptFigures(baseline: ChecksBaselineEntity | null): Figures {
@@ -35,6 +50,15 @@ function keptFigures(baseline: ChecksBaselineEntity | null): Figures {
 }
 
 /**
+ * How many of the finished runs, newest first, came after the later of the last report and the last merged tuning task,
+ * up to REPORT_EVERY_MANY: a merge starts the count again, and the run done with it is the first of the new count.
+ */
+function countedSince(runs: FinishedReportRun[], reportedAt: string | undefined, mergedAt: string | undefined): number {
+  const counted = runs.filter((run) => run.doneAt > (reportedAt ?? '') && run.doneAt >= (mergedAt ?? ''));
+  return Math.min(counted.length, REPORT_EVERY_MANY);
+}
+
+/**
  * Sends the checks report of each repository of each backlog to the planner, as one `checks-report` event.
  * Nothing is sent below 5 finished runs. From 5 on, while a repository has 20 or fewer, the report comes after every 5
  * finished runs, and after that after every 20, counted from the later of the last stored report and the last merged
@@ -42,8 +66,9 @@ function keptFigures(baseline: ChecksBaselineEntity | null): Figures {
  * median minutes of checks and CI over the last 20 are at least twice the lowest since the last tuning task merged,
  * once per slowdown. A pass sends at most one report per repository.
  * The key of each trigger names its event, so each fires once. A backlog that is paused and a repository whose tuning
- * task is not settled get nothing. It looks only at the pairs with a run finished since its last look, which
- * `newlyFinished` finds for every backlog at once, and saves the newest run it looked at.
+ * task is not settled get nothing. A run that finishes is put on a list in the write that records its end; the pass
+ * looks only at the pairs with a run on that list that publishes the repository, which `newlyFinished` finds for every
+ * backlog at once, saves the newest run it looked at, and takes what it handled off the list.
  */
 @Injectable()
 export class ChecksReportPass {
@@ -54,6 +79,7 @@ export class ChecksReportPass {
     private readonly baselines: ChecksBaselineRepository,
     private readonly builder: ChecksReportBuilder,
     private readonly clock: Clock,
+    private readonly documents: DocumentRepository,
   ) {}
 
   async run(backlogs: Backlog[]): Promise<void> {
@@ -62,9 +88,44 @@ export class ChecksReportPass {
       .flatMap((backlog) =>
         backlog.repositories.map((repository) => ({ backlogId: backlog.id as number, repository })),
       );
-    for (const pair of await this.inputs.newlyFinished(pairs)) {
+    const pending = await this.inputs.newlyFinished(pairs);
+    if (pending.length === 0) return;
+    for (const pair of await this.publishedPairs(pending)) {
       await this.look(pair);
     }
+    // After every pair is saved: a pass that failed on a pair leaves the list as it was, so the next one sees it again.
+    await this.baselines.dropPending([...new Set(pending.map((run) => run.runId))]);
+  }
+
+  /** The pairs with a pending run that publishes the repository, each with its newest such run. A run of no pair is no pair. */
+  private async publishedPairs(pending: PendingRun[]): Promise<Looked[]> {
+    const matched = pending.flatMap(({ backlogId, repository, ...run }) =>
+      backlogId === null || repository === null ? [] : [{ ...run, backlogId, repository }],
+    );
+    const lists = await storedDeliveries(this.documents, [...new Set(matched.map((run) => run.runId))]);
+    const newest = new Map<string, Looked>();
+    for (const { runId, ...run } of matched) {
+      if (!publishesRepository(lists.get(runId) ?? null, run.repository)) continue;
+      const key = `${run.backlogId}\n${run.repository}`;
+      const held = newest.get(key);
+      if (!held || held.doneAt < run.doneAt) newest.set(key, run);
+    }
+    return [...newest.values()];
+  }
+
+  /** The newest finished runs of the repository that publish it, up to `want`, read a page at a time. */
+  private async publishedRuns(backlogId: number, repository: string, want: number): Promise<FinishedReportRun[]> {
+    const found: FinishedReportRun[] = [];
+    for (let offset = 0; found.length < want; offset += RUN_PAGE) {
+      const page = await this.inputs.finishedRuns(backlogId, repository, RUN_PAGE, offset);
+      const lists = await storedDeliveries(
+        this.documents,
+        page.map((run) => run.id),
+      );
+      found.push(...page.filter((run) => publishesRepository(lists.get(run.id) ?? null, repository)));
+      if (page.length < RUN_PAGE) break;
+    }
+    return found.slice(0, want);
   }
 
   /**
@@ -87,17 +148,22 @@ export class ChecksReportPass {
     baseline: ChecksBaselineEntity | null,
     now: string,
   ): Promise<Figures> {
-    const runs = await this.inputs.finishedRuns(repository, REPORT_EVERY_MANY + 1);
+    const runs = await this.publishedRuns(backlogId, repository, HELD_RUNS);
     if (runs.length < REPORT_EVERY_FEW) return keptFigures(baseline);
     const last = await this.reports.latestBefore(backlogId, repository, now);
     await this.recordMissing(backlogId, repository, last);
-    const { sent, ...figures } = await this.slower(backlogId, repository, baseline, runs.slice(0, SLOWER_RUNS), now);
+    const merge = await this.inputs.lastTuningMerge(backlogId, repository);
+    const held: HeldFigures = {
+      runs: runs.slice(0, REPORT_EVERY_MANY),
+      before: last,
+      tuningBetween: merge && last && merge.doneAt > last.createdAt ? merge.taskId : null,
+    };
+    const { sent, ...figures } = await this.slower(backlogId, repository, baseline, held, merge?.taskId ?? null);
     if (sent) return figures;
-    const since = await this.since(backlogId, repository, last?.createdAt, now);
+    const since = countedSince(runs, last?.createdAt, merge?.doneAt);
     // The runs before the count's window say the step: the report due at 20 comes even when runs 20 and 21 finish between two passes.
-    const before = (await this.inputs.finishedRuns(repository, since + REPORT_EVERY_MANY)).length - since;
-    if (since >= (before < REPORT_EVERY_MANY ? REPORT_EVERY_FEW : REPORT_EVERY_MANY)) {
-      await this.send(backlogId, repository, `checks-report:${repository}:runs:${runs[0].key}`);
+    if (since >= (runs.length - since < REPORT_EVERY_MANY ? REPORT_EVERY_FEW : REPORT_EVERY_MANY)) {
+      await this.send(backlogId, repository, `checks-report:${repository}:runs:${runs[0].key}`, held);
     }
     return figures;
   }
@@ -108,51 +174,32 @@ export class ChecksReportPass {
     await this.backlogs.recordEvent(backlogId, last.eventKey, 'checks-report', { repository, report: last.eventKey });
   }
 
-  /** The finished runs, up to REPORT_EVERY_MANY, after the later of the last report and the last merged tuning task. */
-  private async since(
-    backlogId: number,
-    repository: string,
-    reportedAt: string | undefined,
-    now: string,
-  ): Promise<number> {
-    const after = await this.inputs.finishedRuns(repository, REPORT_EVERY_MANY, reportedAt);
-    if ((await this.inputs.tuningMergedBetween(backlogId, repository, reportedAt ?? '', now)) === null) {
-      return after.length;
-    }
-    let count = 0;
-    for (const run of after) {
-      if ((await this.inputs.tuningMergedBetween(backlogId, repository, run.doneAt, now)) !== null) break;
-      count++;
-    }
-    return count;
-  }
-
   /** Sends the slower report when it is due, and gives the figures the baseline keeps. */
   private async slower(
     backlogId: number,
     repository: string,
     baseline: ChecksBaselineEntity | null,
-    runs: Awaited<ReturnType<ChecksReportInputs['finishedRuns']>>,
-    now: string,
+    held: HeldFigures,
+    merged: string | null,
   ): Promise<Figures & { sent: boolean }> {
+    const { runs } = held;
     if (runs.length < SLOWER_RUNS) return { ...keptFigures(baseline), sent: false };
     // lowest_ms is an integer column, and the median of an even count is a half.
     const typical = Math.round(median(runs.map((run) => run.checksMs + run.ciMs)) ?? 0);
-    const merged = await this.inputs.tuningMergedBetween(backlogId, repository, '', now);
     const reset = merged !== (baseline?.sinceTask ?? null);
     const lowest = reset ? null : (baseline?.lowestMs ?? null);
     let slowerKey = reset ? null : (baseline?.slowerKey ?? null);
     let sent = false;
     if (lowest !== null && slowerKey === null && typical >= 2 * lowest) {
       slowerKey = `checks-report:${repository}:slower:${runs[0].key}`;
-      await this.send(backlogId, repository, slowerKey);
+      await this.send(backlogId, repository, slowerKey, held);
       sent = true;
     }
     return { lowestMs: lowest === null ? typical : Math.min(lowest, typical), sinceTask: merged, slowerKey, sent };
   }
 
-  private async send(backlogId: number, repository: string, key: string): Promise<void> {
-    await this.builder.build(backlogId, repository, key);
+  private async send(backlogId: number, repository: string, key: string, held: HeldFigures): Promise<void> {
+    await this.builder.build(backlogId, repository, key, held);
     await this.backlogs.recordEvent(backlogId, key, 'checks-report', { repository, report: key });
   }
 }

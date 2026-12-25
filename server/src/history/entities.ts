@@ -34,6 +34,7 @@ import { FigureTotalEntity } from './kept-figures/tables/figure-total.entity';
 import { CiJobEntity } from './checks-figures/ci-job.entity';
 import { ChecksReportEntity } from './checks-figures/checks-report.entity';
 import { ChecksBaselineEntity } from './checks-figures/checks-baseline.entity';
+import { ChecksPendingRunEntity } from './checks-figures/checks-pending-run.entity';
 import { Column, Entity, Index, PrimaryColumn, PrimaryGeneratedColumn } from 'typeorm';
 
 export { StepStatEntity } from './stats/step-stat.entity';
@@ -363,4 +364,5 @@ export const entities = [
   CiJobEntity,
   ChecksReportEntity,
   ChecksBaselineEntity,
+  ChecksPendingRunEntity,
 ];

@@ -132,4 +132,21 @@ describe('the checks figures repositories', () => {
       await db.close();
     }
   });
+
+  it('takes handled runs off the list of runs the pass has not looked at, and nothing for none', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const data = db.app.get(DataSource);
+      const baselines = db.app.get(ChecksBaselineRepository);
+      for (const id of [1, 2, 3]) {
+        await data.query('INSERT INTO checks_pending_runs (run_id, created_at) VALUES ($1, $2)', [id, AT]);
+      }
+      await baselines.dropPending([]);
+      await baselines.dropPending([1, 3]);
+      const left = await data.query<{ run_id: string }[]>('SELECT run_id FROM checks_pending_runs');
+      expect(left.map((row) => Number(row.run_id))).toEqual([2]);
+    } finally {
+      await db.close();
+    }
+  });
 });

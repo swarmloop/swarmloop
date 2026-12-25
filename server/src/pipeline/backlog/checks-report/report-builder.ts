@@ -1,17 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../../../core/clock';
-import { ChecksReportInputs } from '../../../history/checks-figures/report-inputs';
+import type { ChecksReportEntity } from '../../../history/checks-figures/checks-report.entity';
 import { ChecksReportRepository } from '../../../history/checks-figures/checks-report.repository';
+import { ChecksReportInputs, type FinishedReportRun } from '../../../history/checks-figures/report-inputs';
 import { checksReport } from './report-figures';
 import type { ChecksReport, ReportFigures } from './report-figures';
-
-/** The most finished runs a report is computed over: the last 20, or all of them while there are fewer. */
-const REPORT_RUNS = 20;
 
 /** The figures of a stored report, without the report before it and the task between. */
 function figuresOf(report: ChecksReport): ReportFigures {
   const { repository, runs, checksMedianMs, ciMedianMs, checks, jobs, lastJob, costliestCheck } = report;
   return { repository, runs, checksMedianMs, ciMedianMs, checks, jobs, lastJob, costliestCheck };
+}
+
+/** What the pass that asks for a report already holds, so the builder reads none of it again. */
+export interface HeldFigures {
+  /** The finished runs the report covers: the last 20, or all of them while there are fewer. */
+  runs: FinishedReportRun[];
+  /** The report stored before this one, or null for the first. */
+  before: ChecksReportEntity | null;
+  /** The tuning task merged between the report before and now, or null. */
+  tuningBetween: string | null;
 }
 
 /**
@@ -26,26 +34,20 @@ export class ChecksReportBuilder {
     private readonly clock: Clock,
   ) {}
 
-  async build(backlogId: number, repository: string, eventKey: string): Promise<ChecksReport> {
+  async build(backlogId: number, repository: string, eventKey: string, held: HeldFigures): Promise<ChecksReport> {
     const stored = await this.reports.byKey(backlogId, eventKey);
     if (stored) {
       return JSON.parse(stored.report) as ChecksReport;
     }
-    const now = this.clock.iso();
-    const runs = await this.inputs.finishedRuns(repository, REPORT_RUNS);
-    const rows = await this.inputs.rowsOf(runs, repository);
-    const before = await this.reports.latestBefore(backlogId, repository, now);
-    const tuningBetween = before
-      ? await this.inputs.tuningMergedBetween(backlogId, repository, before.createdAt, now)
-      : null;
-    const previous = before ? figuresOf(JSON.parse(before.report) as ChecksReport) : null;
-    const report = checksReport({ repository, runs, rows }, previous, tuningBetween);
+    const rows = await this.inputs.rowsOf(held.runs, repository);
+    const previous = held.before ? figuresOf(JSON.parse(held.before.report) as ChecksReport) : null;
+    const report = checksReport({ repository, runs: held.runs, rows }, previous, held.tuningBetween);
     const kept = await this.reports.store({
       backlogId,
       repository,
       eventKey,
       report: JSON.stringify(report),
-      createdAt: now,
+      createdAt: this.clock.iso(),
     });
     return kept ? report : await this.storedOf(backlogId, eventKey, report);
   }

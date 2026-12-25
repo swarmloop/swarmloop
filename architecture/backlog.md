@@ -88,6 +88,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   A run with no backlog only shows the finding.
 - **The checks report.**
   Each repository of a backlog that has runs of its own gets one report over its last 20 finished runs, or over all of them while there are fewer, and the report says how many it covers.
+  A finished run of a repository is a done run of the backlog, a task's run or a part of it, that publishes the repository and has check or CI rows of it.
   A report is computed once, for the key of the event that asks for it, stored with that event (`checks_reports`, one row per backlog and key), and never computed on a read.
   Its figures are the median minutes a run spends in checks and in CI, then a line for each check command and for each CI job, ordered by the hours each cost (its own time, its wait and its returns).
   A check line holds how often it ran, its median and longest minutes, the minutes it waited for a place, the cores it held and used (a browser check's browser too), the returns it caused and its passes after a failure on the same files.
@@ -95,7 +96,12 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The report names the job that ends last, because that job alone sets how long CI takes, and the check that costs most.
   It carries the same figures of the report before it and the tuning task merged between the two.
   The scheduler's tick sends it as one `checks-report` event, after it observes the events (`ChecksReportPass`).
-  The pass looks only at the repositories with a run finished since its last look, found by one query for all backlogs, and after its triggers and their events it saves the newest run it looked at in `checks_baselines`.
+  A run that finishes is added to the pass's list of runs it has not looked at (`checks_pending_runs`) in the same write that records its end.
+  Only a run of a backlog, its own or a part of one, is added, and removing a run removes its row.
+  The pass looks only at the pairs with a run on that list that publishes the repository, found by one query for all backlogs, and after its triggers and their events it saves the newest run it looked at in `checks_baselines`.
+  Whether a run publishes a repository is read from its delivery list with the one rule for it (`deliveryOf` and `toPublish`), and a run that only reads the repository is no finished run of it for the report.
+  Only after every looked-at pair is saved the pass takes the runs it handled off the list, so a pass that failed on a pair sees that pair again.
+  One look reads the repository's newest finished runs, its newest stored report and its last merged tuning task once each, and the report is computed from them.
   The count triggers start from 5 finished runs: while a repository has 20 or fewer, a report comes after every 5 finished runs.
   Once it has more than 20, a report comes after every 20 finished runs.
   The runs are counted from the later of the last stored report and the merge of the last tuning task, so two runs that finish between two passes never skip a count and a merged tuning task starts the count again.
@@ -106,7 +112,7 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   At twice that median or more, one event is recorded under the key `checks-report:<repository>:slower:<key of the newest finished run>`, and no second one is sent while the baseline keeps that key.
   A merged tuning task resets the baseline, so the next slowdown is measured from its own figures.
   The event is recorded before the baseline is saved, so a pass that fails tries again under the same key and repeats nothing.
-  No report is sent while a task with `tunesChecks` for the repository is open, for a repository with fewer than 5 finished runs, for a repository the backlog only reads (it has no run of its own to report on) or while the backlog is paused.
+  No report is sent while a task with `tunesChecks` for the repository is open, for a repository with fewer than 5 finished runs, for a repository the backlog only reads (a run that does not publish it, and a run of another backlog, is no finished run of it for this backlog) or while the backlog is paused.
   The planner gets the head of the report in the event's facts, with how many lines are left out, and the whole report as `<repository>-checks-report.md` in the turn's files.
 - **Files.**
   A task names every file it changes and the backlog chains it by them, except a doc file, which ties no tasks (rule 19): the chain reads the docs lists of the backlog's repositories at each run, so edges that doc files alone made go at the next run; every add, change and move of a task, every move of a milestone and every growth of an epic's files runs `chainBacklog` (`pipeline/backlog/scheduling/file-chain.ts`) over every task that is not settled, through the epic's `sharedFileEdges`.

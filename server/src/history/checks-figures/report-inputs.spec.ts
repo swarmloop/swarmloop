@@ -18,37 +18,51 @@ const FIRST = '2026-12-20T10:00:00.000Z';
 const SECOND = '2026-12-21T10:00:00.000Z';
 const THIRD = '2026-12-22T10:00:00.000Z';
 
+/** The runs of backlog 1: each run of a backlog has a task of its own. */
+const OWN = (taskId: string) => ({ backlogId: 1, taskId });
+
 describe('ChecksReportInputs', () => {
-  it('lists only the done runs that have check or CI rows of the repository, newest first, cut by limit and after', async () => {
+  it('lists only the done runs of the backlog and its parts that have check or CI rows of the repository, newest first, cut by limit', async () => {
     const db = await repositoryDatabase();
     try {
       const inputs = db.app.get(ChecksReportInputs);
-      const checked = await seedDoneRun(db.app, 'checked', FIRST);
-      const ciOnly = await seedDoneRun(db.app, 'ci-only', SECOND);
-      const working = await seedDoneRun(db.app, 'working', THIRD, { state: 'working', doneAt: null });
-      const other = await seedDoneRun(db.app, 'other', THIRD);
-      await seedDoneRun(db.app, 'bare', THIRD);
+      const checked = await seedDoneRun(db.app, 'checked', FIRST, OWN('one'));
+      const ciOnly = await seedDoneRun(db.app, 'ci-only', SECOND, OWN('two'));
+      const working = await seedDoneRun(db.app, 'working', THIRD, { ...OWN('three'), state: 'working', doneAt: null });
+      const other = await seedDoneRun(db.app, 'other', THIRD, OWN('four'));
+      const part = await seedDoneRun(db.app, 'part', THIRD, { parentRunId: checked.id, taskId: 'part-1' });
+      const elsewhere = await seedDoneRun(db.app, 'elsewhere', THIRD, { backlogId: 2, taskId: 'one' });
+      const standalone = await seedDoneRun(db.app, 'standalone', THIRD);
+      await seedDoneRun(db.app, 'bare', THIRD, OWN('five'));
       await seedCheck(db.app, checked, 'a1', {});
       await seedJob(db.app, ciOnly, {});
       await seedCheck(db.app, working, 'a2', {});
       await seedCheck(db.app, other, 'a3', { repo: 'api' });
-      const found = await inputs.finishedRuns('web', 10);
-      expect(found.map((run) => run.key)).toEqual(['ci-only', 'checked']);
-      expect(found[0]).toEqual({ id: ciOnly.id, key: 'ci-only', doneAt: SECOND, checksMs: 0, ciMs: 0 });
-      expect((await inputs.finishedRuns('web', 1)).map((run) => run.key)).toEqual(['ci-only']);
-      expect((await inputs.finishedRuns('web', 10, FIRST)).map((run) => run.key)).toEqual(['ci-only']);
+      await seedCheck(db.app, part, 'a4', {});
+      await seedCheck(db.app, elsewhere, 'a5', {});
+      await seedCheck(db.app, standalone, 'a6', {});
+      const found = await inputs.finishedRuns(1, 'web', 10);
+      expect(found.map((run) => run.key)).toEqual(['part', 'ci-only', 'checked']);
+      expect(found[1]).toEqual({ id: ciOnly.id, key: 'ci-only', doneAt: SECOND, checksMs: 0, ciMs: 0 });
+      expect((await inputs.finishedRuns(1, 'web', 1)).map((run) => run.key)).toEqual(['part']);
+      expect((await inputs.finishedRuns(2, 'web', 10)).map((run) => run.key)).toEqual(['elsewhere']);
     } finally {
       await db.close();
     }
   });
 
-  it('gives no run for a repository the backlog only reads', async () => {
+  it('gives no run for a repository none of the backlog runs have rows of, whatever another backlog does with it', async () => {
     const db = await repositoryDatabase();
     try {
       const inputs = db.app.get(ChecksReportInputs);
-      const run = await seedDoneRun(db.app, 'reads-only', FIRST);
-      await seedCheck(db.app, run, 'a1', { repo: 'api' });
-      expect(await inputs.finishedRuns('docs', 20)).toEqual([]);
+      const reads = await seedDoneRun(db.app, 'reads-only', FIRST, OWN('one'));
+      await seedCheck(db.app, reads, 'a1', { repo: 'api' });
+      const writes = await seedDoneRun(db.app, 'writes', SECOND, { backlogId: 2, taskId: 'one' });
+      await seedCheck(db.app, writes, 'a3', { repo: 'docs' });
+
+      expect(await inputs.finishedRuns(1, 'docs', 20)).toEqual([]);
+      expect((await inputs.finishedRuns(1, 'api', 20)).map((run) => run.key)).toEqual(['reads-only']);
+      expect((await inputs.finishedRuns(2, 'docs', 20)).map((run) => run.key)).toEqual(['writes']);
       expect(await inputs.rowsOf([], 'docs')).toEqual({
         checks: [],
         samples: [],
@@ -57,6 +71,20 @@ describe('ChecksReportInputs', () => {
         flaky: [],
         jobs: [],
       });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('reads the runs from the offset', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const inputs = db.app.get(ChecksReportInputs);
+      for (const [index, at] of [FIRST, SECOND, THIRD].entries()) {
+        const run = await seedDoneRun(db.app, `run-${index}`, at, OWN(`task-${index}`));
+        await seedCheck(db.app, run, `a-${index}`, {});
+      }
+      expect((await inputs.finishedRuns(1, 'web', 2, 1)).map((run) => run.key)).toEqual(['run-1', 'run-0']);
     } finally {
       await db.close();
     }
@@ -138,73 +166,84 @@ describe('ChecksReportInputs', () => {
     }
   });
 
-  it('gives the task of the merged tuning run of the repository in the window, not a skipped one, and none outside it', async () => {
+  it('gives the task and the time of the newest merged tuning run of the repository, not a skipped one', async () => {
     const db = await repositoryDatabase();
     try {
       const inputs = db.app.get(ChecksReportInputs);
       const tuning = { backlogId: 1, tunesChecks: 'web' };
+      await seedDoneRun(db.app, 'tune-old', FIRST, { ...tuning, taskId: 'tune-old', mergeOutcome: MERGED_OUTCOME });
       await seedDoneRun(db.app, 'tune', SECOND, { ...tuning, taskId: 'tune-web', mergeOutcome: MERGED_OUTCOME });
       await seedDoneRun(db.app, 'tune-skipped', THIRD, { ...tuning, taskId: 'tune-skipped' });
-      await seedDoneRun(db.app, 'tune-api', SECOND, {
+      await seedDoneRun(db.app, 'tune-api', THIRD, {
         backlogId: 1,
         taskId: 'tune-api',
         tunesChecks: 'api',
         mergeOutcome: MERGED_OUTCOME,
       });
-      await seedDoneRun(db.app, 'tune-other', SECOND, {
+      await seedDoneRun(db.app, 'tune-other', THIRD, {
         backlogId: 2,
         taskId: 'tune-web',
         tunesChecks: 'web',
         mergeOutcome: MERGED_OUTCOME,
       });
-      expect(await inputs.tuningMergedBetween(1, 'web', FIRST, THIRD)).toBe('tune-web');
-      expect(await inputs.tuningMergedBetween(1, 'web', SECOND, THIRD)).toBeNull();
-      expect(await inputs.tuningMergedBetween(1, 'web', FIRST, FIRST)).toBeNull();
-      expect(await inputs.tuningMergedBetween(1, 'docs', FIRST, THIRD)).toBeNull();
-      expect(await inputs.tuningMergedBetween(3, 'web', FIRST, THIRD)).toBeNull();
+      expect(await inputs.lastTuningMerge(1, 'web')).toEqual({ taskId: 'tune-web', doneAt: SECOND });
+      expect(await inputs.lastTuningMerge(1, 'docs')).toBeNull();
+      expect(await inputs.lastTuningMerge(3, 'web')).toBeNull();
     } finally {
       await db.close();
     }
   });
 
-  it('gives the pairs whose newest finished run is not the one their baseline took in, each backlog by its own baseline', async () => {
+  it('gives the pending runs with the pairs they are finished runs of, and a run of no pair once', async () => {
     const db = await repositoryDatabase();
     try {
       const inputs = db.app.get(ChecksReportInputs);
-      const baselines = db.app.get(ChecksBaselineRepository);
-      const older = await seedDoneRun(db.app, 'older', FIRST);
-      const newest = await seedDoneRun(db.app, 'newest', SECOND);
-      const apiRun = await seedDoneRun(db.app, 'api-run', THIRD);
-      await seedCheck(db.app, older, 'a1', {});
-      await seedCheck(db.app, newest, 'a2', {});
-      await seedCheck(db.app, apiRun, 'a3', { repo: 'api' });
-      const baseline = (backlogId: number, repository: string, lastRunKey: string) =>
-        baselines.save({
-          backlogId,
-          repository,
-          lowestMs: null,
-          sinceTask: null,
-          lastRunKey,
-          slowerKey: null,
-          updatedAt: FIRST,
-        });
-      await baseline(1, 'web', 'older');
-      await baseline(2, 'web', 'newest');
-      await baseline(1, 'api', 'api-run');
-
-      const found = await inputs.newlyFinished([
+      const web = await seedDoneRun(db.app, 'web-run', SECOND, OWN('one'));
+      const both = await seedDoneRun(db.app, 'both-run', THIRD, OWN('two'));
+      const elsewhere = await seedDoneRun(db.app, 'elsewhere', FIRST, { backlogId: 2, taskId: 'one' });
+      const part = await seedDoneRun(db.app, 'part', FIRST, { parentRunId: web.id, taskId: 'part-1' });
+      await seedDoneRun(db.app, 'bare', FIRST, OWN('three'));
+      const working = await seedDoneRun(db.app, 'working', FIRST, { ...OWN('four'), state: 'working', doneAt: null });
+      await seedCheck(db.app, web, 'a1', {});
+      await seedCheck(db.app, both, 'a2', {});
+      await seedCheck(db.app, both, 'a2', { repo: 'api', commandIndex: 1 });
+      await seedCheck(db.app, elsewhere, 'a3', {});
+      await seedCheck(db.app, part, 'a4', {});
+      await seedCheck(db.app, working, 'a5', {});
+      const pairs = [
         { backlogId: 1, repository: 'web' },
-        { backlogId: 2, repository: 'web' },
-        { backlogId: 3, repository: 'web' },
         { backlogId: 1, repository: 'api' },
         { backlogId: 1, repository: 'docs' },
-      ]);
+      ];
 
-      expect(found).toEqual([
-        { backlogId: 1, repository: 'web', runKey: 'newest' },
-        { backlogId: 3, repository: 'web', runKey: 'newest' },
+      const found = await inputs.newlyFinished(pairs);
+
+      expect(found.map((row) => [row.runKey, row.backlogId, row.repository, row.doneAt])).toEqual([
+        ['web-run', 1, 'web', SECOND],
+        ['both-run', 1, 'web', THIRD],
+        ['both-run', 1, 'api', THIRD],
+        ['elsewhere', null, null, FIRST],
+        ['part', 1, 'web', FIRST],
+        ['bare', null, null, FIRST],
       ]);
+      expect(found.map((row) => row.runId)).toEqual(
+        [web.id, both.id, both.id, elsewhere.id, part.id, found[5]?.runId].map(Number),
+      );
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('gives each pending run once with no pair when there is no pair, and nothing when none is pending', async () => {
+    const db = await repositoryDatabase();
+    try {
+      const inputs = db.app.get(ChecksReportInputs);
       expect(await inputs.newlyFinished([])).toEqual([]);
+      const run = await seedDoneRun(db.app, 'run', FIRST, OWN('one'));
+      await seedCheck(db.app, run, 'a1', {});
+      expect((await inputs.newlyFinished([])).map((row) => [row.runKey, row.backlogId])).toEqual([['run', null]]);
+      await db.app.get(ChecksBaselineRepository).dropPending([run.id]);
+      expect(await inputs.newlyFinished([{ backlogId: 1, repository: 'web' }])).toEqual([]);
     } finally {
       await db.close();
     }
