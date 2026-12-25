@@ -188,7 +188,7 @@ describe('BacklogPlanner', () => {
       ]);
       await h.planner.resume('one');
       await backgroundWork.settled();
-      expect(h.agent.launches[1].prompt).toContain('plan one in');
+      expect(h.agent.launches[1].freshPrompt).toContain('plan one in');
       expect((await h.turnsOf(id)).map((turn) => turn.status)).toEqual(['done']);
     }));
 
