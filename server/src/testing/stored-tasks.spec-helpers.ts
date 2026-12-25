@@ -6,8 +6,8 @@ import { writeRunState } from '../history/run-state';
 import { LiveHub } from '../live/live.hub';
 import type { TestApp } from './test-app';
 
-/** How a stored task stands: its run is working, merged, skipped, or skipped before it started. */
-export type StoredKind = 'open' | 'merged' | 'skipped' | 'skipped-unstarted';
+/** How a stored task stands: its run is working, planned and not started, merged, skipped, or skipped before it started. */
+export type StoredKind = 'open' | 'planned' | 'merged' | 'skipped' | 'skipped-unstarted';
 
 /** A task stored as its run's row. */
 export interface StoredTask {
@@ -35,10 +35,11 @@ export async function insertTask(app: TestApp, task: StoredTask): Promise<void> 
     prompt: `Do ${slug}`,
     projects: renderProjects(['demo']),
     files: JSON.stringify([`src/${slug}.ts`]),
-    taskStatus: kind === 'merged' ? 'merged' : kind === 'open' ? null : 'skipped',
+    taskStatus: kind === 'merged' ? 'merged' : kind === 'open' || kind === 'planned' ? null : 'skipped',
     merged: kind === 'merged' ? JSON.stringify({ demo: 'abc' }) : '{}',
   });
   if (kind === 'open') writeRunState(run, { status: 'running', currentStep: 'implement' });
+  if (kind === 'planned') writeRunState(run, { status: 'waiting', reason: plannedReason('waiting for the backlog') });
   if (kind === 'merged') writeRunState(run, { status: 'done', currentStep: 'done', doneAt: MERGED_AT, merge: SHIPPED });
   if (kind === 'skipped')
     writeRunState(run, { status: 'done', reason: { code: REASON.skipped, message: SKIPPED_NOTE } });

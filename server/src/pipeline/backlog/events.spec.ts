@@ -610,6 +610,37 @@ describe('BacklogEvents', () => {
       expect(four).toBe(one);
     }));
 
+  it('sends the same statements for three backlogs with a run that needs a person as for one, and none to look a told key up', () =>
+    withHarness(async (h) => {
+      h.setMain('web');
+      const meter = meterDatabase(h.db.app.get(DataSource));
+      const backlogWithFailedRun = async (name: string) => {
+        const id = (await h.seedBacklog(name)).id as number;
+        await h.seedTask(id, 'a', { runKey: `${name}-1` });
+        await h.seedDoneRun(`${name}-1`, []);
+        await h.moveRun(`${name}-1`, {
+          status: 'failed',
+          reason: { code: 'GIT_AUTH', message: 'the login was refused' },
+        });
+        return id;
+      };
+      const first = await backlogWithFailedRun('one');
+      await h.tick();
+      await h.tick();
+      const one = await meter.measure(() => h.tick());
+
+      const others = [await backlogWithFailedRun('two'), await backlogWithFailedRun('three')];
+      await h.tick();
+      await h.tick();
+      const three = await meter.measure(() => h.tick());
+
+      for (const id of [first, ...others]) expect(await events(h, id, 'run-needs-person')).toHaveLength(1);
+      expect(three.statements).toBe(one.statements);
+      expect(three.sources.filter((source) => source.includes('"backlog_events"') && source.includes('COUNT'))).toEqual(
+        [],
+      );
+    }));
+
   it("writes run-asks-planner and holds the stop of a part two levels below the task's run once", () =>
     withHarness(async (h) => {
       h.setMain('web');

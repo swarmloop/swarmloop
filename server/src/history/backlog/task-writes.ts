@@ -5,7 +5,8 @@ import { RunEntity } from '../entities';
 import { RunDependencyEntity } from '../runs/dependencies/run-dependency.entity';
 import { RunDependencyRepository } from '../runs/dependencies/run-dependency.repository';
 import { BacklogEntity, MilestoneEntity } from './backlog.entities';
-import { toTasks, type BacklogTaskRecord, type BacklogWriters, type DecisionRecord } from './writers';
+import { toTasks } from './rows/task-reads';
+import type { BacklogTaskRecord, BacklogWriters, DecisionRecord } from './writers';
 
 /** What hears a task or a decision once the write that made it has committed. */
 export interface TaskWriteListener {

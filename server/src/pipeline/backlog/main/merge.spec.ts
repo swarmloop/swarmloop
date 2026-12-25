@@ -1,3 +1,4 @@
+import { inOperation, onOperationEnd } from '../../../core/runtime/operation';
 import type { PipelineCheck } from '../../../integrations/code-host/code-host';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import { backlogHarness } from './backlog.spec-helpers';
@@ -53,6 +54,22 @@ describe('BacklogMerge', () => {
         merged: { web: 'acme/web-merge-1' },
       });
       expect(mergeCalls(h)[0].args).toEqual(['acme/web', 5, 'acme/web-pr-5', { method: 'squash' }]);
+    }));
+
+  it('notes the repository it lands, so the budget of the pass counts it', () =>
+    withHarness(async (h) => {
+      await doneTask(h);
+      const changed: string[][] = [];
+      const stop = onOperationEnd((report) => {
+        if (report.name === 'backlog pass') changed.push(report.changed);
+      });
+      try {
+        await inOperation({ kind: 'pass', name: 'backlog pass' }, () => h.tick());
+      } finally {
+        stop();
+      }
+      expect(changed).toHaveLength(1);
+      expect(changed[0]).toContain('web');
     }));
 
   it('waits for a draft and for unknown mergeability', () =>
@@ -269,7 +286,7 @@ describe('BacklogMerge', () => {
       const id = backlog.id as number;
       await h.seedTask(id, 'a', { runKey: 'a-1' });
       await h.seedDoneRun('a-1', [{ repo: 'web', iid: 5 }]);
-      const read = await h.backlogs.listBacklogs();
+      const read = await h.passState();
       await h.setPaused('one', true);
       await h.merge.run(read, new Map());
       expect(await h.task(id, 'a')).toMatchObject({ merged: {} });

@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm';
+import { meterDatabase } from '../../../api/database-meter.spec-helpers';
 import { REASON, SKIPPED_NOTE } from '../../../contract/states/run-state';
 import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
@@ -406,6 +408,25 @@ describe('BacklogScheduler', () => {
       await h.tick();
       expect(h.started()).toEqual([]);
       expect(h.fake.calls).toEqual([]);
+    }));
+
+  it('reads the pause flag of a backlog only when it has a note to write or a task to start', () =>
+    withHarness(async (h) => {
+      const { id, milestoneId } = await activeBacklog(h);
+      await h.seedTask(id, 'a', { milestoneId, runKey: 'a-1' });
+      await h.tick();
+      const meter = meterDatabase(h.db.app.get(DataSource));
+      const flagReads = (sources: string[]) =>
+        sources.filter((text) => /FROM "backlogs" "BacklogEntity" WHERE .*"BacklogEntity"."id" = \$1/s.test(text))
+          .length;
+
+      const quiet = await meter.measure(() => h.tick());
+      await h.seedTask(id, 'b', { milestoneId });
+      const acting = await meter.measure(() => h.tick());
+
+      expect(flagReads(quiet.sources)).toBe(0);
+      expect(flagReads(acting.sources)).toBeGreaterThan(0);
+      expect(h.starts.map((start) => start.key)).toContain((await h.task(id, 'b')).key);
     }));
 
   describe('a backlog paused after the pass read the backlogs', () => {

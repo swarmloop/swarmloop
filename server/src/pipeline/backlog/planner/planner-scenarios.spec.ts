@@ -6,6 +6,7 @@ import { DocumentRepository } from '../../../history/documents/document.reposito
 import type { RunEntity } from '../../../history/entities';
 import { storedState } from '../../../history/run-state';
 import { OPEN_ITEM_KINDS, openItems } from '../../../steps/shared/questions/open-items';
+import { PassState } from '../scheduling/tick/pass-state';
 import { eventViewsOf } from '../view-rows';
 import { turnResult, withPlanner } from './planner-scenarios.spec-helpers';
 
@@ -428,7 +429,7 @@ describe('planner scenarios: scripted turn results', () => {
 
       expect((await harness.tasks(backlogId))[0].status).toBe('skipped');
       expect(storedState((await harness.runs.findRun('going-1')) as RunEntity).state).not.toBe('skipped');
-      await harness.taskRun.endSkipped();
+      await harness.taskRun.endSkipped(await PassState.read(harness.backlogs));
 
       expect(harness.stops).toEqual([`stop going-1 by ${BACKLOG_PLANNER_ACTOR}`]);
       const ended = (await harness.runs.findRun('going-1')) as RunEntity;

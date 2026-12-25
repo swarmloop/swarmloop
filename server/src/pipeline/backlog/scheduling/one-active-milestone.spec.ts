@@ -22,7 +22,7 @@ describe('OneActiveMilestone', () => {
       const id = (await h.seedBacklog('one')).id as number;
       const first = (await h.seedMilestone(id, 1)).id as number;
       await h.seedMilestone(id, 2);
-      await new OneActiveMilestone(h.backlogs).run(await h.backlogs.listBacklogs());
+      await new OneActiveMilestone(h.backlogs).run(await h.passState());
       expect(await statuses(h, id)).toEqual([
         ['active', null],
         ['queued', first],
@@ -45,7 +45,7 @@ describe('OneActiveMilestone', () => {
         const queued = (await h.backlogs.milestones(id))[index];
         await h.backlogs.saveMilestone({ ...queued, queuedAfterId: ids[after] });
       }
-      await new OneActiveMilestone(h.backlogs).run(await h.backlogs.listBacklogs());
+      await new OneActiveMilestone(h.backlogs).run(await h.passState());
       expect(await statuses(h, id)).toEqual([
         ['active', null],
         ['queued', ids[2]],
@@ -75,7 +75,7 @@ describe('OneActiveMilestone', () => {
       const id = (await h.seedBacklog('one')).id as number;
       await h.seedMilestone(id, 1);
       await h.seedMilestone(id, 2, 'proposed');
-      await new OneActiveMilestone(h.backlogs).run(await h.backlogs.listBacklogs());
+      await new OneActiveMilestone(h.backlogs).run(await h.passState());
       expect(await statuses(h, id)).toEqual([
         ['active', null],
         ['proposed', null],

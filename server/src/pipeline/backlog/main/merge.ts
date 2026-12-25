@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { MergeOutcome } from '../../../contract/states/run-state';
 import { waitsOnMerge } from '../../../contract/states/waits';
+import { noteChanged } from '../../../core/runtime/operation';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
 import { DocumentRepository } from '../../../history/documents/document.repository';
+import { MERGE_REQUEST } from '../../../history/documents/merge-request-blocks';
 import type { RunEntity } from '../../../history/entities';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { storedState, readOutcome } from '../../../history/run-state';
@@ -12,6 +14,7 @@ import { RepositoryOrigins } from '../../../steps/shared/git-work/repository-ori
 import { parseMergeRequests } from '../../../steps/merge-request/record';
 import { deliveryOf, toPublish } from '../../../steps/contract/delivery-list';
 import { storedDelivery } from '../../merges/run-delivery';
+import { ARTIFACTS } from '../../../steps/contract/artifacts';
 import { parsePipelineRefs } from '../../../steps/pipeline/report/report';
 import { CommandService } from '../../commands/command.service';
 import { BacklogEvents } from '../events';
@@ -20,6 +23,8 @@ import { tryNote } from '../try-note';
 import { CLOSED_NOTE } from '../../../steps/shared/publishing/merge-rules';
 import type { LandingQueue } from '../../../steps/shared/publishing/merge-landing';
 import type { MainReading } from '../scheduling/task-readiness';
+import type { PassRun } from '../scheduling/tick/pass-runs';
+import type { PassState } from '../scheduling/tick/pass-state';
 
 type Backlog = Awaited<ReturnType<BacklogRepository['listBacklogs']>>[number];
 
@@ -40,6 +45,24 @@ interface Seen {
   branch: string;
   head: string;
   word: string;
+}
+
+/** Whether the patch changes a field of the task. */
+function changes(task: BacklogTaskRecord, patch: Partial<BacklogTaskRecord>): boolean {
+  return Object.entries(patch).some(
+    ([field, value]) => JSON.stringify(task[field as keyof BacklogTaskRecord]) !== JSON.stringify(value),
+  );
+}
+
+/**
+ * Whether the task's run, as the pass read it, asks for a change of the task: what MergeWatch saw merged, a closed
+ * request, a run that no longer waits on its merge while its task still says so, or a run that waits on its merge.
+ */
+function asksChange(task: BacklogTaskRecord, run: PassRun): boolean {
+  const { state, reason, outcome } = storedState(run);
+  if (outcome === 'merged') return true;
+  if (outcome === 'closed') return changes(task, { note: CLOSED_NOTE });
+  return waitsOnMerge(state, reason) || changes(task, { note: '' });
 }
 
 function reasonOf(error: unknown): string {
@@ -64,18 +87,24 @@ export class BacklogMerge {
   ) {}
 
   /**
-   * One pass over every task with a run key of the backlogs that are not paused. `mains` is the tick's cache of repository mains.
-   * A backlog paused since the pass read it is read again before each task, and its tasks change no more.
+   * One pass over every task with a run key of the backlogs that are not paused, from the runs and documents the pass
+   * read. `mains` is the tick's cache of repository mains. A backlog is read for its flag right before its first
+   * change, and a backlog that is paused then changes no more.
    */
-  async run(backlogs: Backlog[], mains: Map<string, MainReading>): Promise<void> {
-    for (const backlog of backlogs.filter((found) => !found.paused)) {
+  async run(state: PassState, mains: Map<string, MainReading>): Promise<void> {
+    for (const backlog of state.backlogs().filter((found) => !found.paused)) {
+      const id = backlog.id as number;
       // The repositories an earlier task still has to merge into, by the slug of that task.
       const held = new Map<string, string>();
-      for (const task of await this.backlogs.tasks(backlog.id as number)) {
+      let opened = false;
+      for (const task of state.tasksOf(id)) {
         if (task.runKey === null || task.status === 'skipped') continue;
         if (task.repositories.every((repo) => repo in task.merged)) continue;
-        if (!(await this.backlogs.isOpen(backlog.id as number))) break;
-        await this.follow(backlog, task, mains, held);
+        const run = state.runsOf(id).runOf(task.runKey);
+        if (!run || !asksChange(task, run)) continue;
+        if (!opened && !(await this.backlogs.isOpen(id))) break;
+        opened = true;
+        await this.follow(backlog, task, state, mains, held);
       }
     }
   }
@@ -83,33 +112,43 @@ export class BacklogMerge {
   private async follow(
     backlog: Backlog,
     task: BacklogTaskRecord,
+    state: PassState,
     mains: Map<string, MainReading>,
     held: Map<string, string>,
   ): Promise<void> {
+    // The run is read again where the task acts on it: the landing and the rebase take its whole row.
     const run = await this.runs.findRun(task.runKey as string);
     if (!run) return;
     try {
-      const { state, reason, outcome } = storedState(run);
-      if (outcome === 'merged') await this.adopt(task, run, readOutcome(run.mergeOutcome));
-      else if (outcome === 'closed') await this.save(task, { note: CLOSED_NOTE });
-      else if (!waitsOnMerge(state, reason)) await this.save(task, { note: '' });
-      else await this.merge(backlog, task, run, mains, held);
+      const { state: runState, reason, outcome } = storedState(run);
+      if (outcome === 'merged') await this.adopt(task, run, state, readOutcome(run.mergeOutcome));
+      else if (outcome === 'closed') await this.save(state, task, { note: CLOSED_NOTE });
+      else if (!waitsOnMerge(runState, reason)) await this.save(state, task, { note: '' });
+      else await this.merge(backlog, task, run, state, mains, held);
     } catch (error) {
-      await this.save(task, { note: tryNote(error) });
+      await this.save(state, task, { note: tryNote(error) });
     }
   }
 
   /** A run MergeWatch saw merged: the task is merged with the commits of the run's outcome. */
-  private async adopt(task: BacklogTaskRecord, run: RunEntity, outcome: MergeOutcome | null): Promise<void> {
+  private async adopt(
+    task: BacklogTaskRecord,
+    run: RunEntity,
+    state: PassState,
+    outcome: MergeOutcome | null,
+  ): Promise<void> {
     const facts = outcome && 'merged' in outcome ? outcome.merged : {};
     const merged = { ...task.merged };
     for (const repo of task.repositories) {
       const fact = facts[(await this.origins.of(repo)).project];
-      if (fact) merged[repo] = fact.sha ?? '';
+      if (fact) {
+        merged[repo] = fact.sha ?? '';
+        noteChanged(repo);
+      }
     }
-    const body = (await this.documents.latestBody(run.key, 'merge_request')) ?? '';
-    await this.landing.adopt(run, merged, (await this.requestsOf(run, body, Object.keys(merged))).requests);
-    await this.save(task, { status: 'merged', merged, note: '' });
+    const body = state.bodyOf(run.key, MERGE_REQUEST) ?? '';
+    await this.landing.adopt(run, merged, (await this.requestsOf(run, body, Object.keys(merged), state)).requests);
+    await this.save(state, task, { status: 'merged', merged, note: '' });
     await this.events.taskMerged(task.backlogId, task.slug);
   }
 
@@ -118,10 +157,11 @@ export class BacklogMerge {
     backlog: Backlog,
     task: BacklogTaskRecord,
     run: RunEntity,
+    state: PassState,
     mains: Map<string, MainReading>,
     held: Map<string, string>,
   ): Promise<void> {
-    const body = await this.documents.latestBody(run.key, 'merge_request');
+    const body = state.bodyOf(run.key, MERGE_REQUEST);
     // The repositories the run publishes; a read one is never looked up, noted or merged.
     const publishing = toPublish(deliveryOf(await storedDelivery(this.documents, run.key), task.repositories));
     const repositories = publishing.map((entry) => entry.repo).filter((repo) => !(repo in task.merged));
@@ -134,6 +174,7 @@ export class BacklogMerge {
         task,
         run,
         { body, repositories, publishes: publishing.length > 0, progress },
+        state,
         mains,
         held,
       );
@@ -161,21 +202,22 @@ export class BacklogMerge {
       publishes: boolean;
       progress: { merged: Record<string, string> };
     },
+    state: PassState,
     mains: Map<string, MainReading>,
     held: Map<string, string>,
   ): Promise<Settled> {
     if (!body || !publishes) {
-      await this.save(task, { note: NO_REQUEST_NOTE });
+      await this.save(state, task, { note: NO_REQUEST_NOTE });
       return 'held';
     }
     const earlier = repositories.map((repo) => held.get(repo)).find((slug) => slug !== undefined);
     if (earlier !== undefined) {
-      await this.save(task, { note: `waits for ${earlier} to merge first` });
+      await this.save(state, task, { note: `waits for ${earlier} to merge first` });
       return 'held';
     }
-    const { requests, notes } = await this.requestsOf(run, body, repositories);
+    const { requests, notes } = await this.requestsOf(run, body, repositories, state);
     if (requests.length === 0 && notes.length > 0) {
-      await this.save(task, { note: notes.join('; ') });
+      await this.save(state, task, { note: notes.join('; ') });
       return 'held';
     }
     await readMains(
@@ -185,7 +227,7 @@ export class BacklogMerge {
       mains,
     );
     // The requests merged in an earlier pass go along: the landing reads the head of each to record the files.
-    const earlierRequests = (await this.requestsOf(run, body, Object.keys(task.merged))).requests;
+    const earlierRequests = (await this.requestsOf(run, body, Object.keys(task.merged), state)).requests;
     let current = task;
     const landing = await this.landing.land({
       hostRun: run,
@@ -211,26 +253,27 @@ export class BacklogMerge {
           });
         },
         landed: async (repo, sha) => {
-          current = await this.save(current, { merged: { ...current.merged, [repo]: sha } });
+          noteChanged(repo);
+          current = await this.save(state, current, { merged: { ...current.merged, [repo]: sha } });
           progress.merged = current.merged;
           mains.set(repo, { state: 'pending' });
         },
       },
     });
     if (landing.kind === 'merged' && notes.length === 0) {
-      await this.save(current, { status: 'merged', note: '' });
+      await this.save(state, current, { status: 'merged', note: '' });
       await this.events.taskMerged(task.backlogId, task.slug);
       return 'merged';
     }
     const holds = landing.kind === 'held' ? landing.holds : [];
-    await this.save(current, { note: [...holds.map((hold) => hold.note), ...notes].join('; ') });
+    await this.save(state, current, { note: [...holds.map((hold) => hold.note), ...notes].join('; ') });
     // A task that sent its run a rebase is running again and holds nothing.
     return holds.some((hold) => hold.kind === 'rebased') ? 'rebased' : 'held';
   }
 
   /** The requests of the run in the repositories still to merge, and the notes of those it cannot merge yet. */
-  private async requestsOf(run: RunEntity, body: string, repositories: string[]) {
-    const refs = parsePipelineRefs((await this.documents.latestBody(run.key, 'pipeline_ref')) ?? '');
+  private async requestsOf(run: RunEntity, body: string, repositories: string[], state: PassState) {
+    const refs = parsePipelineRefs(state.bodyOf(run.key, ARTIFACTS.pipelineRef.kind) ?? '');
     const lines = parseMergeRequests(body);
     const requests: { repo: string; project: string; iid: number; branch: string }[] = [];
     const notes: string[] = [];
@@ -258,6 +301,7 @@ export class BacklogMerge {
     head: string,
     mains: Map<string, MainReading>,
   ): Promise<Sent> {
+    noteChanged(request.repo);
     const seen = { repository: request.repo, branch: request.branch, head };
     const { mergeability } = await this.host.gate(run, request, request.branch);
     // A request the host reads as clean was refused by its merge: a conflict, which a move onto main has not cleared.
@@ -305,11 +349,16 @@ export class BacklogMerge {
     }
   }
 
-  /** Stores what changed on a task; the task as stored. */
-  private async save(task: BacklogTaskRecord, patch: Partial<BacklogTaskRecord>): Promise<BacklogTaskRecord> {
-    const changed = Object.entries(patch).some(
-      ([field, value]) => JSON.stringify(task[field as keyof BacklogTaskRecord]) !== JSON.stringify(value),
-    );
-    return changed ? this.backlogs.saveTask({ ...task, ...patch }) : task;
+  /** Stores what changed on a task, puts it in the pass state and marks its backlog changed; the task as stored. */
+  private async save(
+    state: PassState,
+    task: BacklogTaskRecord,
+    patch: Partial<BacklogTaskRecord>,
+  ): Promise<BacklogTaskRecord> {
+    if (!changes(task, patch)) return task;
+    const saved = await this.backlogs.saveTask({ ...task, ...patch });
+    state.saved(saved);
+    state.changed(saved.backlogId);
+    return saved;
   }
 }

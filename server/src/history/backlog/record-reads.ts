@@ -4,7 +4,7 @@ import type { MilestoneStatus, RunBacklog } from '../../contract/backlog/backlog
 import type { AcceptedMilestone } from '../../contract/views/overview/done';
 import { RunEntity } from '../entities';
 import { rows } from '../database/raw-query';
-import { jsonText, likeAnyCase } from '../database/sql-dialect';
+import { jsonText } from '../database/sql-dialect';
 import { mergedRunSql, stepRunsSql } from '../run-state';
 import {
   BacklogEntity,
@@ -19,7 +19,6 @@ import {
   toEvent,
   toMilestone,
   toRequirement,
-  toTasks,
   type BacklogEventRecord,
   type BacklogRecord,
   type BacklogTaskRecord,
@@ -27,6 +26,7 @@ import {
   type MilestoneRecord,
   type RequirementRecord,
 } from './writers';
+import { inScope, toTasks, type PassScope } from './rows/task-reads';
 
 /** A milestone with the backlog it belongs to, as `allMilestones` reads it. */
 export interface MilestoneOfBacklog {
@@ -56,6 +56,12 @@ export async function listBacklogs(manager: EntityManager): Promise<BacklogRecor
   return (await manager.find(BacklogEntity, { order: { id: 'ASC' } })).map(toBacklog);
 }
 
+/** The backlogs with these ids in id order, in one statement; none for an empty list. */
+export async function backlogsOf(manager: EntityManager, ids: readonly number[]): Promise<BacklogRecord[]> {
+  if (ids.length === 0) return [];
+  return (await manager.find(BacklogEntity, { where: { id: In([...ids]) }, order: { id: 'ASC' } })).map(toBacklog);
+}
+
 export async function findBacklog(manager: EntityManager, name: string): Promise<BacklogRecord | null> {
   const row = await manager.findOne(BacklogEntity, { where: { name } });
   return row ? toBacklog(row) : null;
@@ -70,6 +76,18 @@ export async function isOpen(manager: EntityManager, id: number): Promise<boolea
 export async function milestones(manager: EntityManager, backlogId: number): Promise<MilestoneRecord[]> {
   const rows = await manager.find(MilestoneEntity, { where: { backlogId }, order: { number: 'ASC' } });
   return rows.map(toMilestone);
+}
+
+/** The milestones of the backlogs in scope in one statement, by backlog id, each list in number order as `milestones` gives it. */
+export async function milestonesIn(manager: EntityManager, scope: PassScope): Promise<Map<number, MilestoneRecord[]>> {
+  const found = new Map<number, MilestoneRecord[]>();
+  if (scope !== 'all' && scope.length === 0) return found;
+  const rows = await manager.find(MilestoneEntity, {
+    where: { backlogId: inScope(scope) },
+    order: { backlogId: 'ASC', number: 'ASC' },
+  });
+  for (const row of rows) found.set(row.backlogId, [...(found.get(row.backlogId) ?? []), toMilestone(row)]);
+  return found;
 }
 
 /** The slugs of a backlog's tasks in plan order, the order its page lists them in. */
@@ -90,6 +108,24 @@ export async function requirements(manager: EntityManager, backlogId: number): P
     order: { id: 'ASC' },
   });
   return rows.map(toRequirement);
+}
+
+/** The requirements of the backlogs in one statement, by backlog id, each list in the order `requirements` gives it. */
+export async function requirementsOf(
+  manager: EntityManager,
+  backlogIds: readonly number[],
+): Promise<Map<number, RequirementRecord[]>> {
+  const found = new Map<number, RequirementRecord[]>(backlogIds.map((id) => [id, []]));
+  if (backlogIds.length === 0) return found;
+  const { entities, raw } = await manager
+    .createQueryBuilder(RequirementEntity, 'requirement')
+    .innerJoin(MilestoneEntity, 'milestone', 'milestone.id = requirement.milestoneId')
+    .addSelect('milestone.backlogId', 'owner_id')
+    .where('milestone.backlogId IN (:...backlogIds)', { backlogIds: [...backlogIds] })
+    .orderBy('requirement.id', 'ASC')
+    .getRawAndEntities<{ owner_id: number }>();
+  entities.forEach((row, at) => found.get(raw[at].owner_id)?.push(toRequirement(row)));
+  return found;
 }
 
 /** The task whose started run has this key; a task whose run is still planned has no run key. */
@@ -259,20 +295,23 @@ export async function hasEvent(manager: EntityManager, backlogId: number, key: s
   return (await manager.count(BacklogEventEntity, { where: { backlogId, eventKey: key } })) > 0;
 }
 
-/** The kind of the newest main event (`main-red` or `main-green`) of a repository in a backlog, or null when there is none. */
-export async function latestMainEvent(
+/** Which of the given event keys each backlog has stored, by backlog id, in one statement; none for an empty list. */
+export async function knownEventKeys(
   manager: EntityManager,
-  backlogId: number,
-  repository: string,
-): Promise<'main-red' | 'main-green' | null> {
-  const escaped = repository.replace(/[\\%_]/g, (char) => `\\${char}`);
-  const row = await manager
-    .createQueryBuilder(BacklogEventEntity, 'event')
-    .where('event.backlog_id = :backlogId', { backlogId })
-    .andWhere(`${likeAnyCase('event.event_key', ':pattern')} ESCAPE '\\'`, { pattern: `main-%:${escaped}:%` })
-    .orderBy('event.id', 'DESC')
-    .getOne();
-  return row === null ? null : (row.kind as 'main-red' | 'main-green');
+  pairs: readonly { backlogId: number; key: string }[],
+): Promise<Map<number, Set<string>>> {
+  const known = new Map<number, Set<string>>();
+  if (pairs.length === 0) return known;
+  const wanted = new Set(pairs.map(({ backlogId, key }) => `${backlogId}\n${key}`));
+  const stored = await manager.find(BacklogEventEntity, {
+    select: { backlogId: true, eventKey: true },
+    where: { backlogId: In(pairs.map((pair) => pair.backlogId)), eventKey: In(pairs.map((pair) => pair.key)) },
+  });
+  for (const { backlogId, eventKey } of stored) {
+    if (!wanted.has(`${backlogId}\n${eventKey}`)) continue;
+    known.set(backlogId, (known.get(backlogId) ?? new Set<string>()).add(eventKey));
+  }
+  return known;
 }
 
 /** The newest main event (`main-red` or `main-green`) of each repository of each backlog, in one statement. */

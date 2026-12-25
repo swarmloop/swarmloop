@@ -1,16 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import { settled } from '../../../contract/steps/subtask';
+import { ENVIRONMENT_BUILD } from '../../../contract/states/environment-build';
+import { isEpic, settled } from '../../../contract/steps/subtask';
+import { noteChanged } from '../../../core/runtime/operation';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
-import { DocumentRepository } from '../../../history/documents/document.repository';
 import { storedState } from '../../../history/run-state';
 import { RunRepository } from '../../../history/runs/run.repository';
 import type { RunEntity } from '../../../history/entities';
-import { RunRebase } from '../../../steps/run-rebase';
+import { RunRebase, subtasksIdle } from '../../../steps/run-rebase';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { BlockedParts } from './blocked-parts';
 import { MainHeld } from './held';
 import { MainRebaseSend } from './rebase-send';
-import { brokenBuild, headOf, readMainsToWake, waitsForMain } from './readings';
+import { brokenBuildOf, headOf, readMainsToWake, waitsForMain } from './readings';
 import {
   backlogTasks,
   dependencyWait,
@@ -19,8 +20,21 @@ import {
   type BacklogTask,
   type MainReading,
 } from '../scheduling/task-readiness';
+import type { PassRun, PassRuns } from '../scheduling/tick/pass-runs';
+import type { PassState } from '../scheduling/tick/pass-state';
 
 type Backlog = Awaited<ReturnType<BacklogRepository['listBacklogs']>>[number];
+
+/**
+ * The run that holds the epic on the main wait: the epic itself, or one of its parts; null when none does. A part that waits
+ * for main's environment is not one: such a part (one with a stored broken build) waits for a new green head of main,
+ * which the move's newHeads path gives it.
+ */
+function heldOnMain(epic: PassRun, runs: PassRuns, state: PassState): PassRun | null {
+  if (waitsForMain(epic)) return epic;
+  const parts = runs.partsOf(epic).filter(waitsForMain);
+  return parts.find((part) => !brokenBuildOf(state.bodyOf(part.key, ENVIRONMENT_BUILD))) ?? null;
+}
 
 /** A repository whose main is green, or has no CI, at a head an epic does not hold yet. */
 interface NewHead {
@@ -47,30 +61,38 @@ export class EpicMainMoves {
     private readonly held: MainHeld,
     private readonly host: RepositoryHost,
     private readonly rebases: MainRebaseSend,
-    private readonly documents: DocumentRepository,
     private readonly blocked: BlockedParts,
   ) {}
 
   /**
-   * One pass over the unsettled tasks of the backlogs that are not paused. `mains` is the tick's cache of repository mains.
-   * A backlog paused since the pass read it is read again before each move, and its epics move no more.
+   * One pass over the unsettled tasks of the backlogs that are not paused, from the tasks, runs, parts and documents
+   * the pass read. `mains` is the tick's cache of repository mains. The backlog's flag is read right before its first
+   * move, and a backlog that is paused then moves its epics no more.
    */
-  async run(backlogs: Backlog[], mains: Map<string, MainReading>): Promise<void> {
-    for (const backlog of backlogs.filter((found) => !found.paused)) {
-      const records = await this.backlogs.tasks(backlog.id as number);
+  async run(state: PassState, mains: Map<string, MainReading>): Promise<void> {
+    for (const backlog of state.backlogs().filter((found) => !found.paused)) {
+      const id = backlog.id as number;
+      const records = state.tasksOf(id);
       const tasks = backlogTasks(records, new Set(), new Map());
+      const runs = state.runsOf(id);
+      let opened = false;
       for (const task of records) {
         if (task.runKey === null || settled(task)) continue;
         const shown = tasks.find((found) => found.id === task.slug) as BacklogTask;
         if (dependencyWait(shown, tasks) !== null) continue;
+        const seen = runs.runOf(task.runKey);
+        // Only an epic takes a main move, and `takesMain` reads its whole row.
+        if (!seen || !isEpic(seen) || !subtasksIdle(runs.partsOf(seen))) continue;
         const epic = await this.runs.findRun(task.runKey);
-        if (!epic || !(await this.rebaser.takesMain(epic)) || !(await this.rebaser.subtasksIdle(epic))) continue;
+        if (!epic || !(await this.rebaser.takesMain(epic))) continue;
         await readMainsToWake(this.host, task.repositories, backlog.owner, mains);
         const heads = await this.newHeads(epic, task, mains);
-        const held = heads.length === 0 ? await this.heldOnMain(epic) : null;
+        const held = heads.length === 0 ? heldOnMain(seen, runs, state) : null;
         const wakes = held !== null && taskWait(shown, tasks, mains) === null;
         if (heads.length === 0 && !wakes) continue;
-        if (!(await this.backlogs.isOpen(backlog.id as number))) break;
+        if (!opened && !(await this.backlogs.isOpen(id))) break;
+        opened = true;
+        state.changed(id);
         if (await this.resumesParts(epic, shown, tasks, mains)) continue;
         if (wakes) await this.wake(backlog, task, epic, held, mains);
         else await this.move(backlog, task, epic, heads);
@@ -103,29 +125,17 @@ export class EpicMainMoves {
     return heads;
   }
 
-  /**
-   * The run that holds the epic on the main wait: the epic itself, or one of its parts; null when none does. A part that waits
-   * for main's environment is not one: such a part (one with a stored broken build) waits for a new green head of main,
-   * which this move's newHeads path gives it.
-   */
-  private async heldOnMain(epic: RunEntity): Promise<RunEntity | null> {
-    if (waitsForMain(epic)) return epic;
-    for (const part of (await this.runs.childRuns(epic)).filter(waitsForMain)) {
-      if (!(await brokenBuild(this.documents, part))) return part;
-    }
-    return null;
-  }
-
   /** Sends the epic held on the main wait its rebase once per wait: the key names the wait of the run that holds it, as the plain wake's does. */
   private async wake(
     backlog: Backlog,
     task: BacklogTaskRecord,
     epic: RunEntity,
-    held: RunEntity | null,
+    held: PassRun | null,
     mains: Map<string, MainReading>,
   ) {
     const named = task.repositories.map((repository) => `${repository}@${headOf(mains.get(repository))}`);
     if (named.length === 0) return;
+    task.repositories.forEach(noteChanged);
     const since = storedState(held ?? epic).reason?.since ?? '';
     await this.rebases.send({
       backlogId: backlog.id as number,
@@ -140,6 +150,7 @@ export class EpicMainMoves {
   /** Sends the epic its main move once per head. */
   private async move(backlog: Backlog, task: BacklogTaskRecord, epic: RunEntity, heads: NewHead[]): Promise<void> {
     const named = heads.map(({ repository, head }) => `${repository}@${head}`);
+    heads.forEach(({ repository }) => noteChanged(repository));
     await this.rebases.send({
       backlogId: backlog.id as number,
       task: task.slug,

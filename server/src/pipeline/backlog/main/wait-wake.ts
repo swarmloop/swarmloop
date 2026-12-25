@@ -1,11 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { REASON } from '../../../contract/reasons/reason-words';
-import { type EnvironmentBuildFailure } from '../../../contract/states/environment-build';
+import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../../contract/states/environment-build';
 import { settled } from '../../../contract/steps/subtask';
 import { nextTryAt } from '../../../contract/states/waits';
 import { Clock } from '../../../core/clock';
 import { BacklogRepository, type BacklogTaskRecord } from '../../../history/backlog/backlog.repository';
-import { DocumentRepository } from '../../../history/documents/document.repository';
 import type { RunEntity } from '../../../history/entities';
 import { RunRepository } from '../../../history/runs/run.repository';
 import { storedState } from '../../../history/run-state';
@@ -13,9 +12,10 @@ import { RunRebase } from '../../../steps/run-rebase';
 import { RepositoryHost } from '../../../steps/shared/git-work/repository-host';
 import { MAIN_BUILD_RETRY_MS, MainEnvironmentTry } from './environment-try';
 import { MainRebaseSend } from './rebase-send';
-import { brokenBuild, headOf, readMainsToWake, waitsForMain } from './readings';
+import { brokenBuildOf, headOf, readMainsToWake, waitsForMain } from './readings';
 import { RedMainWait } from './red-main-wait';
 import { backlogTasks, mainPasses, taskWait, type BacklogTask, type MainReading } from '../scheduling/task-readiness';
+import type { PassState } from '../scheduling/tick/pass-state';
 
 type Backlog = Awaited<ReturnType<BacklogRepository['listBacklogs']>>[number];
 
@@ -23,6 +23,7 @@ type Backlog = Awaited<ReturnType<BacklogRepository['listBacklogs']>>[number];
 interface Pass {
   mains: Map<string, MainReading>;
   builds: Map<string, boolean | null>;
+  state: PassState;
 }
 
 /**
@@ -49,26 +50,34 @@ export class MainWaitWake {
     private readonly hold: RedMainWait,
     private readonly rebases: MainRebaseSend,
     private readonly clock: Clock,
-    private readonly documents: DocumentRepository,
     private readonly environment: MainEnvironmentTry,
     private readonly rebaser: RunRebase,
   ) {}
 
   /**
-   * One pass over the unsettled tasks of the backlogs that are not paused. `mains` is the tick's cache of repository mains.
-   * A backlog paused since the pass read it is read again before each wake, and its runs wake no more.
+   * One pass over the unsettled tasks of the backlogs that are not paused, from the tasks, runs and documents the pass
+   * read. `mains` is the tick's cache of repository mains. The backlog's flag is read right before its first wake, and
+   * a backlog that is paused then wakes its runs no more.
    */
-  async run(backlogs: Backlog[], mains: Map<string, MainReading>): Promise<void> {
-    const pass: Pass = { mains, builds: new Map() };
-    for (const backlog of backlogs.filter((found) => !found.paused)) {
-      const records = await this.backlogs.tasks(backlog.id as number);
+  async run(state: PassState, mains: Map<string, MainReading>): Promise<void> {
+    const pass: Pass = { mains, builds: new Map(), state };
+    for (const backlog of state.backlogs().filter((found) => !found.paused)) {
+      const id = backlog.id as number;
+      const records = state.tasksOf(id);
       const tasks = backlogTasks(records, new Set(), new Map());
+      const runs = state.runsOf(id);
+      let opened = false;
       for (const record of records) {
-        const run = record.runKey === null || settled(record) ? null : await this.runs.findRun(record.runKey);
-        if (!run || run.parentRunId !== null || !waitsForMain(run) || (await this.rebaser.takesMain(run))) continue;
+        const seen = record.runKey === null || settled(record) ? undefined : runs.runOf(record.runKey);
+        if (!seen || seen.parentRunId !== null || !waitsForMain(seen)) continue;
+        // The wake acts on the whole row of the run, and an epic's own main move ends its wait.
+        const run = await this.runs.findRun(seen.key);
+        if (!run || (await this.rebaser.takesMain(run))) continue;
         await readMainsToWake(this.host, record.repositories, backlog.owner, mains);
         const task = tasks.find((found) => found.id === record.slug) as BacklogTask;
-        if (!(await this.backlogs.isOpen(backlog.id as number))) break;
+        if (!opened && !(await this.backlogs.isOpen(id))) break;
+        opened = true;
+        state.changed(id);
         await this.wake(backlog, record, task, tasks, run, pass);
       }
     }
@@ -80,7 +89,7 @@ export class MainWaitWake {
     task: BacklogTask,
     tasks: BacklogTask[],
     run: RunEntity,
-    { mains, builds }: Pass,
+    { mains, builds, state }: Pass,
   ): Promise<void> {
     const words = taskWait(task, tasks, mains);
     if (words !== null) {
@@ -93,7 +102,7 @@ export class MainWaitWake {
     const named = record.repositories.map((repository) => `${repository}@${headOf(mains.get(repository))}`);
     if (named.length === 0) return;
     const move = { backlogId: backlog.id as number, task: record.slug, run, payload: {}, head: named.join(',') };
-    const failure = await brokenBuild(this.documents, run);
+    const failure = brokenBuildOf(state.bodyOf(run.key, ENVIRONMENT_BUILD));
     if (!failure) {
       const since = storedState(run).reason?.since ?? '';
       await this.rebases.send({ ...move, key: `main-wait-${run.key}-${since}-${named.join('-')}` });
