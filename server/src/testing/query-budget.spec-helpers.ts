@@ -44,7 +44,7 @@ async function addVisits(app: TestApp, count: number): Promise<void> {
 }
 
 /**
- * The rows the history run's visits leave in the other tables that grow with use: documents, step events, commands,
+ * The rows the history run's visits leave in the other tables that grow with use: documents of the kinds a run writes, step events, ended commands,
  * dependencies, waits and agent launches of the run, and decisions of a paused backlog of their own, one set-based insert each. The scenario's backlog and its planner stay as they are.
  */
 async function addHistoryRows(app: TestApp, count: number): Promise<void> {
@@ -61,6 +61,18 @@ async function addHistoryRows(app: TestApp, count: number): Promise<void> {
       `INSERT INTO documents (run_id, step_stat_id, kind, attempt, body, path, created_at)
        SELECT run_id, id, 'implement-notes', 1, 'notes', 'notes.md', $2::text FROM step_stats WHERE run_id = $1`,
       [id, AT],
+    ],
+    [
+      `INSERT INTO documents (run_id, step_stat_id, kind, attempt, body, path, created_at)
+       SELECT run_id, id, kind, 1, 'body', kind || '.md', $2::text
+         FROM step_stats, unnest(ARRAY['plan', 'review', 'research']) AS kind WHERE run_id = $1`,
+      [id, AT],
+    ],
+    [
+      `INSERT INTO commands (id, run_id, type, payload, idempotency_key, state, created_at, updated_at)
+       SELECT 'ended-' || n, $1, CASE WHEN n % 2 = 0 THEN 'stop' ELSE 'noop' END, '{}', 'ended-' || n,
+              CASE WHEN n % 3 = 0 THEN 'failed' ELSE 'succeeded' END, $2::text, $2::text ${series}`,
+      [id, AT, count],
     ],
     [
       `INSERT INTO step_events (run_id, attempt_id, step, seq, kind, payload, occurred_at, recorded_at)
@@ -91,6 +103,44 @@ async function addHistoryRows(app: TestApp, count: number): Promise<void> {
       `INSERT INTO backlog_decisions (backlog_id, text, who, created_at)
        SELECT $1, 'history', 'person', $2::text FROM generate_series(1, $3::int) n`,
       [backlogId, AT, count],
+    ],
+  ];
+  for (const [text, values] of statements) await source.query(text, values);
+}
+
+/**
+ * What a live server's planner leaves in the scenario's backlog, which the backlog pass reads: turns that are done, the
+ * merged tasks and the messages they took, the records of actions no turn takes, and the planner's own messages. Every
+ * row is closed, so what the passes find open is the same on both sizes.
+ */
+async function addPlannerHistory(app: TestApp, scenario: Scenario, count: number): Promise<void> {
+  const source = app.app.get(DataSource);
+  const series = 'FROM generate_series(1, $3::int) n';
+  const statements: [string, unknown[]][] = [
+    [
+      `INSERT INTO backlog_turns (backlog_id, turn_key, status, created_at)
+       SELECT $1, 'history-turn-' || n, 'done', $2::text ${series}`,
+      [scenario.backlogId, AT, count],
+    ],
+    [
+      `INSERT INTO backlog_events (backlog_id, event_key, kind, facts, turn, created_at)
+       SELECT $1, 'history-merged-' || n, 'task-merged', '{"slug":"history-' || n || '"}', 'history-turn-' || n, $2::text ${series}`,
+      [scenario.backlogId, AT, count],
+    ],
+    [
+      `INSERT INTO backlog_events (backlog_id, event_key, kind, facts, turn, created_at)
+       SELECT $1, 'history-action-' || n, 'action', '{}', NULL, $2::text ${series}`,
+      [scenario.backlogId, AT, count],
+    ],
+    [
+      `INSERT INTO backlog_messages (backlog_id, message_key, author, text, turn, created_at)
+       SELECT $1, 'history-person-' || n, 'person', 'history', 'history-turn-' || n, $2::text ${series}`,
+      [scenario.backlogId, AT, count],
+    ],
+    [
+      `INSERT INTO backlog_messages (backlog_id, message_key, author, text, turn, created_at)
+       SELECT $1, 'history-planner-' || n, 'planner', 'history', 'history-turn-' || n, $2::text ${series}`,
+      [scenario.backlogId, AT, count],
     ],
   ];
   for (const [text, values] of statements) await source.query(text, values);
@@ -218,6 +268,7 @@ export async function seedBudgetDatabase(
   await addFigureHistory(app, scenario);
   await addVisits(app, VISITS[size]);
   await addHistoryRows(app, VISITS[size]);
+  await addPlannerHistory(app, scenario, VISITS[size]);
   await app.settled();
   // A database that has run for a while has been vacuumed and has its statistics (the server does both on its own): the plans the proof reads are those it plans with.
   await app.app.get(DataSource).query('VACUUM (ANALYZE)');

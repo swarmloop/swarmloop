@@ -93,6 +93,10 @@ interface PlannedStatement {
   sequentialScans: string[];
   /** The rows its scans visit when it runs. */
   visited: number;
+  /** The shared blocks it reads when it runs, hits and reads together. */
+  blocks: number;
+  /** The index levels its seeks descend: the part of its blocks that the height of a tree adds. */
+  descended: number;
 }
 
 const READ = /^\s*(SELECT|WITH)\b/i;

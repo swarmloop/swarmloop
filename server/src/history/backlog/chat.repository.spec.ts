@@ -1,5 +1,7 @@
 import { DataSource } from 'typeorm';
 import { meterDatabase } from '../../api/database-meter.spec-helpers';
+import { measureStatements } from '../../testing/query-count.spec-helpers';
+import { queryPlan } from '../database/query-plan.spec-helpers';
 import { FigureReads } from '../kept-figures/figure-reads';
 import { plannerDatabase } from '../../pipeline/backlog/planner/planner.spec-helpers';
 
@@ -352,7 +354,7 @@ describe('BacklogChatRepository', () => {
       expect((await db.chat.unhandledMergedSlugsOf([id])).get(id)).toEqual([]);
     }));
 
-  it('gives the unhandled merged slugs of each backlog from two statements', () =>
+  it('gives the unhandled merged slugs of each backlog from one statement', () =>
     withPlanner(async (db) => {
       const first = await db.addBacklog('first');
       const second = await db.addBacklog('second');
@@ -370,12 +372,61 @@ describe('BacklogChatRepository', () => {
         db.chat.unhandledMergedSlugsOf([first, second, idle]),
       );
 
-      expect(statements).toBe(2);
+      expect(statements).toBe(1);
       expect([...result]).toEqual([
         [first, ['a', 'c']],
         [second, []],
         [idle, []],
       ]);
+    }));
+
+  it("keeps a failed turn's merged task unhandled, and leaves out the ones of a done turn", () =>
+    withPlanner(async (db) => {
+      const id = await db.addBacklog();
+      await db.addEvent(id, 'task-merged:a', 'task-merged', { slug: 'a' });
+      await db.chat.takeInto(id, 'turn-1');
+      await db.chat.saveTurn(turn(id, 'turn-1', 'failed'));
+      await db.addEvent(id, 'task-merged:b', 'task-merged', { slug: 'b' });
+      await db.chat.takeInto(id, 'turn-2', ['turn-1']);
+      await db.chat.saveTurn(turn(id, 'turn-2', 'done'));
+      await db.addEvent(id, 'task-merged:c', 'task-merged', { slug: 'c' });
+      await db.addEvent(id, 'action:1', 'action', { action: 'add tasks' });
+      expect((await db.chat.unhandledMergedSlugsOf([id])).get(id)).toEqual(['c']);
+
+      await db.addEvent(id, 'task-merged:d', 'task-merged', { slug: 'd' });
+      await db.chat.takeInto(id, 'turn-3');
+      await db.chat.saveTurn(turn(id, 'turn-3', 'failed'));
+      expect((await db.chat.unhandledMergedSlugsOf([id])).get(id)).toEqual(['c', 'd']);
+    }));
+
+  it('reads the unhandled merged slugs and the waiting work on the indexes of what is still open', () =>
+    withPlanner(async (db) => {
+      const id = await db.addBacklog();
+      await db.addMessage(id, 'first');
+      await db.addEvent(id, 'task-merged:a', 'task-merged', { slug: 'a' });
+      await db.chat.takeInto(id, 'turn-1');
+      await db.chat.saveTurn(turn(id, 'turn-1', 'failed'));
+      await db.addEvent(id, 'task-merged:b', 'task-merged', { slug: 'b' });
+      await db.addMessage(id, 'second');
+      const dataSource = db.app.get(DataSource);
+      const planned = async (read: () => Promise<unknown>) => {
+        const { counted } = await measureStatements(dataSource, read);
+        return Promise.all(counted.map(({ text, values }) => queryPlan(dataSource, text, values)));
+      };
+
+      const merged = await planned(() => db.chat.unhandledMergedSlugsOf([id]));
+      expect(merged).toHaveLength(1);
+      expect(merged[0].indexes).toEqual(
+        expect.arrayContaining(['IDX_backlog_turns_open', 'IDX_backlog_events_waiting']),
+      );
+      expect(merged[0].sequentialScans).toEqual([]);
+
+      const waiting = await planned(() => db.chat.backlogsWithWaitingWork());
+      expect(waiting.flatMap((plan) => plan.indexes).sort()).toEqual([
+        'IDX_backlog_events_waiting',
+        'IDX_backlog_messages_waiting',
+      ]);
+      expect(waiting.flatMap((plan) => plan.sequentialScans)).toEqual([]);
     }));
 
   it('lets reads inside a transaction see its writes', () =>

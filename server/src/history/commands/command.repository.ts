@@ -8,6 +8,7 @@ import { CommandEntity, RunEntity } from '../entities';
 import { RunRepository } from '../runs/run.repository';
 import { isPersonAnswer, isPersonPrompt, keepPersonMessage } from '../kept-figures/person-messages';
 import { isPlannedRun } from '../backlog/task-rows';
+import { rows as readRows } from '../database/raw-query';
 import { likeAnyCase } from '../database/sql-dialect';
 import { transaction } from '../database/transaction';
 import type { StoredAgents } from '../../contract/api';
@@ -244,10 +245,18 @@ export class CommandRepository {
     await this.commands.update({ id, state: 'executing' }, { state: 'accepted', updatedAt: this.clock.iso() });
   }
 
-  /** The keys of the runs with a Stop that is accepted or executing: the stored intent. */
+  /**
+   * The keys of the runs with a Stop that is accepted or executing: the stored intent. The key of a stop of no run is
+   * its scope, and a stop of a run that is gone has none. One statement, by the index of the stops that are open.
+   */
   async stoppingKeys(): Promise<string[]> {
-    const stops = await this.commands.find({ where: { type: 'stop', state: In(['accepted', 'executing']) } });
-    const keys = await Promise.all(stops.map((command) => this.keyOf(command)));
+    const stops = await readRows<{ scope: string | null; runId: number | null; key: string | null }>(
+      this.dataSource,
+      `SELECT command.scope AS "scope", command.run_id AS "runId", run.key AS "key"
+         FROM commands command LEFT JOIN runs run ON run.id = command.run_id
+         WHERE command.type = 'stop' AND command.state IN ('accepted', 'executing')`,
+    );
+    const keys = stops.map((stop) => (stop.runId === null ? stop.scope : stop.key));
     return keys.filter((key): key is string => key !== null);
   }
 

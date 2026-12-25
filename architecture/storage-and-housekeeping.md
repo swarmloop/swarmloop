@@ -41,7 +41,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   The backlog pass has a number of its own, 25 plus the same 2 for each change: it reads each kind of fact once, and with every case active (a green main, waiting runs with held questions, epics on a main move, runs woken from the main wait) that is more kinds than 15.
   A request that is not a GET has no count limit.
   In every operation no statement is sent twice with the same values, and no statement text is sent 3 or more times with different values, which is one query for each item of a list; the statements of a transaction's own control are left out of these two rules.
-  `judge` gives the findings of an operation's report, and the counter logs one warning for an operation that has any, with its counts and its statement texts and never a value.
+  `judge` gives the findings of an operation's report.
+  The counter writes a breach once an hour for each operation and its findings, counted by the clock of the database that installed it, with the count of breaches since its last line.
+  A breach with other findings is written at once as its own line, and a line holds the counts and the statement texts and never a value.
   `QUERY_BUDGET_EXCEPTIONS` lists the operations whose work follows what a code host answers, each with its reason, and a spec pins its length so CI fails when it grows.
   Specs count through `countQueries` and `measureStatements` (`server/src/testing/query-count.spec-helpers.ts`), and `meterDatabase` reads the same counter.
 - **The disk guard** stops a step from starting on a disk it may fill.

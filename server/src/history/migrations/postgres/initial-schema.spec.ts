@@ -218,6 +218,14 @@ const LATER_INDEXES = [
   'IDX_runs_settled_created runs(backlog_id,milestone_id,task_status,created_at) unique=false where=',
   'IDX_runs_settled_done runs(backlog_id,milestone_id,task_status,done_at) unique=false where=',
   "IDX_runs_open_tasks runs(backlog_id) unique=false where=task_status IS NULL OR task_status <> ALL ARRAY['merged', 'skipped']",
+  "IDX_backlog_events_waiting backlog_events(backlog_id) unique=false where=turn IS NULL AND kind <> 'action'",
+  "IDX_backlog_events_main backlog_events(backlog_id,id) unique=false where=kind = ANY ARRAY['main-red', 'main-green']",
+  "IDX_backlog_messages_waiting backlog_messages(backlog_id) unique=false where=turn IS NULL AND author = 'person'",
+  "IDX_backlog_turns_open backlog_turns(backlog_id,turn_key) unique=false where=status <> 'done'",
+  "IDX_commands_accepted commands(created_at) unique=false where=state= 'accepted'",
+  "IDX_commands_executing commands(created_at) unique=false where=state= 'executing'",
+  "IDX_commands_stops commands(run_id) unique=false where=type= 'stop' AND state= ANY ARRAY['accepted', 'executing'][]",
+  "IDX_documents_stop_cleanup documents(run_id,id) unique=false where=kind= 'stop_cleanup'",
 ];
 
 describe('the PostgreSQL initial schema', () => {
