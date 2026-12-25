@@ -8,8 +8,14 @@ RUN apt-get update \
   && chown sandbox:sandbox /work
 
 # /home/sandbox is a tmpfs at run time, so the binary lives outside it.
-ARG CODEX_VERSION=0.167.0
+# The newest version is read from the npm latest document, which ADD downloads on every build: a new release changes
+# the document and rebuilds the install, and nothing else. A CODEX_VERSION build arg holds the CLI at a version.
+ARG CODEX_VERSION=
+ADD https://registry.npmjs.org/@openai/codex/latest /tmp/cli-latest.json
 RUN set -eu \
+  && version="${CODEX_VERSION:-$(grep -o '"version":"[^"]*"' /tmp/cli-latest.json | head -n 1 | cut -d '"' -f 4)}" \
+  && if [ -z "$version" ]; then echo 'Codex: no version could be read from the npm latest document' >&2; exit 1; fi \
+  && printf '%s' "$version" > /tmp/cli-version \
   && arch="$(uname -m)" \
   && case "$arch" in \
     x86_64) triple=x86_64-unknown-linux-musl ;; \
@@ -17,8 +23,8 @@ RUN set -eu \
     *) echo "unsupported CPU: $arch" >&2; exit 1 ;; \
   esac \
   && mkdir -p /tmp/codex /opt/swarmloop/codex /opt/swarmloop/bin \
-  && curl -fsSL "https://github.com/openai/codex/releases/download/rust-v${CODEX_VERSION}/codex-${triple}.tar.gz" -o /tmp/codex/codex.tar.gz \
-  && curl -fsSL "https://github.com/openai/codex/releases/download/rust-v${CODEX_VERSION}/codex-code-mode-host-${triple}.tar.gz" -o /tmp/codex/host.tar.gz \
+  && curl -fsSL "https://github.com/openai/codex/releases/download/rust-v${version}/codex-${triple}.tar.gz" -o /tmp/codex/codex.tar.gz \
+  && curl -fsSL "https://github.com/openai/codex/releases/download/rust-v${version}/codex-code-mode-host-${triple}.tar.gz" -o /tmp/codex/host.tar.gz \
   && tar -xzf /tmp/codex/codex.tar.gz -C /tmp/codex \
   && tar -xzf /tmp/codex/host.tar.gz -C /tmp/codex \
   && mv "/tmp/codex/codex-${triple}" /opt/swarmloop/codex/codex-bin \
@@ -50,14 +56,14 @@ RUN mkdir -p /opt/swarmloop/certs \
   && chmod 755 /opt/swarmloop/bin/codex \
   && ln -sfn /opt/swarmloop/bin/codex /usr/local/bin/codex
 
-# The build fails when the installed CLI is not the pinned version.
-RUN /opt/swarmloop/codex/codex-bin --version | grep -qF "$CODEX_VERSION"
+# The build fails when the installed CLI is not the version read or held.
+RUN /opt/swarmloop/codex/codex-bin --version | grep -qF "$(cat /tmp/cli-version)" || { echo "Codex: --version does not show $(cat /tmp/cli-version)" >&2; exit 1; } \
+  && rm -f /tmp/cli-latest.json /tmp/cli-version
 ARG SOURCE_URL=unknown
 ARG REVISION=unknown
 ARG VERSION=dev
 LABEL org.opencontainers.image.source=$SOURCE_URL \
       org.opencontainers.image.revision=$REVISION \
-      org.opencontainers.image.version=$VERSION \
-      io.swarmloop.cli-version=$CODEX_VERSION
+      org.opencontainers.image.version=$VERSION
 USER sandbox
 WORKDIR /work

@@ -85,6 +85,9 @@ jobs:
           build-args: |
             VERSION=${{ needs.version.outputs.version }}
             SOURCE_URL=${{ github.server_url }}/${{ github.repository }}
+            CLAUDE_VERSION=${{ vars.CLAUDE_VERSION }}
+            CODEX_VERSION=${{ vars.CODEX_VERSION }}
+            CURSOR_VERSION=${{ vars.CURSOR_VERSION }}
 
   smoke:
     needs: [version, build]
@@ -115,6 +118,11 @@ jobs:
           set -eu
           docker compose -f compose.yml pull
           bash scripts/smoke-stack.sh
+      - name: Run every agent launch in its image
+        env:
+          SWARMLOOP_REGISTRY: ${{ needs.version.outputs.repo }}
+          SWARMLOOP_VERSION: ${{ needs.version.outputs.version }}
+        run: node scripts/check-cli-launches.mjs "$SWARMLOOP_REGISTRY" "$SWARMLOOP_VERSION"
 
   publish:
     needs: [version, smoke]

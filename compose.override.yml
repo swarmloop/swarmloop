@@ -7,18 +7,24 @@ services:
     build:
       context: ./docker/sandbox
       dockerfile: Dockerfile.cursor
+      args:
+        CURSOR_VERSION: ${CURSOR_VERSION:-}
 
   agent-claude:
     image: swarmloop-agent-claude
     build:
       context: ./docker/sandbox
       dockerfile: Dockerfile.claude
+      args:
+        CLAUDE_VERSION: ${CLAUDE_VERSION:-}
 
   agent-codex:
     image: swarmloop-agent-codex
     build:
       context: ./docker/sandbox
       dockerfile: Dockerfile.codex
+      args:
+        CODEX_VERSION: ${CODEX_VERSION:-}
 
   egress:
     image: swarmloop-egress
