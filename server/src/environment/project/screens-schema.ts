@@ -3,7 +3,7 @@ import Joi from 'joi';
 import type { ColorScheme } from '../../contract/documents/run-files';
 import type { DesignConfig, ScreensConfig } from '../image/manifest-types';
 
-export const DEFAULT_DESIGN: DesignConfig = { rules: 'DESIGN.md', approval: 'person' };
+export const DEFAULT_DESIGN: DesignConfig = { rules: 'DESIGN.md', approval: 'person', tolerance: 0.1 };
 
 /** The sizes of a drawing of a screen that has no page yet, and of a page the screens lack. */
 export const DEFAULT_SIZES = [
@@ -58,6 +58,8 @@ export const screensSchema = Joi.object({
 export const designSchema = Joi.object({
   rules: repoPath('design.rules'),
   approval: Joi.string().valid('person', 'planner', 'agent'),
+  compare: Joi.string().valid('pixels', 'eye'),
+  tolerance: Joi.number().min(0).max(100),
   mockups: repoPath('design.mockups'),
 });
 
@@ -74,6 +76,6 @@ export function resolvedDesign(
   if (!design && !screens) {
     return undefined;
   }
-  const { rules, approval } = { ...DEFAULT_DESIGN, ...design };
-  return { rules, approval };
+  const { rules, approval, tolerance, compare } = { ...DEFAULT_DESIGN, ...design };
+  return { rules, approval, tolerance, ...(compare ? { compare } : {}) };
 }

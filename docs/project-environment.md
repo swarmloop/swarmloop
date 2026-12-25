@@ -138,6 +138,8 @@ A run captures nothing unless its brief names pages by their names in `screens.p
 The screens may name `schemes`, `light` and `dark`, and every page and every drawn picture is drawn at each size in each of them; without it they are drawn in light only.
 
 - `design` names the project's design rules (`DESIGN.md` by default) and who approves a picture: `person` (the default), `planner` or `agent`; `mockups` is still accepted and read by nothing.
+  `compare` is `pixels` or `eye`: with `pixels` a screenshot whose reference the same renderer took is compared by pixels, with `eye` every look is judged by eye; absent, each reference is judged by its kind.
+  `tolerance` is the percent of pixels, 0 to 100 and 0.1 by default, that a screenshot may differ from a reference the same renderer took.
 - A picture must be approved before the work that builds on it goes on.
   With `person`, the question reaches a person; with `planner`, the planner above the run decides (in a backlog's run, the backlog planner), and with `agent` the implementing agent does.
 - Every approved picture is held against a real screenshot, a state's saved by the project's browser test as `looks/<page>/<state>-<width>x<height>-<scheme>.png` in its check's artifacts folder.

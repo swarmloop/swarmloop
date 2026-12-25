@@ -22,17 +22,28 @@ When the requirements name no stack, the plan picks one and says why.
   "image": "<image>",
   "setup": "<setup command>",
   "cache": ["/home/sandbox/.cache/<tool>"],
-  "checks": ["<format check command>", "<lint command>", "<type check command>", "<test command>"]
+  "checks": [
+    "<format check command>",
+    "<lint command>",
+    "<type check command>",
+    "<test command>",
+    { "name": "<suite> <area>", "run": "<command for one area>", "paths": ["<suite>/<area>/", "<suite>/<shared>/"] }
+  ]
 }
 ```
 
-- One CI workflow for the repository's code host. It runs on every push to every branch, with no path filter and no branch filter, and it runs exactly the commands of the checks, in the same order.
+- One CI workflow for the repository's code host. It runs on every push to every branch, with no path filter and no branch filter, and it runs every command of the checks and may run more: a command that does not pay for itself in a run's checks runs in CI only, as the checks rule of `architecture/checks-and-the-project-environment.md` decides, and CI keeps every job it has.
 - `ARCHITECTURE.md`, written from the requirements as `Proving the work` in your prompt says: its parts, the one path data takes through them and which part owns which state. The same base serves every repository; an existing repository gets its map from the map task its backlog planner adds first, not from this base.
 - `AGENTS.md` (part c), with the one-path rule: every project keeps one path per mechanism, and a change that adds a second way to do a job the map does once is returned.
 
 ## (b) Checks
 
 Each check is its own command.
+
+Format, lint, types, unit tests and the build are fast checks: they have no `paths` and run on every change.
+A heavy suite (browser, end to end, parity, any suite that takes minutes) is split into areas by folders, as one check entry per area, whose `paths` list the area's folder and the suite's shared parts (its harness, fixtures, helpers and its list of areas).
+So a change runs only the areas it touches, against the base branch as the check reads it, and a change to a shared part runs every area.
+A task that adds or grows a heavy suite splits it this way in the same change.
 
 - Format: a check that the files are formatted.
 - Lint: the stack's strictest standard preset, with unhandled async results and untyped values as errors where the stack can see them.
@@ -44,6 +55,9 @@ Each check is its own command.
 - When the project has more than one layer, the rule of which layer may import which.
 - The build, when the project builds.
 - When the project ships a runnable service, a smoke check that starts it the way a user will and checks that it answers.
+- When the project has pages, `screens` in `.swarmloop.json` with every page, its fixture data, the sizes 1440x900 and 390x844 and each colour scheme the app draws, and a check with `"browser": true` that runs the project's browser tests on swarmloop's renderer (`SWARMLOOP_CDP_URL` and `SWARMLOOP_APP_URL`), never a browser of its own.
+  A task that adds a page adds it to `screens`; the person's words change the widths or the schemes.
+  The project's screenshot compare reads `design.tolerance` and `design.compare` from `.swarmloop.json`.
 
 ## (c) AGENTS.md rules
 
