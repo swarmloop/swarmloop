@@ -156,9 +156,10 @@ describe('plan-improve and implement answer to the input', () => {
     expect(text).toContain('restructuring is the normal answer');
   });
 
-  it('implement changes a test only when the test is wrong and says why', () => {
-    expect(skill('implement')).toContain(
-      'Change a test only when the test is wrong, and say in `summary` why the old assertion was wrong',
+  it('implement changes an assertion only where the task changes that behavior, and says why', () => {
+    expect(shown('implement')).toContain('an assertion changes only where the task changes that behavior on purpose');
+    expect(shown('implement')).toContain(
+      'When an assertion changes, `summary` says why the old assertion was wrong and what the new one still proves.',
     );
   });
 
