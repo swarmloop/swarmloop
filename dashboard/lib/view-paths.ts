@@ -103,6 +103,18 @@ export const backlogTabOf = (pathname: string): 'tasks' | 'chat' => {
   return page === 'backlogs' && tab === 'chat' ? 'chat' : 'tasks';
 };
 
+/** The path of Stats' Overview tab; the Checks and CI tab is `statsChecksPath`. */
+export const statsPath = (): Route => build('stats');
+
+/** The path of Stats' Checks and CI tab. */
+export const statsChecksPath = (): Route => build('stats', 'checks');
+
+/** The tab a Stats path names: Checks and CI for `/stats/checks`, else the Overview. */
+export const statsTabOf = (pathname: string): 'overview' | 'checks' => {
+  const [page, tab] = segmentsOf(pathname);
+  return page === 'stats' && tab === 'checks' ? 'checks' : 'overview';
+};
+
 /** The path of the settings, and of one section when given. */
 export const settingsPath = (section?: string): Route =>
   section === undefined ? build('settings') : build('settings', section);

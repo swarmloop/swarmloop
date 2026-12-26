@@ -3,7 +3,7 @@ import type { RunsQuery } from '@contract/views/run-list';
 
 /** The reads a page watches: the server answers each with the parts of its own answer, on the message of the same name. */
 export type WatchName =
-  'step' | 'transcript' | 'conversation' | 'brief' | 'readiness' | 'figures' | 'signIn' | 'remote' | 'runs';
+  'step' | 'transcript' | 'conversation' | 'brief' | 'readiness' | 'figures' | 'signIn' | 'remote' | 'runs' | 'checks';
 
 /**
  * The messages the bridge hands to listeners by name: the watched reads whose parts arrive on a message of their own
@@ -24,6 +24,7 @@ export const WATCH_MESSAGES: readonly WatchMessageName[] = [
   'figures',
   'signIn',
   'remote',
+  'checks',
 ];
 
 /** The query of one watch: for a name whose client message lists queries (`runs`, `step`) one of them, else the query itself. */

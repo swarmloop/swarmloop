@@ -96,7 +96,7 @@ The runs are counted from the last report or from the merge of the last tuning t
 It also comes at once when the checks and CI of the last 20 finished runs have become twice as slow as their lowest median since the last tuning task merged.
 No report is sent for a repository with fewer than 5 finished runs, or while a task that tunes its checks is open.
 The report holds the median minutes a run spends in checks and in CI, then each check and each CI job, ordered by the hours it costs.
-A check shows how often it ran, its median and longest minutes, its wait for a place, the cores it holds and uses, the returns it caused and its passes after a failure.
+A check shows how often it ran, its median and longest minutes, its wait for a place, the median cores its runs held and the cores it uses, the returns it caused and its passes after a failure.
 A CI job shows its median and longest minutes, its set-up and its own minutes, its wait for a runner, the returns it caused and its passes on a re-run, and the report names the job that ends last.
 It lists each flaky test or job recorded since the last tuning task started, with how often it was recorded and in which runs, whatever runs the report covers.
 It also gives the same figures of the report before it, and the tuning task merged between the two.
@@ -104,6 +104,26 @@ The planner reads the first lines of the report in the event, with how many line
 The run of a tuning task gets the whole log of the CI job that ends last as `ci-last-job.txt`, and the whole output of the check that costs most as `costliest-check.txt`.
 It also gets the newest failed log of each flaky test of the report, one file for each.
 It starts without a file whose read fails.
+
+## Checks and CI tab
+
+The Checks and CI tab of Stats shows the backlog chosen in the header, for the last 24 hours and the last 7 days.
+It reads kept figures only, and it is sent again only when a run finishes.
+The card Time in checks and CI gives the median minutes a finished run spent in checks and in CI, waits and repeats included.
+Each median comes with the count of runs that finished in its period.
+Its chart gives the same two medians for each of the last 7 days in the viewer's time zone.
+A dashed mark `tuning, <day>` shows the day a tuning task merged.
+The card Tunings lists the merged tuning tasks, newest first.
+A row gives the time it merged, the task as a link to its run, and the median minutes of checks and of CI per run in the 24 hours before and after it.
+A row also gives how many runs finished in the 24 hours after it.
+No word judges a tuning.
+The card Checks gives, for each local check, its median minutes of running, its median minutes of waiting before it starts and the share of its runs that failed.
+The longest check comes first.
+A value of the last 24 hours that is at least one and a half times the 7-day value is in the warning colour.
+A difference below half a minute of running, a minute of waiting or ten points of failures is not marked.
+The card CI jobs gives each job's median minutes in both periods, the longest first.
+The first job ends last, so it sets how long CI takes.
+Jobs under a minute in both periods are counted in the card's sentence and not listed.
 
 ## Slow lines
 
