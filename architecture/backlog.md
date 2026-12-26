@@ -161,8 +161,9 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   An epic task whose files grow is written only when unchanged since it was read, and keeps its revision.
   A task that may start and names no file does not start: its note says it waits for its files, and one `tasks-need-files` event asks the planner to name them for every such task of the turn.
 - **A repository with no architecture map** gets its map first.
-  The backlog planner adds the map task before any other task of that repository, as a task of its own.
-  The map task writes `ARCHITECTURE.md` from the code as it stands, each mechanism with the files that own it, and names each place where the code already does one job two ways as a finding for the backlog planner.
+  The backlog planner adds the map task as a task of its own, before every task of that repository except its environment task.
+  For a new repository the map task depends on the environment task and writes `ARCHITECTURE.md` from the requirements, before the base and the sample module.
+  For an existing repository the map task writes `ARCHITECTURE.md` from the code as it stands, each mechanism with the files that own it, and names each place where the code already does one job two ways as a finding for the backlog planner.
 - **A merged task** closes the requirements it covers.
   The task-merged facts carry the report, the requirement statuses, the marks and the commit note, and no reviewer notes.
   The planner adds a task only by the cases of the backlog skill's `When a task is added`: a red main, an environment on main that does not build, a run that cannot go on for a cause no task fixes, a merged task that missed what its brief or a requirement asked, and a requirement no task covers.
