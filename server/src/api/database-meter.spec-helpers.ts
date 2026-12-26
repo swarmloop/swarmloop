@@ -36,11 +36,12 @@ function rowsStrings(rows: unknown): string[] {
 /**
  * Counts, inside `measure`, every statement a client of the database's pool runs and every string the database
  * returns. It reads the one counter of the database door, installed once for the pool: it stays on until the database closes.
+ * Before each measure it settles the background work, or waits as `settle` says.
  */
-export function meterDatabase(data: DataSource): DatabaseMeter {
+export function meterDatabase(data: DataSource, settle?: () => Promise<void>): DatabaseMeter {
   return {
     async measure(callback) {
-      const { result, counted } = await measureStatements(data, callback);
+      const { result, counted } = await measureStatements(data, callback, settle);
       const strings = counted.flatMap((statement) => rowsStrings(statement.resultRows));
       return {
         result,
