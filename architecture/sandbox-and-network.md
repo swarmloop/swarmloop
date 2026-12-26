@@ -21,6 +21,17 @@ Part of the [swarmloop architecture](../ARCHITECTURE.md); its rules in Part 1 ap
   An exit 137 of a container with a memory cap is the cap's kill unless swarmloop killed it itself (a timeout or another of its limits, or a Stop); one function, `sandbox/limits/memory-cap-kill.ts`, decides it for agents and project commands alike.
   An agent killed by the cap is relaunched like a crash and fails when its launches run out.
   A project command killed by it ends out of memory: a check runs once more under the same cap and then fails its row, and a setup stops with the out-of-memory error.
+- **The room.**
+  One door, `WorkRoom` in `sandbox/limits/work-room.ts`, lets a sandbox container start when its need fits beside what runs; the line of the agents and setups (`ContainerGate`) and the line of the checks ask it, and nothing else decides.
+  The room is Docker's memory less `RESERVE_MEMORY_GB`, the value of the memory cap of each container, and Docker's CPUs; it sends no query and is unbounded while Docker's machine is unknown.
+  Each running start counts the larger of its need and the last samples of its containers (`RunningWork`), and a container that belongs to no start (the renderer) counts its last sample.
+  A container with its services is one need and starts whole or not at all, so nothing holds room while it waits for more, and a container that joins a start the room already holds is not counted twice.
+  The services take the memory they are kept for, and a service has no cores of its own.
+  An agent also starts only while the cores of the agents that run, with its own, stay within Docker's CPUs; a setup and a check are not bounded by cores here.
+  The lines keep their order: a start that does not fit keeps what it lacks, so a younger start fits only in what the older ones do not need.
+  A start runs alone when no other start is admitted and no older one waits, even when its need is larger than the whole room or a container of no start fills it, so nothing waits for ever.
+  A wait says why on its run, as `waiting for memory: needs 2.7 GB, 1.9 GB free` or `waiting for CPU: needs 1.0 CPUs, 0.0 free`, and it ends when a start ends, is forgotten, or a sample frees memory; a sample that frees nothing wakes nobody.
+  The planner's start and the renderer never wait, and their memory counts.
 - **Network.**
   The only route out is the egress proxy.
   It allows each container's hosts by policy: a model step reaches its vendor only, and implement and setup may also reach the package registries.

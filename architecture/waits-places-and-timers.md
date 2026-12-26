@@ -76,10 +76,13 @@ Rule 10.
   A place kept for a woken pass stays kept until the pass starts the part or gives the place back, and it is dropped when its epic is gone, stopped, failed or done.
   Kept places live only in memory: a start in flight is counted by `heldPlaces` through its accepted start command, and at a restart the one startup read of the epics between passes (`resumeSubtaskParents`) wakes each of them once, with a key that names the server start, so its pass offers its parts again.
   A run that goes on is never held back: it does not ask the keeper.
-- **An agent place** (`AGENTS_PARALLEL`) is taken by every agent container except the planner's.
+- **An agent place** (`AGENTS_PARALLEL`) is an upper bound on the agent containers when it is set, and the memory and CPU room of the sandbox decides what starts (`architecture/sandbox-and-network.md`).
+  Every agent container except the planner's takes one place while a number is set.
   A step that runs its agent beside the project's services takes it once, for the services and for every launch of the step's agent work.
+  Setups wait in the same line as the agents, in the order they came, and no agent place holds them.
+  A wait for the room says what is missing, and a wait for a set number keeps the place text.
   The planner's calls are a backlog planner turn and a reply or merge look of the run planner.
-  They wait only for the server's pause, so a planner that directs the agents never waits behind them.
+  They wait only for the server's pause, so a planner that directs the agents never waits behind them, and their memory counts in the room.
 - **No task waits for a task that cannot move by itself.**
   In the file chain (rule 19 of Part 1) a started task whose run is `failed` or `stopped` counts as no earlier task: a task that shares a file with it does not wait for it, and it gains no edge.
   When that run goes on again it moves onto `main` as after any merge, and that move settles a conflict.
