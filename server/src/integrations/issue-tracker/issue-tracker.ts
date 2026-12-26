@@ -1,4 +1,4 @@
-import type { PersonalCredentials } from '../../auth/tokens/personal-credentials.service';
+import type { StoredCredentials } from '../stored-credentials';
 import type { AppConfig, IssueTrackerEnv } from '../../config/env/env';
 import type { Clock } from '../../core/clock';
 import type { Connection } from '../connection';
@@ -10,7 +10,7 @@ export interface IssueTrackerDeps {
   readonly config: AppConfig;
   readonly linkedPages: LinkedPagesService;
   readonly clock: Clock;
-  readonly personal?: PersonalCredentials;
+  readonly personal?: StoredCredentials;
 }
 
 /** Everything the core knows of one issue tracker. A tracker is one folder with an index module that exports it as `adapter`. */
