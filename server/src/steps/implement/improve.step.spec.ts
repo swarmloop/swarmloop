@@ -481,7 +481,8 @@ describe('implement-improve step', () => {
     await app.get(PipelineService).step('implement-improve', 'PROJ-183');
     const input = agent.mock.calls[0]?.[0] as AgentRunInput;
     expect(input.project).toBeUndefined();
-    expect(input.prompt).not.toContain('# Project environment');
+    expect(input.prompt).toContain('This container is the agent image, with no project environment');
+    expect(input.prompt).not.toContain('This container runs in');
     expect(input.prompt).not.toContain('swarmloop-verify');
   });
 });

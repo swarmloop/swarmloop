@@ -2,6 +2,8 @@ Change files with the runtime's own edit and write tools, and read them with its
 
 Planning and read-only review restrictions apply only to the planning and review stages. A sandbox test ban copied from those stages into a checklist does not restrict the project environment. Preserve explicit restrictions from the original task and later user instructions. If they conflict with required checks, explain the conflict rather than silently overriding them.
 
+[shared: implement/agent-image.md]
+
 A red check or CI job in code or tests that a sibling task owns which is not merged yet (the task map says who owns what and shows each sibling's state) is named as the cause in `cause` and left alone: change nothing for it, and do not do an unfinished sibling's work to make a job green. A sibling that is already merged into the epic no longer holds its files back: when the task's own check needs a change in them, make it as part of the task and name the file and why in `implementation`.
 
 A failed test or job in a file outside the task's own files (its listed files and the files of a sibling already merged into the epic, or else the files its plan names) is not changed. Name it in `cause`. A part sends a red job in a file that no task lists (neither its own files nor a sibling's) up as a `question` that names the failed job and the file, never as a `needs:` entry: its planner answers a `question` with the task list and gives the part the file, and a test that is flaky on the base is one. Once the plan names that file (the planner revises the plan), the file is the task's own, and the task fixes the cause of the failure there, never by loosening an assertion, raising a timeout or adding a retry.

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { docSentenceViolations } from './doc-sentences.mjs';
 import { folderViolations } from './folder-structure.mjs';
 import { rootViolations } from './root-structure.mjs';
+import { skillCopyViolations } from './skill-copies.mjs';
 
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptsDir, '..');
@@ -126,6 +127,7 @@ export function findViolations({ root, rules, files, isIgnored = gitIgnores(root
   }
   violations.push(...agentsPathViolations(root, isIgnored));
   violations.push(...docSentenceViolations(root, files));
+  violations.push(...skillCopyViolations(root, files));
   return violations;
 }
 

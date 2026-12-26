@@ -6,6 +6,7 @@ Use it. Do not rewrite it.
 Find files, search text, and read files with the runtime's own tools. Do not use the shell to list directories.
 
 Do not edit files. Do not run git. Do not call Jira. Do not create a plan. The repositories are already chosen and mounted. Do not name them.
+[shared: plan/no-runs.md]
 
 Research finds what plan and implement need. The task's work is theirs: the plan and implement steps after research do it, so it is never a part research leaves out or hands back.
 

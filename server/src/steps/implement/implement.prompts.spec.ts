@@ -3,6 +3,7 @@ import { rebaseResolution } from '../../agent-result/definitions/implementation/
 import { resultPromptFor } from '../../agent-result/result-prompt';
 import { markedTail } from '../../core/output/run-logs';
 import { NEAR_TESTS_RULE } from '../shared/git-work/near-tests-rule';
+import { sharedSkillText } from '../shared/prompts/shared-skill-text';
 import { skillSection } from '../shared/prompts/skill-prompt';
 import {
   checksStillRed,
@@ -50,6 +51,17 @@ describe('the prompt for the conflict of the parent’s own edits', () => {
     expect(prompt).toContain('bbb222');
     expect(prompt).toContain("keep both the parent's own edits and the merged tasks' changes");
     expect(prompt).not.toContain('The commit being replayed is');
+  });
+});
+
+describe('the conflict prompts, whose agents get no skill', () => {
+  it('bring in the rule of an agent image from its shared skill file', () => {
+    const rule = sharedSkillText('implement/agent-image.md').trim();
+    const input = { repo: 'demo', files: ['a'], requirements: 'r', base: 'abc', commit: 'def' };
+    expect(rule).toContain('do not run tests on this machine');
+    expect(rebaseConflictPrompt(input)).toContain(rule);
+    expect(ownConflictPrompt({ ...input, conflict: 'c', handoff: null })).toContain(rule);
+    expect(hostConflictPrompt({ repos: ['api'], conflict: 'c', requirements: 'r', base: 'b' })).toContain(rule);
   });
 });
 
@@ -142,7 +154,7 @@ describe('the render lines of the implement prompt', () => {
     expect(prompt).toContain('`render`');
   });
 
-  it('name the approved picture and its screenshot of each size and scheme of a page judged by look, and ask to correct every visible difference', () => {
+  it('name the approved picture and its screenshot of each size and scheme of a page judged by look, and point to the Screens section', () => {
     const picture = '/work/brief/attachments/overview.png';
     const shot = '/work/brief/images/checks/2/overview-1440x900-light.png';
     const looks = [
@@ -154,7 +166,8 @@ describe('the render lines of the implement prompt', () => {
     ];
     const prompt = implementFollowUp('- a - files: src/a.ts', null, [], null, false, { ...offer, looks });
     expect(prompt).toContain(`- overview, 1440x900, light: approved picture ${picture}; screenshot ${shot}`);
-    expect(prompt).toContain('correct every visible difference');
+    expect(prompt).toContain('as the Screens section of your skill says');
+    expect(prompt).not.toContain('correct every visible difference');
   });
 
   it('name a state picture with its state, and a missing screenshot as missing', () => {

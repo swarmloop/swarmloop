@@ -71,7 +71,7 @@ function lookLines(looks: PairedLook[], part: boolean): string[] {
   return [
     'These pages have approved pictures: a picture of the person or one the plan drew. Open each pair.',
     ...pairs,
-    'Judge these by look as your skill says; every visible difference is a return; list for each page and size what differs, region by region, or that nothing does.',
+    'Judge these by look as your skill says.',
     pictureRule(part),
   ];
 }

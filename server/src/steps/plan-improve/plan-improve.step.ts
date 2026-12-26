@@ -21,7 +21,7 @@ import { AgentDoor } from '../shared/agent-start/agent-door';
 import { RepositoryDocs } from '../shared/subtasks/repository-docs';
 import { PlanChatStore } from '../../history/backlog/plan-chat.store';
 import { appendImpact, appendMechanisms, withHandoff, withImpact, withMechanisms } from '../shared/visits/handoff';
-import { PLAN_EXECUTION_RULE, skillMessage } from '../shared/prompts/skill-prompt';
+import { skillMessage } from '../shared/prompts/skill-prompt';
 import { appendAgents, plannerAgentsSection } from '../shared/planning/planner-agents';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { renderSummary, withPlan } from '../plan/record';
@@ -238,7 +238,6 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
         resultPromptFor(asked, received),
       ].join('\n\n');
     const added = await ctx.reread(ARTIFACTS.addedRepos);
-    const finish = (prompt: string): string => `${withAddedRepos(prompt, added)}\n\n${PLAN_EXECUTION_RULE}`;
     const received = continued?.chatId ? (continued.resultName ?? null) : null;
     const chosen =
       continued?.chatId && !maySplit
@@ -253,8 +252,8 @@ export class PlanImproveStep extends AgentStep<typeof INPUTS> {
           )
         : fullFor(received, Boolean(continued?.chatId));
     return {
-      first: finish(chosen),
-      briefFor: () => finish(fullFor(null)),
+      first: withAddedRepos(chosen, added),
+      briefFor: () => withAddedRepos(fullFor(null), added),
       instructionsFor: skillInstructionsFor('plan-improve', names, mounts, design, { split: maySplit }),
     };
   }

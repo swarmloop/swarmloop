@@ -84,8 +84,8 @@ describe('reviewImages', () => {
         `- overview, 390x844, light: no screenshot in the latest checks round against the approved picture ${picture}`,
       ]),
     );
-    expect(section?.body).toContain('every visible difference is a return');
-    expect(section?.body).toContain('region by region, or that nothing does');
+    expect(section?.body).toContain('Judge these by look as your skill says.');
+    expect(section?.body).not.toContain('region by region, or that nothing does');
   });
 
   it('pairs a state picture with the state screenshot of the check files, and says when that file is missing', async () => {

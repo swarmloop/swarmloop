@@ -6,10 +6,13 @@ import { resultPromptFor } from '../agent-result/result-prompt';
 import { planImproveFollowUp } from './plan-improve/plan-improve.prompts';
 import { planFollowUp } from './plan/plan.prompts';
 import { skillInstructions, skillSection } from './shared/prompts/skill-prompt';
-import { LINKED_CONTEXT, TASK_SCOPE } from './shared/requirement-reads/requirements-brief';
+import { sharedSkillText } from './shared/prompts/shared-skill-text';
 
 /** The skill as the agent gets it, its shared files in place. */
 const skillText = (name: string): string => skillInstructions(name);
+
+/** The task scope and the linked-ticket rule, which every skill that reads the requirements holds once. */
+const TASK_SCOPE = sharedSkillText('plan/task-scope.md').trim();
 
 // Plan, plan-improve, and implement carry this code-quality standard, word for word,
 // so the first turn (SKILL.md) and the resume (implement.prompts.ts, plan/plan.prompts.ts, plan-improve/plan-improve.prompts.ts) can never drift apart.
@@ -36,7 +39,7 @@ describe('step prompt invariants', () => {
   it('carries the one code-quality standard, word for word, on the first turn and the resume', () => {
     for (const pair of STEP_PAIRS.filter((item) => item.name.startsWith('plan'))) {
       expect(pair.skill).toContain(CODE_STANDARD);
-      expect(pair.followUp).toContain(CODE_STANDARD);
+      expect(pair.followUp).not.toContain(CODE_STANDARD);
     }
     const implement = STEP_PAIRS.find((item) => item.name === 'implement');
     expect(implement?.skill).toContain(CODE_STANDARD);
@@ -61,22 +64,20 @@ describe('step prompt invariants', () => {
     }
   });
 
-  it('carries the one task scope, word for word, wherever the requirements are read', () => {
+  it('carries the one task scope in the skills, and in no follow-up', () => {
     for (const pair of STEP_PAIRS) {
       expect(pair.skill).toContain(TASK_SCOPE);
+      expect(pair.followUp).not.toContain(TASK_SCOPE);
     }
     for (const followUp of [planFollowUp('', ''), planImproveFollowUp('')]) {
-      expect(followUp).toContain(TASK_SCOPE);
+      expect(followUp).not.toContain('Linked tickets are context.');
     }
-    expect(implementImproveFollowUp(null, null)).not.toContain(TASK_SCOPE);
     for (const name of ['research', 'plan', 'plan-improve', 'implement', 'code-review/requirements']) {
-      expect(skillText(name)).toContain(LINKED_CONTEXT);
+      expect(skillText(name)).toContain(TASK_SCOPE);
     }
-    expect(skillText('code-review/requirements')).toContain(TASK_SCOPE);
-    expect(skillText('research')).toContain(TASK_SCOPE);
-    for (const text of [skillText('plan-improve'), planImproveFollowUp('')]) {
-      expect(text).toContain('Check that the checklist covers every behavior the task requires');
-    }
+    expect(skillText('plan-improve')).toContain('Check that the checklist covers every behavior the task requires');
+    // The follow-up asks only; its removed sentences are built from parts so the structure check does not read them here.
+    expect(planImproveFollowUp('')).not.toContain(['Check the checklist in this message', 'for correctness'].join(' '));
     for (const name of [
       'research',
       'plan',
@@ -93,7 +94,7 @@ describe('step prompt invariants', () => {
   it('keeps one vocabulary for an out-of-scope item across the plan turns', () => {
     for (const pair of STEP_PAIRS.filter((item) => item.name.startsWith('plan'))) {
       expect(pair.skill).toContain('belongs only to another ticket');
-      expect(pair.followUp).toContain('belongs only to another ticket');
+      expect(pair.followUp).not.toContain('belongs only to another ticket');
     }
     expect(skillText('plan')).not.toContain('belongs only to Context');
   });

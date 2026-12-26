@@ -42,16 +42,6 @@ export function workingDirectoryBlock(names: string[], mounts: SandboxMount[], r
   return ['Working directories, and nowhere else:', ...lines, ...stay('these paths')].join('\n');
 }
 
-export const LOCAL_RUN_RULE =
-  'Do not start a service, a database, or the application. Do not run tests on this machine.';
-
-export const PLAN_EXECUTION_RULE = [
-  'The execution limits of this planning stage apply only to your current tools and actions.',
-  'Do not copy these stage-local limits into the implementation checklist or turn them into project requirements.',
-  'Plan the checks the change needs. Implementation uses its own execution environment to decide which commands can run locally.',
-  'When revising an existing checklist, remove inherited planning-stage execution limits, but preserve explicit restrictions in the original task or later user instructions.',
-].join(' ');
-
 /** The rule that starts every launch: the language of the person it is for, and what stays in English whatever it is. */
 export function agentLanguageRule(code?: string): string {
   const { code: found, english } = languageOf(code);
@@ -190,7 +180,7 @@ export function skillMessage(
   names: string[],
   sections: { heading: string; body: string }[] = [],
   mounts: SandboxMount[] = [],
-  options: SkillRender & { deferExecutionRules?: boolean; reads?: OutsideRead[] } = {},
+  options: SkillRender & { reads?: OutsideRead[] } = {},
 ): string {
   const reads = [...(options.reads ?? []), ...skillFileReads(renderedSkill(skill, options))];
   const where =
@@ -199,13 +189,7 @@ export function skillMessage(
       : ['Worktrees:', ...names.map((name) => `- ${name}`), ...(reads.length > 0 ? [alsoReadLine(reads)] : [])].join(
           '\n',
         );
-  const parts = [
-    where,
-    ...(options.deferExecutionRules ? [] : ['', LOCAL_RUN_RULE]),
-    '',
-    'Requirements:',
-    requirementsBrief(requirements),
-  ];
+  const parts = [where, '', 'Requirements:', requirementsBrief(requirements)];
   for (const section of sections) {
     parts.push('', `${section.heading}:`, section.body.trimEnd());
   }
