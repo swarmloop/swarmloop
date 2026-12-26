@@ -144,7 +144,8 @@ describe('code review with the requirements list', () => {
     expect(code.prompt).toContain('Continue this code review');
     expect(code.prompt).not.toContain('\nRequirements list:\n');
     expect(code.prompt).not.toContain('covers:');
-    expect(code.prompt).toContain('name one broken behavior');
+    expect(code.prompt).toContain('Judge only this angle.');
+    expect(code.instructions).toContain('name one broken behavior');
   });
 
   it('returns for one missing requirement and names it in the return and the issue', async () => {
