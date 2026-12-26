@@ -46,3 +46,16 @@ export async function serviceImage(deps: ServiceImageDeps, plan: ServicePlan, re
     throw new ServicesFailed(`service ${plan.name} did not build:\n${reason(error)}`);
   }
 }
+
+/** The image of each service, one build or pull each: before any volume, so a build that fails leaves nothing behind. */
+export async function imagesOf(
+  deps: ServiceImageDeps,
+  plans: ServicePlan[],
+  repo: RepositoryAt,
+): Promise<Map<string, string>> {
+  const images = new Map<string, string>();
+  for (const plan of plans) {
+    images.set(plan.name, await serviceImage(deps, plan, repo));
+  }
+  return images;
+}

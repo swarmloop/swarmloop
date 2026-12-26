@@ -7,18 +7,23 @@ import { testEnv } from '../../config/env/env.spec-helpers';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { TailKeeper } from '../../core/output/run-logs';
 import type { DocumentRepository } from '../../history/documents/document.repository';
+import type { KeptNeedsRepository } from '../../history/stats/kept-needs.repository';
+import { keptNeed } from '../../history/stats/kept-needs';
+import type { KeptNeed, WorkKey } from '../../history/stats/kept-needs';
 import type { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import type { CheckNetwork, CheckNetworks } from '../../sandbox/containers/check-network';
 import { ContainerGate } from '../../sandbox/containers/container-gate';
+import { RunningWork } from '../../sandbox/containers/running-work';
 import { FaketimeVolume } from '../../sandbox/images/faketime-volume';
 import { ServiceVolumes } from '../../sandbox/images/service-volumes';
+import { WorkRoom } from '../../sandbox/limits/work-room';
 import type { SandboxService } from '../../sandbox/sandbox.service';
 import { openCallHandler } from './call-handler';
 import type { ComposeProject } from './compose-plan';
 import { readCompose } from './compose-read';
 import { pathKind, withFileTar, withFolderTar } from './repository-paths';
 import { FakeExecChild } from './service-exec.spec-helpers';
-import { serviceImage } from './service-images';
+import { imagesOf } from './service-images';
 import { ProjectServices, type ServicesInput } from './with-services';
 
 export const REPO = { path: '/work/checkouts/legacy', commit: 'a'.repeat(40) };
@@ -68,7 +73,12 @@ export interface WorldOptions {
   copyHangs?: boolean;
   /** The `docker rm -f` of a container fails. */
   removeFails?: boolean;
+  /** AGENTS_PARALLEL: one by default. */
   parallel?: number;
+  /** The room the gate asks: Docker's memory less the reserve, and its CPUs. Without it the gate has no room. */
+  room?: { totalBytes: number; cpus: number };
+  /** The kept need of a key; a key it does not answer takes its starting value. */
+  needs?: (key: WorkKey) => KeptNeed | undefined;
   /** The memory cap that the sandbox gives every container. */
   memoryCap?: number;
   /** The `repos` document of the run. */
@@ -103,6 +113,8 @@ export function world(options: WorldOptions = {}) {
       addressOf: (container: string) => Promise.resolve(`10.9.0.${container.length}`),
       egressAddress: () => Promise.resolve('10.9.0.2'),
     }) as unknown as CheckNetwork;
+  const work = new RunningWork();
+  const statsAsked: string[] = [];
   const run = (args: string[]): Promise<string> => {
     const container = args.at(-1) ?? '';
     if (args[0] === 'create') {
@@ -154,6 +166,11 @@ export function world(options: WorldOptions = {}) {
     spawnDocker,
     dockerAnswers: () => Promise.resolve(options.dockerDown !== true),
     memoryCap: () => Promise.resolve(options.memoryCap),
+    work,
+    stats: jest.fn((name: string) => {
+      statsAsked.push(name);
+      return Promise.resolve({ cpuPercent: 10, rssBytes: 1024 });
+    }),
   };
   const failing = (call: NonNullable<WorldOptions['volumeFails']>['call']): Promise<void> =>
     options.volumeFails?.call === call ? Promise.reject(options.volumeFails.error) : Promise.resolve();
@@ -209,10 +226,10 @@ export function world(options: WorldOptions = {}) {
     return Promise.resolve(options.project ?? PROJECT);
   });
   const imageDeps: { repositories: () => Promise<string[]> }[] = [];
-  jest.mocked(serviceImage).mockImplementation((deps, plan) => {
+  jest.mocked(imagesOf).mockImplementation((deps, plans) => {
     imageDeps.push(deps);
-    events.push(`image ${plan.name}`);
-    return Promise.resolve(`${plan.name}:image`);
+    plans.forEach((plan) => events.push(`image ${plan.name}`));
+    return Promise.resolve(new Map(plans.map((plan) => [plan.name, `${plan.name}:image`])));
   });
   jest
     .mocked(pathKind)
@@ -243,7 +260,17 @@ export function world(options: WorldOptions = {}) {
   } as unknown as CheckNetworks;
   const folder = mkdtempSync(join(tmpdir(), 'with-services-'));
   const config = new AppConfig(testEnv({ AGENTS_PARALLEL: options.parallel ?? 1, SWARMLOOP_ROOT: folder }));
-  const gate = new ContainerGate(config);
+  const room = options.room ? new WorkRoom(work) : undefined;
+  room?.useSize(() => options.room);
+  const gate = new ContainerGate(config, room);
+  const loads: WorkKey[][] = [];
+  const keptNeeds = {
+    load: (keys: readonly WorkKey[]) => {
+      loads.push([...keys]);
+      return Promise.resolve();
+    },
+    need: (key: WorkKey, writes: boolean) => options.needs?.(key) ?? keptNeed([], undefined, key, writes),
+  } as unknown as KeptNeedsRepository;
   const services = new ProjectServices(
     sandbox as unknown as SandboxService,
     networks,
@@ -252,6 +279,7 @@ export function world(options: WorldOptions = {}) {
     { latestBody: () => Promise.resolve(options.repos ?? 'legacy\n') } as unknown as DocumentRepository,
     config,
     clock,
+    keptNeeds,
     (ms) => {
       clock.advance(ms);
       return Promise.resolve();
@@ -279,5 +307,9 @@ export function world(options: WorldOptions = {}) {
     volumeDeps,
     imageDeps,
     folder,
+    work,
+    room,
+    loads,
+    statsAsked,
   };
 }
