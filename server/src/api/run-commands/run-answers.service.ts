@@ -1,7 +1,6 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import type { RunEntity } from '../../history/entities';
 import { RunRepository } from '../../history/runs/run.repository';
-import { runBusy } from '../../history/commands/run-busy';
 import { DocumentRepository } from '../../history/documents/document.repository';
 import { CheckoutRepository } from '../../history/accounts/checkout.repository';
 import { PipelineService } from '../../pipeline/pipeline.service';
@@ -36,15 +35,9 @@ export class RunAnswersService {
 
   async answers(key: string, body: AnswersBody, source: AnswerSource, waitsForMain?: string): Promise<FlowView> {
     requireSource(source);
-    const run = await this.idleRun(key);
+    const run = await requireRun(this.runs, key);
     const incoming = body.answers ?? [];
     const view = await this.queries.flow(key);
-    for (const item of view.items) {
-      const found = incoming.find((answer) => answer.kind === item.kind && answer.id === item.id);
-      if (!found?.body?.trim()) {
-        throw new BadRequestException('answers are missing');
-      }
-    }
     const questions = incoming.filter((answer) => answer.kind === 'question' && answer.id && answer.body?.trim());
     await this.saveQuestions(
       run,
@@ -57,17 +50,10 @@ export class RunAnswersService {
     return this.start(key, waitsForMain);
   }
 
-  /** The run, when nothing holds it: a held run or one in flight refuses before anything is written, so a resend starts clean. */
-  private async idleRun(key: string): Promise<RunEntity> {
-    const run = await requireRun(this.runs, key);
-    if (this.runs.held(run) || this.pipeline.claimed(key)) throw runBusy(key, run);
-    return run;
-  }
-
   /** One message answers the run: the oldest open paste item, else every open question with the one text. */
   async fromMessage(key: string, message: string, source: AnswerSource, waitsForMain?: string): Promise<FlowView> {
     requireSource(source);
-    const run = await this.idleRun(key);
+    const run = await requireRun(this.runs, key);
     const text = message.trim();
     const { items } = await this.queries.flow(key);
     const paste = items.find((item) => item.kind === 'paste');
@@ -116,11 +102,16 @@ export class RunAnswersService {
     );
   }
 
-  /** Offers the answers, then starts the run, or holds it for the fix of the main of `waitsForMain` when the backlog planner gave that. */
+  /**
+   * Offers the answers, then starts the run when it stands idle, or holds it for the fix of the main of `waitsForMain`
+   * when the backlog planner gave that. A run that works is not started: it reads the answer at its next pass or step.
+   */
   private async start(key: string, waitsForMain?: string): Promise<FlowView> {
     await this.turns?.offerAnswers(key);
+    const run = await requireRun(this.runs, key);
+    if (this.runs.held(run) || this.pipeline.claimed(key)) return this.queries.flow(key);
     if (waitsForMain !== undefined && this.redMain) {
-      await this.redMain.hold(await requireRun(this.runs, key), waitsForMain);
+      await this.redMain.hold(run, waitsForMain);
       return this.queries.flow(key);
     }
     this.commands.demandStart(key, await this.pipeline.startDetached(key));
