@@ -71,7 +71,7 @@ describe('a person writes to the planner of a split run after its tasks started'
       plan: [planned, ...(scripts.plan ?? [])],
       'plan-improve': [improved, ...(scripts.improve ?? [])],
     });
-    flow = await createFlowHarness(KEY, { blocks, realImplement: 'all' });
+    flow = await createFlowHarness(KEY, { blocks, realImplement: 'all', env: { RUNS_PARALLEL: '4' } });
     const run = await remember(
       flow.app.app.get(RunRepository),
       flow.app.app.get(DocumentRepository),

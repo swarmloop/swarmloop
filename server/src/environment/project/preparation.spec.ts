@@ -2,6 +2,7 @@ import { readFileSync } from 'fs';
 import { basename } from 'path';
 import { ENVIRONMENT_BUILD, type EnvironmentBuildFailure } from '../../contract/states/environment-build';
 import { commitFiles, writeFiles } from '../../git/repo.spec-helpers';
+import type { RunEntity } from '../../history/entities';
 import { ImageBuildFailed } from '../image/project-image';
 import { manifest, setup } from './environments.spec-helpers';
 import { EnvironmentDoesNotBuild } from './preparation';
@@ -108,5 +109,31 @@ describe('the agent of a run on an environment that does not build', () => {
     const { service, input } = setup({ writes: true });
     const prepared = await service.prepare({ ...input, files: [DOCKERFILE] });
     expect(prepared?.launch?.image).toBe(manifest.image);
+  });
+});
+
+describe('the kept needs of a setup', () => {
+  it('loads the setup keys of the run repositories once, before the setup starts, and again for none that is done', async () => {
+    const calls: { keys: unknown[]; spawned: number }[] = [];
+    const made = setup({
+      writes: true,
+      keptNeeds: {
+        load: (keys) => {
+          calls.push({ keys: [...keys], spawned: made.spawned.length });
+          return Promise.resolve();
+        },
+        need: () => ({ memoryBytes: 1, cpus: 1 }),
+      },
+    });
+    const repo = basename(made.input.mounts[0].hostPath);
+    const input = { ...made.input, run: { projects: `other\n${repo}\n` } as RunEntity };
+
+    await made.service.prepare(input);
+
+    const key = (repository: string) => ({ repository, kind: 'setup', name: 'setup' });
+    expect(calls).toEqual([{ keys: [key('other'), key(repo)], spawned: 0 }]);
+
+    await made.service.prepare(input);
+    expect(calls).toHaveLength(1);
   });
 });

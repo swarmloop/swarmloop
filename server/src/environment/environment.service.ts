@@ -11,6 +11,7 @@ import { SwarmloopError } from '../core/errors/swarmloop-error';
 import { CheckoutRepository } from '../history/accounts/checkout.repository';
 import { CheckCommandRepository } from '../history/commands/check-command.repository';
 import { DocumentRepository } from '../history/documents/document.repository';
+import { KeptNeedsRepository } from '../history/stats/kept-needs.repository';
 import { LiveHub } from '../live/live.hub';
 import { CheckNetworks } from '../sandbox/containers/check-network';
 import { RendererClient } from '../sandbox/render/renderer-client';
@@ -36,6 +37,7 @@ export class EnvironmentService extends ProjectEnvironments {
     @Optional() networks?: CheckNetworks,
     /** The one start of a project's services, for the checks, the captures and the agent. */
     @Optional() readonly services?: ProjectServices,
+    @Optional() keptNeeds?: KeptNeedsRepository,
   ) {
     const halted = (key: string) => haltedRuns?.halted(key) ?? false;
     super({
@@ -50,6 +52,7 @@ export class EnvironmentService extends ProjectEnvironments {
       halted,
       services,
       networks,
+      keptNeeds,
       browser:
         renderer && networks
           ? (input, repo, entry, run) =>

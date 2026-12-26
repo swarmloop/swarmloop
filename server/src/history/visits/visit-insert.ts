@@ -3,6 +3,7 @@ import { runOf } from '../runs/run-read';
 import { LIMIT_VISIT } from '../kept-figures/figure-writes';
 import type { AgentCallRepository } from '../agent-calls/agent-call.repository';
 import type { DocumentRepository } from '../documents/document.repository';
+import type { KeptNeedsRepository } from '../stats/kept-needs.repository';
 import { summarizeSamples } from './visit';
 import type { VisitDraft } from './visit';
 import { holdAttemptCalls, keepVisitFigures, writeVisitSums } from '../kept-figures/visit-sums';
@@ -52,6 +53,7 @@ export async function insertVisit(
   { stepStats, samples, documents }: VisitTables,
   calls: AgentCallRepository,
   latest: Pick<DocumentRepository, 'latestBodiesOf'>,
+  keptNeeds: Pick<KeptNeedsRepository, 'write'>,
   run: RunEntity,
   visit: VisitDraft,
   attemptId: string | null,
@@ -100,6 +102,7 @@ export async function insertVisit(
     );
   }
   const manager = stepStats.manager;
+  await keptNeeds.write(manager, visit.workPeaks ?? []);
   await calls.linkVisit(visit.callIds ?? [], stat.id, manager);
   await holdAttemptCalls(manager, [stat.id]);
   await writeVisitSums(manager, [stat.id]);

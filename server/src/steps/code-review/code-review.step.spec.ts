@@ -43,6 +43,9 @@ import { answerFor, reply, reportReply, result, boot, seed, writeEnv } from './c
 import { storedState } from '../../history/run-state';
 import { AgentCallRepository } from '../../history/agent-calls/agent-call.repository';
 import { seedCall } from '../../history/agent-calls/agent-call.spec-helpers';
+import { onOperationEnd, type StatementRecord } from '../../core/runtime/operation';
+import { KeptNeedsRepository } from '../../history/stats/kept-needs.repository';
+import { CODE_REVIEWERS } from '../../contract/steps/steps';
 
 describe('code-review step', () => {
   let root: string;
@@ -290,6 +293,41 @@ describe('code-review step', () => {
     const reportSamples = await visits.listSamples(report ? [report.id] : []);
     expect(reportSamples).toHaveLength(1);
     expect(code?.tokensIn).toBe(10);
+  });
+
+  it('reads the kept needs of its three reviewers in one query and keeps what each of them used', async () => {
+    const sample = { sampledAt: new Date().toISOString(), cpuPercent: 22, rssBytes: 4096, source: 'agent' };
+    const agent = jest.fn(async (input: AgentRunInput) => ({
+      ...result(
+        input.step.endsWith('report') ? reportReply('The parser change holds together.') : reply(input.step, 'ok'),
+        input.step,
+      ),
+      samples: [sample],
+    }));
+    useAgent(agent);
+    gitWorktree(join(root, 'worktrees', 'PROJ-96', 'billing-api'));
+    await seed(app, 'PROJ-96');
+    // The repository of the kept needs is the run's projects; no other spec of this file uses this one, so none is held yet.
+    const runs = app.get(RunRepository);
+    const seeded = (await runs.findRun('PROJ-96'))!;
+    seeded.projects = 'billing-api';
+    await storeRun(runs, seeded);
+    let own: StatementRecord[] = [];
+    const stop = onOperationEnd((report) => {
+      if (report.name === 'step code-review') own = report.statements.filter((statement) => !statement.judgedApart);
+    });
+    const done = await app.get(PipelineService).step('code-review', 'PROJ-96').finally(stop);
+    expect(done.exitCode).toBe(0);
+    // One read for the three reviewers together, and one for the report that starts after them.
+    expect(own.filter(({ text }) => text.includes('JOIN kept_needs'))).toHaveLength(2);
+    const kept = app.get(KeptNeedsRepository);
+    const keys = CODE_REVIEWERS.map((name) => ({
+      repository: 'billing-api',
+      kind: 'agent' as const,
+      name: `code-review-${name}`,
+    }));
+    await kept.load(keys);
+    expect(keys.map((key) => kept.need(key, false).memoryBytes)).toEqual(keys.map(() => 4096));
   });
 
   it('returns to implement while attempts_review is below the limit', async () => {

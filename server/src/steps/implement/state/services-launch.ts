@@ -28,8 +28,8 @@ interface ServicesAt {
 }
 
 /**
- * Runs the agent work of a step beside the project's services. The step takes its one agent place for the services and
- * every launch of `use`, which gets a context whose launches carry the services and hold that place; the services end
+ * Runs the agent work of a step beside the project's services. The step takes one start for the agent and its services,
+ * and every launch of `use` gets a context whose launches carry the services and join that start; the services end
  * when `use` ends, also when it fails. A step without services runs `use` with its own context.
  */
 export async function withStepServices<T>(
@@ -59,6 +59,8 @@ export async function withStepServices<T>(
       {
         key,
         step: at.step,
+        projects: ctx.opened.run.projects ?? '',
+        peaks: ctx.peaks,
         attemptId: ctx.opened.attemptId,
         services,
         repo: { path: worktree, commit },
@@ -69,7 +71,9 @@ export async function withStepServices<T>(
       },
       async (scope) => {
         await startWaits?.changed(key);
-        return use(scope ? { ...ctx, launch: (launch) => ctx.launch(held(launch, scope)) } : ctx);
+        return use(
+          scope ? { ...ctx, heldStart: scope.start, launch: (launch) => ctx.launch(held(launch, scope)) } : ctx,
+        );
       },
     );
   } finally {
@@ -79,7 +83,7 @@ export async function withStepServices<T>(
 
 type Launch = Parameters<ModelStepContext['launch']>[0];
 
-/** A launch of the step's agent with the services on its project, in the place the step already holds. */
+/** A launch of the step's agent with the services on its project, joining the start the step already holds. */
 function held(launch: Launch, scope: ServicesScope): Launch {
-  return { ...launch, ...withServicesOn(launch, scope), placeHeld: true };
+  return { ...launch, ...withServicesOn(launch, scope), heldStart: scope.start };
 }

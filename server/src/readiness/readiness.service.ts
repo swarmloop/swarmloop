@@ -194,11 +194,23 @@ export class ReadinessService implements OnModuleDestroy {
     if (!machine) {
       return ok('docker answers', 'running');
     }
+    const room = this.sandbox.room.view();
+    if (!room) {
+      return ok('docker answers', 'running');
+    }
     const gb = Number((machine.memoryBytes / GB).toFixed(1));
+    const roomGb = Number((room.totalBytes / GB).toFixed(1));
     const short = `${machine.cpus} CPUs · ${Math.round(machine.memoryBytes / GB)} GB`;
-    const parallel = this.config.env.CHECKS_PARALLEL;
-    const line = `${machine.cpus} CPUs · ${gb} GB · up to ${parallel} ${parallel === 1 ? 'check' : 'checks'} at once (CHECKS_PARALLEL)`;
+    const line = `${machine.cpus} CPUs · ${gb} GB · ${roomGb} GB for sandbox work, agents within ${room.cpus} CPUs${this.setBounds()}`;
     return ok(line, short);
+  }
+
+  /** The upper bounds a person set, each named with its setting. */
+  private setBounds(): string {
+    const { AGENTS_PARALLEL: agents, CHECKS_PARALLEL: checks } = this.config.env;
+    const bound = (count: number | null, noun: string, key: string) =>
+      count === null ? '' : `, at most ${count} ${count === 1 ? noun : `${noun}s`} (${key})`;
+    return bound(agents, 'agent', 'AGENTS_PARALLEL') + bound(checks, 'check', 'CHECKS_PARALLEL');
   }
 
   private arch(): Outcome {

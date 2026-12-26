@@ -23,6 +23,7 @@ import { RangeIndexes1802300000000 } from './1802300000000-range-indexes';
 import { FlakyRepository1802400000000 } from './1802400000000-flaky-repository';
 import { RunRunner1802500000000 } from './1802500000000-run-runner';
 import { BriefRulesBlock1802600000000 } from './1802600000000-brief-rules-block';
+import { KeptNeeds1802700000000 } from './1802700000000-kept-needs';
 
 type MigrationClass = new () => MigrationInterface;
 
@@ -53,5 +54,6 @@ export function postgresMigrations(): MigrationClass[] {
     FlakyRepository1802400000000,
     RunRunner1802500000000,
     BriefRulesBlock1802600000000,
+    KeptNeeds1802700000000,
   ];
 }

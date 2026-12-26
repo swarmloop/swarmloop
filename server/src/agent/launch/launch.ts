@@ -139,7 +139,7 @@ export class AgentLaunch {
         ...(input.project ? { project: input.project } : {}),
         ...tmp,
       },
-      scope.held(onPaused, { step, onWait, withoutPlace: input.withoutPlace }),
+      scope.held(onPaused, { step, onWait }),
     ).finally(() => hold.spawned());
     if (hold.wasHeld) {
       // The wait for the pause to end or for an agent place is neither the visit's time nor a host suspension.

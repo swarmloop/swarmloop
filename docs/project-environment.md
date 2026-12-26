@@ -49,7 +49,10 @@ How it runs:
   The sandbox's limits are in [Sandbox and network](../architecture/sandbox-and-network.md).
 - After `implement-improve`, the `checks` step runs every declared check in each repository's project image, without network or model credentials.
   It has no agent.
-  Up to `CHECKS_PARALLEL` commands run at once on the whole server, each on the cores it names, and the rest wait in line (`waiting for a free check slot (<n> ahead)`).
+  Commands run at once on the whole server, each on the cores it names, as far as the memory of the machine allows: a check and its services are one need that fits in the room beside what runs, or the check waits with none of its services started.
+  `CHECKS_PARALLEL` is an upper bound when it is set, and empty by default.
+  The rest wait in line (`waiting for a free check slot (<n> ahead)`, or `waiting for memory: needs <x> GB, <y> GB free`).
+  Checks and agents share one line order for the memory, so a large start gets its room though small ones keep coming.
   All of them run: a failure does not stop the others.
   When any failed, one return lists every failed command with its repository, exit code and the last lines of its output, and the run goes back to `implement`.
   The full output of every command is kept in the data volume under `data/`, and its CPU and memory are sampled like the agent's.

@@ -45,7 +45,7 @@ async function world(
   blocks?: BlockAgentRunner,
   options: Parameters<typeof createFlowHarness>[1] = {},
 ) {
-  const flow = await createFlowHarness(KEY, { blocks, ...options });
+  const flow = await createFlowHarness(KEY, { blocks, ...options, env: { RUNS_PARALLEL: '4', ...options.env } });
   // The pauses of the pipeline's CI watch and of the infra probes are fake time, so a settle does not wait them out.
   flow.fastWaits();
   const app = flow.app;

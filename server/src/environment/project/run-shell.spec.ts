@@ -7,19 +7,23 @@ import type { LiveLog, LiveLogPart } from '../../contract/views/live';
 import { checkOutputPath } from '../../core/output/check-output';
 import { FakeClock } from '../../core/fake-clock.spec-helpers';
 import type { RunEntity } from '../../history/entities';
+import { WorkPeaks } from '../../history/visits/work-peaks';
 import type { ProjectLaunch } from '../../sandbox/launch/launch';
 import { runShell, type ShellDeps } from './run-shell';
 
 const COMMAND = 'npm test';
 
-function world(printed: number, bursts = 1) {
+function world(printed: number, bursts = 1, waits?: string) {
   const root = mkdtempSync(join(tmpdir(), 'swarmloop-shell-'));
   const clock = new FakeClock();
   const sent: LiveLog[] = [];
   const sandbox = {
     stats: jest.fn().mockResolvedValue({ cpuPercent: 1, rssBytes: 1024 }),
     kill: jest.fn().mockResolvedValue(undefined),
-    spawn: jest.fn(() => {
+    spawn: jest.fn((_given?: unknown, held?: { onWait?: (text: string) => void }) => {
+      if (waits) {
+        held?.onWait?.(waits);
+      }
       const child = Object.assign(new EventEmitter(), {
         stdout: new PassThrough(),
         stderr: new PassThrough(),
@@ -205,5 +209,73 @@ describe('runShell', () => {
     const last = notes.at(-1) as { body: string };
     expect(last.body.split('\n')).toHaveLength(201);
     expect(last.body.endsWith('exit 0\n')).toBe(true);
+  });
+
+  describe('the kept needs', () => {
+    const NEED = { memoryBytes: 1.2 * 1024 ** 3, cpus: 1 };
+
+    it('makes a setup wait in the gate line with its kept need, and writes the words of the room as a line of its log', async () => {
+      const asked: unknown[] = [];
+      const w = world(1, 1, 'waiting for memory: needs 1.2 GB, 0.4 GB free');
+      w.deps.needs = {
+        need: (key, writes) => {
+          asked.push([key, writes]);
+          return NEED;
+        },
+      };
+
+      const result = await runShell(w.deps, w.input, w.launch, COMMAND, w.mount, 'setup');
+
+      const [, hold] = (w.deps.sandbox.spawn as jest.Mock).mock.calls[0] as [unknown, unknown];
+      expect(hold).toEqual({ onPaused: expect.any(Function), work: 'setup', need: NEED, onWait: expect.any(Function) });
+      expect(asked).toEqual([[{ repository: 'repo', kind: 'setup', name: 'setup' }, false]]);
+      expect(result.tail.split('\n')).toContain('waiting for memory: needs 1.2 GB, 0.4 GB free');
+    });
+
+    it('leaves the line of a check to its own place: its container carries no need', async () => {
+      const w = world(1);
+      w.deps.needs = { need: () => NEED };
+      const file = checkOutputPath(w.root, 'r1', 'implement', 'attempt-1', 0);
+
+      await runShell(w.deps, w.input, w.launch, COMMAND, w.mount, 'checks', { index: 0, file });
+
+      expect((w.deps.sandbox.spawn as jest.Mock).mock.calls[0]?.[1]).toEqual({
+        onPaused: expect.any(Function),
+        work: 'check',
+      });
+    });
+
+    it('notes the samples of a setup and of each check under their keys, and keeps handing them to the visit', async () => {
+      const w = world(1);
+      const peaks = new WorkPeaks();
+      const input = { ...w.input, peaks, samples: [] };
+      const named = checkOutputPath(w.root, 'r1', 'implement', 'attempt-1', 0);
+      const plain = checkOutputPath(w.root, 'r1', 'implement', 'attempt-1', 1);
+
+      await runShell(w.deps, input, w.launch, COMMAND, w.mount, 'setup');
+      await runShell(w.deps, input, w.launch, COMMAND, w.mount, 'checks', { index: 0, file: named, name: 'unit' });
+      await runShell(w.deps, input, w.launch, COMMAND, w.mount, 'checks', { index: 1, file: plain });
+
+      expect(peaks.list().map((peak) => peak.key)).toEqual([
+        { repository: 'repo', kind: 'setup', name: 'setup' },
+        { repository: 'repo', kind: 'check', name: 'unit' },
+        { repository: 'repo', kind: 'check', name: COMMAND },
+      ]);
+      expect(input.samples).toHaveLength(3);
+    });
+
+    it('notes the samples of a check run again with no entry of its own under the check key, by its name', async () => {
+      const w = world(1);
+      const peaks = new WorkPeaks();
+      const input = { ...w.input, peaks, samples: [] };
+
+      await runShell(w.deps, { ...input, checkName: 'unit' }, w.launch, COMMAND, w.mount, 'checks');
+      await runShell(w.deps, input, w.launch, COMMAND, w.mount, 'checks');
+
+      expect(peaks.list().map((peak) => peak.key)).toEqual([
+        { repository: 'repo', kind: 'check', name: 'unit' },
+        { repository: 'repo', kind: 'check', name: COMMAND },
+      ]);
+    });
   });
 });

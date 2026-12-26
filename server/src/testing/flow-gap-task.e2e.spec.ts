@@ -11,7 +11,7 @@ describe('a final review gap becomes a task', () => {
   let flow: Awaited<ReturnType<typeof createFlowHarness>>;
 
   beforeEach(async () => {
-    flow = await createFlowHarness(KEY);
+    flow = await createFlowHarness(KEY, { env: { RUNS_PARALLEL: '4' } });
   });
 
   afterEach(() => {

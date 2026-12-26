@@ -39,9 +39,9 @@ An agent entry is `runtime:model[:effort]`, with `runtime` one of `cursor`, `cla
 | `MAX_RETURNS` | `10` | How many times the checks, the reviewers and the commit step may send a run back to implement before the run stops and asks its planner. |
 | `MAX_PIPELINE_RETURNS` | `6` | How many times a red CI pipeline may send a run back to implement. It has its own count. |
 | `MAX_LAUNCHES` | `3` | How many times one agent visit is launched before it fails. |
-| `CHECKS_PARALLEL` | `3` | The most check commands at once on the whole server, across all runs, each on the cores it names (four when it names none). The rest wait in line. |
-| `AGENTS_PARALLEL` | `4` | How many agent containers of the steps, the reviewers and the conflict agents run at once on the whole server. The planner's containers run on top and wait for no place. |
-| `RESERVE_MEMORY_GB` | `2` | Memory in GB of the Docker host kept free for the server and the dashboard. A sandbox container may take at most the memory Docker has minus this reserve. |
+| `CHECKS_PARALLEL` | empty: the machine decides | An upper bound on check commands at once on the whole server, across all runs, when it is set. Empty, a container starts when its memory need fits the room, which is Docker's memory less `RESERVE_MEMORY_GB`, and a check command stays within the cores it names (four when it names none). The rest wait in line. |
+| `AGENTS_PARALLEL` | empty: the machine decides | An upper bound on agent containers of the steps, the reviewers and the conflict agents at once on the whole server, when it is set. Empty, an agent starts when its memory need fits the room, which is Docker's memory less `RESERVE_MEMORY_GB`, and the agents together stay within Docker's CPUs. The planner's containers run on top and wait for no place. |
+| `RESERVE_MEMORY_GB` | `2` | Memory in GB of the Docker host kept free for the server and the dashboard. A sandbox container may take at most the memory Docker has minus this reserve. Docker's own memory is set in Docker itself, and the server reads what Docker reports. |
 | `LIMIT_COOLDOWN_MIN` | `60` | Minutes a runtime stays out of use after its provider reports a usage limit with no reset time. |
 | `STOP_GRACE_S` | `10` | Seconds a container gets to stop when a run is stopped, before it is killed. |
 | `RECONCILE_MS` | `60000` | How often the server looks for runs whose owner died. |
@@ -82,7 +82,7 @@ An agent entry is `runtime:model[:effort]`, with `runtime` one of `cursor`, `cla
 | `EPIC_REPLAN_EVERY_MERGE` | `true` | `true`: after every merged task the epic's planner looks at it before the tasks that depend on it start. `false`: only when the task differs from its plan. |
 | `SPLIT` | `auto` | `auto`: the planner may split a big task into tasks of an epic. `off`: it never does. It is set per server, not per run. |
 | `SPLIT_MAX_TASKS` | `48` | The most tasks a split plan may have. |
-| `RUNS_PARALLEL` | `4` | How many runs work at once on the whole server: a backlog task, a part of an epic and a run started by hand alike. A run holds a place while a step of it is going or while its start is accepted and not taken up yet. A run in its pipeline step (waiting for CI), an epic while the server's pass over its parts runs, and every other wait hold none. |
+| `RUNS_PARALLEL` | empty: half of Docker's CPUs, at least 1 | An upper bound on how many runs work at once on the whole server: a backlog task, a part of an epic and a run started by hand alike. A run holds a place while a step of it is going or while its start is accepted and not taken up yet. A run in its pipeline step (waiting for CI), an epic while the server's pass over its parts runs, and every other wait hold none. |
 | **Paths and server addresses** | | |
 | `SWARMLOOP_ROOT` | empty: found automatically | Where the server's own files are, when it cannot find them. |
 | `SWARMLOOP_REPOS` | empty: every repository in the checkouts volume | A comma-separated list of repository folder names. The server only works in these; a run that names another repository is refused. |
