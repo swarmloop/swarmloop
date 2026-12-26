@@ -4,6 +4,7 @@ import type { SandboxMount } from '../../core/files/sandbox-mount';
 import { agentFor } from '../../config/agents/agents';
 import { StepName } from '../../contract/steps/steps';
 import { EnvironmentService } from '../../environment/environment.service';
+import { recordReturnTree } from '../../environment/checks/return-tree';
 import { RequiredCheckFailed, RequiredCheckRepeated } from '../../environment/project/environments';
 import { checkedRepoNames, mountsForStep } from '../../git/repo-names';
 import { CodeHostRegistry } from '../../integrations/code-host/code-host.registry';
@@ -23,7 +24,7 @@ import { checkRepeatedBlock, checksLine, implementFacts } from '../implement/sta
 import { BeforeChecksMove } from '../shared/base-moves/before-checks';
 import { FlakyRecorder } from '../shared/reports/flaky-recorder';
 import { RunNames } from '../shared/reports/run-names';
-import { issueOf } from '../shared/visits/handoff';
+import { issueOf, returnNotes } from '../shared/visits/handoff';
 import { originProject, type StoredOrigins } from '../pipeline/report/report';
 import { StepKernel } from '../step-kernel';
 import { SCREEN_CAPTURE, type ScreenCapture } from '../shared/screens/screen-capture';
@@ -54,7 +55,13 @@ async function checkedTrees(mounts: SandboxMount[], origins: StoredOrigins): Pro
 export class ChecksStep extends BaseStep<typeof INPUTS> {
   readonly name: StepName = 'checks';
   readonly inputs = INPUTS;
-  readonly outputs = [ARTIFACTS.issues, ARTIFACTS.flaky, ARTIFACTS.pipelineLog, ARTIFACTS.mergeRequest];
+  readonly outputs = [
+    ARTIFACTS.issues,
+    ARTIFACTS.return,
+    ARTIFACTS.flaky,
+    ARTIFACTS.pipelineLog,
+    ARTIFACTS.mergeRequest,
+  ];
 
   constructor(
     kernel: StepKernel,
@@ -132,27 +139,29 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
       };
     } catch (error) {
       if (error instanceof RequiredCheckRepeated) {
+        await recordReturnTree(this.documents, opened.run, mounts);
         return {
           ...checkRepeatedBlock(opened.startedAt, this.name, error),
+          outputs: [{ artifact: ARTIFACTS.return, value: returnNotes([{ source: 'checks', body: error.notes }]).body }],
           visit: { samples, workPeaks: peaks.list() },
         };
       }
       if (error instanceof RequiredCheckFailed) {
-        return this.returned(opened, error, samples, peaks);
+        return this.returned(opened, error, { samples, peaks, mounts });
       }
       throw error;
     }
   }
 
-  /** The failed commands go back to implement as one issue; the `return` notes are stored with the failures. */
+  /** The failed check goes back to implement as one issue, with the tree it judged, whatever failed in it. The step close stores its notes. */
   private async returned(
     opened: StepContext['opened'],
     error: RequiredCheckFailed,
-    samples: SampleDraft[],
-    peaks: WorkPeaks,
+    { samples, peaks, mounts }: { samples: SampleDraft[]; peaks: WorkPeaks; mounts: SandboxMount[] },
   ): Promise<StepResult> {
     const { run } = opened;
     run.attemptsChecks += 1;
+    await recordReturnTree(this.documents, run, mounts);
     await this.events.recordLoop(run, 'checks', run.attemptsChecks, 'required checks failed', {
       commands: error.failed.map((failure) => failure.command),
     });

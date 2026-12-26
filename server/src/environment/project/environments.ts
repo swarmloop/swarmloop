@@ -14,7 +14,6 @@ import { checkCores, checkRun } from './config';
 import { flakyPasses, type FlakyPass } from '../checks/browser-flaky';
 import { failuresOf, withCommand, type FailureDeps } from '../checks/check-failures';
 import { checksFingerprint } from '../checks/fingerprint';
-import { recordReturnTree } from '../checks/return-tree';
 import { CHECKS_PASS, ENVIRONMENT, skipIfPassed } from '../checks/repo-pass';
 import { ImageBuildFailed } from '../image/project-image';
 import { HeadEnvironmentUnreadable } from '../checks/definition';
@@ -62,7 +61,15 @@ export class RequiredCheckFailed extends SwarmloopError {
   }
 }
 /** The same check failed again on files no pass has changed: another launch would repeat it. */
-export class RequiredCheckRepeated extends RequiredCheckFailed {}
+export class RequiredCheckRepeated extends RequiredCheckFailed {
+  constructor(
+    message: string,
+    /** What every failed check of the pass said: the notes the step stores. */
+    readonly notes: string = message,
+  ) {
+    super(message);
+  }
+}
 
 /**
  * The agent's toolchain and the gate that checks the run's work. The checks use the run's own commands in the image the
@@ -171,11 +178,9 @@ export class ProjectEnvironments extends ProjectPreparation {
     }
     if (failures.length > 0) {
       const body = failures.map((failure) => failure.body).join('\n\n');
-      await this.documents.putDocument(input.run, 'return', `## checks\n${body}\n`);
-      await recordReturnTree(this.documents, input.run, input.mounts);
       const repeated = failures.find((failure) => failure.repeated);
       const failed = failures.flatMap((failure) => (failure.failed ? [failure.failed] : []));
-      throw repeated ? new RequiredCheckRepeated(repeated.repeated) : new RequiredCheckFailed(body, failed);
+      throw repeated ? new RequiredCheckRepeated(repeated.repeated, body) : new RequiredCheckFailed(body, failed);
     }
     return { passed, total, flaky };
   }
