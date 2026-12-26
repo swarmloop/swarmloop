@@ -419,6 +419,39 @@ describe('StepEventLog', () => {
       expect(await log.openCommand(1, 'commit', 'attempt-1')).toBeNull();
     });
 
+    it('reads an attempt whose command output holds NUL', async () => {
+      await log.append([
+        started(1, 'a', '2026-01-01T00:00:01.000Z'),
+        event(2, {
+          kind: 'command.finished',
+          spanId: 'a',
+          exitCode: 0,
+          signal: null,
+          durationMs: 5,
+          output: 'before\u0000after',
+          occurredAt: '2026-01-01T00:00:02.000Z',
+        }),
+        event(3, {
+          kind: 'agent.launched',
+          runtime: 'claude',
+          model: 'm',
+          tools: 'read',
+          chatId: null,
+          resumed: false,
+        }),
+        event(4, { kind: 'agent.block', block: 'result', type: 'x', text: 'done' }),
+        started(5, 'b', '2026-01-01T00:00:05.000Z'),
+      ]);
+      expect(await log.openCommand(1, 'commit', 'attempt-1')).toEqual({
+        command: 'git status',
+        since: '2026-01-01T00:00:05.000Z',
+      });
+      expect(await log.hasResult(1, 'commit', 'attempt-1')).toBe(true);
+      expect(await log.launchState(1, 'commit', 'attempt-1')).toBe('launched');
+      const finishedEvent = (await log.page(1, {})).events.find(({ kind }) => kind === 'command.finished');
+      expect(finishedEvent).toMatchObject({ output: 'before\uFFFDafter' });
+    });
+
     it('gives the slowest command that ran in the wait before an attempt, edges included', async () => {
       await log.append([
         started(1, 'early', '2025-12-31T23:59:59.000Z', { attemptId: 'before' }),
