@@ -291,6 +291,10 @@ export class BacklogRepository implements BacklogWriters {
     return this.writers.holdTask(id, readRevision);
   }
 
+  tasksById(backlogId: number, ids: number[]): Promise<BacklogTaskRecord[]> {
+    return this.writers.tasksById(backlogId, ids);
+  }
+
   writeNote(row: RunEntity, note: string, live: NoteLive): Promise<boolean> {
     return this.transaction((writers) => writers.writeNote(row, note, live));
   }

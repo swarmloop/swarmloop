@@ -1,35 +1,53 @@
 import { ConflictException } from '@nestjs/common';
+import type { BacklogTaskRecord, BacklogWriters } from '../../../history/backlog/writers';
 import { claimOrRefuse, holdOrRefuse } from './task-claim';
-import { task, tasksOf, withActions } from './task-actions.spec-helpers';
+import { task, tasksOf, withActions, type Harness } from './task-actions.spec-helpers';
+
+/** What a planner turn does with a refused action: the refusal is caught inside the transaction, which commits. */
+async function committingRefusal(
+  harness: Harness,
+  write: (writers: BacklogWriters) => Promise<void>,
+): Promise<unknown> {
+  let refusal: unknown;
+  await harness.backlogs.transaction(async (writers) => {
+    await write(writers).catch((error: unknown) => {
+      refusal = error;
+    });
+  });
+  return refusal;
+}
+
+const ordered = (tasks: BacklogTaskRecord[]) => [...tasks].sort((left, right) => left.position - right.position);
 
 describe('task claim', () => {
-  it("refuses a person's change that read a task before a move renumbered it, and keeps the move", () =>
+  it('refuses a claim that read a task before a move renumbered it, keeps the move and leaves the task at its revision', () =>
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [task('a'), task('b'), task('c')]);
       const [, readB] = await tasksOf(harness);
       await harness.actions.changeTask('ada', 'shop', 'a', { position: 2 });
 
-      await expect(harness.backlogs.transaction((writers) => claimOrRefuse(writers, readB, 0))).rejects.toThrow(
+      expect(await committingRefusal(harness, (writers) => claimOrRefuse(writers, readB, 0))).toBeInstanceOf(
         ConflictException,
       );
 
-      const ordered = (await tasksOf(harness)).sort((left, right) => left.position - right.position);
-      expect(ordered.map((record) => [record.slug, record.position, record.revision])).toEqual([
+      expect(ordered(await tasksOf(harness)).map((record) => [record.slug, record.position, record.revision])).toEqual([
         ['b', 0, 0],
         ['c', 1, 0],
         ['a', 2, 1],
       ]);
     }));
 
-  it('refuses a remake that read a task before another remake renumbered it, and writes nothing', () =>
+  it('refuses a remake that read a task before another remake renumbered it, and leaves every task as it was', () =>
     withActions(async (harness) => {
       await harness.actions.addTasks('ada', 'shop', [task('a'), task('b'), task('c')]);
       const [, readB] = await tasksOf(harness);
       await harness.actions.changeTask('ada', 'shop', 'a', { position: 2 });
+      const before = await tasksOf(harness);
 
-      await expect(harness.backlogs.transaction((writers) => holdOrRefuse(writers, [readB]))).rejects.toThrow(
-        'b changed since it was read: it is now revision 0',
-      );
+      const refusal = await committingRefusal(harness, (writers) => holdOrRefuse(writers, [readB]));
+
+      expect((refusal as Error).message).toContain('b changed since it was read: it is now revision 0');
+      expect(await tasksOf(harness)).toEqual(before);
     }));
 
   it('lets a change and a remake go on when the task is as it was read', () =>
@@ -41,5 +59,48 @@ describe('task claim', () => {
       await harness.backlogs.transaction((writers) => claimOrRefuse(writers, readB, 0));
 
       expect((await tasksOf(harness)).map((record) => record.revision)).toEqual([0, 1]);
+    }));
+
+  it("refuses a person's change that a remake overtook after its read, and the next change at that revision applies", () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('a'), task('b'), task('c')]);
+      const readDocs = harness.docs.of;
+      harness.docs.of = async () => {
+        harness.docs.of = readDocs;
+        await harness.actions.changeTask('ada', 'shop', 'a', { position: 2 });
+        return readDocs();
+      };
+
+      await expect(
+        harness.actions.changeTask('ada', 'shop', 'b', { title: 'New', expectedRevision: 0 }),
+      ).rejects.toThrow('b changed since it was read: it is now revision 0');
+
+      const [remade] = ordered(await tasksOf(harness));
+      expect(remade).toMatchObject({ slug: 'b', revision: 0, title: 'Title b', position: 0 });
+
+      await harness.actions.changeTask('ada', 'shop', 'b', { title: 'New', expectedRevision: 0 });
+      expect((await tasksOf(harness)).find(({ slug }) => slug === 'b')).toMatchObject({ revision: 1, title: 'New' });
+    }));
+
+  it('reads only the tasks it checks, so a refused claim reads the same on a small and a large backlog', () =>
+    withActions(async (harness) => {
+      await harness.actions.addTasks('ada', 'shop', [task('a'), task('b'), task('c')]);
+      const [, readB] = await tasksOf(harness);
+      await harness.actions.changeTask('ada', 'shop', 'a', { position: 2 });
+      const refused = () =>
+        harness.meter.measure(() => committingRefusal(harness, (writers) => claimOrRefuse(writers, readB, 0)));
+
+      const small = await refused();
+      await harness.actions.addTasks(
+        'ada',
+        'shop',
+        Array.from({ length: 9 }, (_, index) => task(`extra-${index}`)),
+      );
+      const large = await refused();
+
+      expect(small.result).toBeInstanceOf(ConflictException);
+      expect(large.result).toBeInstanceOf(ConflictException);
+      expect([large.statements, large.rows]).toEqual([small.statements, small.rows]);
+      expect(new Set(small.sources).size).toBe(small.sources.length);
     }));
 });
