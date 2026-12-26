@@ -44,7 +44,6 @@ import { dependencyChips } from '../run-view/flow/dependencies';
 import { latest, metrics, phases, returns, runName } from '../run-view/flow/flow';
 import { parentOf } from '../run-view/flow/merge-wait';
 import { openRelaunch, relaunchViews } from '../../pipeline/relaunch';
-import { withRestartWait } from '../run-view/flow/restart-wait';
 import { reason, sentence, withSkip } from '../run-view/flow/waiting';
 import { mergeRequestViews } from '../run-view/merge-requests';
 import { heldCommands, shownRun } from '../run-view/own-state';
@@ -292,23 +291,20 @@ async function flowPhases(reads: PageReads): Promise<Partial<FlowView>> {
   const checkCommands = await reads.checkCommands();
   const relaunches = relaunchViews(run, await reads.launches(), stats, documents);
   return {
-    phases: withRestartWait(
-      withPlaceChips(
-        await phases(
-          shown,
-          stats,
-          documents,
-          { events: sources.stepEventLog, calls: sources.calls },
-          loops,
-          sources.openRounds?.of(run.key),
-          checkCommands,
-          openRelaunch(relaunches),
-          sources.serverSteps(),
-          async (_key, step) => (await reads.launchCounts()).get(step) ?? 0,
-        ),
-        sources.gate.agentWait(run.key),
+    phases: withPlaceChips(
+      await phases(
+        shown,
+        stats,
+        documents,
+        { events: sources.stepEventLog, calls: sources.calls },
+        loops,
+        sources.openRounds?.of(run.key),
+        checkCommands,
+        openRelaunch(relaunches),
+        sources.serverSteps(),
+        async (_key, step) => (await reads.launchCounts()).get(step) ?? 0,
       ),
-      run,
+      sources.gate.agentWait(run.key),
     ),
     returns: returns(shown, loops, checkCommands, await reads.stats()),
     ...(relaunches.length > 0 ? { relaunches } : {}),

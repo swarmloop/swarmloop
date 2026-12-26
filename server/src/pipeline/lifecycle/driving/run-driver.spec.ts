@@ -77,6 +77,35 @@ describe('run driver blocks', () => {
   });
 });
 
+describe('run driver of a server that left its runs', () => {
+  it('opens no next step after the step that ends once the leave mark is stored, and writes no failed state', async () => {
+    const app = await createTestApp();
+    try {
+      installScripts(
+        app,
+        {
+          requirements: async () => {
+            await app.app.get(RunRepository).leaveOwned();
+            return { outcome: 'ok', exitCode: 0 };
+          },
+        },
+        STEPS.filter((name) => name !== 'done'),
+      );
+
+      await app.app.get(PipelineService).runThrough('PROJ-1', { auto: true });
+
+      const run = (await app.app.get(RunRepository).findRun('PROJ-1'))!;
+      expect((await app.app.get(VisitRepository).listStats(run.id)).map((visit) => visit.step)).toEqual([
+        'requirements',
+      ]);
+      expect(run.status).not.toBe('failed');
+      expect(run.leftAt).not.toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+});
+
 describe('run driver with a question only the backlog planner holds', () => {
   it('runs the asking step once and ends the drive, since no plan chat entry waits for a planner turn', async () => {
     let launches = 0;

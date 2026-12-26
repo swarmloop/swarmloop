@@ -34,7 +34,6 @@ export interface PanelOptions {
   runStatus?: string;
   boardStatus?: string;
   attempts?: number;
-  restartedAt?: string;
   returnWords?: string;
   onReplay?: () => void;
   onResume?: () => void;
@@ -81,7 +80,7 @@ export function panelProps(options: PanelOptions = {}): ComponentProps<typeof St
   return {
     flow,
     selected: step,
-    chip: { attempts: options.attempts ?? 0, restartedAt: options.restartedAt },
+    chip: { attempts: options.attempts ?? 0 },
     now: 0,
     urlTab: options.tab ?? 'status',
     onTab: vi.fn(),

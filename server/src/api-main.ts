@@ -18,6 +18,7 @@ import { bindRefusal } from './auth/guard/bind-check';
 import { HostAppsService } from './auth/oauth/host-apps.service';
 import { codeHostAdapters } from './integrations/code-host/adapters';
 import { allowedOrigins } from './live/origins';
+import { RunRepository } from './history/runs/run.repository';
 import { closeOnStop } from './server-close';
 
 async function bootstrap(): Promise<void> {
@@ -47,7 +48,7 @@ async function bootstrap(): Promise<void> {
     }
     app.use(app.get(RequestTiming).middleware());
     secureHttp(app, env.SWARMLOOP_PUBLIC_URL);
-    closeOnStop(app);
+    closeOnStop(app, () => app.get(RunRepository).leaveOwned());
     app.enableCors({ origin: allowedOrigins(env.SWARMLOOP_PUBLIC_URL), credentials: true });
     app.useWebSocketAdapter(new IoAdapter(app));
     await app.get(Housekeeping).prepare();

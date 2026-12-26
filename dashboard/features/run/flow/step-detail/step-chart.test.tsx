@@ -227,13 +227,6 @@ describe('StepChart', () => {
     expect(screen.getByText(NO_SAMPLES_AFTER_RESTART)).toBeInTheDocument();
     expect(screen.queryByText('This step started no container.')).toBeNull();
   });
-
-  it('says no samples were taken for a live visit in the restart wait', () => {
-    render(<StepChart restarted visit={visitView({ status: 'running', samples: [] })} />);
-
-    expect(screen.getByText(NO_SAMPLES_AFTER_RESTART)).toBeInTheDocument();
-    expect(screen.queryByRole('img', { name: 'CPU and memory' })).toBeNull();
-  });
 });
 
 describe('CommandChart', () => {
@@ -271,16 +264,13 @@ describe('CommandChart', () => {
 
 describe('startedNoContainer', () => {
   it('is true for a finished visit without container samples', () => {
-    expect(startedNoContainer(visitView({ status: 'done', samples: [] }), false)).toBe(true);
+    expect(startedNoContainer(visitView({ status: 'done', samples: [] }))).toBe(true);
   });
 
-  it('is false for a running visit, a restart, a visit with samples and no visit', () => {
-    expect(startedNoContainer(visitView({ status: 'running', samples: [] }), false)).toBe(false);
-    expect(startedNoContainer(visitView({ status: 'failed', samples: [] }), true)).toBe(false);
-    expect(startedNoContainer(visitView({ status: 'failed', killReason: 'process died', samples: [] }), false)).toBe(
-      false,
-    );
-    expect(startedNoContainer(visitView({ status: 'done', samples: minute(1) }), false)).toBe(false);
-    expect(startedNoContainer(undefined, false)).toBe(false);
+  it('is false for a running visit, a visit cut by a restart, a visit with samples and no visit', () => {
+    expect(startedNoContainer(visitView({ status: 'running', samples: [] }))).toBe(false);
+    expect(startedNoContainer(visitView({ status: 'failed', killReason: 'process died', samples: [] }))).toBe(false);
+    expect(startedNoContainer(visitView({ status: 'done', samples: minute(1) }))).toBe(false);
+    expect(startedNoContainer(undefined)).toBe(false);
   });
 });

@@ -38,7 +38,7 @@ An agent entry is `runtime:model[:effort]`, with `runtime` one of `cursor`, `cla
 | **Pipeline limits and maintenance** | | |
 | `MAX_RETURNS` | `10` | How many times the checks, the reviewers and the commit step may send a run back to implement before the run stops and asks its planner. |
 | `MAX_PIPELINE_RETURNS` | `6` | How many times a red CI pipeline may send a run back to implement. It has its own count. |
-| `MAX_LAUNCHES` | `3` | How many times one agent visit is launched before it fails. |
+| `MAX_LAUNCHES` | `3` | How many times one agent visit is launched before it fails, not counting a visit cut by a planned restart (a stop signal). |
 | `CHECKS_PARALLEL` | empty: the machine decides | An upper bound on check commands at once on the whole server, across all runs, when it is set. Empty, a container starts when its memory need fits the room, which is Docker's memory less `RESERVE_MEMORY_GB`, and a check command stays within the cores it names (four when it names none). The rest wait in line. |
 | `AGENTS_PARALLEL` | empty: the machine decides | An upper bound on agent containers of the steps, the reviewers and the conflict agents at once on the whole server, when it is set. Empty, an agent starts when its memory need fits the room, which is Docker's memory less `RESERVE_MEMORY_GB`, and the agents together stay within Docker's CPUs. The planner's containers run on top and wait for no place. |
 | `RESERVE_MEMORY_GB` | `2` | Memory in GB of the Docker host kept free for the server and the dashboard. A sandbox container may take at most the memory Docker has minus this reserve. Docker's own memory is set in Docker itself, and the server reads what Docker reports. |
@@ -46,7 +46,6 @@ An agent entry is `runtime:model[:effort]`, with `runtime` one of `cursor`, `cla
 | `STOP_GRACE_S` | `10` | Seconds a container gets to stop when a run is stopped, before it is killed. |
 | `RECONCILE_MS` | `60000` | How often the server looks for runs whose owner died. |
 | `MERGE_WATCH_MIN` | `5` | Minutes between looks at finished runs for a merged or closed merge request. |
-| `RECOVER_WAIT_MS` | `600000` | How long a run waits after a restart for a container left by the dead server to exit before it is killed. |
 | `MIN_FREE_GB` | `10` | Free disk space in GB below which old runs are cleaned up and then steps are held back. |
 | `DOCKER_PRUNE` | `true` | Once a day, remove dangling Docker images and build cache older than 24 hours. |
 | `MAX_RUN_USD` | `100` | Dollars one run may spend, its one budget. When it is reached the next automatic start waits; a person's Resume runs past it. |

@@ -197,8 +197,6 @@ export interface FlowView {
       returnNote?: string;
       /** What a step that will run again did last, in a few words such as `done` or `CI sent it back: merge conflict → implement`. Set on a step with status `again` only. */
       lastOutcome?: string;
-      /** When the server restarted while this step's agent kept running, as an ISO time. Set only during that wait. */
-      restartedAt?: string;
     }[];
   }[];
   returns: {

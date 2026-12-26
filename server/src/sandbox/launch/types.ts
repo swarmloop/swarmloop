@@ -39,11 +39,6 @@ export interface SandboxLaunch {
   network?: string;
   /** The address on the internal sandbox network. Its policy on the egress proxy decides what it reaches. */
   egress?: { ip: string };
-  /**
-   * The server cannot read this container's result after a restart, because its output reaches the server only
-   * through the process that started it.
-   */
-  resultLost?: boolean;
   /** Attach the caller's stdin. */
   stdin?: boolean;
   /** The memory the container may take. Set by the service from the memory Docker has less the reserve. */

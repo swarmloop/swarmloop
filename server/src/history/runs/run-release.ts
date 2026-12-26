@@ -1,6 +1,7 @@
 import type { DataSource, Repository } from 'typeorm';
 import type { Clock } from '../../core/clock';
-import { inStatusChange, stateColumns, type RunStateChange } from '../run-state';
+import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
+import { inStatusChange, leftColumns, stateColumns, type RunStateChange } from '../run-state';
 import { touchBacklog } from '../backlog/rows/change-times';
 import { transaction } from '../database/transaction';
 import { RunEntity } from '../entities';
@@ -90,4 +91,19 @@ export async function keepRequirementsOf(
     await addOutcomeChange(manager, runId, { requirementsMet: null, requirementsTotal: null });
     return true;
   });
+}
+
+/**
+ * Marks the runs this server owns as left, in one statement by `IDX_runs_running_owner`: no revision, no update time,
+ * so a write of another column never overwrites the mark and no claim in flight loses to it. Returns how many.
+ */
+export async function leaveRuns(dataSource: DataSource, at: string): Promise<number> {
+  const result = await dataSource
+    .getRepository(RunEntity)
+    .createQueryBuilder()
+    .update()
+    .set(leftColumns(at))
+    .where("status = 'running' AND owner_instance = :instance", { instance: SERVER_INSTANCE })
+    .execute();
+  return result.affected ?? 0;
 }

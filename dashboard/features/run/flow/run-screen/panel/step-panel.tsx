@@ -26,7 +26,7 @@ interface PanelProps {
   /** The chosen step; null for a run with none. */
   selected: string | null;
   /** The step's chip on the board. */
-  chip: { attempts?: number; restartedAt?: string } | undefined;
+  chip: { attempts?: number } | undefined;
   now: number;
   /** The tab the URL names. */
   urlTab: RunTab | null;
@@ -94,7 +94,7 @@ function bodyOf(tab: RunTab, frame: Frame): ReactNode {
         <SubtasksTab flow={flow} now={now} revision={scope?.step === 'plan' ? (flow.planRevision ?? null) : null} />
       );
     case 'status':
-      return <StatusTab flow={flow} scope={scope} now={now} restartedAt={frame.chip?.restartedAt} />;
+      return <StatusTab flow={flow} scope={scope} now={now} />;
     case 'output':
       return <OutputTab flow={flow} scope={scope} now={now} onCount={frame.setOutputCount} />;
     case 'planner':
@@ -178,7 +178,6 @@ export function StepPanel(props: PanelProps): ReactElement {
           step: selected,
           view: mine.view,
           attempt: mine.attempt,
-          restartedAt: props.chip?.restartedAt,
           now,
           scope: run,
         })

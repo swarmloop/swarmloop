@@ -10,7 +10,8 @@ Rule 12.
 - **The reconciler.**
   At startup and every `RECONCILE_MS`, it looks at every run in flight and every command left accepted or executing.
   For each one it:
-  - relaunches the step it cut, or waits for the agent that a dead process started;
+  - ends every container a stopped server left, of an agent, a check or a setup alike, even when the result of its attempt was stored;
+  - settles the cut visit from what the log holds for it, and relaunches the step at once, in its stored chat when it has an agent;
   - finishes a rebase from its journal;
   - settles the command;
   - starts again a step whose agent a stopping signal ended (SIGTERM, SIGKILL or SIGHUP, which a restart or a stopped container sends), as a cut step does after a crash;
@@ -25,5 +26,11 @@ Rule 12.
 - **The stall watch** finds a run that stopped moving with no reason.
   It tries the step again up to three times, then the planner that holds the run decides.
   A person gets the stall only as a pass-on.
-- **A planned restart** pauses the server: running visits end, no new ones start, and the dashboard says so.
+- **A planned restart** is a stop signal (SIGTERM or SIGINT).
+  The first thing the closing server does, before anything else closes, is to mark the runs it owns as left, with one indexed update.
+  It takes none of them up after that: no claim, no pass of the reconciler and no next step of a drive.
+  The next server stores the cut visits of those runs as interrupted, with `process died` as the reason, so they count neither toward `MAX_LAUNCHES` nor as a failed launch of the driver.
+  The mark goes when the run is claimed again.
+  A server that died without a signal, or before it stored the mark, leaves its visits failed, and they count as before.
+- **The server's pause** pauses the server: running visits end, no new ones start, and the dashboard says so.
 - **Server stalls**, when the main loop was blocked or the machine slept, are recorded.

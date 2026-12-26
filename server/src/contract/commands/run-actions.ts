@@ -124,7 +124,7 @@ function waitingActions(reasonCode: string | null, facts: ActionFacts): RunActio
 
 function workingActions(reasonCode: string | null): RunAction[] {
   if (reasonCode === REASON.stopping) return ['stop'];
-  return reasonCode === REASON.recovering ? [] : ['stop', 'replay'];
+  return ['stop', 'replay'];
 }
 
 function doneActions(outcome: RunOutcome | null | undefined): RunAction[] {

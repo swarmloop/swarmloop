@@ -23,8 +23,6 @@ export type { TaskStateRow } from './runs/run-state-sql';
 export interface StateFacts {
   /** A Stop is accepted and has not finished. */
   stopping?: boolean;
-  /** The owner is gone and its container still runs: the run waits for it. */
-  recovering?: boolean;
   /** A command is accepted or executing and the run is not claimed yet. */
   queued?: boolean;
   /** An open question or a link still waits for a person. */
@@ -142,7 +140,6 @@ function keepsOwnWait(code: string): boolean {
 }
 
 function workingState(stored: StateReason | null, facts: StateFacts): Derived {
-  if (facts.recovering) return { state: 'working', reason: stored };
   if (facts.stopping) return { state: 'working', reason: reasonOf(REASON.stopping, 'a stop is in flight') };
   if (!facts.startWait && stored && waitOf(stored.code)?.on === 'place') return { state: 'waiting', reason: stored };
   return facts.startWait
@@ -188,13 +185,9 @@ export interface LiveFacts {
   stopping?: boolean;
 }
 
-/**
- * The stored state with the live facts a request or the process adds. Without any, it is the stored state, except that
- * a run which waits for the container of a dead owner shows as working, as the run page and the list always showed it.
- */
+/** The stored state with the live facts a request or the process adds. Without any, it is the stored state. */
 export function liveState(run: StoredRow, live: LiveFacts): DerivedState {
-  const held = storedState(run);
-  const stored = held.reason?.code === REASON.recovering ? { ...held, reason: null } : held;
+  const stored = storedState(run);
   if (live.queued && stored.state === 'waiting' && stored.reason?.on !== 'merge') {
     return { state: 'waiting', reason: reasonOf(REASON.queued, 'queued for its turn'), outcome: null };
   }
@@ -399,27 +392,25 @@ export function claimedColumns(
   step: string,
   activeAttempt: string,
   runner: RunEntity['runner'] = 'agent',
-): StateWrite & Pick<RunEntity, 'runner'> {
+): StateWrite & Pick<RunEntity, 'runner' | 'leftAt'> {
   return {
     ...stateColumns(
       { currentStep: step, ownerInstance: SERVER_INSTANCE, activeAttempt },
       { status: 'running', currentStep: step, ownerPid: process.pid, ownerInstance: SERVER_INSTANCE, activeAttempt },
     ),
     runner,
+    leftAt: null,
   };
+}
+
+/** The column a server that got a stop signal marks the runs it owns with. The next claim of the run clears it. */
+export function leftColumns(at: string): Pick<RunEntity, 'leftAt'> {
+  return { leftAt: at };
 }
 
 /** The columns that free a run when a visit is stored. Status and step are the caller's. */
 export function releasedColumns(): Pick<StateColumns, 'ownerPid' | 'activeAttempt'> {
   return { ownerPid: null, activeAttempt: null };
-}
-
-/** When the run started to wait for the container of a dead owner. Null when it does not wait. */
-export function recoveringSince(run: Pick<RunEntity, 'state' | 'stateReason'>): number | null {
-  const reason = run.state === 'working' && run.stateReason ? readReason(run.stateReason) : null;
-  if (reason?.code !== REASON.recovering) return null;
-  const since = Date.parse(reason.message);
-  return Number.isFinite(since) ? since : null;
 }
 
 /** The columns a person takes over a run from `machine` with: the person, their agent lists and when. */

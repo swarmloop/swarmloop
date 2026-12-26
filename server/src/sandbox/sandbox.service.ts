@@ -13,7 +13,7 @@ import { SwarmloopError } from '../core/errors/swarmloop-error';
 import type { SandboxMount } from '../core/files/sandbox-mount';
 import { agentImage, prepareStateDir, SandboxLaunch, sandboxArgs, sandboxUserId } from './launch/launch';
 import { hostName, isLocalHost, sandboxNetworkName } from './launch/hosts';
-import { attemptAwaited, attemptRunning, killAttempt, stopRun } from './containers/run-containers';
+import { attemptRunning, killAttempt, stopRun } from './containers/run-containers';
 import type { DockerRunner } from './containers/run-containers';
 import { workRootsAt } from './mounts/allowed-path';
 import { emptyWorkPath } from './mounts/empty-work-mount';
@@ -329,11 +329,6 @@ export class SandboxService implements OnApplicationBootstrap, OnModuleDestroy {
   /** True while a container of the attempt runs, false when none does, null when docker did not answer. */
   attemptRunning(attemptId: string): Promise<boolean | null> {
     return attemptRunning(this.docker, attemptId);
-  }
-
-  /** True when a running container of the attempt can still give its result, false when none can, null when docker did not answer. */
-  attemptAwaited(attemptId: string): Promise<boolean | null> {
-    return attemptAwaited(this.docker, attemptId);
   }
 
   /** Kills and removes the containers of an attempt. False when docker did not answer or one is still listed. */

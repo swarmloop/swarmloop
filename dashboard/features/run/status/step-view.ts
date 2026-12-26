@@ -158,18 +158,14 @@ export function shownStatus(
   return status;
 }
 
-/** The status word of a step's window: a restart wait, a relaunched step that has not run again yet (not started, or will run again), else the shown status of its visit. */
+/** The status word of a step's window: a relaunched step that has not run again yet (not started, or will run again), else the shown status of its visit. */
 export function windowLabel(
-  restartWait: boolean,
   boardStatus: string | undefined,
   visit: StepView['visits'][number] | undefined,
   latest: boolean,
   runStatus: string | undefined,
   step: string,
 ): string {
-  if (restartWait) {
-    return 'waiting';
-  }
   if (!visit) {
     return '';
   }

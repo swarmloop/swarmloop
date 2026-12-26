@@ -81,7 +81,6 @@ export function loadedStepOf({
   step,
   view,
   attempt,
-  restartedAt,
   now,
   scope,
 }: {
@@ -89,7 +88,6 @@ export function loadedStepOf({
   step: string;
   view: StepView;
   attempt: number;
-  restartedAt?: string;
   now: number;
   scope: RunFacts;
 }): LoadedStep {
@@ -98,7 +96,6 @@ export function loadedStepOf({
     view,
     visit,
     attempt,
-    restartedAt,
     boardStatus: scope.boardStatus,
     runStatus: scope.current ? flow.status : undefined,
     step,
