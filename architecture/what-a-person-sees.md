@@ -56,7 +56,8 @@ Its screens:
 - **A waiting run's words:** every wait says in one sentence what the run waits for, by the name of the task, the planner, the host or the person, and whether it goes on by itself or needs the person.
   The sentence comes from one table, `wait-sentences.ts`, with one entry for each code of `WAITS`, built from the run's stored reason; a code with no entry fails a test, so no wait reads as a general sentence.
   The holder of a held stop is said once, by the stored reason: `reasonText` adds the holder sentence once, the step close writes it for every held code, and the page adds no holder sentence of its own and matches no text.
-  A part that waits for another part names it by its title in its stored reason.
+  A part that waits for another part names it by its title in its stored reason, and the sentence says it goes on by itself once that task merges.
+  The title of the wait card comes from one table too, `wait-titles.ts` in `contract/states`, with one entry for each code of `WAITS`; the dashboard keeps no table of its own.
 - **Resume and the top card of a step:** Resume is the main button of the step only when the person alone moves the run on: a wait on a person that nothing else ends, and a stop or failure that has no wait of its own.
   On every other wait it is an item of the step menu, with a sentence under it (`resumeEffect`) that says what pressing it does.
   The command and the actions the API allows do not change; the item shows only when the actions hold resume.

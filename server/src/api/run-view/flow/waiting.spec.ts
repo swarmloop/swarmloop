@@ -71,8 +71,11 @@ describe('a part that is blocked', () => {
 
 describe('a part that waits for a sibling', () => {
   it('names the sibling by its title', () => {
-    const part = run('waiting', 'implement', 'SUBTASK_WAITING', { message: 'waiting for Writers (the policy)' });
-    expect(say(part)).toBe('waiting for Writers (the policy)');
+    const part = {
+      ...run('waiting', 'implement', 'SUBTASK_WAITING', { message: 'waiting for Writers (the policy)' }),
+      parentRunId: 9,
+    } as RunEntity;
+    expect(say(part)).toBe('Waiting for Writers (the policy). It goes on by itself once that task merges.');
   });
 });
 

@@ -151,6 +151,24 @@ describe("a part's question holds only that part, whatever step its epic is at",
     await flow.app.settled();
   });
 
+  /** The epic comes back to its parts and runs its pass. */
+  async function epicPass(): Promise<void> {
+    const epic = (await runs().findRun(KEY))!;
+    await runs().release(epic, { status: 'waiting' });
+    writeRunState(epic, { status: 'waiting', currentStep: 'implement' });
+    await storeRun(runs(), epic);
+    await flow.app.pipeline.step('implement', KEY);
+    await flow.app.settled();
+  }
+
+  const partStatus = async (id: string): Promise<string | undefined> => {
+    const tasks = JSON.parse((await documents().latestBody(KEY, 'subtasks')) ?? '[]') as {
+      id: string;
+      status: string;
+    }[];
+    return tasks.find((item) => item.id === id)?.status;
+  };
+
   it.each(DOORS)(
     'takes the answer once through %s while the epic is in review, and the other parts go on',
     async (door) => {
@@ -159,39 +177,30 @@ describe("a part's question holds only that part, whatever step its epic is at",
       await seedEpic([task('a'), task('b'), task('c')]);
       const line = await partAsks(kit, 'a');
       await readyParts(kit, 'b', 'c');
+
+      // The question is open and the epic's pass goes on: it merges b and starts c.
+      await epicPass();
+      expect(await unanswered(flow)).toEqual([line]);
+      expect([...flow.launched]).toEqual([childKey('c')]);
+      expect(await partStatus('b')).toBe('merged');
+      expect((await stateOf(KEY)).reason?.code).toBe('SUBTASKS_RUNNING');
+
+      // The epic goes through its own checks into code review, and the question stays on its page.
       await epicInReview(flow, kit);
       expect(await unanswered(flow)).toEqual([line]);
 
-      // The epic comes back to its parts with the question still open: its pass merges b and starts c.
-      const epic = (await runs().findRun(KEY))!;
-      writeRunState(epic, { status: 'waiting', currentStep: 'implement' });
-      await storeRun(runs(), epic);
-      await flow.app.pipeline.step('implement', KEY);
-      await flow.app.settled();
+      // The answer is taken while the epic works: the question is gone at once and the epic is not held for it.
+      await answerBy(flow, door, line);
+      expect(await unanswered(flow)).toEqual([]);
+      expect((await stateOf(KEY)).state).toBe('working');
 
-      expect(await unanswered(flow)).toEqual([line]);
-      expect([...flow.launched]).toEqual([childKey('c')]);
-      const merged = JSON.parse((await documents().latestBody(KEY, 'subtasks')) ?? '[]') as {
-        id: string;
-        status: string;
-      }[];
-      expect(merged.find((item) => item.id === 'b')?.status).toBe('merged');
+      // The epic comes back to its parts without waiting for an answer, and the part that asked gets it once.
+      await epicPass();
       const held = (await stateOf(KEY)).reason?.code;
-      expect(held).toBe('SUBTASKS_RUNNING');
       expect(held).not.toBe(NEEDS_ANSWERS);
       expect(held).not.toBe('ASKS_PLANNER');
-
-      await answerBy(flow, door, line);
-
-      expect(await unanswered(flow)).toEqual([]);
-      // Answering the idle epic goes on with its pass; one more pass has nothing left to hand down.
-      await flow.app.settled();
-      await flow.app.pipeline.step('implement', KEY);
-      await flow.app.settled();
       const record = await askRecord(documents(), (await runs().findRun(KEY))!, null);
       expect(record.filter((item) => item.asker === 'subtask:a' && item.answer.includes(ANSWER))).toHaveLength(1);
-
-      // The part that asked is started by its answer once, and c was started once by the pass.
       expect([...flow.launched].sort()).toEqual([childKey('a'), childKey('c')]);
       const handed = (await documents().latestBody(childKey('a'), 'answers')) ?? '';
       expect(handed.split(ANSWER)).toHaveLength(2);

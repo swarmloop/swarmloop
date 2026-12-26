@@ -26,10 +26,13 @@ describe('the sentence of a wait', () => {
     expect(waitSentence({ code: 'NEEDS_ANSWERS', message: 'x' })).toBe('It waits for you to answer its question.');
   });
 
-  it('gives the stored message for a wait that names its holder or its sibling', () => {
+  it('names the sibling a part waits for and says it goes on by itself', () => {
     expect(waitSentence({ code: 'SUBTASK_WAITING', message: 'waiting for Alpha (the policy)' })).toBe(
-      'waiting for Alpha (the policy)',
+      'Waiting for Alpha (the policy). It goes on by itself once that task merges.',
     );
+  });
+
+  it('gives the stored message for a wait that names its holder', () => {
     expect(waitSentence({ code: 'CI_NOT_RUN', message: 'No CI. The planner holds it.' })).toBe(
       'No CI. The planner holds it.',
     );

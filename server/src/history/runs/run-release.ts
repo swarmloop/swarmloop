@@ -34,7 +34,7 @@ export async function releaseRun(deps: ReleaseDeps, run: RunEntity, change: Rele
   const partWait = !!state.facts?.epicPlanner;
   Object.assign(
     run,
-    stateColumns(run, { ...state, activeAttempt: null, ...(partWait ? {} : { at: deps.clock.iso() }) }),
+    stateColumns(run, { ...state, activeAttempt: null, at: deps.clock.iso() }),
     stepStartedAt === undefined ? {} : { stepStartedAt },
   );
   const at = deps.clock.iso();

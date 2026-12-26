@@ -199,11 +199,20 @@ export function sentence(
   return `The next continuation continues at ${run.currentStep}.`;
 }
 
+/**
+ * A part that waits for a sibling is told by the sibling its reason names. A run that is no part waits in
+ * `SUBTASK_WAITING` for its own parts, with its status line as the reason, so it reads as waiting for its parts.
+ */
+function ownWait(run: RunRow, reason: StateReason): StateReason {
+  const forParts = reason.code === ERROR_CODES.SUBTASK_WAITING && !isSubtask(run);
+  return forParts ? { ...reason, code: ERROR_CODES.SUBTASKS_RUNNING } : reason;
+}
+
 /** What a waiting run says: the sentence of its wait, and for a split run that waits for its subtasks their counts after it. Null for a run with no wait. */
 function waitingSentence(run: RunRow, documents: DocumentEntity[]): string | null {
   if (run.status !== 'waiting') return null;
   const { reason } = storedState(run);
-  const said = waitSentence(reason);
+  const said = waitSentence(reason && ownWait(run, reason));
   if (!said || !reason) return null;
   if (!SUBTASK_WAIT_CODES.some((code) => code === reason.code)) return said;
   const tasks = parseSubtasks(latest(documents, SUBTASKS_KIND));

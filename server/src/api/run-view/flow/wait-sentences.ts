@@ -4,13 +4,17 @@ import { WAITS } from '../../../contract/states/waits';
 
 type WaitSentence = (reason: StateReason) => string;
 
-/** A wait whose stored message is its sentence: a held code, whose message names its holder, and a wait that names the task it waits for. */
+/** A wait whose stored message is its sentence: a held code, whose message names its holder. */
 const stored: WaitSentence = (reason) => reason.message;
 
 const says =
   (text: string): WaitSentence =>
   () =>
     text;
+
+/** A part that waits for a sibling: the stored message names the sibling, and the part goes on when it has merged. */
+const waitsForSibling: WaitSentence = ({ message }) =>
+  `${message.charAt(0).toUpperCase()}${message.slice(1)}. It goes on by itself once that task merges.`;
 
 /**
  * The one sentence of a wait, by its code: what the run waits for, by the name of the task, the planner, the host or
@@ -31,7 +35,7 @@ export const WAIT_SENTENCES: Readonly<Record<string, WaitSentence>> = {
   [REASON.waitsForMain]: says('It waits for the main run to finish and goes on by itself.'),
   [REASON.notStarted]: says('It waits for the backlog to start it.'),
   [ERROR_CODES.SUBTASKS_RUNNING]: says('It waits for its parts to finish and goes on by itself.'),
-  [ERROR_CODES.SUBTASK_WAITING]: stored,
+  [ERROR_CODES.SUBTASK_WAITING]: waitsForSibling,
   [ERROR_CODES.SUBTASK_BLOCKED]: says('A part of this run is blocked and its planner holds the part.'),
   [REASON.readyToMerge]: says('It waits for its merge request to be merged and goes on by itself.'),
   [REASON.mergeWatchUnavailable]: says(

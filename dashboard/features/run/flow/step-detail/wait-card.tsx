@@ -3,39 +3,20 @@ import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
-import { ERROR_CODES } from '@contract/reasons/error-codes';
 import { NEEDS_ANSWERS } from '@contract/reasons/reason-words';
 import { REASON } from '@contract/states/run-state';
+import { waitTitle } from '@contract/states/wait-titles';
 import { movesOnlyByPerson } from '@contract/states/waits';
 import type { FlowView } from '@contract/api';
 import { localTime } from '../../../../lib/format/format';
 import { tabWords } from '../../../../lib/view-paths';
 import { useViewUrl } from '../../../../lib/view-url';
 
-/** What a waiting run waits for, by the thing its reason is on. */
-const TITLES: Record<string, string> = {
-  person: 'Waits for you',
-  planner: 'Waits for its planner',
-  outside: 'Waits for the host',
-  run: 'Waits for another task',
-  place: 'Waits for a free place',
-  merge: 'Waits to merge',
-  backlog: 'Waits to start',
-};
-
-/** The titles that say more than the thing a wait is on: a code with its own words. */
-const CODE_TITLES: Record<string, string> = {
-  [NEEDS_ANSWERS]: 'Waits for your answer',
-  [REASON.passedOn]: 'Passed on to you',
-  [ERROR_CODES.HOST_UNAVAILABLE]: 'Waits for the code host',
-};
-
 type Reason = FlowView['stateReason'];
 
-/** What the card says the run waits for: the words of its code, else of the thing it is on. */
+/** What the card says the run waits for: the title of its code, from the one table of the waits. */
 function titleOf(reason: Reason | undefined): string {
-  if (reason?.code === REASON.stopped) return 'Stopped';
-  return CODE_TITLES[reason?.code ?? ''] ?? TITLES[reason?.on ?? 'person'] ?? 'Waits';
+  return reason?.code === REASON.stopped ? 'Stopped' : (waitTitle(reason?.code) ?? 'Waits');
 }
 
 /** Whether the run goes on by itself, is tried again by itself, or needs the person. */
@@ -92,13 +73,19 @@ export function WaitCard({ flow }: { flow: FlowView }): ReactElement | null {
         <Typography variant="caption" color="text.secondary">
           {`since ${localTime(flow.updatedAt)}`}
         </Typography>
-        <Chip
-          size="small"
-          variant="outlined"
-          label={chipOf(reason, byPerson)}
-          color={byPerson ? 'warning' : 'default'}
-          sx={{ ml: 'auto', flexShrink: 0 }}
-        />
+        <Box sx={{ width: { xs: '100%', md: 'auto' }, ml: { md: 'auto' } }}>
+          <Chip
+            size="small"
+            variant="outlined"
+            label={chipOf(reason, byPerson)}
+            sx={{
+              height: 22,
+              fontSize: 12,
+              color: byPerson ? 'warning.main' : 'text.secondary',
+              borderColor: byPerson ? 'warning.main' : 'divider',
+            }}
+          />
+        </Box>
       </Box>
       <Typography sx={{ mt: 1, fontSize: 14 }}>{flow.sentence}</Typography>
       <ReasonDetail reason={reason} />

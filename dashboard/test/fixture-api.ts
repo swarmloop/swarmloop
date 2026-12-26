@@ -297,7 +297,7 @@ function stepAnswer(
   if (step === null) return undefined;
   const name = decodeURIComponent(step[1]);
   const holds = run.STATE_RUN_KEYS.includes(key) && run.runFlow(key).currentStep === name;
-  const view = holds ? steps.waitingStep(name) : steps.runStep(name);
+  const view = holds ? steps.waitingStep(name, run.stateAttempts(key)) : steps.runStep(name);
   if (view === undefined) return undefined;
   if (step[2] === '/transcript') return ok({ events: [], before: null });
   return ok(step[2] === undefined ? view : steps.runLog(name));

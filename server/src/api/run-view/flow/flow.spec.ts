@@ -427,11 +427,12 @@ describe('sentence of a stop with its own next step', () => {
 });
 
 describe('sentence of a run that waits for its subtasks', () => {
-  const waiting = (code: string): RunEntity =>
+  const waiting = (code: string, message = 'm', extra: Partial<RunEntity> = {}): RunEntity =>
     withState({
       status: 'waiting',
       currentStep: 'implement',
-      stateReason: JSON.stringify({ code, message: 'm' }),
+      stateReason: JSON.stringify({ code, message }),
+      ...extra,
     } as RunEntity);
   const tasks = [...Array(6).keys()].map((index) => ({
     id: `t${index}`,
@@ -445,7 +446,20 @@ describe('sentence of a run that waits for its subtasks', () => {
     expect(sentence(waiting('SUBTASKS_RUNNING'), [], documents, [], 3)).toBe(
       'It waits for its parts to finish and goes on by itself. Waiting for subtasks: 0/6 merged · 3 running · 3 waiting',
     );
-    expect(sentence(waiting('SUBTASK_WAITING'), [], [], [], 3)).toBe('m');
+  });
+
+  it("says the same of an epic that waits in its own words, with the counts once and no sibling's sentence", async () => {
+    const epic = waiting('SUBTASK_WAITING', '0/6 merged · 3 running · 3 waiting; next try at 2026-01-01T15:45:00.000Z');
+    expect(sentence(epic, [], documents, [], 3)).toBe(
+      'It waits for its parts to finish and goes on by itself. Waiting for subtasks: 0/6 merged · 3 running · 3 waiting',
+    );
+  });
+
+  it('names the sibling a part waits for and says it goes on by itself once that task merges', async () => {
+    const part = waiting('SUBTASK_WAITING', 'waiting for Alpha (the policy)', { parentRunId: 9 });
+    expect(sentence(part, [], [], [], 3)).toBe(
+      'Waiting for Alpha (the policy). It goes on by itself once that task merges.',
+    );
   });
 });
 

@@ -31,6 +31,17 @@ describe('WaitCard', () => {
     expect(screen.queryByRole('button', { name: 'Answer in Planner →' })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['RUNTIME_LIMIT', 'Waits for its agent'],
+    ['DOCKER_UNAVAILABLE', 'Waits for Docker'],
+    ['HOST_UNAVAILABLE', 'Waits for the code host'],
+  ])('titles %s by what it waits for, and says it is tried again by itself', (code, title) => {
+    render(<WaitCard flow={waiting(code, 'outside', 'It waits.')} />);
+
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.getByText('tried again by itself')).toBeInTheDocument();
+  });
+
   it('draws nothing for a run that works', () => {
     const { container } = render(<WaitCard flow={flowView()} />);
 
