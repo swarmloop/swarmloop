@@ -151,6 +151,7 @@ export async function settleRebase(
       mounts,
       runtime: deps.runtime,
       samples: ctx.samples,
+      peaks: ctx.peaks,
       files: await plannedFiles(deps.documents, key),
     };
     const workplace = await agentWorkplace(

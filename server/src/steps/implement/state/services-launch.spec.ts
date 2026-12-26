@@ -3,6 +3,7 @@ import type { ProjectServices, ServicesScope } from '../../../environment/servic
 import type { ProjectLaunch } from '../../../sandbox/launch/launch';
 import { SANDBOX_CPU_SHARES } from '../../../sandbox/launch/launch';
 import type { ModelStepContext } from '../../agent-step';
+import { WorkPeaks } from '../../../history/visits/work-peaks';
 import { withStepServices } from './services-launch';
 
 type Launch = Parameters<ModelStepContext['launch']>[0];
@@ -29,6 +30,7 @@ function setup(launched: (input: Launch) => Promise<unknown> = () => Promise.res
   const started: AgentServicesInput[] = [];
   const ctx = {
     opened: { run: { key: 'k', projects: 'billing-api' }, attemptId: 'attempt-1' },
+    peaks: new WorkPeaks(),
     launch: (input: Launch) => {
       launches.push({ input, up });
       return launched(input);
@@ -81,6 +83,12 @@ describe('withStepServices', () => {
         runtime: 'claude',
       }),
     ]);
+  });
+
+  it("gives the services the step's peaks, so what they used is kept under their keys", async () => {
+    const { ctx, services, sandbox, at, launch, started } = setup();
+    await withStepServices({ services, sandbox }, ctx, at, (inner) => inner.launch(launch));
+    expect(started[0].peaks).toBe(ctx.peaks);
   });
 
   it('keeps one start of the services for every launch of the visit, a follow-up too', async () => {

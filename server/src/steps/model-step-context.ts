@@ -1,5 +1,6 @@
 import type { ResultDefinition } from '../agent-result/result-definition';
 import type { SampleDraft } from '../history/visits/visit';
+import type { WorkPeaks } from '../history/visits/work-peaks';
 import type { SandboxMount } from '../core/files/sandbox-mount';
 import type { RuntimeName } from '../integrations/agent-runtime/runtime-name';
 import type { ManifestHosts, ProjectLaunch } from '../sandbox/launch/launch';
@@ -13,6 +14,8 @@ export interface ModelStepContext {
   workspace: string;
   /** Where the samples of other containers of the step go: the visit shows them next to the agent's. */
   samples: SampleDraft[];
+  /** Where the peaks of those containers go by their kept keys, beside the agent's own. */
+  peaks: WorkPeaks;
   reread: StepContext['reread'];
   write: StepContext['write'];
   activity: StepContext['activity'];

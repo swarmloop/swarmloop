@@ -194,7 +194,7 @@ export class WorkRoom {
     return used;
   }
 
-  /** An end wakes the starts that wait; a sample wakes them only when it lowered what is used since the last look. */
+  /** An end wakes the starts that wait; a sample wakes them only when it lowered what is used below its value at the last refusal. */
   private changed(event: 'sample' | 'end'): void {
     if (this.kept.size === 0) {
       return;
@@ -203,10 +203,7 @@ export class WorkRoom {
       this.wake();
       return;
     }
-    const used = this.used();
-    const freed = used < this.usedAtRefusal;
-    this.usedAtRefusal = used;
-    if (freed) {
+    if (this.used() < this.usedAtRefusal) {
       this.wake();
     }
   }

@@ -135,7 +135,16 @@ export class ImplementImproveStep extends AgentStep<typeof INPUTS> {
       : implementImproveFollowUp(returned, received, subtask);
     const added = await ctx.reread(ARTIFACTS.addedRepos);
     const files = await plannedFiles(this.documents, key);
-    const place = { run: ctx.opened.run, key, step: this.name, mounts, runtime, samples: ctx.samples, files };
+    const place = {
+      run: ctx.opened.run,
+      key,
+      step: this.name,
+      mounts,
+      runtime,
+      samples: ctx.samples,
+      peaks: ctx.peaks,
+      files,
+    };
     const { prompt, project, allowHosts, manifestHosts, executionRules, services, servicesWorktree } =
       await agentWorkplace(this.environments, place, withAddedRepos(continued?.chatId ? followUp : full, added));
     const exchange = new StarterExchange(this.planChat, this.clock);
