@@ -1,5 +1,5 @@
 import type { EnvironmentConfig, ScreensConfig } from '../../../environment/image/manifest-types';
-import { DEFAULT_DESIGN, DEFAULT_SIZES, screenSchemes } from '../../../environment/project/screens-schema';
+import { DEFAULT_DESIGN, DEFAULT_SIZES, screenSchemes } from '../../../environment/project/sections/screens-schema';
 
 /**
  * The pages the plan draws: the pages the brief checks, minus those that already have an approved look: a picture of the

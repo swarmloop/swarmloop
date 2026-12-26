@@ -3,7 +3,7 @@ import { join } from 'path';
 import { crc32, deflateSync } from 'zlib';
 import type { AppConfig } from '../../config/env/env';
 import { fileRoute, type ColorScheme, type RunImageView } from '../../contract/documents/run-files';
-import { DEFAULT_SIZES, screenSchemes } from '../../environment/project/screens-schema';
+import { DEFAULT_SIZES, screenSchemes } from '../../environment/project/sections/screens-schema';
 import { imagesDir } from '../../history/files/run-paths';
 import type { EnvironmentConfig } from '../../environment/image/manifest-types';
 import type {

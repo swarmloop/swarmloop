@@ -1,7 +1,7 @@
 import { posix } from 'path';
 import Joi from 'joi';
-import type { ColorScheme } from '../../contract/documents/run-files';
-import type { DesignConfig, ScreensConfig } from '../image/manifest-types';
+import type { ColorScheme } from '../../../contract/documents/run-files';
+import type { DesignConfig, ScreensConfig } from '../../image/manifest-types';
 
 export const DEFAULT_DESIGN: DesignConfig = { rules: 'DESIGN.md', approval: 'person', tolerance: 0.1 };
 
