@@ -59,7 +59,7 @@ export const STATES: PageState[] = [
       await expect(page.getByRole('menuitem', { name: /Resume/ })).toBeVisible();
     },
   },
-  { name: 'host-retry', url: '/runs/run-host-retry', ready: (page: Page) => page.getByText('Waits for the host') },
+  { name: 'host-retry', url: '/runs/run-host-retry', ready: (page: Page) => page.getByText('Waits for the code host') },
   {
     name: 'question-for-you',
     url: '/runs/run-question-for-you',
@@ -67,7 +67,7 @@ export const STATES: PageState[] = [
   },
   {
     name: 'stop-needs-resume',
-    url: '/runs/run-stop-needs-resume',
+    url: '/runs/run-stop-needs-resume?tab=status',
     ready: (page: Page) => page.getByRole('button', { name: 'Resume' }).first(),
   },
   { name: 'Subtasks', url: '/runs/run-epic', ready: (page: Page) => page.getByRole('region', { name: 'Tasks' }) },

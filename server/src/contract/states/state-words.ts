@@ -58,7 +58,9 @@ export function resumeEffect(code: unknown): string {
     case 'outside':
       return 'Resume starts the step again now instead of waiting for its next try.';
     case 'planner':
-      return 'Resume takes the run from its planner and starts the step again.';
+      return wait.end === 'person'
+        ? 'Resume takes the run from its planner and starts the step again.'
+        : 'Runs the agent again now on the same input, before its planner answers.';
     case 'place':
       return 'Resume starts the step now without waiting for a free place.';
     case 'run':
@@ -112,6 +114,10 @@ function outsideWord(reason: StateReason, time: (iso: string) => string): WordSh
   const resumesAt = reason.limit?.resumesAt;
   if (reason.code === ERROR_CODES.RUNTIME_LIMIT) {
     return { word: resumesAt ? `Paused until ${time(resumesAt)}` : 'Paused', tone: 'working', icon: 'paused' };
+  }
+  if (reason.code === ERROR_CODES.HOST_UNAVAILABLE) {
+    // The next try is said in the sentence of the wait card, so the word names what the run waits for.
+    return { word: 'Waiting for the host', tone: 'working', icon: 'working' };
   }
   const at = reason.retryAt;
   return { word: at ? `Retrying at ${time(at)}` : 'Retrying', tone: 'working', icon: 'retrying' };

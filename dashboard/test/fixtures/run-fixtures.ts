@@ -4,7 +4,6 @@ import { requirementsView } from '@contract/documents/requirements-view';
 import type { RunBriefView } from '@contract/views/run-brief';
 import type { RunFilesView } from '@contract/documents/run-files';
 import { actionsFor } from '@contract/commands/run-actions';
-import { stoppedWords } from '@contract/states/state-words';
 import { PHASE_STEPS, PHASES, STEPS } from '@contract/steps/steps';
 import { flowView, runFilesView } from './fixtures';
 import { mergedRun, workingRun } from './overview-fixtures';
@@ -72,10 +71,12 @@ const STATE_RUNS: Record<string, StateRun> = {
   'run-stop-needs-resume': {
     title: 'Record the legacy API: authentication, sessions and tokens',
     step: 'pipeline',
-    code: 'STOPPED',
+    code: 'PASSED_ON',
     on: 'person',
-    message: 'Stopped by inshop.',
-    sentence: stoppedWords('inshop'),
+    message:
+      "The CI runner cannot reach the package registry, so every job fails before its tests start. Check the runner's network settings, then press Resume.",
+    sentence:
+      'The planner passed this run on to you. Its reason is below; once the cause is fixed, Resume tries the step again.',
   },
 };
 
@@ -85,7 +86,7 @@ export const STATE_RUN_KEYS = Object.keys(STATE_RUNS);
 /** The run of a state: the same flow with the step it waits at current and its reason stored. */
 function stateRunFlow(key: string, run: StateRun): FlowView {
   const flow = runFlow(RUN_KEY);
-  const state = run.code === 'STOPPED' ? 'stopped' : 'waiting';
+  const state = 'waiting';
   const stateReason = {
     code: run.code,
     message: run.message,

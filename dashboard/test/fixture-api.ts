@@ -7,6 +7,8 @@ import type { BacklogFiguresView } from '@contract/backlog/figures';
 import type { BacklogChatView } from '@contract/backlog/chat';
 import type { RepositoryMainView } from '@contract/views/repository-main';
 import type { ReadinessView } from '@contract/views/readiness';
+import type * as RunFixtures from './fixtures/run-fixtures';
+import type * as RunSteps from './fixtures/run-steps';
 
 const DEFAULT_PORT = 3922;
 const LOCALHOST = '127.0.0.1';
@@ -281,10 +283,21 @@ async function runAnswer(pathname: string, search: URLSearchParams): Promise<Ans
     const document = run.runDocument(decodeURIComponent(stored[1]));
     return document === undefined ? undefined : ok(document);
   }
+  return stepAnswer(key, pathname, run, steps);
+}
+
+/** The answer of a step route of a run: its view, its log or its transcript. */
+function stepAnswer(
+  key: string,
+  pathname: string,
+  run: typeof RunFixtures,
+  steps: typeof RunSteps,
+): Answer | undefined {
   const step = new RegExp(`^/runs/${key}/steps/([^/]+)(/log|/transcript)?$`).exec(pathname);
   if (step === null) return undefined;
   const name = decodeURIComponent(step[1]);
-  const view = steps.runStep(name);
+  const holds = run.STATE_RUN_KEYS.includes(key) && run.runFlow(key).currentStep === name;
+  const view = holds ? steps.waitingStep(name) : steps.runStep(name);
   if (view === undefined) return undefined;
   if (step[2] === '/transcript') return ok({ events: [], before: null });
   return ok(step[2] === undefined ? view : steps.runLog(name));

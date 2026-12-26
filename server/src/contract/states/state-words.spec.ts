@@ -12,7 +12,13 @@ describe('resumeEffect', () => {
   it('gives a sentence for every wait that a person is not the only one to end', () => {
     const codes = Object.keys(WAITS).filter((code) => !movesOnlyByPerson(code));
     expect(codes.length).toBeGreaterThan(0);
-    for (const code of codes) expect(resumeEffect(code)).toMatch(/^Resume .+\.$/);
+    for (const code of codes) expect(resumeEffect(code)).toMatch(/^[A-Z].+\.$/);
+  });
+
+  it('says a run that asks its planner starts again before the planner answers', () => {
+    expect(resumeEffect('ASKS_PLANNER')).toBe(
+      'Runs the agent again now on the same input, before its planner answers.',
+    );
   });
 
   it('says a held wait is taken from its planner', () => {

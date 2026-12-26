@@ -82,7 +82,7 @@ export function StepActions({
       ) : null}
       {replay ? (
         <Tooltip describeChild title="Starts this step again from the beginning">
-          <Button size="small" variant={both ? 'outlined' : 'contained'} onClick={onReplay}>
+          <Button size="small" variant={both || runStatus === 'waiting' ? 'outlined' : 'contained'} onClick={onReplay}>
             {label === 'failed' ? 'Retry' : 'Run again'}
           </Button>
         </Tooltip>
@@ -106,6 +106,7 @@ export function StepActions({
           </IconButton>
           <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}>
             <MenuItem
+              selected
               title={resumeTip}
               sx={{ minHeight: { xs: 40, md: 'auto' }, display: 'block', whiteSpace: 'normal', maxWidth: 360 }}
               onClick={() => {
