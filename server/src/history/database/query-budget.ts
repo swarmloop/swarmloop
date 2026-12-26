@@ -80,7 +80,7 @@ export const OWN_BUDGETS: readonly {
     kind: 'pass',
     name: 'backlog pass',
     reason:
-      'The pass reads each kind of fact once, and with every case active that is more kinds than 15. A checks report look reads the delivery lists, the baseline, the open tuning task and the finished runs, and a report also reads the last report, the last tuning merge and six kinds of rows, which is more than 2 per change.',
+      'The pass reads each kind of fact once, and with every case active that is more kinds than 15. A checks report look reads the delivery lists, the baseline, the open tuning task and the finished runs, and a report also reads the last report, the last tuning merge, six kinds of rows of the runs of the report and the flaky tests recorded since the last tuning start, which is more than 2 per change.',
     limit: (report) =>
       BACKLOG_PASS_BUDGET +
       PASS_PER_CHANGE * report.changed.length +

@@ -101,6 +101,7 @@ export class ChecksStep extends BaseStep<typeof INPUTS> {
           result.flaky.map(async ({ repo, ...pass }) => ({
             ...pass,
             project: repo,
+            repository: repo,
             ref: await this.names.branch(opened.run, repo),
             seed: '',
           })),

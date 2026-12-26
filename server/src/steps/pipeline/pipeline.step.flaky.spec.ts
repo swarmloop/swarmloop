@@ -12,7 +12,19 @@ import { BacklogRepository } from '../../history/backlog/backlog.repository';
 import { seedBacklogTask } from '../shared/questions/question-holds.spec-helpers';
 import { PipelineService } from '../../pipeline/pipeline.service';
 import { renderMergeRequest } from '../merge-request/record';
-import { boot, commitAll, fakeWait, gitRepo, job, one, seed, shot, stampSettled } from './pipeline.step.spec-helpers';
+import type { PipelineCheck } from '../../integrations/code-host/code-host';
+import {
+  boot,
+  commitAll,
+  fakeWait,
+  gitRepo,
+  job,
+  one,
+  seed,
+  shot,
+  stampSettled,
+  workflowCheck,
+} from './pipeline.step.spec-helpers';
 import { FlakyTestEntity } from '../../history/stats/flaky-test.entity';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
@@ -45,9 +57,23 @@ async function failedOnce(app: App, sha = SHA_A): Promise<void> {
   );
 }
 
+/**
+ * A snapshot in the shape the adapters give: a failed job is in `jobs` and in `checks`, every other job (a passed one
+ * too) only in `checks`, as `[job id, name, status]`.
+ */
+function ciShot(status: string, entries: [number, string, PipelineCheck['status']][]) {
+  const failed = entries.filter(([, , state]) => state === 'failed');
+  const checks = entries.map(([id, name, state]) => workflowCheck({ id, jobId: id, name, status: state }));
+  return shot(
+    status,
+    failed.map(([id, name]) => job(id, name, false)),
+    checks,
+  );
+}
+
 async function bootPassing(root: string, trace = jest.fn()) {
   const updateMergeRequest = jest.fn(() => Promise.resolve());
-  const read = jest.fn(() => Promise.resolve({ snapshot: shot('success', [job(5, 'unit', false, 'success')]) }));
+  const read = jest.fn(() => Promise.resolve({ snapshot: ciShot('success', [[5, 'unit', 'success']]) }));
   const setDraft = jest.fn(() => Promise.resolve());
   const app = await boot(root, read, trace, undefined, undefined, undefined, { updateMergeRequest, setDraft });
   return { app, read, updateMergeRequest };
@@ -60,6 +86,7 @@ function records(app: App): Promise<FlakyTestEntity[]> {
 const earlier = {
   runId: 'PROJ-1',
   project: 'group/demo',
+  repository: 'demo',
   test: 'unit',
   ref: 'feature/other',
   seed: '',
@@ -161,6 +188,7 @@ describe('pipeline step and flaky tests', () => {
       await app.get(PipelineService).step('pipeline', KEY);
       const stored = await records(app);
       expect(stored.map((record) => record.runId)).toEqual(['PROJ-1', KEY]);
+      expect(stored[1]?.repository).toBe('demo');
       expect(await documents.latestBody(KEY, 'flaky')).toBe('flaky: unit');
     } finally {
       await app.close();
@@ -210,8 +238,18 @@ describe('pipeline step and flaky tests', () => {
   });
 
   describe('a failed CI job that runs once more', () => {
-    const matrixFailed = shot('failed', [job(5, 'unit (1)', false), job(6, 'unit (2)', false, 'success')]);
-    const matrixPassed = shot('success', [job(5, 'unit (1)', false, 'success'), job(6, 'unit (2)', false, 'success')]);
+    const matrixFailed = ciShot('failed', [
+      [5, 'unit (1)', 'failed'],
+      [6, 'unit (2)', 'success'],
+    ]);
+    const matrixPassed = ciShot('success', [
+      [5, 'unit (1)', 'success'],
+      [6, 'unit (2)', 'success'],
+    ]);
+    const wholeFailed = ciShot('failed', [
+      [5, 'unit (1)', 'failed'],
+      [6, 'unit (2)', 'failed'],
+    ]);
     const trace = () => jest.fn(() => Promise.resolve({ trace: 'unit.test.ts seed 20260101 failed\n' }));
     /** The failed log of `unit (1)` in pipeline 9: the one a return to implement leaves for the commit. */
     const FAILED_UNIT_1_OF_9 = 'result: fail\nproject: group/demo\npipeline: 9\njob: unit (1)\nstage: test\n';
@@ -227,10 +265,26 @@ describe('pipeline step and flaky tests', () => {
       try {
         await seed(app, KEY, `${one}sha: ${SHA_A}\n`);
         const backlogId = await seedBacklogTask(app, KEY);
+        const cwd = join(root, 'worktrees', KEY, 'demo');
+        await gitRepo(app, cwd, 'https://gitlab.example/group/demo.git');
+        writeFileSync(join(cwd, 'code.ts'), 'export const a = 1;\n');
+        commitAll(cwd, 'base');
+        const run = (await app.get(RunRepository).findRun(KEY))!;
+        await app.get(DocumentRepository).putDocument(run, 'repos', 'demo\n');
+        await stampSettled(app, KEY, ['demo']);
         const result = await app.get(PipelineService).step('pipeline', KEY, { auto: true });
         expect(result.exitCode).toBe(0);
         expect(rerunFailedJobs).toHaveBeenCalledWith('group/demo', 9);
-        expect(await records(app)).toMatchObject([{ runId: KEY, project: 'group/demo', test: 'unit (1)' }]);
+        expect(await records(app)).toMatchObject([
+          {
+            runId: KEY,
+            project: 'group/demo',
+            repository: 'demo',
+            test: 'unit (1)',
+            failedLog: expect.stringContaining('unit (1)'),
+            passedLog: 'unit.test.ts seed 20260101 failed\n',
+          },
+        ]);
         expect(await app.get(DocumentRepository).latestBody(KEY, 'flaky')).toBe('flaky: unit (1)');
         expect(await app.get(BacklogRepository).events(backlogId, 10)).toEqual([]);
       } finally {
@@ -322,9 +376,32 @@ describe('pipeline step and flaky tests', () => {
       }
     });
 
+    it('returns the run to implement at once with the failed log when every job of a matrix failed', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-rerun-whole-'));
+      const read = jest.fn(() => Promise.resolve({ snapshot: wholeFailed }));
+      const rerunFailedJobs = jest.fn(() => Promise.resolve({ attempt: 2 }));
+      const app = await boot(root, read, trace(), undefined, undefined, undefined, { rerunFailedJobs });
+      try {
+        await seed(app, KEY, `${one}sha: ${SHA_A}\n`);
+        const result = await app.get(PipelineService).step('pipeline', KEY, { auto: true });
+        expect(result.exitCode).toBe(0);
+        expect(rerunFailedJobs).not.toHaveBeenCalled();
+        expect(read).toHaveBeenCalledTimes(1);
+        const run = await app.get(RunRepository).findRun(KEY);
+        expect(run?.currentStep).toBe('implement');
+        expect(run?.attemptsPipeline).toBe(1);
+        const log = await app.get(DocumentRepository).latestBody(KEY, 'pipeline_log');
+        expect(log).toContain('job: unit (1)');
+        expect(log).toContain('unit.test.ts seed 20260101 failed');
+        expect(await records(app)).toHaveLength(0);
+      } finally {
+        await app.close();
+      }
+    });
+
     it('starts the failed jobs again for a Resume of a run whose failed job has no passed sibling', async () => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-rerun-resume-'));
-      const failed = shot('failed', [job(5, 'unit', false)]);
+      const failed = ciShot('failed', [[5, 'unit', 'failed']]);
       const read = jest.fn(() => Promise.resolve({ snapshot: failed }));
       const rerunFailedJobs = jest.fn(() => Promise.resolve({ attempt: 2 }));
       const app = await boot(root, read, trace(), undefined, undefined, undefined, { rerunFailedJobs });
@@ -378,7 +455,7 @@ describe('pipeline step and flaky tests', () => {
 
     it('starts the failed jobs again for a Resume even when the latest failed log names them', async () => {
       const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-rerun-again-resume-'));
-      const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(5, 'unit', false)]) }));
+      const read = jest.fn(() => Promise.resolve({ snapshot: ciShot('failed', [[5, 'unit', 'failed']]) }));
       const rerunFailedJobs = jest.fn(() => Promise.resolve({ attempt: 2 }));
       const app = await boot(root, read, trace(), undefined, undefined, undefined, { rerunFailedJobs });
       try {
@@ -397,7 +474,7 @@ describe('pipeline step and flaky tests', () => {
 
   it('returns a red run to the agent when its failed test has records on two other runs and on main', async () => {
     const root = await mkdtemp(join(tmpdir(), 'swarmloop-pipe-flaky-red-'));
-    const read = jest.fn(() => Promise.resolve({ snapshot: shot('failed', [job(5, 'unit', false)]) }));
+    const read = jest.fn(() => Promise.resolve({ snapshot: ciShot('failed', [[5, 'unit', 'failed']]) }));
     const app = await boot(
       root,
       read,

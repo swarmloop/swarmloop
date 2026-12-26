@@ -142,8 +142,8 @@ async function addHistoryRows(app: TestApp, count: number): Promise<void> {
       [HISTORY_RUN, count],
     ],
     [
-      `INSERT INTO flaky_tests (run_id, project, test, ref, failed_log, passed_log, created_at)
-       SELECT $1::text, 'project', 'test-' || n, 'main', 'failed', 'passed', $2::text ${series}`,
+      `INSERT INTO flaky_tests (run_id, project, repository, test, ref, failed_log, passed_log, created_at)
+       SELECT $1::text, 'project', 'repo', 'test-' || n, 'main', 'failed', 'passed', $2::text ${series}`,
       [HISTORY_RUN, AT, count],
     ],
     [
