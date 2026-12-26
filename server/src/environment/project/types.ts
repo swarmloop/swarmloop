@@ -1,6 +1,7 @@
 import type { SandboxMount } from '../../core/files/sandbox-mount';
 import type { CheckCommandEntity, RunEntity } from '../../history/entities';
 import type { SampleDraft } from '../../history/visits/visit';
+import type { WorkPeaks } from '../../history/visits/work-peaks';
 import type { RuntimeName } from '../../integrations/agent-runtime/agent-runtime';
 import type { ProjectLaunch } from '../../sandbox/launch/launch';
 import type { EnvironmentConfig, ServicesConfig } from '../image/manifest-types';
@@ -23,6 +24,8 @@ export interface EnvironmentInput {
   runtime: RuntimeName;
   /** Where the samples of the containers started for this input go: the visit of the step that asked. */
   samples?: SampleDraft[];
+  /** Where the samples of those containers are noted under the key of their work, for the kept needs of the visit that asked. */
+  peaks?: WorkPeaks;
   /** The number of the visit of the step that asked, as the run page shows it: where a check's kept files are listed. */
   attempt?: number;
   /** The files the run's plan names: a run that changes the environment's files works without an image that does not build. */

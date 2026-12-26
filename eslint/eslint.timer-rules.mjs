@@ -43,6 +43,7 @@ export const REPEATING_TIMER_ALLOWLIST = {
   'server/src/pipeline/housekeeping/tick-worker.ts': 'measures the main loop',
   'server/src/agent/launch/process.ts': 'takes the agent samples',
   'server/src/environment/project/run-shell.ts': 'takes the check samples',
+  'server/src/environment/services/with-services.ts': 'takes the service container samples',
   'server/src/environment/checks/browser/renderer-samples.ts': 'takes the renderer container samples',
   'server/src/core/output/entered-marks.ts': 'defines markedInterval',
 };
