@@ -66,21 +66,23 @@ export type RowChange = (key: string, apply: (run: RunEntity) => void) => Promis
 /** A change of a run row that tells the backlog what its task was and is, as `BacklogRepository.noting` does. */
 export type TaskNoting = <T>(key: string, change: () => Promise<T>) => Promise<T>;
 
-/** Whether the row is a backlog task's run queued for its turn: a start with no claim yet. A part is not one. */
-export function isUnclaimedStart(run: TaskStateRow & Pick<RunEntity, 'backlogId' | 'parentRunId'>): boolean {
+/** Whether the row is a run queued for its turn: a start with no claim yet, of a backlog task or of a part. */
+export function isUnclaimedStart(run: TaskStateRow): boolean {
   const { state, reason } = storedState(run);
-  return run.backlogId !== null && run.parentRunId === null && state === 'waiting' && reason?.code === REASON.queued;
+  return state === 'waiting' && reason?.code === REASON.queued;
 }
 
 /**
- * Hands an unclaimed backlog start back to its planned wait, which gives its place back. In one change of the row, and
- * only while the row is still an unclaimed start (`isUnclaimedStart`), it writes the planned wait; otherwise it writes
- * nothing. True when the row is planned after the change.
+ * Hands an unclaimed start back to the wait its run had before it was queued, which gives its place back: the planned
+ * wait of a backlog task, no reason for a part, which the stall watch starts again. In one change of the row, and only
+ * while the row is still an unclaimed start (`isUnclaimedStart`), it writes that wait; otherwise it writes nothing.
+ * True when the row is a planned task after the change.
  */
 export async function handBackStart(change: RowChange, noting: TaskNoting, key: string): Promise<boolean> {
   const row = await noting(key, () =>
     change(key, (run) => {
-      if (isUnclaimedStart(run)) writeRunState(run, { status: 'waiting', reason: plannedReason('') });
+      if (!isUnclaimedStart(run)) return;
+      writeRunState(run, { status: 'waiting', ...(run.parentRunId === null ? { reason: plannedReason('') } : {}) });
     }),
   );
   return isPlannedRun(row);

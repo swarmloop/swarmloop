@@ -1,3 +1,4 @@
+import { ERROR_CODES } from '../../../contract/reasons/error-codes';
 import { REASON } from '../../../contract/states/run-state';
 import { backgroundWork } from '../../../core/runtime/background-work';
 import { backlogTurn } from '../../places/place-line';
@@ -106,6 +107,12 @@ describe('BacklogScheduler places', () => {
     withBacklogHarness(async (h) => {
       const { id, milestoneId } = await activeBacklog(h);
       const turn = backlogTurn(id);
+      await h.seedDoneRun('epic-1', []);
+      await h.moveRun('epic-1', {
+        status: 'waiting',
+        currentStep: 'implement',
+        reason: { code: ERROR_CODES.SUBTASK_WAITING, message: 'subtasks' },
+      });
       const parts = ['p1', 'p2', 'p3', 'p4', 'p5'].map((part, order) => ({
         id: part,
         position: 0,

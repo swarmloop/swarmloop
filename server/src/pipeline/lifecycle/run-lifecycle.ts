@@ -127,8 +127,8 @@ export class RunLifecycle implements OnApplicationBootstrap {
   }
 
   /**
-   * A start that ends without its claim gives its place back, and the backlog's pass is woken at once when the start
-   * did not fail (`wake`); a failed start is tried again on the next tick, with its reason. The row is read first
+   * A start that ends without its claim gives its place back, and the backlog's pass, or the epic of a part, is woken at
+   * once when the start did not fail (`wake`); a failed start is tried again on the next tick, with its reason. The row is read first
    * (`seen` when the caller has it), so a run that claimed long ago costs one read and nothing else. A failed write
    * is logged, never a drive failure.
    */
@@ -142,9 +142,11 @@ export class RunLifecycle implements OnApplicationBootstrap {
         key,
       );
       if (handed && wake) this.keeper.backlogWake();
+      if (wake && run.parentRunId !== null)
+        await this.reconciler.wakeEpicOf(run, `unclaimed-${key}-${this.clock.iso()}`);
     } catch (error) {
       this.logger.error(
-        `${key} could not go back to its planned wait: ${error instanceof Error ? error.message : String(error)}`,
+        `${key} could not go back to its wait: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }

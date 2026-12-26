@@ -33,9 +33,16 @@ describe('handBackStart', () => {
     expect(storedState(run).reason?.message).toBe('');
   });
 
+  it('puts a queued part back in the wait it had before its start, with no reason', async () => {
+    const run = row('waiting', REASON.queued, { backlogId: null, parentRunId: 9 });
+    const { change, noting } = doors(run);
+
+    expect(await handBackStart(change, noting, run.key)).toBe(false);
+
+    expect(storedState(run)).toMatchObject({ state: 'waiting', reason: null });
+  });
+
   it.each([
-    ['a queued part', row('waiting', REASON.queued, { parentRunId: 9 })],
-    ['a queued run outside a backlog', row('waiting', REASON.queued, { backlogId: null })],
     ['a planned run', row('waiting', REASON.notStarted)],
     ['a working run', row('running', REASON.queued)],
   ])('leaves %s exactly as it was', async (_name, run) => {
@@ -49,10 +56,9 @@ describe('handBackStart', () => {
 });
 
 describe('isUnclaimedStart', () => {
-  it('is true only for a queued row of a backlog task, never for a part, a loose run, a planned or a working row', () => {
+  it('is true only for a queued row, of a backlog task or of a part, never for a planned or a working row', () => {
     expect(isUnclaimedStart(row('waiting', REASON.queued))).toBe(true);
-    expect(isUnclaimedStart(row('waiting', REASON.queued, { parentRunId: 9 }))).toBe(false);
-    expect(isUnclaimedStart(row('waiting', REASON.queued, { backlogId: null }))).toBe(false);
+    expect(isUnclaimedStart(row('waiting', REASON.queued, { parentRunId: 9 }))).toBe(true);
     expect(isUnclaimedStart(row('waiting', REASON.notStarted))).toBe(false);
     expect(isUnclaimedStart(row('running', REASON.queued))).toBe(false);
   });

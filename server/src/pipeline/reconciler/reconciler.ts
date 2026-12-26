@@ -69,7 +69,7 @@ export class Reconciler implements OnModuleDestroy {
     private readonly commands: CommandService,
     private readonly settler: RunSettler,
     cooldowns: RuntimeCooldownRepository,
-    subtasks: SubtaskPort,
+    private readonly subtasks: SubtaskPort,
     private readonly mergeWatch: MergeWatch,
     disk: DiskGuard,
     private readonly commandLog: CommandRepository,
@@ -116,25 +116,32 @@ export class Reconciler implements OnModuleDestroy {
     );
   }
 
-  /**
-   * The startup pass over the runs. `claimed` says which runs a step of this process holds. The commands a stopped
-   * process left are settled before the starts nothing owns are handed back.
-   */
+  /** The startup pass over the runs. `claimed` says which runs a step of this process holds. */
   async start(claimed: (key: string) => boolean): Promise<void> {
     this.claimed = claimed;
-    await this.exclusive(async () => {
-      await this.reconcileRunsNow();
-      await this.reconcileCommands();
-      await this.handBackUnclaimedStarts();
-    });
+    await this.exclusive(() => this.reconcileRunsNow());
   }
 
   /**
-   * Each backlog start still queued with no start command accepted or executing goes back to its planned wait, unless
-   * a drive of this process holds it: a queued run has no owner instance, so `ownedHere` does not apply. A start the
-   * restart lost did not fail, so the backlog's pass is woken at once to offer the tasks again.
+   * Each start still queued, of a backlog task or of a part, with no start command accepted or executing goes back to
+   * the wait it had, unless a drive of this process holds it: a queued run has no owner instance, so `ownedHere` does
+   * not apply. It runs after `reconcileCommands` at startup, which settles the commands a stopped process left. A start
+   * the restart lost did not fail, so the backlog's pass is woken at once to offer the tasks again.
    */
-  private async handBackUnclaimedStarts(): Promise<void> {
+  handBackUnclaimedStarts(): Promise<void> {
+    return this.exclusive(() => this.handBackQueued());
+  }
+
+  /**
+   * Wakes the epic of a part that went back to its not-started wait, so its next pass sends the part again. The event
+   * names the start that ended. An epic that is not between passes finds the part at its next pass.
+   */
+  async wakeEpicOf(part: RunEntity, event: string): Promise<void> {
+    const parent = part.parentRunId === null ? null : await this.runs.findById(part.parentRunId);
+    if (parent && this.subtasks.passDue(parent)) await this.subtasks.resumeParent(parent, event);
+  }
+
+  private async handBackQueued(): Promise<void> {
     let handed = false;
     for (const key of await this.runs.unclaimedStarts()) {
       if (this.claimed(key)) continue;
@@ -239,8 +246,8 @@ export class Reconciler implements OnModuleDestroy {
     return this.resumes.resumeStalled();
   }
 
-  resumeSubtaskParents(): Promise<void> {
-    return this.resumes.resumeSubtaskParents();
+  resumeSubtaskParents(atStart = false): Promise<void> {
+    return this.resumes.resumeSubtaskParents(atStart);
   }
 
   /** The done runs are looked at through the code host every `MERGE_WATCH_MIN` minutes, not on every tick. */

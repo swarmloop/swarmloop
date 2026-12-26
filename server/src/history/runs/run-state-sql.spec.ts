@@ -123,29 +123,28 @@ describe('RunRepository.unclaimedStarts', () => {
     if (state === 'succeeded') await commands.finish(command.id, 'succeeded', null);
   }
 
-  it('lists a queued backlog run with no start command, and one whose start command succeeded', async () => {
+  it('lists a queued run with no start command, a queued part, and one whose start command succeeded', async () => {
     const db = await repositoryDatabase();
     try {
+      const epic = await made(db, 'epic');
       await made(db, 'no-command', queued);
+      await made(db, 'part', { ...queued, parentRunId: epic.id });
       await made(db, 'succeeded', queued);
       await started(db, 'succeeded', 'succeeded');
 
-      expect((await db.app.get(RunRepository).unclaimedStarts()).sort()).toEqual(['no-command', 'succeeded']);
+      expect((await db.app.get(RunRepository).unclaimedStarts()).sort()).toEqual(['no-command', 'part', 'succeeded']);
     } finally {
       await db.close();
     }
   });
 
-  it('lists none of: a queued run with an accepted or an executing start, a part, a run outside a backlog, a planned run', async () => {
+  it('lists none of: a queued run with an accepted or an executing start, a planned run', async () => {
     const db = await repositoryDatabase();
     try {
-      const epic = await made(db, 'epic');
       await made(db, 'accepted', queued);
       await started(db, 'accepted', 'accepted');
       await made(db, 'executing', queued);
       await started(db, 'executing', 'executing');
-      await made(db, 'part', { ...queued, parentRunId: epic.id });
-      await made(db, 'no-backlog', waitingOn(REASON.queued));
       await made(db, 'planned', { ...waitingOn(REASON.notStarted), backlogId: 1 });
 
       expect(await db.app.get(RunRepository).unclaimedStarts()).toEqual([]);

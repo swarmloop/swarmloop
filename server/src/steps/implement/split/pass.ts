@@ -21,7 +21,7 @@ import type { OwnEdits, SubtaskOps } from '../../shared/subtasks/subtask-ops';
 import { refusedRoute } from '../../shared/agent-start/start-refused';
 import { withoutSkipped } from '../../shared/subtasks/subtask-question-line';
 import { skippedByEpic } from '../../shared/subtasks/subtask-skip-reason';
-import { mergedOf, moveNote, neverStarted, taskStatusOf } from '../../shared/subtasks/subtask-status';
+import { mergedOf, moveNote, neverLaunched, neverStarted, taskStatusOf } from '../../shared/subtasks/subtask-status';
 import type { StepContext } from '../../step-core';
 import type { StepResult } from '../../contract/step-contract';
 import { ARTIFACTS } from '../../contract/artifacts';
@@ -257,9 +257,10 @@ export class SplitPass {
     return { tasks: refreshed, unmoved: taken ? await this.deps.subtasks.fastForward(parent) : null };
   }
 
-  private async follow(parent: RunEntity, task: Subtask): Promise<Subtask> {
-    const child = await this.deps.subtasks.open(parent, task);
-    await this.launchUnstarted(parent, task, child);
+  private async follow(parent: RunEntity, seen: Subtask): Promise<Subtask> {
+    const child = await this.deps.subtasks.open(parent, seen);
+    // A part whose run never started is a new start: it waits for a place like a ready part.
+    const task: Subtask = (await this.unlaunched(seen, child)) ? { ...seen, status: 'waiting' } : seen;
     const { state, reason } = storedState(child);
     if (state === 'stopped') {
       // A Stop of the parent stopped this run. Resume goes on where it stopped.
@@ -283,15 +284,13 @@ export class SplitPass {
   }
 
   /**
-   * A task marked running whose run never started, as when a replay removed its run and `open` made a new one, has
-   * that run started now: the task is running, so `start` would never take it. A part that is held is sent by its own pass.
+   * A task marked running whose run never started and has no start on its way, as when a replay removed its run and
+   * `open` made a new one, or when its start ended before its first claim. A part that is held is sent by its own pass.
    */
-  private async launchUnstarted(parent: RunEntity, task: Subtask, child: RunEntity): Promise<void> {
-    if (task.status !== 'running') return;
+  private async unlaunched(task: Subtask, child: RunEntity): Promise<boolean> {
+    if (task.status !== 'running' || !neverStarted(child, false)) return false;
     const visited = (await this.deps.visits.latestVisits([child.id])).has(child.id);
-    if (neverStarted(child, visited) && !(await this.deps.subtasks.held(child))) {
-      await this.deps.subtasks.launch(parent, task);
-    }
+    return neverLaunched(child, visited) && !(await this.deps.subtasks.held(child));
   }
 
   /**

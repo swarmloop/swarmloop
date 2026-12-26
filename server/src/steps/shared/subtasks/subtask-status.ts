@@ -2,6 +2,7 @@ import { storedState, readOutcome } from '../../../history/run-state';
 import type { RunEntity } from '../../../history/entities';
 import { blockedOnPerson } from '../../../contract/states/waits';
 import { settled, type Subtask, type SubtaskStatus } from '../../../contract/steps/subtask';
+import { REASON } from '../../../contract/reasons/reason-words';
 import type { TaskMove } from './subtask-ops';
 
 /**
@@ -26,6 +27,11 @@ function waitsAtRequirements(child: RunEntity): boolean {
 /** True when the run has never started: it waits at requirements and has no attempt, which a started run leaves as a visit. */
 export function neverStarted(child: RunEntity, visited: boolean): boolean {
   return waitsAtRequirements(child) && !visited;
+}
+
+/** True when the run never started and no start of it is on its way: a run queued for its turn is a start on its way. */
+export function neverLaunched(child: RunEntity, visited: boolean): boolean {
+  return neverStarted(child, visited) && storedState(child).reason?.code !== REASON.queued;
 }
 
 /** The merge commit per repository that the merge outcome of a run records; a merge without a sha gives ''. */

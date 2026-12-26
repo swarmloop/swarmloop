@@ -9,6 +9,7 @@ import { RunRepository } from '../../history/runs/run.repository';
 import type { Subtask } from '../../contract/steps/subtask';
 import { EpicPlacePort } from './epic-places';
 import { PlaceKeeper, type KeptPlaces } from './place-keeper';
+import { dueEpic, epicWorks } from './place-epics.spec-helpers';
 import { epicSource, type PlaceEntry, type PlaceOffer } from './place-line';
 
 type Db = Awaited<ReturnType<typeof repositoryDatabase>>;
@@ -54,6 +55,8 @@ describe('PlaceKeeper', () => {
   it('keeps no more places than are free for two epics and a backlog that take together', async () => {
     await withKeeper(4, async (keeper, db) => {
       await holding(db, 'busy');
+      await dueEpic(db, 'e1');
+      await dueEpic(db, 'e2');
 
       const grants = await Promise.all([
         keeper.take([offer('epic:e1', 'backlog:1', 3)]),
@@ -68,7 +71,9 @@ describe('PlaceKeeper', () => {
   });
 
   it('gives a kept place to no other source until it is released', async () => {
-    await withKeeper(1, async (keeper, _db, kept) => {
+    await withKeeper(1, async (keeper, db, kept) => {
+      await dueEpic(db, 'a');
+      await dueEpic(db, 'b');
       expect((await keeper.take([offer('epic:a', 'backlog:1', 1)])).get('epic:a')?.places).toBe(1);
       expect((await keeper.take([offer('epic:b', 'backlog:2', 1)])).get('epic:b')?.places).toBe(0);
 
@@ -81,6 +86,52 @@ describe('PlaceKeeper', () => {
       expect(kept.map((one) => one.sources)).toEqual([['epic:b']]);
       expect(keeper.available('epic:b')).toBe(1);
       expect(keeper.available('epic:a')).toBe(0);
+    });
+  });
+
+  it('grants the place kept for a source to that source when it takes, while work waits in another turn', async () => {
+    await withKeeper(1, async (keeper, db, kept) => {
+      await holding(db, 'busy');
+      await dueEpic(db, 'a');
+      await dueEpic(db, 'b');
+      await keeper.take([offer('epic:a', 'backlog:1', 1)]);
+      await keeper.take([offer('epic:b', 'backlog:2', 1)]);
+
+      await toCi(db, 'busy');
+      await keeper.handOut(new Set(['busy']));
+      expect(kept.map((one) => one.sources)).toEqual([['epic:a']]);
+
+      expect((await keeper.take([offer('epic:a', 'backlog:1', 1)])).get('epic:a')).toEqual({ places: 1, held: 1 });
+      expect(keeper.available('epic:b')).toBe(0);
+      expect(kept).toHaveLength(1);
+    });
+  });
+
+  it('hands over only the free places beyond those kept for a source that takes again', async () => {
+    await withKeeper(4, async (keeper, db) => {
+      await holding(db, 'busy');
+      expect((await keeper.take([offer('backlog:1', 'backlog:1', 1)])).get('backlog:1')?.places).toBe(1);
+
+      const again = (await keeper.take([offer('backlog:1', 'backlog:1', 5)])).get('backlog:1');
+
+      expect(again).toEqual({ places: 3, held: 4 });
+    });
+  });
+
+  it('keeps no place for an epic whose pass is not due, and gives it to the next in line', async () => {
+    await withKeeper(1, async (keeper, db, kept) => {
+      await holding(db, 'busy');
+      await dueEpic(db, 'asleep');
+      await dueEpic(db, 'awake');
+      await keeper.take([offer('epic:asleep', 'backlog:1', 1)]);
+      await keeper.take([offer('epic:awake', 'backlog:2', 1)]);
+      await epicWorks(db, 'asleep');
+
+      await toCi(db, 'busy');
+      await keeper.handOut(new Set(['busy']));
+
+      expect(kept.map((one) => one.sources)).toEqual([['epic:awake']]);
+      expect(keeper.standing('epic:asleep')).toBe(true);
     });
   });
 
@@ -129,6 +180,7 @@ describe('PlaceKeeper', () => {
   it('keeps the entries it could not serve in the line for the hand-out of the next event', async () => {
     await withKeeper(1, async (keeper, db, kept) => {
       await holding(db, 'busy');
+      await dueEpic(db, 'a');
       expect((await keeper.take([offer('epic:a', 'backlog:1', 1)])).get('epic:a')?.places).toBe(0);
 
       await toCi(db, 'busy');
@@ -222,6 +274,7 @@ describe('PlaceKeeper', () => {
   it('counts a kept place only while it fits the limit, as a source that started its run has not released it yet', async () => {
     await withKeeper(2, async (keeper, db) => {
       await holding(db, 'busy');
+      await dueEpic(db, 'a');
       expect((await keeper.take([offer('epic:a', 'backlog:1', 1)])).get('epic:a')).toEqual({ places: 1, held: 2 });
 
       await holding(db, 'started');
@@ -249,6 +302,7 @@ describe('EpicPlacePort', () => {
     await withKeeper(1, async (keeper, db, kept) => {
       const port = new EpicPlacePort(keeper);
       await holding(db, 'busy');
+      await dueEpic(db, 'alone');
       await keeper.take([offer('backlog:1', 'backlog:1', 2)]);
       expect((await port.take(epic('alone', null, null), parts(2))).places).toBe(0);
 
@@ -265,6 +319,7 @@ describe('EpicPlacePort', () => {
     await withKeeper(1, async (keeper, db, kept) => {
       const port = new EpicPlacePort(keeper);
       await holding(db, 'busy');
+      await dueEpic(db, 'now');
       await keeper.take([offer('backlog:1', 'backlog:1', 1, 1)]);
       await port.take(epic('now', 1, 5, true), parts(1));
 

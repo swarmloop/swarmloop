@@ -6,7 +6,7 @@ import { readyTasks, runWaitNote, settled, withStatuses, type Subtask } from '..
 import type { StepName } from '../../contract/steps/steps';
 import { EpicPlaces } from '../shared/epics/epic-places';
 import { SubtaskOps } from '../shared/subtasks/subtask-ops';
-import { moveNote, taskStatusOf } from '../shared/subtasks/subtask-status';
+import { moveNote, neverLaunched, taskStatusOf } from '../shared/subtasks/subtask-status';
 import { PlanConversation } from '../shared/planning/plan-conversation';
 import { MergeMarks } from '../shared/publishing/merge-marks';
 import { MergeLook } from './conflicts/merge-look';
@@ -119,10 +119,7 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
       const child = await this.subtasks.find(parent, task.id);
       if (!child) return false;
       children.push(child);
-      if ((await this.changed(task, child)) || task.status === 'green' || (await this.subtasks.asking(child)))
-        return false;
-      // A start the door refused as held waits for a pass to send it again.
-      if (await this.subtasks.held(child)) return false;
+      if (await this.needsPass(task, child)) return false;
     }
     if (earliestRetry(children) !== (storedState(parent).reason?.retryAt ?? null)) return false;
     return this.nothingToStart(parent, tasks);
@@ -140,6 +137,22 @@ export class SplitImplementStep extends BaseStep<typeof INPUTS> {
       return true;
     }
     return available === 0 && this.places.standing(parent);
+  }
+
+  /** True when the task's run has a change, an ask, a green end, a held start or a send that only a pass takes up. */
+  private async needsPass(task: Subtask, child: RunEntity): Promise<boolean> {
+    if ((await this.changed(task, child)) || task.status === 'green' || (await this.subtasks.asking(child)))
+      return true;
+    // A start the door refused as held waits for a pass to send it again.
+    if (await this.subtasks.held(child)) return true;
+    // A part handed back before its first claim waits for a pass to send it again.
+    return task.status === 'running' && (await this.handedBack(child));
+  }
+
+  /** True when the part's run has never started and no start of it is on its way. */
+  private async handedBack(child: RunEntity): Promise<boolean> {
+    if (!neverLaunched(child, false)) return false;
+    return neverLaunched(child, (await this.visits.latestVisits([child.id])).has(child.id));
   }
 
   /** A task whose run stopped, whose status moved, whose move changed its note, or whose running run waits with another text than the task carries. */

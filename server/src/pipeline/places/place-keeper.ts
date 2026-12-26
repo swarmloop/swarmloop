@@ -4,8 +4,9 @@ import { AppConfig } from '../../config/env/env';
 import { backgroundWork } from '../../core/runtime/background-work';
 import { SERVER_INSTANCE } from '../../core/runtime/server-instance';
 import { RunRepository } from '../../history/runs/run.repository';
+import { betweenPasses } from '../../steps/shared/epics/epic-between-passes';
 import type { PlaceGrant } from '../../steps/shared/epics/epic-places';
-import { epicSource, handOverTurns, type LineEntry, type PlaceEntry, type PlaceOffer } from './place-line';
+import { epicKeyOf, handOverTurns, orderEntries, type LineEntry, type PlaceEntry, type PlaceOffer } from './place-line';
 
 /** The states in which an epic wants no place any more. */
 const ENDED_STATES: readonly (string | null)[] = ['stopped', 'failed', 'done'];
@@ -49,19 +50,26 @@ export class PlaceKeeper implements OnModuleDestroy {
   }
 
   /**
-   * Puts the offers in the line in place of what their sources offered before, takes back the places kept for them,
-   * and hands out. Returns what each offered source holds now: its kept places and the places held on the server.
+   * Puts the offers in the line in place of what their sources offered before, and hands out. The places already kept
+   * for an offering source stay kept for it, for the first of its entries, and the hand-out gives only the free places
+   * beyond them. Returns what each offered source holds now: its kept places and the places held on the server.
    */
   take(offers: PlaceOffer[]): Promise<Map<string, PlaceGrant>> {
     return this.work.queue(async () => {
-      for (const offer of offers) {
-        this.kept.delete(offer.source);
-        if (offer.entries.length === 0) this.line.delete(offer.source);
-        else this.line.set(offer.source, { turn: offer.turn, entries: offer.entries });
-      }
+      for (const offer of offers) this.offered(offer);
       await this.serve(new Set(), new Set(offers.map((offer) => offer.source)));
       return new Map(offers.map((offer) => [offer.source, this.grantOf(offer.source)]));
     });
+  }
+
+  /** Stands the offer's entries in the line, less the first ones that the places kept for its source are for. */
+  private offered({ source, turn, entries }: PlaceOffer): void {
+    const ordered = orderEntries(entries);
+    const kept = Math.min(this.kept.get(source) ?? 0, ordered.length);
+    if (kept === 0) this.kept.delete(source);
+    else this.kept.set(source, kept);
+    if (ordered.length === kept) this.line.delete(source);
+    else this.line.set(source, { turn, entries: ordered.slice(kept) });
   }
 
   /** Gives back places kept for `source`, after it started its runs or when it does not use them. */
@@ -128,13 +136,14 @@ export class PlaceKeeper implements OnModuleDestroy {
   /**
    * One hand-out. A line that is empty with nothing kept and no run change sends no query and writes nothing. The hand-out
    * of a run change reads the count of held places even with an empty line, so that `held()` follows the runs that started and ended.
+   * An epic whose pass is not due is skipped: no place is kept for a pass that a wake would not start.
    */
   private async serve(changed: ReadonlySet<string>, callers: ReadonlySet<string>): Promise<void> {
-    await this.dropEnded(changed);
+    const asleep = await this.settleEpics(callers);
     if (this.line.size === 0 && this.kept.size === 0 && changed.size === 0) return;
     const held = await this.runs.heldPlaces();
     const free = Math.max(0, this.config.env.RUNS_PARALLEL - held - this.keptTotal());
-    const { chosen, last } = handOverTurns(this.turns(), this.lastServed, free);
+    const { chosen, last } = handOverTurns(this.turns(asleep), this.lastServed, free);
     let given = 0;
     for (const [source, entries] of chosen) {
       this.keep(source, entries);
@@ -149,10 +158,11 @@ export class PlaceKeeper implements OnModuleDestroy {
     for (const listener of this.listeners) listener({ handOutId: `${SERVER_INSTANCE}-${this.handOuts}`, sources });
   }
 
-  /** The line grouped by turn. */
-  private turns(): Map<string, LineEntry[]> {
+  /** The line grouped by turn, without the sources in `asleep`. */
+  private turns(asleep: ReadonlySet<string>): Map<string, LineEntry[]> {
     const turns = new Map<string, LineEntry[]>();
     for (const [source, { turn, entries }] of this.line) {
+      if (asleep.has(source)) continue;
       turns.set(turn, [...(turns.get(turn) ?? []), ...entries.map((entry) => ({ source, entry }))]);
     }
     return turns;
@@ -168,15 +178,27 @@ export class PlaceKeeper implements OnModuleDestroy {
     if (standing.entries.length === 0) this.line.delete(source);
   }
 
-  /** Drops the entries and kept places of an epic whose change shows it stopped, failed or done. */
-  private async dropEnded(changed: ReadonlySet<string>): Promise<void> {
-    const sources = new Set([...this.line.keys(), ...this.kept.keys()]);
-    const keys = [...changed].filter((key) => sources.has(epicSource(key)));
-    if (keys.length === 0) return;
-    for (const run of await this.runs.listByKeys(keys)) {
-      if (!ENDED_STATES.includes(run.state)) continue;
-      this.line.delete(epicSource(run.key));
-      this.kept.delete(epicSource(run.key));
+  /**
+   * Reads, in one query, the epics that stand in the line or hold kept places and are not callers. Drops the entries and
+   * kept places of an epic that is gone, stopped, failed or done. Returns the sources of the epics whose pass is not
+   * due (it runs, or waits on a person): a wake would not start their pass, so they are given no place.
+   */
+  private async settleEpics(callers: ReadonlySet<string>): Promise<Set<string>> {
+    const sources = [...new Set([...this.line.keys(), ...this.kept.keys()])].filter(
+      (source) => epicKeyOf(source) !== null && !callers.has(source),
+    );
+    const asleep = new Set<string>();
+    if (sources.length === 0) return asleep;
+    const rows = new Map(
+      (await this.runs.listByKeys(sources.map((source) => epicKeyOf(source) ?? ''))).map((run) => [run.key, run]),
+    );
+    for (const source of sources) {
+      const run = rows.get(epicKeyOf(source) ?? '');
+      if (!run || ENDED_STATES.includes(run.state)) {
+        this.line.delete(source);
+        this.kept.delete(source);
+      } else if (!betweenPasses(run)) asleep.add(source);
     }
+    return asleep;
   }
 }
