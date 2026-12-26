@@ -7,7 +7,11 @@ export function latest(documents: Pick<DocumentEntity, 'kind' | 'body'>[], kind:
   return found?.body ?? null;
 }
 
-/** The newest document of each of `kinds` for each of the runs, oldest first, in one statement whatever the number of runs. */
+/**
+ * The newest document of each of `kinds` for each of the runs, oldest first, in one statement whatever the number of runs.
+ * Each pair of a run and a kind is one seek of the newest row of IDX_documents_run_kind_id, so the rows it visits are at most
+ * one for each pair, whatever else the runs hold and whichever plan PostgreSQL would pick for a read of all their documents.
+ */
 export async function latestDocumentsOf(
   documents: Repository<DocumentEntity>,
   runIds: readonly number[],
@@ -19,8 +23,15 @@ export async function latestDocumentsOf(
   return documents
     .createQueryBuilder('document')
     .where(
-      `document.id IN (SELECT MAX(document.id) FROM documents document
-         WHERE document.run_id IN (:...runIds) AND document.kind IN (:...kinds) GROUP BY document.run_id, document.kind)`,
+      `document.id IN (
+         SELECT newest.id
+         FROM unnest(ARRAY[:...runIds]::integer[]) AS asked_run(id)
+         CROSS JOIN unnest(ARRAY[:...kinds]::text[]) AS asked_kind(name)
+         CROSS JOIN LATERAL (
+           SELECT latest.id FROM documents latest
+           WHERE latest.run_id = asked_run.id AND latest.kind = asked_kind.name
+           ORDER BY latest.id DESC LIMIT 1
+         ) newest)`,
       { runIds: [...runIds], kinds: [...kinds] },
     )
     .orderBy('document.id', 'ASC')

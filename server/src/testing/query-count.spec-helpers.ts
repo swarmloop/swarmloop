@@ -5,12 +5,20 @@ import type { OperationKind, OperationReport } from '../core/runtime/operation';
 import { judge, type BudgetFinding } from '../history/database/query-budget';
 import { installQueryCount, type CountedStatement } from '../history/database/query-count';
 import { queryPlan } from '../history/database/query-plan.spec-helpers';
+import { settleAll } from './settle-wait';
 
-/** Runs `fn` and gives back every statement any client of the data source's pool finished meanwhile. */
+/**
+ * Runs `fn` and gives back every statement any client of the data source's pool finished meanwhile. It settles first:
+ * the work a spec started before, such as the read of a run's waits that a run insert queues, ends before counting
+ * starts, so the count holds what `fn` sends and nothing that was already running. A spec that holds work on purpose
+ * while it counts gives the wait that leaves it alone as `settle`.
+ */
 export async function measureStatements<T>(
   dataSource: DataSource,
   fn: () => Promise<T>,
+  settle: () => Promise<void> = settleAll,
 ): Promise<{ result: T; counted: CountedStatement[] }> {
+  await settle();
   const counted: CountedStatement[] = [];
   const stop = installQueryCount(dataSource).tap((statement) => counted.push(statement));
   try {

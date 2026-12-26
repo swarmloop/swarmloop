@@ -23,6 +23,7 @@ import { DocumentRepository } from '../../../history/documents/document.reposito
 import { AttachmentStore } from '../../../history/files/attachment-store';
 import { attachmentsDir } from '../../../history/files/run-paths';
 import { reportOf } from '../../../testing/query-count.spec-helpers';
+import { settleAll } from '../../../testing/settle-wait';
 import { plannerFacts } from '../planner/planner-facts.spec-helpers';
 import { ChecksReportBuilder } from './report-builder';
 import { ChecksReportPass } from './report-pass';
@@ -88,8 +89,9 @@ async function finish(
   return run;
 }
 
-/** The statements the body sends to Postgres, each one as its text. */
+/** The statements the body sends to Postgres, each one as its text, once the work started before it has ended. */
 async function statementsDuring(body: () => Promise<void>): Promise<string[]> {
+  await settleAll();
   const real = Reflect.get<PostgresQueryRunner, 'query'>(PostgresQueryRunner.prototype, 'query');
   const statements: string[] = [];
   const spy = jest.spyOn(PostgresQueryRunner.prototype, 'query').mockImplementation(function (

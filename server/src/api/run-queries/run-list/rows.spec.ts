@@ -93,11 +93,8 @@ async function untilOnlyHeldCommandLeft(): Promise<void> {
 }
 
 /** The meter of the app's database, once the background work has settled: its reads are not part of what a spec measures. */
-async function settledMeter(
-  app: { get<T>(token: new (...args: never[]) => T): T },
-  wait: () => Promise<void> = () => backgroundWork.settled(),
-) {
-  await wait();
+async function settledMeter(app: { get<T>(token: new (...args: never[]) => T): T }) {
+  await backgroundWork.settled();
   return meterDatabase(app.get(DataSource));
 }
 
@@ -424,7 +421,7 @@ describe('RunListRows', () => {
         commands.register('answer', () => held.then(() => null));
         await commands.accept('answer', SEEDED.plain, {});
         try {
-          const meter = await settledMeter(app, untilOnlyHeldCommandLeft);
+          const meter = meterDatabase(app.get(DataSource), untilOnlyHeldCommandLeft);
           const update = await meter.measure(() => rows.update([], new PhaseTimes(app.get(Clock))));
           const fresh = (await freshView(app)).runs;
           for (const row of update.result.rows) expect(row).toEqual(fresh.find((entry) => entry.key === row.key));
